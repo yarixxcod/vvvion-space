@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AboutRouteImport } from './routes/about'
 import { Route as DiskRouteImport } from './routes/disk'
 import { Route as LoginRouteImport } from './routes/login'
+import { Route as OutRouteImport } from './routes/out'
 import { Route as UpdatesRouteImport } from './routes/updates'
 import { Route as ApiAppReleaseRouteImport } from './routes/api/app-release'
 import { Route as ApiBooksRouteImport } from './routes/api/books'
@@ -23,6 +24,7 @@ import { Route as ApiCircleFileRouteImport } from './routes/api/circle-file'
 import { Route as ApiDiskRouteImport } from './routes/api/disk'
 import { Route as ApiGrabRouteImport } from './routes/api/grab'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
+import { Route as ApiLinkPreviewRouteImport } from './routes/api/link-preview'
 import { Route as ApiMegaRouteImport } from './routes/api/mega'
 import { Route as ApiModelsRouteImport } from './routes/api/models'
 import { Route as ApiPingRouteImport } from './routes/api/ping'
@@ -110,6 +112,11 @@ const LoginRoute = LoginRouteImport.update({
   path: '/login',
   getParentRoute: () => rootRouteImport,
 } as any)
+const OutRoute = OutRouteImport.update({
+  id: '/out',
+  path: '/out',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const UpdatesRoute = UpdatesRouteImport.update({
   id: '/updates',
   path: '/updates',
@@ -158,6 +165,11 @@ const ApiGrabRoute = ApiGrabRouteImport.update({
 const ApiHealthRoute = ApiHealthRouteImport.update({
   id: '/api/health',
   path: '/api/health',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiLinkPreviewRoute = ApiLinkPreviewRouteImport.update({
+  id: '/api/link-preview',
+  path: '/api/link-preview',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiMegaRoute = ApiMegaRouteImport.update({
@@ -499,6 +511,7 @@ export interface FileRoutesByFullPath {
   '/about': typeof AboutRoute
   '/disk': typeof DiskRoute
   '/login': typeof LoginRoute
+  '/out': typeof OutRoute
   '/updates': typeof UpdatesRoute
   '/api/calendar': typeof ApiCalendarRouteRouteWithChildren
   '/api/app-release': typeof ApiAppReleaseRoute
@@ -509,6 +522,7 @@ export interface FileRoutesByFullPath {
   '/api/disk': typeof ApiDiskRouteWithChildren
   '/api/grab': typeof ApiGrabRoute
   '/api/health': typeof ApiHealthRoute
+  '/api/link-preview': typeof ApiLinkPreviewRoute
   '/api/mega': typeof ApiMegaRouteWithChildren
   '/api/models': typeof ApiModelsRoute
   '/api/ping': typeof ApiPingRoute
@@ -581,6 +595,7 @@ export interface FileRoutesByTo {
   '/about': typeof AboutRoute
   '/disk': typeof DiskRoute
   '/login': typeof LoginRoute
+  '/out': typeof OutRoute
   '/updates': typeof UpdatesRoute
   '/api/calendar': typeof ApiCalendarRouteRouteWithChildren
   '/api/app-release': typeof ApiAppReleaseRoute
@@ -591,6 +606,7 @@ export interface FileRoutesByTo {
   '/api/disk': typeof ApiDiskRouteWithChildren
   '/api/grab': typeof ApiGrabRoute
   '/api/health': typeof ApiHealthRoute
+  '/api/link-preview': typeof ApiLinkPreviewRoute
   '/api/mega': typeof ApiMegaRouteWithChildren
   '/api/models': typeof ApiModelsRoute
   '/api/ping': typeof ApiPingRoute
@@ -664,6 +680,7 @@ export interface FileRoutesById {
   '/about': typeof AboutRoute
   '/disk': typeof DiskRoute
   '/login': typeof LoginRoute
+  '/out': typeof OutRoute
   '/updates': typeof UpdatesRoute
   '/api/calendar': typeof ApiCalendarRouteRouteWithChildren
   '/api/app-release': typeof ApiAppReleaseRoute
@@ -674,6 +691,7 @@ export interface FileRoutesById {
   '/api/disk': typeof ApiDiskRouteWithChildren
   '/api/grab': typeof ApiGrabRoute
   '/api/health': typeof ApiHealthRoute
+  '/api/link-preview': typeof ApiLinkPreviewRoute
   '/api/mega': typeof ApiMegaRouteWithChildren
   '/api/models': typeof ApiModelsRoute
   '/api/ping': typeof ApiPingRoute
@@ -748,6 +766,7 @@ export interface FileRouteTypes {
     | '/about'
     | '/disk'
     | '/login'
+    | '/out'
     | '/updates'
     | '/api/calendar'
     | '/api/app-release'
@@ -758,6 +777,7 @@ export interface FileRouteTypes {
     | '/api/disk'
     | '/api/grab'
     | '/api/health'
+    | '/api/link-preview'
     | '/api/mega'
     | '/api/models'
     | '/api/ping'
@@ -830,6 +850,7 @@ export interface FileRouteTypes {
     | '/about'
     | '/disk'
     | '/login'
+    | '/out'
     | '/updates'
     | '/api/calendar'
     | '/api/app-release'
@@ -840,6 +861,7 @@ export interface FileRouteTypes {
     | '/api/disk'
     | '/api/grab'
     | '/api/health'
+    | '/api/link-preview'
     | '/api/mega'
     | '/api/models'
     | '/api/ping'
@@ -912,6 +934,7 @@ export interface FileRouteTypes {
     | '/about'
     | '/disk'
     | '/login'
+    | '/out'
     | '/updates'
     | '/api/calendar'
     | '/api/app-release'
@@ -922,6 +945,7 @@ export interface FileRouteTypes {
     | '/api/disk'
     | '/api/grab'
     | '/api/health'
+    | '/api/link-preview'
     | '/api/mega'
     | '/api/models'
     | '/api/ping'
@@ -995,6 +1019,7 @@ export interface RootRouteChildren {
   AboutRoute: typeof AboutRoute
   DiskRoute: typeof DiskRoute
   LoginRoute: typeof LoginRoute
+  OutRoute: typeof OutRoute
   UpdatesRoute: typeof UpdatesRoute
   ApiCalendarRouteRoute: typeof ApiCalendarRouteRouteWithChildren
   ApiAppReleaseRoute: typeof ApiAppReleaseRoute
@@ -1005,6 +1030,7 @@ export interface RootRouteChildren {
   ApiDiskRoute: typeof ApiDiskRouteWithChildren
   ApiGrabRoute: typeof ApiGrabRoute
   ApiHealthRoute: typeof ApiHealthRoute
+  ApiLinkPreviewRoute: typeof ApiLinkPreviewRoute
   ApiMegaRoute: typeof ApiMegaRouteWithChildren
   ApiModelsRoute: typeof ApiModelsRoute
   ApiPingRoute: typeof ApiPingRoute
@@ -1084,6 +1110,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LoginRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/out': {
+      id: '/out'
+      path: '/out'
+      fullPath: '/out'
+      preLoaderRoute: typeof OutRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/updates': {
       id: '/updates'
       path: '/updates'
@@ -1152,6 +1185,13 @@ declare module '@tanstack/react-router' {
       path: '/api/health'
       fullPath: '/api/health'
       preLoaderRoute: typeof ApiHealthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/link-preview': {
+      id: '/api/link-preview'
+      path: '/api/link-preview'
+      fullPath: '/api/link-preview'
+      preLoaderRoute: typeof ApiLinkPreviewRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/mega': {
@@ -1761,6 +1801,7 @@ const rootRouteChildren: RootRouteChildren = {
   AboutRoute: AboutRoute,
   DiskRoute: DiskRoute,
   LoginRoute: LoginRoute,
+  OutRoute: OutRoute,
   UpdatesRoute: UpdatesRoute,
   ApiCalendarRouteRoute: ApiCalendarRouteRouteWithChildren,
   ApiAppReleaseRoute: ApiAppReleaseRoute,
@@ -1771,6 +1812,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiDiskRoute: ApiDiskRouteWithChildren,
   ApiGrabRoute: ApiGrabRoute,
   ApiHealthRoute: ApiHealthRoute,
+  ApiLinkPreviewRoute: ApiLinkPreviewRoute,
   ApiMegaRoute: ApiMegaRouteWithChildren,
   ApiModelsRoute: ApiModelsRoute,
   ApiPingRoute: ApiPingRoute,
@@ -1825,9 +1867,7 @@ export const routeTree = rootRouteImport
   ._addFileTypes<FileRouteTypes>()
 
 import type { getRouter } from './router.tsx'
-
 import type { createStart } from '@tanstack/react-start'
-
 declare module '@tanstack/react-start' {
   interface Register {
     ssr: true

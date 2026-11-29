@@ -1,6 +1,6 @@
+import {copyText} from "@/lib/copy-text";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { toast } from "sonner";
 import { pushBackLayer } from "@/lib/app-back";
 import { useLongPress } from "@/lib/gestures/use-long-press";
 
@@ -10,10 +10,18 @@ export function HoldSheet({ title, onClose, children }: { title: string; onClose
   closeRef.current = onClose;
   useEffect(() => setNode(document.body), []);
   useEffect(() => pushBackLayer(() => closeRef.current()), []);
+  useEffect(() => {
+    if(!node)return;
+    window.getSelection()?.removeAllRanges();
+    const previous=document.activeElement instanceof HTMLElement?document.activeElement:null;
+    const key=(event:KeyboardEvent)=>{if(event.key==="Escape")closeRef.current();};
+    window.addEventListener("keydown",key);
+    return()=>{window.removeEventListener("keydown",key);previous?.focus();};
+  },[node]);
   if (!node) return null;
   return createPortal(
-    <div className="fixed inset-0 z-[80] flex items-end bg-black/50" onClick={onClose}>
-      <div role="dialog" aria-modal="true" aria-label={title} className="w-full rounded-t-3xl border border-line bg-elev px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]" onClick={(event) => event.stopPropagation()}>
+    <div className="fixed inset-0 z-[80] flex items-end justify-center bg-black/50 sm:items-center sm:p-3" onClick={onClose}>
+      <div role="dialog" aria-modal="true" aria-label={title} className="message-action-sheet w-full max-w-lg rounded-t-3xl sm:rounded-3xl border border-line bg-elev px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]" onClick={(event) => event.stopPropagation()}>
         <p className="px-2 pb-2 text-center text-xs text-faint">{title}</p>
         {children}
       </div>
@@ -46,10 +54,7 @@ export function Holdable({ text, className, children, onReport, onLike, liked }:
             type="button"
             className="press flex min-h-12 w-full items-center rounded-2xl px-3 text-left text-base"
             onClick={() => {
-              void navigator.clipboard.writeText(text).then(
-                () => toast("Скопировано"),
-                () => toast(text),
-              );
+              void copyText(text);
               setOpen(false);
             }}
           >

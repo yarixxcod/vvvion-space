@@ -24,6 +24,7 @@ function load(path) {
     },
   }).outputText;
   const local = (id) => {
+    if (id === "@/lib/lang") return {useLang:()=>"ru"};
     if (id === "react-markdown") return { __esModule: true, default: ReactMarkdown };
     if (id === "remark-gfm") return { __esModule: true, default: remarkGfm };
     if (id.includes("/back-button")) return { BackButton: () => null };

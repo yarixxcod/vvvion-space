@@ -1,3 +1,4 @@
+import {LinkText,LinkPreviews} from "./chat-link";
 import { pastedFiles } from "@/lib/clipboard-images";
 import { ChatImage, ImageViewer } from "./chat-image";
 import {StickerPicker, StickerImage} from "@/components/yaronetic/sticker-picker";
@@ -774,8 +775,9 @@ export function Thread({ room, onBack }: { room: RoomSummary; onBack: () => void
                           <p className="mb-0.5 text-xs font-medium text-muted">{message.name}</p>
                         ) : null}
                         {voice ? <VoiceNote file={voice} mine={message.mine} /> : null}
-                        {clip.text && !voice ? <p className="bubble-text whitespace-pre-wrap break-words">{clip.text}</p> : null}
-                        {clip.text && voice ? <p className={cn("bubble-text mt-1 text-xs leading-relaxed", message.mine ? "text-accent-fg/80" : "text-muted")}>{clip.text}</p> : null}
+                        {clip.text && !voice ? <p className="bubble-text whitespace-pre-wrap break-words"><LinkText text={clip.text}/></p> : null}
+                        {clip.text && voice ? <p className={cn("bubble-text mt-1 text-xs leading-relaxed", message.mine ? "text-accent-fg/80" : "text-muted")}><LinkText text={clip.text}/></p> : null}
+                        {clip.text?<LinkPreviews text={clip.text}/>:null}
                         {clip.screen.map((id) => (
                           <ScreenClip key={id} id={id} />
                         ))}

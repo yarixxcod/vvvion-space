@@ -581,3 +581,7 @@ html.light .image-plate{background:#e7e1d8}
  .post-content :where(div)[style*="margin"] { margin-inline:0 !important; }
  .post-content :where(div)[style*="grid"] > *, .post-content :where(div)[style*="flex"] > * { margin-block:.75rem; }
 }
+
+/* Control labels are not copyable message text; the separate selection sheet stays selectable. */
+.message-action-sheet,.message-action-sheet *,.share-dialog-actions,.share-dialog-actions *{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.message-action-sheet button{display:flex;align-items:center;min-height:48px}

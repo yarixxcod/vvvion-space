@@ -19,6 +19,12 @@ export function explicitLangFromSearch(search: string): Lang | undefined {
 }
 
 const UI = {
+  externalTitle: {"ru": "Переход на внешний сайт", "en": "Leaving VVVion Space", "kk": "Сыртқы сайтқа өту"},
+  externalNote: {"ru": "Вы переходите на сторонний ресурс. Проверьте адрес перед открытием. VVVion не управляет его содержимым.", "en": "You are opening an external website. Check the address before continuing. VVVion does not control its content.", "kk": "Сіз сыртқы сайтқа өтесіз. Ашпас бұрын мекенжайды тексеріңіз. VVVion оның мазмұнын басқармайды."},
+  externalWait: {"ru": "Открыть через", "en": "Continue in", "kk": "Ашу уақыты"},
+  externalContinue: {"ru": "Перейти", "en": "Continue", "kk": "Өту"},
+  externalInvalid: {"ru": "Ссылка недоступна", "en": "Invalid link", "kk": "Сілтеме жарамсыз"},
+  previewLoading: {"ru": "Загрузка превью", "en": "Loading preview", "kk": "Алдын ала көрініс жүктелуде"},
   composerMore: {"ru": "Ещё", "en": "More", "kk": "Қосымша"},
   composerRoles: {"ru": "Роли", "en": "Roles", "kk": "Рөлдер"},
   composerRole: {"ru": "Роль", "en": "Role", "kk": "Рөл"},

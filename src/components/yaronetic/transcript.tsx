@@ -1,3 +1,4 @@
+import {LinkText, LinkPreviews} from "./chat-link";
 import {markdownPlainText} from "@/lib/ai/plain-text";
 import { ChatImage } from "./chat-image";
 import {StickerImage} from "@/components/yaronetic/sticker-picker";
@@ -420,11 +421,12 @@ function UserBubble({
             looksLikeAscii(message.content) ? (
               <pre className="ascii-art ascii-in-bubble">{message.content}</pre>
             ) : (
-              <p className="whitespace-pre-wrap text-pretty">{replaceStickerTokens(message.content)}</p>
+              <p className="whitespace-pre-wrap text-pretty"><LinkText text={replaceStickerTokens(message.content)}/></p>
             )
           ) : null}
         </div>
       )}
+      {!editing?<LinkPreviews text={message.content}/>:null}
       {!editing && (message.praised || onLike || message.liked) ? <LikePin reacted={Boolean(message.praised)} liked={message.liked} count={reactionActors.length} actors={reactionActors} onClick={onLike} /> : null}
       {!editing ? (
         <div className="msg-actions mt-1 flex justify-end gap-1">
@@ -683,6 +685,7 @@ function AssistantBubble({
         {message.content ? (
           <div className={pending ? "caret" : undefined}>
             <Markdown sources={message.sources} text={message.content} live={pending} askable={askable} askNote={askNote} onAsk={onAsk} />
+            {!pending?<LinkPreviews text={message.content}/>:null}
           </div>
         ) : null}
         {message.error ? (
@@ -1022,7 +1025,7 @@ function ActionSheet({ title, onClose, children }: { title: string; onClose: () 
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="w-full max-w-lg rounded-t-3xl border border-line bg-elev px-3 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:rounded-3xl"
+        className="message-action-sheet w-full max-w-lg rounded-t-3xl border border-line bg-elev px-3 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:rounded-3xl"
         onClick={(event) => event.stopPropagation()}
       >
         <div

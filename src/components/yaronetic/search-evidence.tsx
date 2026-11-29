@@ -1,3 +1,4 @@
+import {ChatLink} from "./chat-link";
 import { useEffect, useState } from "react";
 import {
   ChevronDown,
@@ -109,7 +110,7 @@ export function SearchEvidence({
           aria-label="Домены источников"
         >
           {safe.slice(0, 3).map((source, index) => (
-            <a
+            <ChatLink
               key={source.url}
               href={source.url}
               target="_blank"
@@ -118,7 +119,7 @@ export function SearchEvidence({
             >
               <span className="text-fg">{index + 1}</span>
               <span className="truncate">{new URL(source.url).hostname.replace(/^www\./, "")}</span>
-            </a>
+            </ChatLink>
           ))}
         </div>
       ) : null}
@@ -140,7 +141,7 @@ export function SearchEvidence({
           ) : null}
           <div className="grid min-w-0 gap-2 sm:grid-cols-2">
             {safe.map((source, index) => (
-              <a
+              <ChatLink
                 key={source.url}
                 href={source.url}
                 target="_blank"
@@ -169,7 +170,7 @@ export function SearchEvidence({
                     {new Date(source.publishedAt).toLocaleDateString("ru-RU")}
                   </time>
                 ) : null}
-              </a>
+              </ChatLink>
             ))}
           </div>
           {!safe.length ? (

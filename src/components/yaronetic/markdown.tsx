@@ -1,3 +1,4 @@
+import {ChatLink} from "./chat-link";
 import {markdownChunks,stabilizeMarkdown} from "@/lib/ai/stream-markdown";
 import type { Source } from "@/lib/ai/types";
 import { httpUrl, sourceKey } from "@/lib/ai/search-rank";
@@ -310,15 +311,15 @@ function markdownComponents(live: boolean | undefined, slots: MathSlot[], source
     },
     code({children}) {return <code>{children}</code>;},
     a({ href, children }) {
-      const target = httpUrl(href);
+      const target = httpUrl(href) || (href?.startsWith("/") && !href.startsWith("//") ? href : "");
       if(!target)return <span>{children}</span>;
       const index = target ? sources.findIndex(source => sourceKey(source.url) === sourceKey(target)) : -1;
       const numeric = /^\d+$/.test(String(children).trim());
-      if (index >= 0 && numeric) return <a className="search-citation" href={target} target="_blank" rel="noreferrer noopener nofollow" title={sources[index].title} aria-label={`Источник ${index + 1}: ${sources[index].title}`}>{index + 1}</a>;
+      if (index >= 0 && numeric) return <ChatLink className="search-citation" href={target} target="_blank" rel="noreferrer noopener nofollow" title={sources[index].title} aria-label={`Источник ${index + 1}: ${sources[index].title}`}>{index + 1}</ChatLink>;
       return (
-        <a href={target} target="_blank" rel="noreferrer noopener nofollow">
+        <ChatLink href={target}>
           {children}
-        </a>
+        </ChatLink>
       );
     },
     table({ children }) {

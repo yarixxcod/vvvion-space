@@ -852,7 +852,7 @@ export function App({
   );
 }
 
-function ShareSheet({ url, onClose }: { url: string; onClose: () => void }) {
+export function ShareSheet({ url, onClose }: { url: string; onClose: () => void }) {
   const lang = useLang();
   const [node, setNode] = useState<HTMLElement | null>(null);
   useEffect(() => setNode(document.body), []);
@@ -875,6 +875,7 @@ function ShareSheet({ url, onClose }: { url: string; onClose: () => void }) {
             </h2>
             <p className="mt-1 text-sm text-muted">{ui(lang, "shareNote")}</p>
           </div>
+          <button type="button" className="press inline-flex size-11 shrink-0 items-center justify-center rounded-2xl border border-line text-muted" aria-label={ui(lang,"share")} onClick={()=>{void shareOut({url,title:ui(lang,"shareTitle")});}}><Share2 className="size-4"/></button>
           <button
             type="button"
             className="press hidden size-11 shrink-0 items-center justify-center rounded-2xl border border-line text-muted md:inline-flex"
@@ -885,17 +886,15 @@ function ShareSheet({ url, onClose }: { url: string; onClose: () => void }) {
           </button>
         </div>
         <input readOnly className="field mt-3 font-mono text-xs" value={url} aria-label={ui(lang, "linkLabel")} onFocus={(event) => event.currentTarget.select()} />
-        <div className="mt-3 flex justify-end gap-2">
-          <button type="button" className="press hidden h-11 rounded-2xl border border-line px-4 text-sm md:inline-flex" onClick={onClose}>
+        <div className="share-dialog-actions mt-3 grid grid-cols-2 gap-2">
+          <button type="button" className="press inline-flex min-h-11 items-center justify-center rounded-2xl border border-line px-4 py-2 text-center text-sm" onClick={onClose}>
             {ui(lang, "close")}
           </button>
           <button
             type="button"
-            className="press h-11 rounded-2xl bg-accent px-4 text-sm font-medium text-accent-fg"
+            className="press inline-flex min-h-11 items-center justify-center rounded-2xl bg-accent px-4 py-2 text-center text-sm font-medium text-accent-fg"
             onClick={() => {
-              void shareOut({ url, title: ui(lang, "shareTitle") }).then((how) => {
-                if (how === "copy") toast(ui(lang, "copied"));
-              });
+              void copyText(url);
             }}
           >
             {ui(lang, "copyVerb")}
