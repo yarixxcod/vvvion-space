@@ -287,27 +287,7 @@ async function audit(actorId: string | null, userId: string | null, kind: string
   `;
 }
 
-export async function renderVpnSubscription(token: string, request?: Request): Promise<Response> {
-  const headers = {
-    "content-type": "text/plain; charset=utf-8",
-    "cache-control": "no-store",
-    "profile-update-interval": "1",
-    "profile-title": "VVVION",
-    "profile-web-page-url": "https://vvvion.space",
-    "support-url": "https://vvvion.space",
-  };
-  const method = request?.method === "HEAD" ? "HEAD" : "GET";
-  const empty = (status: number) =>
-    new Response(method === "HEAD" ? null : "not found", { status, headers });
-  if (!TOKEN.test(token)) return empty(404);
-  const sql = await getSql();
-  if (request) {
-    const hash = await ipHash(request);
-    const misses = await sql<{ n: number }>`
-      select count(*)::int as n from vpn_miss where ip_hash = ${hash} and at > now() - interval '1 minute'
-    `;
-    if (pullLimit(Number(misses[0]?.n ?? 0)) === "limited") return empty(429);
-  }
+async function findVpnPass(sql: Awaited<ReturnType<typeof getSql>>, token: string) {
   const passes = await sql<{
     user_id: string;
     until_ms: string | number;
@@ -325,45 +305,109 @@ export async function renderVpnSubscription(token: string, request?: Request): P
     where d.token = ${token} and d.revoked_at is null
     limit 1
   `;
-  const pass = passes[0];
-  if (!pass) {
-    if (request) {
-      await sql`insert into vpn_miss (id, ip_hash) values (${crypto.randomUUID()}, ${await ipHash(request)})`;
-    }
-    return empty(404);
+  return passes[0];
+}
+
+async function authorizeVpnToken(token: string, request?: Request) {
+  if (!TOKEN.test(token)) return { status: 404 } as const;
+  const sql = await getSql();
+  const hash = request ? await ipHash(request) : null;
+  if (hash) {
+    const misses = await sql<{ n: number }>`
+      select count(*)::int as n from vpn_miss where ip_hash = ${hash} and at > now() - interval '1 minute'
+    `;
+    if (pullLimit(Number(misses[0]?.n ?? 0)) === "limited") return { status: 429 } as const;
   }
+  const pass = await findVpnPass(sql, token);
+  if (!pass) {
+    if (hash) await sql`insert into vpn_miss (id, ip_hash) values (${crypto.randomUUID()}, ${hash})`;
+    return { status: 404 } as const;
+  }
+  return { status: 200, pass, sql } as const;
+}
+
+async function readSubscriptionAccess(pass: NonNullable<Awaited<ReturnType<typeof findVpnPass>>>) {
+  const expire = Number(pass.until_ms);
+  const usage = await readUsage(pass.user_id);
+  const quota = await planQuota(pass.plan_id || "base");
+  const used = usedBytes(usage);
+  const state = accessOf({
+    found: true,
+    untilMs: expire * 1000,
+    now: Date.now(),
+    blocked: Boolean(pass.blocked_at),
+    used,
+    quota,
+  });
+  return { expire, usage, used, quota, state };
+}
+
+async function readSubscriptionNodes(sql: Awaited<ReturnType<typeof getSql>>) {
+  return sql<{
+    id: string;
+    name: string;
+    uri: string;
+    protocol: string;
+    agent_enrolled: boolean;
+  }>`
+    select id, name, uri, protocol, agent_enrolled
+    from vpn_nodes
+    where enabled = true and maintenance = false
+    order by ping_ms asc nulls last, created_at asc
+  `;
+}
+
+export async function renderVpnAccount(token: string, request: Request): Promise<Response> {
+  const headers = { "cache-control": "no-store", "referrer-policy": "no-referrer" };
+  try {
+    const authorization = await authorizeVpnToken(token, request);
+    if (authorization.status !== 200) {
+      const error = authorization.status === 404 ? "not_found" : "rate_limited";
+      return Response.json({ error }, { status: authorization.status, headers });
+    }
+    const { pass, sql } = authorization;
+    const { expire, quota, used, state } = await readSubscriptionAccess(pass);
+    const nodes = state === "ok" ? await readSubscriptionNodes(sql) : [];
+    return Response.json({
+      version: 1,
+      expire,
+      total: quota,
+      used,
+      nodes: nodes.map(({ id, name, protocol, uri }) => ({
+        id,
+        name,
+        protocol: protocolOf(uri, protocol),
+        enabled: true,
+      })),
+    }, { headers });
+  } catch {
+    return Response.json({ error: "unavailable" }, { status: 503, headers });
+  }
+}
+
+export async function renderVpnSubscription(token: string, request?: Request): Promise<Response> {
+  const headers = {
+    "content-type": "text/plain; charset=utf-8",
+    "cache-control": "no-store",
+    "profile-update-interval": "1",
+    "profile-title": "VVVION",
+    "profile-web-page-url": "https://vvvion.space",
+    "support-url": "https://vvvion.space",
+  };
+  const method = request?.method === "HEAD" ? "HEAD" : "GET";
+  const empty = (status: number) =>
+    new Response(method === "HEAD" ? null : "not found", { status, headers });
+  const authorization = await authorizeVpnToken(token, request);
+  if (authorization.status !== 200) return empty(authorization.status);
+  const { pass, sql } = authorization;
   const pulls = await sql<{ n: number }>`
     select count(*)::int as n from vpn_pulls where user_id = ${pass.user_id} and at > now() - interval '1 minute'
   `;
   if (pullLimit(Number(pulls[0]?.n ?? 0)) === "limited") {
     return new Response(method === "HEAD" ? null : "slow down", { status: 429, headers });
   }
-  const expire = Number(pass.until_ms);
-  const usage = await readUsage(pass.user_id);
-  const quota = await planQuota(pass.plan_id || "base");
-  const state = accessOf({
-    found: true,
-    untilMs: expire * 1000,
-    now: Date.now(),
-    blocked: Boolean(pass.blocked_at),
-    used: usedBytes(usage),
-    quota,
-  });
-  const nodes =
-    state === "ok"
-      ? await sql<{
-          id: string;
-          name: string;
-          uri: string;
-          protocol: string;
-          agent_enrolled: boolean;
-        }>`
-        select id, name, uri, protocol, agent_enrolled
-        from vpn_nodes
-        where enabled = true and maintenance = false
-        order by ping_ms asc nulls last, created_at asc
-      `
-      : [];
+  const { expire, usage, quota, state } = await readSubscriptionAccess(pass);
+  const nodes = state === "ok" ? await readSubscriptionNodes(sql) : [];
   const info = subscriptionInfo(
     usage,
     quota,
