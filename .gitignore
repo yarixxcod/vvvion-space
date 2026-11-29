@@ -36,3 +36,10 @@ attachments/google-services.json
 
 # Python Connect-agent test cache
 scripts/connect/__pycache__/
+
+# Unused imported screenshots and notes; retain the referenced Android seed
+attachments/*.png
+attachments/*.jpg
+attachments/*.md
+attachments/pasted-text*.txt
+attachments/vvvion-space-2.8.0.apk
