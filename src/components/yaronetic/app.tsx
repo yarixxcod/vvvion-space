@@ -2,7 +2,7 @@ import { RolePicker } from "./role-picker";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "@tanstack/react-router";
-import { Languages, Moon, MoreHorizontal, PanelLeft, Plus, Settings, Share2, Sun, X } from "lucide-react";
+import { Circle as CircleIcon, Languages, Moon, MoreHorizontal, PanelLeft, Plus, Settings, Share2, Sun, X } from "lucide-react";
 import { BackButton } from "@/components/yaronetic/back-button";
 import { toast, Toaster } from "sonner";
 import { AuthForm } from "@/components/yaronetic/auth-form";
@@ -515,11 +515,12 @@ export function App({
               <button
                 ref={circleBtn}
                 type="button"
-                className="press inline-flex h-11 items-center gap-1.5 rounded-2xl border px-3 text-sm"
+                className="press inline-flex h-11 items-center justify-center gap-1.5 rounded-2xl border px-3 text-sm"
+                aria-label={ui(lang,"circle")}
                 data-tour="circle"
                 onClick={() => (circle ? closeCircle() : openPlace("chat"))}
               >
-                {ui(lang, "circle")}
+                <CircleIcon className="size-5 min-[400px]:hidden" aria-hidden="true"/><span className="hidden min-[400px]:inline">{ui(lang, "circle")}</span>
                 {unread > 0 ? (
                   <span className="grid min-w-5 place-items-center rounded-full bg-accent px-1 text-xs font-medium tabular-nums text-accent-fg">
                     {unread > 9 ? "9+" : unread}
