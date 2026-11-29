@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  decodeConnectRoute,
+  encodeConnectRoute,
+  outboundLabel,
+  routeFromAdmin,
+} from "./connect-route.ts";
+import {
   accessOf,
   accountedBytes,
   afterAgent,
@@ -153,4 +159,22 @@ test("a charge without a pass is repaired and a silent VPS is not called connect
   assert.equal(recovery({ charged: true, pass: true, agentApplied: false, vpsReachable: true }), "wait-agent");
   assert.equal(recovery({ charged: true, pass: true, agentApplied: true, vpsReachable: true }), "ok");
   assert.equal(recovery({ charged: false, pass: false, agentApplied: true, vpsReachable: true }), "needs-purchase");
+});
+
+test("connect route keeps a stored link, hides its secret and rejects a domain that is a url", () => {
+  const stored = "hy2://secret-token@203.0.113.10:443?sni=www.microsoft.com";
+  const kept = routeFromAdmin({ block: "Ads.Example.com\n*.doubleclick.net", proxy: "", final: "direct" }, stored);
+  assert.deepEqual(kept.block, ["ads.example.com", "doubleclick.net"]);
+  assert.equal(kept.outbound, stored);
+  assert.equal(outboundLabel(kept.outbound), "hy2 · 203.0.113.10:443");
+  assert.equal(outboundLabel(kept.outbound).includes("secret"), false);
+  const replaced = routeFromAdmin({ block: "", outbound: "vless://aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa@203.0.113.11:443?security=tls", final: "proxy" }, stored);
+  assert.equal(replaced.final, "proxy");
+  assert.equal(replaced.outbound.startsWith("vless://"), true);
+  assert.equal(encodeConnectRoute(routeFromAdmin({ block: "", proxy: "" }, "")), "");
+  assert.throws(() => routeFromAdmin({ block: "hy2://secret@203.0.113.10:443" }, ""));
+  assert.throws(() => routeFromAdmin({ proxy: "one.example", final: "direct" }, ""));
+  const encoded = encodeConnectRoute(kept);
+  assert.equal(decodeConnectRoute(encoded).outbound, stored);
+  assert.deepEqual(decodeConnectRoute("").block, []);
 });

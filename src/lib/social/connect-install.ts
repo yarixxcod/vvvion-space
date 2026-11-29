@@ -34,3 +34,14 @@ export const getConnectInstallationLog = createServerFn({ method: "POST" })
     const { installationLog } = await import("./connect-install.server");
     return installationLog(data.plan, data.nodeId);
   });
+
+export const refreshConnectAgent = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator(jobRequest)
+  .handler(async ({ context, data }) => {
+    await assertAdmin(context.userId);
+    if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(data.nodeId))
+      throw new Error("Сервер не найден");
+    const { refreshAgent } = await import("./connect-install.server");
+    return refreshAgent(data.plan, data.nodeId);
+  });

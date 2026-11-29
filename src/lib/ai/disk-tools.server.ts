@@ -16,10 +16,25 @@ type FileRow = { id: string; name: string; mime: string; bytes: number; storage:
 /** A real save request. «Напиши стих» is not one — otherwise the answer is replaced by a disk error. */
 export function diskWriteIntent(text: string) {
   const value = text || "";
+  if (chatOnlyArtifact(value)) return false;
   if (/(сохран|запиш|записать|\bsave\b|\bwrite\b)/i.test(value)) return true;
   const verb = /(созда|сдела|добав|напиш|написать|помести|полож|редакт|измени|дополн|собер|сверста|оформи|подготов|сгенерир|update|append|edit|\bcreate\b|\bbuild\b|сақта|жина|құра|әзірле|дайында)/i.test(value);
   const target = /(файл|папк|диск|мега|html|сайт|страниц|документ|каталог|проект|лендинг|отч[её]т|landing|\bfile\b|\bfolder\b|\bdisk\b|\bproject\b|\.(?:md|txt|json|html|csv)\b)/i.test(value);
   return verb && target;
+}
+
+const EXPLICIT_DISK = /на диск|в папк|сохран(?:и|ить|яю)|полож(?:и|ить)|запиш(?:и|ить)/i;
+const COPY_ONLY = /для копипаст|копипаст|не сохран|только (?:покажи|код|в чат)|don'?t save/i;
+const CODE_ARTIFACT = /скрипт|питон|\bpython\b|\bjson\b|конфиг|sing-?box|\byaml\b|аутбаунд|outbound|инбаунд|\binbound\b/i;
+const SITE_ARTIFACT = /сайт|лендинг|странич|\bhtml\b|landing|веб-прилож|одностранич|свёрстай|сверстай/i;
+
+/** Code, JSON and configs stay in chat unless the person asked to put them on Disk. */
+export function chatOnlyArtifact(text: string): boolean {
+  const value = text || "";
+  if (EXPLICIT_DISK.test(value) && /диск|папк|файл|folder|disk|file/i.test(value)) return false;
+  const site = SITE_ARTIFACT.test(value) && !/не\s+сайт|не\s+html/i.test(value);
+  if (site && !COPY_ONLY.test(value)) return false;
+  return COPY_ONLY.test(value) || CODE_ARTIFACT.test(value);
 }
 
 export function flatFileName(value: unknown): string {
@@ -52,6 +67,10 @@ export async function prepareDiskTools(
   >();
   const writable = () => {
     signal?.throwIfAborted();
+    if (chatOnlyArtifact(requestText))
+      throw new Error(
+        "Человек просит код, скрипт или конфиг в чат, а не файл на Диске. Не вызывай сохранение. Ответь полным блоком кода.",
+      );
     if (mode?.autonomy !== "auto" && !diskWriteIntent(requestText))
       throw new Error("Для записи нужна прямая просьба пользователя в текущем сообщении");
     if (mutations >= 8)
@@ -113,7 +132,7 @@ export async function prepareDiskTools(
     ),
     tool(
       "save_files",
-      "Сохранить несколько текстовых файлов одним вызовом в папку проекта. path относительный, без .. . На Диске вложенность сплющивается: a/b.css становится a__b.css. Не перезаписывает оригиналы.",
+      "Сохранить несколько текстовых файлов сайта или проекта одним вызовом. Не используй для скрипта, Python, JSON, конфига и кода для копипаста: такой ответ остаётся в чате, пока человек прямо не попросил Диск. path относительный, без .. . На Диске вложенность сплющивается: a/b.css становится a__b.css. Не перезаписывает оригиналы.",
       {
         folder: { type: "string" },
         storage: { type: "string", enum: ["disk", "mega"] },
@@ -437,6 +456,7 @@ export async function prepareDiskTools(
     tools,
     writeRequested: diskWriteIntent(requestText),
     filesRequested:
+      !chatOnlyArtifact(requestText) &&
       diskWriteIntent(requestText) &&
       /(файл|сайт|html|страниц|код|документ|лендинг|проект|landing|\bfile\b|\bpage\b|\bsite\b|\.(?:md|txt|html|json|csv)\b)/i.test(requestText),
     changes: () => {

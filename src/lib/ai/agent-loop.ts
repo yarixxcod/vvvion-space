@@ -1,4 +1,4 @@
-export const AGENT_GUIDE = `Режим файлового агента включён пользователем. Сайт и проект сохраняй одним вызовом save_files: папка и все файлы сразу. Не останавливайся после папки и не пиши код вместо вызова. Оригиналы не удаляй и не перезаписывай. Если не хватает одного факта, задай один короткий вопрос.`;
+export const AGENT_GUIDE = `Режим файлового агента включён пользователем. Сайт, лендинг и веб-проект сохраняй одним вызовом save_files: папка и все файлы сразу. Скрипт, Python, JSON, YAML, конфиг и код для копипаста пиши в ответ целиком и на Диск не клади, пока человек прямо не попросил сохранить. Не останавливайся после папки и не пиши код сайта вместо вызова. Оригиналы не удаляй и не перезаписывай. Если не хватает одного факта, задай один короткий вопрос.`;
 
 type Call = { id: string; name: string; args: string };
 const TOOL_NAME = /^[A-Za-z][A-Za-z0-9_.:-]{0,79}$/;
@@ -690,9 +690,7 @@ export function filesFromAnswer(text: string): { path: string; text: string }[] 
     const info = (match[1] || "").trim();
     const body = match[2] || "";
     if (/^\s*\{/.test(body) && /"tool"\s*:/.test(body)) continue;
-    const named = /([\w.-]+\.(?:html|htm|css|scss|js|mjs|jsx|ts|tsx|json|md|svg|py|txt))$/i.exec(
-      info,
-    );
+    const named = /([\w.-]+\.(?:html|htm|css|scss|js|mjs|jsx|svg|md))$/i.exec(info);
     if (named?.[1]) {
       take(named[1], body);
       continue;
@@ -706,21 +704,20 @@ export function filesFromAnswer(text: string): { path: string; text: string }[] 
       take(used.has("script.js") ? `script${files.length}.js` : "script.js", body);
     else if (lang === "markdown" || lang === "md") take("README.md", body);
     else if (lang === "svg") take("image.svg", body);
-    else if (lang === "json") take("data.json", body);
-    else if (lang === "python" || lang === "py") take("main.py", body);
-    else if (lang === "typescript" || lang === "ts") take("main.ts", body);
-    else if (lang === "tsx") take("App.tsx", body);
   }
   if (!files.length) {
     const doc = /<!doctype html[\s\S]{80,}/i.exec(text) || /<html[\s\S]{80,}/i.exec(text);
     if (doc) take("index.html", doc[0]);
   }
-  const weight = files.reduce((sum, file) => sum + file.text.length, 0);
-  const html = files.some(
+  const page = files.find(
     (file) => /\.html?$/i.test(file.path) && /<!doctype|<html[\s>]/i.test(file.text),
   );
-  if (html || weight >= 400 || (files.length >= 2 && weight >= 120)) return files;
-  return [];
+  if (!page || looksLikeConfig(page.text)) return [];
+  return files.filter((file) => !looksLikeConfig(file.text));
+}
+
+function looksLikeConfig(body: string): boolean {
+  return /"inbounds"\s*:|"outbounds"\s*:|"listen_port"\s*:|sing-box|hysteria2/i.test(body);
 }
 
 function folderTitle(files: { path: string; text: string }[]): string {

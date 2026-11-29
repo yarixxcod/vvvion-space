@@ -321,5 +321,9 @@ test("prose without a page is not turned into files", () => {
   assert.deepEqual(filesFromAnswer("Просто объяснение, без страницы."), []);
   const page = filesFromAnswer("<!doctype html><html><title>Схемы</title><body><p>Необычный сайт по схемам, с крупной типографикой и тёплым фоном.</p></body></html>");
   assert.equal(page[0].path, "index.html");
+  const config = "```json\n" + JSON.stringify({ inbounds: [{ type: "hysteria2", listen_port: 443 }], outbounds: [{ type: "direct" }] }).repeat(3) + "\n```";
+  assert.deepEqual(filesFromAnswer(config), []);
+  const wrapped = "<!doctype html><html><title>200 OK</title><body><pre>" + JSON.stringify({ inbounds: [{ listen_port: 443 }], outbounds: [] }) + "</pre></body></html>";
+  assert.deepEqual(filesFromAnswer(wrapped), []);
 });
 

@@ -1,4 +1,5 @@
 import { ConnectInstaller } from "./connect-installer";
+import { ConnectRouteButton } from "./connect-route";
 import { useEffect, useState } from "react";
 import { useTx } from "@/lib/lang";
 import { toast } from "sonner";
@@ -10,6 +11,7 @@ import {
   grantVpnDays,
   grantVpnTrial,
   removeVpnNode,
+  renameVpnNode,
   resetVpnQuota,
   revokeVpnKeys,
   saveVpnNode,
@@ -41,6 +43,10 @@ export function VpnDeskCard() {
   const [host, setHost] = useState("");
   const [protocol, setProtocol] = useState("");
   const [busy, setBusy] = useState(false);
+  const [editId, setEditId] = useState("");
+  const [editName, setEditName] = useState("");
+  const [editCity, setEditCity] = useState("");
+  const [editCountry, setEditCountry] = useState("");
 
   useEffect(() => {
     void getVpnDesk()
@@ -146,6 +152,20 @@ export function VpnDeskCard() {
                 type="button"
                 disabled={busy}
                 className="press h-9 rounded-lg border border-line px-2 text-xs disabled:opacity-40"
+                onClick={() => {
+                  setEditId(editId === node.id ? "" : node.id);
+                  setEditName(node.name);
+                  setEditCity(node.city);
+                  setEditCountry(node.country);
+                }}
+              >
+                Название
+              </button>
+              <ConnectRouteButton node={node} disabled={busy} onDesk={setDesk} />
+              <button
+                type="button"
+                disabled={busy}
+                className="press h-9 rounded-lg border border-line px-2 text-xs disabled:opacity-40"
                 onClick={() =>
                   void run(
                     () =>
@@ -201,6 +221,52 @@ export function VpnDeskCard() {
                 Удалить
               </button>
             </div>
+            {editId === node.id ? (
+              <form
+                className="mt-2 space-y-2"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void run(async () => {
+                    const next = await renameVpnNode({
+                      data: { id: node.id, name: editName, city: editCity, country: editCountry },
+                    });
+                    setEditId("");
+                    return next;
+                  }, "Название обновлено. В подписке и в списке оно сменится само");
+                }}
+              >
+                <input
+                  className="field"
+                  value={editName}
+                  maxLength={32}
+                  aria-label="Название сервера"
+                  onChange={(event) => setEditName(event.target.value)}
+                />
+                <div className="grid grid-cols-2 gap-2">
+                  <input
+                    className="field"
+                    value={editCountry}
+                    maxLength={40}
+                    placeholder="Страна"
+                    onChange={(event) => setEditCountry(event.target.value)}
+                  />
+                  <input
+                    className="field"
+                    value={editCity}
+                    maxLength={40}
+                    placeholder="Город"
+                    onChange={(event) => setEditCity(event.target.value)}
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="press h-9 rounded-lg bg-accent px-3 text-xs font-medium text-accent-fg disabled:opacity-40"
+                >
+                  Сохранить название
+                </button>
+              </form>
+            ) : null}
           </li>
         ))}
       </ul>

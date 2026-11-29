@@ -317,3 +317,18 @@ test("save_files reports a rejected file and keeps the rest", async () => {
   assert.equal(result.files[0].saved, true);
   assert.ok(result.files[1].error);
 });
+test("a copy-paste config is not saved, even when autonomy is on", async () => {
+  reset();
+  const tools = await pack("Замени аутбаунд и дай полный код для копипаста", { autonomy: "auto" });
+  assert.equal(tools.filesRequested, false);
+  assert.equal(tools.writeRequested, false);
+  const saved = JSON.parse(await tools.invoke("save_files", {
+    folder: "200 OK",
+    files: [{ path: "index.html", text: "<title>200 OK</title>" }],
+  }));
+  assert.ok(saved.error);
+  assert.equal(deps.saved, undefined);
+  const asked = await pack("Сохрани файл data.json на диск", { autonomy: "ask" });
+  assert.equal(asked.writeRequested, true);
+  assert.equal(asked.filesRequested, true);
+});

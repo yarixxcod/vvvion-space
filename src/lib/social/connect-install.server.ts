@@ -358,3 +358,29 @@ journalctl -u vvvion-connect-agent.service -n 8 --no-pager -o short-iso | tail -
     conn.end();
   }
 }
+
+/** Replace agent.py on a server that already runs Connect. Does not touch base.json, users or sing-box. */
+export async function refreshAgent(data: ConnectPlan, nodeId: string) {
+  if (!data.fingerprint || !nodeIdPattern.test(nodeId)) throw Error("Сначала подтвердите отпечаток SSH");
+  const owned = await ownedNode(nodeId, data.host);
+  if (!owned) throw Error("Этот адрес не совпадает с сервером в панели");
+  const { conn } = await session(data);
+  try {
+    const installed = await inspect(conn);
+    if (installed?.id !== nodeId) throw Error("На VPS другой узел Connect");
+    await write(conn, `${ROOT}/agent.py.next`, agentSource);
+    await command(
+      conn,
+      `set -eu
+install -m 600 -- ${ROOT}/agent.py.next ${ROOT}/agent.py
+rm -f -- ${ROOT}/agent.py.next
+systemctl restart vvvion-connect-agent.service
+systemctl is-active --quiet vvvion-connect-agent.service`,
+    );
+    const sql = await getSql();
+    await sql`update vpn_nodes set load_note = 'Агент обновлён, ждём конфиг', route_error = '' where id = ${nodeId}`;
+    return { ok: true };
+  } finally {
+    conn.end();
+  }
+}

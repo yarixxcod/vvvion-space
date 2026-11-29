@@ -15,6 +15,30 @@ class AgentTest(unittest.TestCase):
   self.assertEqual(hy['inbounds'][0]['users'][0]['password'],users[0]['secret'])
   self.assertEqual(agent.patch_config(base,[],'vless')['inbounds'][0]['users'],[])
   self.assertEqual(base['inbounds'][0]['users'],[])
+ def test_route_blocks_domains_and_keeps_users(self):
+  users=[{'userId':'one','email':'vvvion:one:account','secret':str(uuid.uuid4())}]
+  base={'inbounds':[{'users':[],'tag':'connect-in'}],'outbounds':[{'type':'direct','tag':'direct'}],'experimental':{'v2ray_api':{'stats':{}}}}
+  route={'rev':2,'block':['Ads.Example.com','*.doubleclick.net'],'proxy':['one.example'],'outbound':'hy2://secret-token@203.0.113.10:443?sni=www.microsoft.com&obfs=salamander&obfs-password=obfs-secret','final':'direct'}
+  patched=agent.patch_config(base,users,'hy2',route)
+  self.assertEqual(patched['inbounds'][0]['users'][0]['password'],users[0]['secret'])
+  self.assertEqual(patched['inbounds'][0]['sniff'],True)
+  self.assertEqual(base['inbounds'][0]['users'],[])
+  self.assertNotIn('route',base)
+  self.assertEqual(patched['route']['rules'][0]['outbound'],'block')
+  self.assertEqual(patched['route']['rules'][0]['domain_suffix'],['ads.example.com','doubleclick.net'])
+  self.assertEqual(patched['route']['rules'][1]['domain_suffix'],['one.example'])
+  self.assertEqual(patched['route']['final'],'direct')
+  proxy=next(item for item in patched['outbounds'] if item['tag']=='proxy')
+  self.assertEqual(proxy['type'],'hysteria2')
+  self.assertEqual(proxy['server'],'203.0.113.10')
+  self.assertEqual(proxy['password'],'secret-token')
+  self.assertEqual(proxy['obfs']['type'],'salamander')
+  self.assertNotIn('route',agent.patch_config(base,[],'hy2',{'block':[],'proxy':[],'outbound':'','final':'direct'}))
+  with self.assertRaises(ValueError):
+   agent.patch_config(base,[],'hy2',{'block':['not a domain'],'proxy':[],'outbound':'','final':'direct'})
+  plain=agent.patch_config(base,users,'vless')
+  self.assertNotIn('route',plain)
+  self.assertEqual(plain['inbounds'][0]['users'][0]['uuid'],users[0]['secret'])
  def test_counters_replays_restarts_and_devices(self):
   users=[{'email':'a','userId':'one'},{'email':'b','userId':'one'}];state={}
   stats=lambda a,b:{'user>>>a>>>traffic>>>uplink':a,'user>>>b>>>traffic>>>downlink':b}

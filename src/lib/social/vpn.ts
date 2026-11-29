@@ -4,6 +4,13 @@ import { getSql, withTransaction } from "@/lib/db";
 import { assertActive, assertAdmin } from "@/lib/social/access";
 import { priceOf } from "@/lib/social/prices";
 import {
+  decodeConnectRoute,
+  encodeConnectRoute,
+  outboundLabel,
+  routeFromAdmin,
+  type ConnectRoute,
+} from "@/lib/social/connect-route";
+import {
   accessOf,
   quotaForPlan,
   canSwitchPlan,
@@ -46,6 +53,13 @@ export type VpnNode = {
   pingMs: number | null;
   clientCount: number | null;
   sharedCut: boolean;
+  routeRev: number;
+  routeAppliedRev: number;
+  routeError: string;
+  agentRev: number;
+  route: ConnectRoute;
+  outboundLabel: string;
+  routeHasPrev: boolean;
 };
 
 export type VpnPlace = {
@@ -144,6 +158,32 @@ function nodeUri(value: unknown): string {
     throw new Error("Нужна одна ссылка vless:// или hy2://");
   }
   return uri;
+}
+
+function routeView(
+  overlay: string,
+  prev: string,
+  rev: number,
+  applied: number,
+  error: string,
+  agentRev: number,
+): Pick<VpnNode, "routeRev" | "routeAppliedRev" | "routeError" | "agentRev" | "route" | "outboundLabel" | "routeHasPrev"> {
+  let route = { block: [] as string[], proxy: [] as string[], outbound: "", final: "direct" as "direct" | "proxy" };
+  let broken = "";
+  try {
+    route = decodeConnectRoute(overlay || "");
+  } catch {
+    broken = "Сохранённый фильтр не читается";
+  }
+  return {
+    routeRev: Number(rev) || 0,
+    routeAppliedRev: Number(applied) || 0,
+    routeError: broken || error || "",
+    agentRev: Number(agentRev) || 0,
+    route: { block: route.block, proxy: route.proxy, outbound: "", final: route.final },
+    outboundLabel: outboundLabel(route.outbound),
+    routeHasPrev: Boolean(prev && prev !== (overlay || "")),
+  };
 }
 
 function gbOf(value: unknown): number {
@@ -633,9 +673,16 @@ async function readDesk(): Promise<VpnDesk> {
     ping_ms: number | null;
     client_count: number | null;
     shared_cut: boolean;
+    route_overlay: string;
+    route_prev: string;
+    route_rev: number;
+    route_applied_rev: number;
+    route_error: string;
+    agent_rev: number;
   }>`
     select id, name, uri, enabled, country, city, protocol, host, reach, maintenance, agent_enrolled,
-           last_check_at::text as last_check_at, last_error, load_note, ping_ms, client_count, shared_cut
+           last_check_at::text as last_check_at, last_error, load_note, ping_ms, client_count, shared_cut,
+           route_overlay, route_prev, route_rev, route_applied_rev, route_error, agent_rev
     from vpn_nodes
     order by created_at asc
   `;
@@ -689,6 +736,7 @@ async function readDesk(): Promise<VpnDesk> {
       pingMs: row.ping_ms == null ? null : Number(row.ping_ms),
       clientCount: row.client_count == null ? null : Number(row.client_count),
       sharedCut: Boolean(row.shared_cut),
+      ...routeView(row.route_overlay, row.route_prev, row.route_rev, row.route_applied_rev, row.route_error, row.agent_rev),
     })),
     price: await priceOf("vpn", VPN_PRICE),
     days: VPN_DAYS,
@@ -859,6 +907,99 @@ export const saveVpnNode = createServerFn({ method: "POST" })
         values (${crypto.randomUUID()}, ${data.name}, ${data.uri}, ${data.country}, ${data.city}, ${data.host}, ${data.protocol})
       `;
     }
+    return readDesk();
+  });
+
+export const renameVpnNode = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => {
+    const raw =
+      input && typeof input === "object"
+        ? (input as { id?: unknown; name?: unknown; city?: unknown; country?: unknown })
+        : {};
+    if (typeof raw.id !== "string" || !/^[A-Za-z0-9_-]{8,80}$/.test(raw.id))
+      throw new Error("Сервер не найден");
+    const clip = (value: unknown, max: number) =>
+      typeof value === "string" ? value.trim().replace(/\s+/g, " ").slice(0, max) : "";
+    return { id: raw.id, name: nodeName(raw.name), city: clip(raw.city, 40), country: clip(raw.country, 40) };
+  })
+  .handler(async ({ context, data }): Promise<VpnDesk> => {
+    await assertAdmin(context.userId);
+    const sql = await getSql();
+    const rows = await sql<{ id: string }>`
+      update vpn_nodes set name = ${data.name}, city = ${data.city}, country = ${data.country}
+      where id = ${data.id}
+      returning id
+    `;
+    if (!rows.length) throw new Error("Сервер не найден");
+    return readDesk();
+  });
+
+export const saveVpnRoute = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => {
+    const raw = input && typeof input === "object" ? (input as { id?: unknown }) : {};
+    if (typeof raw.id !== "string" || !/^[A-Za-z0-9_-]{8,80}$/.test(raw.id))
+      throw new Error("Сервер не найден");
+    return { id: raw.id, input };
+  })
+  .handler(async ({ context, data }): Promise<VpnDesk> => {
+    await assertAdmin(context.userId);
+    const sql = await getSql();
+    const rows = await sql<{ route_overlay: string; agent_enrolled: boolean }>`
+      select route_overlay, agent_enrolled from vpn_nodes where id = ${data.id}
+    `;
+    const node = rows[0];
+    if (!node) throw new Error("Сервер не найден");
+    if (!node.agent_enrolled) throw new Error("Конфиг меняется у сервера, где уже стоит агент");
+    let current;
+    try {
+      current = decodeConnectRoute(node.route_overlay || "");
+    } catch {
+      throw new Error("Сохранённый фильтр повреждён. Сначала откатите его");
+    }
+    const next = routeFromAdmin(data.input, current.outbound);
+    const encoded = encodeConnectRoute(next);
+    if (encoded === (node.route_overlay || "")) return readDesk();
+    await sql`
+      update vpn_nodes
+      set route_prev = ${node.route_overlay || ""}, route_overlay = ${encoded},
+          route_rev = route_rev + 1, route_error = ''
+      where id = ${data.id}
+    `;
+    await audit(context.userId, null, "route", data.id);
+    return readDesk();
+  });
+
+export const rollbackVpnRoute = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => {
+    if (typeof input !== "string" || !/^[A-Za-z0-9_-]{8,80}$/.test(input))
+      throw new Error("Сервер не найден");
+    return input;
+  })
+  .handler(async ({ context, data }): Promise<VpnDesk> => {
+    await assertAdmin(context.userId);
+    const sql = await getSql();
+    const rows = await sql<{ route_overlay: string; route_prev: string; agent_enrolled: boolean }>`
+      select route_overlay, route_prev, agent_enrolled from vpn_nodes where id = ${data}
+    `;
+    const node = rows[0];
+    if (!node) throw new Error("Сервер не найден");
+    if (!node.agent_enrolled) throw new Error("Конфиг меняется у сервера, где уже стоит агент");
+    if (!(node.route_prev || "") && !(node.route_overlay || "")) throw new Error("Откатывать нечего");
+    try {
+      decodeConnectRoute(node.route_prev || "");
+    } catch {
+      throw new Error("Предыдущий фильтр повреждён");
+    }
+    await sql`
+      update vpn_nodes
+      set route_overlay = ${node.route_prev || ""}, route_prev = ${node.route_overlay || ""},
+          route_rev = route_rev + 1, route_error = ''
+      where id = ${data}
+    `;
+    await audit(context.userId, null, "route-rollback", data);
     return readDesk();
   });
 
@@ -1257,8 +1398,10 @@ export const handleVpnAgent=createServerOnlyFn(async (request: Request): Promise
     agent_enrolled: boolean;
     shared_cut: boolean;
     reach: string;
+    route_overlay: string;
+    route_rev: number;
   }>`
-    select id, name, protocol, uri, agent_enrolled, shared_cut, reach from vpn_nodes where id = ${nodeId} limit 1
+    select id, name, protocol, uri, agent_enrolled, shared_cut, reach, route_overlay, route_rev from vpn_nodes where id = ${nodeId} limit 1
   `;
   const node = nodes[0];
   if (!node) return deny(404, "Сервер не найден");
@@ -1345,6 +1488,18 @@ export const handleVpnAgent=createServerOnlyFn(async (request: Request): Promise
       shared: shared && shared.protocol === protocol ? shared.secret : null,
     });
     await sql`update vpn_nodes set last_check_at = now(), client_count = ${users.length} where id = ${nodeId}`;
+    let route: { block: string[]; proxy: string[]; outbound: string; final: "direct" | "proxy" } = {
+      block: [],
+      proxy: [],
+      outbound: "",
+      final: "direct",
+    };
+    try {
+      const decoded = decodeConnectRoute(node.route_overlay || "");
+      route = { block: decoded.block, proxy: decoded.proxy, outbound: decoded.outbound, final: decoded.final };
+    } catch {
+      await sql`update vpn_nodes set route_error = 'Сохранённый фильтр не читается' where id = ${nodeId}`;
+    }
     return Response.json(
       {
         enforced: Boolean(node.agent_enrolled) && Boolean(node.shared_cut),
@@ -1352,6 +1507,7 @@ export const handleVpnAgent=createServerOnlyFn(async (request: Request): Promise
         dropShared: !install.sharedKept,
         shared: install.sharedKept ? (shared?.secret ?? null) : null,
         users,
+        route: { rev: Number(node.route_rev) || 0, ...route },
       },
       quiet,
     );
@@ -1378,6 +1534,17 @@ export const handleVpnAgent=createServerOnlyFn(async (request: Request): Promise
       where node_id = ${nodeId} and status = 'pending'
     `;
     await audit(null, null, body.ok === true ? "applied" : "apply-failed", nodeId);
+    const agentRev = Number(body.agentRev);
+    const routeRev = Number(body.routeRev);
+    if (Number.isInteger(agentRev) && agentRev > 0 && agentRev < 1000)
+      await sql`update vpn_nodes set agent_rev = ${agentRev} where id = ${nodeId}`;
+    if (body.ok === true && Number.isInteger(routeRev) && routeRev >= 0 && routeRev < 1000000)
+      await sql`update vpn_nodes set route_applied_rev = ${routeRev}, route_error = '' where id = ${nodeId}`;
+    else if (body.ok !== true && Number.isInteger(agentRev) && agentRev >= 2)
+      await sql`
+        update vpn_nodes set route_error = ${error || "Агент не применил конфиг"}
+        where id = ${nodeId} and route_rev > route_applied_rev
+      `;
     return Response.json({ enrolled: mark.enrolled, reach: mark.reach }, quiet);
   }
   if (body.op === "report") {
