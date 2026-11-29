@@ -694,7 +694,7 @@ function MoreSheet({ onClose, children }: { onClose: () => void; children: React
           <p className="text-[11px] font-medium tracking-[0.16em] text-faint uppercase">{ui(lang,"composerMore")}</p>
           <button
             type="button"
-            className="press grid size-9 place-items-center rounded-xl text-muted"
+            className="press grid size-11 place-items-center rounded-xl text-muted"
             aria-label={ui(lang,"close")}
             onClick={onClose}
           >
