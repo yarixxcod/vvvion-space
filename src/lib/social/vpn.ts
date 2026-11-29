@@ -124,6 +124,7 @@ export type VpnDesk = {
   days: number;
   trafficBytes: number;
   activeLinks: number;
+  nodeUpdateSubscriptions: number;
   totalLinks: number;
   pullsDay: number;
   plans: VpnPlanRow[];
@@ -731,8 +732,29 @@ async function readDesk(): Promise<VpnDesk> {
     order by created_at asc
   `;
   const plans = await availablePlans();
-  const stats = await sql<{ active: number; total: number; pulls: number }>`
+  const legacyTraffic = await trafficBytes();
+  const baseQuota = quotaForPlan("base", null, legacyTraffic);
+  const stats = await sql<{ active: number; eligible: number; total: number; pulls: number }>`
+    with eligible_passes as (
+      select user_id, plan_id
+      from vpn_passes
+      where until_at > now() and blocked_at is null
+    ), usage as (
+      select c.user_id,
+        sum(greatest(c.upload_bytes - c.baseline_upload, 0)) +
+        sum(greatest(c.download_bytes - c.baseline_download, 0)) as bytes
+      from vpn_counters c join eligible_passes p on p.user_id = c.user_id
+      group by c.user_id
+    )
     select
+      (select count(*) from eligible_passes p
+       left join usage u on u.user_id = p.user_id
+       left join vpn_plans plan on plan.id = p.plan_id
+       where coalesce(u.bytes, 0) < case
+         when p.plan_id <> 'base' and plan.traffic_bytes between 1 and 9007199254740991
+         then plan.traffic_bytes
+         else ${baseQuota}::bigint
+       end)::int as eligible,
       (select count(*) from vpn_passes where until_at > now())::int as active,
       (select count(*) from vpn_passes)::int as total,
       (select count(*) from vpn_pulls where at > now() - interval '24 hours')::int as pulls
@@ -784,7 +806,8 @@ async function readDesk(): Promise<VpnDesk> {
     })),
     price: await priceOf("vpn", VPN_PRICE),
     days: VPN_DAYS,
-    trafficBytes: await trafficBytes(),
+    trafficBytes: legacyTraffic,
+    nodeUpdateSubscriptions: Number(stats[0]?.eligible ?? 0),
     activeLinks: Number(stats[0]?.active ?? 0),
     totalLinks: Number(stats[0]?.total ?? 0),
     pullsDay: Number(stats[0]?.pulls ?? 0),

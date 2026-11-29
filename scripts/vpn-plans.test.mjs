@@ -385,3 +385,23 @@ test("Connect account metadata requires a valid pass or unrevoked device token",
     await db.close();
   }
 });
+
+test("node updates count only subscriptions that can receive nodes", async () => {
+  const { db, sql, vpn } = await vpnFixture();
+  try {
+    await sql`update vpn_plan set traffic_bytes=100 where id=1`;
+    await sql`insert into "user" values ('expired', 'E', 'e@test', true), ('quota', 'Q', 'q@test', true)`;
+    await sql`insert into vpn_passes (user_id, token, until_at, plan_id, blocked_at)
+      values ('alice', 'active-test-pass-00000', now()+interval '1 day', 'base', null),
+             ('bob', 'blocked-test-pass-0000', now()+interval '1 day', 'base', now()),
+             ('expired', 'expired-test-pass-0000', now()-interval '1 day', 'base', null),
+             ('quota', 'quota-test-pass-000000', now()+interval '1 day', 'base', null)`;
+    await sql`insert into vpn_counters (user_id, node_id, upload_bytes, download_bytes)
+      values ('quota', 'counted', 40, 60)`;
+    assert.equal((await vpn.getVpnDesk()).nodeUpdateSubscriptions, 1);
+    await sql`update vpn_passes set plan_id='plus' where user_id='quota'`;
+    assert.equal((await vpn.getVpnDesk()).nodeUpdateSubscriptions, 2);
+  } finally {
+    await db.close();
+  }
+});
