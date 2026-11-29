@@ -27,6 +27,7 @@ import {
   type VpnPlatform,
 } from "@/lib/social/vpn-ui";
 import { useLang, useTx } from "@/lib/lang";
+import { nativeVpnImporter, nativeVpnSubscriptionUrl } from "@/lib/native/vpn";
 
 function Qr({ value, label }: { value: string; label: string }) {
   const qr = encode(value);
@@ -65,6 +66,9 @@ export function VpnService({ onBack }: { onBack: () => void }) {
     body: string;
     task: () => Promise<VpnShowcase>;
   } | null>(null);
+  const [canImport, setCanImport] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const importPending = useRef(false);
   const keys = useRef(new Map<string, string>());
   const amount = (n: number) => `${n.toLocaleString(lang)} ${t("вуб", "vub", "вуб")}`;
   const gb = (n: number | null) =>
@@ -113,6 +117,14 @@ export function VpnService({ onBack }: { onBack: () => void }) {
     setOrigin(window.location.origin);
     setPlatform(vpnPlatform(navigator.userAgent));
     load();
+    const checkBridge = () => setCanImport(Boolean(nativeVpnImporter(window)));
+    checkBridge();
+    window.addEventListener("vvvion-app-ready", checkBridge);
+    window.addEventListener("vvvion-desktop-ready", checkBridge);
+    return () => {
+      window.removeEventListener("vvvion-app-ready", checkBridge);
+      window.removeEventListener("vvvion-desktop-ready", checkBridge);
+    };
   }, []);
   async function run(task: () => Promise<VpnShowcase>) {
     if (busy) return;
@@ -142,6 +154,40 @@ export function VpnService({ onBack }: { onBack: () => void }) {
       );
     }
   }
+  async function importInApp() {
+    if (importPending.current) return;
+    if (!row?.active || !row.token) {
+      toast.error(t("Нужна активная подписка", "An active subscription is required", "Белсенді жазылым қажет"));
+      return;
+    }
+    const importer = nativeVpnImporter(window);
+    const unavailable = () => toast.error(
+      t("Импорт недоступен. Скопируйте ссылку", "Import unavailable. Copy the link", "Импорт қолжетімсіз. Сілтемені көшіріңіз"),
+    );
+    if (!importer) {
+      unavailable();
+      return;
+    }
+    importPending.current = true;
+    setImporting(true);
+    try {
+      if (await importer(nativeVpnSubscriptionUrl(row.token))) {
+        toast(t("Подтвердите импорт в приложении", "Confirm the import in the app", "Импортты қолданбада растаңыз"));
+      } else {
+        toast.error(t(
+          "Приложение не приняло импорт. Повторите через 30 секунд или скопируйте ссылку",
+          "The app could not accept the import. Try again in 30 seconds or copy the link",
+          "Қолданба импортты қабылдамады. 30 секундтан кейін қайталаңыз немесе сілтемені көшіріңіз",
+        ));
+      }
+    } catch {
+      unavailable();
+    } finally {
+      importPending.current = false;
+      setImporting(false);
+    }
+  }
+
   const url = row?.token && origin ? `${origin}/api/vpn/${row.token}` : "";
   const activeDevices = row?.devices.filter((d) => !d.revoked) || [];
   const status = vpnServiceStatus(row?.places || []);
@@ -292,6 +338,17 @@ export function VpnService({ onBack }: { onBack: () => void }) {
                         "Қолданба жазылымды әлі жүктемеді: сілтемені қолданбада ашыңыз",
                       )}
                 </p>
+                {row.active && canImport ? (
+                  <button
+                    type="button"
+                    className={`${button} mt-4 bg-accent text-accent-fg`}
+                    disabled={importing}
+                    onClick={() => void importInApp()}
+                  >
+                    <Smartphone className="size-4" />
+                    {t("Подключить в приложении", "Connect in the app", "Қолданбада қосылу")}
+                  </button>
+                ) : null}
                 <div className="mt-4 grid gap-2 sm:grid-cols-3">
                   {vpnApps(platform).map((app) => (
                     <article key={app.id} className="rounded-2xl border border-line bg-bg p-3">
