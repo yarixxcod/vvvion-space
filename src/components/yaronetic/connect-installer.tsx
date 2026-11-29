@@ -16,6 +16,7 @@ const INITIAL: ConnectPlan = {
   protocol: "vless",
   port: 443,
   tls: "reality",
+  obfs: "salamander",
   sni: "www.microsoft.com",
   handshake: "www.microsoft.com",
   handshakePort: 443,
@@ -162,7 +163,7 @@ export function ConnectInstaller({ onDesk }: { onDesk: (desk: VpnDesk) => void }
                 onChange={(e) =>
                   change({
                     protocol: e.target.value as "vless" | "hy2",
-                    tls: e.target.value === "hy2" ? "certificate" : "reality",
+                    tls: e.target.value === "hy2" ? "pinned" : "reality",
                   })
                 }
               >
@@ -189,6 +190,33 @@ export function ConnectInstaller({ onDesk }: { onDesk: (desk: VpnDesk) => void }
                 <option value="certificate">TLS · свой сертификат</option>
               </select>
             </label>
+          ) : null}
+          {plan.protocol === "hy2" ? (
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="block text-xs text-muted">
+                Обфускация UDP
+                <select className="field mt-1" value={plan.obfs}
+                  onChange={(event) => change({ obfs: event.target.value as ConnectPlan["obfs"] })}>
+                  <option value="none">Без обфускации</option>
+                  <option value="salamander">Salamander</option>
+                  <option value="gecko">Gecko · экспериментальный</option>
+                </select>
+              </label>
+              <label className="block text-xs text-muted">
+                Сертификат TLS
+                <select className="field mt-1" value={plan.tls}
+                  onChange={(event) => change({ tls: event.target.value as ConnectPlan["tls"] })}>
+                  <option value="pinned">Создать на VPS · SHA-256</option>
+                  <option value="certificate">Использовать свой сертификат</option>
+                </select>
+              </label>
+              <p className="text-xs leading-relaxed text-muted sm:col-span-2">
+                {plan.obfs === "gecko"
+                  ? "Gecko требует поддержки на клиенте, например sing-box 1.14+ или Hysteria 2.9.2+."
+                  : plan.obfs === "salamander" ? "Пароль для Salamander создаётся на VPS и добавляется в подписку." : "Обычный транспорт QUIC без дополнительной обфускации."}
+                {plan.obfs !== "none" ? " В этом режиме порт не обслуживает обычный HTTP/3." : null}
+              </p>
+            </div>
           ) : null}
           <Field
             label="SNI · имя TLS-сервера"
@@ -222,6 +250,12 @@ export function ConnectInstaller({ onDesk }: { onDesk: (desk: VpnDesk) => void }
                 VPS. Доступность зависит от сети и выбранного сервера.
               </p>
             </>
+          ) : plan.tls === "pinned" ? (
+            <p className="text-xs leading-relaxed text-muted">
+              VPS создаст собственный сертификат для указанного SNI. Используйте клиент, который
+              проверяет pinSHA256 в ссылках Hysteria 2. Если приложение игнорирует отпечаток,
+              выберите свой доверенный сертификат. При замене сертификата обновите ссылку.
+            </p>
           ) : (
             <>
               <Field

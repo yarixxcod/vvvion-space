@@ -28,3 +28,13 @@ test("rejects shell metacharacters, invalid ports, ssh collisions and malformed 
   ])
     assert.throws(() => connectPlan({ ...valid, ...patch }));
 });
+
+test("HY2 isolates the selected obfuscator and permits generated pinned TLS", () => {
+  for (const obfs of ["none", "salamander", "gecko"]) {
+    const plan = connectPlan({ ...valid, protocol: "hy2", tls: "pinned", obfs });
+    assert.equal(plan.tls, "pinned");
+    assert.equal(plan.obfs, obfs);
+  }
+  assert.equal(connectPlan({ ...valid, tls: "pinned", obfs: "gecko" }).obfs, "none");
+  assert.throws(() => connectPlan({ ...valid, protocol: "hy2", tls: "pinned", obfs: "unknown" }));
+});

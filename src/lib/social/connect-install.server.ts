@@ -151,7 +151,7 @@ export async function probeServer(data: ConnectPlan) {
 export async function installServer(data: ConnectPlan) {
   if (!data.fingerprint) throw Error("Сначала проверьте и подтвердите отпечаток SSH");
   // Resolve all public endpoints before an authenticated SSH connection; pin its IP.
-  await lookupPublic(data.handshake);
+  if (data.tls === "reality") await lookupPublic(data.handshake);
   const id = crypto.randomUUID(),
     token = connectNodeToken(id);
   const { conn } = await session(data);

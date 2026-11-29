@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Detached, fresh-server-only installer. Source and Go toolchain are pinned."""
-import json, os, platform, subprocess, tarfile, urllib.request, hashlib, shutil
+import ipaddress, json, os, platform, secrets, subprocess, tarfile, urllib.request, hashlib, shutil
+from urllib.parse import quote, urlencode
 from pathlib import Path
 from agent import ROOT, api, atomic
 
@@ -8,14 +9,78 @@ GO_VERSION='1.26.11'
 GO_SHA={'amd64':'9849f4e04ee35303714e34fbc3ac8ab44ea3e448a95aa182f91e3b9b79c710ec','arm64':'6c2f29b458b5add0835f18b776f69c8881a6d88428f1484a6da55755e620757e'}
 SING_VERSION='v1.14.6'
 
-def config(plan, private_key=''):
+def config(plan, private_key='', obfs_password=''):
     tls={'enabled':True,'server_name':plan['sni']}
     if plan['tls']=='reality':
         tls['reality']={'enabled':True,'handshake':{'server':plan['handshake'],'server_port':plan['handshakePort']},'private_key':private_key,'short_id':[plan['shortId']]}
     else: tls.update(certificate_path=plan['certPath'],key_path=plan['keyPath'])
     if plan['protocol']=='hy2': tls['alpn']=['h3']
     inbound={'type':'vless' if plan['protocol']=='vless' else 'hysteria2','tag':'connect-in','listen':'::','listen_port':plan['port'],'users':[],'tls':tls}
+    obfs = plan.get('obfs', 'none')
+    if plan['protocol'] == 'hy2' and obfs in ('salamander', 'gecko'):
+        if not obfs_password:
+            raise ValueError('Missing HY2 obfuscation password')
+        inbound['obfs'] = {'type': obfs, 'password': obfs_password}
     return {'log':{'level':'warn','timestamp':True},'inbounds':[inbound],'outbounds':[{'type':'direct','tag':'direct'}],'experimental':{'v2ray_api':{'listen':'127.0.0.1:10085','stats':{'enabled':True,'users':[]}}}}
+
+def prepare_certificate(plan, root=ROOT):
+    """Generate a node-specific certificate and return the official HY2 DER pin."""
+    if plan['tls'] == 'reality':
+        return ''
+    try:
+        ipaddress.ip_address(plan['sni'])
+        san_type, name_flag = 'IP', '-checkip'
+    except ValueError:
+        san_type, name_flag = 'DNS', '-checkhost'
+    if plan['tls'] == 'pinned':
+        plan['certPath'] = str(root / 'node.crt')
+        plan['keyPath'] = str(root / 'node.key')
+        subprocess.run([
+            'openssl', 'req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1',
+            '-nodes', '-sha256', '-days', '825', '-subj', '/CN=VVVion Connect',
+            '-addext', f"subjectAltName={san_type}:{plan['sni']}",
+            '-addext', 'extendedKeyUsage=serverAuth', '-addext', 'basicConstraints=critical,CA:FALSE',
+            '-keyout', plan['keyPath'], '-out', plan['certPath'],
+        ], check=True, capture_output=True, timeout=15)
+        Path(plan['keyPath']).chmod(0o600)
+    cert = ['openssl', 'x509', '-in', plan['certPath']]
+    checked = subprocess.run([*cert, name_flag, plan['sni'], '-noout'],
+                             capture_output=True, text=True, timeout=10)
+    if checked.returncode or 'does match certificate' not in checked.stdout:
+        raise ValueError('TLS certificate name mismatch')
+    subprocess.run([*cert, '-checkend', '0', '-noout'], check=True, capture_output=True, timeout=10)
+    if plan['tls'] == 'pinned':
+        der = subprocess.check_output([*cert, '-outform', 'DER'], timeout=10)
+        return hashlib.sha256(der).hexdigest()
+    return ''
+
+def subscription_uri(plan, public_key='', obfs_password='', certificate_pin=''):
+    host = plan['host']
+    if ':' in host:
+        host = '[' + host + ']'
+    query = {'sni': plan['sni']}
+    if plan['protocol'] == 'vless':
+        query.update(type='tcp', security=plan['tls']=='reality' and 'reality' or 'tls',
+                     flow='xtls-rprx-vision', fp='chrome')
+        if public_key:
+            query.update(pbk=public_key, sid=plan['shortId'])
+    else:
+        query['alpn'] = 'h3'
+        obfs = plan.get('obfs', 'none')
+        if obfs in ('gecko', 'salamander'):
+            if not obfs_password:
+                raise ValueError('Missing HY2 obfuscation password')
+            query.update({'obfs': obfs, 'obfs-password': obfs_password})
+        if plan['tls'] == 'pinned':
+            if not certificate_pin:
+                raise ValueError('Missing HY2 certificate pin')
+            # The official client skips CA validation but still enforces this exact certificate pin.
+            query.update(insecure='1', pinSHA256=certificate_pin)
+    scheme = plan['protocol']
+    return f"{scheme}://{{secret}}@{host}:{plan['port']}?{urlencode(query)}#{quote(plan['name'], safe='')}"
+
+class CertificateError(Exception):
+    pass
 
 def install():
     settings=json.loads((ROOT/'settings.json').read_text());plan=settings['plan']
@@ -27,6 +92,11 @@ def install():
         env=dict(os.environ,DEBIAN_FRONTEND='noninteractive')
         subprocess.run(['apt-get','update'],check=True,timeout=300,env=env)
         subprocess.run(['apt-get','install','-y','--no-install-recommends','python3-grpcio','ca-certificates','openssl'],check=True,timeout=600,env=env)
+        phase('Проверяем сертификат TLS')
+        try:
+            certificate_pin = prepare_certificate(plan)
+        except (ValueError, OSError, subprocess.SubprocessError):
+            raise CertificateError from None
         phase('Собираем sing-box со счётчиками пользователей')
         arch={'x86_64':'amd64','aarch64':'arm64'}[platform.machine()]
         archive=ROOT/'go.tar.gz'
@@ -40,28 +110,15 @@ def install():
         env=dict(os.environ,GOBIN=str(ROOT),GOMAXPROCS='2',GOMEMLIMIT='512MiB',GOTOOLCHAIN='local',CGO_ENABLED='0',GOSUMDB='sum.golang.org',GOPATH=str(ROOT/'build'),GOCACHE=str(ROOT/'build-cache'))
         subprocess.run([str(ROOT/'go/bin/go'),'install','-p','1','-tags','with_quic,with_utls,with_v2ray_api','github.com/sagernet/sing-box/cmd/sing-box@'+SING_VERSION],check=True,timeout=1800,env=env)
         for build_dir in ['go','build','build-cache']: shutil.rmtree(ROOT/build_dir)
-        if plan['tls']=='certificate':
-            import ipaddress
-            try: ipaddress.ip_address(plan['sni']); name_flag='-checkip'
-            except ValueError: name_flag='-checkhost'
-            subprocess.run(['openssl','x509','-in',plan['certPath'],name_flag,plan['sni'],'-noout'],check=True,capture_output=True,timeout=10)
-            subprocess.run(['openssl','x509','-in',plan['certPath'],'-checkend','0','-noout'],check=True,capture_output=True,timeout=10)
         private,public='',''
         if plan['tls']=='reality':
             keys=subprocess.check_output([str(ROOT/'sing-box'),'generate','reality-keypair'],text=True,timeout=10)
             rows=dict(line.split(': ',1) for line in keys.strip().splitlines())
             private,public=rows['PrivateKey'],rows['PublicKey']
         phase('Проверяем конфигурацию и запускаем службы')
-        atomic(ROOT/'base.json',config(plan,private))
-        from urllib.parse import urlencode, quote
-        host=plan['host']
-        if ':' in host: host='['+host+']'
-        query={'sni':plan['sni']}
-        if plan['protocol']=='vless':
-            query.update(type='tcp',security=plan['tls']=='reality' and 'reality' or 'tls',flow='xtls-rprx-vision',fp='chrome')
-            if public: query.update(pbk=public,sid=plan['shortId'])
-        else: query['alpn']='h3'
-        settings['uri']=plan['protocol']+'://{secret}@'+host+':'+str(plan['port'])+'?'+urlencode(query)+'#'+quote(plan['name'])
+        obfs_password = secrets.token_urlsafe(32) if plan.get('obfs') in ('salamander', 'gecko') else ''
+        atomic(ROOT/'base.json', config(plan, private, obfs_password))
+        settings['uri'] = subscription_uri(plan, public, obfs_password, certificate_pin)
         atomic(ROOT/'settings.json',settings)
         # Check features, TLS certificate, keys and syntax before opening the listener.
         subprocess.run([str(ROOT/'sing-box'),'check','-c',str(ROOT/'base.json')],check=True,capture_output=True,timeout=15)
@@ -100,9 +157,10 @@ WantedBy=multi-user.target
             subprocess.run([ufw,'allow',str(plan['port'])+('/udp' if plan['protocol']=='hy2' else '/tcp')],check=True,timeout=20)
         subprocess.run(['systemctl','start','vvvion-connect-agent.service'],check=True,timeout=20)
         atomic(ROOT/'install-status.json',{'phase':'Ожидаем первый отчёт агента'})
-    except Exception:
-        atomic(ROOT/'install-status.json',{'phase':'Ошибка установки: проверьте журнал службы на VPS'})
-        try: api(settings,'installation',phase='Ошибка установки: проверьте журнал службы на VPS')
+    except Exception as error:
+        note = 'Ошибка TLS: проверьте SNI, срок сертификата и пути на VPS' if isinstance(error, CertificateError) else 'Ошибка установки: проверьте журнал службы на VPS'
+        atomic(ROOT/'install-status.json',{'phase':note})
+        try: api(settings,'installation',phase=note)
         except Exception: pass
         raise RuntimeError('Connect installation failed; inspect local systemd journal') from None
 

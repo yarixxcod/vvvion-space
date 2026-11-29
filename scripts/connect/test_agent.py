@@ -1,5 +1,6 @@
 import importlib.util, json, os, socket, subprocess, tempfile, threading, time, unittest, uuid
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 HERE=Path(__file__).parent
 spec=importlib.util.spec_from_file_location('agent',HERE/'agent.py');agent=importlib.util.module_from_spec(spec);spec.loader.exec_module(agent)
@@ -23,6 +24,35 @@ class AgentTest(unittest.TestCase):
  def test_grpc_decode_and_malformed(self):
   self.assertEqual(agent.decode_stats(b'\x0a\x07\x0a\x03abc\x10\x05'),{'abc':5})
   with self.assertRaises(ValueError): agent.decode_stats(b'\x0a\xff')
+ def test_hy2_generated_certificate_and_subscription(self):
+  with tempfile.TemporaryDirectory() as directory:
+   root=Path(directory)
+   plan={'protocol':'hy2','tls':'pinned','sni':'www.microsoft.com','host':'2001:db8::1','port':443,'name':'Connect'}
+   pin=bootstrap.prepare_certificate(plan,root)
+   actual=subprocess.check_output(['openssl','x509','-in',plan['certPath'],'-noout','-fingerprint','-sha256'],text=True)
+   self.assertEqual(pin,actual.strip().split('=')[1].replace(':','').lower())
+   self.assertEqual((root/'node.key').stat().st_mode & 0o777,0o600)
+   for obfs in ('none','salamander','gecko'):
+    plan['obfs']=obfs
+    inbound=bootstrap.config(plan,obfs_password='obfs-secret')['inbounds'][0]
+    uri=urlsplit(bootstrap.subscription_uri(plan,obfs_password='obfs-secret',certificate_pin=pin))
+    query=parse_qs(uri.query)
+    self.assertEqual(uri.scheme,'hy2')
+    self.assertEqual(uri.hostname,'2001:db8::1')
+    self.assertEqual(inbound['tls']['server_name'],query['sni'][0])
+    self.assertEqual(query['pinSHA256'],[pin])
+    self.assertEqual(query['insecure'],['1'])
+    if obfs == 'none':
+     self.assertNotIn('obfs',inbound)
+     self.assertNotIn('obfs',query)
+    else:
+     self.assertEqual(inbound['obfs'],{'type':query['obfs'][0],'password':query['obfs-password'][0]})
+   with self.assertRaises(ValueError):
+    bootstrap.subscription_uri(plan,obfs_password='obfs-secret')
+   with self.assertRaises(ValueError):
+    bootstrap.prepare_certificate({**plan,'tls':'certificate','sni':'other.example'},root)
+   trusted=parse_qs(urlsplit(bootstrap.subscription_uri({**plan,'tls':'certificate','obfs':'none'})).query)
+   self.assertNotIn('insecure',trusted)
  @unittest.skipUnless(os.environ.get('SING_BOX_BIN'),'set SING_BOX_BIN for actual protocol roundtrip')
  def test_actual_sing_box_vless_and_hy2(self):
   binary=os.environ['SING_BOX_BIN'];import grpc

@@ -9,7 +9,8 @@ export type ConnectPlan = {
   city: string;
   protocol: "vless" | "hy2";
   port: number;
-  tls: "reality" | "certificate";
+  tls: "reality" | "certificate" | "pinned";
+  obfs: "none" | "salamander" | "gecko";
   sni: string;
   handshake: string;
   handshakePort: number;
@@ -38,7 +39,13 @@ export function connectPlan(input: unknown): ConnectPlan {
   if (fingerprint && !/^SHA256:[A-Za-z0-9+/]{43}$/.test(fingerprint))
     throw Error("Некорректный отпечаток SSH");
   const protocol = r.protocol === "hy2" ? "hy2" : "vless";
-  const tls = protocol === "hy2" || r.tls === "certificate" ? "certificate" : "reality";
+  const tls = protocol === "hy2"
+    ? r.tls === "pinned" ? "pinned" : "certificate"
+    : r.tls === "certificate" ? "certificate" : "reality";
+  const obfs = protocol === "hy2" && (r.obfs === "salamander" || r.obfs === "gecko")
+    ? r.obfs : "none";
+  if (protocol === "hy2" && r.obfs != null && r.obfs !== obfs)
+    throw Error("Выберите поддерживаемый режим обфускации HY2");
   const sni = clean(r.sni, 253).toLowerCase();
   const handshake = clean(r.handshake, 253).toLowerCase() || sni;
   if (
@@ -74,6 +81,7 @@ export function connectPlan(input: unknown): ConnectPlan {
     protocol,
     port: listenPort,
     tls,
+    obfs,
     sni,
     handshake,
     handshakePort: port(r.handshakePort, 443),
