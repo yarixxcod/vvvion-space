@@ -6,6 +6,7 @@ import json
 import os
 import subprocess
 import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -93,7 +94,12 @@ def apply(settings, users):
     next_config=patch_config(base,users,settings['protocol'])
     path=ROOT/'config.json'
     text=json.dumps(next_config,sort_keys=True)
-    if path.exists() and json.dumps(json.loads(path.read_text()),sort_keys=True)==text: return False
+    if path.exists() and json.dumps(json.loads(path.read_text()),sort_keys=True)==text:
+        try:
+            read_stats()
+            return False
+        except Exception:
+            pass  # Retry a configuration left on disk by an interrupted start.
     candidate=ROOT/'candidate.json'
     atomic(candidate,next_config)
     subprocess.run([str(ROOT/'sing-box'),'check','-c',str(candidate)],check=True,capture_output=True,timeout=15)
@@ -106,8 +112,11 @@ def apply(settings, users):
         read_stats()  # Fail installation if the binary lacks functional user statistics.
     except Exception:
         if old is not None:
-            path.write_bytes(old)
+            atomic(path, json.loads(old))
             subprocess.run(['systemctl','restart','vvvion-connect.service'],capture_output=True,timeout=25)
+        else:
+            path.unlink(missing_ok=True)
+            subprocess.run(['systemctl','stop','vvvion-connect.service'],capture_output=True,timeout=25)
         raise
     return True
 
@@ -121,9 +130,14 @@ def run():
         try:
             if (ROOT/'config.json').exists():
                 generation=subprocess.check_output(['systemctl','show','-p','InvocationID','--value','vvvion-connect.service'],timeout=5).decode().strip()
-                totals=collect(state,read_stats(),users,generation)
-                atomic(state_path,state)
-                api(settings,'report',users=totals,reach='up')
+                try:
+                    raw = read_stats()
+                except Exception:
+                    raw = None  # Let apply repair a service whose stats endpoint is down.
+                if raw is not None:
+                    totals=collect(state,raw,users,generation)
+                    atomic(state_path,state)
+                    api(settings,'report',users=totals,reach='up')
             payload=api(settings,'pull')
             next_users=payload['users']
             # Establish zero baselines before a newly enrolled account can send traffic.
@@ -136,7 +150,13 @@ def run():
             api(settings,'applied',ok=True,clients=len(users))
             api(settings,'provisioned',uri=settings['uri'])
             last_ok=time.monotonic()
-        except Exception:
+        except Exception as error:
+            reason = type(error).__name__
+            if isinstance(error, urllib.error.HTTPError):
+                reason = f'HTTP {error.code}'
+            elif isinstance(error, subprocess.CalledProcessError):
+                reason = f'{Path(error.cmd[0]).name}, код {error.returncode}'
+            print('Агент Connect: синхронизация прервана (' + reason + ')', flush=True)
             # Never report invented zeros and never log credentials/provider bodies.
             try: api(settings,'report',reach='down',error='Агент не смог синхронизировать клиентов или счётчики')
             except Exception: pass

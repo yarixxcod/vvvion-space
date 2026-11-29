@@ -1,5 +1,6 @@
-import importlib.util, json, os, socket, subprocess, tempfile, threading, time, unittest, uuid
+import importlib.util, json, os, socket, subprocess, tempfile, threading, time, unittest, uuid, tarfile
 from pathlib import Path
+from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 HERE=Path(__file__).parent
@@ -53,6 +54,32 @@ class AgentTest(unittest.TestCase):
     bootstrap.prepare_certificate({**plan,'tls':'certificate','sni':'other.example'},root)
    trusted=parse_qs(urlsplit(bootstrap.subscription_uri({**plan,'tls':'certificate','obfs':'none'})).query)
    self.assertNotIn('insecure',trusted)
+ def test_go_archive_root_and_safe_members(self):
+  root=tarfile.TarInfo('go')
+  root.type=tarfile.DIRTYPE
+  binary=tarfile.TarInfo('go/bin/go')
+  link=tarfile.TarInfo('go/bin/link')
+  link.type=tarfile.SYMTYPE
+  class Archive:
+   def __init__(self, members): self.members=members
+   def getmembers(self): return self.members
+  self.assertEqual(list(bootstrap.archive_members(Archive([root,binary]))),[root,binary])
+  for bad in [link,tarfile.TarInfo('go/../escape'),tarfile.TarInfo('/go/bin/go')]:
+   with self.assertRaises(ValueError):
+    list(bootstrap.archive_members(Archive([bad])))
+ def test_agent_first_start_can_retry_for_both_protocols(self):
+  for protocol in ('hy2','vless'):
+   with self.subTest(protocol=protocol), tempfile.TemporaryDirectory() as directory:
+    root=Path(directory)
+    base={'inbounds':[{'users':[]}],'experimental':{'v2ray_api':{'stats':{}}}}
+    (root/'base.json').write_text(json.dumps(base))
+    settings={'protocol':protocol}
+    with patch.object(agent,'ROOT',root), patch.object(agent.subprocess,'run'), patch.object(agent.time,'sleep'), patch.object(agent,'read_stats',side_effect=[RuntimeError('not ready'),{}]):
+     with self.assertRaises(RuntimeError):
+      agent.apply(settings,[])
+     self.assertFalse((root/'config.json').exists())
+     self.assertTrue(agent.apply(settings,[]))
+     self.assertEqual(json.loads((root/'config.json').read_text()),agent.patch_config(base,[],protocol))
  @unittest.skipUnless(os.environ.get('SING_BOX_BIN'),'set SING_BOX_BIN for actual protocol roundtrip')
  def test_actual_sing_box_vless_and_hy2(self):
   binary=os.environ['SING_BOX_BIN'];import grpc

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Detached, fresh-server-only installer. Source and Go toolchain are pinned."""
+"""Detached installer. Source and Go toolchain are pinned."""
 import ipaddress, json, os, platform, secrets, subprocess, tarfile, urllib.request, hashlib, shutil
 from urllib.parse import quote, urlencode
 from pathlib import Path
@@ -49,6 +49,11 @@ def prepare_certificate(plan, root=ROOT):
     if checked.returncode or 'does match certificate' not in checked.stdout:
         raise ValueError('TLS certificate name mismatch')
     subprocess.run([*cert, '-checkend', '0', '-noout'], check=True, capture_output=True, timeout=10)
+    cert_key = subprocess.check_output([*cert, '-pubkey', '-noout'], timeout=10)
+    file_key = subprocess.check_output(['openssl', 'pkey', '-in', plan['keyPath'],
+                                       '-passin', 'pass:', '-pubout'], timeout=10, stderr=subprocess.PIPE)
+    if cert_key != file_key:
+        raise ValueError('TLS certificate and key do not match')
     if plan['tls'] == 'pinned':
         der = subprocess.check_output([*cert, '-outform', 'DER'], timeout=10)
         return hashlib.sha256(der).hexdigest()
@@ -82,30 +87,43 @@ def subscription_uri(plan, public_key='', obfs_password='', certificate_pin=''):
 class CertificateError(Exception):
     pass
 
+def archive_members(tar):
+    for member in tar.getmembers():
+        parts = Path(member.name).parts
+        if not parts or parts[0] != 'go' or '..' in parts or not (member.isdir() or member.isfile()):
+            raise ValueError('Invalid Go archive member')
+        yield member
+
 def install():
     settings=json.loads((ROOT/'settings.json').read_text());plan=settings['plan']
     def phase(note):
         atomic(ROOT/'install-status.json',{'phase':note})
-        api(settings,'installation',phase=note)
+        print(note, flush=True)
+        try: api(settings,'installation',phase=note)
+        except Exception as error: print('Панель временно недоступна: '+type(error).__name__, flush=True)
     try:
         phase('Устанавливаем зависимости')
         env=dict(os.environ,DEBIAN_FRONTEND='noninteractive')
+        phase('APT: обновляем списки пакетов')
         subprocess.run(['apt-get','update'],check=True,timeout=300,env=env)
+        phase('APT: устанавливаем OpenSSL и Python gRPC')
         subprocess.run(['apt-get','install','-y','--no-install-recommends','python3-grpcio','ca-certificates','openssl'],check=True,timeout=600,env=env)
         phase('Проверяем сертификат TLS')
         try:
             certificate_pin = prepare_certificate(plan)
-        except (ValueError, OSError, subprocess.SubprocessError):
+        except (ValueError, OSError, subprocess.SubprocessError) as error:
+            print('Проверка TLS: '+(str(error) if isinstance(error, ValueError) else type(error).__name__), flush=True)
             raise CertificateError from None
         phase('Собираем sing-box со счётчиками пользователей')
-        arch={'x86_64':'amd64','aarch64':'arm64'}[platform.machine()]
+        arch={'x86_64':'amd64','aarch64':'arm64'}.get(platform.machine())
+        if not arch: raise ValueError('Поддерживаются только x86_64 и aarch64')
         archive=ROOT/'go.tar.gz'
         with urllib.request.urlopen('https://go.dev/dl/go'+GO_VERSION+'.linux-'+arch+'.tar.gz',timeout=120) as src, open(archive,'wb') as out: shutil.copyfileobj(src,out)
         if hashlib.sha256(archive.read_bytes()).hexdigest()!=GO_SHA[arch]: raise ValueError('Go checksum mismatch')
+        phase('Распаковываем проверенный архив Go')
         with tarfile.open(archive) as tar:
-            for member in tar.getmembers():
-                if not member.name.startswith('go/') or '..' in Path(member.name).parts or member.issym() or member.islnk(): raise ValueError('invalid Go archive')
-            tar.extractall(ROOT)
+            tar.extractall(ROOT, members=list(archive_members(tar)))
+        phase('Go: собираем sing-box '+SING_VERSION)
         archive.unlink()
         env=dict(os.environ,GOBIN=str(ROOT),GOMAXPROCS='2',GOMEMLIMIT='512MiB',GOTOOLCHAIN='local',CGO_ENABLED='0',GOSUMDB='sum.golang.org',GOPATH=str(ROOT/'build'),GOCACHE=str(ROOT/'build-cache'))
         subprocess.run([str(ROOT/'go/bin/go'),'install','-p','1','-tags','with_quic,with_utls,with_v2ray_api','github.com/sagernet/sing-box/cmd/sing-box@'+SING_VERSION],check=True,timeout=1800,env=env)
@@ -121,7 +139,7 @@ def install():
         settings['uri'] = subscription_uri(plan, public, obfs_password, certificate_pin)
         atomic(ROOT/'settings.json',settings)
         # Check features, TLS certificate, keys and syntax before opening the listener.
-        subprocess.run([str(ROOT/'sing-box'),'check','-c',str(ROOT/'base.json')],check=True,capture_output=True,timeout=15)
+        subprocess.run([str(ROOT/'sing-box'),'check','-c',str(ROOT/'base.json')],check=True,timeout=15)
         unit='''[Unit]
 Description=VVVion Connect sing-box
 After=network-online.target
@@ -156,12 +174,16 @@ WantedBy=multi-user.target
         if ufw and 'Status: active' in subprocess.check_output([ufw,'status'],text=True,timeout=10):
             subprocess.run([ufw,'allow',str(plan['port'])+('/udp' if plan['protocol']=='hy2' else '/tcp')],check=True,timeout=20)
         subprocess.run(['systemctl','start','vvvion-connect-agent.service'],check=True,timeout=20)
-        atomic(ROOT/'install-status.json',{'phase':'Ожидаем первый отчёт агента'})
+        phase('Ожидаем первый отчёт агента')
     except Exception as error:
         note = 'Ошибка TLS: проверьте SNI, срок сертификата и пути на VPS' if isinstance(error, CertificateError) else 'Ошибка установки: проверьте журнал службы на VPS'
-        atomic(ROOT/'install-status.json',{'phase':note})
-        try: api(settings,'installation',phase=note)
-        except Exception: pass
+        if isinstance(error, (subprocess.CalledProcessError, subprocess.TimeoutExpired)):
+            program = Path(error.cmd[0]).name
+            detail = f'код {error.returncode}' if isinstance(error, subprocess.CalledProcessError) else 'превышено время ожидания'
+            print(f'Ошибка команды {program}: {detail}', flush=True)
+        elif not isinstance(error, CertificateError):
+            print(f'{type(error).__name__}: {error}', flush=True)
+        phase(note)
         raise RuntimeError('Connect installation failed; inspect local systemd journal') from None
 
 if __name__=='__main__': install()

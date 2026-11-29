@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { Check, LoaderCircle, Server, ShieldCheck } from "lucide-react";
+import { Check, LoaderCircle, Server, ShieldCheck, Terminal, X } from "lucide-react";
 import { toast } from "sonner";
-import { probeConnectServer, installConnectServer } from "@/lib/social/connect-install";
+import { probeConnectServer, installConnectServer, getConnectInstallationLog } from "@/lib/social/connect-install";
 import { getVpnDesk, type VpnDesk } from "@/lib/social/vpn";
 import type { ConnectPlan } from "@/lib/social/connect-plan";
 const INITIAL: ConnectPlan = {
@@ -31,47 +31,88 @@ export function ConnectInstaller({ onDesk }: { onDesk: (desk: VpnDesk) => void }
     [busy, setBusy] = useState(false),
     [job, setJob] = useState(""),
     [status, setStatus] = useState(""),
-    [error, setError] = useState("");
+    [error, setError] = useState(""),
+    [previous, setPrevious] = useState(""),
+    [replace, setReplace] = useState(false),
+    [open, setOpen] = useState(false),
+    [output, setOutput] = useState(""),
+    [logError, setLogError] = useState("");
+  const dialog = useRef<HTMLDialogElement>(null);
+  const terminal = useRef<HTMLPreElement>(null);
+  const credentials = useRef<ConnectPlan | null>(null);
+  useEffect(() => {
+    const node = dialog.current;
+    if (open && !node?.open) node?.showModal();
+    else if (!open && node?.open) node.close();
+  }, [open]);
+  useEffect(() => {
+    if (terminal.current) terminal.current.scrollTop = terminal.current.scrollHeight;
+  }, [output, open]);
   const callback = useRef(onDesk);
   callback.current = onDesk;
   function change(patch: Partial<ConnectPlan>) {
     setPlan((p) => ({ ...p, ...patch, fingerprint: "" }));
     setConfirmed(false);
     setReady(false);
+    setPrevious("");
+    setReplace(false);
     setError("");
   }
   useEffect(() => {
     if (!job) return;
     let active = true;
+    let timer: ReturnType<typeof setTimeout>;
     const poll = async () => {
-      try {
-        const desk = await getVpnDesk();
-        if (!active) return;
+      const auth = credentials.current;
+      const [deskResult, logResult] = await Promise.allSettled([
+        getVpnDesk(),
+        auth ? getConnectInstallationLog({ data: { plan: auth, nodeId: job } }) : Promise.resolve(null),
+      ]);
+      if (!active) return;
+      const log = logResult.status === "fulfilled" ? logResult.value : null;
+      if (log?.lines) setOutput(log.lines);
+      setLogError(logResult.status === "rejected" ? "Журнал SSH временно недоступен." : "");
+      if (deskResult.status === "fulfilled") {
+        const desk = deskResult.value;
         callback.current(desk);
         const node = desk.nodes.find((n) => n.id === job);
-        if (!node) {
-          setStatus("Сервер удалён из панели");
+        if (!node || (node.agentEnrolled && node.enabled && !node.maintenance)) {
+          setStatus(node ? "Сервер готов. Подписки и статистика подключены" : "Сервер удалён из панели");
+          credentials.current = null;
           setJob("");
           return;
         }
         setStatus(node.lastError || node.loadNote || "Ожидаем отчёт сервера");
-        if (node.agentEnrolled && node.enabled && !node.maintenance) {
-          setStatus("Сервер готов. Подписки и статистика подключены");
+        if (!log?.running && (/Ошибка/i.test(node.loadNote) || log?.failed || (log && node.lastError))) {
+          setStatus(node.lastError || (node.loadNote.startsWith("Ошибка") ? node.loadNote : "Установка завершилась с ошибкой"));
+          credentials.current = null;
           setJob("");
-        } else if (/Ошибка/i.test(node.loadNote)) {
-          setJob("");
+          return;
         }
-      } catch {
-        if (active) setStatus("Не удалось получить статус. Повторяем проверку…");
+      } else {
+        setStatus("Панель временно недоступна. Проверяем снова…");
       }
+      timer = setTimeout(() => void poll(), 6000);
     };
     void poll();
-    const timer = setInterval(() => void poll(), 5000);
     return () => {
       active = false;
-      clearInterval(timer);
+      clearTimeout(timer);
     };
   }, [job]);
+  async function previousLog() {
+    setOpen(true);
+    setOutput("");
+    setLogError("");
+    setStatus("Запрашиваем журнал предыдущей установки…");
+    try {
+      const result = await getConnectInstallationLog({ data: { plan, nodeId: previous } });
+      setOutput(result.lines);
+      setStatus(result.running ? "Установка ещё выполняется" : "Журнал предыдущей установки");
+    } catch (e) {
+      setLogError(e instanceof Error ? e.message : "Журнал недоступен");
+    }
+  }
   async function run(install = false) {
     if (busy) return;
     setBusy(true);
@@ -79,20 +120,38 @@ export function ConnectInstaller({ onDesk }: { onDesk: (desk: VpnDesk) => void }
     try {
       if (install) {
         if (!confirmed || !ready) throw Error("Проверьте сервер и подтвердите отпечаток");
-        const result = await installConnectServer({ data: plan });
+        if (previous && !replace) throw Error("Подтвердите переустановку Connect");
+        setOpen(true);
+        setOutput("");
+        setLogError("");
+        setStatus("Подключаемся к VPS и запускаем установщик…");
+        credentials.current = plan;
+        const result = await installConnectServer({ data: { plan, nodeId: previous } });
         setJob(result.nodeId);
         setStatus("Установка запущена. Сборка со счётчиками может занять несколько минут");
         setPlan((p) => ({ ...p, secret: "" }));
         setReady(false);
-        callback.current(await getVpnDesk());
+        setPrevious("");
+        setReplace(false);
       } else {
         const result = await probeConnectServer({ data: plan });
         setPlan((p) => ({ ...p, fingerprint: result.fingerprint }));
         setReady(result.ready);
+        setPrevious(result.previous);
+        setReplace(false);
+        if ("diagnostic" in result && result.diagnostic) setError(result.diagnostic);
+        if ("active" in result && result.active)
+          setStatus("На VPS уже работает зарегистрированный узел Connect. Доступен его журнал.");
         if (result.ready) toast.success("SSH и условия установки проверены");
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Сервер не ответил");
+      const message = e instanceof Error ? e.message : "Сервер не ответил";
+      setError(message);
+      if (install) {
+        credentials.current = null;
+        setStatus("Установка не запустилась");
+        setLogError(message);
+      }
     } finally {
       setBusy(false);
     }
@@ -110,8 +169,7 @@ export function ConnectInstaller({ onDesk }: { onDesk: (desk: VpnDesk) => void }
       </div>
       <p className="mt-3 text-sm leading-relaxed text-muted">
         Отдельный Debian/Ubuntu VPS с systemd, Python 3, SSH root, от 1 ГБ памяти и 3 ГБ свободного
-        места. Действующую установку не перезаписываем. Пароль или SSH-ключ передаётся только для
-        установки и не сохраняется на сайте.
+        места. Данные SSH используются для установки и чтения журнала в этой сессии.
       </p>
       <form
         className="mt-4 space-y-3"
@@ -304,9 +362,21 @@ export function ConnectInstaller({ onDesk }: { onDesk: (desk: VpnDesk) => void }
               </label>
             </div>
           ) : null}
+          {previous ? (
+            <div className="space-y-2 rounded-2xl border border-line bg-subtle p-3 text-sm">
+              <p>{ready ? "Найдена незавершённая установка VVVion Connect." : "На VPS найдена установка Connect. Откройте её журнал."}</p>
+              <button type="button" className="press min-h-11 text-accent" onClick={() => void previousLog()}>
+                Открыть журнал предыдущей установки
+              </button>
+              {ready ? <label className="flex min-h-11 items-start gap-2">
+                <input type="checkbox" className="mt-1" checked={replace} onChange={(e) => setReplace(e.target.checked)} />
+                <span>Переустановить Connect. Предыдущие файлы останутся в резервной папке на VPS.</span>
+              </label> : null}
+            </div>
+          ) : null}
           <button
             type="submit"
-            disabled={Boolean(plan.fingerprint) && !confirmed}
+            disabled={(Boolean(plan.fingerprint) && !confirmed) || (ready && Boolean(previous) && !replace)}
             className="press flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl bg-accent px-4 text-sm font-medium text-accent-fg disabled:opacity-40"
           >
             {busy ? (
@@ -319,13 +389,39 @@ export function ConnectInstaller({ onDesk }: { onDesk: (desk: VpnDesk) => void }
             {busy
               ? "Проверяем…"
               : ready
-                ? "Установить и подключить к панели"
+                ? previous ? "Переустановить Connect" : "Установить и подключить к панели"
                 : plan.fingerprint
                   ? "Проверить SSH и свободный сервер"
                   : "Получить отпечаток SSH"}
           </button>
         </fieldset>
       </form>
+      {status ? (
+        <button type="button" className="press mt-2 flex min-h-11 items-center gap-2 text-sm text-accent" onClick={() => setOpen(true)}>
+          <Terminal className="size-4" /> Журнал установки
+        </button>
+      ) : null}
+      <dialog ref={dialog} aria-labelledby="connect-terminal-title" onClose={() => setOpen(false)}
+        className="m-auto max-h-[90dvh] w-[min(94vw,48rem)] max-w-none overflow-hidden rounded-3xl border border-line bg-elev p-0 text-fg shadow-[var(--shadow)] backdrop:bg-black/60">
+        <div className="flex items-center justify-between gap-3 border-b border-line p-3 sm:px-5">
+          <h3 id="connect-terminal-title" className="flex items-center gap-2 font-medium">
+            <Terminal className="size-5 text-accent" /> Терминал Connect
+          </h3>
+          <button type="button" aria-label="Закрыть журнал" onClick={() => setOpen(false)}
+            className="press grid size-11 shrink-0 place-items-center rounded-xl border border-line"><X className="size-5" /></button>
+        </div>
+        <div className="space-y-2 p-3 sm:p-5">
+          <p role="status" className="flex items-center gap-2 text-sm">
+            {job ? <LoaderCircle className="size-4 shrink-0 animate-spin text-accent" /> : null}
+            {status}
+          </p>
+          {logError ? <p role="alert" className="text-sm text-danger">{logError}</p> : null}
+          <pre ref={terminal} tabIndex={0} aria-label="Вывод установки"
+            className="select-text h-[min(52dvh,26rem)] overflow-auto whitespace-pre-wrap break-all rounded-xl bg-[#101411] p-3 font-mono text-xs leading-relaxed text-[#bcebc9]">
+            {output || "Ожидаем вывод с VPS…"}
+          </pre>
+        </div>
+      </dialog>
       {status ? (
         <p role="status" className="mt-3 flex items-start gap-2 text-sm text-muted">
           {job ? <LoaderCircle className="mt-0.5 size-4 shrink-0 animate-spin" /> : null}
