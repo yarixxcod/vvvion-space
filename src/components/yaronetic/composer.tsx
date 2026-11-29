@@ -1,10 +1,9 @@
-import { pastedFiles, readClipboardImages } from "@/lib/clipboard-images";
+import { pastedFiles } from "@/lib/clipboard-images";
 import { StickerPicker } from "@/components/yaronetic/sticker-picker";
 import { stickerBody } from "@/lib/stickers";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import {
-  ClipboardPaste,
   Clapperboard,
   Smile,
   ArrowUp,
@@ -126,6 +125,7 @@ export function Composer({
   const [upload, setUpload] = useState<UploadView | null>(null);
   const [more, setMore] = useState(false);
   const [roles, setRoles] = useState(false);
+  const [roleView, setRoleView] = useState(false);
   const [stickers, setStickers] = useState(false);
   useEffect(() => {
     if (!roles) return;
@@ -365,6 +365,7 @@ export function Composer({
           aria-expanded={more}
           onClick={() => {
             setRoles(false);
+            setRoleView(false);
             setMore((v) => !v);
           }}
         >
@@ -470,7 +471,6 @@ export function Composer({
       </div>
       <div className="mt-1 hidden min-w-0 flex-wrap items-center gap-1.5 lg:flex">
         <div className="flex shrink-0 items-center gap-0.5">
-          {captureFiles ? <button type="button" disabled={attachLocked} className="press inline-flex min-h-11 items-center gap-2 rounded-xl px-3 text-sm text-muted" onClick={()=>{void readClipboardImages().then(takeFiles).catch(()=>toast("Вставьте картинку через меню поля сообщения или Ctrl+V"));}} aria-label="Вставить изображение из буфера"><ClipboardPaste className="size-4"/><span className="lg:hidden">Из буфера</span></button> : null}
           {!imageMode && captureFiles ? (
             <button
               type="button"
@@ -592,139 +592,38 @@ export function Composer({
       ) : null}
       {more ? (
         <MoreSheet onClose={() => setMore(false)}>
-          {onCall ? (
-            <ToolRow
-              icon={<AudioLines className="size-4" />}
-              title="Голосовой звонок"
-              hint="Разговор с выбранной моделью"
-              disabled={locked}
-              onClick={() => {
-                setMore(false);
-                onCall();
-              }}
-            />
-          ) : null}
-          {imageMode ? null : (
-            <ToolRow
-              icon={<Paperclip className="size-4" />}
-              title="Файл"
-              hint="В сообщение"
-              disabled={attachLocked || !captureFiles || files.length >= CHAT_FILE_COUNT}
-              onClick={() => {
-                setMore(false);
-                fileRef.current?.click();
-              }}
-            />
-          )}
-          {captureFiles?<ToolRow icon={<ClipboardPaste className="size-4"/>} title="Из буфера" hint="Вставить скопированное изображение" disabled={attachLocked || files.length>=CHAT_FILE_COUNT} onClick={()=>{void readClipboardImages().then(takeFiles).then(()=>setMore(false)).catch(()=>toast("Используйте «Вставить» в поле сообщения"));}}/>:null}
-          <ToolRow
-            icon={<ImageIcon className="size-4" />}
-            title="Картинка"
-            hint="Ответ будет изображением"
-            pressed={imageMode}
-            disabled={locked}
-            onClick={() => onImageMode(!imageMode)}
-          />
-          <ToolRow
-            icon={<Globe className="size-4" />}
-            title="Поиск в сети"
-            hint="Ответ со ссылками"
-            pressed={webMode}
-            disabled={locked}
-            onClick={() => onWebMode(!webMode)}
-          />
-          {onReasoning ? (
-            <ToolRow
-              icon={<Brain className="size-4" />}
-              title="Ход мысли"
-              hint={reasonLabel(lang, reasoningMode, Boolean(reasoning))}
-              pressed={reasoningMode !== "never" && Boolean(reasoning)}
-              disabled={locked || reasoningMode === "never"}
-              onClick={() => {
-                if (reasoningMode === "never") return;
-                onReasoning(!reasoning);
-              }}
-            />
-          ) : null}
-          {onAsk ? (
-            <ToolRow
-              icon={<MessageCircleQuestion className="size-4" />}
-              title="Уточняющие вопросы"
-              hint={ask ? "Включены" : "Выключены"}
-              pressed={Boolean(ask)}
-              disabled={locked}
-              onClick={() => onAsk(!ask)}
-            />
-          ) : null}
-          {onScenarioMode?<ToolRow icon={<Clapperboard className="size-4"/>} title={ui(lang,"scenario")} hint={ui(lang,"scenarioHint")} pressed={scenarioMode} disabled={locked} onClick={()=>onScenarioMode(!scenarioMode)}/>:null}
-          {modelSlot ? (
-            <div className="mt-1 border-t border-line pt-1">
-              <p className="px-2 pt-2 text-[11px] font-medium tracking-[0.14em] text-faint uppercase">
-                Модель
-              </p>
-              {modelSlot}
+          {roleView ? <>
+            <button type="button" className="press min-h-11 px-3 text-sm text-accent" onClick={() => setRoleView(false)}>Назад</button>
+            {typeof roleSlot === "function" ? roleSlot(() => setMore(false)) : roleSlot}
+          </> : <div className="space-y-3 px-1 pb-1" data-composer-sheet>
+            {modelSlot ? <section><p className="px-2 text-[11px] font-medium tracking-widest text-faint uppercase">Модель</p>{modelSlot}</section> : null}
+            <div className="grid grid-cols-2 gap-2">
+              {!imageMode ? <SheetButton icon={<Paperclip className="size-5"/>} label="Файл" disabled={attachLocked || !captureFiles || files.length >= CHAT_FILE_COUNT} onClick={() => {setMore(false);fileRef.current?.click();}}/> : null}
+              {onCall ? <SheetButton icon={<AudioLines className="size-5"/>} label="Звонок" disabled={locked} onClick={() => {setMore(false);onCall();}}/> : null}
             </div>
-          ) : null}
-          {typeof roleSlot === "function" ? roleSlot(() => setMore(false)) : roleSlot}
+            <section>
+              <p className="mb-1.5 px-2 text-[11px] font-medium tracking-widest text-faint uppercase">Ответ</p>
+              <div className="grid grid-cols-3 gap-1 rounded-2xl border border-line bg-bg p-1">
+                <SheetButton label="Текст" pressed={!imageMode && !scenarioMode} disabled={locked} onClick={()=>{onImageMode(false);onScenarioMode?.(false);}}/>
+                <SheetButton icon={<ImageIcon className="size-4"/>} label={ui(lang,"image")} pressed={imageMode} disabled={locked} onClick={()=>{onScenarioMode?.(false);onImageMode(true);}}/>
+                {onScenarioMode?<SheetButton icon={<Clapperboard className="size-4"/>} label={ui(lang,"scenario")} pressed={scenarioMode} disabled={locked} onClick={()=>{onImageMode(false);onScenarioMode(true);}}/>:null}
+              </div>
+            </section>
+            <div className="grid grid-cols-3 gap-1.5">
+              <SheetButton icon={<Globe className="size-4"/>} label="Поиск" ariaLabel={ui(lang,"webSearch")} pressed={webMode} disabled={locked} onClick={()=>onWebMode(!webMode)}/>
+              {onReasoning?<SheetButton icon={<Brain className="size-4"/>} label="Ход мысли" ariaLabel={deepLabel} pressed={reasoningMode!=="never" && Boolean(reasoning)} disabled={locked || reasoningMode==="never"} onClick={()=>onReasoning(!reasoning)}/>:null}
+              {onAsk?<SheetButton icon={<MessageCircleQuestion className="size-4"/>} label="Вопросы" ariaLabel={ui(lang,ask?"askOn":"askOff")} pressed={Boolean(ask)} disabled={locked} onClick={()=>onAsk(!ask)}/>:null}
+            </div>
+            {roleSlot?<button type="button" className="press flex min-h-12 w-full items-center gap-2 rounded-2xl border border-line px-3 text-sm" disabled={locked} onClick={()=>setRoleView(true)}><UserRound className="size-4 text-accent"/><span className="flex-1 text-left">Роли</span><span className="max-w-[60%] truncate text-muted">{roleLabel || "Роль"}</span></button>:null}
+          </div>}
         </MoreSheet>
       ) : null}
     </form>
   );
 }
 
-function ToolRow({
-  disabled,
-  icon,
-  title,
-  hint,
-  pressed,
-  onClick,
-}: {
-  disabled?: boolean;
-  icon: ReactNode;
-  title: string;
-  hint?: string;
-  pressed?: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      aria-pressed={pressed}
-      disabled={disabled}
-      className="disabled:opacity-40 flex min-h-[3.25rem] w-full items-center gap-3 rounded-2xl px-1.5 text-left hover:bg-subtle"
-      onClick={onClick}
-    >
-      <span
-        className={cn(
-          "grid size-10 shrink-0 place-items-center rounded-2xl border",
-          pressed ? "border-accent bg-accent text-accent-fg" : "border-line bg-bg text-muted",
-        )}
-      >
-        {icon}
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block text-sm font-medium">{title}</span>
-        {hint ? <span className="block truncate text-xs text-faint">{hint}</span> : null}
-      </span>
-      {pressed == null ? null : (
-        <span
-          className={cn(
-            "relative h-6 w-10 shrink-0 rounded-full p-0.5",
-            pressed ? "bg-accent" : "bg-line",
-          )}
-          aria-hidden="true"
-        >
-          <span
-            className={cn(
-              "block size-5 rounded-full bg-elev shadow-sm",
-              pressed ? "translate-x-4" : "translate-x-0",
-            )}
-          />
-        </span>
-      )}
-    </button>
-  );
+function SheetButton({icon,label,ariaLabel,pressed,disabled,onClick}:{icon?:ReactNode;label:string;ariaLabel?:string;pressed?:boolean;disabled?:boolean;onClick:()=>void}) {
+  return <button type="button" aria-label={ariaLabel || label} aria-pressed={pressed} disabled={disabled} onClick={onClick} className={cn("press flex min-h-11 min-w-0 items-center justify-center gap-1.5 rounded-xl px-1.5 text-xs font-medium disabled:opacity-40",pressed?"bg-accent text-accent-fg":"bg-subtle text-fg")}>{icon?<span className="shrink-0">{icon}</span>:null}<span>{label}</span></button>;
 }
 
 function MoreSheet({ onClose, children }: { onClose: () => void; children: ReactNode }) {

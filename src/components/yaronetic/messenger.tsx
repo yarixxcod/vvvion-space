@@ -1,11 +1,11 @@
-import { pastedFiles, readClipboardImages } from "@/lib/clipboard-images";
+import { pastedFiles } from "@/lib/clipboard-images";
 import { ChatImage, ImageViewer } from "./chat-image";
 import {StickerPicker, StickerImage} from "@/components/yaronetic/sticker-picker";
 import {setRoomMessageLike} from "@/lib/social/messenger";
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { SourcePicker } from "@/components/yaronetic/source-picker";
 import { sizeLabel, UploadMeter, type UploadView } from "@/components/yaronetic/upload-meter";
-import { ArrowLeft, ClipboardPaste, AudioLines, BookOpen, Check, Library, Mic, Newspaper, Paperclip, Pause, Plus, Send, Smile, X } from "lucide-react";
+import { ArrowLeft,  AudioLines, BookOpen, Check, Library, Mic, Newspaper, Paperclip, Pause, Plus, Send, Smile, X } from "lucide-react";
 import { LikePin } from "@/components/yaronetic/message-like";
 import { BackButton } from "@/components/yaronetic/back-button";
 import { PersonFace } from "@/components/yaronetic/person-face";
@@ -817,7 +817,7 @@ export function Thread({ room, onBack }: { room: RoomSummary; onBack: () => void
       />
       {reportId ? <ReportDialog targetType="message" targetId={reportId} onClose={() => setReportId(null)} /> : null}
       <form className="border-t border-line bg-bg p-2" onSubmit={(event) => void submit(event)}>
-        {attachmentMenu?<div className="mb-2 grid grid-cols-2 gap-2 rounded-2xl border border-line bg-elev p-2"><button type="button" className="press flex min-h-11 items-center justify-center gap-2 rounded-xl text-sm" onClick={()=>{setAttachmentMenu(false);fileRef.current?.click();}}><Paperclip className="size-4"/>Выбрать файл</button><button type="button" disabled={busy} className="press flex min-h-11 items-center justify-center gap-2 rounded-xl text-sm" onClick={()=>{void readClipboardImages().then(onPick).then(()=>setAttachmentMenu(false)).catch(()=>toast("Используйте «Вставить» в поле сообщения"));}}><ClipboardPaste className="size-4"/>Из буфера</button></div>:null}
+        {attachmentMenu?<div className="mb-2 rounded-2xl border border-line bg-elev p-2"><button type="button" className="press flex min-h-11 w-full items-center justify-center gap-2 rounded-xl text-sm" onClick={()=>{setAttachmentMenu(false);fileRef.current?.click();}}><Paperclip className="size-4"/>Выбрать файл</button></div>:null}
         {progress ? (
           <div className="mb-2">
             <div className="flex justify-end">
@@ -884,7 +884,6 @@ export function Thread({ room, onBack }: { room: RoomSummary; onBack: () => void
           >
             <Smile className="size-5" />
           </button>
-          <button type="button" disabled={busy} className="press hidden size-11 shrink-0 place-items-center rounded-full text-muted sm:grid" aria-label="Вставить изображение из буфера" onClick={()=>{void readClipboardImages().then(onPick).catch(()=>toast("Вставьте картинку через меню поля сообщения или Ctrl+V"));}}><ClipboardPaste className="size-5"/></button>
           <textarea
             value={draft}
             rows={1}
