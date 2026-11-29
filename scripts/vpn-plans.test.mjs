@@ -150,7 +150,10 @@ test("VPN plan quotas preserve legacy base and reach subscription headers for pl
         new Request(`https://test/api/vpn/${row.token}`),
       );
       assert.equal(res.status, 200);
-      assert.match(res.headers.get("subscription-userinfo"), new RegExp(`total=${total}`));
+      const info = res.headers.get("subscription-userinfo");
+      assert.match(info, new RegExp(`^total=${total}; expire=\\d+$`));
+      const payload = Buffer.from(await res.text(), "base64").toString("utf8");
+      assert.ok(payload.split("\n").includes(`#subscription-userinfo: ${info}`));
       assert.ok(
         (await sql`select last_pull_at from vpn_passes where user_id='alice'`)[0].last_pull_at,
       );
@@ -360,6 +363,15 @@ test("Connect account metadata requires a valid pass or unrevoked device token",
     assert.deepEqual(await (await account(device.token)).json(), metadata);
     assert.equal((await sql`select count(*)::int n from vpn_pulls`)[0].n, 0);
     assert.equal((await sql`select count(*)::int n from vpn_keys`)[0].n, 0);
+
+    await sql`insert into vpn_counters (user_id, node_id, upload_bytes, download_bytes, baseline_upload, baseline_download)
+      values ('alice', 'enabled', 50, 120, 50, 120)`;
+    assert.equal((await (await account(pass.token)).json()).used, 0);
+    await sql`update vpn_counters set upload_bytes=70,download_bytes=200 where user_id='alice'`;
+    assert.equal((await (await account(pass.token)).json()).used, 100);
+    await sql`update vpn_counters set download_bytes=${metadata.total + 120} where user_id='alice'`;
+    assert.deepEqual((await (await account(pass.token)).json()).nodes, []);
+    await sql`delete from vpn_counters where user_id='alice'`;
 
     await sql`update vpn_devices set revoked_at=now() where id=${device.id}`;
     assert.equal((await account(device.token)).status, 404);
