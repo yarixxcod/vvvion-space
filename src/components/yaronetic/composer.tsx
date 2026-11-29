@@ -265,21 +265,20 @@ export function Composer({
         <div className="absolute bottom-[calc(100%+0.6rem)] left-0 z-30 hidden w-full lg:block">
           <div
             role="dialog"
-            aria-label="Роли"
+            aria-label={ui(lang,"composerRoles")}
             className="max-h-[min(70dvh,34rem)] overflow-y-auto rounded-3xl border border-line bg-elev p-3 shadow-[var(--shadow)]"
           >
             <div className="mb-3 flex items-start justify-between gap-3 px-1">
               <div>
-                <p className="font-serif text-2xl tracking-tight">Роли</p>
+                <p className="font-serif text-2xl tracking-tight">{ui(lang,"composerRoles")}</p>
                 <p className="mt-1 text-sm text-muted">
-                  Только персонаж и его описание. Файл, сеть, картинка и модель остаются в строке
-                  ввода.
+                  {ui(lang,"composerRoleHint")}
                 </p>
               </div>
               <button
                 type="button"
                 className="press grid size-9 shrink-0 place-items-center rounded-xl text-muted"
-                aria-label="Закрыть"
+                aria-label={ui(lang,"close")}
                 onClick={() => setRoles(false)}
               >
                 <X className="size-4" />
@@ -361,7 +360,7 @@ export function Composer({
         <button
           type="button"
           className="press mb-0.5 inline-flex size-11 shrink-0 items-center justify-center rounded-2xl border border-line text-muted lg:hidden"
-          aria-label="Ещё"
+          aria-label={ui(lang,"composerMore")}
           aria-expanded={more}
           onClick={() => {
             setRoles(false);
@@ -394,9 +393,9 @@ export function Composer({
             const text = data.getData("text/plain");
             if (!pasteAsFile(text) || locked) return;
             event.preventDefault();
-            const file = new File([text], "Вставленный текст.txt", { type: "text/plain" });
+            const file = new File([text], ui(lang,"composerPasteName"), { type: "text/plain" });
             void takeFiles([file]).then((added) => {
-              if (added) toast("Большой текст приложен файлом");
+              if (added) toast(ui(lang,"composerPasteNote"));
             });
           }}
           onKeyDown={(event) => {
@@ -438,7 +437,7 @@ export function Composer({
               "mb-0.5 rounded-full border-transparent bg-transparent lg:mb-1 lg:rounded-xl",
               stickers && "border-accent/30 bg-accent/10 text-accent",
             )}
-            aria-label="Стикеры"
+            aria-label={ui(lang,"composerStickers")}
             aria-pressed={stickers}
             disabled={locked}
             onClick={() => setStickers((v) => !v)}
@@ -535,7 +534,7 @@ export function Composer({
             <button
               type="button"
               disabled={locked}
-              aria-label="Роли"
+              aria-label={ui(lang,"composerRoles")}
               aria-expanded={roles}
               onClick={() => {
                 setMore(false);
@@ -548,7 +547,7 @@ export function Composer({
               )}
             >
               <UserRound className="size-[18px] shrink-0" />
-              <span className="truncate">{roleLabel || "Роль"}</span>
+              <span className="truncate">{roleLabel || ui(lang,"composerRole")}</span>
             </button>
           ) : null}
           {endSlot ? <div className="min-w-0 flex-1 lg:max-w-[14rem]">{endSlot}</div> : null}
@@ -593,28 +592,28 @@ export function Composer({
       {more ? (
         <MoreSheet onClose={() => setMore(false)}>
           {roleView ? <>
-            <button type="button" className="press min-h-11 px-3 text-sm text-accent" onClick={() => setRoleView(false)}>Назад</button>
+            <button type="button" className="press min-h-11 px-3 text-sm text-accent" onClick={() => setRoleView(false)}>{ui(lang,"composerBack")}</button>
             {typeof roleSlot === "function" ? roleSlot(() => setMore(false)) : roleSlot}
           </> : <div className="space-y-3 px-1 pb-1" data-composer-sheet>
-            {modelSlot ? <section><p className="px-2 text-[11px] font-medium tracking-widest text-faint uppercase">Модель</p>{modelSlot}</section> : null}
+            {modelSlot ? <section><p className="px-2 text-[11px] font-medium tracking-widest text-faint uppercase">{ui(lang,"composerModel")}</p>{modelSlot}</section> : null}
             <div className="grid grid-cols-2 gap-2">
-              {!imageMode ? <SheetButton icon={<Paperclip className="size-5"/>} label="Файл" disabled={attachLocked || !captureFiles || files.length >= CHAT_FILE_COUNT} onClick={() => {setMore(false);fileRef.current?.click();}}/> : null}
-              {onCall ? <SheetButton icon={<AudioLines className="size-5"/>} label="Звонок" disabled={locked} onClick={() => {setMore(false);onCall();}}/> : null}
+              {!imageMode ? <SheetButton icon={<Paperclip className="size-5"/>} label={ui(lang,"composerFile")} disabled={attachLocked || !captureFiles || files.length >= CHAT_FILE_COUNT} onClick={() => {setMore(false);fileRef.current?.click();}}/> : null}
+              {onCall ? <SheetButton icon={<AudioLines className="size-5"/>} label={ui(lang,"composerCall")} disabled={locked} onClick={() => {setMore(false);onCall();}}/> : null}
             </div>
             <section>
-              <p className="mb-1.5 px-2 text-[11px] font-medium tracking-widest text-faint uppercase">Ответ</p>
+              <p className="mb-1.5 px-2 text-[11px] font-medium tracking-widest text-faint uppercase">{ui(lang,"composerResponse")}</p>
               <div className="grid grid-cols-3 gap-1 rounded-2xl border border-line bg-bg p-1">
-                <SheetButton label="Текст" pressed={!imageMode && !scenarioMode} disabled={locked} onClick={()=>{onImageMode(false);onScenarioMode?.(false);}}/>
+                <SheetButton label={ui(lang,"composerText")} pressed={!imageMode && !scenarioMode} disabled={locked} onClick={()=>{onImageMode(false);onScenarioMode?.(false);}}/>
                 <SheetButton icon={<ImageIcon className="size-4"/>} label={ui(lang,"image")} pressed={imageMode} disabled={locked} onClick={()=>{onScenarioMode?.(false);onImageMode(true);}}/>
                 {onScenarioMode?<SheetButton icon={<Clapperboard className="size-4"/>} label={ui(lang,"scenario")} pressed={scenarioMode} disabled={locked} onClick={()=>{onImageMode(false);onScenarioMode(true);}}/>:null}
               </div>
             </section>
             <div className="grid grid-cols-3 gap-1.5">
-              <SheetButton icon={<Globe className="size-4"/>} label="Поиск" ariaLabel={ui(lang,"webSearch")} pressed={webMode} disabled={locked} onClick={()=>onWebMode(!webMode)}/>
-              {onReasoning?<SheetButton icon={<Brain className="size-4"/>} label="Ход мысли" ariaLabel={deepLabel} pressed={reasoningMode!=="never" && Boolean(reasoning)} disabled={locked || reasoningMode==="never"} onClick={()=>onReasoning(!reasoning)}/>:null}
-              {onAsk?<SheetButton icon={<MessageCircleQuestion className="size-4"/>} label="Вопросы" ariaLabel={ui(lang,ask?"askOn":"askOff")} pressed={Boolean(ask)} disabled={locked} onClick={()=>onAsk(!ask)}/>:null}
+              <SheetButton icon={<Globe className="size-4"/>} label={ui(lang,"composerSearch")} ariaLabel={ui(lang,"webSearch")} pressed={webMode} disabled={locked} onClick={()=>onWebMode(!webMode)}/>
+              {onReasoning?<SheetButton icon={<Brain className="size-4"/>} label={ui(lang,"composerThought")} ariaLabel={deepLabel} pressed={reasoningMode!=="never" && Boolean(reasoning)} disabled={locked || reasoningMode==="never"} onClick={()=>onReasoning(!reasoning)}/>:null}
+              {onAsk?<SheetButton icon={<MessageCircleQuestion className="size-4"/>} label={ui(lang,"composerQuestions")} ariaLabel={ui(lang,ask?"askOn":"askOff")} pressed={Boolean(ask)} disabled={locked} onClick={()=>onAsk(!ask)}/>:null}
             </div>
-            {roleSlot?<button type="button" className="press flex min-h-12 w-full items-center gap-2 rounded-2xl border border-line px-3 text-sm" disabled={locked} onClick={()=>setRoleView(true)}><UserRound className="size-4 text-accent"/><span className="flex-1 text-left">Роли</span><span className="max-w-[60%] truncate text-muted">{roleLabel || "Роль"}</span></button>:null}
+            {roleSlot?<button type="button" className="press flex min-h-12 w-full items-center gap-2 rounded-2xl border border-line px-3 text-sm" disabled={locked} onClick={()=>setRoleView(true)}><UserRound className="size-4 text-accent"/><span className="flex-1 text-left">{ui(lang,"composerRoles")}</span><span className="max-w-[60%] truncate text-muted">{roleLabel || ui(lang,"composerRole")}</span></button>:null}
           </div>}
         </MoreSheet>
       ) : null}
@@ -627,6 +626,7 @@ function SheetButton({icon,label,ariaLabel,pressed,disabled,onClick}:{icon?:Reac
 }
 
 function MoreSheet({ onClose, children }: { onClose: () => void; children: ReactNode }) {
+  const lang = useLang();
   const [node, setNode] = useState<HTMLElement | null>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
   const startY = useRef(0);
@@ -657,7 +657,7 @@ function MoreSheet({ onClose, children }: { onClose: () => void; children: React
         ref={sheetRef}
         role="dialog"
         aria-modal="true"
-        aria-label="Ещё"
+        aria-label={ui(lang,"composerMore")}
         className="vv-enter relative max-h-[min(80dvh,32rem)] w-full overflow-y-auto rounded-t-3xl border-t border-line bg-elev px-2 pt-2 pb-[max(0.85rem,env(safe-area-inset-bottom))] shadow-[var(--shadow)] lg:max-h-[85dvh] lg:max-w-md lg:rounded-3xl lg:border"
         onClick={(event) => event.stopPropagation()}
       >
@@ -691,11 +691,11 @@ function MoreSheet({ onClose, children }: { onClose: () => void; children: React
           <span className="h-1 w-10 rounded-full bg-line-strong" />
         </div>
         <div className="mb-1 flex items-center justify-between px-1.5">
-          <p className="text-[11px] font-medium tracking-[0.16em] text-faint uppercase">Ещё</p>
+          <p className="text-[11px] font-medium tracking-[0.16em] text-faint uppercase">{ui(lang,"composerMore")}</p>
           <button
             type="button"
             className="press grid size-9 place-items-center rounded-xl text-muted"
-            aria-label="Закрыть"
+            aria-label={ui(lang,"close")}
             onClick={onClose}
           >
             <X className="size-4" />

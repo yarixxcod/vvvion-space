@@ -1,3 +1,5 @@
+import {useLang} from "@/lib/lang";
+import {ui} from "@/lib/i18n";
 import { useState } from "react";
 import { Check, LoaderCircle, Sparkles } from "lucide-react";
 import type { PersonaCard } from "@/lib/social/personas";
@@ -15,6 +17,7 @@ export function RolePicker({
   onShop: () => void;
   roomy?: boolean;
 }) {
+  const lang=useLang();
   const [busy, setBusy] = useState(false);
   const allowed = items.filter((item) => item.owned || item.viaPremium);
   async function select(id: string | null) {
@@ -28,7 +31,7 @@ export function RolePicker({
   }
   if (roomy) {
     return (
-      <section aria-label="Роли и персонажи">
+      <section aria-label={ui(lang,"composerRoleTitle")}>
         <div className="grid gap-2 sm:grid-cols-2">
           <button
             type="button"
@@ -42,7 +45,7 @@ export function RolePicker({
             </span>
             <span className="min-w-0 flex-1">
               <span className="flex items-center gap-2">
-                <span className="text-sm font-medium">Обычный помощник</span>
+                <span className="text-sm font-medium">{ui(lang,"composerAssistant")}</span>
                 {!activeId ? <Check className="size-4 text-accent" /> : null}
               </span>
               <span className="mt-1 block text-sm leading-snug text-muted">Без персонажа. Отвечает своим обычным голосом, модель та же.</span>
@@ -69,20 +72,20 @@ export function RolePicker({
           ))}
         </div>
         <button type="button" onClick={onShop} className="press mt-3 min-h-11 w-full rounded-2xl border border-line px-3 text-sm">
-          {allowed.length ? "Все роли в магазине" : "Открыть роли в магазине"}
+          {ui(lang,allowed.length?"composerAllRoles":"composerOpenRoles")}
         </button>
       </section>
     );
   }
   return (
-    <section aria-label="Роли и персонажи" className="mt-2 border-t border-line pt-2">
+    <section aria-label={ui(lang,"composerRoleTitle")} className="mt-2 border-t border-line pt-2">
       <div className="flex items-center gap-2 px-2 py-2">
         <Sparkles className="size-4 text-accent" />
-        <h3 className="flex-1 text-sm font-medium">Роли и персонажи</h3>
+        <h3 className="flex-1 text-sm font-medium">{ui(lang,"composerRoleTitle")}</h3>
         {busy ? <LoaderCircle className="size-4 animate-spin" /> : null}
       </div>
       <p className="mb-2 px-2 text-xs text-muted">
-        Роль задаёт стиль и подход. Модель выбирается отдельно.
+        {ui(lang,"composerRoleHint")}
       </p>
       <div className="max-h-64 space-y-1 overflow-y-auto">
         <button
@@ -92,7 +95,7 @@ export function RolePicker({
           onClick={() => void select(null)}
           className="flex min-h-11 w-full items-center gap-2 rounded-xl px-3 text-left text-sm hover:bg-subtle disabled:opacity-50"
         >
-          <span className="flex-1">Обычный помощник</span>
+          <span className="flex-1">{ui(lang,"composerAssistant")}</span>
           {!activeId ? <Check className="size-4 text-accent" /> : null}
         </button>
         {allowed.map((item) => (
@@ -118,7 +121,7 @@ export function RolePicker({
         onClick={onShop}
         className="mt-2 min-h-11 w-full rounded-xl border border-line px-3 text-sm"
       >
-        {allowed.length ? "Все роли в магазине" : "Открыть роли в магазине"}
+        {ui(lang,allowed.length?"composerAllRoles":"composerOpenRoles")}
       </button>
     </section>
   );
