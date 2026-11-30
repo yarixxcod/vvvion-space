@@ -1,4 +1,5 @@
 import { serviceView, type ServiceView } from "./service-view.ts";
+import { isSiteHost } from "./site-hosts.ts";
 
 export type AppSearch = {
   place?: CircleTab;
@@ -26,7 +27,7 @@ export function parseSitePath(input: string): string | null {
     try {
       const url = new URL(raw);
       const host = url.hostname.toLowerCase();
-      if (host !== "vvvion.space" && host !== "www.vvvion.space") return null;
+      if (!isSiteHost(host)) return null;
       path = `${url.pathname}${url.search}`;
     } catch {
       return null;

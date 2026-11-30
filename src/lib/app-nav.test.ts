@@ -23,6 +23,8 @@ test("a service deep link is not rewritten back to the services grid", () => {
 
 test("only this site's absolute urls are accepted", () => {
   assert.equal(parseSitePath("https://vvvion.space/disk"), "/disk");
+  assert.equal(parseSitePath("https://rus.vvvion.space/c/services"), "/c/services");
+  assert.equal(parseSitePath("https://ru.vvvion.space/disk"), null);
   assert.equal(parseSitePath("https://evil.example/disk"), null);
   assert.equal(parseSitePath("//evil.example/disk"), null);
 });

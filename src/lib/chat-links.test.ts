@@ -3,8 +3,9 @@ import { test } from "node:test";
 import { chatTarget, textLinks } from "./chat-links.ts";
 import { previewMetadata } from "./link-preview-meta.ts";
 test("own links stay in this tab; external links always use the warning route", () => {
-  for (const raw of ["/s/abc", "https://vvvion.space/s/abc", "https://www.vvvion.space/s/abc"])
+  for (const raw of ["/s/abc", "https://vvvion.space/s/abc", "https://www.vvvion.space/s/abc", "https://rus.vvvion.space/s/abc"])
     assert.equal(chatTarget(raw)?.href, "/s/abc");
+  assert.equal(chatTarget("https://ru.vvvion.space/s/abc")?.internal, false);
   assert.equal(chatTarget("https://vvvion.space.evil.com/secret")?.internal, false);
   assert.equal(
     chatTarget("https://example.com/a?b=2#c")?.href,

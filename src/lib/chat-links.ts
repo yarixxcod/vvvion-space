@@ -1,4 +1,4 @@
-const SITE_HOSTS = new Set(["vvvion.space", "www.vvvion.space"]);
+import { isSiteHost } from "./site-hosts.ts";
 export type ChatTarget = { url: string; href: string; internal: boolean; host: string };
 /** Resolve exact own origins; no executable schemes, userinfo or lookalike host suffixes. */
 export function chatTarget(value: unknown, origin = "https://vvvion.space"): ChatTarget | null {
@@ -14,7 +14,7 @@ export function chatTarget(value: unknown, origin = "https://vvvion.space"): Cha
     if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) return null;
     const internal =
       url.origin === base.origin ||
-      (url.protocol === "https:" && !url.port && SITE_HOSTS.has(url.hostname));
+      (url.protocol === "https:" && !url.port && isSiteHost(url.hostname));
     return {
       url: url.href,
       internal,
