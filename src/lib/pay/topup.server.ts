@@ -1,3 +1,4 @@
+import { clientAddress, signedMirrorOrigin } from "../mirror-identity.server.ts";
 import { createHash } from "node:crypto";
 import { auth } from "@/lib/auth/server";
 import { getSql, withTransaction, type Sql } from "@/lib/db";
@@ -66,8 +67,7 @@ export async function requireUser(request: Request): Promise<string | TopupResul
 }
 
 export function clientIpHash(request: Request): string | null {
-  const forwarded = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
-  const ip = forwarded || request.headers.get("x-real-ip")?.trim() || "";
+  const ip = clientAddress(request);
   if (!ip) return null;
   return createHash("sha256").update(ip).digest("hex").slice(0, 32);
 }
@@ -143,7 +143,7 @@ async function issue(sql: Sql, row: TopupDb): Promise<TopupResult> {
       payload: row.id,
       expires_in: 1800,
       paid_btn_name: "callback",
-      paid_btn_url: `https://vvvion.space/?place=${row.return_to}&topup=${row.id}`,
+      paid_btn_url: `${signedMirrorOrigin() ?? "https://vvvion.space"}/?place=${row.return_to}&topup=${row.id}`,
       allow_comments: false,
       hidden_message: "Вубли начислятся автоматически, это занимает до минуты",
     });

@@ -260,10 +260,8 @@ async function verified(userId: string): Promise<boolean> {
 
 async function ipHash(request: Request): Promise<string> {
   const { createHash } = await import("node:crypto");
-  const ip =
-    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-    request.headers.get("x-real-ip")?.trim() ||
-    "0";
+  const { clientAddress } = await import("../mirror-identity.server");
+  const ip = clientAddress(request, "0");
   return createHash("sha256").update(ip).digest("hex").slice(0, 32);
 }
 

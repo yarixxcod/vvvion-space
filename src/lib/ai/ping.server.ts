@@ -1,3 +1,4 @@
+import { clientAddress } from "@/lib/mirror-identity.server";
 import { getSql } from "@/lib/db";
 
 const BUILTIN_BASE = "https://api.x.ai/v1";
@@ -57,9 +58,7 @@ function targetOf(raw: string) {
 }
 
 function clientIp(request: Request) {
-  const xf = request.headers.get("x-forwarded-for");
-  if (xf) return xf.split(",")[0]?.trim().slice(0, 80) || "local";
-  return "local";
+  return clientAddress(request, "local").slice(0, 80);
 }
 
 function allow(ip: string) {

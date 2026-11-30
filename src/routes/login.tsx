@@ -5,7 +5,7 @@ import { Wordmark } from "@/components/yaronetic/wordmark";
 import { authEnabled } from "@/lib/auth/client";
 import { safeAppPath } from "@/lib/auth/safe-path";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
-import { ui, langOf, normalizeLang, type Lang } from "@/lib/i18n";
+import { ui, documentHeadLang, normalizeLang, type Lang } from "@/lib/i18n";
 import { LangSwitch, useLang } from "@/lib/lang";
 
 const COPY = {
@@ -23,8 +23,8 @@ export const Route = createFileRoute("/login")({
       ...(redirect && redirect !== "/" ? { redirect } : {}),
     };
   },
-  head: ({ match }) => {
-    const copy = COPY[langOf(match.search.lang)];
+  head: ({ match, matches }) => {
+    const copy = COPY[documentHeadLang(match.search.lang, matches)];
     return {
       meta: [
         { title: copy.title },

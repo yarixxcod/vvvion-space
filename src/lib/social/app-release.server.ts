@@ -1,3 +1,4 @@
+import { signedMirrorOrigin } from "../mirror-identity.server.ts";
 import { existsSync, readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -53,6 +54,8 @@ function json(status: number, body: unknown, extra?: HeadersInit): Response {
 }
 
 function siteOrigin(request: Request): string {
+  const mirror = signedMirrorOrigin();
+  if (mirror) return mirror;
   const raw = request.headers.get("x-forwarded-host") || request.headers.get("host") || "";
   const host = raw.split(",")[0]?.trim() || "";
   const bare = host.split(":")[0]?.toLowerCase() || "";

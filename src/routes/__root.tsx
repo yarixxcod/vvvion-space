@@ -1,4 +1,4 @@
-import { createRootRoute, HeadContent, Outlet, Scripts, useRouterState } from "@tanstack/react-router";
+import { createRootRoute, HeadContent, Outlet, Scripts } from "@tanstack/react-router";
 import { AuthProvider } from "@/lib/auth/provider";
 import { PreviewHostBridge } from "@/components/preview-host-bridge";
 import { Pwa } from "@/components/yaronetic/pwa";
@@ -7,18 +7,20 @@ import { AccountPanelHost } from "@/components/yaronetic/account-menu";
 import { PersonCardHost } from "@/components/yaronetic/person-card";
 import { PullRefresh } from "@/components/yaronetic/pull-refresh";
 import { NotFoundPage } from "@/lib/error-component";
-import { explicitLangFromSearch, LANGS, type Lang } from "@/lib/i18n";
-import { LangProvider } from "@/lib/lang";
+import { LANGS, type Lang } from "@/lib/i18n";
+import { LangProvider, useLang } from "@/lib/lang";
+import { documentPreferences } from "@/lib/document-preferences";
 import { localeOf } from "@/lib/seo";
 import { DESKTOP_UA_SOURCE } from "@/lib/desktop-shell";
 import appCss from "../styles.css?url";
 
 const apiHostBoot = `try{if(location.hostname==="api.vvvion.space"&&location.pathname!=="/v1"&&location.pathname.indexOf("/v1/")!==0)location.replace("/v1/models")}catch(e){}`;
-const mirrorCanonical = `try{if(location.hostname==="rus.vvvion.space"){document.querySelectorAll('link[rel="canonical"],link[rel="alternate"]').forEach(function(n){var h=n.getAttribute("href")||"";if(h.indexOf("https://vvvion.space")===0)n.setAttribute("href","https://rus.vvvion.space"+h.slice(19))})}}catch(e){}`;
+const mirrorCanonical = `try{if(location.hostname==="rus.vvvion.space"){document.querySelectorAll('link[rel="canonical"],link[rel="alternate"]').forEach(function(n){var h=n.getAttribute("href")||"";if((h==="https://vvvion.space"||h.indexOf("https://vvvion.space/")===0))n.setAttribute("href","https://rus.vvvion.space"+h.slice(19))})}}catch(e){}`;
 const themeBoot = `try{if(localStorage.getItem("yaronetic.theme")==="light")document.documentElement.classList.add("light")}catch(e){}try{document.documentElement.style.backgroundColor=document.documentElement.classList.contains("light")?"#f4f2ee":"#0c0c0e";var tm=document.querySelector('meta[name="theme-color"]');if(tm)tm.setAttribute("content",document.documentElement.classList.contains("light")?"#f4f1ea":"#0c0c0e")}catch(e){}try{var p=localStorage.getItem("yaronetic.paper");if(p==="dots")p="warm";if(p==="hatch")p="edge";if(p==="warm"||p==="edge"||p==="mesh")document.documentElement.dataset.paper=p}catch(e){}try{var ua=navigator.userAgent||"";var android=/(?:^|\\s)vvvionApp\\//.test(ua);var desktop=!android&&new RegExp(${JSON.stringify(DESKTOP_UA_SOURCE)},"u").test(ua);if(!desktop&&!android&&window.VvvionDesktop&&window.VvvionDesktop.isDesktop===true&&window.VvvionDesktop.platform==="windows")desktop=true;if(desktop)document.documentElement.classList.add("vv-desktop")}catch(e){}try{var h=window.__REACT_DEVTOOLS_GLOBAL_HOOK__;if(h){if(!h.renderers||typeof h.renderers.forEach!="function")h.renderers=new Map();if(typeof h.inject!="function")h.inject=function(){return 0};if(typeof h.onCommitFiberRoot!="function")h.onCommitFiberRoot=function(){};if(typeof h.onCommitFiberUnmount!="function")h.onCommitFiberUnmount=function(){}}}catch(e){}`;
 
 export const Route = createRootRoute({
   notFoundComponent: NotFoundPage,
+  loader: () => documentPreferences(),
   head: () => ({
     meta: [
       { charSet: "utf-8" },
@@ -47,10 +49,14 @@ export const Route = createRootRoute({
 });
 
 function RootDocument() {
-  const searchStr = useRouterState({ select: (state) => state.location.searchStr });
-  const lang = explicitLangFromSearch(searchStr) ?? "ru";
+  const preferences = Route.useLoaderData();
+  return <LangProvider {...preferences}><DocumentShell regional={preferences.regional} /></LangProvider>;
+}
+
+function DocumentShell({ regional }: { regional: boolean }) {
+  const lang = useLang();
   return (
-    <html lang={lang} suppressHydrationWarning>
+    <html lang={lang} data-regional={regional} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: apiHostBoot }} />
         <HeadContent />
@@ -63,16 +69,14 @@ function RootDocument() {
       <body>
         <PreviewHostBridge />
         <Pwa />
-        <LangProvider>
-          <AuthProvider>
-            <AppBridgeHost />
-            <PersonCardHost />
-            <AccountPanelHost />
-            <PullRefresh>
-              <Outlet />
-            </PullRefresh>
-          </AuthProvider>
-        </LangProvider>
+        <AuthProvider>
+          <AppBridgeHost />
+          <PersonCardHost />
+          <AccountPanelHost />
+          <PullRefresh>
+            <Outlet />
+          </PullRefresh>
+        </AuthProvider>
         <Scripts />
       </body>
     </html>

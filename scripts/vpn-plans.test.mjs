@@ -88,6 +88,7 @@ export async function vpnFixture() {
     },
     "./connect-token.server":load("src/lib/social/connect-token.server.ts",{"node:crypto":crypto}),
     "node:crypto": crypto,
+    "../mirror-identity.server": { clientAddress: (request, fallback) => request.headers.get("x-forwarded-for") || fallback },
   };
   const vpn = load("src/lib/social/vpn.ts", deps);
   await sql`update vpn_plans set enabled=true where id in ('plus','family')`;

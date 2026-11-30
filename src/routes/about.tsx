@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { AboutBody } from "@/components/yaronetic/about-pages";
 import { PublicPage, ShareLink } from "@/components/yaronetic/public-page";
-import { aboutCopy, langOf, normalizeLang, ui, type Lang } from "@/lib/i18n";
+import { aboutCopy, documentHeadLang, normalizeLang, ui, type Lang } from "@/lib/i18n";
 import { useLang } from "@/lib/lang";
 import { seoHead } from "@/lib/seo";
 
@@ -10,8 +10,8 @@ export const Route = createFileRoute("/about")({
     const lang = normalizeLang(search.lang);
     return lang ? { lang } : {};
   },
-  head: ({ match }) => {
-    const lang = langOf(match.search.lang);
+  head: ({ match, matches }) => {
+    const lang = documentHeadLang(match.search.lang, matches);
     const copy = aboutCopy(lang);
     return seoHead(lang, "/about", copy.title, copy.description);
   },

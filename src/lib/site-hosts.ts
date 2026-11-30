@@ -23,22 +23,21 @@ export function siteOrigin(value?: string | null): string {
   return siteHost(value) === MIRROR_HOST ? MIRROR_ORIGIN : MAIN_ORIGIN;
 }
 
-/**
- * Phase 2. Russia on the main site can move to the mirror.
- * Off unless explicitly enabled, so the copy can be checked first.
- * Never redirects the mirror onto itself and never uses ru.vvvion.space.
- */
+
 export function mirrorRedirect(input: {
   enabled: boolean;
   country?: string | null;
   host?: string | null;
   path?: string | null;
+  countries?: string;
 }): string | null {
   if (!input.enabled) return null;
   const host = siteHost(input.host);
   if (host === MIRROR_HOST) return null;
   if (host !== MAIN_HOST && host !== "www.vvvion.space") return null;
-  if ((input.country || "").trim().toUpperCase() !== "RU") return null;
+  const country = input.country?.trim().toUpperCase();
+  const countries = (input.countries ?? "RU,KZ,BY,AM,AZ,KG,TJ,UZ,MD,TM").toUpperCase().split(/\s*,\s*/);
+  if (!country || !/^[A-Z]{2}$/.test(country) || !countries.includes(country)) return null;
   const path = input.path || "/";
   if (!path.startsWith("/") || path.startsWith("//") || path.includes("\\") || path.includes("://")) return null;
   return `${MIRROR_ORIGIN}${path}`;

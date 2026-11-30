@@ -1,3 +1,4 @@
+import { signedMirrorOrigin } from "../mirror-identity.server.ts";
 import { createHash } from "node:crypto";
 import type { Sql } from "@/lib/db";
 import { compareSemver, cleanSignature, exeName, parseUpdatePath, semverNewer, semverOk, updateWanted, updaterBody, WINDOWS_MAX, WINDOWS_MIN } from "@/lib/social/release-rules";
@@ -35,6 +36,8 @@ function empty(): Response {
 }
 
 function originOf(request: Request): string {
+  const mirror = signedMirrorOrigin();
+  if (mirror) return mirror;
   const raw = request.headers.get("x-forwarded-host") || request.headers.get("host") || "";
   const host = raw.split(",")[0]?.trim() || "";
   const bare = host.split(":")[0]?.toLowerCase() || "";

@@ -1,3 +1,4 @@
+import { clientAddress } from "@/lib/mirror-identity.server";
 import { publicFetch } from "@/lib/security/net-guard";
 import { previewMetadata, type LinkPreview } from "@/lib/link-preview-meta";
 import { chatTarget } from "@/lib/chat-links";
@@ -39,7 +40,7 @@ export async function handleLinkPreview(request: Request): Promise<Response> {
   const target = chatTarget(raw);
   if (!target || !target.url.startsWith("https:") || target.internal)
     return json({ ok: false }, 400);
-  const ip = (request.headers.get("x-forwarded-for") || "local").split(",")[0].trim().slice(0, 80),
+  const ip = clientAddress(request, "local").slice(0, 80),
     now = Date.now();
   if (buckets.size > 3000) buckets.clear();
   const bucket = buckets.get(ip);

@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import { Link, createFileRoute, notFound } from "@tanstack/react-router";
 import { PublicPage, ShareLink } from "@/components/yaronetic/public-page";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
-import { langOf, normalizeLang, placeCopy, ui, type Lang } from "@/lib/i18n";
+import { documentHeadLang, normalizeLang, placeCopy, ui, type Lang } from "@/lib/i18n";
 import { useLang } from "@/lib/lang";
 import { PLACES, absoluteUrl, placeBySlug, placePath } from "@/lib/places";
 import { serviceView, type ServiceView } from "@/lib/service-view";
@@ -26,8 +26,8 @@ export const Route = createFileRoute("/c/$section")({
     if (!place) throw notFound();
     return place;
   },
-  head: ({ loaderData, match }) => {
-    const lang = langOf(match.search.lang);
+  head: ({ loaderData, match, matches }) => {
+    const lang = documentHeadLang(match.search.lang, matches);
     const copy = loaderData ? placeCopy(loaderData.slug, lang) : undefined;
     if (!loaderData || !copy) {
       return { meta: [{ title: "vvvion.space" }] };
