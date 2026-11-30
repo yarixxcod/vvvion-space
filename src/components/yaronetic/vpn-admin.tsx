@@ -112,6 +112,13 @@ export function VpnDeskCard() {
           Сохранить
         </button>
       </div>
+      {desk ? (
+        <p className="mt-4 text-xs text-muted">
+          Активных подписок, которых коснётся изменение узлов:{" "}
+          <strong className="tabular-nums">{desk.nodeUpdateSubscriptions}</strong>.
+          В приложениях список обновится при следующем обновлении подписки.
+        </p>
+      ) : null}
       <ul className="mt-3 space-y-2">
         {(desk?.nodes ?? []).map((node) => (
           <li key={node.id} className="rounded-2xl border border-line bg-bg px-3 py-3">

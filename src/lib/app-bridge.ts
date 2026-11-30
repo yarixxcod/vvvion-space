@@ -75,6 +75,8 @@ type VvvionApp = {
   checkForUpdates?: () => void;
   diagnostics?: () => unknown;
   widgetSessionChanged?: () => void;
+  vpnAvailable?: () => boolean;
+  vpnImport?: (url: string) => Promise<{ id?: number; state?: string; accepted: boolean }>;
   savedQueue?: () => { has: boolean; count?: number; index?: number; id?: string; title?: string; artist?: string; positionMs?: number; savedAt?: number };
   restoreQueue?: () => boolean;
 };
@@ -96,6 +98,7 @@ type VvvionDesktop = {
   has(feature: string): boolean;
   notify(payload: { id: string; title: string; body?: string; onlyWhenBackground?: boolean }): Promise<boolean>;
   openTorrent(magnet: string): Promise<boolean>;
+  importVpn?: (url: string, name?: string) => Promise<boolean>;
 };
 
 export const isApp = () => typeof navigator !== "undefined" && /vvvionApp\//.test(navigator.userAgent);

@@ -124,6 +124,7 @@ export type VpnDesk = {
   days: number;
   trafficBytes: number;
   activeLinks: number;
+  nodeUpdateSubscriptions: number;
   totalLinks: number;
   pullsDay: number;
   plans: VpnPlanRow[];
@@ -287,27 +288,7 @@ async function audit(actorId: string | null, userId: string | null, kind: string
   `;
 }
 
-export async function renderVpnSubscription(token: string, request?: Request): Promise<Response> {
-  const headers = {
-    "content-type": "text/plain; charset=utf-8",
-    "cache-control": "no-store",
-    "profile-update-interval": "1",
-    "profile-title": "VVVION",
-    "profile-web-page-url": "https://vvvion.space",
-    "support-url": "https://vvvion.space",
-  };
-  const method = request?.method === "HEAD" ? "HEAD" : "GET";
-  const empty = (status: number) =>
-    new Response(method === "HEAD" ? null : "not found", { status, headers });
-  if (!TOKEN.test(token)) return empty(404);
-  const sql = await getSql();
-  if (request) {
-    const hash = await ipHash(request);
-    const misses = await sql<{ n: number }>`
-      select count(*)::int as n from vpn_miss where ip_hash = ${hash} and at > now() - interval '1 minute'
-    `;
-    if (pullLimit(Number(misses[0]?.n ?? 0)) === "limited") return empty(429);
-  }
+async function findVpnPass(sql: Awaited<ReturnType<typeof getSql>>, token: string) {
   const passes = await sql<{
     user_id: string;
     until_ms: string | number;
@@ -325,45 +306,109 @@ export async function renderVpnSubscription(token: string, request?: Request): P
     where d.token = ${token} and d.revoked_at is null
     limit 1
   `;
-  const pass = passes[0];
-  if (!pass) {
-    if (request) {
-      await sql`insert into vpn_miss (id, ip_hash) values (${crypto.randomUUID()}, ${await ipHash(request)})`;
-    }
-    return empty(404);
+  return passes[0];
+}
+
+async function authorizeVpnToken(token: string, request?: Request) {
+  if (!TOKEN.test(token)) return { status: 404 } as const;
+  const sql = await getSql();
+  const hash = request ? await ipHash(request) : null;
+  if (hash) {
+    const misses = await sql<{ n: number }>`
+      select count(*)::int as n from vpn_miss where ip_hash = ${hash} and at > now() - interval '1 minute'
+    `;
+    if (pullLimit(Number(misses[0]?.n ?? 0)) === "limited") return { status: 429 } as const;
   }
+  const pass = await findVpnPass(sql, token);
+  if (!pass) {
+    if (hash) await sql`insert into vpn_miss (id, ip_hash) values (${crypto.randomUUID()}, ${hash})`;
+    return { status: 404 } as const;
+  }
+  return { status: 200, pass, sql } as const;
+}
+
+async function readSubscriptionAccess(pass: NonNullable<Awaited<ReturnType<typeof findVpnPass>>>) {
+  const expire = Number(pass.until_ms);
+  const usage = await readUsage(pass.user_id);
+  const quota = await planQuota(pass.plan_id || "base");
+  const used = usedBytes(usage);
+  const state = accessOf({
+    found: true,
+    untilMs: expire * 1000,
+    now: Date.now(),
+    blocked: Boolean(pass.blocked_at),
+    used,
+    quota,
+  });
+  return { expire, usage, used, quota, state };
+}
+
+async function readSubscriptionNodes(sql: Awaited<ReturnType<typeof getSql>>) {
+  return sql<{
+    id: string;
+    name: string;
+    uri: string;
+    protocol: string;
+    agent_enrolled: boolean;
+  }>`
+    select id, name, uri, protocol, agent_enrolled
+    from vpn_nodes
+    where enabled = true and maintenance = false
+    order by ping_ms asc nulls last, created_at asc
+  `;
+}
+
+export async function renderVpnAccount(token: string, request: Request): Promise<Response> {
+  const headers = { "cache-control": "no-store", "referrer-policy": "no-referrer" };
+  try {
+    const authorization = await authorizeVpnToken(token, request);
+    if (authorization.status !== 200) {
+      const error = authorization.status === 404 ? "not_found" : "rate_limited";
+      return Response.json({ error }, { status: authorization.status, headers });
+    }
+    const { pass, sql } = authorization;
+    const { expire, quota, used, state } = await readSubscriptionAccess(pass);
+    const nodes = state === "ok" ? await readSubscriptionNodes(sql) : [];
+    return Response.json({
+      version: 1,
+      expire,
+      total: quota,
+      used,
+      nodes: nodes.map(({ id, name, protocol, uri }) => ({
+        id,
+        name,
+        protocol: protocolOf(uri, protocol),
+        enabled: true,
+      })),
+    }, { headers });
+  } catch {
+    return Response.json({ error: "unavailable" }, { status: 503, headers });
+  }
+}
+
+export async function renderVpnSubscription(token: string, request?: Request): Promise<Response> {
+  const headers = {
+    "content-type": "text/plain; charset=utf-8",
+    "cache-control": "no-store",
+    "profile-update-interval": "1",
+    "profile-title": "VVVION",
+    "profile-web-page-url": "https://vvvion.space",
+    "support-url": "https://vvvion.space",
+  };
+  const method = request?.method === "HEAD" ? "HEAD" : "GET";
+  const empty = (status: number) =>
+    new Response(method === "HEAD" ? null : "not found", { status, headers });
+  const authorization = await authorizeVpnToken(token, request);
+  if (authorization.status !== 200) return empty(authorization.status);
+  const { pass, sql } = authorization;
   const pulls = await sql<{ n: number }>`
     select count(*)::int as n from vpn_pulls where user_id = ${pass.user_id} and at > now() - interval '1 minute'
   `;
   if (pullLimit(Number(pulls[0]?.n ?? 0)) === "limited") {
     return new Response(method === "HEAD" ? null : "slow down", { status: 429, headers });
   }
-  const expire = Number(pass.until_ms);
-  const usage = await readUsage(pass.user_id);
-  const quota = await planQuota(pass.plan_id || "base");
-  const state = accessOf({
-    found: true,
-    untilMs: expire * 1000,
-    now: Date.now(),
-    blocked: Boolean(pass.blocked_at),
-    used: usedBytes(usage),
-    quota,
-  });
-  const nodes =
-    state === "ok"
-      ? await sql<{
-          id: string;
-          name: string;
-          uri: string;
-          protocol: string;
-          agent_enrolled: boolean;
-        }>`
-        select id, name, uri, protocol, agent_enrolled
-        from vpn_nodes
-        where enabled = true and maintenance = false
-        order by ping_ms asc nulls last, created_at asc
-      `
-      : [];
+  const { expire, usage, quota, state } = await readSubscriptionAccess(pass);
+  const nodes = state === "ok" ? await readSubscriptionNodes(sql) : [];
   const info = subscriptionInfo(
     usage,
     quota,
@@ -687,8 +732,29 @@ async function readDesk(): Promise<VpnDesk> {
     order by created_at asc
   `;
   const plans = await availablePlans();
-  const stats = await sql<{ active: number; total: number; pulls: number }>`
+  const legacyTraffic = await trafficBytes();
+  const baseQuota = quotaForPlan("base", null, legacyTraffic);
+  const stats = await sql<{ active: number; eligible: number; total: number; pulls: number }>`
+    with eligible_passes as (
+      select user_id, plan_id
+      from vpn_passes
+      where until_at > now() and blocked_at is null
+    ), usage as (
+      select c.user_id,
+        sum(greatest(c.upload_bytes - c.baseline_upload, 0)) +
+        sum(greatest(c.download_bytes - c.baseline_download, 0)) as bytes
+      from vpn_counters c join eligible_passes p on p.user_id = c.user_id
+      group by c.user_id
+    )
     select
+      (select count(*) from eligible_passes p
+       left join usage u on u.user_id = p.user_id
+       left join vpn_plans plan on plan.id = p.plan_id
+       where coalesce(u.bytes, 0) < case
+         when p.plan_id <> 'base' and plan.traffic_bytes between 1 and 9007199254740991
+         then plan.traffic_bytes
+         else ${baseQuota}::bigint
+       end)::int as eligible,
       (select count(*) from vpn_passes where until_at > now())::int as active,
       (select count(*) from vpn_passes)::int as total,
       (select count(*) from vpn_pulls where at > now() - interval '24 hours')::int as pulls
@@ -740,7 +806,8 @@ async function readDesk(): Promise<VpnDesk> {
     })),
     price: await priceOf("vpn", VPN_PRICE),
     days: VPN_DAYS,
-    trafficBytes: await trafficBytes(),
+    trafficBytes: legacyTraffic,
+    nodeUpdateSubscriptions: Number(stats[0]?.eligible ?? 0),
     activeLinks: Number(stats[0]?.active ?? 0),
     totalLinks: Number(stats[0]?.total ?? 0),
     pullsDay: Number(stats[0]?.pulls ?? 0),

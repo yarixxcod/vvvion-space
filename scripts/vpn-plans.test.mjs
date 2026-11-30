@@ -40,6 +40,7 @@ export async function vpnFixture() {
     "0053_vpn_usage.sql",
     "0058_vpn_subscription_pull.sql",
     "0059_vpn_trials_status.sql",
+    "0065_vpn_route.sql",
   ]) {
     await db.exec(readFileSync(`migrations/${name}`, "utf8"));
   }
@@ -79,6 +80,7 @@ export async function vpnFixture() {
         ),
     },
     "@/lib/social/vpn-core": core,
+    "@/lib/social/connect-route": load("src/lib/social/connect-route.ts"),
     "@/lib/social/push.server": {
       pushNotice: async () => {},
       pushVpnRenewal: async () => {},
@@ -148,7 +150,10 @@ test("VPN plan quotas preserve legacy base and reach subscription headers for pl
         new Request(`https://test/api/vpn/${row.token}`),
       );
       assert.equal(res.status, 200);
-      assert.match(res.headers.get("subscription-userinfo"), new RegExp(`total=${total}`));
+      const info = res.headers.get("subscription-userinfo");
+      assert.match(info, new RegExp(`^total=${total}; expire=\\d+$`));
+      const payload = Buffer.from(await res.text(), "base64").toString("utf8");
+      assert.ok(payload.split("\n").includes(`#subscription-userinfo: ${info}`));
       assert.ok(
         (await sql`select last_pull_at from vpn_passes where user_id='alice'`)[0].last_pull_at,
       );
@@ -326,4 +331,77 @@ test('Connect node tokens are scoped; provisioning never re-enables a server dis
  await f.sql`update vpn_nodes set enabled=false,maintenance=true where id='connect-node-a'`;
  await call('connect-node-a','provisioned',{uri});row=(await f.sql`select enabled,maintenance from vpn_nodes where id='connect-node-a'`)[0];assert.equal(row.enabled,false);assert.equal(row.maintenance,true);
  }finally{await f.db.close();}
+});
+
+test("Connect account metadata requires a valid pass or unrevoked device token", async () => {
+  const { db, sql, vpn } = await vpnFixture();
+  try {
+    const pass = await vpn.purchaseVpn("alice", "account-test", "plus");
+    const device = (await vpn.addVpnDevice({ data: { name: "Phone" } })).devices[0];
+    const account = (token) => vpn.renderVpnAccount(token, new Request("https://vvvion.space"));
+    const invalid = await account("unknown-token-1234567890");
+    assert.equal(invalid.status, 404);
+    assert.equal(invalid.headers.get("cache-control"), "no-store");
+    assert.deepEqual(await invalid.json(), { error: "not_found" });
+    assert.equal((await account("short")).status, 404);
+
+    await sql`insert into vpn_nodes(id, name, uri, enabled, maintenance)
+      values ('enabled', 'Warsaw', 'hysteria2://private@vpn.example', true, false),
+             ('disabled', 'Disabled', 'vless://private@vpn.example', false, false),
+             ('maintenance', 'Maintenance', 'vless://private@vpn.example', true, true)`;
+    const response = await account(pass.token);
+    const metadata = {
+      version: 1,
+      expire: Math.floor(Date.parse(pass.until) / 1000),
+      total: 300 * 1024 ** 3,
+      used: null,
+      nodes: [{ id: "enabled", name: "Warsaw", protocol: "hy2", enabled: true }],
+    };
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    assert.deepEqual(await response.json(), metadata);
+    assert.deepEqual(await (await account(device.token)).json(), metadata);
+    assert.equal((await sql`select count(*)::int n from vpn_pulls`)[0].n, 0);
+    assert.equal((await sql`select count(*)::int n from vpn_keys`)[0].n, 0);
+
+    await sql`insert into vpn_counters (user_id, node_id, upload_bytes, download_bytes, baseline_upload, baseline_download)
+      values ('alice', 'enabled', 50, 120, 50, 120)`;
+    assert.equal((await (await account(pass.token)).json()).used, 0);
+    await sql`update vpn_counters set upload_bytes=70,download_bytes=200 where user_id='alice'`;
+    assert.equal((await (await account(pass.token)).json()).used, 100);
+    await sql`update vpn_counters set download_bytes=${metadata.total + 120} where user_id='alice'`;
+    assert.deepEqual((await (await account(pass.token)).json()).nodes, []);
+    await sql`delete from vpn_counters where user_id='alice'`;
+
+    await sql`update vpn_devices set revoked_at=now() where id=${device.id}`;
+    assert.equal((await account(device.token)).status, 404);
+    await sql`update vpn_passes set blocked_at=now() where user_id='alice'`;
+    assert.deepEqual((await (await account(pass.token)).json()).nodes, []);
+    await sql`update vpn_passes set blocked_at=null, until_at=now()-interval '1 day' where user_id='alice'`;
+    const expired = await (await account(pass.token)).json();
+    assert.ok(expired.expire < Date.now() / 1000);
+    assert.deepEqual(expired.nodes, []);
+  } finally {
+    await db.close();
+  }
+});
+
+test("node updates count only subscriptions that can receive nodes", async () => {
+  const { db, sql, vpn } = await vpnFixture();
+  try {
+    await sql`update vpn_plan set traffic_bytes=100 where id=1`;
+    await sql`insert into "user" values ('expired', 'E', 'e@test', true), ('quota', 'Q', 'q@test', true)`;
+    await sql`insert into vpn_passes (user_id, token, until_at, plan_id, blocked_at)
+      values ('alice', 'active-test-pass-00000', now()+interval '1 day', 'base', null),
+             ('bob', 'blocked-test-pass-0000', now()+interval '1 day', 'base', now()),
+             ('expired', 'expired-test-pass-0000', now()-interval '1 day', 'base', null),
+             ('quota', 'quota-test-pass-000000', now()+interval '1 day', 'base', null)`;
+    await sql`insert into vpn_counters (user_id, node_id, upload_bytes, download_bytes)
+      values ('quota', 'counted', 40, 60)`;
+    assert.equal((await vpn.getVpnDesk()).nodeUpdateSubscriptions, 1);
+    await sql`update vpn_passes set plan_id='plus' where user_id='quota'`;
+    assert.equal((await vpn.getVpnDesk()).nodeUpdateSubscriptions, 2);
+  } finally {
+    await db.close();
+  }
 });

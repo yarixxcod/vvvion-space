@@ -87,6 +87,7 @@ import { Route as ApiBooksSharedTokenRouteImport } from './routes/api/books/shar
 import { Route as ApiCalendarEventsIdRouteImport } from './routes/api/calendar/events/$id'
 import { Route as ApiDTokenIdRouteImport } from './routes/api/d/$token/$id'
 import { Route as ApiPostShareTokenIdRouteImport } from './routes/api/post-share/$token/$id'
+import { Route as ApiVpnTokenAccountRouteImport } from './routes/api/vpn/$token.account'
 import { Route as ApiVubliTopupIdRouteImport } from './routes/api/vubli/topup/$id'
 import { Route as ApiWebhooksCryptopaySecretRouteImport } from './routes/api/webhooks/cryptopay/$secret'
 import { Route as ApiVubliTopupIdCancelRouteImport } from './routes/api/vubli/topup/$id/cancel'
@@ -483,6 +484,11 @@ const ApiPostShareTokenIdRoute = ApiPostShareTokenIdRouteImport.update({
   path: '/api/post-share/$token/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiVpnTokenAccountRoute = ApiVpnTokenAccountRouteImport.update({
+  id: '/account',
+  path: '/account',
+  getParentRoute: () => ApiVpnTokenRoute,
+} as any)
 const ApiVubliTopupIdRoute = ApiVubliTopupIdRouteImport.update({
   id: '/$id',
   path: '/$id',
@@ -572,7 +578,7 @@ export interface FileRoutesByFullPath {
   '/api/push/unregister': typeof ApiPushUnregisterRoute
   '/api/shop/catalog': typeof ApiShopCatalogRoute
   '/api/shop/purchase': typeof ApiShopPurchaseRoute
-  '/api/vpn/$token': typeof ApiVpnTokenRoute
+  '/api/vpn/$token': typeof ApiVpnTokenRouteWithChildren
   '/api/vubli/packages': typeof ApiVubliPackagesRoute
   '/api/vubli/quote': typeof ApiVubliQuoteRoute
   '/api/vubli/topup': typeof ApiVubliTopupRouteWithChildren
@@ -585,6 +591,7 @@ export interface FileRoutesByFullPath {
   '/api/calendar/events/$id': typeof ApiCalendarEventsIdRoute
   '/api/d/$token/$id': typeof ApiDTokenIdRoute
   '/api/post-share/$token/$id': typeof ApiPostShareTokenIdRoute
+  '/api/vpn/$token/account': typeof ApiVpnTokenAccountRoute
   '/api/vubli/topup/$id': typeof ApiVubliTopupIdRouteWithChildren
   '/api/webhooks/cryptopay/$secret': typeof ApiWebhooksCryptopaySecretRoute
   '/api/vubli/topup/$id/cancel': typeof ApiVubliTopupIdCancelRoute
@@ -656,7 +663,7 @@ export interface FileRoutesByTo {
   '/api/push/unregister': typeof ApiPushUnregisterRoute
   '/api/shop/catalog': typeof ApiShopCatalogRoute
   '/api/shop/purchase': typeof ApiShopPurchaseRoute
-  '/api/vpn/$token': typeof ApiVpnTokenRoute
+  '/api/vpn/$token': typeof ApiVpnTokenRouteWithChildren
   '/api/vubli/packages': typeof ApiVubliPackagesRoute
   '/api/vubli/quote': typeof ApiVubliQuoteRoute
   '/api/vubli/topup': typeof ApiVubliTopupRouteWithChildren
@@ -669,6 +676,7 @@ export interface FileRoutesByTo {
   '/api/calendar/events/$id': typeof ApiCalendarEventsIdRoute
   '/api/d/$token/$id': typeof ApiDTokenIdRoute
   '/api/post-share/$token/$id': typeof ApiPostShareTokenIdRoute
+  '/api/vpn/$token/account': typeof ApiVpnTokenAccountRoute
   '/api/vubli/topup/$id': typeof ApiVubliTopupIdRouteWithChildren
   '/api/webhooks/cryptopay/$secret': typeof ApiWebhooksCryptopaySecretRoute
   '/api/vubli/topup/$id/cancel': typeof ApiVubliTopupIdCancelRoute
@@ -741,7 +749,7 @@ export interface FileRoutesById {
   '/api/push/unregister': typeof ApiPushUnregisterRoute
   '/api/shop/catalog': typeof ApiShopCatalogRoute
   '/api/shop/purchase': typeof ApiShopPurchaseRoute
-  '/api/vpn/$token': typeof ApiVpnTokenRoute
+  '/api/vpn/$token': typeof ApiVpnTokenRouteWithChildren
   '/api/vubli/packages': typeof ApiVubliPackagesRoute
   '/api/vubli/quote': typeof ApiVubliQuoteRoute
   '/api/vubli/topup': typeof ApiVubliTopupRouteWithChildren
@@ -754,6 +762,7 @@ export interface FileRoutesById {
   '/api/calendar/events/$id': typeof ApiCalendarEventsIdRoute
   '/api/d/$token/$id': typeof ApiDTokenIdRoute
   '/api/post-share/$token/$id': typeof ApiPostShareTokenIdRoute
+  '/api/vpn/$token/account': typeof ApiVpnTokenAccountRoute
   '/api/vubli/topup/$id': typeof ApiVubliTopupIdRouteWithChildren
   '/api/webhooks/cryptopay/$secret': typeof ApiWebhooksCryptopaySecretRoute
   '/api/vubli/topup/$id/cancel': typeof ApiVubliTopupIdCancelRoute
@@ -840,6 +849,7 @@ export interface FileRouteTypes {
     | '/api/calendar/events/$id'
     | '/api/d/$token/$id'
     | '/api/post-share/$token/$id'
+    | '/api/vpn/$token/account'
     | '/api/vubli/topup/$id'
     | '/api/webhooks/cryptopay/$secret'
     | '/api/vubli/topup/$id/cancel'
@@ -924,6 +934,7 @@ export interface FileRouteTypes {
     | '/api/calendar/events/$id'
     | '/api/d/$token/$id'
     | '/api/post-share/$token/$id'
+    | '/api/vpn/$token/account'
     | '/api/vubli/topup/$id'
     | '/api/webhooks/cryptopay/$secret'
     | '/api/vubli/topup/$id/cancel'
@@ -1008,6 +1019,7 @@ export interface FileRouteTypes {
     | '/api/calendar/events/$id'
     | '/api/d/$token/$id'
     | '/api/post-share/$token/$id'
+    | '/api/vpn/$token/account'
     | '/api/vubli/topup/$id'
     | '/api/webhooks/cryptopay/$secret'
     | '/api/vubli/topup/$id/cancel'
@@ -1067,7 +1079,7 @@ export interface RootRouteChildren {
   ApiPushUnregisterRoute: typeof ApiPushUnregisterRoute
   ApiShopCatalogRoute: typeof ApiShopCatalogRoute
   ApiShopPurchaseRoute: typeof ApiShopPurchaseRoute
-  ApiVpnTokenRoute: typeof ApiVpnTokenRoute
+  ApiVpnTokenRoute: typeof ApiVpnTokenRouteWithChildren
   ApiVubliPackagesRoute: typeof ApiVubliPackagesRoute
   ApiVubliQuoteRoute: typeof ApiVubliQuoteRoute
   ApiVubliTopupRoute: typeof ApiVubliTopupRouteWithChildren
@@ -1628,6 +1640,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPostShareTokenIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/vpn/$token/account': {
+      id: '/api/vpn/$token/account'
+      path: '/account'
+      fullPath: '/api/vpn/$token/account'
+      preLoaderRoute: typeof ApiVpnTokenAccountRouteImport
+      parentRoute: typeof ApiVpnTokenRoute
+    }
     '/api/vubli/topup/$id': {
       id: '/api/vubli/topup/$id'
       path: '/$id'
@@ -1772,6 +1791,18 @@ const V1ResponsesRouteWithChildren = V1ResponsesRoute._addFileChildren(
   V1ResponsesRouteChildren,
 )
 
+interface ApiVpnTokenRouteChildren {
+  ApiVpnTokenAccountRoute: typeof ApiVpnTokenAccountRoute
+}
+
+const ApiVpnTokenRouteChildren: ApiVpnTokenRouteChildren = {
+  ApiVpnTokenAccountRoute: ApiVpnTokenAccountRoute,
+}
+
+const ApiVpnTokenRouteWithChildren = ApiVpnTokenRoute._addFileChildren(
+  ApiVpnTokenRouteChildren,
+)
+
 interface ApiVubliTopupIdRouteChildren {
   ApiVubliTopupIdCancelRoute: typeof ApiVubliTopupIdCancelRoute
 }
@@ -1849,7 +1880,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPushUnregisterRoute: ApiPushUnregisterRoute,
   ApiShopCatalogRoute: ApiShopCatalogRoute,
   ApiShopPurchaseRoute: ApiShopPurchaseRoute,
-  ApiVpnTokenRoute: ApiVpnTokenRoute,
+  ApiVpnTokenRoute: ApiVpnTokenRouteWithChildren,
   ApiVubliPackagesRoute: ApiVubliPackagesRoute,
   ApiVubliQuoteRoute: ApiVubliQuoteRoute,
   ApiVubliTopupRoute: ApiVubliTopupRouteWithChildren,
