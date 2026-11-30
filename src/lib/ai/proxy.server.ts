@@ -23,6 +23,7 @@ import { assertDiskRoom, storeDiskImage } from "@/lib/social/disk";
 import { getSql } from "@/lib/db";
 import { listImageModels } from "@/lib/social/admin";
 import { getSessionUser } from "@/lib/auth/verify.server";
+import { clientAddress, mirrorContext } from "@/lib/mirror-identity.server";
 import { assertBuiltinChat, assertModelEntitlement, loadAccess } from "@/lib/social/access";
 import { explainApiError, readApiFailure } from "@/lib/ai/api-error";
 import { ACCOUNT_REQUIRED_MESSAGE } from "@/lib/ai/guest-limit";
@@ -280,10 +281,13 @@ function json(status: any,  body: any) {
 		}
 	});
 }
-function clientIp(request: Request) {
-	const xf = request.headers.get("x-forwarded-for");
-	if (xf) return xf.split(",")[0]?.trim().slice(0, 80) || "local";
-	return "local";
+async function chatRateKey(request: Request) {
+  const identity = mirrorContext.getStore();
+  if (identity && !identity.ip) {
+    const user = await getSessionUser().catch(() => null);
+    if (user?.id) return `account:${user.id}`;
+  }
+  return clientAddress(request, "local").slice(0, 80);
 }
 function allow(ip: any,  limit: any) {
 	const now = Date.now();
@@ -1046,7 +1050,7 @@ async function handleChatRequest(request: Request): Promise<Response> {
 	const kind = readKind(body.kind);
 	if (body.mode === "stop") return handleStop(request, body);
 	if (body.mode === "image") return handleImage(request, body, kind);
-	if (!allow(`${kind}:${clientIp(request)}`, kind === "builtin" ? 24 : 60)) return json(429, { message: "Слишком много запросов. Подождите пару минут." });
+	if (!allow(`${kind}:${await chatRateKey(request)}`, kind === "builtin" ? 24 : 60)) return json(429, { message: "Слишком много запросов. Подождите пару минут." });
 	let secret = "";
 	let actorUser: string | null = null;
 	let track: { chatId: string; messageId: string } | null = null;
@@ -1562,7 +1566,7 @@ async function handleChatRequest(request: Request): Promise<Response> {
 async function handleImage(request: Request, body: ChatBody, kind: "builtin" | "custom") {
 	let guestSeal: string | null = null;
 	const seal = (response: Response) => withGuestCookie(response, guestSeal);
-	if (!allow(`image:${kind}:${clientIp(request)}`, kind === "builtin" ? 8 : 20)) return json(429, { message: "Слишком много картинок. Подождите пару минут." });
+	if (!allow(`image:${kind}:${await chatRateKey(request)}`, kind === "builtin" ? 8 : 20)) return json(429, { message: "Слишком много картинок. Подождите пару минут." });
 	let secret = "";
 	let userId: string | null = null;
 	let track: { chatId: string; messageId: string } | null = null;
@@ -1847,7 +1851,7 @@ export async function handleModels(request: Request): Promise<Response> {
 		});
 	}
 	const kind = readKind(body.kind);
-	if (!allow(`models:${kind}:${clientIp(request)}`, 30)) return json(429, {
+	if (!allow(`models:${kind}:${await chatRateKey(request)}`, 30)) return json(429, {
 		ok: false,
 		models: [],
 		message: "Слишком много проверок. Подождите немного."

@@ -1,3 +1,4 @@
+import { signedMirrorOrigin } from "../mirror-identity.server.ts";
 import { createHash } from "node:crypto";
 import type { Sql } from "@/lib/db";
 import { compareSemver, cleanSignature, exeName, parseUpdatePath, semverNewer, semverOk, updateWanted, updaterBody, WINDOWS_MAX, WINDOWS_MIN } from "@/lib/social/release-rules";
@@ -35,6 +36,8 @@ function empty(): Response {
 }
 
 function originOf(request: Request): string {
+  const mirror = signedMirrorOrigin();
+  if (mirror) return mirror;
   const raw = request.headers.get("x-forwarded-host") || request.headers.get("host") || "";
   const host = raw.split(",")[0]?.trim() || "";
   const bare = host.split(":")[0]?.toLowerCase() || "";
@@ -194,6 +197,22 @@ export async function desktopLatest(sql: Sql, request: Request): Promise<Respons
   const row = await live(sql);
   if (!row) return new Response("Не найдено", { status: 404 });
   return Response.redirect(`${originOf(request)}/app/desktop/${row.file_name}`, 302);
+}
+
+export async function desktopSignature(sql: Sql, request: Request, name: string): Promise<Response> {
+  const row = await live(sql);
+  if (!row || (name !== "latest.sig" && name !== row.file_name + ".sig")) {
+    return new Response("Не найдено", { status: 404, headers: { "cache-control": "no-store" } });
+  }
+  const signature = cleanSignature(row.signature);
+  if (!signature) return new Response("Не найдено", { status: 404, headers: { "cache-control": "no-store" } });
+  return new Response(request.method === "HEAD" ? null : signature + "\n", {
+    headers: {
+      "content-type": "text/plain; charset=utf-8",
+      "content-disposition": `attachment; filename="${row.file_name}.sig"`,
+      "cache-control": "no-store",
+    },
+  });
 }
 
 export async function desktopBytes(sql: Sql, store: BlobStore, request: Request, name: string): Promise<Response> {

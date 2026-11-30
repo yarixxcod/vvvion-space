@@ -1,3 +1,4 @@
+import { signedMirrorOrigin } from "../mirror-identity.server.ts";
 import { existsSync, readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -6,7 +7,7 @@ import { auth, authConfigured } from "@/lib/auth/server";
 import { getSql } from "@/lib/db";
 import { assertAdmin } from "@/lib/social/access";
 import { releasePrefix, releaseStore, removeRelease, streamObject, streamStoredApk } from "@/lib/social/release-blob.server";
-import { handleDesktopRelease, desktopBytes, desktopLatest } from "@/lib/social/desktop-release.server";
+import { handleDesktopRelease, desktopBytes, desktopLatest, desktopSignature } from "@/lib/social/desktop-release.server";
 import { versionDocument } from "@/lib/social/release-rules";
 
 export { versionDocument };
@@ -53,6 +54,8 @@ function json(status: number, body: unknown, extra?: HeadersInit): Response {
 }
 
 function siteOrigin(request: Request): string {
+  const mirror = signedMirrorOrigin();
+  if (mirror) return mirror;
   const raw = request.headers.get("x-forwarded-host") || request.headers.get("host") || "";
   const host = raw.split(",")[0]?.trim() || "";
   const bare = host.split(":")[0]?.toLowerCase() || "";
@@ -410,6 +413,9 @@ export async function handlePublicApp(request: Request): Promise<Response> {
     if (path === "/app/version.json") return await versionDocumentResponse(request);
     if (path === "/app/assets.json") return appAssetsResponse(request);
     if (path === "/app/desktop/latest") return desktopLatest(await getSql(), request);
+    if (path.startsWith("/app/desktop/") && path.endsWith(".sig")) {
+      return desktopSignature(await getSql(), request, path.slice("/app/desktop/".length));
+    }
     if (path.startsWith("/app/desktop/") && path.toLowerCase().endsWith(".exe")) {
       const store = releaseStore();
       if (!store) return new Response("Не найдено", { status: 404 });

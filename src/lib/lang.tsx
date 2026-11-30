@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useState, type React
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { LANGS, explicitLangFromSearch, ui, type Lang } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
+import { MAIN_ORIGIN } from "@/lib/site-hosts";
 
 const STORAGE_KEY = "vvvion.lang";
 
@@ -27,19 +28,25 @@ function writeStored(lang: Lang) {
   } catch {
     /* storage can be blocked in a private preview */
   }
-  document.cookie = `vvvion_lang=${lang}; Path=/; Max-Age=31536000; SameSite=Lax`;
+  document.cookie = `vvvion_lang=${lang}; Path=/; Max-Age=31536000; SameSite=Lax${location.protocol === "https:" ? "; Secure" : ""}`;
 }
 
-const Ctx = createContext<{ lang: Lang; setLang: (lang: Lang) => void }>({
+const Ctx = createContext<{ lang: Lang; setLang: (lang: Lang) => void; regional: boolean }>({
+  regional: false,
   lang: "ru",
   setLang: () => {},
 });
 
-export function LangProvider({ children }: { children: ReactNode }) {
+export function LangProvider({ children, defaultLang, savedLang, regional }: {
+  children: ReactNode;
+  defaultLang: Lang;
+  savedLang?: Lang;
+  regional: boolean;
+}) {
   const searchStr = useRouterState({ select: (state) => state.location.searchStr });
   const urlLang = explicitLangFromSearch(searchStr);
   const [pick, setPick] = useState<Lang | null>(null);
-  const lang = pick ?? urlLang ?? "ru";
+  const lang = pick ?? urlLang ?? savedLang ?? defaultLang;
   const navigate = useNavigate();
 
   if (typeof window !== "undefined") clientLang = lang;
@@ -54,9 +61,14 @@ export function LangProvider({ children }: { children: ReactNode }) {
       setPick(null);
       return;
     }
-    const stored = readStored();
-    if (stored && stored !== "ru") setPick(stored);
-  }, [urlLang]);
+    if (!savedLang) {
+      const stored = readStored();
+      if (stored) {
+        writeStored(stored);
+        setPick(stored);
+      }
+    }
+  }, [urlLang, savedLang]);
 
   const setLang = useCallback(
     (next: Lang) => {
@@ -64,15 +76,13 @@ export function LangProvider({ children }: { children: ReactNode }) {
       setPick(next);
       document.documentElement.lang = next;
       const url = new URL(window.location.href);
-      if (next === "ru") url.searchParams.delete("lang");
-      else url.searchParams.set("lang", next);
+      url.searchParams.set("lang", next);
       window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
       void navigate({
         to: ".",
         search: (prev) => {
           const copy: Record<string, unknown> = { ...((prev as Record<string, unknown> | undefined) ?? {}) };
-          if (next === "ru") delete copy.lang;
-          else copy.lang = next;
+          copy.lang = next;
           return copy;
         },
         replace: true,
@@ -82,7 +92,7 @@ export function LangProvider({ children }: { children: ReactNode }) {
     [navigate],
   );
 
-  return <Ctx.Provider value={{ lang, setLang }}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={{ lang, setLang, regional }}>{children}</Ctx.Provider>;
 }
 
 export function useLang(): Lang {
@@ -136,8 +146,7 @@ function Flag({ code }: { code: Lang }) {
 }
 
 export function LangSwitch({ compact = false }: { compact?: boolean }) {
-  const lang = useLang();
-  const setLang = useSetLang();
+  const { lang, setLang, regional } = useContext(Ctx);
   const label = ui(lang, "language");
   return (
     <div className={cn(compact ? "inline-flex" : "block w-full px-1 py-1")} role="group" aria-label={label}>
@@ -165,6 +174,22 @@ export function LangSwitch({ compact = false }: { compact?: boolean }) {
           );
         })}
       </div>
+      {!compact && regional && <RegionLinks lang={lang} />}
+    </div>
+  );
+}
+
+function RegionLinks({ lang }: { lang: Lang }) {
+  const copy = {
+    ru: ["Регион сайта", "Основной сайт", "Зеркало", "Автовыбор"],
+    en: ["Site region", "Main site", "Regional mirror", "Automatic"],
+    kk: ["Сайт аймағы", "Негізгі сайт", "Аймақтық айна", "Автоматты таңдау"],
+  }[lang];
+  return (
+    <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1 px-1 text-xs text-faint" role="group" aria-label={copy[0]}>
+      <a className="underline" href={MAIN_ORIGIN + "/?region=main"}>{copy[1]}</a>
+      <a className="underline" href="/?region=mirror">{copy[2]}</a>
+      <a className="underline" href={MAIN_ORIGIN + "/?region=auto"}>{copy[3]}</a>
     </div>
   );
 }

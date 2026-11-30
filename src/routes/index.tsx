@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { App } from "@/components/yaronetic/app";
-import { homeSeo, langOf, normalizeLang, placeCopy, type Lang } from "@/lib/i18n";
+import { homeSeo, documentHeadLang, normalizeLang, placeCopy, type Lang } from "@/lib/i18n";
 import { useLang } from "@/lib/lang";
 import { isCircleTab, placePath, type CircleTab } from "@/lib/places";
 import { appsJsonLd, seoHead, websiteJsonLd } from "@/lib/seo";
@@ -48,8 +48,8 @@ export const Route = createFileRoute("/")({
   },
   loaderDeps: () => ({}),
   loader: () => listModels().catch(() => []),
-  head: ({ match }) => {
-    const lang = langOf(match.search.lang);
+  head: ({ match, matches }) => {
+    const lang = documentHeadLang(match.search.lang, matches);
     const place = match.search.place;
     if (place === "admin") {
       return { meta: [{ title: "vvvion.space" }, { name: "robots", content: "noindex, nofollow" }] };

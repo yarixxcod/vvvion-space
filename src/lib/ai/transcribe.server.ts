@@ -1,3 +1,4 @@
+import { clientAddress } from "@/lib/mirror-identity.server";
 import { explainApiError } from "@/lib/ai/api-error";
 import { readWhisperRow, whisperSecret } from "@/lib/ai/whisper";
 
@@ -15,10 +16,8 @@ function json(status: number, body: unknown): Response {
   });
 }
 
-function clientIp(request: Request): string {
-  const xf = request.headers.get("x-forwarded-for");
-  if (xf) return xf.split(",")[0]?.trim().slice(0, 80) || "local";
-  return "local";
+function clientIp(request: Request) {
+  return clientAddress(request, "local").slice(0, 80);
 }
 
 function allow(ip: string, limit = LIMIT, mode = ""): boolean {

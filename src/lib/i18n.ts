@@ -9,6 +9,15 @@ export function langOf(value: unknown): Lang {
   return normalizeLang(value) ?? "ru";
 }
 
+export function documentHeadLang(value: unknown, matches: ReadonlyArray<{ id: string; loaderData?: unknown }>): Lang {
+  const preferences = matches.find((match) => match.id === "__root__")?.loaderData;
+  if (preferences && typeof preferences === "object") {
+    const { savedLang, defaultLang } = preferences as { savedLang?: unknown; defaultLang?: unknown };
+    return normalizeLang(value) ?? normalizeLang(savedLang) ?? langOf(defaultLang);
+  }
+  return langOf(value);
+}
+
 export function langFromSearch(search: string): Lang {
   return explicitLangFromSearch(search) ?? "ru";
 }

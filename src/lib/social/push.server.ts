@@ -1,3 +1,4 @@
+import { clientAddress } from "@/lib/mirror-identity.server";
 import { importPKCS8, SignJWT } from "jose";
 import { getSql } from "@/lib/db";
 import { auth } from "@/lib/auth/server";
@@ -43,9 +44,7 @@ export function allowPush(key: string, limit = 30, windowMs = 10 * 60_000) {
 }
 
 function clientIp(request: Request) {
-  const forwarded = request.headers.get("x-forwarded-for");
-  if (forwarded) return forwarded.split(",")[0]?.trim().slice(0, 80) || "local";
-  return "local";
+  return clientAddress(request, "local").slice(0, 80);
 }
 
 export function pushLimitKey(request: Request, userId: string, action: string) {

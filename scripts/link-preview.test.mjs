@@ -10,12 +10,13 @@ function load(path, imports) {
   new Function("require", "module", "exports", js)((id) => imports[id], mod, mod.exports);
   return mod.exports;
 }
-const links = load("src/lib/chat-links.ts", {});
+const links = load("src/lib/chat-links.ts", { "./site-hosts.ts": load("src/lib/site-hosts.ts", {}) });
 const meta = load("src/lib/link-preview-meta.ts", { "./chat-links.ts": links });
 let calls = 0,
   options;
 const { handleLinkPreview } = load("src/lib/link-preview.server.ts", {
   "@/lib/chat-links": links,
+  "@/lib/mirror-identity.server": { clientAddress: (req, fallback) => req.headers.get("x-forwarded-for") || fallback },
   "@/lib/link-preview-meta": meta,
   "@/lib/security/net-guard": {
     publicFetch: async (url, init) => {

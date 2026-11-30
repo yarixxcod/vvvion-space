@@ -14,6 +14,7 @@
  *   This must be a middleware transforming `next()`: h3 discards the `response`
  *   runtime hook's return value, and `render:html` does not exist in Nitro v3.
  */
+import { mirrorContext } from "../../src/lib/mirror-identity.server.ts";
 import installPageTemplate from "../../scripts/install-page.html?raw";
 import { grokOgIdentity } from "virtual:grok-og-identity";
 import {
@@ -32,7 +33,7 @@ interface GrokPwaEvent {
 
 function requestHost(event: GrokPwaEvent): string {
   return (
-    event.req.headers.get("x-forwarded-host") ?? event.req.headers.get("host") ?? event.url.host
+    mirrorContext.getStore()?.host ?? event.req.headers.get("x-forwarded-host") ?? event.req.headers.get("host") ?? event.url.host
   );
 }
 

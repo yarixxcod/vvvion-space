@@ -1,0 +1,134 @@
+import assert from "node:assert/strict";
+import { createHmac } from "node:crypto";
+import test from "node:test";
+import regionalMirror from "../../server/middleware/00-regional-mirror.ts";
+import { clientAddress, mirrorAuthRequest, mirrorContext, verifyMirror } from "./mirror-identity.server.ts";
+import { regionalDocument } from "./region-routing.ts";
+import { mirrorRedirect } from "./site-hosts.ts";
+
+const secret = "test-only-secret-for-regional-mirror";
+const url = new URL("https://vvvion.space/?place=disk");
+const now = 1_790_000_000_000;
+const browser = new Headers({
+  "user-agent": "Mozilla/5.0 Chrome/141.0",
+  "sec-fetch-mode": "navigate",
+  "sec-fetch-dest": "document",
+  accept: "text/html",
+});
+function signed(target: URL, method = "GET", time = now, nonce = "a".repeat(32)) {
+  const host = "rus.vvvion.space";
+  const ip = "2001:db8::1";
+  const signature = createHmac("sha256", secret).update(JSON.stringify([
+    "vvvion-mirror/1.1", String(time), host, method, target.pathname + target.search, nonce, ip, "RU",
+  ])).digest("hex");
+  const headers = new Headers(browser);
+  for (const [key, value] of Object.entries({ host, time: String(time), nonce, signature, ip, country: "RU" })) {
+    headers.set("x-vvvion-mirror-" + key, value);
+  }
+  return { method, headers };
+}
+
+test("only genuine signatures for the exact method, target, IP and country confer mirror status", () => {
+  assert.equal(verifyMirror(signed(url), url, secret, now)?.ip, "2001:db8::1");
+  const changed = new URL(url.origin + "/?place=disk&lang=ru");
+  assert.equal(verifyMirror(signed(url), changed, secret, now), undefined);
+  const forged = signed(url);
+  forged.headers.set("x-vvvion-mirror-country", "DE");
+  assert.equal(verifyMirror(forged, url, secret, now), undefined);
+  forged.headers.set("x-vvvion-mirror-host", "ru.vvvion.space");
+  assert.equal(verifyMirror(forged, url, secret, now), undefined);
+  assert.equal(verifyMirror(signed(url, "GET", now - 30_001), url, secret, now), undefined);
+  assert.equal(verifyMirror(signed(url, "GET", now + 5_001), url, secret, now), undefined);
+});
+
+test("signed context affects validated public origin and IP without rewriting Origin or Referer", async () => {
+  const req = new Request("https://vvvion.space/api/auth/sign-in/email", {
+    method: "POST", body: "payload",
+    headers: { origin: "https://rus.vvvion.space", referer: "https://rus.vvvion.space/login",
+      "x-forwarded-for": "192.0.2.5" },
+  });
+  const reqUrl = new URL(req.url);
+  assert.equal(clientAddress(req), "192.0.2.5");
+  await mirrorContext.run(verifyMirror(signed(reqUrl, "POST"), reqUrl, secret, now), async () => {
+    await Promise.resolve();
+    const converted = mirrorAuthRequest(req);
+    assert.equal(clientAddress(req), "2001:db8::1");
+    assert.equal(converted.url, "https://rus.vvvion.space/api/auth/sign-in/email");
+    assert.equal(converted.headers.get("origin"), "https://rus.vvvion.space");
+    assert.equal(converted.headers.get("referer"), "https://rus.vvvion.space/login");
+    assert.equal(await converted.text(), "payload");
+  });
+});
+
+test("country selection and browser-only routing exclusions", () => {
+  for (const country of ["RU", "KZ", "BY", "AM", "AZ", "KG", "TJ", "UZ", "MD", "TM"]) {
+    assert.equal(mirrorRedirect({ enabled: true, country, host: url.host, path: url.pathname + url.search }),
+      "https://rus.vvvion.space/?place=disk");
+  }
+  for (const country of ["DE", "US", ""]) {
+    assert.equal(mirrorRedirect({ enabled: true, country, host: url.host }), null);
+  }
+  assert.equal(mirrorRedirect({ enabled: true, country: "KZ", host: url.host, countries: "DE,RU" }), null);
+  assert.equal(regionalDocument("GET", browser, url), true);
+  assert.equal(regionalDocument("GET", browser, new URL("/c/services?svc=music&lang=en", url)), true);
+  for (const path of ["/api/captcha", "/auth/popup", "/v1/models", "/api/auth/callback/grok",
+    "/api/webhooks/cryptopay/key", "/api/mirror/ready", "/service-worker.js", "/app/a.apk",
+    "/app/a.exe", "/app/a.sig", "/?topup=abc", "/?token=abc", "/?install=1&platform=ios"]) {
+    assert.equal(regionalDocument("GET", browser, new URL(path, url)), false, path);
+  }
+  for (const method of ["HEAD", "POST", "PUT", "PATCH", "DELETE"]) {
+    assert.equal(regionalDocument(method, browser, url), false, method);
+  }
+  assert.equal(regionalDocument("GET", new Headers({ accept: "text/html" }), url), false);
+  for (const ua of ["Mozilla/5.0 Googlebot", "Mozilla/5.0 vvvionApp/3.1", "Mozilla/5.0 VVVionDesktop/0.4.2"]) {
+    const headers = new Headers(browser);
+    headers.set("user-agent", ua);
+    assert.equal(regionalDocument("GET", headers, url), false);
+  }
+});
+
+test("middleware permits signed navigations from a Russian proxy and caches readiness for direct users", async (t) => {
+  const old = { ...process.env };
+  Object.assign(process.env, {
+    MIRROR_PROXY_SECRET: secret, REGIONAL_MIRROR_ENABLED: "true",
+    GEO_REDIRECT_ENABLED: "true", VERCEL_ENV: "production",
+  });
+  t.after(() => {
+    for (const key of ["MIRROR_PROXY_SECRET", "REGIONAL_MIRROR_ENABLED", "GEO_REDIRECT_ENABLED", "VERCEL_ENV"]) {
+      if (old[key] === undefined) delete process.env[key];
+      else process.env[key] = old[key];
+    }
+  });
+  const probe = t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 204 }));
+  const view = () => new Response(mirrorContext.getStore()?.host || "direct");
+  const through = signed(url, "GET", Date.now());
+  through.headers.set("x-vercel-ip-country", "RU");
+  const hit = await regionalMirror({ url, req: through }, view) as Response;
+  assert.equal(await hit.text(), "rus.vvvion.space");
+  assert.equal(probe.mock.callCount(), 0);
+
+  for (const country of ["RU", "KZ", "BY", "DE", "US", ""]) {
+    const headers = new Headers(browser);
+    if (country) headers.set("x-vercel-ip-country", country);
+    const result = await regionalMirror({ url, req: { method: "GET", headers } }, view) as Response;
+    assert.equal(result.status, ["RU", "KZ", "BY"].includes(country) ? 307 : 200);
+    if (result.status === 307) assert.equal(result.headers.get("cache-control"), "private, no-store");
+  }
+  assert.equal(probe.mock.callCount(), 1);
+  through.headers.set("x-vvvion-mirror-signature", "0".repeat(64));
+  const forged = await regionalMirror({ url, req: through }, view) as Response;
+  assert.equal(forged.status, 307);
+  through.headers.set("cookie", "__Host-vvvion_region=main");
+  const manual = await regionalMirror({ url, req: through }, view) as Response;
+  assert.equal(await manual.text(), "direct");
+
+  const probeUrl = new URL("/api/mirror/ready?probe=mirror%2F1%2B&check=1&check=2", url);
+  const check = await regionalMirror({ url: probeUrl, req: signed(probeUrl, "GET", Date.now()) }, view) as Response;
+  assert.equal(check.status, 204);
+  const write = signed(url, "POST", Date.now(), "b".repeat(32));
+  assert.equal((await regionalMirror({ url, req: write }, view) as Response).status, 200);
+  assert.equal((await regionalMirror({ url, req: write }, view) as Response).status, 409);
+  process.env.REGIONAL_MIRROR_ENABLED = "false";
+  const off = await regionalMirror({ url, req: through }, view) as Response;
+  assert.equal(await off.text(), "direct");
+});

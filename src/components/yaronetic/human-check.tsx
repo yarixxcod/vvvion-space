@@ -55,7 +55,12 @@ export function HumanCheck({ resetKey = 0, onPayload }: { resetKey?: number; onP
   }, [lang, resetKey]);
 
   if (insecure) {
-    return <p className="text-xs text-faint">Подтверждение открывается только по защищённому адресу сайта.</p>;
+    const copy = {
+      ru: "Подтверждение открывается только по защищённому адресу сайта.",
+      en: "Verification is available only over a secure connection.",
+      kk: "Растау тек қауіпсіз қосылым арқылы қолжетімді.",
+    };
+    return <p className="text-xs text-faint">{copy[lang]}</p>;
   }
 
   return (

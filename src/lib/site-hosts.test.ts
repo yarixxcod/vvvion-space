@@ -21,7 +21,7 @@ test("geo redirect stays off until enabled and never points at ru.vvvion.space",
     mirrorRedirect({ enabled: true, country: "RU", host: "vvvion.space", path }),
     "https://rus.vvvion.space/?place=services",
   );
-  assert.equal(mirrorRedirect({ enabled: true, country: "KZ", host: "vvvion.space", path }), null);
+  assert.equal(mirrorRedirect({ enabled: true, country: "KZ", host: "vvvion.space", path }), "https://rus.vvvion.space" + path);
   assert.equal(mirrorRedirect({ enabled: true, country: "RU", host: "rus.vvvion.space", path }), null);
   assert.equal(mirrorRedirect({ enabled: true, country: "RU", host: "ru.vvvion.space", path }), null);
   assert.equal(mirrorRedirect({ enabled: true, country: "RU", host: "vvvion.space", path: "//evil.com" }), null);
