@@ -11,6 +11,7 @@ import {
   desktopDrop,
   desktopFinish,
   desktopLatest,
+  desktopSignature,
   desktopUpdate,
 } from "@/lib/social/desktop-release.server";
 import { memoryReleaseStore, streamObject, streamStoredApk } from "@/lib/social/release-blob.server";
@@ -196,6 +197,18 @@ test("windows publish, updater, range and drop", { timeout: 60_000 }, async () =
   const latest = await desktopLatest(sql, ask("/app/desktop/latest"));
   assert.equal(latest.status, 302);
   assert.equal(latest.headers.get("location"), `https://vvvion.space/app/desktop/${name}`);
+
+  const signature = await desktopSignature(sql, ask("/app/desktop/latest.sig"), name + ".sig");
+  assert.equal(signature.status, 200);
+  assert.equal((await signature.text()).trim(), SIG);
+  assert.equal(signature.headers.get("cache-control"), "no-store");
+  assert.equal(signature.headers.get("content-disposition"), `attachment; filename="${name}.sig"`);
+  const signatureHead = await desktopSignature(
+    sql, new Request("https://vvvion.space/app/desktop/latest.sig", { method: "HEAD" }), "latest.sig",
+  );
+  assert.equal(signatureHead.status, 200);
+  assert.equal(await signatureHead.text(), "");
+  assert.equal((await desktopSignature(sql, ask("/app/desktop/draft.exe.sig"), "draft.exe.sig")).status, 404);
 
   const dropped = await desktopDrop(sql, store);
   assert.equal(dropped.status, 200);
