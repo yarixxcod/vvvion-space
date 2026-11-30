@@ -5,6 +5,7 @@ import { isApp, isDesktop } from "@/lib/app-bridge";
 import { ui } from "@/lib/i18n";
 import { useLang, useTx } from "@/lib/lang";
 import { absoluteUrl } from "@/lib/places";
+import { isSiteHost } from "@/lib/site-hosts";
 
 type WindowsRelease = { version: string; notes: string; href: string };
 type AndroidRelease = { versionName: string; apkUrl: string; changelog: string };
@@ -195,8 +196,7 @@ export function AppsDesk() {
 function safeDesktop(url: string): string | null {
   try {
     const parsed = new URL(url, "https://vvvion.space");
-    if (parsed.protocol !== "https:") return null;
-    if (parsed.hostname !== "vvvion.space" && parsed.hostname !== "www.vvvion.space") return null;
+    if (parsed.protocol !== "https:" || !isSiteHost(parsed.hostname)) return null;
     if (!/^\/app\/desktop\/[\w.-]+\.exe$/i.test(parsed.pathname)) return null;
     return parsed.pathname;
   } catch {
@@ -208,8 +208,7 @@ function safeApk(url: string): string | null {
   if (url.startsWith("/app/") && !url.includes("..") && !url.includes("\\")) return url;
   try {
     const parsed = new URL(url);
-    if (parsed.protocol !== "https:") return null;
-    if (parsed.hostname !== "vvvion.space" && parsed.hostname !== "www.vvvion.space") return null;
+    if (parsed.protocol !== "https:" || !isSiteHost(parsed.hostname)) return null;
     if (!parsed.pathname.startsWith("/app/") || parsed.pathname.includes("..")) return null;
     return `${parsed.pathname}${parsed.search}`;
   } catch {

@@ -1,4 +1,5 @@
 import { SITE } from "@/lib/release";
+import { MIRROR_HOST, MIRROR_ORIGIN } from "./site-hosts.ts";
 
 export type CircleTab = "chat" | "feed" | "play" | "services" | "disk" | "bank" | "shop" | "apps" | "admin";
 
@@ -93,5 +94,7 @@ export function placePath(slug: string): string {
 }
 
 export function absoluteUrl(path: string): string {
-  return `${SITE}${path.startsWith("/") ? path : `/${path}`}`;
+  const onMirror = typeof window !== "undefined" && window.location.hostname === MIRROR_HOST;
+  const origin = onMirror ? MIRROR_ORIGIN : SITE;
+  return `${origin}${path.startsWith("/") ? path : `/${path}`}`;
 }
