@@ -53,9 +53,12 @@ test("published legal revisions are safe, Agent inboxes are scoped, and deletion
     };
     return require(id);
   });
+  let erasureBlocked = false;
   const erasure = load("src/lib/social/member-erasure.server.ts", (id) => {
     if (id === "@/lib/db") return dbModule;
-    if (id === "@/lib/ai/memory-store.server") return { eraseMemoryObject: async () => {} };
+    if (id === "@/lib/ai/memory-store.server") return { eraseMemoryObject: async () => {
+      if (erasureBlocked) throw new Error("Memory unavailable");
+    } };
     return require(id);
   });
   for (const file of readdirSync("migrations").filter((name) => name.endsWith(".sql")).sort()) {
@@ -98,6 +101,10 @@ test("published legal revisions are safe, Agent inboxes are scoped, and deletion
   await assert.rejects(sql`insert into room_messages (id,room_id,user_id,body) values ('blocked','agent-dm','alice','stop')`, /read-only/);
   await assert.rejects(erasure.eraseMember("admin", "agent", "service@example.invalid"), /служебный/);
   await assert.rejects(erasure.eraseMember("admin", "alice", "wrong@example.invalid"), /Введите почту/);
+  erasureBlocked = true;
+  await assert.rejects(erasure.eraseMember("admin", "alice", "alice@example.invalid"), /Memory unavailable/);
+  assert.equal((await sql`select id from "user" where id = 'alice'`).length, 1);
+  erasureBlocked = false;
   await erasure.eraseMember("admin", "alice", "alice@example.invalid");
   assert.deepEqual(await sql`select id from "user" order by id`, [{ id: "admin" }, { id: "agent" }, { id: "bob" }]);
   assert.deepEqual(await sql`select id, parent_id from posts`, [{ id: "bob-post", parent_id: null }]);

@@ -95,7 +95,7 @@ export function Transcript({
   const scroller = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
-  const userActive = useRef(false);
+  const jumping = useRef(false);
   const seenUser = useRef<string | null>(null);
   const [away, setAway] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
@@ -119,56 +119,116 @@ export function Transcript({
     const el = scroller.current;
     const box = content.current;
     if (!el || !box) return;
+    let frame = 0;
     let timer = 0;
-    const down = () => {
-      userActive.current = true;
-      window.clearTimeout(timer);
+    let pointerHeld = false;
+    let moving = false;
+    let lastTop = el.scrollTop;
+    let lastHeight = el.clientHeight;
+
+    const distanceToEnd = () => Math.max(0, el.scrollHeight - el.clientHeight - el.scrollTop);
+    const following = (value: boolean) => {
+      stick.current = value;
+      setAway(!value);
+      el.style.overflowAnchor = value ? "none" : "";
     };
-    const up = () => {
+    const pin = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        if (!stick.current || jumping.current || moving || pointerHeld || distanceToEnd() <= 1) return;
+        el.scrollTop = el.scrollHeight;
+        lastTop = el.scrollTop;
+      });
+    };
+    const settle = () => {
       window.clearTimeout(timer);
       timer = window.setTimeout(() => {
-        userActive.current = false;
-      }, 700);
+        moving = false;
+        pin();
+      }, 180);
+    };
+    const interruptJump = () => {
+      if (!jumping.current) return;
+      jumping.current = false;
+      el.scrollTo({ top: el.scrollTop, behavior: "instant" });
+      following(distanceToEnd() <= 4);
+    };
+    const start = () => {
+      interruptJump();
+      pointerHeld = true;
+    };
+    const end = () => {
+      pointerHeld = false;
+      settle();
+    };
+    const input = () => {
+      interruptJump();
+      moving = true;
+      settle();
+    };
+    const keyInput = (event: KeyboardEvent) => {
+      if (event.target !== el || !["ArrowDown", "ArrowUp", "PageDown", "PageUp", "Home", "End", " "].includes(event.key)) return;
+      input();
     };
     const onScroll = () => {
-      const overflow = el.scrollHeight - el.clientHeight;
-      const dist = overflow - el.scrollTop;
-      const slack = Math.min(320, Math.max(180, Math.round(el.clientHeight * 0.38)));
-      const near = overflow < 120 || dist < slack;
-      if (!userActive.current) {
-        if (stick.current && near) setAway(false);
+      const top = el.scrollTop;
+      const sameViewport = lastHeight === el.clientHeight;
+      const upward = top < lastTop - 1;
+      const nearEnd = distanceToEnd() <= 4;
+      lastTop = top;
+      lastHeight = el.clientHeight;
+      if (jumping.current) {
+        if (nearEnd) jumping.current = false;
         return;
       }
-      stick.current = near;
-      setAway(!near);
+      if ((!pointerHeld && !moving) || !sameViewport) return;
+      moving = true;
+      settle();
+      if (nearEnd || upward) following(nearEnd);
     };
-    el.addEventListener("touchstart", down, { passive: true });
-    el.addEventListener("pointerdown", down);
-    el.addEventListener("wheel", down, { passive: true });
-    el.addEventListener("keydown", down);
-    el.addEventListener("touchend", up, { passive: true });
-    el.addEventListener("touchcancel", up, { passive: true });
-    el.addEventListener("pointerup", up);
-    el.addEventListener("pointercancel", up);
-    el.addEventListener("keyup", up);
+    const finishJump = () => {
+      if (!jumping.current) return;
+      jumping.current = false;
+      if (stick.current) pin();
+    };
+
+    el.style.overflowAnchor = "none";
+    pin();
+    el.addEventListener("touchstart", start, { passive: true });
+    el.addEventListener("touchend", end, { passive: true });
+    el.addEventListener("touchcancel", end, { passive: true });
+    const mouseStart = (event: PointerEvent) => { if (event.pointerType !== "touch") start(); };
+    const mouseEnd = (event: PointerEvent) => { if (event.pointerType !== "touch" && pointerHeld) end(); };
+    el.addEventListener("pointerdown", mouseStart);
+    window.addEventListener("pointerup", mouseEnd);
+    window.addEventListener("pointercancel", mouseEnd);
+    el.addEventListener("wheel", input, { passive: true });
+    el.addEventListener("keydown", keyInput);
     el.addEventListener("scroll", onScroll, { passive: true });
+    el.addEventListener("scrollend", finishJump);
     const observer = new ResizeObserver(() => {
-      if (stick.current) el.scrollTop = el.scrollHeight;
+      if (lastHeight !== el.clientHeight) {
+        lastHeight = el.clientHeight;
+        lastTop = el.scrollTop;
+      }
+      pin();
     });
     observer.observe(box);
+    observer.observe(el);
     return () => {
       observer.disconnect();
+      cancelAnimationFrame(frame);
       window.clearTimeout(timer);
-      el.removeEventListener("touchstart", down);
-      el.removeEventListener("pointerdown", down);
-      el.removeEventListener("wheel", down);
-      el.removeEventListener("keydown", down);
-      el.removeEventListener("touchend", up);
-      el.removeEventListener("touchcancel", up);
-      el.removeEventListener("pointerup", up);
-      el.removeEventListener("pointercancel", up);
-      el.removeEventListener("keyup", up);
+      el.removeEventListener("touchstart", start);
+      el.removeEventListener("touchend", end);
+      el.removeEventListener("touchcancel", end);
+      el.removeEventListener("pointerdown", mouseStart);
+      window.removeEventListener("pointerup", mouseEnd);
+      window.removeEventListener("pointercancel", mouseEnd);
+      el.removeEventListener("wheel", input);
+      el.removeEventListener("keydown", keyInput);
       el.removeEventListener("scroll", onScroll);
+      el.removeEventListener("scrollend", finishJump);
     };
   }, []);
 
@@ -180,7 +240,11 @@ export function Transcript({
     stick.current = true;
     setAway(false);
     const el = scroller.current;
-    if (el) el.scrollTop = el.scrollHeight;
+    if (el) {
+      jumping.current = false;
+      el.style.overflowAnchor = "none";
+      el.scrollTop = el.scrollHeight;
+    }
   }, [lastUserId]);
 
   function jump() {
@@ -188,12 +252,14 @@ export function Transcript({
     if (!el) return;
     stick.current = true;
     setAway(false);
-    el.scrollTo({ top: el.scrollHeight, behavior: reduce ? "auto" : "smooth" });
+    el.style.overflowAnchor = "none";
+    jumping.current = !reduce && el.scrollHeight - el.clientHeight - el.scrollTop > 4;
+    el.scrollTo({ top: el.scrollHeight, behavior: jumping.current ? "smooth" : "instant" });
   }
 
   return (
     <div className="relative min-h-0 flex-1">
-      <div ref={scroller} className="h-full overflow-y-auto">
+      <div ref={scroller} data-chat-transcript tabIndex={0} className="h-full overflow-y-auto overscroll-y-contain">
         <div ref={content} className="mx-auto flex w-full max-w-xl flex-col gap-6 px-4 py-6 lg:max-w-2xl">
           <AnimatePresence initial={false}>
             {messages.map((message, index) => {

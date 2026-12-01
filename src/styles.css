@@ -152,7 +152,9 @@ a, button, [role="button"], [role="tab"], [role="menuitem"], [role="switch"], su
   touch-action: manipulation;
 }
 
-.msg-row { content-visibility: auto; contain-intrinsic-size: auto 320px; }
+@media (pointer: fine) {
+  .msg-row { content-visibility: auto; contain-intrinsic-size: auto 320px; }
+}
 
 .orb { filter: none; }
 .orb.orb-a { background: radial-gradient(circle, var(--orb-a) 0%, transparent 68%); }

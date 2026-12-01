@@ -588,8 +588,8 @@ export function App({
           className="chat-paper flex min-h-0 flex-1 flex-col"
           onClick={(event) => {
             const target = event.target;
-            if (!(target instanceof Element) || target.closest("button, a, input, textarea, select, label, form")) return;
-            document.getElementById("composer")?.focus();
+            if (target !== event.currentTarget) return;
+            document.getElementById("composer")?.focus({ preventScroll: true });
           }}
         >
           {empty ? (
@@ -606,6 +606,7 @@ export function App({
           ) : (
             <Suspense fallback={<div className="min-h-0 flex-1" />}>
               <Transcript
+                key={studio.activeChatId}
                 selfImage={user?.profileImageUrl}
                 selfName={user?.displayName || "Вы"}
                 messages={studio.messages}
@@ -635,8 +636,7 @@ export function App({
                   studio.setDraft(studio.draft.trim() ? `${quote}${studio.draft}` : quote);
                   window.setTimeout(() => {
                     const field = document.getElementById("composer");
-                    field?.focus();
-                    field?.scrollIntoView({ block: "nearest" });
+                    field?.focus({ preventScroll: true });
                   }, 30);
                 }}
                 onContinue={() => void studio.send("продолжай")}

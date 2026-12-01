@@ -1,4 +1,4 @@
-import { DeleteObjectCommand, GetObjectCommand, ListObjectVersionsCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import {
   applyEdit,
   applyFact,
@@ -23,14 +23,16 @@ import {
 } from "@/lib/ai/memory-doc";
 import { openMemory, sealMemory } from "@/lib/ai/memory-seal.server";
 
-type Config = {
+import { eraseS3Memory } from "./memory-erase.server";
+
+type StorageConfig = {
   bucket: string;
   accessKeyId: string;
   secretAccessKey: string;
   endpoint: string;
   region: string;
-  encryptionKey: string;
 };
+type Config = StorageConfig & { encryptionKey: string };
 
 const FAIL = "Не удалось сохранить, попробуйте ещё раз";
 const READ_FAIL = "Не удалось обновить память. Попробуйте ещё раз.";
@@ -53,22 +55,26 @@ function isMissing(err: unknown): boolean {
   return name === "NoSuchKey" || name === "NotFound" || status === 404;
 }
 
-function config(): Config | null {
+function storageConfig(): StorageConfig | null {
   const bucket = process.env.VVVION_S3_BUCKET?.trim();
   const accessKeyId = process.env.VVVION_S3_ACCESS_KEY_ID?.trim();
   const secretAccessKey = process.env.VVVION_S3_SECRET_ACCESS_KEY?.trim();
-  const encryptionKey = process.env.VVVION_MEMORY_ENCRYPTION_KEY?.trim();
-  const storage = process.env.VVVION_MEMORY_STORAGE?.trim() || "s3";
-  if (process.env.VVVION_MEMORY_ENABLED?.trim() === "false" || storage !== "s3") return null;
-  if (!bucket || !accessKeyId || !secretAccessKey || !encryptionKey) return null;
+  if (!bucket || !accessKeyId || !secretAccessKey) return null;
   return {
     bucket,
     accessKeyId,
     secretAccessKey,
     endpoint: process.env.VVVION_S3_ENDPOINT?.trim() || "https://slc1.s3.yeapcloud.com",
     region: process.env.VVVION_S3_REGION?.trim() || "slc1",
-    encryptionKey,
   };
+}
+
+function config(): Config | null {
+  const storage = process.env.VVVION_MEMORY_STORAGE?.trim() || "s3";
+  if (process.env.VVVION_MEMORY_ENABLED?.trim() === "false" || storage !== "s3") return null;
+  const cfg = storageConfig();
+  const encryptionKey = process.env.VVVION_MEMORY_ENCRYPTION_KEY?.trim();
+  return cfg && encryptionKey ? { ...cfg, encryptionKey } : null;
 }
 
 function allowed(userId: string): boolean {
@@ -78,7 +84,7 @@ function allowed(userId: string): boolean {
 }
 
 let client: S3Client | null = null;
-function s3(cfg: Config): S3Client {
+function s3(cfg: StorageConfig): S3Client {
   client ??= new S3Client({
     region: cfg.region,
     endpoint: cfg.endpoint,
@@ -89,27 +95,29 @@ function s3(cfg: Config): S3Client {
 }
 
 export async function eraseMemoryObject(userId: string, known: boolean) {
-  const cfg = config();
+  const cfg = storageConfig();
   if (!cfg) {
-    if (known) throw new Error("Хранилище VVVion Memory недоступно. Удаление аккаунта остановлено.");
+    if (known || process.env.VVVION_S3_BUCKET?.trim()) {
+      throw new Error("Для удаления VVVion Memory не настроен доступ к хранилищу.");
+    }
     return;
   }
-  const key = memoryObjectKey(userId);
-  const client = s3(cfg);
-  const options = { abortSignal: AbortSignal.timeout(8000) };
+  let key: string;
   try {
-    const result = await client.send(new ListObjectVersionsCommand({ Bucket: cfg.bucket, Prefix: key, MaxKeys: 500 }), options);
-    if (result.IsTruncated) throw new Error("TOO_MANY_MEMORY_VERSIONS");
-    const versions = [...(result.Versions ?? []), ...(result.DeleteMarkers ?? [])].filter((item) => item.Key === key);
-    if (!versions.length) {
-      await client.send(new DeleteObjectCommand({ Bucket: cfg.bucket, Key: key }), options);
-      return;
-    }
-    for (const item of versions) {
-      await client.send(new DeleteObjectCommand({ Bucket: cfg.bucket, Key: key, VersionId: item.VersionId }), options);
-    }
+    key = memoryObjectKey(userId);
   } catch {
-    throw new Error("Не удалось удалить объект VVVion Memory. Удаление аккаунта остановлено.");
+    if (known) throw new Error("Не найден идентификатор сохранённой памяти. Удаление аккаунта остановлено.");
+    return;
+  }
+  try {
+    await eraseS3Memory(s3(cfg), cfg.bucket, key, AbortSignal.timeout(12_000));
+  } catch (error) {
+    const status = statusOf(error);
+    log("erase", status);
+    if (status === 401 || status === 403) {
+      throw new Error("Хранилище VVVion Memory отказало в доступе к удалению. Аккаунт сохранён.");
+    }
+    throw new Error("Не удалось удалить VVVion Memory. Аккаунт сохранён, попробуйте ещё раз.");
   }
 }
 
