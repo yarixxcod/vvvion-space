@@ -63,3 +63,22 @@ test("wrong MIME, fake image bytes, oversized responses and insecure redirects a
   }
   assert.equal(retries, 4);
 });
+
+test("Commons images use the Wikimedia thumbnail CDN and cite the file page", async (t) => {
+  const thumb = "https://thumb.wikimedia.org/wikipedia/commons/thumb/example.jpg";
+  const source = "https://commons.wikimedia.org/wiki/File:Example.jpg";
+  const jpeg = Buffer.concat([Buffer.from([255, 216, 255]), Buffer.alloc(30)]);
+  t.mock.method(globalThis, "fetch", async (url) => {
+    if (url.hostname === "commons.wikimedia.org") {
+      return Response.json({ query: { pages: [
+        { title: "File:Example.jpg", imageinfo: [{ mime: "image/jpeg", thumburl: thumb, descriptionurl: source }] },
+      ] } });
+    }
+    assert.equal(url.href, thumb);
+    return new Response(jpeg, { headers: { "content-type": "image/jpeg" } });
+  });
+  const read = load(() => assert.fail("Commons uses its fixed image hosts"));
+  const result = await read({ query: "Example photo" }, new AbortController().signal);
+  assert.equal(result.source.url, source);
+  assert.match(result.dataUrl, /^data:image\/jpeg;base64,/);
+});

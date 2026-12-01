@@ -5,6 +5,7 @@ import { publicFetch } from "@/lib/security/net-guard";
 const MAX_IMAGE_BYTES = 4_000_000;
 const MAX_SEARCH_BYTES = 220_000;
 const COMMONS = "https://commons.wikimedia.org/w/api.php";
+const COMMONS_IMAGES = new Set(["upload.wikimedia.org", "thumb.wikimedia.org"]);
 const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
 
 export const webImageTool = {
@@ -84,7 +85,7 @@ async function searchImages(query: string, signal: AbortSignal): Promise<ImageCa
     if (!info || !IMAGE_TYPES.includes(info.mime ?? "")) return [];
     const url = publicUrl(info.thumburl ?? info.url);
     const source = publicUrl(info.descriptionurl);
-    if (!url || url.hostname !== "upload.wikimedia.org" || source?.hostname !== "commons.wikimedia.org") return [];
+    if (!url || !COMMONS_IMAGES.has(url.hostname) || source?.hostname !== "commons.wikimedia.org") return [];
     return [{ url, source: { title: page.title?.replace(/^File:/, "").slice(0, 140) || "Wikimedia Commons", url: source.href, snippet: "" }, commons: true }];
   }).slice(0, 3);
 }
@@ -92,14 +93,18 @@ async function searchImages(query: string, signal: AbortSignal): Promise<ImageCa
 async function download({ url, source, commons }: ImageCandidate, signal: AbortSignal, inspectPage = !commons): Promise<{ dataUrl: string; source: Source }> {
   for (let i = 0; i <= 2; i++) {
     signal.throwIfAborted();
-    const response = await publicFetch(url.href, {
-      signal, headers: { accept: [...IMAGE_TYPES, ...(inspectPage ? ["text/html;q=0.6"] : [])].join(", "), "user-agent": "VVVionSpace/3.0 (https://vvvion.space/about)" },
-    }, { hops: 0, timeoutMs: 5_000, ipv4Only: true });
+    const init = {
+      signal, redirect: "manual" as const,
+      headers: { accept: [...IMAGE_TYPES, ...(inspectPage ? ["text/html;q=0.6"] : [])].join(", "), "user-agent": "VVVionSpace/3.0 (https://vvvion.space/about)" },
+    };
+    const response = commons
+      ? await fetch(url, init)
+      : await publicFetch(url.href, init, { hops: 0, timeoutMs: 5_000, ipv4Only: true });
     if (response.status >= 300 && response.status < 400) {
       await response.body?.cancel().catch(() => undefined);
       const location = response.headers.get("location");
       const next = location && publicUrl(new URL(location, url).href);
-      if (!next || (commons && next.hostname !== "upload.wikimedia.org")) break;
+      if (!next || (commons && !COMMONS_IMAGES.has(next.hostname))) break;
       url = next;
       continue;
     }
