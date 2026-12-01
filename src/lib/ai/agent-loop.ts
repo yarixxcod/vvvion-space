@@ -330,7 +330,6 @@ export async function runAgentLoop(options: {
         ? { tool_choice: "auto" }
         : {}),
     };
-    if (round > 0 && sent.reasoning_effort === "medium") sent.reasoning_effort = "low";
     let attempt: Awaited<ReturnType<typeof options.send>>;
     try {
       attempt = await options.send(sent);

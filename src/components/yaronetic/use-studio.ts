@@ -1,3 +1,4 @@
+import { effectiveReasoning, parseReasoningChoice, reasoningCapability, type ReasoningChoice, type ReasoningCapability } from "@/lib/ai/reasoning";
 import { getPremium } from "@/lib/social/premium";
 import { VOICE_PROMPT } from "@/lib/ai/voice-turn";
 import {stickerMeaning} from "@/lib/stickers";
@@ -47,7 +48,7 @@ import { useCurrentUserState } from "@/lib/auth/use-current-user";
 
 const LEGACY_NAME = "Yaronetic";
 
-function seedBuiltin(rows?: { name: string; displayName: string; icon?: string; premiumOnly?: boolean }[]): Provider {
+function seedBuiltin(rows?: { name: string; displayName: string; icon?: string; premiumOnly?: boolean; reasoning?: ReasoningCapability }[]): Provider {
   const base = builtinProvider();
   if (!rows?.length) return base;
   const models = rows.map((row) => row.name);
@@ -104,11 +105,12 @@ function readSearch(): SearchEngine {
   }
 }
 
-function readReasoning(): boolean {
+function readReasoning(): ReasoningChoice {
   try {
-    return localStorage.getItem(PREF_REASON) !== "0";
+    const value = localStorage.getItem(PREF_REASON);
+    return value === "0" ? "off" : parseReasoningChoice(value) ?? "auto";
   } catch {
-    return true;
+    return "auto";
   }
 }
 
@@ -260,7 +262,7 @@ async function postStop(chatId: string) {
   });
 }
 
-export function useStudio(initialModels?: { name: string; displayName: string; icon?: string; premiumOnly?: boolean }[]) {
+export function useStudio(initialModels?: { name: string; displayName: string; icon?: string; premiumOnly?: boolean; reasoning?: ReasoningCapability }[]) {
   const { user, isPending } = useCurrentUserState();
   const premiumUserId = user?.id;
   const [premiumModels, setPremiumModels] = useState<string[]>(() => (initialModels ?? []).filter(m=>m.premiumOnly).map(m=>m.name));
@@ -278,7 +280,7 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
   const [paper, setPaperState] = useState<PaperId>("plain");
   const [face, setFaceState] = useState<FaceVariant>("pebble");
   const [searchEngine, setSearchEngineState] = useState<SearchEngine>("duck");
-  const [reasoning, setReasoningState] = useState(true);
+  const [reasoningChoice, setReasoningState] = useState<ReasoningChoice>("auto");
   const [displayName, setDisplayNameState] = useState(DEFAULT_NAME);
   const [providers, setProviders] = useState<Provider[]>(() => [seedBuiltin(initialModels)]);
   const [activeProviderId, setActiveProviderIdState] = useState(BUILTIN_ID);
@@ -304,6 +306,11 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
   const [modelLabels, setModelLabels] = useState<Record<string, string>>(() =>
     Object.fromEntries((initialModels ?? []).map((row) => [row.name, row.displayName || row.name])),
   );
+  const [modelReasoning, setModelReasoning] = useState<Record<string, ReasoningCapability>>(() =>
+    Object.fromEntries((initialModels ?? []).flatMap((row) => row.reasoning ? [[row.name, row.reasoning]] : [])),
+  );
+  const modelReasoningRef = useRef(modelReasoning);
+  modelReasoningRef.current = modelReasoning;
   const [modelIcons, setModelIcons] = useState<Record<string, string>>(() =>
     Object.fromEntries((initialModels ?? []).map((row) => [row.name, row.icon || ""])),
   );
@@ -325,7 +332,7 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
   const modelLabelsRef = useRef<Record<string, string>>({});
   const modelPromptsRef = useRef<Record<string, string>>({});
   const searchEngineRef = useRef<SearchEngine>("duck");
-  const reasoningRef = useRef(true);
+  const reasoningRef = useRef<ReasoningChoice>("auto");
   const displayNameRef = useRef(DEFAULT_NAME);
   const wipeEpoch = useRef(0);
   displayNameRef.current = displayName;
@@ -456,21 +463,21 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
       localStorage.setItem(PREF_PAPER, paper);
       localStorage.setItem(PREF_FACE, face);
       localStorage.setItem(PREF_SEARCH, searchEngine);
-      localStorage.setItem(PREF_REASON, reasoning ? "1" : "0");
       if (activeChatId) localStorage.setItem(PREF_CHAT, activeChatId);
       else localStorage.removeItem(PREF_CHAT);
     } catch {
       /* private mode */
     }
-  }, [ready, providers, activeProviderId, displayName, theme, paper, face, searchEngine, reasoning, activeChatId]);
+  }, [ready, providers, activeProviderId, displayName, theme, paper, face, searchEngine, activeChatId]);
 
   useEffect(() => {
     if (!ready) return;
     let cancelled = false;
-    const apply = (rows: { name: string; displayName: string; prompt?: string; icon?: string; premiumOnly?: boolean }[]) => {
+    const apply = (rows: { name: string; displayName: string; prompt?: string; icon?: string; premiumOnly?: boolean; reasoning?: ReasoningCapability }[]) => {
       if (cancelled || rows.length === 0) return;
       const models = rows.map((row) => row.name);
       setPremiumModels(rows.filter(row=>row.premiumOnly).map(row=>row.name));
+      setModelReasoning(Object.fromEntries(rows.flatMap((row) => row.reasoning ? [[row.name, row.reasoning]] : [])));
       setModelLabels(Object.fromEntries(rows.map((row) => [row.name, row.displayName || row.name])));
       setModelIcons(Object.fromEntries(rows.map((row) => [row.name, row.icon || ""])));
       setModelPrompts(Object.fromEntries(rows.map((row) => [row.name, (row.prompt || "").trim()])));
@@ -548,9 +555,14 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
     setSearchEngineState(next);
   }, []);
 
-  const setReasoning = useCallback((next: boolean) => {
+  const setReasoning = useCallback((next: ReasoningChoice) => {
     reasoningRef.current = next;
     setReasoningState(next);
+    try {
+      localStorage.setItem(PREF_REASON, next);
+    } catch {
+      /* private mode */
+    }
   }, []);
 
   const setDisplayName = useCallback((value: string) => {
@@ -1003,7 +1015,10 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
             webSearch: wantWeb,
             scenario: wantScenario,
             searchEngine: searchEngineRef.current,
-            reasoning: reasoningRef.current,
+            reasoningChoice: effectiveReasoning(
+              reasoningRef.current,
+              (provider.kind === "builtin" ? modelReasoningRef.current[provider.model] : undefined) ?? reasoningCapability(provider.model, "", provider.baseUrl),
+            ),
             track: userIdRef.current ? { chatId, messageId: asstId } : undefined,
             mcp: wantImage ? undefined : enabledMcpUrls(),
             diskAccess: !wantImage && (diskAccessEnabled() || readAgentPrefs().files),
@@ -1577,7 +1592,7 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
     setPaper("plain");
     setFace("pebble");
     setSearchEngine("duck");
-    setReasoning(true);
+    setReasoning("auto");
     setScenarioMode(false);scenarioRef.current=false;
     if (userIdRef.current) {
       writeOwner(userIdRef.current);
@@ -1612,8 +1627,9 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
     setFace,
     searchEngine,
     setSearchEngine,
-    reasoning,
+    reasoningChoice,
     setReasoning,
+    modelReasoning,
     displayName,
     setDisplayName,
     providers,

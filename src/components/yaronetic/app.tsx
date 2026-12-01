@@ -20,7 +20,7 @@ import { useCircleUnread } from "@/components/yaronetic/use-circle-unread";
 import { GUEST_QUESTION_LIMIT } from "@/lib/ai/guest-limit";
 import { personalSuggestions, topicLabel } from "@/lib/ai/interest-topics";
 import { suggestionsFor, showChatTitle } from "@/lib/ai/defaults";
-import { thinkKind } from "@/lib/ai/reasoning";
+import { effectiveReasoning, reasoningCapability, type ReasoningCapability } from "@/lib/ai/reasoning";
 import { getInterests, type InterestProfile } from "@/lib/ai/interests";
 import { getMailStatus } from "@/lib/mail/codes";
 import { publishChat } from "@/lib/ai/share";
@@ -61,7 +61,7 @@ export function App({
   svc,
   eventId,
 }: {
-  initialModels?: { name: string; displayName: string; icon?: string; premiumOnly?: boolean }[];
+  initialModels?: { name: string; displayName: string; icon?: string; premiumOnly?: boolean; reasoning?: ReasoningCapability }[];
   place?: CircleTab;
   openChat?: string;
   openRoom?: string;
@@ -103,7 +103,10 @@ export function App({
   const activeChat = studio.chats.find((chat) => chat.id === studio.activeChatId);
   const streamingHere = studio.streaming && studio.streamingChatId === studio.activeChatId;
   const modelId = studio.activeProvider.model;
-  const thought = thinkKind(modelId, studio.modelLabels[modelId] || "");
+  const reasoning = studio.activeProvider?.kind === "builtin"
+    ? studio.modelReasoning[modelId] ?? reasoningCapability(modelId, studio.modelLabels[modelId])
+    : reasoningCapability(modelId, "", studio.activeProvider.baseUrl);
+  const reasoningChoice = effectiveReasoning(studio.reasoningChoice, reasoning);
   const personal = Boolean(user && interests && interests.topics.length > 0);
   const suggestions = personal && interests ? personalSuggestions(interests.topics, interests.tone) : suggestionsFor(lang);
   const builtin = studio.providers.find((provider) => provider.kind === "builtin");
@@ -618,7 +621,7 @@ export function App({
                   ...studio.modelLabels,
                   ...Object.fromEntries(studio.imageModels.map((item) => [item.name, item.displayName])),
                 }}
-                reasoningOn={studio.reasoning}
+                reasoningOn={reasoningChoice !== "off"}
                 assistantName={personaShop?.items.find(item => item.id === personaShop.activeId)?.name || studio.displayName}
                 onRegenerate={studio.regenerate}
                 onResend={studio.resendFrom}
@@ -673,8 +676,8 @@ export function App({
                   builtinLocked ? ui(lang, "chatClosed") : studio.imageMode ? ui(lang, "describeImage") : studio.scenarioMode ? ui(lang, "writeScenario") : studio.webMode ? ui(lang, "askWeb") : ui(lang, "writeMessage")
                 }
                 onStop={studio.stop}
-                reasoning={studio.reasoning}
-                reasoningMode={thought === "never" ? "never" : thought === "always" ? "always" : "auto"}
+                reasoning={reasoningChoice}
+                reasoningCapability={reasoning}
                 onReasoning={studio.setReasoning}
                 ask={studio.askMode}
                 onAsk={studio.setAskMode}

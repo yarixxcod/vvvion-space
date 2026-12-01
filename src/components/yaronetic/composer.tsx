@@ -1,3 +1,4 @@
+import { availableReasoning, type ReasoningCapability, type ReasoningChoice } from "@/lib/ai/reasoning";
 import { pastedFiles } from "@/lib/clipboard-images";
 import { StickerPicker } from "@/components/yaronetic/sticker-picker";
 import { stickerBody } from "@/lib/stickers";
@@ -29,10 +30,30 @@ import { cn } from "@/lib/utils";
 import { ui, type Lang } from "@/lib/i18n";
 import { useLang } from "@/lib/lang";
 
-function reasonLabel(lang: Lang, mode: "auto" | "always" | "never", on: boolean) {
-  if (mode === "never") return ui(lang, "reasonNever");
-  if (mode === "always") return ui(lang, on ? "reasonDeep" : "reasonMin");
-  return ui(lang, on ? "reasonOn" : "reasonOff");
+const REASONING_LABELS = {
+  ru: { title: "Рассуждение", auto: "Авто", off: "Выкл.", low: "Низкий", medium: "Средний", high: "Высокий", xhigh: "Очень высокий", max: "Максимум", unsupported: "Уровень недоступен" },
+  en: { title: "Reasoning", auto: "Auto", off: "Off", low: "Low", medium: "Medium", high: "High", xhigh: "Extra high", max: "Maximum", unsupported: "No reasoning control" },
+  kk: { title: "Ойлау", auto: "Авто", off: "Өшірулі", low: "Төмен", medium: "Орташа", high: "Жоғары", xhigh: "Өте жоғары", max: "Ең жоғары", unsupported: "Деңгейді таңдау қолжетімсіз" },
+};
+
+function ReasoningSelect({ lang, capability, value, onChange, disabled }: {
+  lang: Lang; capability: ReasoningCapability; value: ReasoningChoice;
+  onChange: (value: ReasoningChoice) => void; disabled: boolean;
+}) {
+  const labels = REASONING_LABELS[lang];
+  const choices = availableReasoning(capability);
+  return (
+    <label className="flex h-11 min-w-0 items-center gap-1 rounded-xl border border-line px-2 text-sm text-muted focus-within:text-fg">
+      <Brain aria-hidden="true" className="size-4 shrink-0" />
+      <select aria-label={labels.title} title={labels.title} value={choices.length ? value : ""}
+        disabled={disabled || choices.length < 2}
+        className="min-w-0 bg-elev text-fg disabled:text-muted"
+        onChange={(event) => onChange(event.target.value as ReasoningChoice)}>
+        {choices.length ? choices.map((choice) => <option key={choice} value={choice}>{labels[choice]}</option>) :
+          <option value="">{labels.unsupported}</option>}
+      </select>
+    </label>
+  );
 }
 
 export function Composer({
@@ -54,7 +75,7 @@ export function Composer({
   onFiles,
   reasoning,
   onReasoning,
-  reasoningMode = "auto",
+  reasoningCapability,
   ask,
   onAsk,
   modelSlot,
@@ -80,9 +101,9 @@ export function Composer({
   onWebMode: (value: boolean) => void;
   files: ChatFile[];
   onFiles: (files: ChatFile[]) => void;
-  reasoning?: boolean;
-  onReasoning?: (value: boolean) => void;
-  reasoningMode?: "auto" | "always" | "never";
+  reasoning?: ReasoningChoice;
+  onReasoning?: (value: ReasoningChoice) => void;
+  reasoningCapability?: ReasoningCapability;
   ask?: boolean;
   onAsk?: (value: boolean) => void;
   modelSlot?: ReactNode;
@@ -236,7 +257,6 @@ export function Composer({
   const attachLocked = Boolean(disabled || processing);
   const toolClass =
     "composer-tool press inline-flex size-11 shrink-0 items-center justify-center rounded-xl border border-transparent text-muted transition-colors hover:bg-subtle hover:text-fg disabled:opacity-40";
-  const deepLabel = `${lang === "ru" ? "Рассуждение" : lang === "kk" ? "Ойлау" : "Reasoning"} · ${reasonLabel(lang, reasoningMode, Boolean(reasoning))}`;
 
   return (
     <form
@@ -506,15 +526,8 @@ export function Composer({
             >
               <Globe className="size-5" strokeWidth={1.8} />
             </ModeButton>
-            {onReasoning ? (
-              <ModeButton
-                pressed={reasoningMode !== "never" && Boolean(reasoning)}
-                disabled={locked || reasoningMode === "never"}
-                label={deepLabel}
-                onClick={() => onReasoning(!reasoning)}
-              >
-                <Brain className="size-5" strokeWidth={1.8} />
-              </ModeButton>
+            {onReasoning && reasoningCapability ? (
+              <ReasoningSelect lang={lang} capability={reasoningCapability} value={reasoning ?? "auto"} onChange={onReasoning} disabled={locked} />
             ) : null}
             {onAsk ? (
               <ModeButton
@@ -610,7 +623,7 @@ export function Composer({
             </section>
             <div className="grid grid-cols-3 gap-1.5">
               <SheetButton icon={<Globe className="size-4"/>} label={ui(lang,"composerSearch")} ariaLabel={ui(lang,"webSearch")} pressed={webMode} disabled={locked} onClick={()=>onWebMode(!webMode)}/>
-              {onReasoning?<SheetButton icon={<Brain className="size-4"/>} label={ui(lang,"composerThought")} ariaLabel={deepLabel} pressed={reasoningMode!=="never" && Boolean(reasoning)} disabled={locked || reasoningMode==="never"} onClick={()=>onReasoning(!reasoning)}/>:null}
+              {onReasoning && reasoningCapability ? <ReasoningSelect lang={lang} capability={reasoningCapability} value={reasoning ?? "auto"} onChange={onReasoning} disabled={locked} /> : null}
               {onAsk?<SheetButton icon={<MessageCircleQuestion className="size-4"/>} label={ui(lang,"composerQuestions")} ariaLabel={ui(lang,ask?"askOn":"askOff")} pressed={Boolean(ask)} disabled={locked} onClick={()=>onAsk(!ask)}/>:null}
             </div>
             {roleSlot?<button type="button" className="press flex min-h-12 w-full items-center gap-2 rounded-2xl border border-line px-3 text-sm" disabled={locked} onClick={()=>setRoleView(true)}><UserRound className="size-4 text-accent"/><span className="flex-1 text-left">{ui(lang,"composerRoles")}</span><span className="max-w-[60%] truncate text-muted">{roleLabel || ui(lang,"composerRole")}</span></button>:null}

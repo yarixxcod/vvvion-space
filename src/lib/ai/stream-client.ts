@@ -1,3 +1,4 @@
+import type { ReasoningChoice } from "@/lib/ai/reasoning";
 import { cleanSearchSummary, type SearchSummary } from "./search-types";
 import type { ChatTurn, Source, Usage } from "@/lib/ai/types";
 import { getBearerToken } from "@/lib/auth/client";
@@ -19,6 +20,7 @@ export type StreamPayload = {
   scenario?: boolean;
   searchEngine?: "duck" | "tinyfish" | "freeserp";
   reasoning?: boolean;
+  reasoningChoice?: ReasoningChoice;
   track?: { chatId: string; messageId: string };
   personaId?: string;
   toolNote?: string;

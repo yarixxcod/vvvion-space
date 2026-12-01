@@ -15,6 +15,7 @@ function load(path, require) {
   return e;
 }
 const policy = load("src/lib/ai/model-access.ts", () => ({}));
+const reasoning = load("src/lib/ai/reasoning.ts", () => ({}));
 function serverFn() {
   let validate = (x) => x;
   const api = {
@@ -46,6 +47,8 @@ async function fixture(t) {
         ? { getSql: async () => sql }
         : id.includes("model-access")
           ? policy
+          : id.includes("/reasoning")
+          ? reasoning
           : id.includes("/access")
             ? { assertAdmin: async () => {} }
             : {},
@@ -231,3 +234,12 @@ test("server entitlement rejects direct calls without an active subscription", a
 });
 
 test("internal models persist providers but cannot be published through the chat catalogue",async(t)=>{const {admin,sql}=await fixture(t);await sql`alter table catalog_models add column api_enabled boolean not null default true`;await admin.saveModel({name:"service:embedding:test",displayName:"Embedding",providers:[{baseUrl:"https://embed.example/v1",apiKey:"test-key",model:"text-embedding-3-small"}]});const rows=await sql`select api_enabled from catalog_models where name='service:embedding:test'`;assert.equal(rows[0].api_enabled,false);assert.equal((await admin.listModels()).some(m=>m.name.startsWith('service:')),false);});
+
+test("catalog shows reasoning capability of the first usable provider without exposing it", async (t) => {
+  const { admin, sql } = await fixture(t);
+  await sql`update catalog_providers set model_id = 'openai/gpt-oss-120b' where model_name = 'Existing'`;
+  const [first] = await admin.listModels();
+  assert.deepEqual(first.reasoning, { kind: "always", levels: ["low", "medium", "high"] });
+  assert.equal(JSON.stringify(first).includes("keep-key"), false);
+  assert.equal(JSON.stringify(first).includes("openai/gpt-oss"), false);
+});

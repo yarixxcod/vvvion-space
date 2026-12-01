@@ -29,7 +29,7 @@ import { assertBuiltinChat, assertModelEntitlement, loadAccess } from "@/lib/soc
 import { explainApiError, readApiFailure } from "@/lib/ai/api-error";
 import { ACCOUNT_REQUIRED_MESSAGE } from "@/lib/ai/guest-limit";
 import { peekGuest, takeGuestQuestion, withGuestCookie } from "@/lib/ai/guest.server";
-import { applyChatReasoning, extractPieces, softenReasoning, ThinkGate, toolReasoningFields } from "@/lib/ai/reasoning";
+import { applyChatReasoning, extractPieces, parseReasoningChoice, softenReasoning, ThinkGate } from "@/lib/ai/reasoning";
 import { formatSearch, searchWeb } from "@/lib/ai/search.server";
 import { isSearchEngine } from "@/lib/ai/search-engine";
 import type { ChatPart, Source, Usage } from "@/lib/ai/types";
@@ -52,6 +52,7 @@ type ChatBody = {
   webSearch?: unknown;
   searchEngine?: unknown;
   reasoning?: unknown;
+  reasoningChoice?: unknown;
   imageModel?: unknown;
   chatId?: unknown;
   track?: unknown;
@@ -1065,7 +1066,8 @@ async function handleChatRequest(request: Request): Promise<Response> {
         const stickerZone = typeof body.timeZone === "string" && body.timeZone.length <= 100 ? body.timeZone : "UTC";
         sink.stickerPolicy = stickerReplyPolicy(messagesIn, stickerNow, stickerZone, body.stickerReplies === true);
 		const cap = kind === "builtin" ? 24e3 : 48e3;
-		const reasoningOn = body.reasoning !== false;
+		const reasoningChoice = parseReasoningChoice(body.reasoningChoice) ?? (body.reasoning === false ? "off" : "auto");
+		const reasoningOn = reasoningChoice !== "off";
 		const messages: Array<{ role: string; content: string | ChatPart[]; reasoning_content?: string }> = messagesIn.slice(-32).map((item) => {
 			const role = item.role === "assistant" || item.role === "system" ? item.role : "user";
 			const content = normalizeContent(item.content, cap);
@@ -1163,9 +1165,7 @@ async function handleChatRequest(request: Request): Promise<Response> {
 		};
 		if (temperature != null) payload.temperature = temperature;
 		const lastUser = [...messages].reverse().find((item) => item.role === "user");
-		payload.vvReason = reasoningOn;
-		payload.vvUser = contentToText(lastUser?.content).slice(0, 4_000);
-		const userAsk = String(payload.vvUser || "");
+		const userAsk = contentToText(lastUser?.content).slice(0, 4_000);
 		const aboutUser = isAboutUser(userAsk);
 		const memoryOn = Boolean(actorUser) && body.memoryOn === true;
 		track = actorUser ? readTrack(body) : null;
@@ -1175,7 +1175,7 @@ async function handleChatRequest(request: Request): Promise<Response> {
 		}), request);
 		try {
 		const signal = armRun(actorUser, track, request, 24e4);
-        const providerRouter = createProviderRouter(targets, (url, headers, body, signal, secret) => callChat(url, headers, applyChatReasoning(body, typeof body.model === "string" ? body.model : "", model), signal, secret), signal);
+        const providerRouter = createProviderRouter(targets, (url, headers, body, signal, secret) => callChat(url, headers, applyChatReasoning(body, typeof body.model === "string" ? body.model : "", model, { choice: reasoningChoice, userText: userAsk, endpoint: url }), signal, secret), signal);
         if (body.webSearch === true && !aboutUser) {
           const rawQuery = contentToText([...messages].reverse().find(item => item.role === "user")?.content);
           const engine = isSearchEngine(typeof body.searchEngine === "string" ? body.searchEngine : "") ? body.searchEngine : "duck";
@@ -1316,11 +1316,8 @@ async function handleChatRequest(request: Request): Promise<Response> {
 						if (spent.blocked) return seal(spent.blocked);
 					}
 					const wire = messages as Array<{ role: string; content: string | ChatPart[] | null; tool_calls?: unknown; tool_call_id?: string }>;
-                    const toolPayload: Record<string, unknown> = { model, stream: false, tools: pack.tools, tool_choice: "auto", max_tokens: Math.min(16384, profile.maxOutputTokens) };
+                    const toolPayload: Record<string, unknown> = { model, stream: false, tools: pack.tools, tool_choice: "auto", vvToolTurn: true, max_tokens: Math.min(16384, profile.maxOutputTokens) };
                     if (temperature != null) toolPayload.temperature = temperature;
-                    const reasoning = toolReasoningFields(model);
-                    if (profile.reasoning.first === "medium" && reasoning.reasoning_effort === "low") reasoning.reasoning_effort = "medium";
-                    Object.assign(toolPayload, reasoning);
                     const live = new ReadableStream<Uint8Array>({
                       async start(controller) {
                         let gone = false;
@@ -1411,7 +1408,7 @@ async function handleChatRequest(request: Request): Promise<Response> {
                             else wire.unshift({ role: "system", content: note });
                           }
                           providerRouter.clearSoftFailures();
-                          const upstreamNow = await providerRouter.send(closeoutChatPayload(payload, wire, model, pack.tools));
+                          const upstreamNow = await providerRouter.send(closeoutChatPayload(payload, wire, pack.tools));
                           secret = upstreamNow.secret ?? secret;
                           if (upstreamNow.failed || !upstreamNow.response.body) {
                             let message = "Ни один из провайдеров не ответил";
@@ -1435,7 +1432,7 @@ async function handleChatRequest(request: Request): Promise<Response> {
                             await relay(recoverChatStream(normalizeSse(upstreamNow.response.body, secret, remember, sink, reasoningOn), async () => {
                               providerRouter.failCurrent();
                               const context = sink.text ? [...wire, { role: "assistant", content: sink.text }, { role: "user", content: "Предыдущий ответ оборвался. Продолжи его с места остановки без повторения уже написанного, без вступления и без повторного выполнения действий с файлами." }] : wire;
-                              const next = await providerRouter.send(closeoutChatPayload(payload, context, model, pack.tools));
+                              const next = await providerRouter.send(closeoutChatPayload(payload, context, pack.tools));
                               if (next.failed || !next.response.body) return null;
                               secret = next.secret ?? secret;
                               sink.error = "";
@@ -1844,7 +1841,7 @@ async function callChat(url: string, headers: Headers, payload: Record<string, u
 		delete retry.stream_options;
 		changed = true;
 	}
-	if ((lower.includes("reasoning_effort") || lower.includes("reasoning effort") || lower.includes("reasoning_content") || lower.includes("thinking") || lower.includes("enable_thinking")) && softenReasoning(retry, errText)) {
+	if ((lower.includes("reasoning_effort") || lower.includes("reasoning effort") || lower.includes("reasoning_content") || lower.includes("thinking") || lower.includes("enable_thinking") || lower.includes("include_reasoning")) && softenReasoning(retry, errText)) {
 		changed = true;
 	}
 	if (!changed) return fail(json(res.status, { message: told(res.status, url, errText, secret) }), /tool|function|инструмент|функци/i.test(errText));

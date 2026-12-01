@@ -1,3 +1,4 @@
+import { reasoningCapability, type ReasoningCapability } from "@/lib/ai/reasoning";
 import { MAX_MODEL_PROVIDERS } from "@/lib/ai/model-access";
 import { createServerFn } from "@tanstack/react-start";
 import { getSql, withTransaction } from "@/lib/db";
@@ -18,7 +19,7 @@ export type MemberRow = {
   createdAt: string;
 };
 
-export type PublicModel = { name: string; displayName: string; prompt: string; icon: string; premiumOnly: boolean };
+export type PublicModel = { name: string; displayName: string; prompt: string; icon: string; premiumOnly: boolean; reasoning: ReasoningCapability };
 
 export type AdminProvider = { id?: string; baseUrl: string; apiKey: string; model: string };
 
@@ -149,29 +150,29 @@ async function readPublicModels(): Promise<PublicModel[]> {
   const rows = await sql<{ name: string; display_name: string | null; system_prompt: string | null; premium_only: boolean; icon: string | null; base_url: string | null; api_key: string | null }>`
     select name, display_name, system_prompt, premium_only, icon, base_url, api_key from catalog_models where lower(name) not like 'service:%' order by created_at asc, name asc
   `;
-  const links = await sql<{ model_name: string; base_url: string | null; api_key: string | null }>`
-    select model_name, base_url, api_key from catalog_providers
+  const links = await sql<{ model_name: string; base_url: string | null; api_key: string | null; model_id: string | null }>`
+    select model_name, base_url, api_key, model_id from catalog_providers order by model_name, slot
   `;
-  const byName = new Map<string, { baseUrl: string | null; apiKey: string | null }[]>();
+  const byName = new Map<string, { baseUrl: string | null; apiKey: string | null; upstream: string | null }[]>();
   for (const link of links) {
     const list = byName.get(link.model_name) ?? [];
-    list.push({ baseUrl: link.base_url, apiKey: link.api_key });
+    list.push({ baseUrl: link.base_url, apiKey: link.api_key, upstream: link.model_id });
     byName.set(link.model_name, list);
   }
-  return rows
-    .filter((row) => {
-      if(row.name.toLowerCase().startsWith("service:")) return false;
-      const stored = byName.get(row.name);
-      const list = stored?.length ? stored : [{ baseUrl: row.base_url, apiKey: row.api_key }];
-      return list.some((item) => usableKey(item.baseUrl, item.apiKey, xaiReady));
-    })
-    .map((row) => ({
+  return rows.flatMap((row) => {
+    const stored = byName.get(row.name);
+    const list = stored?.length ? stored : [{ baseUrl: row.base_url, apiKey: row.api_key, upstream: null }];
+    const primary = list.find((item) => usableKey(item.baseUrl, item.apiKey, xaiReady));
+    if (!primary) return [];
+    return [{
       name: row.name,
       displayName: row.display_name || row.name,
       premiumOnly: Boolean(row.premium_only),
       prompt: (row.system_prompt || "").trim().slice(0, 8000),
       icon: publicIcon(row.icon),
-    }));
+      reasoning: reasoningCapability(primary.upstream || row.name, row.name, primary.baseUrl || ""),
+    }];
+  });
 }
 
 async function readAdminModels(): Promise<AdminModel[]> {
