@@ -9,6 +9,8 @@ export type AgentMessage = { id: string; title: string; body: string; at: string
 export const readAgentChat = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .handler(async ({ context }) => {
+    const { setResponseHeader } = await import("@tanstack/react-start/server");
+    setResponseHeader("cache-control", "private, no-store");
     await assertActive(context.userId);
     const { agentAccount } = await import("./circle-agent.server");
     const sql = await getSql();

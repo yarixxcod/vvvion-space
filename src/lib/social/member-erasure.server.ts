@@ -3,7 +3,7 @@ import { dbSource, withTransaction, type Sql } from "@/lib/db";
 
 const ownedTables = [
   "account_limits", "calendar_reminder_queue", "chat_attempts", "checkin_links",
-  "disk_accounts", "disk_shares", "memory_objects", "post_likes",
+  "disk_accounts", "disk_shares", "memory_objects", "post_files", "post_likes",
   "push_dialog_gate", "push_log", "push_settings", "push_tokens", "room_message_likes",
   "saved_chats", "session_epoch", "shared_chats", "support_notices", "telegram_codes",
   "telegram_sessions", "user_interests", "user_presence", "vpn_counters", "vpn_pulls",

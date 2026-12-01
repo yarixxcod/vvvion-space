@@ -39,6 +39,7 @@ test("published legal revisions are safe, Agent inboxes are scoped, and deletion
       assertActive: async () => {},
       assertAdmin: async (id) => { if (id !== "admin") throw new Error("Access denied"); },
     };
+    if (id === "@tanstack/react-start/server") return { setResponseHeader: () => {} };
     if (id === "@tanstack/react-start") return {
       createServerFn: () => {
         let validate = (data) => data;

@@ -31,7 +31,6 @@
  */
 import { betterAuth } from "better-auth";
 import { APIError } from "better-auth/api";
-import { readLegalCopy } from "@/lib/legal/documents.server";
 import { bearer, genericOAuth } from "better-auth/plugins";
 import { tanstackStartCookies } from "better-auth/tanstack-start";
 import { getCookie } from "@tanstack/react-start/server";
@@ -256,13 +255,9 @@ export const auth = betterAuth({
       create: {
         before: async (user, context) => {
           if (context?.path !== "/sign-up/email") return;
-          const documents = await readLegalCopy();
-          if (!documents) return;
-          const headers = context.headers ?? context.request?.headers;
-          if (headers?.get("x-vvvion-legal-version") !== documents.id) {
-            throw new APIError("BAD_REQUEST", { message: "LEGAL_VERSION_REQUIRED" });
-          }
-          return { data: { ...user, legalVersionId: documents.id, legalAcceptedAt: new Date() } };
+          const legal = (context.context as { acceptedLegalVersion?: string | null }).acceptedLegalVersion;
+          if (legal === undefined) throw new APIError("BAD_REQUEST", { message: "LEGAL_VERSION_REQUIRED" });
+          if (legal) return { data: { ...user, legalVersionId: legal, legalAcceptedAt: new Date() } };
         },
       },
     },

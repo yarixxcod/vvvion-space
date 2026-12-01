@@ -1,4 +1,5 @@
 import { APIError, createAuthMiddleware } from "better-auth/api";
+import { getSql } from "@/lib/db";
 import { verifyCaptcha } from "@/lib/security/captcha.server";
 import { clearLoginGuard, loginDelay, noteLoginFailure, waitText } from "@/lib/security/login-guard.server";
 
@@ -45,7 +46,16 @@ export function vvvionGuard() {
         {
           matcher: (ctx: { path?: string }) => ctx.path === "/sign-up/email",
           handler: createAuthMiddleware(async (ctx) => {
-            await requireProof(ctx.headers ?? ctx.request?.headers);
+            const headers = ctx.headers ?? ctx.request?.headers;
+            const sql = await getSql();
+            const [version] = await sql<{ id: string }>`
+              select id from legal_versions where published_at is not null order by published_at desc, id desc limit 1
+            `;
+            if (version && headers?.get("x-vvvion-legal-version") !== version.id) {
+              throw new APIError("BAD_REQUEST", { message: "LEGAL_VERSION_REQUIRED" });
+            }
+            await requireProof(headers);
+            return { context: { context: { acceptedLegalVersion: version?.id ?? null } } };
           }),
         },
       ],

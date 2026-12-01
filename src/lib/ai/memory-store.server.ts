@@ -189,6 +189,8 @@ async function withLock<T>(userId: string, fn: () => Promise<T>): Promise<T> {
     await db.query("begin");
     await db.query("set local statement_timeout = 20000");
     await db.query("select pg_advisory_xact_lock(('x' || substr(md5($1), 1, 16))::bit(64)::bigint)", [userId]);
+    const { rowCount } = await db.query('select 1 from "user" where id = $1', [userId]);
+    if (!rowCount) throw new Error("MEMORY_WRITE_FAILED");
     const value = await fn();
     const wrote = Boolean(value && typeof value === "object" && "wrote" in value && (value as CommitResult).ok && (value as { wrote?: boolean }).wrote);
     const revision = value && typeof value === "object" && "revision" in value ? Number((value as { revision?: number }).revision) : 0;
