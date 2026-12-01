@@ -82,3 +82,18 @@ test("Commons images use the Wikimedia thumbnail CDN and cite the file page", as
   assert.equal(result.source.url, source);
   assert.match(result.dataUrl, /^data:image\/jpeg;base64,/);
 });
+
+test("monitor meme requests use a relevant Imgflip reaction in English and Russian", async (t) => {
+  const jpeg = Buffer.concat([Buffer.from([255, 216, 255]), Buffer.alloc(30)]);
+  const fetch = t.mock.method(globalThis, "fetch", async (url) => {
+    assert.equal(url.href, "https://imgflip.com/s/meme/Computer-Guy-Facepalm.jpg");
+    return new Response(jpeg, { headers: { "content-type": "image/jpeg" } });
+  });
+  const read = load(() => assert.fail("The selected reaction uses a fixed image host"));
+  for (const query of ["computer monitor not working meme", "монитор не работает помоги с мемом"]) {
+    const result = await read({ query }, new AbortController().signal);
+    assert.match(result.dataUrl, /^data:image\/jpeg;base64,/);
+    assert.equal(result.source.url, "https://imgflip.com/memetemplate/Computer-Guy-Facepalm");
+  }
+  assert.equal(fetch.mock.callCount(), 2);
+});
