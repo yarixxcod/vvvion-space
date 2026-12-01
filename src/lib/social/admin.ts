@@ -233,7 +233,7 @@ async function writeProviders(modelName: string, providers: AdminProvider[]) {
 
 }
 
-async function readMembers(): Promise<MemberRow[]> {
+async function readMembers(search = ""): Promise<MemberRow[]> {
   const sql = await getSql();
   const rows = await sql<{
     id: string;
@@ -256,6 +256,7 @@ async function readMembers(): Promise<MemberRow[]> {
     from "user" u
     left join members m on m.user_id = u.id
     left join premium_grants g on g.user_id = u.id
+    where ${search} = '' or strpos(lower(u.email), ${search}) > 0 or strpos(lower(u.name), ${search}) > 0
     order by u."createdAt" asc
     limit 200
   `;
@@ -348,6 +349,28 @@ export const listMembers = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .handler(async ({ context }): Promise<MemberRow[]> => {
     await assertAdmin(context.userId);
+    return readMembers();
+  });
+
+export const findAdminMembers = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => typeof input === "string" ? input.trim().slice(0, 254).toLowerCase() : "")
+  .handler(async ({ context, data }) => {
+    await assertAdmin(context.userId);
+    return readMembers(data);
+  });
+
+export const permanentlyDeleteMember = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => {
+    const raw = input as { id?: unknown; confirmation?: unknown } | null;
+    if (typeof raw?.confirmation !== "string" || raw.confirmation.length > 320) throw new Error("Подтвердите адрес аккаунта.");
+    return { id: asId(raw.id), confirmation: raw.confirmation };
+  })
+  .handler(async ({ context, data }) => {
+    await assertAdmin(context.userId);
+    const { eraseMember } = await import("./member-erasure.server");
+    await eraseMember(context.userId, data.id, data.confirmation);
     return readMembers();
   });
 

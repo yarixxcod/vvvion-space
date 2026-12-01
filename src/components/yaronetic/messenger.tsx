@@ -1,3 +1,6 @@
+import { AgentThread } from "@/components/yaronetic/agent-thread";
+import { AGENT_ROOM_ID } from "@/lib/social/circle-agent";
+import { ShieldCheck } from "lucide-react";
 import {LinkText,LinkPreviews} from "./chat-link";
 import { pastedFiles } from "@/lib/clipboard-images";
 import { ChatImage, ImageViewer } from "./chat-image";
@@ -313,6 +316,15 @@ export function Messenger({ openRoom = null }: { openRoom?: string | null }) {
           ) : null}
           <section>
             <p className="px-2 py-1 text-xs text-faint">Диалоги</p>
+            <button type="button" className={cn("press mb-1 flex w-full items-center gap-2 rounded-2xl px-2 py-2 text-left hover:bg-subtle", roomId === AGENT_ROOM_ID && "bg-subtle")} onClick={() => setRoomId(AGENT_ROOM_ID)}>
+              <span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-subtle text-accent">
+                <ShieldCheck aria-hidden="true" className="size-5" />
+              </span>
+              <span>
+                <span className="block text-sm font-medium">VVVion Agent</span>
+                <span className="block text-xs text-faint">Объявления и уведомления</span>
+              </span>
+            </button>
             {rooms.length === 0 ? (
               <p className="px-2 py-3 text-sm text-muted">
                 Найдите друга по имени или почте, примите заявку — и можно писать, слать фото, стикеры и голосовые.
@@ -360,7 +372,7 @@ export function Messenger({ openRoom = null }: { openRoom?: string | null }) {
         <WishCarousel embedded />
       </div>
       <div className={cn("min-h-0 min-w-0 flex-1 flex-col", roomId ? "flex" : "hidden xl:flex")}>
-        {roomId && active ? (
+        {roomId === AGENT_ROOM_ID ? <AgentThread onBack={closeRoom} /> : roomId && active ? (
           <Thread
             room={active}
             onBack={closeRoom}

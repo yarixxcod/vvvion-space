@@ -1,4 +1,4 @@
-import { GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { DeleteObjectCommand, GetObjectCommand, ListObjectVersionsCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import {
   applyEdit,
   applyFact,
@@ -86,6 +86,31 @@ function s3(cfg: Config): S3Client {
     credentials: { accessKeyId: cfg.accessKeyId, secretAccessKey: cfg.secretAccessKey },
   });
   return client;
+}
+
+export async function eraseMemoryObject(userId: string, known: boolean) {
+  const cfg = config();
+  if (!cfg) {
+    if (known) throw new Error("Хранилище VVVion Memory недоступно. Удаление аккаунта остановлено.");
+    return;
+  }
+  const key = memoryObjectKey(userId);
+  const client = s3(cfg);
+  const options = { abortSignal: AbortSignal.timeout(8000) };
+  try {
+    const result = await client.send(new ListObjectVersionsCommand({ Bucket: cfg.bucket, Prefix: key, MaxKeys: 500 }), options);
+    if (result.IsTruncated) throw new Error("TOO_MANY_MEMORY_VERSIONS");
+    const versions = [...(result.Versions ?? []), ...(result.DeleteMarkers ?? [])].filter((item) => item.Key === key);
+    if (!versions.length) {
+      await client.send(new DeleteObjectCommand({ Bucket: cfg.bucket, Key: key }), options);
+      return;
+    }
+    for (const item of versions) {
+      await client.send(new DeleteObjectCommand({ Bucket: cfg.bucket, Key: key, VersionId: item.VersionId }), options);
+    }
+  } catch {
+    throw new Error("Не удалось удалить объект VVVion Memory. Удаление аккаунта остановлено.");
+  }
 }
 
 async function retry<T>(op: string, fn: () => Promise<T>): Promise<T> {

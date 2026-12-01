@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { authClient } from "@/lib/auth/client";
@@ -6,6 +6,8 @@ import { safeAppPath } from "@/lib/auth/safe-path";
 import { ui } from "@/lib/i18n";
 import { txNow, useLang } from "@/lib/lang";
 import { SecretInput } from "@/components/yaronetic/secret-input";
+import { LegalDialog } from "@/components/yaronetic/legal-document";
+import { listPublicLegal, type LegalCopy } from "@/lib/legal/documents";
 import { HumanCheck } from "@/components/yaronetic/human-check";
 import { confirmMailCode, confirmPasswordCode, requestPasswordCode, sendConfirmCode } from "@/lib/mail/codes";
 
@@ -60,6 +62,11 @@ export function AuthForm({
   onComplete?: () => void;
   redirectTo?: string;
 }) {
+  const [documents, setDocuments] = useState<LegalCopy | null | undefined>(undefined);
+  const [legalError, setLegalError] = useState(false);
+  const [legalRequest, setLegalRequest] = useState(0);
+  const [agreed, setAgreed] = useState(false);
+  const [documentOpen, setDocumentOpen] = useState<"privacy" | "terms" | null>(null);
   const [mode, setMode] = useState<"up" | "in" | "reset">("up");
   const [step, setStep] = useState<"ask" | "code">("ask");
   const [verifyEmail, setVerifyEmail] = useState(false);
@@ -72,6 +79,21 @@ export function AuthForm({
   const [busy, setBusy] = useState(false);
   const lang = useLang();
   const navigate = useNavigate();
+
+  const legalCopy = {
+    ru: { terms: "Правила использования", privacy: "Политика конфиденциальности", agree: "Принимаю правила использования", retry: "Повторить загрузку документов" },
+    en: { terms: "Terms of use", privacy: "Privacy policy", agree: "I accept the terms of use", retry: "Retry loading documents" },
+    kk: { terms: "Пайдалану ережелері", privacy: "Құпиялылық саясаты", agree: "Пайдалану ережелерін қабылдаймын", retry: "Құжаттарды қайта жүктеу" },
+  }[lang];
+
+  useEffect(() => {
+    if (mode !== "up") return;
+    let active = true;
+    void listPublicLegal().then((value) => {
+      if (active) { setDocuments(value); setLegalError(false); }
+    }).catch(() => { if (active) setLegalError(true); });
+    return () => { active = false; };
+  }, [mode, legalRequest]);
 
   async function enter() {
     const session = await authClient.getSession();
@@ -100,6 +122,7 @@ export function AuthForm({
       toast.error(txNow({ ru: "Подтвердите, что вы не робот.", en: "Confirm that you are not a robot.", kk: "Робот емес екеніңізді растаңыз." }));
       return;
     }
+    if (mode === "up" && (documents === undefined || (documents && !agreed))) return;
     setBusy(true);
     try {
       if (mode === "up") {
@@ -115,12 +138,18 @@ export function AuthForm({
           password,
           name: display,
           fetchOptions: {
-            headers: { "x-captcha": proof },
+            headers: { "x-captcha": proof, ...(documents ? { "x-vvvion-legal-version": documents.id } : {}) },
             onSuccess: (ctx) => {
               kept = keepSession(ctx.response);
             },
           },
         });
+        if (error?.message === "LEGAL_VERSION_REQUIRED") {
+          setAgreed(false);
+          setDocuments(undefined);
+          setLegalRequest((value) => value + 1);
+          throw new Error(txNow({ ru: "Документы обновились. Ознакомьтесь с новой редакцией.", en: "The documents changed. Review the current version.", kk: "Құжаттар жаңартылды. Жаңа нұсқамен танысыңыз." }));
+        }
         if (error) throw new Error(explain(error));
         await kept;
         toast.success(txNow({ ru: "Аккаунт создан! Осталось подтвердить почту.", en: "Account created! Verify your email to continue.", kk: "Аккаунт ашылды! Поштаны растаңыз." }));
@@ -365,14 +394,32 @@ export function AuthForm({
           />
         </label>
         <HumanCheck resetKey={resetKey} onPayload={setProof} />
+        {mode === "up" && documents ? (
+          <div className="space-y-2 rounded-xl border border-line p-3 text-xs">
+            <div className="flex flex-wrap gap-x-4 gap-y-1">
+              <button type="button" className="text-accent underline" onClick={() => setDocumentOpen("privacy")}>{legalCopy.privacy}</button>
+              <button type="button" className="text-accent underline" onClick={() => setDocumentOpen("terms")}>{legalCopy.terms}</button>
+            </div>
+            <label className="flex items-center gap-2">
+              <input type="checkbox" className="size-4 accent-current" checked={agreed} onChange={(event) => setAgreed(event.target.checked)} />
+              {legalCopy.agree}
+            </label>
+          </div>
+        ) : null}
+        {mode === "up" && legalError ? (
+          <button type="button" className="text-xs text-accent underline" onClick={() => setLegalRequest((value) => value + 1)}>{legalCopy.retry}</button>
+        ) : null}
         <button
           type="submit"
-          disabled={busy || (mode === "in" && !proof)}
+          disabled={busy || !proof || (mode === "up" && (documents === undefined || Boolean(documents && !agreed)))}
           className="press mt-1 h-11 rounded-2xl bg-accent text-sm font-medium text-accent-fg disabled:opacity-40"
         >
           {busy ? ui(lang, "wait") : mode === "up" ? ui(lang, "createAccount") : ui(lang, "enter")}
         </button>
       </form>
+      {documentOpen && documents ? (
+        <LegalDialog title={legalCopy[documentOpen]} html={documentOpen === "privacy" ? documents.privacyHtml : documents.termsHtml} date={documents.publishedAt} onClose={() => setDocumentOpen(null)} />
+      ) : null}
       <button
         type="button"
         className="press h-10 text-sm text-muted"
