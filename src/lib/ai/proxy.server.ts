@@ -7,6 +7,7 @@ import { closeoutChatPayload } from "@/lib/ai/chat-wire";
 import { AGENT_CORE, AGENT_CORE_LITE, buildSystemPrompt } from "@/lib/ai/agent-prompt";
 import { runAgentLoop, toolCallsFromMessage } from "@/lib/ai/agent-loop";
 import { createWebTools } from "@/lib/ai/agent-web";
+import { findWebImage, webImageTool } from "@/lib/ai/web-image";
 import { modelProfile } from "@/lib/ai/model-profile";
 import type { SearchSummary } from "@/lib/ai/search-types";
 import { isAboutUser, memoryNote } from "@/lib/ai/memory";
@@ -1191,6 +1192,7 @@ async function handleChatRequest(request: Request): Promise<Response> {
         const profile = modelProfile(model, kind);
         const enabledTools = [
           agent.web && !aboutUser ? "web_search, fetch_url" : "",
+          actorUser && agent.web && !aboutUser ? "send_web_image" : "",
           actorUser && agent.image && !aboutUser ? "list_image_models, generate_image" : "",
           actorUser && agent.files && !aboutUser ? "my_files, read_my_file, save_files, create_my_folder, write_my_file" : "",
           memoryOn ? "memory_list, memory_save, memory_forget" : "",
@@ -1228,6 +1230,34 @@ async function handleChatRequest(request: Request): Promise<Response> {
                 else if (mcpUrls.length) noteMcp("Серверы MCP сейчас не ответили. Не выдумывай их результат.");
                 const local = wantDisk && actorUser ? await prepareDiskTools(actorUser, userText, part => pendingImages.push(part), signal, { autonomy: agent.autonomy }) : null;
                 const web = wantWebTools ? createWebTools(isSearchEngine(typeof body.searchEngine === "string" ? body.searchEngine : "") ? body.searchEngine : "duck", signal) : null;
+                let publishWebImage: (url: string) => void = () => {};
+                let webImagePending = false;
+                let webImageAttempts = 0;
+                const webImagePack = wantWebTools && actorUser ? {
+                  tools: [webImageTool],
+                  invoke: async (_name: string, args: unknown) => {
+                    if (sink.imageUrl || webImagePending || webImageAttempts >= 2) {
+                      return JSON.stringify({ error: "Можно прикрепить одно изображение за ответ" });
+                    }
+                    if (!args || typeof args !== "object" || Array.isArray(args)) return JSON.stringify({ error: "Укажи тему или прямую ссылку на изображение" });
+                    webImagePending = true;
+                    webImageAttempts++;
+                    try {
+                      const found = await findWebImage(args as Record<string, unknown>, signal);
+                      if (!found || signal.aborted) return JSON.stringify({ error: "Не удалось найти или скачать подходящее изображение" });
+                      const url = await storeDiskImage(actorUser!, found.dataUrl);
+                      if (!url || url === "full") return JSON.stringify({ error: url === "full" ? "На Диске нет свободного места" : "Изображение не удалось сохранить" });
+                      sink.imageUrl = url;
+                      sink.sources = [found.source, ...(sink.sources ?? []).filter(source => source.url !== found.source.url)].slice(0, 6);
+                      publishWebImage(url);
+                      return JSON.stringify({ attached: true, source: found.source });
+                    } catch {
+                      return JSON.stringify({ error: "Не удалось загрузить изображение" });
+                    } finally {
+                      webImagePending = false;
+                    }
+                  },
+                } : null;
                 let drawn = 0;
                 const imageTool = wantImageTool ? {
                   tools: [
@@ -1283,7 +1313,7 @@ async function handleChatRequest(request: Request): Promise<Response> {
                     invoke: (name: string, args: unknown) => invokeCalendarTool(userId, name, args),
                   };
                 })();
-                const packs = [remote, local, web, imageTool, memoryTool, calendarPack].filter(Boolean) as Array<{ tools: Array<{ function: { name: string } }>; invoke: (name: string, args: unknown) => Promise<string> }>;
+                const packs = [remote, local, web, webImagePack, imageTool, memoryTool, calendarPack].filter(Boolean) as Array<{ tools: Array<{ function: { name: string } }>; invoke: (name: string, args: unknown) => Promise<string> }>;
                 const pack = packs.length ? {
                   tools: packs.flatMap(item => item.tools),
                   invoke: (name: string, args: unknown) => {
@@ -1408,7 +1438,7 @@ async function handleChatRequest(request: Request): Promise<Response> {
                           const attemptId = await recordAttempt({ userId: actorUser, guestId: actorGuest, model, kind, mode: body.webSearch === true ? "web" : "chat", ok: true, note: attemptNote(body) });
                           const remember = (total: number) => { void storeTokens(attemptId, total); };
                           if (limitNotice) push("limit", limitNotice);
-                          if (body.webSearch === true) push("sources", { sources, search: searchSummary });
+                          if (body.webSearch === true) push("sources", { sources: sink.sources ?? sources, search: sink.search ?? searchSummary });
                           const type = upstreamNow.response.headers.get("content-type") || "";
                           if (type.includes("text/event-stream") || type.includes("text/plain")) {
                             await relay(recoverChatStream(normalizeSse(upstreamNow.response.body, secret, remember, sink, reasoningOn), async () => {

@@ -107,11 +107,11 @@ test("middleware permits signed navigations from a Russian proxy and caches read
   assert.equal(await hit.text(), "rus.vvvion.space");
   assert.equal(probe.mock.callCount(), 0);
 
-  for (const country of ["RU", "KZ", "BY", "DE", "US", ""]) {
+  for (const country of ["RU", "KZ", "BY", "KG", "UZ", "TJ", "DE", "US", ""]) {
     const headers = new Headers(browser);
     if (country) headers.set("x-vercel-ip-country", country);
     const result = await regionalMirror({ url, req: { method: "GET", headers } }, view) as Response;
-    assert.equal(result.status, ["RU", "KZ", "BY"].includes(country) ? 307 : 200);
+    assert.equal(result.status, ["RU", "KZ", "BY", "KG", "UZ", "TJ"].includes(country) ? 307 : 200);
     if (result.status === 307) assert.equal(result.headers.get("cache-control"), "private, no-store");
   }
   assert.equal(probe.mock.callCount(), 1);

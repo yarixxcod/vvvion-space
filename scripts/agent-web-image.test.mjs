@@ -1,0 +1,65 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import ts from "typescript";
+
+const code = ts.transpileModule(readFileSync("src/lib/ai/web-image.ts", "utf8"), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+}).outputText;
+
+function load(publicFetch) {
+  const module = { exports: {} };
+  new Function("require", "module", "exports", code)((id) => {
+    if (id === "@/lib/security/net-guard") return { publicFetch };
+    if (id === "@/lib/link-preview-meta") {
+      return { previewMetadata: () => ({ title: "A meme", image: "https://images.example.org/meme.png" }) };
+    }
+    throw new Error(`Unexpected import ${id}`);
+  }, module, module.exports);
+  return module.exports.findWebImage;
+}
+
+const input = "https://images.example.org/meme.png";
+const png = Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), Buffer.alloc(30)]);
+
+test("a public image becomes a local storage payload with source attribution", async () => {
+  const read = load(async (url, init, options) => {
+    assert.equal(url, input);
+    assert.equal(options.ipv4Only, true);
+    assert.ok(init.signal);
+    return new Response(png, { headers: { "content-type": "image/png" } });
+  });
+  const result = await read({ url: input }, new AbortController().signal);
+  assert.deepEqual(result, {
+    dataUrl: `data:image/png;base64,${png.toString("base64")}`,
+    source: { title: "images.example.org", url: input, snippet: "" },
+  });
+});
+
+test("a public page can supply an image while remaining the cited source", async () => {
+  const page = "https://memes.example.org/post";
+  const read = load(async (url) => {
+    assert.ok(url === page || url === input);
+    return url === page
+      ? new Response("<html></html>", { headers: { "content-type": "text/html" } })
+      : new Response(png, { headers: { "content-type": "image/png" } });
+  });
+  const result = await read({ url: page }, new AbortController().signal);
+  assert.equal(result.source.url, page);
+  assert.equal(result.source.title, "A meme");
+});
+
+test("wrong MIME, fake image bytes, oversized responses and insecure redirects are rejected", async () => {
+  const signal = new AbortController().signal;
+  let retries = 0;
+  for (const response of [
+    new Response(png, { headers: { "content-type": "image/svg+xml" } }),
+    new Response("x".repeat(40), { headers: { "content-type": "image/png" } }),
+    new Response(png, { headers: { "content-type": "image/png", "content-length": "4000001" } }),
+    Response.redirect("http://images.example.org/meme.png"),
+  ]) {
+    const read = load(async () => { retries++; return response; });
+    assert.equal(await read({ url: input }, signal), null);
+  }
+  assert.equal(retries, 4);
+});

@@ -113,7 +113,7 @@ export async function lookupPublic(host: string, resolve: LookupFn = DEFAULT_LOO
 export async function publicFetch(
   raw: string,
   init: RequestInit = {},
-  opts?: { hops?: number; allowHosts?: readonly string[]; timeoutMs?: number },
+  opts?: { hops?: number; allowHosts?: readonly string[]; timeoutMs?: number; ipv4Only?: boolean },
 ): Promise<Response> {
   const hops = opts?.hops ?? 3;
   const timeoutMs = opts?.timeoutMs && opts.timeoutMs > 0 ? opts.timeoutMs : 60_000;
@@ -123,7 +123,9 @@ export async function publicFetch(
     if (current.username || current.password) throw new Error("Этот адрес недоступен");
     if (opts?.allowHosts && !hostInList(current.hostname, opts.allowHosts)) throw new Error("Этот адрес недоступен");
     const addresses = await lookupPublic(current.hostname);
-    const pinned = addresses[0] || "";
+    const pinned = opts?.ipv4Only ? addresses.find((address) => isIP(address) === 4) : addresses[0];
+    if (!pinned) throw new Error("Этот адрес недоступен");
+    init.signal?.throwIfAborted();
     const res = await pinnedFetch(current, init, pinned, timeoutMs);
     if (res.status < 300 || res.status >= 400 || hop === hops) return res;
     const next = res.headers.get("location");
