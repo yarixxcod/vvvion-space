@@ -121,6 +121,24 @@ test("middleware permits signed navigations from a Russian proxy and caches read
   through.headers.set("cookie", "__Host-vvvion_region=main");
   const manual = await regionalMirror({ url, req: through }, view) as Response;
   assert.equal(await manual.text(), "direct");
+  const addressBar = new Headers(browser);
+  addressBar.set("sec-fetch-site", "none");
+  addressBar.set("x-vercel-ip-country", "KZ");
+  addressBar.set("cookie", "__Host-vvvion_region=main");
+  const reset = await regionalMirror({
+    url: new URL("https://vvvion.space/?region=auto&place=disk"),
+    req: { method: "GET", headers: addressBar },
+  }, view) as Response;
+  assert.equal(reset.status, 307);
+  assert.equal(reset.headers.get("location"), "https://rus.vvvion.space/?place=disk");
+  assert.match(reset.headers.get("set-cookie") || "", /Max-Age=0/);
+
+  const fallback = await regionalMirror({
+    url, req: { method: "GET", headers: addressBar },
+  }, () => new Response("main", { headers: { "content-type": "text/html", "cache-control": "public" } })) as Response;
+  assert.equal(fallback.status, 200);
+  assert.equal(fallback.headers.get("cache-control"), "private, no-store");
+
 
   const probeUrl = new URL("/api/mirror/ready?probe=mirror%2F1%2B&check=1&check=2", url);
   const check = await regionalMirror({ url: probeUrl, req: signed(probeUrl, "GET", Date.now()) }, view) as Response;

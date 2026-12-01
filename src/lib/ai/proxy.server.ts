@@ -7,7 +7,7 @@ import { closeoutChatPayload } from "@/lib/ai/chat-wire";
 import { AGENT_CORE, AGENT_CORE_LITE, buildSystemPrompt } from "@/lib/ai/agent-prompt";
 import { runAgentLoop, toolCallsFromMessage } from "@/lib/ai/agent-loop";
 import { createWebTools } from "@/lib/ai/agent-web";
-import { findWebImage, webImageTool } from "@/lib/ai/web-image";
+import { createWebImageAttachment, webImageTool } from "@/lib/ai/web-image";
 import { modelProfile } from "@/lib/ai/model-profile";
 import type { SearchSummary } from "@/lib/ai/search-types";
 import { isAboutUser, memoryNote } from "@/lib/ai/memory";
@@ -1231,32 +1231,19 @@ async function handleChatRequest(request: Request): Promise<Response> {
                 const local = wantDisk && actorUser ? await prepareDiskTools(actorUser, userText, part => pendingImages.push(part), signal, { autonomy: agent.autonomy }) : null;
                 const web = wantWebTools ? createWebTools(isSearchEngine(typeof body.searchEngine === "string" ? body.searchEngine : "") ? body.searchEngine : "duck", signal) : null;
                 let publishWebImage: (url: string) => void = () => {};
-                let webImagePending = false;
-                let webImageAttempts = 0;
                 const webImagePack = wantWebTools && actorUser ? {
                   tools: [webImageTool],
-                  invoke: async (_name: string, args: unknown) => {
-                    if (sink.imageUrl || webImagePending || webImageAttempts >= 2) {
-                      return JSON.stringify({ error: "Можно прикрепить одно изображение за ответ" });
-                    }
-                    if (!args || typeof args !== "object" || Array.isArray(args)) return JSON.stringify({ error: "Укажи тему или прямую ссылку на изображение" });
-                    webImagePending = true;
-                    webImageAttempts++;
-                    try {
-                      const found = await findWebImage(args as Record<string, unknown>, signal);
-                      if (!found || signal.aborted) return JSON.stringify({ error: "Не удалось найти или скачать подходящее изображение" });
+                  invoke: createWebImageAttachment({
+                    signal,
+                    attached: () => Boolean(sink.imageUrl),
+                    attach: async (found) => {
                       const url = await storeDiskImage(actorUser!, found.dataUrl);
-                      if (!url || url === "full") return JSON.stringify({ error: url === "full" ? "На Диске нет свободного места" : "Изображение не удалось сохранить" });
+                      if (!url || url === "full") return url === "full" ? "На Диске нет свободного места" : "Изображение не удалось сохранить";
                       sink.imageUrl = url;
                       sink.sources = [found.source, ...(sink.sources ?? []).filter(source => source.url !== found.source.url)].slice(0, 6);
                       publishWebImage(url);
-                      return JSON.stringify({ attached: true, source: found.source });
-                    } catch {
-                      return JSON.stringify({ error: "Не удалось загрузить изображение" });
-                    } finally {
-                      webImagePending = false;
-                    }
-                  },
+                    },
+                  }),
                 } : null;
                 let drawn = 0;
                 const imageTool = wantImageTool ? {

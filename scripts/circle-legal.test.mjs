@@ -83,6 +83,10 @@ test("published legal revisions are safe, Agent inboxes are scoped, and deletion
   await assert.rejects(agentApi.bindAgentAccount("agent"), /Access denied/);
   caller = "admin";
   await agentApi.bindAgentAccount("agent");
+  await sql`update "user" set image = '/api/avatar/agent?v=123' where id = 'agent'`;
+  caller = "alice";
+  assert.deepEqual(await agentApi.readAgentProfile(), { id: "agent", image: "/api/avatar/agent?v=123" });
+  caller = "admin";
   await agentApi.publishAgentAnnouncement({ title: "Объявление", body: "Всем" });
   await agent.recordAgentNotice("alice", "security", { id: "1", title: "Личное", body: "Alice" });
   await agent.recordAgentNotice("alice", "security", { id: "1", title: "Личное", body: "Alice" });

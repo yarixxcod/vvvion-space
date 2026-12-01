@@ -7,7 +7,7 @@ const code = ts.transpileModule(readFileSync("src/lib/ai/web-image.ts", "utf8"),
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 }).outputText;
 
-function load(publicFetch) {
+function loadModule(publicFetch) {
   const module = { exports: {} };
   new Function("require", "module", "exports", code)((id) => {
     if (id === "@/lib/security/net-guard") return { publicFetch };
@@ -16,8 +16,10 @@ function load(publicFetch) {
     }
     throw new Error(`Unexpected import ${id}`);
   }, module, module.exports);
-  return module.exports.findWebImage;
+  return module.exports;
 }
+
+const load = (publicFetch) => loadModule(publicFetch).findWebImage;
 
 const input = "https://images.example.org/meme.png";
 const png = Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), Buffer.alloc(30)]);
@@ -96,4 +98,32 @@ test("monitor meme requests use a relevant Imgflip reaction in English and Russi
     assert.equal(result.source.url, "https://imgflip.com/memetemplate/Computer-Guy-Facepalm");
   }
   assert.equal(fetch.mock.callCount(), 2);
+});
+
+test("failed searches can retry and Success Kid attaches only once with its source", async (t) => {
+  const jpeg = Buffer.concat([Buffer.from([255, 216, 255]), Buffer.alloc(30)]);
+  const fetch = t.mock.method(globalThis, "fetch", async (url) => {
+    if (url.href === "https://i.imgflip.com/1bhk.jpg") {
+      return new Response(jpeg, { headers: { "content-type": "image/jpeg" } });
+    }
+    return Response.json({ query: { pages: [] } });
+  });
+  const { createWebImageAttachment } = loadModule(() => assert.fail("Image provider uses fixed hosts"));
+  let rendered = 0;
+  const invoke = createWebImageAttachment({
+    signal: new AbortController().signal,
+    attached: () => rendered > 0,
+    async attach({ source }) {
+      assert.equal(source.url, "https://imgflip.com/memetemplate/Success-Kid");
+      rendered++;
+    },
+  });
+  const run = async (query) => JSON.parse(await invoke("send_web_image", { query }));
+  assert.match((await run("first search")).error, /не удалось/i);
+  assert.match((await run("second search")).error, /не удалось/i);
+  assert.match((await run(" SECOND search ")).error, /уже проверен/i);
+  assert.equal((await run("success kid victory meme")).attached, true);
+  assert.deepEqual(await run("Winner meme template"), { attached: true, alreadyAttached: true });
+  assert.equal(rendered, 1);
+  assert.equal(fetch.mock.callCount(), 3);
 });

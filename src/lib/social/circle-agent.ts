@@ -6,6 +6,14 @@ import { assertActive, assertAdmin } from "./access";
 export const AGENT_ROOM_ID = "vvvion-agent-notices";
 export type AgentMessage = { id: string; title: string; body: string; at: string };
 
+export const readAgentProfile = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }) => {
+    await assertActive(context.userId);
+    const { agentAccount } = await import("./circle-agent.server");
+    return agentAccount();
+  });
+
 export const readAgentChat = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .handler(async ({ context }) => {

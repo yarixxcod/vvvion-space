@@ -1,9 +1,13 @@
 import { useEffect, useState } from "react";
 import { ArrowLeft, LockKeyhole } from "lucide-react";
 import { PersonFace } from "@/components/yaronetic/person-face";
-import { readAgentChat } from "@/lib/social/circle-agent";
+import { readAgentChat, type readAgentProfile } from "@/lib/social/circle-agent";
 
-export function AgentThread({ onBack }: { onBack: () => void }) {
+type AgentProfile = Awaited<ReturnType<typeof readAgentProfile>>;
+
+export function AgentThread({ profile, onProfile, onBack }: {
+  profile: AgentProfile; onProfile: (profile: AgentProfile) => void; onBack: () => void;
+}) {
   const [chat, setChat] = useState<Awaited<ReturnType<typeof readAgentChat>>>();
   const [error, setError] = useState(false);
   useEffect(() => {
@@ -14,7 +18,7 @@ export function AgentThread({ onBack }: { onBack: () => void }) {
       pending = true;
       try {
         const result = await readAgentChat();
-        if (live) { setChat(result); setError(false); }
+        if (live) { setChat(result); onProfile(result.agent); setError(false); }
       } catch {
         if (live) setError(true);
       } finally {
@@ -24,12 +28,12 @@ export function AgentThread({ onBack }: { onBack: () => void }) {
     void read();
     const timer = window.setInterval(() => void read(), 8000);
     return () => { live = false; window.clearInterval(timer); };
-  }, []);
+  }, [onProfile]);
   return (
     <section className="flex h-full min-h-0 flex-col">
       <header className="flex items-center gap-3 border-b border-line px-3 py-2">
         <button type="button" className="press grid size-9 place-items-center rounded-xl text-muted xl:hidden" aria-label="К диалогам" onClick={onBack}><ArrowLeft className="size-5" /></button>
-        <PersonFace name="VVVion Agent" image={chat?.agent?.image ?? null} userId={chat?.agent?.id} size={40} />
+        <PersonFace name="VVVion Agent" image={profile?.image} userId={profile?.id} size={40} />
         <div>
           <h2 className="text-sm font-medium">VVVion Agent</h2>
           <p className="text-xs text-faint">Объявления и уведомления</p>

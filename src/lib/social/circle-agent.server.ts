@@ -1,6 +1,6 @@
 import { getSql, type Sql } from "@/lib/db";
 
-export async function agentAccount(sql?: Sql) {
+export async function agentAccount(sql?: Sql): Promise<{ id: string; image: string | null } | null> {
   const db = sql ?? await getSql();
   const rows = await db<{ id: string; image: string | null }>`
     select u.id, u.image from circle_agent a join "user" u on u.id = a.user_id

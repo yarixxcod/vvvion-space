@@ -63,6 +63,7 @@ function publicUrl(raw: unknown): URL | null {
   }
 }
 
+type FoundImage = { dataUrl: string; source: Source };
 type ImageCandidate = { url: URL; source: Source; imageHosts?: ReadonlySet<string> };
 
 const MEME_WORD = /\b(?:memes?|reaction|facepalm)\b|(?:^|[^\p{L}])(?:мем[а-яё]*|реакци[а-яё]+)(?!\p{L})/iu;
@@ -78,6 +79,14 @@ async function searchMemes(query: string, signal: AbortSignal): Promise<ImageCan
     return [{
       url: new URL("https://imgflip.com/s/meme/Computer-Guy-Facepalm.jpg"),
       source: { title: "Computer Guy Facepalm · Imgflip", url: "https://imgflip.com/memetemplate/Computer-Guy-Facepalm", snippet: "" },
+      imageHosts: MEME_IMAGES,
+    }];
+  }
+
+  if (/\bsuccess (?:kid|baby)\b|\b(?:victory|winner|winning|win)\b|(?:^|[^\p{L}])(?:побед[а-яё]*|выигр[а-яё]*)(?!\p{L})/iu.test(query)) {
+    return [{
+      url: new URL("https://i.imgflip.com/1bhk.jpg"),
+      source: { title: "Success Kid · Imgflip", url: "https://imgflip.com/memetemplate/Success-Kid", snippet: "" },
       imageHosts: MEME_IMAGES,
     }];
   }
@@ -120,14 +129,18 @@ async function searchImages(query: string, signal: AbortSignal): Promise<ImageCa
   return (body.query?.pages ?? []).sort((a, b) => (a.index ?? 0) - (b.index ?? 0)).flatMap((page) => {
     const info = page.imageinfo?.[0];
     if (!info || !IMAGE_TYPES.includes(info.mime ?? "")) return [];
-    const url = publicUrl(info.thumburl ?? info.url);
     const source = publicUrl(info.descriptionurl);
-    if (!url || !COMMONS_IMAGES.has(url.hostname) || source?.hostname !== "commons.wikimedia.org") return [];
-    return [{ url, source: { title: page.title?.replace(/^File:/, "").slice(0, 140) || "Wikimedia Commons", url: source.href, snippet: "" }, imageHosts: COMMONS_IMAGES }];
+    if (source?.hostname !== "commons.wikimedia.org") return [];
+    const urls = [...new Set([info.thumburl, info.url])];
+    return urls.flatMap((raw) => {
+      const url = publicUrl(raw);
+      if (!url || !COMMONS_IMAGES.has(url.hostname)) return [];
+      return [{ url, source: { title: page.title?.replace(/^File:/, "").slice(0, 140) || "Wikimedia Commons", url: source.href, snippet: "" }, imageHosts: COMMONS_IMAGES }];
+    });
   }).slice(0, 3);
 }
 
-async function download({ url, source, imageHosts }: ImageCandidate, signal: AbortSignal, inspectPage = !imageHosts): Promise<{ dataUrl: string; source: Source }> {
+async function download({ url, source, imageHosts }: ImageCandidate, signal: AbortSignal, inspectPage = !imageHosts): Promise<FoundImage> {
   for (let i = 0; i <= 2; i++) {
     signal.throwIfAborted();
     const init = {
@@ -167,13 +180,13 @@ export async function findWebImage(input: Record<string, unknown>, parent: Abort
   const signal = AbortSignal.any([parent, AbortSignal.timeout(12_000)]);
   const url = publicUrl(input.url);
   const query = typeof input.query === "string" ? input.query.trim().slice(0, 150) : "";
-  if (input.url != null && !url) return null;
   if (!url && query.length < 2) return null;
   async function firstImage(candidates: ImageCandidate[]) {
     for (const candidate of candidates) {
       if (signal.aborted) break;
       try {
-        return await download(candidate, signal);
+        const candidateSignal = AbortSignal.any([signal, AbortSignal.timeout(4_000)]);
+        return await download(candidate, candidateSignal);
       } catch {
         // Continue when a search result cannot deliver its file.
       }
@@ -181,11 +194,48 @@ export async function findWebImage(input: Record<string, unknown>, parent: Abort
     return null;
   }
 
-  if (url) return firstImage([{ url, source: { title: url.hostname, url: url.href, snippet: "" } }]);
+  if (url) {
+    const found = await firstImage([{ url, source: { title: url.hostname, url: url.href, snippet: "" } }]);
+    if (found || signal.aborted || query.length < 2) return found;
+  }
   if (MEME_WORD.test(query)) {
     const sourceSignal = AbortSignal.any([signal, AbortSignal.timeout(5_000)]);
     const found = await firstImage(await searchMemes(query, sourceSignal).catch(() => []));
     if (found || signal.aborted) return found;
   }
-  return firstImage(await searchImages(query, signal));
+  if (signal.aborted) return null;
+  return firstImage(await searchImages(query, signal).catch(() => []));
+}
+
+
+export function createWebImageAttachment({ signal, attached, attach }: {
+  signal: AbortSignal;
+  attached: () => boolean;
+  attach: (image: FoundImage) => Promise<string | void>;
+}): (_name: string, args: unknown) => Promise<string> {
+  const attempted = new Set<string>();
+  let pending = false;
+  return async (_name, args) => {
+    if (attached()) return JSON.stringify({ attached: true, alreadyAttached: true });
+    if (pending) return JSON.stringify({ pending: true });
+    const input = args && typeof args === "object" && !Array.isArray(args) ? args as Record<string, unknown> : {};
+    const query = typeof input.query === "string" ? input.query.trim().slice(0, 150) : "";
+    const url = typeof input.url === "string" ? input.url.trim() : "";
+    if (query.length < 2 && !publicUrl(url)) return JSON.stringify({ error: "Укажи тему или прямую HTTPS-ссылку на изображение" });
+    const key = JSON.stringify([query.toLowerCase(), publicUrl(url)?.href ?? ""]);
+    if (attempted.has(key)) return JSON.stringify({ error: "Этот запрос уже проверен. Уточни тему или пришли прямую ссылку" });
+    if (attempted.size >= 3) return JSON.stringify({ error: "За три разных запроса подходящее изображение скачать не удалось" });
+    attempted.add(key);
+    pending = true;
+    try {
+      const found = await findWebImage({ query, url }, signal);
+      if (!found || signal.aborted) return JSON.stringify({ error: "Не удалось найти или скачать подходящее изображение" });
+      const error = await attach(found);
+      return JSON.stringify(error ? { error } : { attached: true, source: found.source });
+    } catch {
+      return JSON.stringify({ error: "Не удалось прикрепить изображение" });
+    } finally {
+      pending = false;
+    }
+  };
 }
