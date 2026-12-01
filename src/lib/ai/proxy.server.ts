@@ -1341,6 +1341,10 @@ async function handleChatRequest(request: Request): Promise<Response> {
                           if (gone) return;
                           try { controller.enqueue(sse(event, data)); } catch { gone = true; }
                         };
+                        publishWebImage = (url) => {
+                          push("image", { url });
+                          push("sources", { sources: sink.sources, search: sink.search });
+                        };
                         publishMemory = (entries: string[], revision?: number) => push("memory", { entries, revision });
                         const ping = setInterval(() => push("ping", {}), 10_000);
                         const shut = () => {
