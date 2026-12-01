@@ -204,11 +204,21 @@ html.vv-lowend, html.vv-lowend *, html.vv-lowend *::before, html.vv-lowend *::af
 .msg-row:nth-last-child(-n+3),
 .msg-row.msg-live { content-visibility: visible; contain: none; }
 .msg-row.msg-live * { content-visibility: visible; }
-.msg-live .prose-y,
-.msg-live .prose-y h1,
-.msg-live .prose-y h2,
-.msg-live .prose-y h3,
-.msg-live .prose-y h4 { text-wrap: wrap; }
+.msg-row .prose-y,
+.msg-row .prose-y :is(h1, h2, h3, h4) { text-wrap: wrap; }
+@media (prefers-reduced-motion: no-preference) {
+  .vv-reasoning-menu { animation: vv-reasoning-enter 150ms ease-out; }
+  .vv-stream-answer { animation: vv-stream-enter 160ms ease-out; }
+}
+@keyframes vv-reasoning-enter {
+  from { opacity: 0; transform: translateY(3px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes vv-stream-enter {
+  from { opacity: .72; }
+  to { opacity: 1; }
+}
+html.vv-reduce-motion :is(.vv-reasoning-menu, .vv-stream-answer) { animation: none; }
 .msg-actions { opacity: 0; }
 @media (hover: hover) and (pointer: fine) {
   .group\/msg:hover .msg-actions,

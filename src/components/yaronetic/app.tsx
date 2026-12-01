@@ -61,7 +61,7 @@ export function App({
   svc,
   eventId,
 }: {
-  initialModels?: { name: string; displayName: string; icon?: string; premiumOnly?: boolean; reasoning?: ReasoningCapability }[];
+  initialModels?: { name: string; displayName: string; icon?: string; premiumOnly?: boolean; popular?: boolean; reasoning?: ReasoningCapability }[];
   place?: CircleTab;
   openChat?: string;
   openRoom?: string;
@@ -621,7 +621,6 @@ export function App({
                   ...studio.modelLabels,
                   ...Object.fromEntries(studio.imageModels.map((item) => [item.name, item.displayName])),
                 }}
-                reasoningOn={reasoningChoice !== "off"}
                 assistantName={personaShop?.items.find(item => item.id === personaShop.activeId)?.name || studio.displayName}
                 onRegenerate={studio.regenerate}
                 onResend={studio.resendFrom}
@@ -965,6 +964,7 @@ function MobileModel({ studio, fieldId = "model-mobile", plain = false }: { stud
         value: model,
         label: studio.modelLabels[model] && studio.modelLabels[model] !== model ? studio.modelLabels[model] : model,
         icon: studio.modelIcons[model] || undefined,
+        popular: studio.activeProvider.kind === "builtin" && studio.popularModels.includes(model),
         premium: studio.activeProvider.kind === "builtin" && studio.premiumModels.includes(model),
         locked: studio.activeProvider.kind === "builtin" && studio.premiumModels.includes(model) && !studio.premiumActive,
       }))}

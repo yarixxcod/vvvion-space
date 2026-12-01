@@ -243,3 +243,20 @@ test("catalog shows reasoning capability of the first usable provider without ex
   assert.equal(JSON.stringify(first).includes("keep-key"), false);
   assert.equal(JSON.stringify(first).includes("openai/gpt-oss"), false);
 });
+
+test("the popularity badge follows recent successful usage, aliases and the visible catalog", async (t) => {
+  const { admin, sql } = await fixture(t);
+  await sql.query(`create table chat_attempts(model text, kind text, mode text, ok boolean, total_tokens int, created_at timestamptz)`);
+  await sql.query(`insert into catalog_models (name, display_name, api_key) values
+    ('alpha', 'Alpha', 'fixture'), ('beta', 'Beta', 'fixture'), ('gamma', 'Gamma', 'fixture'),
+    ('service:internal', 'Internal', 'fixture')`);
+  await sql.query(`insert into chat_attempts values
+    ('old', 'builtin', 'chat', true, 10, now()), ('Existing', 'builtin', 'web', true, 10, now()),
+    ('alpha', 'builtin', 'chat', true, 50, now()), ('beta', 'builtin', 'chat', true, 30, now()),
+    ('service:internal', 'builtin', 'chat', true, 500, now()),
+    ('gamma', 'builtin', 'chat', false, 550, now()), ('gamma', 'custom', 'chat', true, 200, now()),
+    ('gamma', 'builtin', 'chat', true, 700, now() - interval '20 days')`);
+  const current = await admin.listModels();
+  assert.deepEqual(current.filter((m) => m.popular).map((m) => m.name).sort(), ["Existing", "alpha", "beta"]);
+  assert.equal(current.find((m) => m.name === "gamma").popular, false);
+});

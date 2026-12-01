@@ -48,7 +48,7 @@ import { useCurrentUserState } from "@/lib/auth/use-current-user";
 
 const LEGACY_NAME = "Yaronetic";
 
-function seedBuiltin(rows?: { name: string; displayName: string; icon?: string; premiumOnly?: boolean; reasoning?: ReasoningCapability }[]): Provider {
+function seedBuiltin(rows?: { name: string; displayName: string; icon?: string; premiumOnly?: boolean; popular?: boolean; reasoning?: ReasoningCapability }[]): Provider {
   const base = builtinProvider();
   if (!rows?.length) return base;
   const models = rows.map((row) => row.name);
@@ -262,10 +262,13 @@ async function postStop(chatId: string) {
   });
 }
 
-export function useStudio(initialModels?: { name: string; displayName: string; icon?: string; premiumOnly?: boolean; reasoning?: ReasoningCapability }[]) {
+export function useStudio(initialModels?: { name: string; displayName: string; icon?: string; premiumOnly?: boolean; popular?: boolean; reasoning?: ReasoningCapability }[]) {
   const { user, isPending } = useCurrentUserState();
   const premiumUserId = user?.id;
   const [premiumModels, setPremiumModels] = useState<string[]>(() => (initialModels ?? []).filter(m=>m.premiumOnly).map(m=>m.name));
+  const [popularModels, setPopularModels] = useState<string[]>(() =>
+    (initialModels ?? []).filter((row) => row.popular).map((row) => row.name),
+  );
   const [premiumActive, setPremiumActive] = useState(false);
   useEffect(() => {
     let dead = false;
@@ -473,9 +476,10 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
   useEffect(() => {
     if (!ready) return;
     let cancelled = false;
-    const apply = (rows: { name: string; displayName: string; prompt?: string; icon?: string; premiumOnly?: boolean; reasoning?: ReasoningCapability }[]) => {
+    const apply = (rows: { name: string; displayName: string; prompt?: string; icon?: string; premiumOnly?: boolean; popular?: boolean; reasoning?: ReasoningCapability }[]) => {
       if (cancelled || rows.length === 0) return;
       const models = rows.map((row) => row.name);
+      setPopularModels(rows.filter((row) => row.popular).map((row) => row.name));
       setPremiumModels(rows.filter(row=>row.premiumOnly).map(row=>row.name));
       setModelReasoning(Object.fromEntries(rows.flatMap((row) => row.reasoning ? [[row.name, row.reasoning]] : [])));
       setModelLabels(Object.fromEntries(rows.map((row) => [row.name, row.displayName || row.name])));
@@ -922,9 +926,8 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
       let sources: ChatMessage["sources"];
       let search: ChatMessage["search"];
       let steps: NonNullable<ChatMessage["steps"]> = [];
-      let raf = 0;
+      let paintTimer = 0;
       let lastSave = 0;
-      let slow = 0;
       let lastPaint = 0;
 
       const paint = (forceSave: boolean) => {
@@ -970,22 +973,14 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
       };
 
       const schedule = () => {
-        const low = document.documentElement.classList.contains("vv-lowend");
-        if (low) {
-          if (slow) return;
-          const wait = Math.max(0, 120 - (Date.now() - lastPaint));
-          slow = window.setTimeout(() => {
-            slow = 0;
-            lastPaint = Date.now();
-            paint(false);
-          }, wait);
-          return;
-        }
-        if (raf) return;
-        raf = requestAnimationFrame(() => {
-          raf = 0;
+        if (paintTimer) return;
+        const interval = document.documentElement.classList.contains("vv-lowend") ? 120 : 70;
+        const wait = Math.max(0, interval - (performance.now() - lastPaint));
+        paintTimer = window.setTimeout(() => {
+          paintTimer = 0;
+          lastPaint = performance.now();
           paint(false);
-        });
+        }, wait);
       };
 
       let left = false;
@@ -1091,8 +1086,7 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
           setNeedAccount(true);
         }
       } finally {
-        if (raf) cancelAnimationFrame(raf);
-        if (slow) window.clearTimeout(slow);
+        window.clearTimeout(paintTimer);
         if (detached) {
           const have = chatsRef.current.find((item) => item.id === chatId);
           const current = have?.messages.find((item) => item.id === asstId);
@@ -1125,12 +1119,8 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
         abortRef.current = null;
         busyRef.current = false;
         stopRef.current = false;
-        const releaseStream = () => {
-          setStreaming(false);
-          setStreamId(null);
-        };
-        if (acc.length > 24) requestAnimationFrame(releaseStream);
-        else releaseStream();
+        setStreaming(false);
+        setStreamId(null);
         if (nativeShell() && document.hidden && !stopped && !left) {
           const chatTitle = showChatTitle(chatsRef.current.find((item) => item.id === chatId)?.title?.trim() || "");
           const preview = messagePreviewOn() ? plainText(acc).slice(0, 1500) : "";
@@ -1675,6 +1665,7 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
     modelLabels,
     modelIcons,
     premiumModels,
+    popularModels,
     premiumActive,
     modelPrompts,
     imageModels,

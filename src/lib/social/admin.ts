@@ -19,7 +19,7 @@ export type MemberRow = {
   createdAt: string;
 };
 
-export type PublicModel = { name: string; displayName: string; prompt: string; icon: string; premiumOnly: boolean; reasoning: ReasoningCapability };
+export type PublicModel = { name: string; displayName: string; prompt: string; icon: string; premiumOnly: boolean; popular: boolean; reasoning: ReasoningCapability };
 
 export type AdminProvider = { id?: string; baseUrl: string; apiKey: string; model: string };
 
@@ -144,6 +144,37 @@ function usableKey(baseUrl: string | null | undefined, apiKey: string | null | u
   return xaiReady && xaiHost(baseUrl);
 }
 
+let popularity: { until: number; result: Promise<string[]> } | undefined;
+
+function rankedChatModels(sql: Awaited<ReturnType<typeof getSql>>): Promise<string[]> {
+  if (popularity && popularity.until > Date.now()) return popularity.result;
+  const result = sql<{ name: string }>`
+    with recent as (
+      select model, count(*) as requests, sum(total_tokens) as tokens
+      from chat_attempts
+      where created_at >= now() - interval '14 days' and ok
+        and kind = 'builtin' and mode in ('chat', 'web')
+      group by model
+    ), resolved as (
+      select coalesce(c.name, via.model_name) as name, r.requests, r.tokens
+      from recent r
+      left join catalog_models c on c.name = r.model
+      left join lateral (
+        select model_name from catalog_providers
+        where c.name is null and model_id = r.model and model_id <> ''
+        order by slot, model_name limit 1
+      ) via on true
+    )
+    select name from resolved where name is not null
+    group by name order by sum(tokens) desc, sum(requests) desc, name
+  `.then((rows) => rows.map((row) => row.name)).catch(() => {
+    if (popularity?.result === result) popularity.until = Date.now() + 30_000;
+    return [];
+  });
+  popularity = { until: Date.now() + 5 * 60_000, result };
+  return result;
+}
+
 async function readPublicModels(): Promise<PublicModel[]> {
   const sql = await getSql();
   const xaiReady = Boolean(process.env.XAI_API_KEY?.trim());
@@ -159,7 +190,7 @@ async function readPublicModels(): Promise<PublicModel[]> {
     list.push({ baseUrl: link.base_url, apiKey: link.api_key, upstream: link.model_id });
     byName.set(link.model_name, list);
   }
-  return rows.flatMap((row) => {
+  const models = rows.flatMap((row) => {
     const stored = byName.get(row.name);
     const list = stored?.length ? stored : [{ baseUrl: row.base_url, apiKey: row.api_key, upstream: null }];
     const primary = list.find((item) => usableKey(item.baseUrl, item.apiKey, xaiReady));
@@ -173,6 +204,9 @@ async function readPublicModels(): Promise<PublicModel[]> {
       reasoning: reasoningCapability(primary.upstream || row.name, row.name, primary.baseUrl || ""),
     }];
   });
+  const visible = new Set(models.map((model) => model.name));
+  const hot = new Set((await rankedChatModels(sql)).filter((name) => visible.has(name)).slice(0, 3));
+  return models.map((model) => ({ ...model, popular: hot.has(model.name) }));
 }
 
 async function readAdminModels(): Promise<AdminModel[]> {

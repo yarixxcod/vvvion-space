@@ -65,7 +65,6 @@ export function Transcript({
   personaId,
   labels = {},
   continuing = false,
-  reasoningOn = true,
   assistantName = "",
   selfImage,
   selfName = "Вы",
@@ -85,7 +84,6 @@ export function Transcript({
   personaId?: string;
   labels?: Record<string, string>;
   continuing?: boolean;
-  reasoningOn?: boolean;
   assistantName?: string;
   selfImage?: string | null;
   selfName?: string;
@@ -316,7 +314,6 @@ export function Transcript({
                       personaId={personaId}
                       label={shownModel(message, labels)}
                       full={message.id === lastAssistantId}
-                      reasoningOn={reasoningOn}
                       assistantName={assistantName}
                       onRegenerate={() => onRegenerate(message.id)}
                       onAsk={onAsk}
@@ -622,7 +619,6 @@ function AssistantBubble({
   personaId,
   label,
   full,
-  reasoningOn = true,
   assistantName = "",
   onRegenerate,
   onAsk,
@@ -642,7 +638,6 @@ function AssistantBubble({
   personaId?: string;
   label: string;
   full?: boolean;
-  reasoningOn?: boolean;
   assistantName?: string;
   onRegenerate: () => void;
   onAsk?: (text: string) => void;
@@ -654,6 +649,8 @@ function AssistantBubble({
   onLike?: () => void;
 }) {
   const tokens = usageLine(message.usage);
+  const wasStreaming = useRef(pending);
+  if (pending) wasStreaming.current = true;
   const waiting = pending && !message.content && !message.error && !message.imageUrl;
   const mood = usePassingMood(
     message.error ? "oops" : waiting && message.image ? "draw" : waiting && message.web ? "seek" : waiting ? "think" : pending ? "talk" : message.content || message.imageUrl ? "happy" : "idle",
@@ -737,19 +734,19 @@ function AssistantBubble({
           </span>
         </div>
         {usageOpen && tokens ? <p className="mb-1 text-xs text-faint tabular-nums">{tokens}</p> : null}
-        {pending && !message.web && !message.image && !message.steps?.length ? (
+        {waiting && !message.web && !message.image && !message.steps?.length ? (
           <p className="mt-0.5 text-xs text-muted">
             <LiveLine />
           </p>
         ) : null}
         {message.steps?.length ? <AgentTrace steps={message.steps} pending={pending} /> : null}
-        {message.reasoning || (waiting && reasoningOn && !message.web && !message.image) ? <Thought text={message.reasoning || ""} live={waiting} /> : null}
+        {message.reasoning ? <Thought text={message.reasoning} /> : null}
         {continuing ? <p className="mb-2 text-sm text-muted">Ответ дописывается сам. Экран можно выключить.</p> : null}
         {pending && message.image && !src ? <ImagePlate /> : null}
         {src ? <ChatPicture url={src} alt={message.content || "Сгенерированная картинка"} /> : null}
         {message.web || message.sources?.length ? <SearchEvidence sources={message.sources} summary={message.search} pending={pending} failed={Boolean(message.error || message.stopped)} /> : null}
         {message.content ? (
-          <div className={pending ? "caret" : undefined}>
+          <div className={wasStreaming.current ? "vv-stream-answer" : undefined}>
             <Markdown sources={message.sources} text={message.content} live={pending} askable={askable} askNote={askNote} onAsk={onAsk} />
             {!pending?<LinkPreviews text={message.content}/>:null}
           </div>
@@ -865,11 +862,8 @@ function ChatPicture({ url, alt }: { url: string; alt: string }) {
   return <ChatImage src={url} name="vvvion-image" alt={alt} className="image-reveal max-h-[28rem] w-full max-w-xl rounded-2xl border border-line object-contain" />;
 }
 
-function Thought({ text, live }: { text: string; live: boolean }) {
-  const [open, setOpen] = useState(live);
-  useEffect(() => {
-    setOpen(live);
-  }, [live]);
+function Thought({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
   return (
     <div className="mb-2">
       <button
