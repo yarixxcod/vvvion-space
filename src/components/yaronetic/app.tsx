@@ -1058,10 +1058,11 @@ function EmptyChat({
   activeRole: string | null;
 }) {
   const lang = useLang();
-  const [salt] = useState(visitSalt);
+  const [salt, setSalt] = useState(1);
   const [hour, setHour] = useState(() => new Date().getHours());
   const cards = useMemo(() => mixCards(suggestions, salt).slice(0, 4), [suggestions, salt]);
   useEffect(() => {
+    setSalt(visitSalt());
     const tick = () => setHour(new Date().getHours());
     tick();
     const id = window.setInterval(tick, 60_000);
