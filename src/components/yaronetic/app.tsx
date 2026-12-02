@@ -44,6 +44,7 @@ import { shareOut } from "@/lib/app-bridge";
 import { modLabel, useChatShortcuts } from "@/lib/chat-shortcuts";
 import { haptic } from "@/lib/haptic";
 import { AppTour } from "@/components/yaronetic/app-tour";
+import { localizePersona } from "@/lib/social/persona-label";
 import { dayPart, FREE_ROLES, nickOf } from "@/lib/social/persona-free";
 
 const VoiceCallDialog = lazy(() => import("./voice-call-dialog").then(mod => ({ default: mod.VoiceCallDialog })));
@@ -85,6 +86,7 @@ export function App({
   const [mcpOpen, setMcpOpen] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [shareUrl, setShareUrl] = useState<string | null>(null);
+  const [adminId, setAdminId] = useState<string | null>(null);
   const [banned, setBanned] = useState(false);
   const [interests, setInterests] = useState<InterestProfile | null>(null);
   const [askInterests, setAskInterests] = useState(false);
@@ -93,7 +95,7 @@ export function App({
     window.addEventListener("vv-theme-request", toggle);
     return () => window.removeEventListener("vv-theme-request", toggle);
   }, [studio.setTheme]);
-  const [personaShop, setPersonaShop] = useState<PersonaShop | null>(null);
+  const [rawPersonaShop, setPersonaShop] = useState<PersonaShop | null>(null);
   const { user, isPending } = useCurrentUserState();
   useEffect(() => { if (studio.needAccount) setVoiceCall(false); }, [studio.needAccount]);
   const unread = useCircleUnread(Boolean(user) && !isPending);
@@ -101,6 +103,7 @@ export function App({
   const empty = studio.messages.length === 0;
   const builtinLocked = banned && studio.activeProvider.kind === "builtin";
   const activeChat = studio.chats.find((chat) => chat.id === studio.activeChatId);
+  const personaShop = rawPersonaShop && { ...rawPersonaShop, items: rawPersonaShop.items.map(item => localizePersona(item, lang)) };
   const streamingHere = studio.streaming && studio.streamingChatId === studio.activeChatId;
   const modelId = studio.activeProvider.model;
   const reasoning = studio.activeProvider?.kind === "builtin"
@@ -158,7 +161,7 @@ export function App({
       setPersonaShop(shop);
       writeLivePersona(shop.activeId);
       const role = FREE_ROLES.find((item) => item.id === id);
-      toast(next ? fill(ui(lang, "roleOn"), { name: role?.name || "" }) : ui(lang, "roleOff"));
+      toast(next ? fill(ui(lang, "roleOn"), { name: role ? localizePersona(role, lang).name : "" }) : ui(lang, "roleOff"));
     } catch (err) {
       toast.error(err instanceof Error ? err.message : ui(lang, "personaFailed"));
     }
@@ -461,7 +464,7 @@ export function App({
     const pull = () => {
       void getAccess()
         .then((access) => {
-          if (!cancelled) setBanned(access.banned);
+          if (!cancelled) { setBanned(access.banned); setAdminId(access.role === "admin" ? user.id : null); }
         })
         .catch(() => undefined);
     };
@@ -609,6 +612,7 @@ export function App({
           ) : (
             <Suspense fallback={<div className="min-h-0 flex-1" />}>
               <Transcript
+                diagnostics={Boolean(user && adminId === user.id)}
                 key={studio.activeChatId}
                 selfImage={user?.profileImageUrl}
                 selfName={user?.displayName || "Вы"}
@@ -1057,7 +1061,7 @@ function EmptyChat({
           {personal ? ui(lang, "emptyPersonal") : ui(lang, "emptyPlain")}
         </p>
         <div className="mt-8 grid w-full grid-cols-2 gap-2 lg:hidden">
-          {FREE_ROLES.map((item) => {
+          {FREE_ROLES.map(item => localizePersona(item, lang)).map((item) => {
             const on = activeRole === item.id;
             return (
               <button

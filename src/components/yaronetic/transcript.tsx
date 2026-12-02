@@ -1,3 +1,5 @@
+import { useLang } from "@/lib/lang";
+import { busyModelNotice, isProviderNotice } from "@/lib/ai/provider-notice";
 import {LinkText, LinkPreviews} from "./chat-link";
 import {markdownPlainText} from "@/lib/ai/plain-text";
 import { ChatImage } from "./chat-image";
@@ -61,6 +63,7 @@ export function Transcript({
   onDelete,
   onAsk,
   readonly = false,
+  diagnostics = false,
   face,
   personaId,
   labels = {},
@@ -80,6 +83,7 @@ export function Transcript({
   onDelete?: (messageId: string) => void;
   onAsk?: (text: string) => void;
   readonly?: boolean;
+  diagnostics?: boolean;
   face?: FaceVariant;
   personaId?: string;
   labels?: Record<string, string>;
@@ -305,6 +309,7 @@ export function Transcript({
                     /> : null
                   ) : (
                     <AssistantBubble
+                      diagnostics={diagnostics && !readonly}
                       message={shown}
                       reactionActors={actors}
                       pending={pending}
@@ -610,6 +615,7 @@ function AgentTrace({ steps, pending }: { steps: NonNullable<ChatMessage["steps"
 }
 
 function AssistantBubble({
+  diagnostics,
   message,
   reactionActors,
   pending,
@@ -629,6 +635,7 @@ function AssistantBubble({
   onContinue,
   onLike,
 }: {
+  diagnostics: boolean;
   message: ChatMessage;
   reactionActors: ReactionActor[];
   pending: boolean;
@@ -648,6 +655,8 @@ function AssistantBubble({
   onContinue?: () => void;
   onLike?: () => void;
 }) {
+  const lang = useLang();
+  const busyNotice = Boolean(message.error && isProviderNotice(message.error) && !diagnostics);
   const tokens = usageLine(message.usage);
   const wasStreaming = useRef(pending);
   if (pending) wasStreaming.current = true;
@@ -752,9 +761,9 @@ function AssistantBubble({
           </div>
         ) : null}
         {message.error ? (
-          <p className="mt-2 whitespace-pre-line rounded-2xl border border-line bg-subtle px-3 py-2 text-sm text-danger">{message.error}</p>
+          <div role="status" className="mt-2 flex items-start gap-3 rounded-2xl border border-line bg-subtle px-4 py-3 text-sm leading-relaxed"><Info aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-accent" /><p className="whitespace-pre-line">{busyNotice ? busyModelNotice[lang] : message.error}</p></div>
         ) : null}
-        {message.error && canRegenerate ? <button type="button" className="press mt-3 min-h-11 rounded-xl border border-line px-4 text-sm" onClick={onRegenerate}>Повторить ответ</button> : null}
+        {message.error && canRegenerate ? <button type="button" className="press mt-3 min-h-11 rounded-xl border border-line px-4 text-sm" onClick={onRegenerate}>{{ ru: "Повторить ответ", en: "Try again", kk: "Қайталап көру" }[lang]}</button> : null}
         {onContinue ? <button type="button" className="press mt-3 min-h-11 rounded-xl border border-line px-4 text-sm" onClick={onContinue}>Продолжить</button> : null}
         {message.stopped ? <p className="mt-2 text-sm text-faint">Остановлено</p> : null}
         {onLike ? (

@@ -48,7 +48,7 @@ export function RolePicker({
                 <span className="text-sm font-medium">{ui(lang,"composerAssistant")}</span>
                 {!activeId ? <Check className="size-4 text-accent" /> : null}
               </span>
-              <span className="mt-1 block text-sm leading-snug text-muted">Без персонажа. Отвечает своим обычным голосом, модель та же.</span>
+              <span className="mt-1 block text-sm leading-snug text-muted">{({ ru: "Обычный стиль выбранной модели.", en: "The selected model’s usual style.", kk: "Таңдалған модельдің қалыпты мәнері." })[lang]}</span>
             </span>
           </button>
           {allowed.map((item) => (

@@ -1,3 +1,5 @@
+import { busyModelNotice } from "./provider-notice";
+import { rotateChatTargets } from "./provider-router";
 import {SCENARIO_PROMPT,readScenarioFlag} from "@/lib/ai/scenario-prompt.server";
 import { MAX_MODEL_PROVIDERS, PREMIUM_MODEL_MESSAGE } from "@/lib/ai/model-access";
 import { tagProvider, measuredProviderFetch } from "@/lib/ai/provider-usage.server";
@@ -115,7 +117,7 @@ function readTrack(body: ChatBody) {
 	return { chatId, messageId };
 }
 function blankSink(stickerPolicy?: StickerReplyPolicy) {
-	return { stickerPolicy, text: "", reason: "", error: "", imageUrl: "", truncated: false, sources: undefined as Source[] | undefined, search: undefined as SearchSummary | undefined };
+	return { publicFailure: "", stickerPolicy, text: "", reason: "", error: "", imageUrl: "", truncated: false, sources: undefined as Source[] | undefined, search: undefined as SearchSummary | undefined };
 }
 function armRun(userId: string | null, track: { chatId: string } | null, request: Request, timeoutMs: number) {
 	const timeout = AbortSignal.timeout(timeoutMs);
@@ -471,7 +473,7 @@ function normalizeSse(upstream: ReadableStream<Uint8Array>, secret: string | und
 			const push = (event: string, data: unknown) => {
 				if (gone) return;
 				try {
-					controller.enqueue(sse(event, data));
+					controller.enqueue(sse(event, event === "error" && sink.publicFailure ? { message: sink.publicFailure } : data));
 				} catch {
 					gone = true;
 				}
@@ -502,7 +504,7 @@ function normalizeSse(upstream: ReadableStream<Uint8Array>, secret: string | und
 							const json = JSON.parse(payload);
 							const error = extractError(json, secret);
 							if (error) {
-								sink.error = sanitize(error, secret).slice(0, 500);
+								sink.error = sink.publicFailure || sanitize(error, secret).slice(0, 500);
 								push("error", { message: sink.error });
 							}
 							const pieces = extractPieces(json);
@@ -615,7 +617,7 @@ function builtinTargets(catalog: CatalogChat | null, source = "chat"): { url: st
 		});
 	}
 	if (!targets.length) return json(503, { message: catalog ? "Для этой модели нет ключа" : "Встроенная модель сейчас недоступна" });
-	return targets;
+	return rotateChatTargets(catalog?.name || "", targets);
 }
 function imageDataUrl(value: unknown) {
 	if (typeof value !== "string") return "";
@@ -1060,7 +1062,13 @@ async function handleChatRequest(request: Request): Promise<Response> {
 	try {
 		const model = modelName(body.model);
 		const catalog = kind === "builtin" ? await loadCatalog(model) : null;
-		if (kind === "builtin") await assertBuiltinChat(catalog?.name || model);
+		if (kind === "builtin") {
+      const access = await assertBuiltinChat(catalog?.name || model);
+      if (access?.role !== "admin") {
+        const lang = request.headers.get("x-vvvion-lang");
+        sink.publicFailure = busyModelNotice[lang === "en" || lang === "kk" ? lang : "ru"];
+      }
+    }
 		const messagesIn: MessageIn[] = Array.isArray(body.messages) ? (body.messages as MessageIn[]) : [];
         const stickerNow = new Date();
         const stickerZone = typeof body.timeZone === "string" && body.timeZone.length <= 100 ? body.timeZone : "UTC";
@@ -1100,7 +1108,7 @@ async function handleChatRequest(request: Request): Promise<Response> {
 		let targets: { url: string; headers: Headers; secret: string; model: string }[];
 		if (kind === "builtin") {
 			const built = builtinTargets(catalog);
-			if (built instanceof Response) return built;
+			if (built instanceof Response) return sink.publicFailure ? json(503, { message: sink.publicFailure }) : built;
 			targets = built;
 		} else {
 			const baseUrl = typeof body.baseUrl === "string" ? body.baseUrl.trim() : "";
@@ -1323,7 +1331,7 @@ async function handleChatRequest(request: Request): Promise<Response> {
                         let gone = false;
                         const push = (event: string, data: unknown) => {
                           if (gone) return;
-                          try { controller.enqueue(sse(event, data)); } catch { gone = true; }
+                          try { controller.enqueue(sse(event, event === "error" && sink.publicFailure ? { message: sink.publicFailure } : data)); } catch { gone = true; }
                         };
                         publishWebImage = (url) => {
                           push("image", { url });
@@ -1444,7 +1452,7 @@ async function handleChatRequest(request: Request): Promise<Response> {
                               sink.text += parts.text;
                               if (reasoningOn) sink.reason += parts.reason;
                               return streamFromText(parts.text, usage, reasoningOn ? parts.reason : "", blankSink(sink.stickerPolicy));
-                            }, signal));
+                            }, signal, sink.publicFailure || undefined));
                           } else {
                             const parsed = await upstreamNow.response.json();
                             const error = extractError(parsed, secret);
@@ -1484,7 +1492,7 @@ async function handleChatRequest(request: Request): Promise<Response> {
 				ok: false,
 				note: attemptNote(body)
 			});
-			return seal(upstream.response);
+			return seal(sink.publicFailure ? json(503, { message: sink.publicFailure }) : upstream.response);
 		}
 		if (guest) {
 			const spent = await commitBuiltinGuest(request, guestSeal);
@@ -1508,7 +1516,7 @@ async function handleChatRequest(request: Request): Promise<Response> {
 				ok: false,
 				note: attemptNote(body)
 			});
-			return seal(json(502, { message: "Пустой ответ провайдера" }));
+			return seal(json(502, { message: sink.publicFailure || "Пустой ответ провайдера" }));
 		}
 		const attemptId = await recordAttempt({
 			userId: actorUser,
@@ -1539,13 +1547,13 @@ async function handleChatRequest(request: Request): Promise<Response> {
               sink.text += parts.text;
               if (reasoningOn) sink.reason += parts.reason;
               return streamFromText(parts.text, usage, reasoningOn ? parts.reason : "", blankSink(sink.stickerPolicy));
-            }, signal);
+            }, signal, sink.publicFailure || undefined);
 		} else {
 			const parsed = await upstream.response.json();
 			const error = extractError(parsed, secret);
 			if (error) {
 				disarmRun(actorUser, track);
-				return seal(json(502, { message: sanitize(error, secret) }));
+				return seal(json(502, { message: sink.publicFailure || sanitize(error, secret) }));
 			}
 			const parts = splitAnswer(parsed);
 			const usage = pickUsage(parsed.usage);
@@ -1577,8 +1585,8 @@ async function handleChatRequest(request: Request): Promise<Response> {
 			return seal(new Response(null, { status: 499 }));
 		}
 		if (message === PREMIUM_MODEL_MESSAGE) return seal(json(403, { code: "premium_required", message }));
-		if (/timeout|aborted/i.test(message)) return seal(json(504, { message: "Провайдер не ответил вовремя" }));
-		return seal(json(400, { message: sanitize(message, secret) }));
+		if (/timeout|aborted/i.test(message)) return seal(json(504, { message: sink.publicFailure || "Провайдер не ответил вовремя" }));
+		return seal(json(400, { message: sink.publicFailure || sanitize(message, secret) }));
 	}
 }
 async function handleImage(request: Request, body: ChatBody, kind: "builtin" | "custom") {

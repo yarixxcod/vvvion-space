@@ -47,7 +47,8 @@ export async function assertModelEntitlement(model: string, userId: string | nul
   const sql = await getSql();
   const known = await sql<{ name: string; premium_only: boolean }>`select name,premium_only from catalog_models where name=${model}`;
   if (!known.length) throw new Error("Этой модели больше нет");
-  if (userId && (await loadAccess(userId)).banned) throw new Error("Аккаунт заблокирован");
+  const access = userId ? await loadAccess(userId) : null;
+  if (access?.banned) throw new Error("Аккаунт заблокирован");
   if (known[0].premium_only) {
     const { isPremium } = await import("@/lib/social/premium");
     if (!userId || !(await isPremium(userId))) {
@@ -55,11 +56,12 @@ export async function assertModelEntitlement(model: string, userId: string | nul
       throw new Error(PREMIUM_MODEL_MESSAGE);
     }
   }
+  return access;
 }
 
 /** Fail closed: an unavailable subscription check never grants access. */
-export const assertBuiltinChat = createServerOnlyFn(async (model: string): Promise<void> => {
+export const assertBuiltinChat = createServerOnlyFn(async (model: string): Promise<Access | null> => {
   const { getSessionUser } = await import("@/lib/auth/verify.server");
   const user = await getSessionUser();
-  await assertModelEntitlement(model, user?.id ?? null);
+  return assertModelEntitlement(model, user?.id ?? null);
 });

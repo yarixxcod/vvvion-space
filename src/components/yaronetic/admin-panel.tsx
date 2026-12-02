@@ -662,12 +662,12 @@ function ModelForm({
       </label>
       </>:null}
       <p className="mt-4 text-sm font-medium">Провайдеры · {draft.providers.length} / {MAX_MODEL_PROVIDERS}</p>
-      <p className="mt-1 text-xs text-muted">Первый — основной. Следующий включается при ошибке. Порядок можно менять.</p>
+      <p className="mt-1 text-xs text-muted">Новые запросы по очереди начинают с разных провайдеров. При ошибке запрос переходит к следующему в списке.</p>
       <div className="mt-3 space-y-2">
         {draft.providers.map((provider, index) => (
           <div key={provider.id || index} className="rounded-2xl border border-line bg-bg p-3">
             <div className="flex items-center justify-between gap-2">
-              <p className="text-xs text-faint">Провайдер {index + 1}{index === 0 ? " · основной" : " · резерв"}</p>
+              <p className="text-xs text-faint">Провайдер {index + 1}</p>
               <span className="ml-auto inline-flex gap-1">
                 <button type="button" disabled={index === 0} aria-label={`Поднять провайдер ${index + 1}`} className="press grid size-9 place-items-center rounded-lg border border-line disabled:opacity-30" onClick={() => { const next=[...draft.providers]; [next[index-1],next[index]]=[next[index],next[index-1]]; onChange({providers:next}); }}>↑</button>
                 <button type="button" disabled={index === draft.providers.length-1} aria-label={`Опустить провайдер ${index + 1}`} className="press grid size-9 place-items-center rounded-lg border border-line disabled:opacity-30" onClick={() => { const next=[...draft.providers]; [next[index],next[index+1]]=[next[index+1],next[index]]; onChange({providers:next}); }}>↓</button>

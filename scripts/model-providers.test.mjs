@@ -260,3 +260,15 @@ test("the popularity badge follows recent successful usage, aliases and the visi
   assert.deepEqual(current.filter((m) => m.popular).map((m) => m.name).sort(), ["Existing", "alpha", "beta"]);
   assert.equal(current.find((m) => m.name === "gamma").popular, false);
 });
+
+test("first attempts rotate evenly and each request retains all fallback targets", () => {
+  const { rotateChatTargets } = load("src/lib/ai/provider-router.ts", () => ({}));
+  const slots = Array.from({ length: 10 }, (_, slot) => slot);
+  const counts = Array(10).fill(0);
+  for (let turn = 0; turn < 100; turn++) {
+    const order = rotateChatTargets("test", slots);
+    counts[order[0]]++;
+    assert.equal(new Set(order).size, 10);
+  }
+  assert.deepEqual(counts, Array(10).fill(10));
+});
