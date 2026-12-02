@@ -5,6 +5,9 @@ import { useNavigate } from "@tanstack/react-router";
 import { Circle as CircleIcon, Languages, Moon, MoreHorizontal, PanelLeft, Plus, Settings, Share2, Sun, X } from "lucide-react";
 import { BackButton } from "@/components/yaronetic/back-button";
 import { toast, Toaster } from "sonner";
+import { DesktopQrSignIn } from "@/components/yaronetic/desktop-qr-sign-in";
+import { openAccountPanel } from "@/lib/account-panel";
+import { windowsShellFrom } from "@/lib/desktop-shell";
 import { AuthForm } from "@/components/yaronetic/auth-form";
 import { Composer } from "@/components/yaronetic/composer";
 import { InterestSurvey } from "@/components/yaronetic/interests";
@@ -61,6 +64,7 @@ export function App({
   startNew,
   svc,
   eventId,
+  desktopAccount,
 }: {
   initialModels?: { name: string; displayName: string; icon?: string; premiumOnly?: boolean; popular?: boolean; reasoning?: ReasoningCapability }[];
   place?: CircleTab;
@@ -69,6 +73,7 @@ export function App({
   startNew?: boolean;
   svc?: string;
   eventId?: string;
+  desktopAccount?: boolean;
 }) {
   const navigate = useNavigate();
   const lang = useLang();
@@ -97,6 +102,20 @@ export function App({
   }, [studio.setTheme]);
   const [rawPersonaShop, setPersonaShop] = useState<PersonaShop | null>(null);
   const { user, isPending } = useCurrentUserState();
+  const hasAccount = Boolean(user && !user.isDevFallback);
+  useEffect(() => {
+    if (isPending || !windowsShellFrom(navigator.userAgent, window.VvvionDesktop)) return;
+    const open = () => {
+      if (hasAccount) openAccountPanel("settings");
+      else setSignIn(true);
+    };
+    window.addEventListener("vv-desktop-account", open);
+    const timer = desktopAccount ? window.setTimeout(open, 0) : undefined;
+    return () => {
+      window.removeEventListener("vv-desktop-account", open);
+      window.clearTimeout(timer);
+    };
+  }, [desktopAccount, isPending, hasAccount]);
   useEffect(() => { if (studio.needAccount) setVoiceCall(false); }, [studio.needAccount]);
   const unread = useCircleUnread(Boolean(user) && !isPending);
   const release = useReleaseFlag();
@@ -1233,9 +1252,16 @@ function KeysSheet({ onClose }: { onClose: () => void }) {
 
 function SignInSheet({ onClose }: { onClose: () => void }) {
   const lang = useLang();
+  const [qr, setQr] = useState(false);
+  const windows = windowsShellFrom(navigator.userAgent, window.VvvionDesktop);
   return (
     <SheetFrame label={ui(lang, "signIn")} onClose={onClose}>
-      <AuthForm onComplete={onClose} />
+      {qr ? <DesktopQrSignIn onBack={() => setQr(false)} /> : <>
+        <AuthForm onComplete={onClose} />
+        {windows && <button type="button" className="press mt-2 min-h-11 w-full rounded-xl border border-line text-sm" onClick={() => setQr(true)}>
+          Войти по QR-коду
+        </button>}
+      </>}
     </SheetFrame>
   );
 }

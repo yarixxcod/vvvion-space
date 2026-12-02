@@ -42,6 +42,7 @@ import { getSql } from "@/lib/db";
 import { emailAndPasswordEnabled } from "./email-password";
 import { sessionEpoch } from "@/lib/security/epoch.server";
 import { vvvionGuard } from "./guard.server";
+import { desktopQrLogin } from "./desktop-qr.server";
 import { GATE_PROVIDER_ID, gateIdentitySessions } from "./gate-session.server";
 import { GROK_PROVIDERS } from "./providers";
 import { MIRROR_HOST } from "@/lib/site-hosts";
@@ -322,6 +323,7 @@ export const auth = betterAuth({
     // fires when an Authorization header is present, so the cookie path
     // (deployed apps) is unaffected.
     bearer(),
+    ...(authConfigured ? [desktopQrLogin()] : []),
 
     // Bridges Better Auth's Set-Cookie into TanStack Start responses. MUST be
     // last so it runs after every other plugin's hooks.

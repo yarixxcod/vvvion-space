@@ -5,6 +5,7 @@ import { circleUnderlay, destinationFor, parseSitePath } from "./app-nav.ts";
 test("notification paths map onto the real home search", () => {
   assert.deepEqual(destinationFor("/chat/abcdef12"), { to: "/", search: { chat: "abcdef12" } });
   assert.deepEqual(destinationFor("/messages/room_1234"), { to: "/", search: { place: "chat", room: "room_1234" } });
+  assert.deepEqual(destinationFor("/?desktop=account"), { to: "/", search: { desktop: "account" } });
   assert.deepEqual(destinationFor("/disk"), { to: "/", search: { place: "disk" } });
   assert.deepEqual(destinationFor("/c/shop"), { to: "/", search: { place: "shop" } });
   assert.deepEqual(destinationFor("/?place=services&svc=weather"), { to: "/", search: { place: "services", svc: "weather" } });
