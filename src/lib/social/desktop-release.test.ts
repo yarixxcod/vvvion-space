@@ -143,11 +143,11 @@ test("windows publish, updater, range and drop", { timeout: 60_000 }, async () =
   await publish(sql, store, "0.2.0", file, "• Что нового");
   await assert.rejects(
     () => desktopBegin(sql, store, { version: "0.2.0", signature: SIG, size: file.byteLength, changelog: "" }),
-    (error: Error) => error.message === "Версия должна быть больше опубликованной",
+    (error: Error) => error.message === "Версия должна быть больше активной версии 0.2.0",
   );
   await assert.rejects(
     () => desktopBegin(sql, store, { version: "0.1.0", signature: SIG, size: file.byteLength, changelog: "0.1.0" }),
-    (error: Error) => error.message === "Версия должна быть больше опубликованной" && !error.message.includes("0.1.0"),
+    (error: Error) => error.message === "Версия должна быть больше активной версии 0.2.0" && !error.message.includes("0.1.0"),
   );
 
   const fresh = await desktopUpdate(sql, ask("/api/app/desktop/update/windows/x86_64/0.1.0"));
@@ -212,6 +212,10 @@ test("windows publish, updater, range and drop", { timeout: 60_000 }, async () =
   assert.equal(await signatureHead.text(), "");
   assert.equal((await desktopSignature(sql, ask("/app/desktop/draft.exe.sig"), "draft.exe.sig")).status, 404);
 
+  const abandoned = await desktopBegin(sql, store, {
+    version: "0.4.4", signature: SIG, size: file.byteLength, changelog: "",
+  });
+  assert.equal(abandoned.status, 200);
   const dropped = await desktopDrop(sql, store);
   assert.equal(dropped.status, 200);
   const after = await desktopUpdate(sql, ask("/api/app/desktop/update/windows/x86_64/0.1.0"));
@@ -219,10 +223,14 @@ test("windows publish, updater, range and drop", { timeout: 60_000 }, async () =
   assert.equal(store.objects.size, 0);
   const missing = await desktopLatest(sql, ask("/app/desktop/latest"));
   assert.equal(missing.status, 404);
-  await assert.rejects(
-    () => desktopBegin(sql, store, { version: "0.2.0", signature: SIG, size: file.byteLength, changelog: "" }),
-    /больше/,
-  );
+  const [history] = await sql<{ last_version: string }>`select last_version from desktop_release_pref where id = 1`;
+  assert.equal(history?.last_version, "0.2.0");
+
+  // Older deployments could persist an unpublished draft as the last version.
+  await sql`update desktop_release_pref set last_version = '0.4.4' where id = 1`;
+  await publish(sql, store, "0.4.4", file);
+  assert.equal((await desktopUpdate(sql, ask("/api/app/desktop/update/windows/x86_64/0.4.3"))).status, 200);
+  assert.equal((await desktopUpdate(sql, ask("/api/app/desktop/update/windows/x86_64/0.4.4"))).status, 204);
 
   const next = installer(0x22);
   await publish(sql, store, "0.10.0", next);
