@@ -1,11 +1,12 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { PageLoader } from "@/components/yaronetic/page-loader";
 import { UploadMeter, sizeLabel, type UploadView } from "@/components/yaronetic/upload-meter";
 import { getBearerToken } from "@/lib/auth/client";
 import { useTx } from "@/lib/lang";
 
-const CHUNK = 512 * 1024;
+import { ReleaseRequestError, retryReleaseRequest, sendReleaseParts } from "@/lib/social/release-upload";
+import { ANDROID_MAX, WINDOWS_MAX, WINDOWS_MIN } from "@/lib/social/release-rules";
 
 type Platform = "android" | "windows";
 
@@ -23,7 +24,25 @@ type AndroidStatus = { current: ReleaseView | null; nextCode: number };
 type WindowsCurrent = { version: string; fileName: string; changelog: string; size: number; publishedAt: string | null; url: string };
 type WindowsStatus = { platform: "windows"; current: WindowsCurrent | null };
 
-async function call(platform: Platform, body?: Record<string, unknown>) {
+type Reply = AndroidStatus & WindowsStatus & { received?: number; message?: string; uploadId?: string; chunkBytes?: number; ready?: boolean };
+
+function parseReply(status: number, raw: string): Reply {
+  let reply: Partial<Reply> = {};
+  try {
+    reply = JSON.parse(raw) ?? {};
+  } catch {
+    if (status >= 200 && status < 300) throw new ReleaseRequestError("Сервер не подтвердил отправку");
+  }
+  if (status < 200 || status >= 300) {
+    const fallback = status === 401 || status === 403 ? "Сессия истекла или нет доступа к обновлениям"
+      : status === 413 ? "Сервер отклонил размер части установщика"
+      : status >= 500 ? "Сервер обновлений временно недоступен" : "Запрос отклонён";
+    throw new ReleaseRequestError(reply.message || fallback, status);
+  }
+  return reply as Reply;
+}
+
+async function call(platform: Platform, body?: Record<string, unknown>, timeout = 20_000, signal?: AbortSignal) {
   const headers = new Headers();
   if (body) headers.set("content-type", "application/json");
   const token = getBearerToken();
@@ -35,17 +54,33 @@ async function call(platform: Platform, body?: Record<string, unknown>) {
     credentials: "same-origin",
     headers,
     body: payload ? JSON.stringify(payload) : undefined,
+    signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(timeout)]) : AbortSignal.timeout(timeout),
   });
-  const parsed = (await res.json().catch(() => ({}))) as AndroidStatus & WindowsStatus & { received?: number; message?: string };
-  if (!res.ok) throw new Error(parsed.message || "Не получилось");
-  return parsed;
+  return parseReply(res.status, await res.text());
 }
 
-function bytesToBase64(bytes: Uint8Array): string {
-  let text = "";
-  const step = 0x8000;
-  for (let i = 0; i < bytes.length; i += step) text += String.fromCharCode(...bytes.subarray(i, i + step));
-  return btoa(text);
+function sendPart(platform: Platform, id: string, index: number, part: Blob, report: (size: number) => void): Promise<Reply> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    const query = new URLSearchParams({ platform, index: String(index) });
+    xhr.open("POST", `/api/app-release?${query}`);
+    xhr.timeout = 70_000;
+    xhr.setRequestHeader("Content-Type", "application/octet-stream");
+    xhr.setRequestHeader("X-Release-Id", id);
+    const token = getBearerToken();
+    if (token) xhr.setRequestHeader("Authorization", `Bearer ${token}`);
+    xhr.upload.onprogress = (event) => report(event.loaded);
+    xhr.onerror = () => reject(new ReleaseRequestError("Связь прервалась при отправке части"));
+    xhr.ontimeout = () => reject(new ReleaseRequestError("Сервер не успел подтвердить часть", 408));
+    xhr.onload = () => {
+      try {
+        resolve(parseReply(xhr.status, xhr.responseText));
+      } catch (error) {
+        reject(error);
+      }
+    };
+    xhr.send(part);
+  });
 }
 
 export function AppReleaseCard() {
@@ -61,12 +96,17 @@ export function AppReleaseCard() {
   const [signature, setSignature] = useState("");
   const [busy, setBusy] = useState(false);
   const [meter, setMeter] = useState<UploadView | null>(null);
+  const [phase, setPhase] = useState<"prepare" | "upload" | "finish" | null>(null);
+  const [loadError, setLoadError] = useState("");
+  const [reload, setReload] = useState(0);
+  const session = useRef<{ file: File; meta: string; id: string } | null>(null);
+  const action = useRef(false);
 
   useEffect(() => {
-    let dead = false;
-    void call(platform)
+    const controller = new AbortController();
+    void call(platform, undefined, 20_000, controller.signal)
       .then((row) => {
-        if (dead) return;
+        setLoadError("");
         if (platform === "windows") setWindows(row as WindowsStatus);
         else {
           const next = row as AndroidStatus;
@@ -74,49 +114,34 @@ export function AppReleaseCard() {
           setVersionCode(String(next.nextCode));
         }
       })
-      .catch((error: unknown) => toast.error(error instanceof Error ? error.message : "Обновление не открылось"));
-    return () => {
-      dead = true;
-    };
-  }, [platform]);
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return;
+        setLoadError(error instanceof Error ? error.message : "Обновление не открылось");
+      });
+    return () => controller.abort();
+  }, [platform, reload]);
 
-  async function sendFile() {
-    if (!file) return;
-    await call(platform, {
-      op: "begin",
-      versionCode: Number(versionCode),
-      versionName: versionName.trim(),
-      version: versionName.trim(),
-      changelog: notes,
-      force,
-      size: file.size,
-      signature,
-    });
-    let offset = 0;
+  async function sendFile(selected: File, data: Record<string, unknown>, id: string) {
+    setPhase("prepare");
+    setMeter({ name: selected.name, ratio: 0, loaded: 0, total: selected.size, speed: 0 });
+    const start = await retryReleaseRequest(() => call(platform, { ...data, op: "begin", uploadId: id }));
+    if (start.uploadId !== id) throw new Error("Сервер не подтвердил номер загрузки");
+    setPhase("upload");
     const started = performance.now();
-    while (offset < file.size) {
-      const index = Math.floor(offset / CHUNK);
-      const raw = new Uint8Array(await file.slice(offset, offset + CHUNK).arrayBuffer());
-      let received = offset;
-      let sent = false;
-      for (let attempt = 0; attempt < 4 && !sent; attempt += 1) {
-        try {
-          const row = await call(platform, { op: "chunk", index, data: bytesToBase64(raw) });
-          received = typeof row.received === "number" ? row.received : offset + raw.length;
-          sent = true;
-        } catch (error) {
-          if (attempt === 3) throw error;
-        }
-      }
-      if (received <= offset) throw new Error("Файл не сдвинулся с места");
-      offset = received;
-      const seconds = Math.max(0.25, (performance.now() - started) / 1000);
-      setMeter({ name: file.name, ratio: Math.min(1, offset / file.size), loaded: offset, total: file.size, speed: offset / seconds });
-    }
+    const base = start.received || 0;
+    await sendReleaseParts(
+      selected, start,
+      (index, part, report) => sendPart(platform, id, index, part, report),
+      () => call(platform, { op: "status", uploadId: id }),
+      (loaded) => {
+        const seconds = Math.max(0.25, (performance.now() - started) / 1000);
+        setMeter({ name: selected.name, ratio: loaded / selected.size, loaded, total: selected.size, speed: Math.max(0, loaded - base) / seconds });
+      },
+    );
   }
 
   async function publish() {
-    if (busy) return;
+    if (action.current) return;
     if (!file) {
       toast(tx({ ru: "Сначала выберите файл", en: "Choose the file first", kk: "Алдымен файлды таңдаңыз" }));
       return;
@@ -133,10 +158,27 @@ export function AppReleaseCard() {
       toast.error(tx({ ru: "Нужен файл подписи .sig", en: "The .sig file is required", kk: ".sig файлы керек" }));
       return;
     }
+    if (!file.size || (platform === "windows" && (file.size < WINDOWS_MIN || file.size > WINDOWS_MAX)) ||
+        (platform === "android" && (file.size < 1000 || file.size > ANDROID_MAX))) {
+      toast.error(platform === "windows" ? "Размер установщика должен быть от 1 до 150 МБ" : "Размер APK должен быть от 1 КБ до 80 МБ");
+      return;
+    }
+    const data = {
+      platform, versionCode: Number(versionCode), versionName: versionName.trim(),
+      changelog: notes, force, size: file.size, signature,
+    };
+    const meta = JSON.stringify(data);
+    if (session.current?.file !== file || session.current.meta !== meta) {
+      session.current = { file, meta, id: crypto.randomUUID() };
+    }
+    const id = session.current.id;
+    action.current = true;
     setBusy(true);
     try {
-      await sendFile();
-      const next = await call(platform, { op: "finish" });
+      await sendFile(file, data, id);
+      setPhase("finish");
+      const next = await retryReleaseRequest(() => call(platform, { op: "finish", uploadId: id }, 130_000), 2);
+      session.current = null;
       if (platform === "windows") setWindows(next as WindowsStatus);
       else {
         setAndroid(next as AndroidStatus);
@@ -149,19 +191,23 @@ export function AppReleaseCard() {
       setSignature("");
       toast(tx({ ru: "Обновление опубликовано", en: "Update published", kk: "Жаңарту жарияланды" }));
     } catch (error) {
+      if (error instanceof ReleaseRequestError && error.status === 409) session.current = null;
       toast.error(error instanceof Error ? error.message : "Файл не опубликован");
     } finally {
+      action.current = false;
+      setPhase(null);
       setMeter(null);
       setBusy(false);
     }
   }
 
   async function remove() {
-    if (busy) return;
+    if (action.current) return;
     const question = platform === "windows"
       ? tx({ ru: "Снять Windows-версию? Приложение перестанет её предлагать.", en: "Remove the Windows release? The app will stop offering it.", kk: "Windows нұсқасын алу керек пе?" })
       : "Убрать это обновление? Телефон перестанет его предлагать.";
     if (!window.confirm(question)) return;
+    action.current = true;
     setBusy(true);
     try {
       const next = await call(platform, { op: "drop" });
@@ -170,15 +216,24 @@ export function AppReleaseCard() {
         setAndroid(next as AndroidStatus);
         setVersionCode(String((next as AndroidStatus).nextCode));
       }
+      session.current = null;
       toast(tx({ ru: "Обновление убрано", en: "Update removed", kk: "Жаңарту алынды" }));
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Не удалось убрать");
     } finally {
+      action.current = false;
       setBusy(false);
     }
   }
 
-  if ((platform === "android" && !android) || (platform === "windows" && !windows)) return <PageLoader />;
+  const waiting = (platform === "android" && !android) || (platform === "windows" && !windows);
+  const stageLabel = phase === "prepare" ? "Подготовка отправки…" : phase === "finish" ? "Проверка файла и публикация…" : null;
+  const progress = meter ? (
+    <div className="mt-3">
+      <UploadMeter view={meter} />
+      {stageLabel ? <p role="status" className="mt-1 text-xs text-muted">{stageLabel}</p> : null}
+    </div>
+  ) : null;
   const current = android?.current;
 
   return (
@@ -189,8 +244,11 @@ export function AppReleaseCard() {
             key={item}
             type="button"
             aria-pressed={platform === item}
+            disabled={busy}
             className={`press h-11 rounded-xl text-sm font-medium ${platform === item ? "bg-elev text-fg shadow-sm" : "text-muted"}`}
             onClick={() => {
+              if (item === platform) return;
+              setLoadError("");
               setPlatform(item);
               setFile(null);
               setSignature("");
@@ -201,7 +259,12 @@ export function AppReleaseCard() {
           </button>
         ))}
       </div>
-      {platform === "android" ? (
+      {waiting ? (loadError ? (
+        <div className="mt-3 space-y-2 text-sm">
+          <p role="status">{loadError}</p>
+          <button type="button" className="press h-10 rounded-xl border border-line px-3" onClick={() => { setLoadError(""); setReload((value) => value + 1); }}>Повторить</button>
+        </div>
+      ) : <PageLoader />) : platform === "android" ? (
         <>
           <p className="mt-3 text-sm text-muted">Телефон смотрит обновление при запуске и при возврате в приложение, не чаще раза в 6 часов. Предлагает его, только если номер больше установленного. Файл хранится в объектном хранилище, не на диске сайта.</p>
           {current ? (
@@ -223,7 +286,7 @@ export function AppReleaseCard() {
           ) : (
             <p className="mt-3 text-sm text-muted">Сейчас обновления нет. Загрузите установщик.</p>
           )}
-          <section className="mt-3 rounded-[1.4rem] border border-line bg-bg p-4">
+          <fieldset disabled={busy} className="mt-3 rounded-[1.4rem] border border-line bg-bg p-4">
             <h4 className="text-sm font-medium">Новое обновление</h4>
             <label className="mt-3 block text-xs text-faint">
               Версия
@@ -245,11 +308,11 @@ export function AppReleaseCard() {
               {file ? file.name : "Выбрать установщик"}
               <input type="file" accept=".apk,application/vnd.android.package-archive" className="hidden" onChange={(event) => { const next = event.target.files?.[0] ?? null; event.target.value = ""; setFile(next); }} />
             </label>
-            {meter ? <div className="mt-3"><UploadMeter view={meter} /></div> : null}
+            {progress}
             <button type="button" disabled={busy} className="press mt-3 h-11 w-full rounded-2xl bg-accent text-sm font-medium text-accent-fg disabled:opacity-40" onClick={() => void publish()}>
               Опубликовать
             </button>
-          </section>
+          </fieldset>
         </>
       ) : (
         <WindowsForm
@@ -259,7 +322,7 @@ export function AppReleaseCard() {
           notes={notes}
           file={file}
           signature={signature}
-          meter={meter}
+          progress={progress}
           onVersion={setVersionName}
           onNotes={setNotes}
           onFile={setFile}
@@ -279,7 +342,7 @@ function WindowsForm(props: {
   notes: string;
   file: File | null;
   signature: string;
-  meter: UploadView | null;
+  progress: React.ReactNode;
   onVersion: (value: string) => void;
   onNotes: (value: string) => void;
   onFile: (file: File | null) => void;
@@ -316,7 +379,7 @@ function WindowsForm(props: {
       ) : (
         <p className="mt-3 text-sm text-muted">{tx({ ru: "Windows-версии пока нет.", en: "No Windows release yet.", kk: "Windows нұсқасы әлі жоқ." })}</p>
       )}
-      <section className="mt-3 rounded-[1.4rem] border border-line bg-bg p-4">
+      <fieldset disabled={props.busy} className="mt-3 rounded-[1.4rem] border border-line bg-bg p-4">
         <h4 className="text-sm font-medium">{tx({ ru: "Новая версия Windows", en: "New Windows version", kk: "Жаңа Windows нұсқасы" })}</h4>
         <p className="mt-2 text-xs text-faint">
           {tx({
@@ -351,11 +414,11 @@ function WindowsForm(props: {
             }}
           />
         </label>
-        {props.meter ? <div className="mt-3"><UploadMeter view={props.meter} /></div> : null}
+        {props.progress}
         <button type="button" disabled={props.busy} className="press mt-3 h-11 w-full rounded-2xl bg-accent text-sm font-medium text-accent-fg disabled:opacity-40" onClick={props.onPublish}>
           {tx({ ru: "Опубликовать", en: "Publish", kk: "Жариялау" })}
         </button>
-      </section>
+      </fieldset>
     </>
   );
 }

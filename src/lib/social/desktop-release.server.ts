@@ -1,20 +1,18 @@
 import { signedMirrorOrigin } from "../mirror-identity.server.ts";
 import { createHash } from "node:crypto";
 import type { Sql } from "@/lib/db";
-import { compareSemver, cleanSignature, exeName, parseUpdatePath, semverNewer, semverOk, updateWanted, updaterBody, WINDOWS_MAX, WINDOWS_MIN } from "@/lib/social/release-rules";
-import { releasePrefix, releaseStore, removeRelease, streamObject, type BlobStore } from "@/lib/social/release-blob.server";
+import { chunkCount, compareSemver, cleanSignature, exeName, parseUpdatePath, semverNewer, semverOk, updateWanted, updaterBody, WINDOWS_MAX, WINDOWS_MIN } from "@/lib/social/release-rules";
+import { releasePrefix, removeRelease, streamObject, type BlobStore, type ReleaseCleanup } from "@/lib/social/release-blob.server";
+
+import { claimUploadId, newUpload, releasePartBytes, savedParts, uploadConflict, uploadId, uploadMatches, uploadProgress, type UploadPart, type UploadRow } from "@/lib/social/release-upload.server";
 
 const PLATFORM = "windows-x86_64";
 
-type Row = {
-  slot: number;
+type Row = UploadRow & {
   version_name: string;
   file_name: string;
   changelog: string;
   signature: string;
-  size: number;
-  received: number;
-  next_idx: number;
   ready: boolean;
   published_at: string | null;
 };
@@ -54,7 +52,7 @@ async function pref(sql: Sql): Promise<{ slot: number | null; last: string }> {
 
 async function rowAt(sql: Sql, slot: number, ready: boolean): Promise<Row | null> {
   const rows = await sql<Row>`
-    select slot, version_name, file_name, changelog, signature, size, received, next_idx, ready, published_at
+    select slot, version_name, file_name, changelog, signature, size, received, next_idx, ready, published_at, upload_id, chunk_bytes
     from desktop_release where slot = ${slot} and ready = ${ready}
   `;
   const row = rows[0];
@@ -89,7 +87,14 @@ export async function desktopStatus(sql: Sql, origin = "https://vvvion.space") {
   return { platform: "windows" as const, current: row ? view(row, origin) : null };
 }
 
-export async function desktopBegin(sql: Sql, store: BlobStore, body: Record<string, unknown>): Promise<Response> {
+async function discardWindows(store: BlobStore, row: Row, cleanup?: ReleaseCleanup) {
+  const key = releasePrefix("windows", row.slot, row.upload_id);
+  const count = Math.min(row.next_idx + 1, chunkCount(row.size, row.chunk_bytes));
+  if (cleanup) cleanup(key, count);
+  else await removeRelease(store, key, count);
+}
+
+export async function desktopBegin(sql: Sql, store: BlobStore, body: Record<string, unknown>, cleanup?: ReleaseCleanup): Promise<Response> {
   const version = typeof body.versionName === "string" ? body.versionName.trim() : typeof body.version === "string" ? body.version.trim() : "";
   if (!semverOk(version)) throw new Error("Версия в виде 0.2.0");
   // eslint-disable-next-line no-control-regex -- Strip forbidden control bytes from untrusted input.
@@ -99,57 +104,65 @@ export async function desktopBegin(sql: Sql, store: BlobStore, body: Record<stri
   if (!signature) throw new Error("Подпись не подходит");
   const size = num(body.size as number);
   if (!Number.isInteger(size) || size < WINDOWS_MIN || size > WINDOWS_MAX) throw new Error("Файл пустой или больше 150 МБ");
-  const current = await live(sql);
+  const id = uploadId(body.uploadId);
   const flag = await pref(sql);
+  const current = await live(sql);
+  const pending = await draft(sql);
+  for (const existing of [current, pending]) {
+    if (!id || !existing || existing.upload_id !== id) continue;
+    if (existing.version_name !== version || existing.size !== size || existing.signature !== signature || existing.changelog !== notes) {
+      return json(409, uploadConflict());
+    }
+    return json(200, uploadProgress(existing, existing.ready));
+  }
   if (!semverNewer(version, current?.version_name || flag.last)) throw new Error("Версия должна быть больше опубликованной");
   const slot = flag.slot === 1 ? 2 : 1;
-  const previous = await sql<{ size: number }>`select size from desktop_release where slot = ${slot}`;
-  if (previous[0]) await removeRelease(store, releasePrefix("windows", slot), num(previous[0].size));
-  await sql`delete from desktop_release where slot = ${slot}`;
+  const previous = pending ?? await rowAt(sql, slot, true);
+  if (!await claimUploadId(sql, "windows", id)) return json(409, uploadConflict());
+  const next = newUpload(id);
   const file = exeName(version);
   await sql`
-    insert into desktop_release (slot, version_name, file_name, changelog, signature, platform, size)
-    values (${slot}, ${version}, ${file}, ${notes}, ${signature}, ${PLATFORM}, ${size})
+    insert into desktop_release (slot, version_name, file_name, changelog, signature, platform, size, upload_id, chunk_bytes)
+    values (${slot}, ${version}, ${file}, ${notes}, ${signature}, ${PLATFORM}, ${size}, ${next.id}, ${next.chunkBytes})
+    on conflict (slot) do update set version_name = excluded.version_name, file_name = excluded.file_name,
+      changelog = excluded.changelog, signature = excluded.signature, size = excluded.size, upload_id = excluded.upload_id,
+      chunk_bytes = excluded.chunk_bytes, received = 0, next_idx = 0, ready = false, sha256 = '', published_at = null, created_at = now()
   `;
-  return json(200, { received: 0 });
+  if (previous) await discardWindows(store, previous, cleanup);
+  return json(200, { received: 0, size, uploadId: next.id, chunkBytes: next.chunkBytes });
 }
 
-export async function desktopChunk(sql: Sql, store: BlobStore, body: Record<string, unknown>): Promise<Response> {
+export async function desktopChunk(sql: Sql, store: BlobStore, part: UploadPart): Promise<Response> {
+  const id = uploadId(part.uploadId);
   const row = await draft(sql);
-  if (!row) throw new Error("Сначала начните отправку");
-  const index = num(body.index as number);
-  if (!Number.isInteger(index) || index < 0) throw new Error("Кусок файла не принят");
-  if (index < row.next_idx) return json(200, { received: row.received });
-  if (index !== row.next_idx) return json(409, { message: "Кусок пришёл не по порядку", received: row.received });
-  const data = typeof body.data === "string" ? body.data.replace(/\s/g, "") : "";
-  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(data)) throw new Error("Файл не удалось прочитать");
-  const bytes = Buffer.from(data, "base64");
-  if (bytes.length < 1 || bytes.length > 512 * 1024) throw new Error("Слишком большой кусок файла");
-  if (row.received + bytes.length > row.size) throw new Error("Файл больше заявленного размера");
-  if (index === 0 && (bytes[0] !== 0x4d || bytes[1] !== 0x5a)) throw new Error("Это не установщик Windows");
-  await store.put(`${releasePrefix("windows", row.slot)}/${index}`, bytes);
-  await sql`
+  if (!row || !uploadMatches(row, id)) return json(409, uploadConflict());
+  const index = part.index;
+  if (!Number.isSafeInteger(index) || index < 0) throw new Error("Кусок файла не принят");
+  if (index < row.next_idx) return json(200, uploadProgress(row));
+  if (index !== row.next_idx) return json(409, { message: "Кусок пришёл не по порядку", ...uploadProgress(row) });
+  const bytes = releasePartBytes("windows", row, part);
+  await store.put(`${releasePrefix("windows", row.slot, row.upload_id)}/${index}`, bytes);
+  const changed = await sql<{ received: number }>`
     update desktop_release set received = received + ${bytes.length}, next_idx = next_idx + 1
-    where slot = ${row.slot} and not ready and next_idx = ${index}
+    where slot = ${row.slot} and not ready and next_idx = ${index} and upload_id is not distinct from ${row.upload_id}::uuid
+    returning received
   `;
-  return json(200, { received: row.received + bytes.length });
+  return changed[0] ? json(200, uploadProgress({ ...row, received: changed[0].received })) : json(409, uploadConflict());
 }
 
-export async function desktopFinish(sql: Sql, store: BlobStore): Promise<Response> {
+export async function desktopFinish(sql: Sql, store: BlobStore, id: string | null = null, origin?: string): Promise<Response> {
+  const current = await live(sql);
+  if (id && current?.upload_id === id) return json(200, await desktopStatus(sql, origin));
   const row = await draft(sql);
-  if (!row) throw new Error("Сначала отправьте файл");
-  if (row.received !== row.size) throw new Error("Файл отправился не целиком");
+  if (!row || !uploadMatches(row, id)) return json(409, uploadConflict());
+  if (row.received !== row.size || row.next_idx !== chunkCount(row.size, row.chunk_bytes)) throw new Error("Файл отправился не целиком");
   const hash = createHash("sha256");
-  for (let index = 0; index < row.next_idx; index += 1) {
-    const bytes = await store.get(`${releasePrefix("windows", row.slot)}/${index}`);
-    if (!bytes) throw new Error("Файл в хранилище не собрался");
-    hash.update(bytes);
-  }
+  for await (const bytes of savedParts(store, "windows", row)) hash.update(bytes);
   const flipped = await sql<{ slot: number }>`
     with marked as (
       update desktop_release
       set ready = true, sha256 = ${hash.digest("hex")}, published_at = now()
-      where slot = ${row.slot} and received = size and not ready
+      where slot = ${row.slot} and received = size and not ready and upload_id is not distinct from ${row.upload_id}::uuid
       returning slot, version_name
     )
     insert into desktop_release_pref (id, active_slot, last_version)
@@ -157,25 +170,22 @@ export async function desktopFinish(sql: Sql, store: BlobStore): Promise<Respons
     on conflict (id) do update set active_slot = excluded.active_slot, last_version = excluded.last_version
     returning active_slot as slot
   `;
-  if (!flipped.length) throw new Error("Файл отправился не целиком");
-  const other = row.slot === 1 ? 2 : 1;
-  const old = await sql<{ size: number }>`select size from desktop_release where slot = ${other}`;
-  if (old[0]) await removeRelease(store, releasePrefix("windows", other), num(old[0].size));
-  await sql`delete from desktop_release where slot = ${other}`;
-  return json(200, await desktopStatus(sql));
+  if (!flipped.length) return json(409, uploadConflict());
+  return json(200, await desktopStatus(sql, origin));
 }
 
-export async function desktopDrop(sql: Sql, store: BlobStore): Promise<Response> {
-  const rows = await sql<{ slot: number; size: number; version_name: string }>`select slot, size, version_name from desktop_release`;
-  for (const row of rows) await removeRelease(store, releasePrefix("windows", num(row.slot)), num(row.size));
-  const last = rows.reduce((best, row) => (compareSemver(row.version_name, best) > 0 ? row.version_name : best), "");
+export async function desktopDrop(sql: Sql, store: BlobStore, cleanup?: ReleaseCleanup, origin?: string): Promise<Response> {
+  const rows = await sql<Row>`select * from desktop_release`;
+  const flag = await pref(sql);
+  const last = rows.reduce((best, row) => (compareSemver(row.version_name, best) > 0 ? row.version_name : best), flag.last);
   await sql`delete from desktop_release`;
   await sql`
     insert into desktop_release_pref (id, active_slot, last_version)
     values (1, null, ${last})
-    on conflict (id) do update set active_slot = null, last_version = excluded.last_version
+    on conflict (id) do update set active_slot = null, last_version = ${last}
   `;
-  return json(200, await desktopStatus(sql));
+  for (const row of rows) await discardWindows(store, row, cleanup);
+  return json(200, await desktopStatus(sql, origin));
 }
 
 export async function desktopUpdate(sql: Sql, request: Request): Promise<Response> {
@@ -219,23 +229,26 @@ export async function desktopBytes(sql: Sql, store: BlobStore, request: Request,
   if (!/^[\w.-]+\.exe$/i.test(name) || name.includes("..")) return new Response("Не найдено", { status: 404 });
   const row = await live(sql);
   if (!row || row.file_name !== name) return new Response("Не найдено", { status: 404 });
-  return streamObject(store, releasePrefix("windows", row.slot), row.file_name, row.size, request, "application/octet-stream");
+  return streamObject(store, releasePrefix("windows", row.slot, row.upload_id), row.file_name, row.size, request, "application/octet-stream", row.chunk_bytes);
 }
 
-export async function handleDesktopRelease(request: Request, body?: Record<string, unknown>): Promise<Response> {
-  const { getSql } = await import("@/lib/db");
-  const sql = await getSql();
-  const store = releaseStore();
-  if (!store) return json(503, { message: "Хранилище файлов не настроено" });
-  if (request.method === "GET") return json(200, await desktopStatus(sql, originOf(request)));
+export async function handleDesktopRelease(
+  sql: Sql, request: Request, store: BlobStore | null, body?: Record<string, unknown>, part?: UploadPart, cleanup?: ReleaseCleanup,
+): Promise<Response> {
+  const origin = originOf(request);
+  if (request.method === "GET") return json(200, await desktopStatus(sql, origin));
   const op = body?.op;
-  if (op === "begin") return desktopBegin(sql, store, body || {});
-  if (op === "chunk") return desktopChunk(sql, store, body || {});
   if (op === "status") {
+    const id = uploadId(body?.uploadId);
+    const published = await live(sql);
+    if (id && published?.upload_id === id) return json(200, uploadProgress(published, true));
     const row = await draft(sql);
-    return json(200, { received: row?.received ?? 0, size: row?.size ?? 0 });
+    return row && uploadMatches(row, id) ? json(200, uploadProgress(row)) : json(409, uploadConflict());
   }
-  if (op === "finish") return desktopFinish(sql, store);
-  if (op === "drop") return desktopDrop(sql, store);
+  if (!store) return json(503, { message: "Хранилище файлов не настроено" });
+  if (op === "begin") return desktopBegin(sql, store, body || {}, cleanup);
+  if (op === "chunk" && part) return desktopChunk(sql, store, part);
+  if (op === "finish") return desktopFinish(sql, store, uploadId(body?.uploadId), origin);
+  if (op === "drop") return desktopDrop(sql, store, cleanup, origin);
   return json(400, { message: "Неизвестное действие" });
 }
