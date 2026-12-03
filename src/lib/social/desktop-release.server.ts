@@ -115,7 +115,9 @@ export async function desktopBegin(sql: Sql, store: BlobStore, body: Record<stri
     }
     return json(200, uploadProgress(existing, existing.ready));
   }
-  if (!semverNewer(version, current?.version_name || flag.last)) throw new Error("Версия должна быть больше опубликованной");
+  if (current && !semverNewer(version, current.version_name)) {
+    throw new Error(`Версия должна быть больше активной версии ${current.version_name}`);
+  }
   const slot = flag.slot === 1 ? 2 : 1;
   const previous = pending ?? await rowAt(sql, slot, true);
   if (!await claimUploadId(sql, "windows", id)) return json(409, uploadConflict());
@@ -177,7 +179,9 @@ export async function desktopFinish(sql: Sql, store: BlobStore, id: string | nul
 export async function desktopDrop(sql: Sql, store: BlobStore, cleanup?: ReleaseCleanup, origin?: string): Promise<Response> {
   const rows = await sql<Row>`select * from desktop_release`;
   const flag = await pref(sql);
-  const last = rows.reduce((best, row) => (compareSemver(row.version_name, best) > 0 ? row.version_name : best), flag.last);
+  const last = rows.reduce((best, row) => (
+    row.ready && compareSemver(row.version_name, best) > 0 ? row.version_name : best
+  ), flag.last);
   await sql`delete from desktop_release`;
   await sql`
     insert into desktop_release_pref (id, active_slot, last_version)
