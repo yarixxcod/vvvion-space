@@ -8,6 +8,7 @@ export type AppSearch = {
   lang?: "ru" | "en" | "kk";
   svc?: ServiceView;
   event?: string;
+  desktop?: "account";
 };
 
 const ID = /^[A-Za-z0-9_-]{8,80}$/;
@@ -64,6 +65,7 @@ export function destinationFor(input: string): { to: "/"; search: AppSearch } | 
     return { to: "/", search: { place: section[1], ...(search.svc ? { svc: search.svc } : {}), ...(search.event ? { event: search.event } : {}) } };
   }
   if (bare === "/" || bare === "") {
+    if (params.get("desktop") === "account") search.desktop = "account";
     const place = params.get("place") || "";
     if (isTab(place)) search.place = place;
     return { to: "/", search };

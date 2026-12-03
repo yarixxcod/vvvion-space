@@ -152,7 +152,9 @@ a, button, [role="button"], [role="tab"], [role="menuitem"], [role="switch"], su
   touch-action: manipulation;
 }
 
-.msg-row { content-visibility: auto; contain-intrinsic-size: auto 320px; }
+@media (pointer: fine) {
+  .msg-row { content-visibility: auto; contain-intrinsic-size: auto 320px; }
+}
 
 .orb { filter: none; }
 .orb.orb-a { background: radial-gradient(circle, var(--orb-a) 0%, transparent 68%); }
@@ -202,11 +204,21 @@ html.vv-lowend, html.vv-lowend *, html.vv-lowend *::before, html.vv-lowend *::af
 .msg-row:nth-last-child(-n+3),
 .msg-row.msg-live { content-visibility: visible; contain: none; }
 .msg-row.msg-live * { content-visibility: visible; }
-.msg-live .prose-y,
-.msg-live .prose-y h1,
-.msg-live .prose-y h2,
-.msg-live .prose-y h3,
-.msg-live .prose-y h4 { text-wrap: wrap; }
+.msg-row .prose-y,
+.msg-row .prose-y :is(h1, h2, h3, h4) { text-wrap: wrap; }
+@media (prefers-reduced-motion: no-preference) {
+  .vv-reasoning-menu { animation: vv-reasoning-enter 150ms ease-out; }
+  .vv-stream-answer { animation: vv-stream-enter 160ms ease-out; }
+}
+@keyframes vv-reasoning-enter {
+  from { opacity: 0; transform: translateY(3px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes vv-stream-enter {
+  from { opacity: .72; }
+  to { opacity: 1; }
+}
+html.vv-reduce-motion :is(.vv-reasoning-menu, .vv-stream-answer) { animation: none; }
 .msg-actions { opacity: 0; }
 @media (hover: hover) and (pointer: fine) {
   .group\/msg:hover .msg-actions,
@@ -585,3 +597,39 @@ html.light .image-plate{background:#e7e1d8}
 /* Control labels are not copyable message text; the separate selection sheet stays selectable. */
 .message-action-sheet,.message-action-sheet *,.share-dialog-actions,.share-dialog-actions *{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .message-action-sheet button{display:flex;align-items:center;min-height:48px}
+
+.legal-dialog {
+  margin: auto;
+  width: min(42rem, calc(100% - 1.5rem));
+  max-height: min(85dvh, 48rem);
+  border: 1px solid var(--line);
+  border-radius: 1.4rem;
+  background: var(--elev);
+}
+.legal-dialog::backdrop { background: rgb(0 0 0 / .55); }
+.legal-document { line-height: 1.65; overflow-wrap: anywhere; }
+.legal-document h2 { margin: .6rem 0 1rem; font-size: 1.65rem; font-weight: 650; line-height: 1.25; }
+.legal-document :is(h3, h4) { margin: 1.25rem 0 .4rem; font-weight: 650; }
+.legal-document :is(p, ul, ol, blockquote, table) { margin-block: .65rem; }
+.legal-document ul { list-style: disc; padding-left: 1.4rem; }
+.legal-document ol { list-style: decimal; padding-left: 1.4rem; }
+.legal-document li + li { margin-top: .35rem; }
+.legal-document a { color: var(--accent); text-decoration: underline; }
+.legal-document :is(td, th) { border: 1px solid var(--line); padding: .4rem; text-align: start; }
+
+[data-sonner-toast].vv-toast [data-button][data-action] {
+  min-height: 2.5rem;
+  padding-inline: 1rem;
+  margin-inline-start: auto;
+  border-radius: .85rem;
+  background: var(--color-accent);
+  color: var(--color-accent-fg);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+[data-sonner-toast].vv-toast [data-action]:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 3px;
+}

@@ -15,6 +15,7 @@ function load(path, require) {
   return e;
 }
 const policy = load("src/lib/ai/model-access.ts", () => ({}));
+const reasoning = load("src/lib/ai/reasoning.ts", () => ({}));
 function serverFn() {
   let validate = (x) => x;
   const api = {
@@ -46,6 +47,8 @@ async function fixture(t) {
         ? { getSql: async () => sql }
         : id.includes("model-access")
           ? policy
+          : id.includes("/reasoning")
+          ? reasoning
           : id.includes("/access")
             ? { assertAdmin: async () => {} }
             : {},
@@ -231,3 +234,41 @@ test("server entitlement rejects direct calls without an active subscription", a
 });
 
 test("internal models persist providers but cannot be published through the chat catalogue",async(t)=>{const {admin,sql}=await fixture(t);await sql`alter table catalog_models add column api_enabled boolean not null default true`;await admin.saveModel({name:"service:embedding:test",displayName:"Embedding",providers:[{baseUrl:"https://embed.example/v1",apiKey:"test-key",model:"text-embedding-3-small"}]});const rows=await sql`select api_enabled from catalog_models where name='service:embedding:test'`;assert.equal(rows[0].api_enabled,false);assert.equal((await admin.listModels()).some(m=>m.name.startsWith('service:')),false);});
+
+test("catalog shows reasoning capability of the first usable provider without exposing it", async (t) => {
+  const { admin, sql } = await fixture(t);
+  await sql`update catalog_providers set model_id = 'openai/gpt-oss-120b' where model_name = 'Existing'`;
+  const [first] = await admin.listModels();
+  assert.deepEqual(first.reasoning, { kind: "always", levels: ["low", "medium", "high"] });
+  assert.equal(JSON.stringify(first).includes("keep-key"), false);
+  assert.equal(JSON.stringify(first).includes("openai/gpt-oss"), false);
+});
+
+test("the popularity badge follows recent successful usage, aliases and the visible catalog", async (t) => {
+  const { admin, sql } = await fixture(t);
+  await sql.query(`create table chat_attempts(model text, kind text, mode text, ok boolean, total_tokens int, created_at timestamptz)`);
+  await sql.query(`insert into catalog_models (name, display_name, api_key) values
+    ('alpha', 'Alpha', 'fixture'), ('beta', 'Beta', 'fixture'), ('gamma', 'Gamma', 'fixture'),
+    ('service:internal', 'Internal', 'fixture')`);
+  await sql.query(`insert into chat_attempts values
+    ('old', 'builtin', 'chat', true, 10, now()), ('Existing', 'builtin', 'web', true, 10, now()),
+    ('alpha', 'builtin', 'chat', true, 50, now()), ('beta', 'builtin', 'chat', true, 30, now()),
+    ('service:internal', 'builtin', 'chat', true, 500, now()),
+    ('gamma', 'builtin', 'chat', false, 550, now()), ('gamma', 'custom', 'chat', true, 200, now()),
+    ('gamma', 'builtin', 'chat', true, 700, now() - interval '20 days')`);
+  const current = await admin.listModels();
+  assert.deepEqual(current.filter((m) => m.popular).map((m) => m.name).sort(), ["Existing", "alpha", "beta"]);
+  assert.equal(current.find((m) => m.name === "gamma").popular, false);
+});
+
+test("first attempts rotate evenly and each request retains all fallback targets", () => {
+  const { rotateChatTargets } = load("src/lib/ai/provider-router.ts", () => ({}));
+  const slots = Array.from({ length: 10 }, (_, slot) => slot);
+  const counts = Array(10).fill(0);
+  for (let turn = 0; turn < 100; turn++) {
+    const order = rotateChatTargets("test", slots);
+    counts[order[0]]++;
+    assert.equal(new Set(order).size, 10);
+  }
+  assert.deepEqual(counts, Array(10).fill(10));
+});

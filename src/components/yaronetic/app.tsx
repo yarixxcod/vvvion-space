@@ -5,6 +5,9 @@ import { useNavigate } from "@tanstack/react-router";
 import { Circle as CircleIcon, Languages, Moon, MoreHorizontal, PanelLeft, Plus, Settings, Share2, Sun, X } from "lucide-react";
 import { BackButton } from "@/components/yaronetic/back-button";
 import { toast, Toaster } from "sonner";
+import { DesktopQrSignIn } from "@/components/yaronetic/desktop-qr-sign-in";
+import { openAccountPanel } from "@/lib/account-panel";
+import { windowsShellFrom } from "@/lib/desktop-shell";
 import { AuthForm } from "@/components/yaronetic/auth-form";
 import { Composer } from "@/components/yaronetic/composer";
 import { InterestSurvey } from "@/components/yaronetic/interests";
@@ -20,7 +23,7 @@ import { useCircleUnread } from "@/components/yaronetic/use-circle-unread";
 import { GUEST_QUESTION_LIMIT } from "@/lib/ai/guest-limit";
 import { personalSuggestions, topicLabel } from "@/lib/ai/interest-topics";
 import { suggestionsFor, showChatTitle } from "@/lib/ai/defaults";
-import { thinkKind } from "@/lib/ai/reasoning";
+import { effectiveReasoning, reasoningCapability, type ReasoningCapability } from "@/lib/ai/reasoning";
 import { getInterests, type InterestProfile } from "@/lib/ai/interests";
 import { getMailStatus } from "@/lib/mail/codes";
 import { publishChat } from "@/lib/ai/share";
@@ -44,6 +47,7 @@ import { shareOut } from "@/lib/app-bridge";
 import { modLabel, useChatShortcuts } from "@/lib/chat-shortcuts";
 import { haptic } from "@/lib/haptic";
 import { AppTour } from "@/components/yaronetic/app-tour";
+import { localizePersona } from "@/lib/social/persona-label";
 import { dayPart, FREE_ROLES, nickOf } from "@/lib/social/persona-free";
 
 const VoiceCallDialog = lazy(() => import("./voice-call-dialog").then(mod => ({ default: mod.VoiceCallDialog })));
@@ -60,14 +64,16 @@ export function App({
   startNew,
   svc,
   eventId,
+  desktopAccount,
 }: {
-  initialModels?: { name: string; displayName: string; icon?: string; premiumOnly?: boolean }[];
+  initialModels?: { name: string; displayName: string; icon?: string; premiumOnly?: boolean; popular?: boolean; reasoning?: ReasoningCapability }[];
   place?: CircleTab;
   openChat?: string;
   openRoom?: string;
   startNew?: boolean;
   svc?: string;
   eventId?: string;
+  desktopAccount?: boolean;
 }) {
   const navigate = useNavigate();
   const lang = useLang();
@@ -85,6 +91,7 @@ export function App({
   const [mcpOpen, setMcpOpen] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [shareUrl, setShareUrl] = useState<string | null>(null);
+  const [adminId, setAdminId] = useState<string | null>(null);
   const [banned, setBanned] = useState(false);
   const [interests, setInterests] = useState<InterestProfile | null>(null);
   const [askInterests, setAskInterests] = useState(false);
@@ -93,17 +100,35 @@ export function App({
     window.addEventListener("vv-theme-request", toggle);
     return () => window.removeEventListener("vv-theme-request", toggle);
   }, [studio.setTheme]);
-  const [personaShop, setPersonaShop] = useState<PersonaShop | null>(null);
+  const [rawPersonaShop, setPersonaShop] = useState<PersonaShop | null>(null);
   const { user, isPending } = useCurrentUserState();
+  const hasAccount = Boolean(user && !user.isDevFallback);
+  useEffect(() => {
+    if (isPending || !windowsShellFrom(navigator.userAgent, window.VvvionDesktop)) return;
+    const open = () => {
+      if (hasAccount) openAccountPanel("settings");
+      else setSignIn(true);
+    };
+    window.addEventListener("vv-desktop-account", open);
+    const timer = desktopAccount ? window.setTimeout(open, 0) : undefined;
+    return () => {
+      window.removeEventListener("vv-desktop-account", open);
+      window.clearTimeout(timer);
+    };
+  }, [desktopAccount, isPending, hasAccount]);
   useEffect(() => { if (studio.needAccount) setVoiceCall(false); }, [studio.needAccount]);
   const unread = useCircleUnread(Boolean(user) && !isPending);
   const release = useReleaseFlag();
   const empty = studio.messages.length === 0;
   const builtinLocked = banned && studio.activeProvider.kind === "builtin";
   const activeChat = studio.chats.find((chat) => chat.id === studio.activeChatId);
+  const personaShop = rawPersonaShop && { ...rawPersonaShop, items: rawPersonaShop.items.map(item => localizePersona(item, lang)) };
   const streamingHere = studio.streaming && studio.streamingChatId === studio.activeChatId;
   const modelId = studio.activeProvider.model;
-  const thought = thinkKind(modelId, studio.modelLabels[modelId] || "");
+  const reasoning = studio.activeProvider?.kind === "builtin"
+    ? studio.modelReasoning[modelId] ?? reasoningCapability(modelId, studio.modelLabels[modelId])
+    : reasoningCapability(modelId, "", studio.activeProvider.baseUrl);
+  const reasoningChoice = effectiveReasoning(studio.reasoningChoice, reasoning);
   const personal = Boolean(user && interests && interests.topics.length > 0);
   const suggestions = personal && interests ? personalSuggestions(interests.topics, interests.tone) : suggestionsFor(lang);
   const builtin = studio.providers.find((provider) => provider.kind === "builtin");
@@ -155,7 +180,7 @@ export function App({
       setPersonaShop(shop);
       writeLivePersona(shop.activeId);
       const role = FREE_ROLES.find((item) => item.id === id);
-      toast(next ? fill(ui(lang, "roleOn"), { name: role?.name || "" }) : ui(lang, "roleOff"));
+      toast(next ? fill(ui(lang, "roleOn"), { name: role ? localizePersona(role, lang).name : "" }) : ui(lang, "roleOff"));
     } catch (err) {
       toast.error(err instanceof Error ? err.message : ui(lang, "personaFailed"));
     }
@@ -458,7 +483,7 @@ export function App({
     const pull = () => {
       void getAccess()
         .then((access) => {
-          if (!cancelled) setBanned(access.banned);
+          if (!cancelled) { setBanned(access.banned); setAdminId(access.role === "admin" ? user.id : null); }
         })
         .catch(() => undefined);
     };
@@ -588,8 +613,8 @@ export function App({
           className="chat-paper flex min-h-0 flex-1 flex-col"
           onClick={(event) => {
             const target = event.target;
-            if (!(target instanceof Element) || target.closest("button, a, input, textarea, select, label, form")) return;
-            document.getElementById("composer")?.focus();
+            if (target !== event.currentTarget) return;
+            document.getElementById("composer")?.focus({ preventScroll: true });
           }}
         >
           {empty ? (
@@ -606,6 +631,8 @@ export function App({
           ) : (
             <Suspense fallback={<div className="min-h-0 flex-1" />}>
               <Transcript
+                diagnostics={Boolean(user && adminId === user.id)}
+                key={studio.activeChatId}
                 selfImage={user?.profileImageUrl}
                 selfName={user?.displayName || "Вы"}
                 messages={studio.messages}
@@ -617,7 +644,6 @@ export function App({
                   ...studio.modelLabels,
                   ...Object.fromEntries(studio.imageModels.map((item) => [item.name, item.displayName])),
                 }}
-                reasoningOn={studio.reasoning}
                 assistantName={personaShop?.items.find(item => item.id === personaShop.activeId)?.name || studio.displayName}
                 onRegenerate={studio.regenerate}
                 onResend={studio.resendFrom}
@@ -635,8 +661,7 @@ export function App({
                   studio.setDraft(studio.draft.trim() ? `${quote}${studio.draft}` : quote);
                   window.setTimeout(() => {
                     const field = document.getElementById("composer");
-                    field?.focus();
-                    field?.scrollIntoView({ block: "nearest" });
+                    field?.focus({ preventScroll: true });
                   }, 30);
                 }}
                 onContinue={() => void studio.send("продолжай")}
@@ -673,8 +698,8 @@ export function App({
                   builtinLocked ? ui(lang, "chatClosed") : studio.imageMode ? ui(lang, "describeImage") : studio.scenarioMode ? ui(lang, "writeScenario") : studio.webMode ? ui(lang, "askWeb") : ui(lang, "writeMessage")
                 }
                 onStop={studio.stop}
-                reasoning={studio.reasoning}
-                reasoningMode={thought === "never" ? "never" : thought === "always" ? "always" : "auto"}
+                reasoning={reasoningChoice}
+                reasoningCapability={reasoning}
                 onReasoning={studio.setReasoning}
                 ask={studio.askMode}
                 onAsk={studio.setAskMode}
@@ -962,6 +987,7 @@ function MobileModel({ studio, fieldId = "model-mobile", plain = false }: { stud
         value: model,
         label: studio.modelLabels[model] && studio.modelLabels[model] !== model ? studio.modelLabels[model] : model,
         icon: studio.modelIcons[model] || undefined,
+        popular: studio.activeProvider.kind === "builtin" && studio.popularModels.includes(model),
         premium: studio.activeProvider.kind === "builtin" && studio.premiumModels.includes(model),
         locked: studio.activeProvider.kind === "builtin" && studio.premiumModels.includes(model) && !studio.premiumActive,
       }))}
@@ -1032,10 +1058,11 @@ function EmptyChat({
   activeRole: string | null;
 }) {
   const lang = useLang();
-  const [salt] = useState(visitSalt);
+  const [salt, setSalt] = useState(1);
   const [hour, setHour] = useState(() => new Date().getHours());
   const cards = useMemo(() => mixCards(suggestions, salt).slice(0, 4), [suggestions, salt]);
   useEffect(() => {
+    setSalt(visitSalt());
     const tick = () => setHour(new Date().getHours());
     tick();
     const id = window.setInterval(tick, 60_000);
@@ -1054,7 +1081,7 @@ function EmptyChat({
           {personal ? ui(lang, "emptyPersonal") : ui(lang, "emptyPlain")}
         </p>
         <div className="mt-8 grid w-full grid-cols-2 gap-2 lg:hidden">
-          {FREE_ROLES.map((item) => {
+          {FREE_ROLES.map(item => localizePersona(item, lang)).map((item) => {
             const on = activeRole === item.id;
             return (
               <button
@@ -1226,9 +1253,16 @@ function KeysSheet({ onClose }: { onClose: () => void }) {
 
 function SignInSheet({ onClose }: { onClose: () => void }) {
   const lang = useLang();
+  const [qr, setQr] = useState(false);
+  const windows = windowsShellFrom(navigator.userAgent, window.VvvionDesktop);
   return (
     <SheetFrame label={ui(lang, "signIn")} onClose={onClose}>
-      <AuthForm onComplete={onClose} />
+      {qr ? <DesktopQrSignIn onBack={() => setQr(false)} /> : <>
+        <AuthForm onComplete={onClose} />
+        {windows && <button type="button" className="press mt-2 min-h-11 w-full rounded-xl border border-line text-sm" onClick={() => setQr(true)}>
+          Войти по QR-коду
+        </button>}
+      </>}
     </SheetFrame>
   );
 }

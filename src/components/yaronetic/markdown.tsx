@@ -2,7 +2,7 @@ import {ChatLink} from "./chat-link";
 import {markdownChunks,stabilizeMarkdown} from "@/lib/ai/stream-markdown";
 import type { Source } from "@/lib/ai/types";
 import { httpUrl, sourceKey } from "@/lib/ai/search-rank";
-import { createContext, useContext, memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, memo, useEffect, useMemo, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -428,78 +428,6 @@ function AskView({
   );
 }
 
-/** Reveal live text a few characters at a time, on every screen. A message that was never live stays whole. */
-function useLiveText(text: string, live: boolean) {
-  const [n, setN] = useState(() => (live ? 0 : text.length));
-  const nRef = useRef(n);
-  const textRef = useRef(text);
-  const liveRef = useRef(live);
-  const wasLive = useRef(live);
-  textRef.current = text;
-  liveRef.current = live;
-  if (live) wasLive.current = true;
-
-  useEffect(() => {
-    if (wasLive.current) return;
-    nRef.current = text.length;
-    setN(text.length);
-  }, [text]);
-
-  useEffect(() => {
-    if (!wasLive.current) return;
-    let raf = 0;
-    let timer = 0;
-    let dead = false;
-    let gen = 0;
-    const tick = () => {
-      if (dead) return;
-      const target = textRef.current;
-      if (nRef.current > target.length) nRef.current = 0;
-      const behind = target.length - nRef.current;
-      if (behind <= 0) {
-        if (!liveRef.current) return;
-        timer = window.setTimeout(kick, 48);
-        return;
-      }
-      const step = behind > 600 ? 18 : behind > 240 ? 8 : behind > 48 ? 3 : 1;
-      let next = Math.min(target.length, nRef.current + step);
-      const code = target.charCodeAt(Math.max(0, next - 1));
-      if (code >= 0xd800 && code <= 0xdbff && next < target.length) next += 1;
-      nRef.current = next;
-      setN(next);
-      kick();
-    };
-    function kick() {
-      if (dead) return;
-      const mine = ++gen;
-      window.clearTimeout(timer);
-      window.cancelAnimationFrame(raf);
-      timer = window.setTimeout(() => {
-        if (dead || mine !== gen) return;
-        gen += 1;
-        tick();
-      }, 48);
-      raf = window.requestAnimationFrame(() => {
-        if (dead || mine !== gen) return;
-        window.clearTimeout(timer);
-        gen += 1;
-        tick();
-      });
-    }
-    kick();
-    return () => {
-      dead = true;
-      gen += 1;
-      window.cancelAnimationFrame(raf);
-      window.clearTimeout(timer);
-    };
-  }, [live]);
-
-  if (!wasLive.current) return text;
-  if (!live && n >= text.length) return text;
-  return text.slice(0, Math.min(n, text.length));
-}
-
 export function Markdown({
   sources = EMPTY_SOURCES,
   text,
@@ -515,12 +443,10 @@ export function Markdown({
   askNote?: string;
   onAsk?: (text: string) => void;
 }) {
-  const visible = useLiveText(text, live);
-  const drafting = visible.length < text.length;
-  const parts = useMemo(() => splitQuestionText(visible), [visible]);
+  const parts = useMemo(() => splitQuestionText(text), [text]);
   let askSeen = false;
   return (
-    <CitationSources.Provider value={sources}><div className={drafting && !live ? "prose-y caret" : "prose-y"}>
+    <CitationSources.Provider value={sources}><div className="prose-y">
       {parts.map((part, index) => {
         if (part.kind === "ask") {
           const first = !askSeen;
@@ -539,9 +465,9 @@ export function Markdown({
         }
         return splitRich(part.text).map((piece, inner) =>
           piece.kind === "steps" ? (
-            <StepList key={`${index}-s-${inner}`} steps={piece.steps} live={live || drafting} />
+            <StepList key={`${index}-s-${inner}`} steps={piece.steps} live={live} />
           ) : (
-            <SettledMarkdown key={`${index}-m-${inner}`} text={piece.text} live={live || drafting} />
+            <SettledMarkdown key={`${index}-m-${inner}`} text={piece.text} live={live} />
           ),
         );
       })}

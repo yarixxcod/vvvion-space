@@ -1,3 +1,5 @@
+import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
+import { availableReasoning, type ReasoningCapability, type ReasoningChoice } from "@/lib/ai/reasoning";
 import { pastedFiles } from "@/lib/clipboard-images";
 import { StickerPicker } from "@/components/yaronetic/sticker-picker";
 import { stickerBody } from "@/lib/stickers";
@@ -9,6 +11,8 @@ import {
   ArrowUp,
   AudioLines,
   Brain,
+  Check,
+  ChevronDown,
   Globe,
   ImageIcon,
   MessageCircleQuestion,
@@ -28,11 +32,56 @@ import type { ChatFile } from "@/lib/ai/types";
 import { cn } from "@/lib/utils";
 import { ui, type Lang } from "@/lib/i18n";
 import { useLang } from "@/lib/lang";
+import { pushBackLayer } from "@/lib/app-back";
+import { haptic } from "@/lib/haptic";
 
-function reasonLabel(lang: Lang, mode: "auto" | "always" | "never", on: boolean) {
-  if (mode === "never") return ui(lang, "reasonNever");
-  if (mode === "always") return ui(lang, on ? "reasonDeep" : "reasonMin");
-  return ui(lang, on ? "reasonOn" : "reasonOff");
+const REASONING_LABELS = {
+  ru: { title: "Рассуждение", auto: "Авто", off: "Выкл.", low: "Низкий", medium: "Средний", high: "Высокий", xhigh: "Очень высокий", max: "Максимум", unsupported: "Уровень недоступен" },
+  en: { title: "Reasoning", auto: "Auto", off: "Off", low: "Low", medium: "Medium", high: "High", xhigh: "Extra high", max: "Maximum", unsupported: "No reasoning control" },
+  kk: { title: "Ойлау", auto: "Авто", off: "Өшірулі", low: "Төмен", medium: "Орташа", high: "Жоғары", xhigh: "Өте жоғары", max: "Ең жоғары", unsupported: "Деңгейді таңдау қолжетімсіз" },
+};
+
+function ReasoningSelect({ lang, capability, value, onChange, disabled }: {
+  lang: Lang; capability: ReasoningCapability; value: ReasoningChoice;
+  onChange: (value: ReasoningChoice) => void; disabled: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const labels = REASONING_LABELS[lang];
+  const choices = availableReasoning(capability);
+  useEffect(() => {
+    if (open) return pushBackLayer(() => setOpen(false));
+  }, [open]);
+  return (
+    <DropdownMenu.Root open={open} onOpenChange={setOpen} modal={false}>
+      <DropdownMenu.Trigger asChild>
+        <button type="button" disabled={disabled || choices.length < 2}
+          aria-label={`${labels.title} · ${choices.length ? labels[value] : labels.unsupported}`}
+          className="press flex h-11 min-w-0 items-center gap-1.5 rounded-xl border border-line bg-bg px-2.5 text-sm text-fg hover:bg-subtle data-[state=open]:border-accent/55 data-[state=open]:bg-accent/10 disabled:opacity-55">
+          <Brain aria-hidden="true" className="size-4 shrink-0 text-accent" />
+          <span className="min-w-0 flex-1 truncate text-left">{choices.length ? labels[value] : labels.unsupported}</span>
+          <ChevronDown aria-hidden="true" className="size-3.5 shrink-0 text-muted" />
+        </button>
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content side="top" align="center" sideOffset={8} collisionPadding={12} data-reasoning-menu
+          className="vv-reasoning-menu z-[95] max-h-[var(--radix-dropdown-menu-content-available-height)] w-56 max-w-[calc(100vw-1.5rem)] overflow-y-auto rounded-2xl border border-line bg-elev p-1.5 text-fg shadow-[var(--shadow)]">
+          <DropdownMenu.Label className="px-2.5 py-2 text-xs font-medium text-muted">{labels.title}</DropdownMenu.Label>
+          <DropdownMenu.RadioGroup value={value} onValueChange={(next) => {
+            if (next !== value) haptic("selection");
+            onChange(next as ReasoningChoice);
+          }}>
+            {choices.map((choice) => (
+              <DropdownMenu.RadioItem key={choice} value={choice}
+                className="flex min-h-10 cursor-pointer select-none items-center justify-between gap-3 rounded-xl px-2.5 text-sm outline-none data-[state=checked]:bg-accent/12 data-[state=checked]:text-fg data-[highlighted]:bg-subtle">
+                {labels[choice]}
+                <DropdownMenu.ItemIndicator><Check aria-hidden="true" className="size-4 text-accent" /></DropdownMenu.ItemIndicator>
+              </DropdownMenu.RadioItem>
+            ))}
+          </DropdownMenu.RadioGroup>
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
+  );
 }
 
 export function Composer({
@@ -54,7 +103,7 @@ export function Composer({
   onFiles,
   reasoning,
   onReasoning,
-  reasoningMode = "auto",
+  reasoningCapability,
   ask,
   onAsk,
   modelSlot,
@@ -80,9 +129,9 @@ export function Composer({
   onWebMode: (value: boolean) => void;
   files: ChatFile[];
   onFiles: (files: ChatFile[]) => void;
-  reasoning?: boolean;
-  onReasoning?: (value: boolean) => void;
-  reasoningMode?: "auto" | "always" | "never";
+  reasoning?: ReasoningChoice;
+  onReasoning?: (value: ReasoningChoice) => void;
+  reasoningCapability?: ReasoningCapability;
   ask?: boolean;
   onAsk?: (value: boolean) => void;
   modelSlot?: ReactNode;
@@ -236,7 +285,6 @@ export function Composer({
   const attachLocked = Boolean(disabled || processing);
   const toolClass =
     "composer-tool press inline-flex size-11 shrink-0 items-center justify-center rounded-xl border border-transparent text-muted transition-colors hover:bg-subtle hover:text-fg disabled:opacity-40";
-  const deepLabel = `${lang === "ru" ? "Рассуждение" : lang === "kk" ? "Ойлау" : "Reasoning"} · ${reasonLabel(lang, reasoningMode, Boolean(reasoning))}`;
 
   return (
     <form
@@ -506,15 +554,8 @@ export function Composer({
             >
               <Globe className="size-5" strokeWidth={1.8} />
             </ModeButton>
-            {onReasoning ? (
-              <ModeButton
-                pressed={reasoningMode !== "never" && Boolean(reasoning)}
-                disabled={locked || reasoningMode === "never"}
-                label={deepLabel}
-                onClick={() => onReasoning(!reasoning)}
-              >
-                <Brain className="size-5" strokeWidth={1.8} />
-              </ModeButton>
+            {onReasoning && reasoningCapability ? (
+              <ReasoningSelect lang={lang} capability={reasoningCapability} value={reasoning ?? "auto"} onChange={onReasoning} disabled={locked} />
             ) : null}
             {onAsk ? (
               <ModeButton
@@ -610,7 +651,7 @@ export function Composer({
             </section>
             <div className="grid grid-cols-3 gap-1.5">
               <SheetButton icon={<Globe className="size-4"/>} label={ui(lang,"composerSearch")} ariaLabel={ui(lang,"webSearch")} pressed={webMode} disabled={locked} onClick={()=>onWebMode(!webMode)}/>
-              {onReasoning?<SheetButton icon={<Brain className="size-4"/>} label={ui(lang,"composerThought")} ariaLabel={deepLabel} pressed={reasoningMode!=="never" && Boolean(reasoning)} disabled={locked || reasoningMode==="never"} onClick={()=>onReasoning(!reasoning)}/>:null}
+              {onReasoning && reasoningCapability ? <ReasoningSelect lang={lang} capability={reasoningCapability} value={reasoning ?? "auto"} onChange={onReasoning} disabled={locked} /> : null}
               {onAsk?<SheetButton icon={<MessageCircleQuestion className="size-4"/>} label={ui(lang,"composerQuestions")} ariaLabel={ui(lang,ask?"askOn":"askOff")} pressed={Boolean(ask)} disabled={locked} onClick={()=>onAsk(!ask)}/>:null}
             </div>
             {roleSlot?<button type="button" className="press flex min-h-12 w-full items-center gap-2 rounded-2xl border border-line px-3 text-sm" disabled={locked} onClick={()=>setRoleView(true)}><UserRound className="size-4 text-accent"/><span className="flex-1 text-left">{ui(lang,"composerRoles")}</span><span className="max-w-[60%] truncate text-muted">{roleLabel || ui(lang,"composerRole")}</span></button>:null}
@@ -642,7 +683,8 @@ function MoreSheet({ onClose, children }: { onClose: () => void; children: React
   }, [node]);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
+      if (event.key === "Escape" && !event.defaultPrevented &&
+          !(event.target instanceof Element && event.target.closest("[data-reasoning-menu]"))) onClose();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);

@@ -20,6 +20,7 @@ function load(name) {
 }
 
 const { closeoutChatPayload, inspectChatWire } = load("chat-wire");
+const { applyChatReasoning } = load("reasoning");
 const tools = [
   { type: "function", function: { name: "web_search" } },
   { type: "function", function: { name: "fetch_url" } },
@@ -83,13 +84,15 @@ test("the old closeout without tools is rejected, the new one is a valid final a
   assert.ok(inspectChatWire(thinking).includes("missing_reasoning_content"));
   assert.ok(!inspectChatWire(thinking).includes("tools_missing"));
 
-  const next = closeoutChatPayload(payload, wire, "DeepSeek-4.1 Flash", tools);
+  const closeout = closeoutChatPayload(payload, wire, tools);
+  const next = applyChatReasoning(closeout, "deepseek-v4-pro", "DeepSeek-4.1 Flash", { choice: "high", userText: "" });
   assert.deepEqual(inspectChatWire(next), []);
   assert.equal(next.tool_choice, "none");
   assert.equal(next.stream, true);
   assert.deepEqual(next.thinking, { type: "disabled" });
   assert.equal("vvReason" in next, false);
   assert.equal("vvUser" in next, false);
+  assert.equal("vvToolTurn" in next, false);
   assert.equal(next.tools, tools);
   assert.ok(next.messages.filter((item) => item.role === "assistant").every((item) => item.content === null));
 });

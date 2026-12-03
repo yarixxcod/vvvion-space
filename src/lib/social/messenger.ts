@@ -131,6 +131,8 @@ async function friendsOf(userId: string): Promise<Set<string>> {
 
 async function isFriend(me: string, other: string): Promise<boolean> {
   const sql = await getSql();
+  const { assertAgentRecipient } = await import("./circle-agent.server");
+  await assertAgentRecipient(other, sql);
   const rows = await sql<{ n: number }>`
     select count(*) as n from friend_links
     where status = 'accepted'
@@ -418,6 +420,9 @@ export const listRooms = createServerFn({ method: "GET" })
                ) as peer_id
         from rooms r
         join room_members me on me.room_id = r.id and me.user_id = ${context.userId}
+        where r.kind <> 'dm' or not exists (
+          select 1 from room_members rm join circle_agent a on a.user_id = rm.user_id where rm.room_id = r.id
+        )
         order by r.updated_at desc
         limit 80
       `;

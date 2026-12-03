@@ -111,8 +111,12 @@ export function stabilizeMarkdown(text: string): string {
   const last = lines.at(-1) || "";
   if (/^ {0,3}(?:#{1,6}|[-+*]|\d+[.)])\s*$/.test(last)) lines.pop();
   const joined = lines.join("\n");
-  // Wait for a GFM divider before revealing a pending table header.
-  if (/^\s*\|/.test(joined) && !/^\s*\|?\s*:?-{3,}.*\|/m.test(joined)) return "";
+  // A half-written table row can resize every earlier column. Commit whole rows.
+  if (/^\s*\|/.test(joined)) {
+    const boundary = joined.lastIndexOf("\n");
+    const complete = boundary < 0 ? "" : joined.slice(0, boundary);
+    return /^\s*\|?\s*:?-{3,}.*\|/m.test(complete) ? complete : "";
+  }
   // Inline completion must not change literal contents of already closed fences.
   if (start < 0 && /^(?: {0,3})(?:`{3,}|~{3,})/m.test(joined)) return joined;
   return inlineTail(joined);

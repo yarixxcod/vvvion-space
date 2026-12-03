@@ -23,14 +23,16 @@ import {
 } from "@/lib/ai/memory-doc";
 import { openMemory, sealMemory } from "@/lib/ai/memory-seal.server";
 
-type Config = {
+import { eraseS3Memory } from "./memory-erase.server";
+
+type StorageConfig = {
   bucket: string;
   accessKeyId: string;
   secretAccessKey: string;
   endpoint: string;
   region: string;
-  encryptionKey: string;
 };
+type Config = StorageConfig & { encryptionKey: string };
 
 const FAIL = "Не удалось сохранить, попробуйте ещё раз";
 const READ_FAIL = "Не удалось обновить память. Попробуйте ещё раз.";
@@ -53,22 +55,26 @@ function isMissing(err: unknown): boolean {
   return name === "NoSuchKey" || name === "NotFound" || status === 404;
 }
 
-function config(): Config | null {
+function storageConfig(): StorageConfig | null {
   const bucket = process.env.VVVION_S3_BUCKET?.trim();
   const accessKeyId = process.env.VVVION_S3_ACCESS_KEY_ID?.trim();
   const secretAccessKey = process.env.VVVION_S3_SECRET_ACCESS_KEY?.trim();
-  const encryptionKey = process.env.VVVION_MEMORY_ENCRYPTION_KEY?.trim();
-  const storage = process.env.VVVION_MEMORY_STORAGE?.trim() || "s3";
-  if (process.env.VVVION_MEMORY_ENABLED?.trim() === "false" || storage !== "s3") return null;
-  if (!bucket || !accessKeyId || !secretAccessKey || !encryptionKey) return null;
+  if (!bucket || !accessKeyId || !secretAccessKey) return null;
   return {
     bucket,
     accessKeyId,
     secretAccessKey,
     endpoint: process.env.VVVION_S3_ENDPOINT?.trim() || "https://slc1.s3.yeapcloud.com",
     region: process.env.VVVION_S3_REGION?.trim() || "slc1",
-    encryptionKey,
   };
+}
+
+function config(): Config | null {
+  const storage = process.env.VVVION_MEMORY_STORAGE?.trim() || "s3";
+  if (process.env.VVVION_MEMORY_ENABLED?.trim() === "false" || storage !== "s3") return null;
+  const cfg = storageConfig();
+  const encryptionKey = process.env.VVVION_MEMORY_ENCRYPTION_KEY?.trim();
+  return cfg && encryptionKey ? { ...cfg, encryptionKey } : null;
 }
 
 function allowed(userId: string): boolean {
@@ -78,7 +84,7 @@ function allowed(userId: string): boolean {
 }
 
 let client: S3Client | null = null;
-function s3(cfg: Config): S3Client {
+function s3(cfg: StorageConfig): S3Client {
   client ??= new S3Client({
     region: cfg.region,
     endpoint: cfg.endpoint,
@@ -86,6 +92,33 @@ function s3(cfg: Config): S3Client {
     credentials: { accessKeyId: cfg.accessKeyId, secretAccessKey: cfg.secretAccessKey },
   });
   return client;
+}
+
+export async function eraseMemoryObject(userId: string, known: boolean) {
+  const cfg = storageConfig();
+  if (!cfg) {
+    if (known || process.env.VVVION_S3_BUCKET?.trim()) {
+      throw new Error("Для удаления VVVion Memory не настроен доступ к хранилищу.");
+    }
+    return;
+  }
+  let key: string;
+  try {
+    key = memoryObjectKey(userId);
+  } catch {
+    if (known) throw new Error("Не найден идентификатор сохранённой памяти. Удаление аккаунта остановлено.");
+    return;
+  }
+  try {
+    await eraseS3Memory(s3(cfg), cfg.bucket, key, AbortSignal.timeout(12_000));
+  } catch (error) {
+    const status = statusOf(error);
+    log("erase", status);
+    if (status === 401 || status === 403) {
+      throw new Error("Хранилище VVVion Memory отказало в доступе к удалению. Аккаунт сохранён.");
+    }
+    throw new Error("Не удалось удалить VVVion Memory. Аккаунт сохранён, попробуйте ещё раз.");
+  }
 }
 
 async function retry<T>(op: string, fn: () => Promise<T>): Promise<T> {
@@ -164,6 +197,8 @@ async function withLock<T>(userId: string, fn: () => Promise<T>): Promise<T> {
     await db.query("begin");
     await db.query("set local statement_timeout = 20000");
     await db.query("select pg_advisory_xact_lock(('x' || substr(md5($1), 1, 16))::bit(64)::bigint)", [userId]);
+    const { rowCount } = await db.query('select 1 from "user" where id = $1', [userId]);
+    if (!rowCount) throw new Error("MEMORY_WRITE_FAILED");
     const value = await fn();
     const wrote = Boolean(value && typeof value === "object" && "wrote" in value && (value as CommitResult).ok && (value as { wrote?: boolean }).wrote);
     const revision = value && typeof value === "object" && "revision" in value ? Number((value as { revision?: number }).revision) : 0;

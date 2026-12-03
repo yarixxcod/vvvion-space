@@ -1,3 +1,4 @@
+import { recordAgentNotice } from "./circle-agent.server";
 import { clientAddress } from "@/lib/mirror-identity.server";
 import { importPKCS8, SignJWT } from "jose";
 import { getSql } from "@/lib/db";
@@ -272,6 +273,11 @@ export async function sendPush(
   options?: { ignoreQuiet?: boolean },
 ) {
   if (!validPushPath(payload.url)) return;
+  if (kind === "security" || kind === "money" || kind === "subs" || kind === "system") {
+    await recordAgentNotice(userId, kind, payload).catch(() => {
+      console.warn("[circle-agent] could not store service notice");
+    });
+  }
   const settings = await getPushSettings(userId);
   if (kind !== "security" && !settings[kind]) return;
   if (kind !== "security" && !options?.ignoreQuiet && inQuietHours(settings)) return;
@@ -437,6 +443,11 @@ export async function pushNotice(
   payload: { id: string; title: string; body: string; url: string },
   once?: { kind: string; ref: string },
 ) {
+  if (kind === "security" || kind === "money" || kind === "subs" || kind === "system") {
+    await recordAgentNotice(userId, kind, payload).catch(() => {
+      console.warn("[circle-agent] could not store service notice");
+    });
+  }
   if (kind !== "security" && (await seenRecently(userId))) return;
   if (once && !(await claimOnce(userId, once.kind, once.ref))) return;
   await sendPush(userId, kind, payload);

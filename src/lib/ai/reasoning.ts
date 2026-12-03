@@ -173,29 +173,73 @@ export class ThinkGate {
   }
 }
 
-/**
- * Whether this upstream model can think, and whether the switch can turn it off.
- * `always` — Grok 4.x that accepts effort but rejects a full off switch.
- * `switch` — DeepSeek, Qwen, GPT-5 and the o-series: off really means off.
- * `never` — no reasoning fields; the control stays inactive.
- * The visible catalog label counts too: a row named DeepSeek must switch even if the id looks like Grok.
- */
 export type ThinkKind = "switch" | "always" | "never";
+export type ReasoningLevel = "low" | "medium" | "high" | "xhigh" | "max";
+export type ReasoningChoice = "off" | "auto" | ReasoningLevel;
+export type ReasoningCapability = { kind: ThinkKind; levels: ReasoningLevel[] };
 
-const SWITCH_FAMILY = /deepseek|qwen|qwq|reasoner|\bo[134](?:[.-]|$)|gpt-5|claude|ernie|glm-|kimi|moonshot|hunyuan|step-/;
+type ReasoningProfile = ReasoningCapability & { wire: "effort" | "deepseek" | "qwen" | "none" };
+const STANDARD: ReasoningLevel[] = ["low", "medium", "high"];
+const NONE: ReasoningProfile = { kind: "never", levels: [], wire: "none" };
+const effort = (kind: "switch" | "always", levels = STANDARD): ReasoningProfile => ({ kind, levels, wire: "effort" });
+
+function profile(name: string): ReasoningProfile | undefined {
+  const id = name.trim().toLowerCase().split("/").pop()!.replace(/:[a-z0-9_-]+$/, "").replace(/[ _]+/g, "-");
+  if (/^(?:gpt-(?:3(?:\b|\.)|4(?:\b|o))|grok-3(?:\b|$))|(?:^|-)non-?(?:reasoning|thinking)(?:-|$)|(?:^|-)instruct(?:-|$)/.test(id)) return NONE;
+  if (/^gpt-oss(?:-|$)/.test(id)) return effort("always");
+  if (/^deepseek-(?:v?[34]|chat|reasoner|flash|r1)/.test(id)) {
+    return { kind: "switch", wire: "deepseek", levels: /^deepseek-(?:v4|flash)/.test(id) ? ["low", "high", "max"] : ["low", "high"] };
+  }
+  if (/^qwen(?:2|1)(?:[.-]|$)/.test(id)) return NONE;
+  if (/^(?:qwq(?:-|$)|qwen.*(?:^|-)thinking(?:-|$))/.test(id)) return { kind: "always", levels: [], wire: "qwen" };
+  if (/^qwen(?:3[0-9.]*|-(?:plus|turbo|max))(?:-|$)/.test(id)) return { kind: "switch", levels: [], wire: "qwen" };
+  if (/^grok-4[.-]3(?:-|$)/.test(id)) return effort("switch", ["low", "medium"]);
+  if (/^grok-4[.-][67](?:-|$)/.test(id)) return effort("always", [...STANDARD, "xhigh"]);
+  if (/^grok-4(?:\b|$)/.test(id)) return effort("always");
+  if (/^gpt-[56](?:\.\d+)?-pro(?:-|$)|^o[13]-pro(?:-|$)/.test(id)) return effort("always", ["high"]);
+  if (/^gpt-5(?:\.\d+)?-chat(?:-|$)/.test(id)) return NONE;
+  if (/^gpt-5[.-]3-codex(?:-|$)|^gpt-5[.-]2-codex(?:-|$)/.test(id)) return effort("always", [...STANDARD, "xhigh"]);
+  if (/^gpt-5[.-][245](?:-|$)/.test(id)) return effort("switch", [...STANDARD, "xhigh"]);
+  if (/^gpt-5[.-]1(?:-|$)/.test(id)) return effort("switch");
+  if (/^gpt-5(?:-|$)|^o[134](?:-|$)|^gpt-6(?:[.-]|$)/.test(id)) return effort("always");
+  return undefined;
+}
+
+function groqEndpoint(endpoint: string) {
+  return URL.canParse(endpoint) && new URL(endpoint).hostname === "api.groq.com";
+}
+
+function resolvedProfile(model: string, fallback = "", endpoint = ""): ReasoningProfile {
+  if (groqEndpoint(endpoint) && /(?:^|\/)qwen3\.8-27b$/i.test(model)) return effort("switch");
+  return profile(model) ?? profile(fallback) ?? NONE;
+}
+
+export function reasoningCapability(model: string, fallback = "", endpoint = ""): ReasoningCapability {
+  const { kind, levels } = resolvedProfile(model, fallback, endpoint);
+  return { kind, levels };
+}
 
 export function thinkKind(model: string, label = ""): ThinkKind {
-  const id = model.toLowerCase();
-  const shown = label.toLowerCase();
-  const both = `${id} ${shown}`.trim();
-  if (!both) return "never";
-  if (SWITCH_FAMILY.test(both)) return "switch";
-  if (/grok/.test(id) || /grok/.test(shown)) {
-    if (/4\.1|4\.20|fast|non-?reasoning/.test(id || shown)) return "never";
-    return "always";
-  }
-  if (/think|reason/.test(both)) return "switch";
-  return "never";
+  return reasoningCapability(model, label).kind;
+}
+
+export function parseReasoningChoice(value: unknown): ReasoningChoice | undefined {
+  return value === "off" || value === "auto" || value === "low" || value === "medium" ||
+    value === "high" || value === "xhigh" || value === "max" ? value : undefined;
+}
+
+export function availableReasoning(capability: ReasoningCapability): ReasoningChoice[] {
+  if (capability.kind === "never") return [];
+  return ["auto", ...capability.levels, ...(capability.kind === "switch" ? ["off" as const] : [])];
+}
+
+export function effectiveReasoning(choice: ReasoningChoice, capability: ReasoningCapability): ReasoningChoice {
+  if (capability.kind === "never") return choice === "off" ? "off" : "auto";
+  if (choice === "auto") return choice;
+  if (choice === "off") return capability.kind === "switch" ? choice : capability.levels[0] ?? "auto";
+  const order: ReasoningLevel[] = [...STANDARD, "xhigh", "max"];
+  return [...capability.levels].reverse().find((level) => order.indexOf(level) <= order.indexOf(choice)) ??
+    capability.levels[0] ?? "auto";
 }
 
 const SMALLTALK =
@@ -213,48 +257,44 @@ export function wantsThought(text: string): boolean {
   return raw.length > 72;
 }
 
-/**
- * Fields that actually change how hard the model thinks.
- * The switch is the source of truth: off sends a real disable, on keeps the trace available.
- * Easy text only lowers the effort. Grok rejects `none` and can only go down to `low`.
- */
-export function reasoningFields(model: string, enabled: boolean, userText = ""): Record<string, unknown> {
-  const kind = thinkKind(model);
-  if (kind === "never") return {};
-  const hard = !userText || wantsThought(userText);
-  const id = model.toLowerCase();
-  if (id.includes("deepseek")) {
-    return enabled
-      ? { reasoning_effort: hard ? "high" : "low", thinking: { type: "enabled" } }
-      : { thinking: { type: "disabled" } };
-  }
-  if (/qwen|qwq/.test(id)) {
+export function reasoningFields(
+  model: string, preference: boolean | ReasoningChoice, userText = "", fallback = "", tools = false, endpoint = "",
+): Record<string, unknown> {
+  const capability = resolvedProfile(model, fallback, endpoint);
+  if (capability.kind === "never") return {};
+  const choice = effectiveReasoning(typeof preference === "boolean" ? (preference ? "auto" : "off") : preference, capability);
+  // These tool integrations use the non-thinking wire format throughout the turn.
+  if (capability.wire === "deepseek" && (tools || choice === "off")) return { thinking: { type: "disabled" } };
+  if (capability.wire === "qwen") {
+    if (capability.kind === "always") return {};
+    const enabled = !tools && choice !== "off";
     return { enable_thinking: enabled, chat_template_kwargs: { enable_thinking: enabled } };
   }
-  if (kind === "always") return { reasoning_effort: enabled && hard ? "high" : "low" };
-  return { reasoning_effort: enabled ? (hard ? "medium" : "low") : "none" };
+  if (choice === "off") return { reasoning_effort: "none" };
+  const hard = !tools && (!userText || wantsThought(userText));
+  const strongAuto = capability.wire === "deepseek" || (capability.kind === "always" && /^grok/i.test(model.split("/").pop()!));
+  const automatic = hard ? (strongAuto ? "high" : "medium") : "low";
+  const picked = choice === "auto" ? automatic : choice;
+  const level = capability.levels.includes(picked) ? picked : capability.levels[0];
+  return capability.wire === "deepseek"
+    ? { reasoning_effort: level, thinking: { type: "enabled" } }
+    : { reasoning_effort: level };
 }
 
-/** Drop the private hint and apply the switch to the upstream model id, not the catalog alias. */
-export function applyChatReasoning(payload: Record<string, unknown>, model: string, catalog = ""): Record<string, unknown> {
-  const enabled = payload.vvReason === true;
-  const user = typeof payload.vvUser === "string" ? payload.vvUser : "";
-  const marked = "vvReason" in payload || "vvUser" in payload;
-  const rest = { ...payload };
-  delete rest.vvReason;
-  delete rest.vvUser;
-  if (!marked || rest.tools) return rest;
-  const picked = thinkKind(model) === "never" && catalog && thinkKind(catalog) !== "never" ? catalog : model;
-  return { ...rest, ...reasoningFields(picked, enabled, user) };
-}
-
-/** Tool turns must not send reasoning_effort=none: Ernie and other gateways then drop tool_calls and answer with text. */
-export function toolReasoningFields(model: string): Record<string, unknown> {
-  const id = model.toLowerCase();
-  if (id.includes("deepseek")) return { thinking: { type: "disabled" } };
-  if (/qwen|qwq/.test(id)) return { enable_thinking: false, chat_template_kwargs: { enable_thinking: false } };
-  if (id.includes("grok")) return { reasoning_effort: "low" };
-  return {};
+export function applyChatReasoning(
+  payload: Record<string, unknown>, model: string, catalog = "",
+  settings?: { choice: ReasoningChoice; userText: string; endpoint?: string },
+): Record<string, unknown> {
+  const { vvReason, vvUser, vvToolTurn, ...rest } = payload;
+  const tools = Boolean(rest.tools || vvToolTurn);
+  if (!settings && (tools || !("vvReason" in payload || "vvUser" in payload))) return rest;
+  const choice = settings?.choice ?? (vvReason === true ? "auto" : "off");
+  const userText = settings?.userText ?? (typeof vvUser === "string" ? vvUser : "");
+  const endpoint = settings?.endpoint ?? "";
+  const trace = groqEndpoint(endpoint) && /(?:^|\/)gpt-oss-(?:20b|120b)$/i.test(model)
+    ? { include_reasoning: choice !== "off" }
+    : {};
+  return { ...rest, ...reasoningFields(model, choice, userText, catalog, tools, endpoint), ...trace };
 }
 
 /** One retry when a provider rejects the reasoning switch. Returns true if the body changed. */
@@ -267,6 +307,10 @@ export function softenReasoning(payload: Record<string, unknown>, errorText: str
     if (!unknown && payload.reasoning_effort === "none") payload.reasoning_effort = "low";
     else delete payload.reasoning_effort;
     delete payload.reasoning;
+    changed = true;
+  }
+  if (lower.includes("include_reasoning") && "include_reasoning" in payload) {
+    delete payload.include_reasoning;
     changed = true;
   }
   const thinking =

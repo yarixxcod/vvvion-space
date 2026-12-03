@@ -2,7 +2,7 @@ import {
   mirrorContext, reserveMirrorNonce, verifyMirror,
 } from "../../src/lib/mirror-identity.server.ts";
 import {
-  cookieValue, directMainHost, REGION_COOKIE, regionChoice, regionalDocument,
+  cookieValue, directMainHost, REGION_COOKIE, regionChoice, regionalDocument, regionalPage,
 } from "../../src/lib/region-routing.ts";
 import { MIRROR_HOST, MIRROR_ORIGIN, mirrorRedirect } from "../../src/lib/site-hosts.ts";
 
@@ -56,26 +56,36 @@ export default async function regionalMirror(event: IncomingEvent, next: () => u
   if (regionalEnabled && (officialMirror || directProduction) && regionalDocument(method, headers, url)) {
     const selected = regionChoice(url.searchParams.get("region"));
     const stored = regionChoice(cookieValue(headers.get("cookie"), REGION_COOKIE));
-    if (selected && (!identity || officialMirror)) {
-      const clean = new URL(url);
-      clean.searchParams.delete("region");
-      if (!identity && selected === "mirror" && await mirrorReady()) {
-        clean.searchParams.set("region", "mirror");
-        return redirect(MIRROR_ORIGIN + clean.pathname + clean.search, selected);
-      }
-      return redirect(clean.pathname + clean.search, selected === "mirror" && !identity ? "auto" : selected);
+    const clean = new URL(url);
+    clean.searchParams.delete("region");
+    const target = clean.pathname + clean.search;
+    if (selected === "mirror" && !identity && await mirrorReady()) {
+      clean.searchParams.set("region", "mirror");
+      return redirect(MIRROR_ORIGIN + clean.pathname + clean.search, selected);
     }
-    if (!identity && directProduction && stored !== "main" &&
-        process.env.GEO_REDIRECT_ENABLED === "true" && (process.env.MIRROR_PROXY_SECRET?.length ?? 0) >= 32) {
-      const destination = stored === "mirror" ? MIRROR_ORIGIN + url.pathname + url.search : mirrorRedirect({
+    if (!identity && directProduction && (!selected || selected === "auto") &&
+        (selected === "auto" || stored !== "main") && process.env.GEO_REDIRECT_ENABLED === "true" &&
+        (process.env.MIRROR_PROXY_SECRET?.length ?? 0) >= 32) {
+      const destination = !selected && stored === "mirror" ? MIRROR_ORIGIN + target : mirrorRedirect({
         enabled: true,
         host: url.hostname,
         country: headers.get("x-vercel-ip-country"),
         countries: process.env.REGIONAL_COUNTRIES,
-        path: url.pathname + url.search,
+        path: target,
       });
-      if (destination && await mirrorReady()) return redirect(destination, undefined, true);
+      if (destination && await mirrorReady()) return redirect(destination, selected, true);
     }
+    if (selected) return redirect(target, selected === "mirror" && !identity ? "auto" : selected);
   }
-  return mirrorContext.run(identity, next);
+
+  const result = await mirrorContext.run(identity, next);
+  // The same first-party document can return a location or content depending on
+  // the browser, region and preference. Avoid serving old content before this gate.
+  if (regionalEnabled && directProduction && !identity && method === "GET" &&
+      regionalPage(url.pathname) && result instanceof Response && result.headers.get("content-type")?.includes("text/html")) {
+    const outgoing = new Headers(result.headers);
+    for (const [key, value] of Object.entries(NO_CACHE)) outgoing.set(key, value);
+    return new Response(result.body, { status: result.status, statusText: result.statusText, headers: outgoing });
+  }
+  return result;
 }

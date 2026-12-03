@@ -23,7 +23,7 @@ function topupId(value: unknown) {
 }
 
 export const Route = createFileRoute("/")({
-  validateSearch: (search: Record<string, unknown>): { place?: CircleTab; lang?: Lang; chat?: string; room?: string; new?: boolean; topup?: string; s?: string; book?: string; view?: "read" | "watch" | "mega"; svc?: ServiceView; event?: string } => {
+  validateSearch: (search: Record<string, unknown>): { place?: CircleTab; lang?: Lang; chat?: string; room?: string; new?: boolean; topup?: string; s?: string; book?: string; view?: "read" | "watch" | "mega"; svc?: ServiceView; event?: string; desktop?: "account" } => {
     const lang = normalizeLang(search.lang);
     const chat = cleanId(search.chat);
     const room = cleanId(search.room);
@@ -44,6 +44,7 @@ export const Route = createFileRoute("/")({
       ...(search.view === "read" || search.view === "watch" || search.view === "mega" ? { view: search.view } : {}),
       ...(svc ? { svc } : {}),
       ...(event ? { event } : {}),
+      ...(search.desktop === "account" ? { desktop: "account" as const } : {}),
     };
   },
   loaderDeps: () => ({}),
@@ -67,13 +68,13 @@ export const Route = createFileRoute("/")({
 
 function Home() {
   const models = Route.useLoaderData();
-  const { place, chat, room, new: startNew, svc, event } = Route.useSearch();
+  const { place, chat, room, new: startNew, svc, event, desktop } = Route.useSearch();
   const lang = useLang();
   const seo = homeSeo(lang);
   const graph = place === "apps" ? appsJsonLd(lang) : websiteJsonLd(seo.description);
   return (
     <>
-      <App initialModels={models} place={place} openChat={chat} openRoom={room} startNew={startNew} svc={svc} eventId={event} />
+      <App initialModels={models} place={place} openChat={chat} openRoom={room} startNew={startNew} svc={svc} eventId={event} desktopAccount={desktop === "account"} />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(graph) }} />
     </>
   );

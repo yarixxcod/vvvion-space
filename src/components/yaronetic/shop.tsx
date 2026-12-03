@@ -18,7 +18,8 @@ import { artSrcSet } from "@/lib/art-srcset";
 import { writeLivePersona } from "@/lib/social/persona-live";
 import { GiftDesk } from "@/components/yaronetic/gift-desk";
 import { getShopShelf } from "@/lib/social/prices";
-import { useTx } from "@/lib/lang";
+import { localizePersona } from "@/lib/social/persona-label";
+import { useLang, useTx } from "@/lib/lang";
 import { haptic } from "@/lib/haptic";
 import { loadError } from "@/lib/load-error";
 
@@ -47,6 +48,7 @@ function isSection(value: string | undefined): value is Section {
 }
 
 export function Shop() {
+  const lang = useLang();
   const tx = useTx();
   const navigate = useNavigate();
   const search = useSearch({ from: "/" });
@@ -197,28 +199,28 @@ export function Shop() {
     return (
       <div className="flex h-full min-h-0 flex-col">
         <div className="px-4 pt-3">
-          <button type="button" className="press mb-2 min-h-10 rounded-xl border border-line px-3 text-sm" onClick={() => setPeople(false)}>← В магазин</button>
-          <h2 className="font-serif text-2xl tracking-tight">Роли и персонажи</h2>
-          <p className="text-xs text-faint">Психолог, маркетолог, повар и программист бесплатны. Остальные покупаются. Premium по-прежнему открывает всех.</p>
+          <button type="button" className="press mb-2 min-h-10 rounded-xl border border-line px-3 text-sm" onClick={() => setPeople(false)}>{tx({"ru": "← В магазин", "en": "← Back to shop", "kk": "← Дүкенге қайту"})}</button>
+          <h2 className="font-serif text-2xl tracking-tight">{tx({"ru": "Роли и персонажи", "en": "Roles and characters", "kk": "Рөлдер мен кейіпкерлер"})}</h2>
+          <p className="text-xs text-faint">{tx({"ru": "Психолог, маркетолог, повар и программист бесплатны. Остальные покупаются. Premium по-прежнему открывает всех.", "en": "The psychologist, marketer, chef and programmer are free. Premium includes every character.", "kk": "Психолог, маркетолог, аспаз және бағдарламашы тегін. Premium барлық кейіпкерді ашады."})}</p>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto px-3 py-3">
           {shop ? (
             <ul className="mx-auto grid w-full max-w-[960px] grid-cols-2 gap-2 md:grid-cols-3">
-              {shop.items.map((item) => (
+              {shop.items.map(item => localizePersona(item, lang)).map((item) => (
                 <li key={item.id} className="catalog-card flex min-w-0 flex-col rounded-3xl border border-line bg-elev p-3">
                   <CatalogArt kind="personas" id={item.id} alt={item.name} className="aspect-square w-full rounded-2xl" sizes="(min-width: 768px) 300px, 45vw" />
                   <p className="mt-2 text-sm font-medium">{item.name}</p>
                   <p className="mt-0.5 min-h-8 text-xs text-faint">{item.role}</p>
-                  {item.free ? <p className="mt-2 text-sm text-muted">Бесплатно</p> : <><p className="mt-2 font-serif text-lg tabular-nums">{fmtVub(item.price)}</p><p className="text-xs text-faint">{fmtRubApprox(item.price)}</p></>}
+                  {item.free ? <p className="mt-2 text-sm text-muted">{tx({"ru": "Бесплатно", "en": "Free", "kk": "Тегін"})}</p> : <><p className="mt-2 font-serif text-lg tabular-nums">{fmtVub(item.price)}</p><p className="text-xs text-faint">{fmtRubApprox(item.price)}</p></>}
                   {item.owned || item.viaPremium ? (
-                    <>{item.free ? null : <p className="mt-2 text-xs text-muted">{item.owned ? "В коллекции" : "Доступен с Premium"}</p>}<button type="button" disabled={busy} className="press mt-2 min-h-11 w-full rounded-xl border border-line-strong text-sm disabled:opacity-50" onClick={() => { setBusy(true); void setActivePersona({ data: item.id }).then((next) => { setShop(next); writeLivePersona(next.activeId); toast.success(`Выбран ${item.name}`); }).catch((err: unknown) => toast.error(loadError(err instanceof Error ? err.message : "", "Не удалось выбрать персонажа"))).finally(() => setBusy(false)); }}>{shop.activeId === item.id ? "Выбран" : "Выбрать"}</button></>
+                    <>{item.free ? null : <p className="mt-2 text-xs text-muted">{item.owned ? tx({"ru": "В коллекции", "en": "In your collection", "kk": "Жинағыңызда"}) : tx({"ru": "Доступен с Premium", "en": "Included with Premium", "kk": "Premium-ға кіреді"})}</p>}<button type="button" disabled={busy} className="press mt-2 min-h-11 w-full rounded-xl border border-line-strong text-sm disabled:opacity-50" onClick={() => { setBusy(true); void setActivePersona({ data: item.id }).then((next) => { setShop(next); writeLivePersona(next.activeId); toast.success(tx({ ru: `Выбран персонаж «${item.name}»`, en: `Selected ${item.name}`, kk: `${item.name} таңдалды` })); }).catch((err: unknown) => toast.error(loadError(err instanceof Error ? err.message : "", "Не удалось выбрать персонажа"))).finally(() => setBusy(false)); }}>{shop.activeId === item.id ? tx({"ru": "Выбран", "en": "Selected", "kk": "Таңдалды"}) : tx({"ru": "Выбрать", "en": "Select", "kk": "Таңдау"})}</button></>
                   ) : (
                     <button
                       type="button"
                       className="press mt-2 min-h-11 w-full rounded-xl border border-line-strong bg-transparent text-sm"
-                      onClick={() => ask({ sku: `persona:${item.id}`, title: item.name, price: item.price, detail: "Персонаж останется и после подписки." })}
+                      onClick={() => ask({ sku: `persona:${item.id}`, title: item.name, price: item.price, detail: tx({"ru": "Персонаж останется и после подписки.", "en": "Keep this character after your subscription ends.", "kk": "Жазылым аяқталғанда да кейіпкер сізде қалады."}) })}
                     >
-                      Купить
+                      {tx({"ru": "Купить", "en": "Buy", "kk": "Сатып алу"})}
                     </button>
                   )}
                 </li>

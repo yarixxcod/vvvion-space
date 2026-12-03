@@ -42,3 +42,20 @@ test('real nonstream/agent response applies the same season policy and permits a
  const denied={...explicit,allowStickers:false};
  assert.equal((await read(proxy.streamFromText(text,null,'',proxy.blankSink(denied)))).text,'Подарок ');
 });
+
+test('a public SSE failure excludes upstream diagnostics and persists only the public notice', async () => {
+  const subject = load('src/lib/ai/proxy.server.ts', {
+    '@/lib/stickers': stickers,
+    '@/lib/ai/reasoning': reasoning,
+    '@/lib/ai/api-error': { readApiFailure: data => data.error?.message },
+  }, '\nexport {normalizeSse,blankSink};');
+  for (const publicFailure of ['Choose another model.', '']) {
+    const sink = subject.blankSink(policy);
+    sink.publicFailure = publicFailure;
+    const detail = '429 fixture.example http';
+    const upstream = new Response('data: ' + JSON.stringify({error: {message:detail}}) + '\n\n').body;
+    const {frames} = await read(subject.normalizeSse(upstream,'',()=>{},sink));
+    assert.equal(frames.find(row => row.event === 'error').data.message, publicFailure || detail);
+    assert.equal(sink.error, publicFailure || detail);
+  }
+});

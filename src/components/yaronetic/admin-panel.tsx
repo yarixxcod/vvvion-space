@@ -3,7 +3,7 @@ import { isServiceModel, servicePurpose, serviceModelName, type ServicePurpose }
 import { MAX_MODEL_PROVIDERS } from "@/lib/ai/model-access";
 import { ProviderStats } from "./provider-stats";
 import { useEffect, useState } from "react";
-import { Archive, BarChart3, Cpu, Image, Key, LifeBuoy, Mic, Send, Server, Smartphone, Tag, Users, type LucideIcon } from "lucide-react";
+import { Archive, BarChart3, FileText, ShieldCheck, Cpu, Image, Key, LifeBuoy, Mic, Send, Server, Smartphone, Tag, Users, type LucideIcon } from "lucide-react";
 import { toast } from "sonner";
 import { PageLoader } from "@/components/yaronetic/page-loader";
 import { SecretInput } from "@/components/yaronetic/secret-input";
@@ -16,6 +16,7 @@ import { TelegramAdmin } from "@/components/yaronetic/telegram-admin";
 import { PriceAdmin } from "@/components/yaronetic/price-admin";
 import { ApiAdmin } from "@/components/yaronetic/api-admin";
 import { BackupAdmin, BackupChip } from "@/components/yaronetic/backup-admin";
+import { AgentAdmin, LegalAdmin } from "./legal-agent-admin";
 import { ModerationDesk } from "@/components/yaronetic/moderation-desk";
 import { getUsagePolicy, saveUsagePolicy, type UsagePolicy } from "@/lib/social/limits";
 import {
@@ -26,6 +27,8 @@ import {
   listAdminTtsModels,
   listAttempts,
   listMembers,
+  permanentlyDeleteMember,
+  findAdminMembers,
   removeImageModel,
   removeModel,
   removeTtsModel,
@@ -48,6 +51,8 @@ import {
 const MODEL_RE = /^[A-Za-z0-9._:/-]+$/;
 const TABS: { id: TabId; label: string; icon: LucideIcon }[] = [
   { id: "people", label: "Участники", icon: Users },
+  { id: "legal", label: "Документы", icon: FileText },
+  { id: "agent", label: "VVVion Agent", icon: ShieldCheck },
   { id: "telegram", label: "Telegram", icon: Send },
   { id: "models", label: "Модели", icon: Cpu },
   { id: "images", label: "Картинки", icon: Image },
@@ -61,7 +66,7 @@ const TABS: { id: TabId; label: string; icon: LucideIcon }[] = [
   { id: "backup", label: "Бэкап", icon: Archive },
 ];
 
-type TabId = "people" | "telegram" | "models" | "images" | "service" | "desk" | "stats" | "servers" | "release" | "prices" | "api" | "backup";
+type TabId = "legal" | "agent" | "people" | "telegram" | "models" | "images" | "service" | "desk" | "stats" | "servers" | "release" | "prices" | "api" | "backup";
 
 type DraftProvider = AdminProvider;
 
@@ -282,6 +287,8 @@ export function AdminPanel() {
         })}
       </div>
       {tab === "telegram" ? <TelegramAdmin /> : null}
+      {tab === "legal" ? <LegalAdmin /> : null}
+      {tab === "agent" ? <AgentAdmin /> : null}
       {tab === "people" ? <People members={members} onChange={setMembers} /> : null}
       {tab === "models" ? <Models key="chat" models={models} policy={policy} onModels={setModels} onPolicy={setPolicy} /> : null}
       {tab === "images" ? <Images models={images} onChange={setImages} /> : null}
@@ -306,6 +313,10 @@ export function AdminPanel() {
 
 function People({ members, onChange }: { members: MemberRow[] | null; onChange: (rows: MemberRow[]) => void }) {
   const [busy, setBusy] = useState(false);
+  const [search, setSearch] = useState("");
+  const [submittedSearch, setSubmittedSearch] = useState("");
+  const [eraseId, setEraseId] = useState<string | null>(null);
+  const [eraseEmail, setEraseEmail] = useState("");
   const [grantTo, setGrantTo] = useState<string | null>(null);
   const [grantAmount, setGrantAmount] = useState("");
   const [grantReason, setGrantReason] = useState("");
@@ -314,7 +325,8 @@ function People({ members, onChange }: { members: MemberRow[] | null; onChange: 
     if (busy) return;
     setBusy(true);
     try {
-      onChange(await task());
+      const rows = await task();
+      onChange(submittedSearch ? await findAdminMembers({ data: submittedSearch }) : rows);
       refreshFaceMarks();
       toast(ok);
     } catch (error) {
@@ -326,7 +338,25 @@ function People({ members, onChange }: { members: MemberRow[] | null; onChange: 
 
   if (!members) return <PageLoader />;
   return (
-    <ul className="mt-4 space-y-2">
+    <div className="mt-4">
+      <form className="mb-3 flex items-center gap-2" onSubmit={async (event) => {
+        event.preventDefault();
+        if (busy) return;
+        const query = search.trim();
+        setBusy(true);
+        try {
+          onChange(await findAdminMembers({ data: query }));
+          setSubmittedSearch(query);
+          setEraseId(null);
+          setGrantTo(null);
+        } catch (error) { toast.error(messageOf(error, "Поиск не удался")); }
+        finally { setBusy(false); }
+      }}>
+        <input className="field min-w-0 flex-1" aria-label="Поиск участников" placeholder="Имя или почта" value={search} onChange={(event) => setSearch(event.target.value)} />
+        <button className="press rounded-xl border border-line px-3 py-2 text-sm" disabled={busy}>Найти</button>
+      </form>
+      {members.length === 0 ? <p className="text-sm text-muted">Участники не найдены.</p> : null}
+      <ul className="space-y-2">
       {members.map((member) => (
         <li key={member.id} className="rounded-2xl border border-line bg-elev px-3 py-3">
           <div className="flex items-center gap-3">
@@ -368,6 +398,32 @@ function People({ members, onChange }: { members: MemberRow[] | null; onChange: 
               {member.premiumUntil ? "Снять Premium" : "Дать Premium"}
             </button>
           </div>
+          {member.role !== "admin" && member.name.trim().toLowerCase() !== "vvvion agent" ? (
+            <button type="button" disabled={busy} className="press mt-2 rounded-lg border border-line px-2 py-2 text-xs text-danger"
+              onClick={() => { setEraseId(eraseId === member.id ? null : member.id); setEraseEmail(""); }}>
+              Удалить аккаунт
+            </button>
+          ) : null}
+          {eraseId === member.id ? (
+            <div className="mt-2 space-y-2 rounded-xl border border-line p-3">
+              <p className="text-sm">Удаление необратимо. Сессии, данные аккаунта, файлы и ключи доступа будут удалены.</p>
+              <label className="block text-sm text-muted">
+                Введите {member.email} для подтверждения
+                <input className="field mt-1 w-full" type="email" autoComplete="off" maxLength={320}
+                  value={eraseEmail} onChange={(event) => setEraseEmail(event.target.value)} />
+              </label>
+              <button type="button" disabled={busy || eraseEmail.trim().toLowerCase() !== member.email.toLowerCase()}
+                className="press rounded-lg border border-line px-3 py-2 text-xs text-danger disabled:opacity-40"
+                onClick={() => void run(async () => {
+                  const rows = await permanentlyDeleteMember({ data: { id: member.id, confirmation: eraseEmail } });
+                  setEraseId(null);
+                  setEraseEmail("");
+                  return rows;
+                }, "Аккаунт удалён")}>
+                Удалить безвозвратно
+              </button>
+            </div>
+          ) : null}
           {grantTo === member.id ? (
             <div className="mt-3 space-y-2 rounded-xl border border-line p-3">
               <p className="text-xs text-muted">Начисление Вубли · {member.name}</p>
@@ -378,7 +434,8 @@ function People({ members, onChange }: { members: MemberRow[] | null; onChange: 
           ) : null}
         </li>
       ))}
-    </ul>
+      </ul>
+    </div>
   );
 }
 
@@ -605,12 +662,12 @@ function ModelForm({
       </label>
       </>:null}
       <p className="mt-4 text-sm font-medium">Провайдеры · {draft.providers.length} / {MAX_MODEL_PROVIDERS}</p>
-      <p className="mt-1 text-xs text-muted">Первый — основной. Следующий включается при ошибке. Порядок можно менять.</p>
+      <p className="mt-1 text-xs text-muted">Новые запросы по очереди начинают с разных провайдеров. При ошибке запрос переходит к следующему в списке.</p>
       <div className="mt-3 space-y-2">
         {draft.providers.map((provider, index) => (
           <div key={provider.id || index} className="rounded-2xl border border-line bg-bg p-3">
             <div className="flex items-center justify-between gap-2">
-              <p className="text-xs text-faint">Провайдер {index + 1}{index === 0 ? " · основной" : " · резерв"}</p>
+              <p className="text-xs text-faint">Провайдер {index + 1}</p>
               <span className="ml-auto inline-flex gap-1">
                 <button type="button" disabled={index === 0} aria-label={`Поднять провайдер ${index + 1}`} className="press grid size-9 place-items-center rounded-lg border border-line disabled:opacity-30" onClick={() => { const next=[...draft.providers]; [next[index-1],next[index]]=[next[index],next[index-1]]; onChange({providers:next}); }}>↑</button>
                 <button type="button" disabled={index === draft.providers.length-1} aria-label={`Опустить провайдер ${index + 1}`} className="press grid size-9 place-items-center rounded-lg border border-line disabled:opacity-30" onClick={() => { const next=[...draft.providers]; [next[index],next[index+1]]=[next[index+1],next[index]]; onChange({providers:next}); }}>↓</button>

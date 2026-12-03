@@ -627,6 +627,28 @@ async function dropRemote(link: NodeLink, userId: string, ids: string[]): Promis
   }
 }
 
+export async function eraseMegaFilesForMember(sql: Sql, userId: string) {
+  const records = await sql<LinkRow & { entry_id: string }>`
+    select n.*, e.id as entry_id
+    from mega_entries e
+    left join mega_grants g on g.user_id = e.user_id
+    left join mega_nodes n on n.id = coalesce(e.node_id, g.node_id)
+    where e.user_id = ${userId} and e.kind = 'file' order by e.id
+  `;
+  if (records.some((item) => !item.host || item.status !== "ready")) {
+    throw new Error("Узел Megadisk недоступен. Удаление аккаунта остановлено.");
+  }
+  const deadline = Date.now() + 30_000;
+  for (const item of records) {
+    const timeout = Math.min(4000, deadline - Date.now());
+    if (timeout <= 0) throw new Error("Megadisk не успел удалить все файлы. Повторите удаление.");
+    const res = await callAgent(nodeLink(item), "DELETE", `/blob/${megaKey(userId)}/${item.entry_id}`,
+      undefined, undefined, undefined, timeout, undefined, sql);
+    await res.body?.cancel().catch(() => undefined);
+    if (!res.ok && res.status !== 404) throw new Error("Не удалось удалить файлы Megadisk. Повторите удаление.");
+  }
+}
+
 export const removeMega = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: unknown) => {
