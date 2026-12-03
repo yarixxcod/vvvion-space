@@ -862,11 +862,18 @@ async function writeUploadPart(
     if (offset + length <= have) return;
     if (offset !== have) throw new Error("Кусок не на месте");
   } else if (!row.agent_reserved) {
-    // An upload created by the previous version can be resumed after upgrading its agent.
-    const reserve = await reserveOn(link, userId, id, expect);
-    if (!reserve.ok) throw new Error("На сервере диска нет места");
-    await reserve.body?.cancel().catch(() => undefined);
-    await sql`update mega_entries set agent_reserved = true where id = ${id} and user_id = ${userId} and status = 'up'`;
+    // Old sessions may still have partially written data after an agent upgrade.
+    await withTransaction(async (tx) => {
+      const current = await tx<{ agent_reserved: boolean }>`
+        select agent_reserved from mega_entries where id = ${id} and user_id = ${userId} and status = 'up' for update
+      `;
+      if (!current[0]) throw new Error("Загрузка прервана");
+      if (current[0].agent_reserved) return;
+      const reserve = await reserveOn(link, userId, id, expect, tx);
+      await reserve.body?.cancel().catch(() => undefined);
+      if (!reserve.ok) throw new Error("На сервере диска нет места");
+      await tx`update mega_entries set agent_reserved = true where id = ${id} and user_id = ${userId}`;
+    });
   }
   const res = await callAgent(link, "PUT", `/blob/${megaKey(userId)}/${id}`, payload,
     { "X-Offset": String(offset) }, length, chunkBudget(length));
@@ -1617,9 +1624,18 @@ async function applyNodeAgent(id: string, rotate: boolean, replace: boolean): Pr
     }, { domain: report?.status === "ok" ? node.requestedDomain : null, floor: node.floor, replace },
     async (info) => {
       const link = { ...node, ...info, token };
-      const health = await readHealth(link, true);
-      if (health.floor !== undefined && node.floor && health.floor !== node.floor) {
-        throw new Error("Агент не подтвердил запас места");
+      let health = await readHealth(link, true);
+      const expectedFloor = node.floor || Math.max(5 * MEGA_GIB, Math.floor(Number(health.total) / 10));
+      if (health.floor !== expectedFloor) {
+        const { requestMegaAgent } = await import("@/lib/social/mega-tls.server");
+        const body = Buffer.from(JSON.stringify({ floor: node.floor }));
+        const response = await requestMegaAgent(link, "POST", "/floor", new Headers({
+          Authorization: `Bearer ${token}`, "content-type": "application/json", "content-length": String(body.length),
+        }), AbortSignal.timeout(5_000), body);
+        await response.body?.cancel().catch(() => undefined);
+        if (!response.ok) throw new Error("Агент не подтвердил запас места");
+        health = await readHealth(link, true);
+        if (health.floor !== expectedFloor) throw new Error("Агент не подтвердил запас места");
       }
       await sql`update mega_nodes set status = 'ready',
         detail = ${info.detail || "Работает"}, agent_token = ${seal(token)}, tls_mode = ${info.tlsMode},
@@ -1731,16 +1747,21 @@ export const setMegaNodeFloor = createServerFn({ method: "POST" })
   })
   .handler(async ({ context, data }) => {
     await assertAdmin(context.userId);
-    const sql = await getSql();
     const node = await secretOf(data.id);
-    if (node.status === "ready" && node.agentVersion) {
-      const result = await callAgent(node, "POST", "/floor", Buffer.from(JSON.stringify({ floor: data.floor })),
-        { "content-type": "application/json" }, undefined, 5_000);
-      await result.body?.cancel().catch(() => undefined);
-      if (!result.ok) throw new Error("Узел не принял новый запас");
-      await refreshUsed(node);
-    }
-    await sql`update mega_nodes set floor_override_bytes = ${data.floor || null} where id = ${data.id}`;
+    await withTransaction(async (tx) => {
+      const lock = await tx<{ id: string }>`
+        select id from mega_nodes where id = ${data.id} and (install_until is null or install_until < now()) for update
+      `;
+      if (!lock[0]) throw new Error("Узел обновляется или удалён");
+      if (node.status === "ready" && node.agentVersion) {
+        const result = await callAgent(node, "POST", "/floor", Buffer.from(JSON.stringify({ floor: data.floor })),
+          { "content-type": "application/json" }, undefined, 5_000, undefined, tx);
+        await result.body?.cancel().catch(() => undefined);
+        if (!result.ok) throw new Error("Узел не принял новый запас");
+      }
+      await tx`update mega_nodes set floor_override_bytes = ${data.floor || null} where id = ${data.id}`;
+    });
+    if (node.status === "ready" && node.agentVersion) await refreshUsed(node);
     return listNodes();
   });
 

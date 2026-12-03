@@ -2,6 +2,7 @@ import { auth } from "@/lib/auth/server";
 import { megaBrowserOrigin } from "@/lib/social/mega-browser-origins";
 import { playbackType } from "@/lib/music/tags";
 import { byteRange } from "@/lib/http/byte-range";
+import { serveFile } from "@/lib/social/file-accept";
 import { assertActive } from "@/lib/social/access";
 import { MEGA_CHUNK } from "@/lib/social/mega-plan";
 import { beginMegaUpload, canUploadMegaDirect, cancelMegaUpload, finishMegaUpload, megaDownloadMeta, megaDownloadUrl, megaPartUrl, publicMegaFileBody, publicMegaFileMeta, readMegaDownload, readMegaShare, stampMegaHead, uploadOffset, writeMegaChunk, writeMegaChunkStream } from "@/lib/social/mega";
@@ -119,10 +120,10 @@ export async function readMega(request: Request, id: string): Promise<Response> 
     const shared = url.searchParams.get("room") === "1";
     const file = await megaDownloadMeta(userId, id, shared);
     const mime = playbackType(file.name, file.mime || "");
-    const media = mime.startsWith("image/") || mime.startsWith("video/") || mime.startsWith("audio/") || mime === "application/pdf";
-    const inline = url.searchParams.get("dl") !== "1" && (url.searchParams.get("view") === "1" || media);
+    const served = serveFile(mime);
+    const inline = url.searchParams.get("dl") !== "1" && served.inline;
     const headers = new Headers({
-      "content-type": mime,
+      "content-type": served.type,
       "cache-control": inline ? "private, max-age=86400" : "private, no-store",
       "x-content-type-options": "nosniff",
       "accept-ranges": "bytes",
@@ -162,11 +163,11 @@ export async function readPublicMegaHttp(request: Request, token: string, id: st
     const file = await publicMegaFileMeta(token, id);
     if (!file) return json(404, { message: "Ссылка не действует" });
     const mime = playbackType(file.name, file.mime || "");
-    const media = mime.startsWith("image/") || mime.startsWith("video/") || mime.startsWith("audio/") || mime === "application/pdf" || mime.startsWith("text/");
+    const served = serveFile(mime);
     const url = new URL(request.url);
-    const inline = url.searchParams.get("dl") !== "1" && (url.searchParams.get("view") === "1" || media);
+    const inline = url.searchParams.get("dl") !== "1" && served.inline;
     const headers = new Headers({
-      "content-type": mime,
+      "content-type": served.type,
       "cache-control": "private, max-age=86400",
       "x-content-type-options": "nosniff",
       "x-robots-tag": "noindex, nofollow",

@@ -203,11 +203,12 @@ export async function confirmMegaStamp(id: string, header: Uint8Array): Promise<
   if (header.length < 10) return false;
   const url = new URL(megaFileUrl(id, "view"), "http://vvvion.local");
   url.searchParams.set("r", String(Date.now()));
-  const res = await fetch(`${url.pathname}${url.search}`, {
+  const options: RequestInit = {
     credentials: "same-origin",
     cache: "no-store",
     headers: { ...headers(), "cache-control": "no-cache", Range: `bytes=0-${header.length - 1}` },
-  });
+  };
+  const res = await fetchMegaWithFallback(url.pathname + url.search, options);
   if ((!res.ok && res.status !== 206) || !res.body) return false;
   const reader = res.body.getReader();
   const got = new Uint8Array(header.length);
@@ -289,7 +290,7 @@ export async function uploadMegaFile(
     }
     try {
       await post({ op: "finish", id }, 2, signal, 45_000);
-    } catch (error) {
+    } catch {
       if (aborted(signal)) throw new Error("Загрузка отменена");
       throw new MegaFinishError(id);
     }
@@ -312,6 +313,15 @@ export function megaFileUrl(id: string, mode: "view" | "file", room = false): st
   const token = getBearerToken();
   if (token) query.set("t", token);
   return withStamp(`/api/mega/${id}?${query}`, id);
+}
+
+async function fetchMegaWithFallback(path: string, init: RequestInit): Promise<Response> {
+  const first = await fetch(path, init).catch(() => null);
+  if (first && first.status !== 403 && first.status !== 429 && first.status < 500) return first;
+  await first?.body?.cancel().catch(() => undefined);
+  const url = new URL(path, window.location.origin);
+  url.searchParams.set("proxy", "1");
+  return fetch(url.pathname + url.search, init);
 }
 
 export function megaAuthHeaders(): HeadersInit {
@@ -358,7 +368,7 @@ export async function downloadMegaFile(id: string, name: string, total: number, 
   const size = Math.max(0, total);
   while (offset < size) {
     const end = Math.min(size, offset + RANGE) - 1;
-    const res = await fetch(megaFileUrl(id, "file"), {
+    const res = await fetchMegaWithFallback(megaFileUrl(id, "file"), {
       credentials: "same-origin",
       headers: { ...headers(), Range: `bytes=${offset}-${end}` },
     });

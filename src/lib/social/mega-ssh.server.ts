@@ -230,7 +230,8 @@ export async function installAgent(
       const restored = await exec(conn, finalizeInstall(stage, true)).catch(() => null);
       if (restored?.code !== 0) throw new Error("Агент не подтверждён, автоматический откат не завершился");
     }
-    throw explain(error, target.token);
+    const message = error instanceof Error && target.password ? error.message.replaceAll(target.password, "…") : error;
+    throw explain(typeof message === "string" ? new Error(message) : message, target.token);
   } finally {
     await conn.end();
   }
