@@ -3,7 +3,11 @@ import { toast } from "sonner";
 import { PageLoader } from "@/components/yaronetic/page-loader";
 import { SecretInput } from "@/components/yaronetic/secret-input";
 import { sizeLabel } from "@/components/yaronetic/upload-meter";
-import { checkMegaNode, installMegaNode, listMegaNodes, puttyMegaScript, removeMegaNode, saveMegaNode, trustMegaHost, type MegaNodePublic } from "@/lib/social/mega";
+import { MEGA_GIB, megaBytesAvailable } from "@/lib/social/mega-capacity";
+import { checkMegaNode, checkMegaNodeDomain, installMegaNode, listMegaNodes, puttyMegaScript, removeMegaNode, saveMegaNode, setMegaNodeFloor, trustMegaHost, type MegaNodePublic } from "@/lib/social/mega";
+
+const DNS = { none: "Без домена", pending: "Ожидаем A-запись", ok: "DNS подтверждён", mismatch: "Проверьте DNS" } as const;
+const TLS = { none: "Устаревший агент", pinned: "Закреплённый сертификат", letsencrypt: "Let’s Encrypt" } as const;
 
 const STATUS = { new: "Не поставлен", ready: "Работает", error: "Не отвечает" } as const;
 
@@ -11,6 +15,8 @@ export function MegaAdmin() {
   const [nodes, setNodes] = useState<MegaNodePublic[] | null>(null);
   const [name, setName] = useState("");
   const [host, setHost] = useState("");
+  const [domain, setDomain] = useState("");
+  const [withoutDomain, setWithoutDomain] = useState(false);
   const [sshUser, setSshUser] = useState("root");
   const [sshPort, setSshPort] = useState("22");
   const [password, setPassword] = useState("");
@@ -20,6 +26,9 @@ export function MegaAdmin() {
   const [editId, setEditId] = useState<string | null>(null);
   const [editName, setEditName] = useState("");
   const [editHost, setEditHost] = useState("");
+  const [editDomain, setEditDomain] = useState("");
+  const [floorId, setFloorId] = useState<string | null>(null);
+  const [floor, setFloor] = useState("");
   const [editUser, setEditUser] = useState("root");
   const [editSsh, setEditSsh] = useState("22");
   const [editPassword, setEditPassword] = useState("");
@@ -41,16 +50,30 @@ export function MegaAdmin() {
       toast(ok);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Не получилось");
+      await listMegaNodes().then(setNodes).catch(() => undefined);
     } finally {
       setBusy(false);
     }
+  }
+
+  function edit(node: MegaNodePublic) {
+    setFloorId(null);
+    setEditId(node.id);
+    setEditName(node.name);
+    setEditHost(node.host);
+    setEditDomain(node.domain || "");
+    setEditUser(node.sshUser);
+    setEditSsh(String(node.sshPort));
+    setEditDisk(node.diskName);
+    setEditPort(String(node.agentPort));
+    setEditPassword("");
   }
 
   return (
     <section>
       <h3 className="text-sm font-medium">Мегадиск</h3>
       <p className="mt-1 text-[13px] text-muted">
-        Сервер можно записать паролем SSH или вставить скрипт в PuTTY: машина сама появится здесь как «Новый диск». Название меняется кнопкой «Изменить», пустой диск убирается кнопкой «Убрать». Новые файлы всех людей ложатся на самый свободный сервер.
+        Добавьте сервер по SSH или через одноразовый скрипт PuTTY.
       </p>
       <div className="mt-3 rounded-2xl border border-line bg-bg p-3">
         <button
@@ -81,14 +104,18 @@ export function MegaAdmin() {
             >
               Копировать
             </button>
-            <p className="mt-2 text-[13px] text-muted">Вставьте в PuTTY от root. Один скрипт — одна машина. Потом смените название или уберите диск.</p>
+            <p className="mt-2 text-[13px] text-muted">Запустите скрипт на сервере от root. Узел без домена передаёт файлы через сайт.</p>
           </>
         ) : null}
       </div>
       {nodes === null ? <PageLoader compact /> : null}
       <ul className="mt-3 space-y-2">
-        {(nodes ?? []).map((node) => (
-          <li key={node.id} className="rounded-2xl border border-line bg-bg px-3 py-3">
+        {(nodes ?? []).map((node) => {
+          const available = node.free !== null && node.reserved !== null && node.floor !== null
+            ? megaBytesAvailable({ free: node.free, reserved: node.reserved, floor: node.floor }) : null;
+          const full = available === 0;
+          const nearFloor = available !== null && available > 0 && available <= MEGA_GIB;
+          return <li key={node.id} className="rounded-2xl border border-line bg-bg px-3 py-3">
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
                 <p className="truncate text-sm font-medium">{node.name}</p>
@@ -98,13 +125,37 @@ export function MegaAdmin() {
               </div>
               <span className="shrink-0 rounded-full border border-line px-2 py-0.5 text-xs text-muted">{STATUS[node.status]}</span>
             </div>
-            <p className="mt-1 text-xs text-muted">
-              Занято {sizeLabel(node.used)} · подписок {node.subscribers}
-              {node.detail ? ` · ${node.detail}` : ""}
-            </p>
+            <div className="mt-2 space-y-1 text-xs text-muted">
+              <p>{node.domain || DNS.none}{node.domain ? ` · ${DNS[node.domainStatus]}` : ""}{node.domainDetail ? ` · ${node.domainDetail}` : ""}</p>
+              <p>
+                {node.agentVersion ? `Агент v${node.agentVersion} · ${TLS[node.tlsMode]}` : node.status === "ready" ? "Устаревший агент · HTTP · обновите агент" : "Агент ожидает установки"}
+                {node.certExpiresAt ? ` · сертификат до ${new Date(node.certExpiresAt).toLocaleDateString("ru-RU")}` : ""}
+              </p>
+              {node.tlsMode !== "letsencrypt" || node.domainStatus !== "ok" ? (
+                <p>Файлы передаются через сайт.</p>
+              ) : null}
+              <p>Занято файлами {sizeLabel(node.used)} · подписок {node.subscribers}</p>
+              {node.total !== null && node.free !== null && node.reserved !== null && node.floor !== null ? (
+                <p>Всего {sizeLabel(node.total)} · свободно {sizeLabel(node.free)} · резерв {sizeLabel(node.reserved)} · запас {sizeLabel(node.floor)}</p>
+              ) : null}
+              {node.healthAt ? <p>Замер {new Date(node.healthAt).toLocaleString("ru-RU")}</p> : null}
+              {full || nearFloor ? (
+                <p role="status" className="text-amber-600 dark:text-amber-400">
+                  {full ? "Свободное место зарезервировано или достигнут запас. Скачивание и удаление доступны." : "Свободное место приближается к запасу."}
+                </p>
+              ) : null}
+              {node.detail ? <p>{node.detail}</p> : null}
+            </div>
             <div className="mt-2 flex flex-wrap gap-1.5">
-              <button type="button" disabled={busy} className="press h-9 rounded-lg bg-accent px-2 text-xs font-medium text-accent-fg disabled:opacity-40" onClick={() => void run(() => installMegaNode({ data: node.id }), "Скрипт поставлен")}>
-                {node.status === "ready" ? "Поставить снова" : "Поставить"}
+              <button
+                type="button" disabled={busy}
+                className="press h-9 rounded-lg bg-accent px-2 text-xs font-medium text-accent-fg disabled:opacity-40"
+                onClick={() => {
+                  const replace = node.status !== "new" || node.agentVersion > 0 || node.detail.includes("Агент уже установлен");
+                  if (replace && !window.confirm("Обновить агент? Текущая передача может прерваться, файлы сохранятся.")) return;
+                  void run(() => installMegaNode({ data: { id: node.id, replace } }), "Агент установлен");
+                }}>
+                {node.status !== "new" || node.agentVersion ? "Обновить агент" : "Установить агент"}
               </button>
               {/SHA256:/.test(node.detail) ? (
                 <button
@@ -126,19 +177,33 @@ export function MegaAdmin() {
                 type="button"
                 disabled={busy}
                 className="press h-9 rounded-lg border border-line px-2 text-xs disabled:opacity-40"
-                onClick={() => {
-                  setEditId(node.id);
-                  setEditName(node.name);
-                  setEditHost(node.host);
-                  setEditUser(node.sshUser);
-                  setEditSsh(String(node.sshPort));
-                  setEditDisk(node.diskName);
-                  setEditPort(String(node.agentPort));
-                  setEditPassword("");
-                }}
+                onClick={() => edit(node)}
               >
-                Изменить
+                {node.domain ? "Изменить" : "Изменить / добавить домен"}
               </button>
+              {node.domain ? (
+                <button type="button" disabled={busy} className="press h-9 rounded-lg border border-line px-2 text-xs disabled:opacity-40"
+                  onClick={() => void run(() => checkMegaNodeDomain({ data: node.id }), "Проверка DNS выполнена")}>
+                  Проверить DNS снова
+                </button>
+              ) : null}
+              <button type="button" disabled={busy} className="press h-9 rounded-lg border border-line px-2 text-xs disabled:opacity-40"
+                onClick={() => {
+                  setEditId(null);
+                  setFloorId(node.id);
+                  setFloor(node.floorOverride ? String(node.floorOverride / MEGA_GIB) : "");
+                }}>
+                Настроить запас
+              </button>
+              {node.status === "ready" ? (
+                <button type="button" disabled={busy} className="press h-9 rounded-lg border border-line px-2 text-xs disabled:opacity-40"
+                  onClick={() => {
+                    if (!window.confirm("Сменить ключ узла? Выданные ссылки и текущая передача могут прерваться.")) return;
+                    void run(() => installMegaNode({ data: { id: node.id, rotate: true } }), "Ключ узла сменён");
+                  }}>
+                  Сменить ключ узла
+                </button>
+              ) : null}
               <button
                 type="button"
                 disabled={busy}
@@ -151,6 +216,24 @@ export function MegaAdmin() {
                 Убрать
               </button>
             </div>
+            {floorId === node.id ? (
+              <form className="mt-3 space-y-2" onSubmit={(event) => {
+                event.preventDefault();
+                void run(async () => {
+                  const next = await setMegaNodeFloor({ data: { id: node.id, floor: floor ? Math.round(Number(floor) * MEGA_GIB) : null } });
+                  setFloorId(null);
+                  return next;
+                }, "Запас обновлён");
+              }}>
+                <label className="block text-xs text-faint">
+                  Запас свободного места, ГиБ
+                  <input className="field mt-1" type="number" min={1} step="any" value={floor}
+                    onChange={(event) => setFloor(event.target.value)} placeholder="Автоматически: от 5 ГиБ или 10% диска" />
+                </label>
+                <button type="submit" disabled={busy} className="press h-9 rounded-lg bg-accent px-3 text-xs font-medium text-accent-fg disabled:opacity-40">Сохранить запас</button>
+                <button type="button" className="press ml-2 h-9 rounded-lg border border-line px-3 text-xs" onClick={() => setFloorId(null)}>Отмена</button>
+              </form>
+            ) : null}
             {editId === node.id ? (
               <form
                 className="mt-3 space-y-2"
@@ -162,6 +245,7 @@ export function MegaAdmin() {
                         id: node.id,
                         name: editName,
                         host: editHost,
+                        domain: editDomain,
                         sshUser: editUser,
                         sshPort: Number(editSsh),
                         password: editPassword,
@@ -197,6 +281,10 @@ export function MegaAdmin() {
                     <input className="field mt-1 tabular-nums" inputMode="numeric" value={editSsh} onChange={(event) => setEditSsh(event.target.value.replace(/[^\d]/g, "").slice(0, 5))} />
                   </label>
                 </div>
+                <label className="block text-xs text-faint">
+                  Домен узла
+                  <input className="field mt-1" value={editDomain} autoCapitalize="none" placeholder="disk.vvvion.space" onChange={(event) => setEditDomain(event.target.value)} />
+                </label>
                 <SecretInput value={editPassword} onChange={setEditPassword} autoComplete="off" maxLength={200} label="Новый пароль" placeholder="Пусто — оставить прежний" />
                 <label className="block text-xs text-faint">
                   Порт диска
@@ -213,8 +301,8 @@ export function MegaAdmin() {
                 <p className="text-[13px] text-muted">Если меняете адрес, порт или имя диска, после записи нажмите «Поставить снова».</p>
               </form>
             ) : null}
-          </li>
-        ))}
+          </li>;
+        })}
       </ul>
       <form
         className="mt-4 space-y-2 rounded-2xl border border-line bg-bg p-3"
@@ -225,6 +313,8 @@ export function MegaAdmin() {
               data: {
                 name,
                 host,
+                domain,
+                withoutDomain,
                 sshUser,
                 sshPort: Number(sshPort),
                 password,
@@ -234,6 +324,8 @@ export function MegaAdmin() {
             });
             setName("");
             setHost("");
+            setDomain("");
+            setWithoutDomain(false);
             setPassword("");
             setDiskName("");
             return next;
@@ -263,6 +355,16 @@ export function MegaAdmin() {
             <input className="field mt-1 tabular-nums" inputMode="numeric" value={sshPort} onChange={(event) => setSshPort(event.target.value.replace(/[^\d]/g, "").slice(0, 5))} />
           </label>
         </div>
+        <label className="block text-xs text-faint">
+          Домен узла
+          <input className="field mt-1" value={domain} autoCapitalize="none" placeholder="disk.vvvion.space" onChange={(event) => setDomain(event.target.value)} />
+        </label>
+        {!domain.trim() ? (
+          <label className="flex items-center gap-2 text-xs text-muted">
+            <input type="checkbox" required checked={withoutDomain} onChange={(event) => setWithoutDomain(event.target.checked)} />
+            Без домена. Файлы будут передаваться через сайт.
+          </label>
+        ) : null}
         <SecretInput value={password} onChange={setPassword} autoComplete="off" maxLength={200} label="Пароль root" placeholder="Пароль сервера" />
         <label className="block text-xs text-faint">
           Порт диска
