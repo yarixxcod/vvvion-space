@@ -5,7 +5,6 @@ import { assertActive, assertAdmin } from "@/lib/social/access";
 import { isUniqueViolation } from "@/lib/social/sql-error";
 import { priceOf } from "@/lib/social/prices";
 import {
-  AGENT_SOURCE,
   agentPortOk,
   diskNameOk,
   entryName,
@@ -14,11 +13,14 @@ import {
   MEGA_DAYS,
   MEGA_PRICE,
   MEGA_QUOTA,
-  puttyScript,
   siteOrigin,
   sshPortOk,
   sshUserOk,
 } from "@/lib/social/mega-plan";
+import { AGENT_SOURCE, AGENT_VERSION } from "@/lib/social/mega-agent-source";
+import { puttyScript } from "@/lib/social/mega-install";
+import { megaBrowserOrigin } from "@/lib/social/mega-browser-origins";
+import type { MegaTls } from "@/lib/social/mega-tls.server";
 import { isMusicFile } from "@/lib/music/tags";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -63,16 +65,61 @@ export type MegaNodePublic = {
   detail: string;
   used: number;
   subscribers: number;
+  domain: string | null;
+  domainStatus: "none" | "pending" | "ok" | "mismatch";
+  domainDetail: string;
+  domainCheckedAt: string | null;
+  tlsMode: MegaTls["tlsMode"];
+  agentVersion: number;
+  certExpiresAt: string | null;
+  total: number | null;
+  free: number | null;
+  reserved: number | null;
+  floor: number | null;
+  floorOverride: number | null;
+  healthAt: string | null;
 };
 
-type NodeLink = {
+type NodeLink = MegaTls & {
   id: string;
   host: string;
   port: number;
   token: string;
   diskName: string;
   status: string;
+  directDomain: string | null;
 };
+
+type LinkRow = {
+  id: string;
+  host: string;
+  agent_port: number;
+  agent_token: string;
+  disk_name: string;
+  status: string;
+  tls_mode: MegaTls["tlsMode"];
+  agent_version: number;
+  tls_domain: string | null;
+  domain: string | null;
+  domain_status: MegaNodePublic["domainStatus"];
+  cert_pem: string | null;
+  cert_fingerprint: string | null;
+};
+
+function nodeLink(row: LinkRow): NodeLink {
+  let token = "";
+  try {
+    token = openSeal(row.agent_token);
+  } catch {
+    /* An unreadable token keeps the node offline until credentials are repaired. */
+  }
+  return {
+    id: row.id, host: row.host, port: Number(row.agent_port), diskName: row.disk_name, token,
+    status: row.status, tlsMode: row.tls_mode, agentVersion: row.agent_version,
+    domain: row.tls_domain, certPem: row.cert_pem, fingerprint: row.cert_fingerprint,
+    directDomain: row.domain_status === "ok" && row.domain === row.tls_domain ? row.domain : null,
+  };
+}
 
 function serverCrypto(): typeof import("node:crypto") {
   const builtin = process.getBuiltinModule?.("node:crypto");
@@ -147,70 +194,20 @@ async function ensureNode(userId: string): Promise<void> {
 
 async function linkOf(userId: string): Promise<NodeLink | null> {
   const sql = await getSql();
-  const rows = await sql<{
-    id: string;
-    host: string;
-    agent_port: number;
-    agent_token: string;
-    disk_name: string;
-    status: string;
-  }>`
-    select n.id, n.host, n.agent_port, n.agent_token, n.disk_name, n.status
-    from mega_grants g
-    join mega_nodes n on n.id = g.node_id
+  const rows = await sql<LinkRow>`
+    select n.* from mega_grants g join mega_nodes n on n.id = g.node_id
     where g.user_id = ${userId}
-    limit 1
   `;
-  const row = rows[0];
-  if (!row) return null;
-  let token = "";
-  try {
-    token = openSeal(row.agent_token);
-  } catch {
-    token = "";
-  }
-  return {
-    id: row.id,
-    host: row.host,
-    port: Number(row.agent_port),
-    token,
-    diskName: row.disk_name,
-    status: row.status,
-  };
+  return rows[0] ? nodeLink(rows[0]) : null;
 }
 
 async function linkForFile(userId: string, fileId: string): Promise<NodeLink | null> {
   const sql = await getSql();
-  const rows = await sql<{
-    id: string;
-    host: string;
-    agent_port: number;
-    agent_token: string;
-    disk_name: string;
-    status: string;
-  }>`
-    select n.id, n.host, n.agent_port, n.agent_token, n.disk_name, n.status
-    from mega_entries e
-    join mega_nodes n on n.id = e.node_id
+  const rows = await sql<LinkRow>`
+    select n.* from mega_entries e join mega_nodes n on n.id = e.node_id
     where e.id = ${fileId} and e.user_id = ${userId}
-    limit 1
   `;
-  const row = rows[0];
-  if (!row) return linkOf(userId);
-  let token = "";
-  try {
-    token = openSeal(row.agent_token);
-  } catch {
-    token = "";
-  }
-  return {
-    id: row.id,
-    host: row.host,
-    port: Number(row.agent_port),
-    token,
-    diskName: row.disk_name,
-    status: row.status,
-  };
+  return rows[0] ? nodeLink(rows[0]) : linkOf(userId);
 }
 
 async function claimLeastNode(bytes: number): Promise<string> {
@@ -514,7 +511,8 @@ async function pause(ms: number) {
 async function callAgent(link: NodeLink, method: string, path: string, body?: Uint8Array | ReadableStream<Uint8Array>, extra?: Record<string, string>, length?: number, timeoutMs?: number, idleMs?: number): Promise<Response> {
   if (!link.token || !hostOk(link.host) || !agentPortOk(link.port)) throw new Error("Диск сейчас не отвечает");
   const streaming = method === "GET" && path.startsWith("/blob/");
-  const tries = streaming ? 1 : 2;
+  const tries = streaming || (body && !(body instanceof Uint8Array)) ? 1 : 2;
+  const { requestMegaAgent, CERT_ERROR } = await import("@/lib/social/mega-tls.server");
   let last = "Диск не ответил";
   for (let attempt = 0; attempt < tries; attempt += 1) {
     const ctrl = new AbortController();
@@ -537,19 +535,8 @@ async function callAgent(link: NodeLink, method: string, path: string, body?: Ui
     bump();
     try {
       const headers = new Headers({ Authorization: `Bearer ${link.token}`, ...extra });
-      const streamed = Boolean(body) && !(body instanceof Uint8Array);
       if (body) headers.set("content-length", String(body instanceof Uint8Array ? body.byteLength : length || 0));
-      const res = await fetch(`http://${link.host}:${link.port}${path}`, {
-        method,
-        headers,
-        body: body instanceof Uint8Array ? Buffer.from(body) : body,
-        signal: ctrl.signal,
-        ...(streamed ? { duplex: "half" as const } : {}),
-      });
-      if (!streaming && !res.ok) {
-        const snippet = await res.clone().text().catch(() => "");
-        console.error("[mega]", method, res.status, path, snippet.replace(/\s+/g, " ").slice(0, 180));
-      }
+      const res = await requestMegaAgent(link, method, path, headers, ctrl.signal, body);
       if (!streaming || !res.body) {
         stop();
         return res;
@@ -579,8 +566,12 @@ async function callAgent(link: NodeLink, method: string, path: string, body?: Ui
       return new Response(stream, { status: res.status, statusText: res.statusText, headers: res.headers });
     } catch (error) {
       stop();
-      const name = error instanceof Error ? error.name : "error";
-      console.error("[mega]", method, name, path);
+      if (error instanceof Error && error.message === CERT_ERROR) {
+        const sql = await getSql();
+        await sql`update mega_nodes set status = 'error', detail = ${CERT_ERROR}
+          where id = ${link.id} and cert_fingerprint is not distinct from ${link.fingerprint}`;
+        throw error;
+      }
       last = "Диск не ответил";
       if (attempt + 1 >= tries) break;
       await pause(350 * (attempt + 1));
@@ -589,27 +580,43 @@ async function callAgent(link: NodeLink, method: string, path: string, body?: Ui
   throw new Error(last);
 }
 
-async function refreshUsed(link: NodeLink): Promise<void> {
-  const sql = await getSql();
-  try {
-    const res = await callAgent(link, "GET", "/health");
-    const body = (await res.json()) as { used?: number };
-    if (res.ok && Number.isFinite(Number(body.used))) {
-      await sql`update mega_nodes set used_bytes = ${Number(body.used)} where id = ${link.id}`;
-      return;
-    }
-  } catch {
-    /* fall through to the ledger */
-  }
-  await sql`
-    update mega_nodes n
-    set used_bytes = (
-      select coalesce(sum(e.bytes), 0)
-      from mega_entries e
-      where e.node_id = n.id and e.kind = 'file' and e.status = 'ok'
+type AgentHealth = {
+  ok?: boolean; used?: number; ours?: number; total?: number; free?: number; reserved?: number;
+  floor?: number; agent_version?: number; cert_expires_at?: number;
+};
+
+async function readHealth(link: NodeLink, candidate = false): Promise<AgentHealth> {
+  const response = candidate
+    ? await (await import("@/lib/social/mega-tls.server")).requestMegaAgent(
+      link, "GET", "/health", new Headers({ Authorization: `Bearer ${link.token}` }), AbortSignal.timeout(8_000),
     )
-    where n.id = ${link.id}
-  `;
+    : await callAgent(link, "GET", "/health", undefined, undefined, undefined, 8_000);
+  const health = (await response.json().catch(() => null)) as AgentHealth | null;
+  if (!response.ok || !health?.ok || (link.agentVersion > 0 && (
+    health.agent_version !== link.agentVersion ||
+    [health.ours, health.total, health.free, health.reserved, health.floor, health.cert_expires_at]
+      .some((n) => !Number.isSafeInteger(n) || Number(n) < 0)
+  ))) throw new Error("Узел не подтвердил состояние");
+  return health;
+}
+
+async function recordHealth(link: NodeLink, health: AgentHealth) {
+  const sql = await getSql();
+  const certExpires = health.cert_expires_at ? new Date(health.cert_expires_at * 1000).toISOString() : null;
+  await sql`update mega_nodes set used_bytes = ${health.ours ?? health.used ?? 0},
+    total_bytes = ${health.total ?? null}, free_bytes = ${health.free ?? null},
+    reserved_bytes = ${health.reserved ?? null}, floor_bytes = ${health.floor ?? null},
+    cert_expires_at = coalesce(${certExpires}::timestamptz, cert_expires_at), health_at = now()
+    where id = ${link.id} and agent_version = ${link.agentVersion}
+      and cert_fingerprint is not distinct from ${link.fingerprint}`;
+}
+
+async function refreshUsed(link: NodeLink): Promise<void> {
+  try {
+    await recordHealth(link, await readHealth(link));
+  } catch {
+    // Preserve the last measured free space and timestamp if the agent is unreachable.
+  }
 }
 
 async function dropRemote(link: NodeLink, userId: string, ids: string[]): Promise<void> {
@@ -1317,6 +1324,7 @@ function nodeInput(input: unknown): {
   password: string;
   diskName: string;
   agentPort: number;
+  rawDomain: string;
 } {
   const raw = input && typeof input === "object" ? (input as Record<string, unknown>) : {};
   const id = typeof raw.id === "string" && UUID.test(raw.id) ? raw.id : null;
@@ -1336,15 +1344,15 @@ function nodeInput(input: unknown): {
   if ((!id && password.length < 1) || password.length > 200) throw new Error("Нужен пароль");
   if (!diskNameOk(diskName)) throw new Error("Имя диска: латиница, цифры и дефис");
   if (!agentPortOk(agentPort)) throw new Error("Порт диска с 1024, кроме 8443. 443 не занимаем");
-  return { id, name, host, sshPort, sshUser, password, diskName, agentPort };
+  const rawDomain = typeof raw.domain === "string" ? raw.domain.trim() : "";
+  if (!id && !rawDomain && raw.withoutDomain !== true) throw new Error("Введите домен или подтвердите работу через сайт");
+  return { id, name, host, sshPort, sshUser, password, diskName, agentPort, rawDomain };
 }
 
 async function listNodes(): Promise<MegaNodePublic[]> {
   const sql = await getSql();
-  const rows = await sql<{
-    id: string;
+  const rows = await sql<LinkRow & {
     name: string;
-    host: string;
     ssh_port: number;
     ssh_user: string;
     disk_name: string;
@@ -1353,8 +1361,18 @@ async function listNodes(): Promise<MegaNodePublic[]> {
     detail: string;
     used_bytes: number | string;
     subscribers: number | string;
+    domain_detail: string;
+    domain_checked_at: string | null;
+    cert_expires_at: string | null;
+    total_bytes: number | string | null;
+    free_bytes: number | string | null;
+    reserved_bytes: number | string | null;
+    floor_bytes: number | string | null;
+    floor_override_bytes: number | string | null;
+    health_at: string | null;
   }>`
-    select n.id, n.name, n.host, n.ssh_port, n.ssh_user, n.disk_name, n.agent_port, n.status, n.detail, n.used_bytes,
+    select n.*, n.domain_checked_at::text as domain_checked_at, n.cert_expires_at::text as cert_expires_at,
+           n.health_at::text as health_at,
            (select count(*) from mega_grants g where g.node_id = n.id) as subscribers
     from mega_nodes n
     order by n.created_at asc
@@ -1371,6 +1389,14 @@ async function listNodes(): Promise<MegaNodePublic[]> {
     detail: row.detail,
     used: Number(row.used_bytes) || 0,
     subscribers: Number(row.subscribers) || 0,
+    domain: row.domain, domainStatus: row.domain_status, domainDetail: row.domain_detail,
+    domainCheckedAt: row.domain_checked_at, tlsMode: row.tls_mode, agentVersion: row.agent_version,
+    certExpiresAt: row.cert_expires_at, healthAt: row.health_at,
+    total: row.total_bytes === null ? null : Number(row.total_bytes),
+    free: row.free_bytes === null ? null : Number(row.free_bytes),
+    reserved: row.reserved_bytes === null ? null : Number(row.reserved_bytes),
+    floor: row.floor_bytes === null ? null : Number(row.floor_bytes),
+    floorOverride: row.floor_override_bytes === null ? null : Number(row.floor_override_bytes),
   }));
 }
 
@@ -1381,156 +1407,158 @@ export const listMegaNodes = createServerFn({ method: "GET" })
     return listNodes();
   });
 
+async function domainReport(domain: string, host: string) {
+  const { checkMegaDns } = await import("@/lib/social/mega-domain.server");
+  try {
+    return await checkMegaDns(domain, host);
+  } catch (error) {
+    return { status: "mismatch" as const, detail: error instanceof Error && /^DNS указывает|^Для домена/.test(error.message)
+      ? error.message : "Проверка DNS недоступна. Повторите позже." };
+  }
+}
+
 export const saveMegaNode = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator(nodeInput)
   .handler(async ({ context, data }) => {
     await assertAdmin(context.userId);
+    const { normalizeMegaDomain } = await import("@/lib/social/mega-domain.server");
+    const domain = data.rawDomain ? normalizeMegaDomain(data.rawDomain, process.env.MEGA_DOMAIN_SUFFIX) : null;
+    const report = domain ? await domainReport(domain, data.host) : { status: "none", detail: "" };
     const sql = await getSql();
-    if (data.id) {
-      const rows = await sql<{
-        host: string;
-        ssh_port: number;
-        ssh_user: string;
-        disk_name: string;
-        agent_port: number;
-        status: string;
-        detail: string;
-        ssh_host_key: string;
-      }>`
-        select host, ssh_port, ssh_user, disk_name, agent_port, status, detail, ssh_host_key
-        from mega_nodes where id = ${data.id}
-      `;
-      const row = rows[0];
-      if (!row) throw new Error("Сервер не найден");
-      const same =
-        row.host === data.host &&
-        Number(row.ssh_port) === data.sshPort &&
-        row.ssh_user === data.sshUser &&
-        row.disk_name === data.diskName &&
-        Number(row.agent_port) === data.agentPort;
-      const status = same ? row.status : "new";
-      const detail = same ? row.detail : "Данные обновлены. Поставьте снова.";
-      const hostKey = same ? row.ssh_host_key : "";
-      try {
-        if (data.password) {
-          await sql`
-            update mega_nodes
-            set name = ${data.name}, host = ${data.host}, ssh_port = ${data.sshPort}, ssh_user = ${data.sshUser},
-                ssh_secret = ${seal(data.password)}, disk_name = ${data.diskName}, agent_port = ${data.agentPort},
-                status = ${status}, detail = ${detail}, ssh_host_key = ${hostKey}
-            where id = ${data.id}
-          `;
-        } else {
-          await sql`
-            update mega_nodes
-            set name = ${data.name}, host = ${data.host}, ssh_port = ${data.sshPort}, ssh_user = ${data.sshUser},
-                disk_name = ${data.diskName}, agent_port = ${data.agentPort}, status = ${status}, detail = ${detail},
-                ssh_host_key = ${hostKey}
-            where id = ${data.id}
-          `;
-        }
-      } catch (error) {
-        const text = error instanceof Error ? error.message : "";
-        if (text.toLowerCase().includes("unique") || text.includes("mega_nodes_host")) throw new Error("Такой сервер уже есть");
-        throw new Error("Сервер не записался");
-      }
-      return listNodes();
-    }
-    const id = crypto.randomUUID();
-    const token = serverCrypto().randomBytes(24).toString("hex");
     try {
-      await sql`
-        insert into mega_nodes (id, name, host, ssh_port, ssh_user, ssh_secret, disk_name, agent_port, agent_token, status, detail)
-        values (
-          ${id}, ${data.name}, ${data.host}, ${data.sshPort}, ${data.sshUser}, ${seal(data.password)},
-          ${data.diskName}, ${data.agentPort}, ${seal(token)}, 'new', 'Ещё не поставлен'
-        )
-      `;
+      if (data.id) {
+        const saved = await sql<{ id: string }>`
+          update mega_nodes n set name = ${data.name}, host = ${data.host}, ssh_port = ${data.sshPort},
+            ssh_user = ${data.sshUser}, ssh_secret = coalesce(${data.password ? seal(data.password) : null}, n.ssh_secret),
+            disk_name = ${data.diskName}, agent_port = ${data.agentPort},
+            domain = ${domain}, domain_status = ${report.status}, domain_detail = ${report.detail},
+            domain_checked_at = case when ${domain}::text is null then null else now() end,
+            status = case when n.host != ${data.host} or n.agent_port != ${data.agentPort} or n.disk_name != ${data.diskName} then 'new' else n.status end,
+            ssh_host_key = case when n.host != ${data.host} or n.ssh_port != ${data.sshPort} then '' else n.ssh_host_key end
+          where id = ${data.id} and (install_until is null or install_until < now())
+            and ((n.host = ${data.host} and n.agent_port = ${data.agentPort} and n.disk_name = ${data.diskName})
+                 or not exists (select 1 from mega_entries e where e.node_id = n.id))
+          returning id
+        `;
+        if (!saved[0]) throw new Error("Нельзя переназначить диск с файлами или изменить узел во время обновления");
+      } else {
+        await sql`
+          insert into mega_nodes (id, name, host, ssh_port, ssh_user, ssh_secret, disk_name, agent_port, agent_token, status, detail,
+             domain, domain_status, domain_detail, domain_checked_at)
+          values (${crypto.randomUUID()}, ${data.name}, ${data.host}, ${data.sshPort}, ${data.sshUser}, ${seal(data.password)},
+            ${data.diskName}, ${data.agentPort}, ${seal(serverCrypto().randomBytes(24).toString("hex"))},
+            'new', 'Ещё не поставлен', ${domain}, ${report.status}, ${report.detail},
+            case when ${domain}::text is null then null else now() end)
+        `;
+      }
     } catch (error) {
-      const text = error instanceof Error ? error.message : "";
-      if (text.toLowerCase().includes("unique") || text.includes("mega_nodes_host")) throw new Error("Такой сервер уже есть");
-      throw new Error("Сервер не записался");
+      if (isUniqueViolation(error)) throw new Error("Такой домен или сервер уже зарегистрирован");
+      throw error;
     }
+    const changed = data.id && domain && report.status === "ok"
+      ? await sql<{ id: string }>`
+          select id from mega_nodes where id = ${data.id} and status = 'ready'
+            and domain = ${domain} and tls_domain is distinct from domain and ssh_host_key != ''
+        ` : [];
+    if (data.id && changed.length) await applyNodeAgent(data.id, false, true);
     return listNodes();
   });
 
-async function secretOf(id: string): Promise<{ host: string; sshPort: number; sshUser: string; password: string; diskName: string; agentPort: number; token: string; hostKey: string }> {
+async function secretOf(id: string) {
   const sql = await getSql();
-  const rows = await sql<{
-    host: string;
-    ssh_port: number;
-    ssh_user: string;
-    ssh_secret: string;
-    disk_name: string;
-    agent_port: number;
-    agent_token: string;
-    ssh_host_key: string;
-  }>`
-    select host, ssh_port, ssh_user, ssh_secret, disk_name, agent_port, agent_token, ssh_host_key
-    from mega_nodes where id = ${id}
-  `;
+  const rows = await sql<LinkRow & {
+    ssh_port: number; ssh_user: string; ssh_secret: string; ssh_host_key: string;
+    floor_override_bytes: number | string | null;
+  }>`select * from mega_nodes where id = ${id}`;
   const row = rows[0];
   if (!row) throw new Error("Сервер не найден");
   try {
     return {
-      host: row.host,
-      sshPort: Number(row.ssh_port),
-      sshUser: row.ssh_user,
-      password: openSeal(row.ssh_secret),
-      diskName: row.disk_name,
-      agentPort: Number(row.agent_port),
-      token: openSeal(row.agent_token),
-      hostKey: row.ssh_host_key || "",
+      ...nodeLink(row), sshPort: Number(row.ssh_port), sshUser: row.ssh_user, password: openSeal(row.ssh_secret),
+      agentPort: Number(row.agent_port), hostKey: row.ssh_host_key || "", requestedDomain: row.domain,
+      floor: Number(row.floor_override_bytes) || 0,
     };
   } catch {
     throw new Error("Пароль не прочитался. Добавьте сервер заново");
   }
 }
 
+function nodeId(input: unknown) {
+  if (typeof input !== "string" || !UUID.test(input)) throw new Error("Сервер не найден");
+  return input;
+}
+
+async function applyNodeAgent(id: string, rotate: boolean, replace: boolean): Promise<void> {
+  const sql = await getSql();
+  const locked = await sql<{ id: string }>`
+    update mega_nodes set install_until = now() + interval '6 minutes'
+    where id = ${id} and (install_until is null or install_until < now()) returning id
+  `;
+  if (!locked[0]) throw new Error("Этот узел уже обновляется или удалён");
+  try {
+    const node = await secretOf(id);
+    if (!node.password) throw new Error("Добавьте SSH-доступ в настройках узла");
+    if (!node.token) throw new Error("Ключ узла не прочитался");
+    if (rotate && node.status === "new") throw new Error("Сначала установите агент");
+    const report = node.requestedDomain ? await domainReport(node.requestedDomain, node.host) : null;
+    if (report) await sql`update mega_nodes set domain_status = ${report.status}, domain_detail = ${report.detail},
+      domain_checked_at = now() where id = ${id}`;
+    const token = rotate ? serverCrypto().randomBytes(24).toString("hex") : node.token;
+    const { installAgent } = await import("@/lib/social/mega-ssh.server");
+    await installAgent({
+      host: node.host, port: node.sshPort, username: node.sshUser, password: node.password,
+      disk: node.diskName, agentPort: node.agentPort, token, hostKey: node.hostKey,
+    }, { domain: report?.status === "ok" ? node.requestedDomain : null, floor: node.floor, replace },
+    async (info) => {
+      const link = { ...node, ...info, token };
+      const health = await readHealth(link, true);
+      if (health.floor !== undefined && node.floor && health.floor !== node.floor) {
+        throw new Error("Агент не подтвердил запас места");
+      }
+      await sql`update mega_nodes set status = 'ready',
+        detail = ${info.detail || "Работает"}, agent_token = ${seal(token)}, tls_mode = ${info.tlsMode},
+        tls_domain = ${info.domain}, cert_pem = ${info.certPem}, cert_fingerprint = ${info.fingerprint},
+        cert_expires_at = ${info.expires}, agent_version = ${info.agentVersion},
+        used_bytes = ${health.ours ?? 0}, total_bytes = ${health.total ?? null}, free_bytes = ${health.free ?? null},
+        reserved_bytes = ${health.reserved ?? null}, floor_bytes = ${health.floor ?? null}, health_at = now()
+        where id = ${id}`;
+    });
+  } catch (error) {
+    const detail = error instanceof Error ? error.message.slice(0, 180) : "Обновление не удалось";
+    await sql`update mega_nodes set detail = ${detail} where id = ${id}`;
+    throw new Error(detail);
+  } finally {
+    await sql`update mega_nodes set install_until = null where id = ${id}`;
+  }
+}
+
 export const installMegaNode = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: unknown) => {
-    const id = typeof input === "string" ? input : input && typeof input === "object" ? (input as { id?: unknown }).id : "";
-    if (typeof id !== "string" || !UUID.test(id)) throw new Error("Сервер не найден");
-    return id;
+    const value = typeof input === "object" && input ? input as { id?: unknown; replace?: unknown; rotate?: unknown } : { id: input };
+    return { id: nodeId(value.id), replace: value.replace === true || value.rotate === true, rotate: value.rotate === true };
   })
   .handler(async ({ context, data }) => {
     await assertAdmin(context.userId);
+    await applyNodeAgent(data.id, data.rotate, data.replace);
+    return listNodes();
+  });
+
+export const checkMegaNodeDomain = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator(nodeId)
+  .handler(async ({ context, data }) => {
+    await assertAdmin(context.userId);
     const node = await secretOf(data);
-    const sql = await getSql();
-    try {
-      const { installAgent } = await import("@/lib/social/mega-ssh.server");
-      await installAgent({
-        host: node.host,
-        port: node.sshPort,
-        username: node.sshUser,
-        password: node.password,
-        disk: node.diskName,
-        agentPort: node.agentPort,
-        token: node.token,
-        hostKey: node.hostKey,
-      });
-      const probe = await fetch(`http://${node.host}:${node.agentPort}/health`, {
-        headers: { Authorization: `Bearer ${node.token}` },
-        signal: AbortSignal.timeout(8000),
-      }).catch(() => null);
-      const body = probe ? ((await probe.json().catch(() => null)) as { ok?: boolean; used?: number } | null) : null;
-      if (!probe?.ok || !body?.ok) {
-        await sql`update mega_nodes set status = 'error', detail = 'Скрипт запущен, снаружи порт не открыт' where id = ${data}`;
-        throw new Error("Скрипт запущен, снаружи порт не открыт");
+    if (node.requestedDomain) {
+      const report = await domainReport(node.requestedDomain, node.host);
+      const sql = await getSql();
+      await sql`update mega_nodes set domain_status = ${report.status}, domain_detail = ${report.detail},
+        domain_checked_at = now() where id = ${data} and domain = ${node.requestedDomain}`;
+      if (report.status === "ok" && node.status === "ready" && node.hostKey && node.domain !== node.requestedDomain) {
+        await applyNodeAgent(data, false, true);
       }
-      await sql`
-        update mega_nodes
-        set status = 'ready', detail = 'Работает', used_bytes = ${Number(body.used) || 0}
-        where id = ${data}
-      `;
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "Не поставилось";
-      if (message !== "Скрипт запущен, снаружи порт не открыт") {
-        await sql`update mega_nodes set status = 'error', detail = ${message.slice(0, 180)} where id = ${data}`;
-      }
-      throw new Error(message);
     }
     return listNodes();
   });
@@ -1548,8 +1576,10 @@ export const trustMegaHost = createServerFn({ method: "POST" })
     await assertAdmin(context.userId);
     const node = await secretOf(data.id);
     const { peekHostKey } = await import("@/lib/social/mega-ssh.server");
+    const [host] = await (await import("@/lib/security/net-guard")).lookupPublic(node.host);
+    if (!host) throw new Error("Адрес не найден");
     const seen = await peekHostKey({
-      host: node.host,
+      host,
       port: node.sshPort,
       username: node.sshUser,
       password: node.password,
@@ -1559,7 +1589,7 @@ export const trustMegaHost = createServerFn({ method: "POST" })
     });
     if (seen !== data.fingerprint) throw new Error("Отпечаток сервера уже другой. Нажмите «Поставить» ещё раз");
     const sql = await getSql();
-    await sql`update mega_nodes set ssh_host_key = ${seen}, status = 'new', detail = 'Отпечаток подтверждён. Можно ставить скрипт' where id = ${data.id}`;
+    await sql`update mega_nodes set ssh_host_key = ${seen}, detail = 'Отпечаток подтверждён. Можно ставить скрипт' where id = ${data.id}`;
     return listNodes();
   });
 
@@ -1574,18 +1604,14 @@ export const checkMegaNode = createServerFn({ method: "POST" })
     await assertAdmin(context.userId);
     const node = await secretOf(data);
     const sql = await getSql();
-    const probe = await fetch(`http://${node.host}:${node.agentPort}/health`, {
-      headers: { Authorization: `Bearer ${node.token}` },
-      signal: AbortSignal.timeout(8000),
-    }).catch(() => null);
-    const body = probe ? ((await probe.json().catch(() => null)) as { ok?: boolean; used?: number } | null) : null;
-    if (!probe?.ok || !body?.ok) {
-      await sql`update mega_nodes set status = 'error', detail = 'Не отвечает' where id = ${data}`;
-    } else {
-      await sql`
-        update mega_nodes set status = 'ready', detail = 'Работает', used_bytes = ${Number(body.used) || 0}
-        where id = ${data}
-      `;
+    try {
+      await recordHealth(node, await readHealth(node));
+      await sql`update mega_nodes set status = 'ready', detail = case when status != 'ready' then 'Работает' else detail end
+        where id = ${data} and (install_until is null or install_until < now())`;
+    } catch (error) {
+      const detail = error instanceof Error && error.message.startsWith("Сертификат") ? error.message : "Узел не отвечает";
+      await sql`update mega_nodes set status = 'error', detail = ${detail}
+        where id = ${data} and (install_until is null or install_until < now())`;
     }
     return listNodes();
   });
@@ -1628,6 +1654,7 @@ export const puttyMegaScript = createServerFn({ method: "POST" })
   })
   .handler(async ({ context, data }) => {
     await assertAdmin(context.userId);
+    if (!megaBrowserOrigin(data.origin)) throw new Error("Откройте официальный сайт для подключения узла");
     const ticket = serverCrypto().randomBytes(24).toString("hex");
     const sql = await getSql();
     await sql`
@@ -1707,63 +1734,47 @@ async function issueAgent(ticket: string): Promise<Response> {
 }
 
 async function acceptMachine(request: Request): Promise<Response> {
-  let body: { ticket?: unknown; host?: unknown; port?: unknown };
-  try {
-    body = (await request.json()) as { ticket?: unknown; host?: unknown; port?: unknown };
-  } catch {
-    return joinJson(400, { message: "Не разобрать" });
+  const body = await request.json().catch(() => null) as { ticket?: string; host?: string; port?: number; cert?: string; version?: number } | null;
+  const ticket = typeof body?.ticket === "string" ? body.ticket : "";
+  const host = typeof body?.host === "string" ? body.host.trim() : "";
+  const port = Number(body?.port);
+  const cert = typeof body?.cert === "string" ? body.cert : "";
+  const { isIP } = await import("node:net");
+  if (isIP(host) !== 4 || !agentPortOk(port) || body?.version !== AGENT_VERSION || cert.length > 4096 || !cert.startsWith("-----BEGIN CERTIFICATE-----")) {
+    return joinJson(400, { message: "Параметры узла не подходят. Скопируйте новый скрипт в панели." });
   }
-  const ticket = typeof body.ticket === "string" ? body.ticket : "";
-  const host = typeof body.host === "string" ? body.host.trim().toLowerCase() : "";
-  const port = Number(body.port);
-  if (!hostOk(host) || !agentPortOk(port)) return joinJson(400, { message: "Адрес или порт не подходит" });
   const row = await enrollOf(ticket);
   if (!row || row.used_at || !row.agent_token || !row.disk_name) return joinJson(404, { message: "Скрипт устарел. Возьмите новый в панели." });
   if (Number(row.agent_port) !== port) return joinJson(400, { message: "Порт не совпал" });
   const id = crypto.randomUUID();
-  const sql = await getSql();
-  const taken = await sql<{ id: string }>`
-    update mega_enrolls set used_at = now()
-    where id = ${row.id} and used_at is null
-    returning id
-  `;
-  if (!taken[0]) return joinJson(404, { message: "Скрипт уже использован" });
   try {
-    await sql`
-      insert into mega_nodes (id, name, host, ssh_port, ssh_user, ssh_secret, disk_name, agent_port, agent_token, status, detail)
-      values (
-        ${id}, 'Новый диск', ${host}, 22, 'root', ${seal("")},
-        ${row.disk_name}, ${port}, ${row.agent_token}, 'new', 'Машина отметилась'
-      )
-    `;
-  } catch (error) {
-    await sql`update mega_enrolls set used_at = null where id = ${row.id}`;
-    const text = error instanceof Error ? error.message : "";
-    if (text.toLowerCase().includes("unique") || text.includes("mega_nodes_host")) return joinJson(409, { message: "Такой сервер уже есть" });
-    return joinJson(500, { message: "Диск не записался" });
-  }
-  let token = "";
-  try {
-    token = openSeal(row.agent_token);
+    const { certificateInfo } = await import("@/lib/social/mega-tls.server");
+    const { fingerprint, expires } = certificateInfo(cert);
+    const link: NodeLink = {
+      id, host, port, diskName: row.disk_name, token: openSeal(row.agent_token), status: "ready",
+      tlsMode: "pinned", agentVersion: AGENT_VERSION, domain: null, directDomain: null, certPem: cert, fingerprint,
+    };
+    const health = await readHealth(link, true);
+    return withTransaction(async (sql) => {
+      const taken = await sql<{ id: string }>`update mega_enrolls set used_at = now()
+        where id = ${row.id} and used_at is null and expires_at > now() returning id`;
+      if (!taken[0]) return joinJson(404, { message: "Скрипт устарел или уже использован" });
+      await sql`
+        insert into mega_nodes (id, name, host, ssh_port, ssh_user, ssh_secret, disk_name, agent_port, agent_token, status, detail,
+          tls_mode, agent_version, cert_pem, cert_fingerprint, cert_expires_at, health_at,
+          used_bytes, total_bytes, free_bytes, reserved_bytes, floor_bytes)
+        values (${id}, 'Новый диск', ${host}, 22, 'root', ${seal("")}, ${row.disk_name}, ${port}, ${row.agent_token},
+          'ready', 'Работает', 'pinned', ${AGENT_VERSION}, ${cert}, ${fingerprint}, ${expires}, now(),
+          ${health.ours ?? 0}, ${health.total ?? null}, ${health.free ?? null},
+          ${health.reserved ?? null}, ${health.floor ?? null})
+      `;
+      return joinJson(200, { ok: true, name: "Новый диск" });
+    }).catch((error: unknown) => isUniqueViolation(error)
+      ? joinJson(409, { message: "Такой сервер уже есть" })
+      : joinJson(500, { message: "Диск не записался" }));
   } catch {
-    token = "";
+    return joinJson(400, { message: "Сайт не подтвердил HTTPS. Проверьте публичный IP и открытый порт агента." });
   }
-  const probe = token
-    ? await fetch(`http://${host}:${port}/health`, {
-        headers: { Authorization: `Bearer ${token}` },
-        signal: AbortSignal.timeout(8000),
-      }).catch(() => null)
-    : null;
-  const health = probe ? ((await probe.json().catch(() => null)) as { ok?: boolean; used?: number } | null) : null;
-  if (probe?.ok && health?.ok) {
-    await sql`
-      update mega_nodes set status = 'ready', detail = 'Работает', used_bytes = ${Number(health.used) || 0}
-      where id = ${id}
-    `;
-  } else {
-    await sql`update mega_nodes set status = 'error', detail = 'Скрипт запущен, снаружи порт не открыт' where id = ${id}`;
-  }
-  return joinJson(200, { ok: true, name: "Новый диск" });
 }
 
 export async function handleMegaJoin(request: Request): Promise<Response> {

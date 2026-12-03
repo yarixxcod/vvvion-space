@@ -18,3 +18,5 @@ alter table mega_nodes add column if not exists floor_override_bytes bigint chec
 alter table mega_nodes add column if not exists domain_detail text not null default '';
 
 create unique index if not exists mega_nodes_domain_idx on mega_nodes (domain) where domain is not null;
+alter table mega_nodes add column if not exists tls_domain text;
+alter table mega_nodes add column if not exists install_until timestamptz;
