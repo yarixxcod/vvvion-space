@@ -517,7 +517,7 @@ export function App({
         onDeleteAll={() => void studio.removeAllChats()}
       />
       <div className="relative z-20 flex min-w-0 flex-1 flex-col">
-        <header className="relative z-[70] flex min-h-14 items-center gap-1.5 px-2 sm:gap-2 sm:px-4">
+        <header data-shell-header className="relative z-[70] flex min-h-14 items-center gap-1.5 px-2 sm:gap-2 sm:px-4">
           <button
             type="button"
             className="press inline-flex size-11 shrink-0 items-center justify-center rounded-2xl border border-line bg-elev/80 text-muted"

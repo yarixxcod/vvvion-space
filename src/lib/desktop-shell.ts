@@ -2,7 +2,8 @@
 export const DESKTOP_UA_SOURCE = "(?:^|\\s)VVVionDesktop\\/[0-9][^\\s]*(?=\\s|$)";
 
 const DESKTOP_UA = new RegExp(DESKTOP_UA_SOURCE, "u");
-const ANDROID_UA = /(?:^|\s)vvvionApp\/[^\s]*/u;
+export const ANDROID_UA_SOURCE = "(?:^|\\s)(?:vvvionApp|VVVionAndroid)\\/[^\\s]+";
+const ANDROID_UA = new RegExp(ANDROID_UA_SOURCE, "u");
 
 export function desktopUserAgent(ua: string): boolean {
   return DESKTOP_UA.test(ua);

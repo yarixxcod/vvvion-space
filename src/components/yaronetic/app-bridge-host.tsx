@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
-import { useNavigate } from "@tanstack/react-router";
+import { useNavigate, useRouter } from "@tanstack/react-router";
 import { appHas, appNotify, initAppBridge, isApp, nativeShell } from "@/lib/app-bridge";
+import { androidShellFrom, androidShellPath, notifyAndroidRoute } from "@/lib/android-shell";
 import { destinationFor, parseSitePath, type AppSearch } from "@/lib/app-nav";
 import { getBearerToken } from "@/lib/auth/client";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
@@ -24,6 +25,7 @@ function daysLeft(until: string | null) {
 
 export function AppBridgeHost() {
   const navigate = useNavigate();
+  const router = useRouter();
   const lang = useLang();
   const { user, isPending } = useCurrentUserState();
   const userId = user?.id ?? null;
@@ -93,6 +95,47 @@ export function AppBridgeHost() {
       window.removeEventListener("focusin", onViewport);
     };
   }, [navigate]);
+
+  useEffect(() => {
+    if (!androidShellFrom(navigator.userAgent)) return;
+    const go = (input: string) => {
+      const path = androidShellPath(input);
+      if (!path) return false;
+      if (path === "/shop") {
+        void navigate({ to: "/", search: { place: "shop", lang: langRef.current } });
+      } else {
+        router.history.push(path);
+      }
+      return true;
+    };
+    let frame = 0;
+    const report = () => {
+      window.cancelAnimationFrame(frame);
+      frame = window.requestAnimationFrame(() => {
+        const { pathname, search, hash } = window.location;
+        notifyAndroidRoute(window.VvvionApp, pathname + search + hash, document.title);
+      });
+    };
+    let bridge: Window["VvvionApp"];
+    const attach = () => {
+      bridge = window.VvvionApp;
+      try {
+        if (bridge) bridge.navigate = go;
+      } catch {
+        // The native bridge may be unavailable during a WebView reload.
+      }
+      report();
+    };
+    const unsubscribe = router.subscribe("onResolved", report);
+    window.addEventListener("vvvion-app-ready", attach);
+    attach();
+    return () => {
+      unsubscribe();
+      window.removeEventListener("vvvion-app-ready", attach);
+      window.cancelAnimationFrame(frame);
+      if (bridge?.navigate === go) delete bridge.navigate;
+    };
+  }, [navigate, router]);
 
   useEffect(() => {
     initAppBridge(() => Boolean(userId));
