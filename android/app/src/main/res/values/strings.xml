@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">VVVion Space</string>
+    <string name="app_name" translatable="false">VVVion Space</string>
     <string name="ch_messages">Сообщения</string>
     <string name="ch_ai">Чат с ИИ</string>
     <string name="ch_subs">Подписки</string>
