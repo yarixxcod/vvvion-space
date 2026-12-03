@@ -13,6 +13,11 @@ export function cookieValue(cookie: string | null, name: string): string | undef
   )?.slice(name.length + 1);
 }
 
+export function regionalPage(pathname: string): boolean {
+  // Reset, payment returns, callbacks, shared capability links and files stay on their host.
+  return /^\/(?:|(?:about|login|updates|disk|legal)\/?|(?:c|chat|messages)\/[A-Za-z0-9_-]+\/?)$/.test(pathname);
+}
+
 export function regionalDocument(method: string, headers: Headers, url: URL): boolean {
   const ua = headers.get("user-agent") || "";
   if (method !== "GET" || headers.get("sec-fetch-mode") !== "navigate" ||
@@ -22,9 +27,7 @@ export function regionalDocument(method: string, headers: Headers, url: URL): bo
       /prefetch|prerender/i.test((headers.get("sec-purpose") || "") + " " + (headers.get("purpose") || ""))) {
     return false;
   }
-  // Only first-party document routes. Payment returns, callbacks, files,
-  // workers, shared capability links and server functions stay on their host.
-  if (!/^\/(?:|(?:about|login|updates|disk)\/?|(?:c|chat|messages)\/[A-Za-z0-9_-]+\/?)$/.test(url.pathname)) return false;
+  if (!regionalPage(url.pathname)) return false;
   const keys = new Set(["place", "lang", "chat", "room", "new", "s", "book", "view", "svc", "event", "region"]);
   return [...url.searchParams].every(([key, value]) => keys.has(key) && /^[A-Za-z0-9_-]{0,128}$/.test(value));
 }

@@ -1,15 +1,14 @@
+import { AGENT_SOURCE } from "./mega-agent-source.ts";
+import { installShell, puttyScript } from "./mega-install.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  AGENT_SOURCE,
   agentPortOk,
   diskNameOk,
   entryName,
   hostOk,
-  installShell,
   MEGA_CHUNK,
   pickNode,
-  puttyScript,
   siblingName,
   siteOrigin,
   sshPortOk,
@@ -62,10 +61,14 @@ test("least loaded disk wins", () => {
 });
 
 test("installer does not open 443 or 8443", () => {
-  const shell = installShell("disk-1", 8742, "ab".repeat(16), "/usr/bin/python3");
+  const shell = installShell({ disk: "disk-1", port: 8742, token: "ab".repeat(16), python: "/usr/bin/python3",
+    host: "8.8.8.8", ip: "8.8.8.8", domain: "disk.vvvion.space", floor: 0, stage: "a".repeat(32) });
   assert.equal(shell.includes("8443"), false);
   assert.equal(shell.includes("allow 443"), false);
-  assert.equal(shell.includes("ufw allow 8742/tcp"), true);
+  assert.match(shell, /ufw allow "\$PORT"\/tcp/);
+  assert.match(shell, /ssl\.create_default_context/);
+  assert.match(shell, /certbot certonly --standalone/);
+  assert.match(shell, /rollback/);
   assert.match(AGENT_SOURCE, /FORBIDDEN = \{443, 8443\}/);
   assert.equal(AGENT_SOURCE.includes("systemctl"), false);
 });

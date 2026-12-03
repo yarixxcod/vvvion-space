@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { ThinkGate, applyChatReasoning, extractPieces, reasoningFields, softenReasoning, thinkKind, toolReasoningFields, wantsThought } from "./reasoning.ts";
+import { ThinkGate, applyChatReasoning, extractPieces, reasoningFields, softenReasoning, thinkKind, reasoningCapability, availableReasoning, effectiveReasoning, wantsThought } from "./reasoning.ts";
 
 test("reasoning_content stays out of the answer", () => {
   const pieces = extractPieces({
@@ -37,7 +37,7 @@ test("grok cannot take none, and an easy question stays on the lowest effort", (
   assert.equal(thinkKind("grok-4.5"), "always");
   assert.equal(thinkKind("DeepSeek-4.1-flash"), "switch");
   assert.equal(thinkKind("deepseek-v4.1-flash:free"), "switch");
-  assert.equal(thinkKind("grok-4.5", "DeepSeek-4.1-flash"), "switch");
+  assert.equal(thinkKind("grok-4.5", "DeepSeek-4.1-flash"), "always");
   assert.deepEqual(reasoningFields("gpt-4.1", true, "Докажи теорему по шагам"), {});
   assert.deepEqual(reasoningFields("deepseek-chat", false, "почему так").thinking, { type: "disabled" });
   assert.equal(reasoningFields("deepseek-chat", false, "почему так").reasoning_effort, undefined);
@@ -49,8 +49,6 @@ test("grok cannot take none, and an easy question stays on the lowest effort", (
   assert.equal(reasoningFields("qwen-plus", false, "почему так").enable_thinking, false);
   assert.equal(wantsThought("ок"), false);
   assert.equal(wantsThought("Напиши функцию groupBy и разбери крайние случаи"), true);
-  assert.deepEqual(toolReasoningFields("ernie-5.5-flash"), {});
-  assert.equal(toolReasoningFields("grok-4").reasoning_effort, "low");
 });
 
 test("the catalog alias does not decide the provider switch", () => {
@@ -85,4 +83,39 @@ test("a rejected none is retried as low, an unknown field is dropped", () => {
   const extra = { reasoning_effort: "high", messages: [] };
   assert.equal(softenReasoning(extra, "unknown parameter reasoning_effort"), true);
   assert.equal("reasoning_effort" in extra, false);
+});
+
+test("GPT-OSS advertises three effort levels and never sends none", () => {
+  const cap = reasoningCapability("openai/gpt-oss-120b:free");
+  assert.deepEqual(availableReasoning(cap), ["auto", "low", "medium", "high"]);
+  assert.equal(effectiveReasoning("off", cap), "low");
+  assert.deepEqual(reasoningFields("openai/gpt-oss-20b", "off"), { reasoning_effort: "low" });
+  assert.deepEqual(reasoningFields("openai/gpt-oss-20b", "auto", "привет"), { reasoning_effort: "low" });
+  assert.deepEqual(reasoningFields("openai/gpt-oss-20b", "high", "привет"), { reasoning_effort: "high" });
+  assert.equal(reasoningCapability("gpt-4.1", "gpt-oss-120b").kind, "never");
+  assert.equal(reasoningCapability("grok-4-1-fast-non-reasoning").kind, "never");
+  assert.equal(reasoningCapability("grok-4-1-fast-reasoning").kind, "always");
+  assert.equal(reasoningCapability("qwen/qwen2.5-coder-32b-instruct").kind, "never");
+  assert.equal(reasoningCapability("gpt-5.2").kind, "switch");
+  assert.deepEqual(availableReasoning(reasoningCapability("grok-4.3")), ["auto", "low", "medium", "off"]);
+  assert.equal(reasoningFields("grok-4.3", "high").reasoning_effort, "medium");
+});
+
+test("the actual provider receives its own reasoning parameters on tool and fallback turns", () => {
+  const settings = { choice: "high", userText: "привет", endpoint: "https://api.groq.com/openai/v1/chat/completions" } as const;
+  const tool = { vvToolTurn: true, tools: [{ type: "function" }] };
+  assert.deepEqual(applyChatReasoning(tool, "openai/gpt-oss-120b", "my-alias", settings), {
+    tools: tool.tools, reasoning_effort: "high", include_reasoning: true,
+  });
+  assert.deepEqual(applyChatReasoning({ vvToolTurn: true }, "deepseek-v4-pro", "my-alias", settings), {
+    thinking: { type: "disabled" },
+  });
+  assert.deepEqual(applyChatReasoning(tool, "gpt-4.1", "gpt-oss-120b", settings), { tools: tool.tools });
+  assert.deepEqual(applyChatReasoning(tool, "gpt-5.2", "my-alias", { ...settings, choice: "off" }), {
+    tools: tool.tools, reasoning_effort: "none",
+  });
+  assert.deepEqual(applyChatReasoning({}, "qwen/qwen3.8-27b", "", settings), { reasoning_effort: "high" });
+  assert.deepEqual(applyChatReasoning({}, "openai/gpt-oss-20b", "", { ...settings, endpoint: "https://example.com" }), {
+    reasoning_effort: "high",
+  });
 });

@@ -1,5 +1,10 @@
+import { randomBytes } from "node:crypto";
 import { createRequire } from "node:module";
-import { AGENT_SOURCE, diskNameOk, installShell, unitText } from "@/lib/social/mega-plan";
+import { AGENT_SOURCE, AGENT_VERSION } from "@/lib/social/mega-agent-source";
+import { diskNameOk } from "@/lib/social/mega-plan";
+import { finalizeInstall, installShell } from "@/lib/social/mega-install";
+import { certificateInfo, type MegaTls } from "@/lib/social/mega-tls.server";
+import { lookupPublic } from "@/lib/security/net-guard";
 import { hostFingerprint, hostKeyMatches } from "@/lib/social/mega-host-key";
 
 const require = createRequire(import.meta.url);
@@ -158,48 +163,76 @@ function writeFile(conn: Conn, path: string, data: Buffer): Promise<void> {
   });
 }
 
-export async function installAgent(target: SshTarget): Promise<void> {
+export async function installAgent(
+  target: SshTarget,
+  options: { domain: string | null; floor: number; replace: boolean },
+  commit: (info: MegaTls & { expires: string; detail: string }) => Promise<void>,
+): Promise<void> {
   if (!diskNameOk(target.disk)) throw new Error("Диск собран неверно");
+  const [ip] = await lookupPublic(target.host);
+  if (!ip || ip.includes(":")) throw new Error("Нужен публичный IPv4 сервера");
+  const transport = { ...target, host: ip };
   if (!target.hostKey) {
-    const fingerprint = await peekHostKey(target);
+    const fingerprint = await peekHostKey(transport);
     throw new Error(`Подтвердите отпечаток SSH ${fingerprint}`);
   }
   const conn = await client();
+  const stage = randomBytes(16).toString("hex");
+  let installed = false;
   try {
-    await connect(conn, target);
-    const found = await exec(conn, "command -v python3; command -v systemctl");
+    await connect(conn, transport);
+    const found = await exec(conn, "command -v python3; command -v systemctl; command -v openssl; command -v flock");
     const lines = found.out.split("\n").map((line) => line.trim()).filter(Boolean);
-    const python = lines.find((line) => line.includes("python"));
-    const systemd = lines.find((line) => line.endsWith("systemctl") || line.includes("systemctl"));
+    const python = lines.find((line) => line.endsWith("/python3"));
     if (!python) throw new Error("no-python");
-    if (!systemd) throw new Error("no-systemd");
-    // Reuse a compatible agent instead of overwriting its code or files.
-    // An existing installation with a different token must be explicitly migrated.
-    const existing = await exec(conn, "test -f /opt/vvvion-mega/agent.py && echo present || true");
-    if (existing.out.trim() === "present") {
-      const health = await exec(conn,
-        `curl -fsS --max-time 5 -H 'Authorization: Bearer ${target.token}' http://127.0.0.1:${target.agentPort}/health || true`);
-      try {
-        const status = JSON.parse(health.out.trim()) as { ok?: boolean };
-        if (status.ok === true) return;
-      } catch {
-        // Not our agent, or not running with these credentials.
-      }
-      throw new Error("На сервере уже установлен Мегадиск с другими настройками. Автоматическая перезапись остановлена: сначала сохраните старые файлы и подтвердите перенос.");
+    if (!lines.some((line) => line.endsWith("/systemctl"))) throw new Error("no-systemd");
+    if (!lines.some((line) => line.endsWith("/openssl")) || !lines.some((line) => line.endsWith("/flock"))) {
+      throw new Error("Для агента требуются openssl и flock");
     }
-    const ready = await exec(conn, `mkdir -p /opt/vvvion-mega /var/lib/vvvion-mega/${target.disk}`);
-    if (ready.code !== 0) throw new Error(ready.err || "Каталог на сервере не создался");
-    const unit = unitText(target.disk, target.agentPort, target.token, python);
-    await writeFile(conn, "/opt/vvvion-mega/agent.py", Buffer.from(AGENT_SOURCE, "utf8"));
-    await writeFile(conn, "/etc/systemd/system/vvvion-mega.service", Buffer.from(unit, "utf8"));
-    const shell = installShell(target.disk, target.agentPort, target.token, python);
+    const path = `/opt/vvvion-mega/.tls-${stage}`;
+    if (!options.replace) {
+      const existing = await exec(conn, "test ! -e /opt/vvvion-mega/agent.py");
+      if (existing.code !== 0) throw new Error("Агент уже установлен. Подтвердите обновление в панели.");
+    }
+    const ready = await exec(conn, `umask 077 && mkdir -p ${path}`);
+    if (ready.code !== 0) throw new Error("Каталог агента не создан");
+    await writeFile(conn, `${path}/new-agent`, Buffer.from(AGENT_SOURCE, "utf8"));
+    const shell = installShell({
+      disk: target.disk, port: target.agentPort, token: target.token, python,
+      host: target.host, ip, domain: options.domain, floor: options.floor, stage,
+    });
     const started = await exec(conn, shell);
-    if (started.code !== 0 || !started.out.includes('"ok"')) {
-      throw new Error(started.err || started.out || "Скрипт не поднялся");
+    if (started.code !== 0) {
+      if (started.out.includes("install-busy")) throw new Error("На узле уже идёт обновление");
+      throw new Error("Агент не прошёл локальную проверку HTTPS. Предыдущая версия восстановлена");
     }
+    installed = true;
+    const tlsMode = started.out.includes("MEGA_MODE=letsencrypt") ? "letsencrypt" : "pinned";
+    const pem = /-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/.exec(started.out)?.[0];
+    if (!pem) throw new Error("Узел не вернул сертификат");
+    const { expires, fingerprint } = certificateInfo(pem);
+    const reason = /^MEGA_DETAIL=(\w+)$/m.exec(started.out)?.[1];
+    const details: Record<string, string> = {
+      port80: "Порт 80 занят или закрыт",
+      dns: "Центр сертификации не подтвердил DNS или вход на порт 80",
+      rate: "Достигнут лимит Let’s Encrypt",
+      acme: "Certbot не смог выпустить сертификат",
+    };
+    await commit({
+      tlsMode, agentVersion: AGENT_VERSION, domain: tlsMode === "letsencrypt" ? options.domain : null,
+      certPem: tlsMode === "pinned" ? pem : null, fingerprint, expires,
+      detail: details[reason ?? ""] || "",
+    });
+    installed = false;
+    await exec(conn, finalizeInstall(stage, false)).catch(() => undefined);
   } catch (error) {
-    throw explain(error, target.token);
+    if (installed) {
+      const restored = await exec(conn, finalizeInstall(stage, true)).catch(() => null);
+      if (restored?.code !== 0) throw new Error("Агент не подтверждён, автоматический откат не завершился");
+    }
+    const message = error instanceof Error && target.password ? error.message.replaceAll(target.password, "…") : error;
+    throw explain(typeof message === "string" ? new Error(message) : message, target.token);
   } finally {
-    conn.end();
+    await conn.end();
   }
 }

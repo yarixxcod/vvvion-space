@@ -43,6 +43,11 @@ export function AppBridgeHost() {
     window.__vvvionNavigate = (path: string) => {
       const dest = destinationFor(path);
       if (dest) {
+        if (dest.search.desktop === "account" && window.location.pathname === "/" &&
+            new URLSearchParams(window.location.search).get("desktop") === "account") {
+          window.dispatchEvent(new Event("vv-desktop-account"));
+          return;
+        }
         const search: AppSearch = langRef.current !== "ru" ? { ...dest.search, lang: langRef.current } : dest.search;
         void navigate({ to: "/", search });
         return;

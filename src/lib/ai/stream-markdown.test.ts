@@ -22,3 +22,10 @@ test("settled chunks do not change as the tail grows; lists and tables stay toge
   assert.equal(markdownChunks("| A | B |\n| --- | --- |\n| a | b |").length, 1);
   assert.equal(stable("| A | B |"), "");
 });
+
+test("a table grows only after its divider and each new row are complete", () => {
+  const table = "| A | B |\n| --- | --- |";
+  assert.equal(stable(table), "");
+  assert.equal(stable(table + "\n| pending"), table);
+  assert.equal(stable(table + "\n| one | two |\n| pending"), table + "\n| one | two |");
+});

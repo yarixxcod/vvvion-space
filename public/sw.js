@@ -1,4 +1,5 @@
-const CACHE = "vvvion-shell-6";
+const CACHE = "vvvion-shell-7";
+const MAIN_HOSTS = new Set(["vvvion.space", "www.vvvion.space"]);
 const SHELL = ["/offline.html", "/favicon.svg", "/favicon.ico", "/manifest.webmanifest", "/icon-192.png", "/icon-512.png", "/icon-maskable-512.png"];
 const PUBLIC_PAGES = new Set(["/", "/about", "/updates", "/login", "/offline.html"]);
 
@@ -61,7 +62,9 @@ self.addEventListener("fetch", (event) => {
   }
 
   if (request.mode === "navigate") {
-    if (!isPublicPage(url.pathname)) return;
+    // Direct main-site navigations must reach the regional routing middleware
+    // as browser navigations, including its cross-origin HTTP redirect.
+    if ((MAIN_HOSTS.has(url.hostname) && self.navigator.onLine !== false) || !isPublicPage(url.pathname)) return;
     event.respondWith(
       fetch(request)
         .then((response) => {

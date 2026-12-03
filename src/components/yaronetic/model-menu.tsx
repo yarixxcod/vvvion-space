@@ -1,10 +1,11 @@
 import { toast } from "sonner";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Check, ChevronDown, Crown, LockKeyhole } from "lucide-react";
+import { Check, ChevronDown, Crown, Flame, LockKeyhole } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { haptic } from "@/lib/haptic";
 import { pushBackLayer } from "@/lib/app-back";
+import { useLang } from "@/lib/lang";
 
 export type ModelOption = {
   value: string;
@@ -12,6 +13,7 @@ export type ModelOption = {
   icon?: string;
   hint?: string;
   premium?: boolean;
+  popular?: boolean;
   locked?: boolean;
 };
 
@@ -36,6 +38,8 @@ export function ModelMenu({
   plain?: boolean;
   onLocked?: () => void;
 }) {
+  const lang = useLang();
+  const popularLabel = { ru: "Топ‑3 за 14 дней", en: "Top 3 over 14 days", kk: "14 күндегі үздік 3" }[lang];
   const [open, setOpen] = useState(false);
   const [narrow, setNarrow] = useState(false);
   const [query, setQuery] = useState("");
@@ -170,7 +174,7 @@ export function ModelMenu({
             type="button"
             role="option"
             aria-selected={selected}
-            aria-label={`${item.label}${item.premium ? " · VVVion Premium" : ""}${item.locked ? " · нужна подписка" : ""}`}
+            aria-label={`${item.label}${item.popular ? " · " + popularLabel : ""}${item.premium ? " · VVVion Premium" : ""}${item.locked ? " · нужна подписка" : ""}`}
             data-premium={item.premium || undefined}
             className={cn(
               "press flex w-full items-center gap-2 rounded-xl px-3 text-left text-sm",
@@ -212,7 +216,10 @@ export function ModelMenu({
               />
             ) : null}
             <span className="min-w-0 flex-1">
-              <span className="block truncate">{item.label}</span>
+              <span className="flex min-w-0 items-center gap-1.5">
+                <span className="truncate">{item.label}</span>
+                {item.popular ? <Flame aria-hidden="true" className="size-4 shrink-0 fill-current text-orange-400" /> : null}
+              </span>
               {item.premium ? (
                 <span className="mt-0.5 inline-flex items-center gap-1 text-xs font-medium text-accent">
                   <Crown className="size-3" />
@@ -263,6 +270,7 @@ export function ModelMenu({
           ) : null}
           <span className="min-w-0 flex-1 truncate">{current.label}</span>
         </span>
+        {current.popular ? <Flame role="img" aria-label={popularLabel} className="size-4 shrink-0 fill-current text-orange-400" /> : null}
         {current.premium ? (
           <Crown aria-label="VVVion Premium" className="size-4 shrink-0 text-accent" />
         ) : null}

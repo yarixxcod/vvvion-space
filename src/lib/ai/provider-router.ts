@@ -354,6 +354,7 @@ export function recoverChatStream(
   initial: ReadableStream<Uint8Array>,
   recover: () => Promise<ReadableStream<Uint8Array> | null>,
   signal: AbortSignal,
+  terminalMessage = "Ответ прервался. Доступные провайдеры не смогли продолжить.",
 ) {
   let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
   let cancelled = false;
@@ -400,7 +401,7 @@ export function recoverChatStream(
         }
         controller.enqueue(
           new TextEncoder().encode(
-            'event: error\ndata: {"message":"Ответ прервался. Доступные провайдеры не смогли продолжить."}\n\nevent: done\ndata: {}\n\n',
+            `event: error\ndata: ${JSON.stringify({ message: terminalMessage })}\n\nevent: done\ndata: {}\n\n`,
           ),
         );
         controller.close();
@@ -412,4 +413,14 @@ export function recoverChatStream(
       await reader?.cancel(reason).catch(() => undefined);
     },
   });
+}
+
+
+// Each warm instance completes a full cycle. A random initial slot spreads cold starts.
+const nextSlot = new Map<string, number>();
+export function rotateChatTargets<T>(model: string, targets: T[]): T[] {
+  if (targets.length < 2) return targets;
+  const start = (nextSlot.get(model) ?? Math.floor(Math.random() * targets.length)) % targets.length;
+  nextSlot.set(model, (start + 1) % targets.length);
+  return [...targets.slice(start), ...targets.slice(0, start)];
 }

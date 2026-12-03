@@ -1,3 +1,5 @@
+import { useLang } from "@/lib/lang";
+import { busyModelNotice, isProviderNotice } from "@/lib/ai/provider-notice";
 import {LinkText, LinkPreviews} from "./chat-link";
 import {markdownPlainText} from "@/lib/ai/plain-text";
 import { ChatImage } from "./chat-image";
@@ -61,11 +63,11 @@ export function Transcript({
   onDelete,
   onAsk,
   readonly = false,
+  diagnostics = false,
   face,
   personaId,
   labels = {},
   continuing = false,
-  reasoningOn = true,
   assistantName = "",
   selfImage,
   selfName = "Вы",
@@ -81,11 +83,11 @@ export function Transcript({
   onDelete?: (messageId: string) => void;
   onAsk?: (text: string) => void;
   readonly?: boolean;
+  diagnostics?: boolean;
   face?: FaceVariant;
   personaId?: string;
   labels?: Record<string, string>;
   continuing?: boolean;
-  reasoningOn?: boolean;
   assistantName?: string;
   selfImage?: string | null;
   selfName?: string;
@@ -95,7 +97,7 @@ export function Transcript({
   const scroller = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
-  const userActive = useRef(false);
+  const jumping = useRef(false);
   const seenUser = useRef<string | null>(null);
   const [away, setAway] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
@@ -119,56 +121,116 @@ export function Transcript({
     const el = scroller.current;
     const box = content.current;
     if (!el || !box) return;
+    let frame = 0;
     let timer = 0;
-    const down = () => {
-      userActive.current = true;
-      window.clearTimeout(timer);
+    let pointerHeld = false;
+    let moving = false;
+    let lastTop = el.scrollTop;
+    let lastHeight = el.clientHeight;
+
+    const distanceToEnd = () => Math.max(0, el.scrollHeight - el.clientHeight - el.scrollTop);
+    const following = (value: boolean) => {
+      stick.current = value;
+      setAway(!value);
+      el.style.overflowAnchor = value ? "none" : "";
     };
-    const up = () => {
+    const pin = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        if (!stick.current || jumping.current || moving || pointerHeld || distanceToEnd() <= 1) return;
+        el.scrollTop = el.scrollHeight;
+        lastTop = el.scrollTop;
+      });
+    };
+    const settle = () => {
       window.clearTimeout(timer);
       timer = window.setTimeout(() => {
-        userActive.current = false;
-      }, 700);
+        moving = false;
+        pin();
+      }, 180);
+    };
+    const interruptJump = () => {
+      if (!jumping.current) return;
+      jumping.current = false;
+      el.scrollTo({ top: el.scrollTop, behavior: "instant" });
+      following(distanceToEnd() <= 4);
+    };
+    const start = () => {
+      interruptJump();
+      pointerHeld = true;
+    };
+    const end = () => {
+      pointerHeld = false;
+      settle();
+    };
+    const input = () => {
+      interruptJump();
+      moving = true;
+      settle();
+    };
+    const keyInput = (event: KeyboardEvent) => {
+      if (event.target !== el || !["ArrowDown", "ArrowUp", "PageDown", "PageUp", "Home", "End", " "].includes(event.key)) return;
+      input();
     };
     const onScroll = () => {
-      const overflow = el.scrollHeight - el.clientHeight;
-      const dist = overflow - el.scrollTop;
-      const slack = Math.min(320, Math.max(180, Math.round(el.clientHeight * 0.38)));
-      const near = overflow < 120 || dist < slack;
-      if (!userActive.current) {
-        if (stick.current && near) setAway(false);
+      const top = el.scrollTop;
+      const sameViewport = lastHeight === el.clientHeight;
+      const upward = top < lastTop - 1;
+      const nearEnd = distanceToEnd() <= 4;
+      lastTop = top;
+      lastHeight = el.clientHeight;
+      if (jumping.current) {
+        if (nearEnd) jumping.current = false;
         return;
       }
-      stick.current = near;
-      setAway(!near);
+      if ((!pointerHeld && !moving) || !sameViewport) return;
+      moving = true;
+      settle();
+      if (nearEnd || upward) following(nearEnd);
     };
-    el.addEventListener("touchstart", down, { passive: true });
-    el.addEventListener("pointerdown", down);
-    el.addEventListener("wheel", down, { passive: true });
-    el.addEventListener("keydown", down);
-    el.addEventListener("touchend", up, { passive: true });
-    el.addEventListener("touchcancel", up, { passive: true });
-    el.addEventListener("pointerup", up);
-    el.addEventListener("pointercancel", up);
-    el.addEventListener("keyup", up);
+    const finishJump = () => {
+      if (!jumping.current) return;
+      jumping.current = false;
+      if (stick.current) pin();
+    };
+
+    el.style.overflowAnchor = "none";
+    pin();
+    el.addEventListener("touchstart", start, { passive: true });
+    el.addEventListener("touchend", end, { passive: true });
+    el.addEventListener("touchcancel", end, { passive: true });
+    const mouseStart = (event: PointerEvent) => { if (event.pointerType !== "touch") start(); };
+    const mouseEnd = (event: PointerEvent) => { if (event.pointerType !== "touch" && pointerHeld) end(); };
+    el.addEventListener("pointerdown", mouseStart);
+    window.addEventListener("pointerup", mouseEnd);
+    window.addEventListener("pointercancel", mouseEnd);
+    el.addEventListener("wheel", input, { passive: true });
+    el.addEventListener("keydown", keyInput);
     el.addEventListener("scroll", onScroll, { passive: true });
+    el.addEventListener("scrollend", finishJump);
     const observer = new ResizeObserver(() => {
-      if (stick.current) el.scrollTop = el.scrollHeight;
+      if (lastHeight !== el.clientHeight) {
+        lastHeight = el.clientHeight;
+        lastTop = el.scrollTop;
+      }
+      pin();
     });
     observer.observe(box);
+    observer.observe(el);
     return () => {
       observer.disconnect();
+      cancelAnimationFrame(frame);
       window.clearTimeout(timer);
-      el.removeEventListener("touchstart", down);
-      el.removeEventListener("pointerdown", down);
-      el.removeEventListener("wheel", down);
-      el.removeEventListener("keydown", down);
-      el.removeEventListener("touchend", up);
-      el.removeEventListener("touchcancel", up);
-      el.removeEventListener("pointerup", up);
-      el.removeEventListener("pointercancel", up);
-      el.removeEventListener("keyup", up);
+      el.removeEventListener("touchstart", start);
+      el.removeEventListener("touchend", end);
+      el.removeEventListener("touchcancel", end);
+      el.removeEventListener("pointerdown", mouseStart);
+      window.removeEventListener("pointerup", mouseEnd);
+      window.removeEventListener("pointercancel", mouseEnd);
+      el.removeEventListener("wheel", input);
+      el.removeEventListener("keydown", keyInput);
       el.removeEventListener("scroll", onScroll);
+      el.removeEventListener("scrollend", finishJump);
     };
   }, []);
 
@@ -180,7 +242,11 @@ export function Transcript({
     stick.current = true;
     setAway(false);
     const el = scroller.current;
-    if (el) el.scrollTop = el.scrollHeight;
+    if (el) {
+      jumping.current = false;
+      el.style.overflowAnchor = "none";
+      el.scrollTop = el.scrollHeight;
+    }
   }, [lastUserId]);
 
   function jump() {
@@ -188,12 +254,14 @@ export function Transcript({
     if (!el) return;
     stick.current = true;
     setAway(false);
-    el.scrollTo({ top: el.scrollHeight, behavior: reduce ? "auto" : "smooth" });
+    el.style.overflowAnchor = "none";
+    jumping.current = !reduce && el.scrollHeight - el.clientHeight - el.scrollTop > 4;
+    el.scrollTo({ top: el.scrollHeight, behavior: jumping.current ? "smooth" : "instant" });
   }
 
   return (
     <div className="relative min-h-0 flex-1">
-      <div ref={scroller} className="h-full overflow-y-auto">
+      <div ref={scroller} data-chat-transcript tabIndex={0} className="h-full overflow-y-auto overscroll-y-contain">
         <div ref={content} className="mx-auto flex w-full max-w-xl flex-col gap-6 px-4 py-6 lg:max-w-2xl">
           <AnimatePresence initial={false}>
             {messages.map((message, index) => {
@@ -241,6 +309,7 @@ export function Transcript({
                     /> : null
                   ) : (
                     <AssistantBubble
+                      diagnostics={diagnostics && !readonly}
                       message={shown}
                       reactionActors={actors}
                       pending={pending}
@@ -250,7 +319,6 @@ export function Transcript({
                       personaId={personaId}
                       label={shownModel(message, labels)}
                       full={message.id === lastAssistantId}
-                      reasoningOn={reasoningOn}
                       assistantName={assistantName}
                       onRegenerate={() => onRegenerate(message.id)}
                       onAsk={onAsk}
@@ -547,6 +615,7 @@ function AgentTrace({ steps, pending }: { steps: NonNullable<ChatMessage["steps"
 }
 
 function AssistantBubble({
+  diagnostics,
   message,
   reactionActors,
   pending,
@@ -556,7 +625,6 @@ function AssistantBubble({
   personaId,
   label,
   full,
-  reasoningOn = true,
   assistantName = "",
   onRegenerate,
   onAsk,
@@ -567,6 +635,7 @@ function AssistantBubble({
   onContinue,
   onLike,
 }: {
+  diagnostics: boolean;
   message: ChatMessage;
   reactionActors: ReactionActor[];
   pending: boolean;
@@ -576,7 +645,6 @@ function AssistantBubble({
   personaId?: string;
   label: string;
   full?: boolean;
-  reasoningOn?: boolean;
   assistantName?: string;
   onRegenerate: () => void;
   onAsk?: (text: string) => void;
@@ -587,7 +655,11 @@ function AssistantBubble({
   onContinue?: () => void;
   onLike?: () => void;
 }) {
+  const lang = useLang();
+  const busyNotice = Boolean(message.error && isProviderNotice(message.error) && !diagnostics);
   const tokens = usageLine(message.usage);
+  const wasStreaming = useRef(pending);
+  if (pending) wasStreaming.current = true;
   const waiting = pending && !message.content && !message.error && !message.imageUrl;
   const mood = usePassingMood(
     message.error ? "oops" : waiting && message.image ? "draw" : waiting && message.web ? "seek" : waiting ? "think" : pending ? "talk" : message.content || message.imageUrl ? "happy" : "idle",
@@ -671,27 +743,27 @@ function AssistantBubble({
           </span>
         </div>
         {usageOpen && tokens ? <p className="mb-1 text-xs text-faint tabular-nums">{tokens}</p> : null}
-        {pending && !message.web && !message.image && !message.steps?.length ? (
+        {waiting && !message.web && !message.image && !message.steps?.length ? (
           <p className="mt-0.5 text-xs text-muted">
             <LiveLine />
           </p>
         ) : null}
         {message.steps?.length ? <AgentTrace steps={message.steps} pending={pending} /> : null}
-        {message.reasoning || (waiting && reasoningOn && !message.web && !message.image) ? <Thought text={message.reasoning || ""} live={waiting} /> : null}
+        {message.reasoning ? <Thought text={message.reasoning} /> : null}
         {continuing ? <p className="mb-2 text-sm text-muted">Ответ дописывается сам. Экран можно выключить.</p> : null}
         {pending && message.image && !src ? <ImagePlate /> : null}
         {src ? <ChatPicture url={src} alt={message.content || "Сгенерированная картинка"} /> : null}
         {message.web || message.sources?.length ? <SearchEvidence sources={message.sources} summary={message.search} pending={pending} failed={Boolean(message.error || message.stopped)} /> : null}
         {message.content ? (
-          <div className={pending ? "caret" : undefined}>
+          <div className={wasStreaming.current ? "vv-stream-answer" : undefined}>
             <Markdown sources={message.sources} text={message.content} live={pending} askable={askable} askNote={askNote} onAsk={onAsk} />
             {!pending?<LinkPreviews text={message.content}/>:null}
           </div>
         ) : null}
         {message.error ? (
-          <p className="mt-2 whitespace-pre-line rounded-2xl border border-line bg-subtle px-3 py-2 text-sm text-danger">{message.error}</p>
+          <div role="status" className="mt-2 flex items-start gap-3 rounded-2xl border border-line bg-subtle px-4 py-3 text-sm leading-relaxed"><Info aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-accent" /><p className="whitespace-pre-line">{busyNotice ? busyModelNotice[lang] : message.error}</p></div>
         ) : null}
-        {message.error && canRegenerate ? <button type="button" className="press mt-3 min-h-11 rounded-xl border border-line px-4 text-sm" onClick={onRegenerate}>Повторить ответ</button> : null}
+        {message.error && canRegenerate ? <button type="button" className="press mt-3 min-h-11 rounded-xl border border-line px-4 text-sm" onClick={onRegenerate}>{{ ru: "Повторить ответ", en: "Try again", kk: "Қайталап көру" }[lang]}</button> : null}
         {onContinue ? <button type="button" className="press mt-3 min-h-11 rounded-xl border border-line px-4 text-sm" onClick={onContinue}>Продолжить</button> : null}
         {message.stopped ? <p className="mt-2 text-sm text-faint">Остановлено</p> : null}
         {onLike ? (
@@ -799,11 +871,8 @@ function ChatPicture({ url, alt }: { url: string; alt: string }) {
   return <ChatImage src={url} name="vvvion-image" alt={alt} className="image-reveal max-h-[28rem] w-full max-w-xl rounded-2xl border border-line object-contain" />;
 }
 
-function Thought({ text, live }: { text: string; live: boolean }) {
-  const [open, setOpen] = useState(live);
-  useEffect(() => {
-    setOpen(live);
-  }, [live]);
+function Thought({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
   return (
     <div className="mb-2">
       <button

@@ -1,3 +1,5 @@
+import { AgentThread } from "@/components/yaronetic/agent-thread";
+import { AGENT_ROOM_ID, readAgentProfile } from "@/lib/social/circle-agent";
 import {LinkText,LinkPreviews} from "./chat-link";
 import { pastedFiles } from "@/lib/clipboard-images";
 import { ChatImage, ImageViewer } from "./chat-image";
@@ -111,6 +113,7 @@ export { useCircleUnread } from "./use-circle-unread";
 
 export function Messenger({ openRoom = null }: { openRoom?: string | null }) {
   const [rooms, setRooms] = useState<RoomSummary[]>([]);
+  const [agent, setAgent] = useState<Awaited<ReturnType<typeof readAgentProfile>>>(null);
   const [friends, setFriends] = useState<Person[]>([]);
   const [requests, setRequests] = useState<Person[]>([]);
   const [query, setQuery] = useState("");
@@ -163,6 +166,16 @@ export function Messenger({ openRoom = null }: { openRoom?: string | null }) {
     }, 6000);
     return () => window.clearInterval(timer);
   }, [refreshLists]);
+
+  useEffect(() => {
+    let active = true;
+    const loadAgent = () => {
+      if (!document.hidden) void readAgentProfile().then((profile) => { if (active) setAgent(profile); }).catch(() => undefined);
+    };
+    loadAgent();
+    const timer = window.setInterval(loadAgent, 30_000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, []);
 
   const closeRoom = useCallback(() => {
     setRoomId(null);
@@ -313,6 +326,15 @@ export function Messenger({ openRoom = null }: { openRoom?: string | null }) {
           ) : null}
           <section>
             <p className="px-2 py-1 text-xs text-faint">Диалоги</p>
+            <button type="button" className={cn("press mb-1 flex w-full items-center gap-2 rounded-2xl px-2 py-2 text-left hover:bg-subtle", roomId === AGENT_ROOM_ID && "bg-subtle")} onClick={() => setRoomId(AGENT_ROOM_ID)}>
+              <span className="shrink-0">
+                <PersonFace name="VVVion Agent" image={agent?.image} userId={agent?.id} size={40} pressable={false} />
+              </span>
+              <span>
+                <span className="block text-sm font-medium">VVVion Agent</span>
+                <span className="block text-xs text-faint">Объявления и уведомления</span>
+              </span>
+            </button>
             {rooms.length === 0 ? (
               <p className="px-2 py-3 text-sm text-muted">
                 Найдите друга по имени или почте, примите заявку — и можно писать, слать фото, стикеры и голосовые.
@@ -360,7 +382,7 @@ export function Messenger({ openRoom = null }: { openRoom?: string | null }) {
         <WishCarousel embedded />
       </div>
       <div className={cn("min-h-0 min-w-0 flex-1 flex-col", roomId ? "flex" : "hidden xl:flex")}>
-        {roomId && active ? (
+        {roomId === AGENT_ROOM_ID ? <AgentThread profile={agent} onProfile={setAgent} onBack={closeRoom} /> : roomId && active ? (
           <Thread
             room={active}
             onBack={closeRoom}

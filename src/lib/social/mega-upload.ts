@@ -2,7 +2,7 @@ import { getBearerToken } from "@/lib/auth/client";
 import { withStamp } from "@/lib/music/load";
 import { MEGA_CHUNK } from "@/lib/social/mega-plan";
 
-type Reply = { id?: string; received?: number; message?: string };
+type Reply = { id?: string; received?: number; message?: string; direct?: boolean; url?: string | null };
 
 function headers(): Record<string, string> {
   const token = getBearerToken();
@@ -18,7 +18,7 @@ function wait(ms: number) {
 }
 
 function hardFail(message: string) {
-  return /войти|не действует|не хватает|Нужно|почту|отменена|пуст|2 ГБ|уже есть|не найден/i.test(message);
+  return /войти|не действует|не хватает|Нужно|почту|отменена|пуст|2 ГБ|уже есть|не найден|нет места/i.test(message);
 }
 
 async function post(body: Record<string, unknown>, tries: number, signal?: AbortSignal, timeout = 20_000): Promise<Reply> {
@@ -80,6 +80,7 @@ function sendChunk(
   onWire?: (loaded: number, total: number) => void,
   extra?: Record<string, string>,
   signal?: AbortSignal,
+  directUrl?: string,
 ): Promise<void> {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) {
@@ -87,17 +88,21 @@ function sendChunk(
       return;
     }
     const xhr = new XMLHttpRequest();
-    xhr.open("POST", "/api/mega");
-    xhr.withCredentials = true;
+    xhr.open(directUrl ? "PUT" : "POST", directUrl || "/api/mega");
+    xhr.withCredentials = !directUrl;
     xhr.timeout = 120_000;
     xhr.setRequestHeader("content-type", "application/octet-stream");
-    xhr.setRequestHeader("x-mega-id", id);
-    xhr.setRequestHeader("x-mega-offset", String(offset));
-    if (extra) {
-      for (const [key, value] of Object.entries(extra)) xhr.setRequestHeader(key, value);
+    if (directUrl) {
+      xhr.setRequestHeader("X-Offset", String(offset));
+    } else {
+      xhr.setRequestHeader("x-mega-id", id);
+      xhr.setRequestHeader("x-mega-offset", String(offset));
+      if (extra) {
+        for (const [key, value] of Object.entries(extra)) xhr.setRequestHeader(key, value);
+      }
+      const token = getBearerToken();
+      if (token) xhr.setRequestHeader("Authorization", `Bearer ${token}`);
     }
-    const token = getBearerToken();
-    if (token) xhr.setRequestHeader("Authorization", `Bearer ${token}`);
     const stop = () => xhr.abort();
     signal?.addEventListener("abort", stop, { once: true });
     xhr.upload.onprogress = (event) => {
@@ -123,7 +128,7 @@ function sendChunk(
       } catch {
         /* keep the fallback */
       }
-      fail(message, xhr.status < 500 && xhr.status !== 408 && xhr.status !== 429);
+      fail(message, xhr.status === 507 || xhr.status < 500 && xhr.status !== 408 && xhr.status !== 429);
     };
     xhr.send(payloadOf(bytes));
   });
@@ -144,18 +149,26 @@ async function sendChunkRetry(
   bytes: Blob | Uint8Array,
   onWire?: (loaded: number, total: number) => void,
   signal?: AbortSignal,
+  transport?: { direct: boolean },
 ): Promise<void> {
   let last = "Не удалось отправить файл";
   for (let attempt = 0; attempt < 4; attempt += 1) {
     if (aborted(signal)) throw new Error("Загрузка отменена");
+    let directUrl: string | undefined;
     try {
-      await sendChunk(id, offset, bytes, onWire, undefined, signal);
+      if (transport?.direct) {
+        const reply = await post({ op: "part", id, offset, length: payloadSize(bytes) }, 2, signal);
+        directUrl = reply.url || undefined;
+        if (!directUrl) transport.direct = false;
+      }
+      await sendChunk(id, offset, bytes, onWire, undefined, signal, directUrl);
       return;
     } catch (error) {
       if (aborted(signal)) throw new Error("Загрузка отменена");
       const hard = Boolean(error && typeof error === "object" && "hard" in error && (error as { hard?: boolean }).hard);
       const message = error instanceof Error ? error.message : last;
       if (hard && hardFail(message)) throw new Error(message);
+      if (directUrl && transport && attempt >= 1) transport.direct = false;
       const got = await receivedOf(id);
       if (got != null && got >= offset + payloadSize(bytes)) return;
       if (got != null && got > offset && got < offset + payloadSize(bytes)) {
@@ -190,11 +203,12 @@ export async function confirmMegaStamp(id: string, header: Uint8Array): Promise<
   if (header.length < 10) return false;
   const url = new URL(megaFileUrl(id, "view"), "http://vvvion.local");
   url.searchParams.set("r", String(Date.now()));
-  const res = await fetch(`${url.pathname}${url.search}`, {
+  const options: RequestInit = {
     credentials: "same-origin",
     cache: "no-store",
     headers: { ...headers(), "cache-control": "no-cache", Range: `bytes=0-${header.length - 1}` },
-  });
+  };
+  const res = await fetchMegaWithFallback(url.pathname + url.search, options);
   if ((!res.ok && res.status !== 206) || !res.body) return false;
   const reader = res.body.getReader();
   const got = new Uint8Array(header.length);
@@ -245,9 +259,10 @@ export async function uploadMegaFile(
     const seconds = Math.max(0.25, (performance.now() - started) / 1000);
     onProgress?.({ ratio: file.size ? loaded / file.size : 1, loaded, total: file.size, speed: loaded / seconds });
   };
-  const startedRow = await post({ op: "start", name: file.name, parent, mime: file.type || "application/octet-stream", size: file.size }, 4, signal);
+  const startedRow = await post({ op: "start", id: crypto.randomUUID(), name: file.name, parent, mime: file.type || "application/octet-stream", size: file.size }, 4, signal);
   const id = startedRow.id;
   if (!id) throw new Error("Файл не открылся");
+  const transport = { direct: startedRow.direct === true };
   report(0);
   try {
     let offset = 0;
@@ -260,7 +275,7 @@ export async function uploadMegaFile(
         await sendChunkRetry(id, offset, slice, (loaded, total) => {
           const part = total ? loaded / total : 0;
           report(from + part * size);
-        }, signal);
+        }, signal, transport);
       } catch (error) {
         const jump = error && typeof error === "object" && "received" in error ? Number((error as { received?: number }).received) : NaN;
         if (Number.isFinite(jump) && jump > offset && jump <= file.size) {
@@ -275,7 +290,7 @@ export async function uploadMegaFile(
     }
     try {
       await post({ op: "finish", id }, 2, signal, 45_000);
-    } catch (error) {
+    } catch {
       if (aborted(signal)) throw new Error("Загрузка отменена");
       throw new MegaFinishError(id);
     }
@@ -298,6 +313,15 @@ export function megaFileUrl(id: string, mode: "view" | "file", room = false): st
   const token = getBearerToken();
   if (token) query.set("t", token);
   return withStamp(`/api/mega/${id}?${query}`, id);
+}
+
+async function fetchMegaWithFallback(path: string, init: RequestInit): Promise<Response> {
+  const first = await fetch(path, init).catch(() => null);
+  if (first && first.status !== 403 && first.status !== 429 && first.status < 500) return first;
+  await first?.body?.cancel().catch(() => undefined);
+  const url = new URL(path, window.location.origin);
+  url.searchParams.set("proxy", "1");
+  return fetch(url.pathname + url.search, init);
 }
 
 export function megaAuthHeaders(): HeadersInit {
@@ -344,7 +368,7 @@ export async function downloadMegaFile(id: string, name: string, total: number, 
   const size = Math.max(0, total);
   while (offset < size) {
     const end = Math.min(size, offset + RANGE) - 1;
-    const res = await fetch(megaFileUrl(id, "file"), {
+    const res = await fetchMegaWithFallback(megaFileUrl(id, "file"), {
       credentials: "same-origin",
       headers: { ...headers(), Range: `bytes=${offset}-${end}` },
     });

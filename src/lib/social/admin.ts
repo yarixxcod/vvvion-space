@@ -1,3 +1,4 @@
+import { reasoningCapability, type ReasoningCapability } from "@/lib/ai/reasoning";
 import { MAX_MODEL_PROVIDERS } from "@/lib/ai/model-access";
 import { createServerFn } from "@tanstack/react-start";
 import { getSql, withTransaction } from "@/lib/db";
@@ -18,7 +19,7 @@ export type MemberRow = {
   createdAt: string;
 };
 
-export type PublicModel = { name: string; displayName: string; prompt: string; icon: string; premiumOnly: boolean };
+export type PublicModel = { name: string; displayName: string; prompt: string; icon: string; premiumOnly: boolean; popular: boolean; reasoning: ReasoningCapability };
 
 export type AdminProvider = { id?: string; baseUrl: string; apiKey: string; model: string };
 
@@ -143,35 +144,69 @@ function usableKey(baseUrl: string | null | undefined, apiKey: string | null | u
   return xaiReady && xaiHost(baseUrl);
 }
 
+let popularity: { until: number; result: Promise<string[]> } | undefined;
+
+function rankedChatModels(sql: Awaited<ReturnType<typeof getSql>>): Promise<string[]> {
+  if (popularity && popularity.until > Date.now()) return popularity.result;
+  const result = sql<{ name: string }>`
+    with recent as (
+      select model, count(*) as requests, sum(total_tokens) as tokens
+      from chat_attempts
+      where created_at >= now() - interval '14 days' and ok
+        and kind = 'builtin' and mode in ('chat', 'web')
+      group by model
+    ), resolved as (
+      select coalesce(c.name, via.model_name) as name, r.requests, r.tokens
+      from recent r
+      left join catalog_models c on c.name = r.model
+      left join lateral (
+        select model_name from catalog_providers
+        where c.name is null and model_id = r.model and model_id <> ''
+        order by slot, model_name limit 1
+      ) via on true
+    )
+    select name from resolved where name is not null
+    group by name order by sum(tokens) desc, sum(requests) desc, name
+  `.then((rows) => rows.map((row) => row.name)).catch(() => {
+    if (popularity?.result === result) popularity.until = Date.now() + 30_000;
+    return [];
+  });
+  popularity = { until: Date.now() + 5 * 60_000, result };
+  return result;
+}
+
 async function readPublicModels(): Promise<PublicModel[]> {
   const sql = await getSql();
   const xaiReady = Boolean(process.env.XAI_API_KEY?.trim());
   const rows = await sql<{ name: string; display_name: string | null; system_prompt: string | null; premium_only: boolean; icon: string | null; base_url: string | null; api_key: string | null }>`
     select name, display_name, system_prompt, premium_only, icon, base_url, api_key from catalog_models where lower(name) not like 'service:%' order by created_at asc, name asc
   `;
-  const links = await sql<{ model_name: string; base_url: string | null; api_key: string | null }>`
-    select model_name, base_url, api_key from catalog_providers
+  const links = await sql<{ model_name: string; base_url: string | null; api_key: string | null; model_id: string | null }>`
+    select model_name, base_url, api_key, model_id from catalog_providers order by model_name, slot
   `;
-  const byName = new Map<string, { baseUrl: string | null; apiKey: string | null }[]>();
+  const byName = new Map<string, { baseUrl: string | null; apiKey: string | null; upstream: string | null }[]>();
   for (const link of links) {
     const list = byName.get(link.model_name) ?? [];
-    list.push({ baseUrl: link.base_url, apiKey: link.api_key });
+    list.push({ baseUrl: link.base_url, apiKey: link.api_key, upstream: link.model_id });
     byName.set(link.model_name, list);
   }
-  return rows
-    .filter((row) => {
-      if(row.name.toLowerCase().startsWith("service:")) return false;
-      const stored = byName.get(row.name);
-      const list = stored?.length ? stored : [{ baseUrl: row.base_url, apiKey: row.api_key }];
-      return list.some((item) => usableKey(item.baseUrl, item.apiKey, xaiReady));
-    })
-    .map((row) => ({
+  const models = rows.flatMap((row) => {
+    const stored = byName.get(row.name);
+    const list = stored?.length ? stored : [{ baseUrl: row.base_url, apiKey: row.api_key, upstream: null }];
+    const primary = list.find((item) => usableKey(item.baseUrl, item.apiKey, xaiReady));
+    if (!primary) return [];
+    return [{
       name: row.name,
       displayName: row.display_name || row.name,
       premiumOnly: Boolean(row.premium_only),
       prompt: (row.system_prompt || "").trim().slice(0, 8000),
       icon: publicIcon(row.icon),
-    }));
+      reasoning: reasoningCapability(primary.upstream || row.name, row.name, primary.baseUrl || ""),
+    }];
+  });
+  const visible = new Set(models.map((model) => model.name));
+  const hot = new Set((await rankedChatModels(sql)).filter((name) => visible.has(name)).slice(0, 3));
+  return models.map((model) => ({ ...model, popular: hot.has(model.name) }));
 }
 
 async function readAdminModels(): Promise<AdminModel[]> {
@@ -233,7 +268,7 @@ async function writeProviders(modelName: string, providers: AdminProvider[]) {
 
 }
 
-async function readMembers(): Promise<MemberRow[]> {
+async function readMembers(search = ""): Promise<MemberRow[]> {
   const sql = await getSql();
   const rows = await sql<{
     id: string;
@@ -256,6 +291,7 @@ async function readMembers(): Promise<MemberRow[]> {
     from "user" u
     left join members m on m.user_id = u.id
     left join premium_grants g on g.user_id = u.id
+    where ${search} = '' or strpos(lower(u.email), ${search}) > 0 or strpos(lower(u.name), ${search}) > 0
     order by u."createdAt" asc
     limit 200
   `;
@@ -348,6 +384,28 @@ export const listMembers = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .handler(async ({ context }): Promise<MemberRow[]> => {
     await assertAdmin(context.userId);
+    return readMembers();
+  });
+
+export const findAdminMembers = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => typeof input === "string" ? input.trim().slice(0, 254).toLowerCase() : "")
+  .handler(async ({ context, data }) => {
+    await assertAdmin(context.userId);
+    return readMembers(data);
+  });
+
+export const permanentlyDeleteMember = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => {
+    const raw = input as { id?: unknown; confirmation?: unknown } | null;
+    if (typeof raw?.confirmation !== "string" || raw.confirmation.length > 320) throw new Error("Подтвердите адрес аккаунта.");
+    return { id: asId(raw.id), confirmation: raw.confirmation };
+  })
+  .handler(async ({ context, data }) => {
+    await assertAdmin(context.userId);
+    const { eraseMember } = await import("./member-erasure.server");
+    await eraseMember(context.userId, data.id, data.confirmation);
     return readMembers();
   });
 

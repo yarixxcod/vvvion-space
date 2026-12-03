@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AboutRouteImport } from './routes/about'
 import { Route as DiskRouteImport } from './routes/disk'
+import { Route as LegalRouteImport } from './routes/legal'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as OutRouteImport } from './routes/out'
 import { Route as UpdatesRouteImport } from './routes/updates'
@@ -106,6 +107,11 @@ const AboutRoute = AboutRouteImport.update({
 const DiskRoute = DiskRouteImport.update({
   id: '/disk',
   path: '/disk',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LegalRoute = LegalRouteImport.update({
+  id: '/legal',
+  path: '/legal',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LoginRoute = LoginRouteImport.update({
@@ -516,6 +522,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
   '/disk': typeof DiskRoute
+  '/legal': typeof LegalRoute
   '/login': typeof LoginRoute
   '/out': typeof OutRoute
   '/updates': typeof UpdatesRoute
@@ -601,6 +608,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
   '/disk': typeof DiskRoute
+  '/legal': typeof LegalRoute
   '/login': typeof LoginRoute
   '/out': typeof OutRoute
   '/updates': typeof UpdatesRoute
@@ -687,6 +695,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
   '/disk': typeof DiskRoute
+  '/legal': typeof LegalRoute
   '/login': typeof LoginRoute
   '/out': typeof OutRoute
   '/updates': typeof UpdatesRoute
@@ -774,6 +783,7 @@ export interface FileRouteTypes {
     | '/'
     | '/about'
     | '/disk'
+    | '/legal'
     | '/login'
     | '/out'
     | '/updates'
@@ -859,6 +869,7 @@ export interface FileRouteTypes {
     | '/'
     | '/about'
     | '/disk'
+    | '/legal'
     | '/login'
     | '/out'
     | '/updates'
@@ -944,6 +955,7 @@ export interface FileRouteTypes {
     | '/'
     | '/about'
     | '/disk'
+    | '/legal'
     | '/login'
     | '/out'
     | '/updates'
@@ -1030,6 +1042,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AboutRoute: typeof AboutRoute
   DiskRoute: typeof DiskRoute
+  LegalRoute: typeof LegalRoute
   LoginRoute: typeof LoginRoute
   OutRoute: typeof OutRoute
   UpdatesRoute: typeof UpdatesRoute
@@ -1113,6 +1126,13 @@ declare module '@tanstack/react-router' {
       path: '/disk'
       fullPath: '/disk'
       preLoaderRoute: typeof DiskRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/legal': {
+      id: '/legal'
+      path: '/legal'
+      fullPath: '/legal'
+      preLoaderRoute: typeof LegalRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/login': {
@@ -1831,6 +1851,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AboutRoute: AboutRoute,
   DiskRoute: DiskRoute,
+  LegalRoute: LegalRoute,
   LoginRoute: LoginRoute,
   OutRoute: OutRoute,
   UpdatesRoute: UpdatesRoute,

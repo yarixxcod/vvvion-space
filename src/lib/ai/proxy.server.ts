@@ -1,3 +1,5 @@
+import { busyModelNotice } from "./provider-notice";
+import { rotateChatTargets } from "./provider-router";
 import {SCENARIO_PROMPT,readScenarioFlag} from "@/lib/ai/scenario-prompt.server";
 import { MAX_MODEL_PROVIDERS, PREMIUM_MODEL_MESSAGE } from "@/lib/ai/model-access";
 import { tagProvider, measuredProviderFetch } from "@/lib/ai/provider-usage.server";
@@ -7,6 +9,7 @@ import { closeoutChatPayload } from "@/lib/ai/chat-wire";
 import { AGENT_CORE, AGENT_CORE_LITE, buildSystemPrompt } from "@/lib/ai/agent-prompt";
 import { runAgentLoop, toolCallsFromMessage } from "@/lib/ai/agent-loop";
 import { createWebTools } from "@/lib/ai/agent-web";
+import { createWebImageAttachment, webImageTool } from "@/lib/ai/web-image";
 import { modelProfile } from "@/lib/ai/model-profile";
 import type { SearchSummary } from "@/lib/ai/search-types";
 import { isAboutUser, memoryNote } from "@/lib/ai/memory";
@@ -28,7 +31,7 @@ import { assertBuiltinChat, assertModelEntitlement, loadAccess } from "@/lib/soc
 import { explainApiError, readApiFailure } from "@/lib/ai/api-error";
 import { ACCOUNT_REQUIRED_MESSAGE } from "@/lib/ai/guest-limit";
 import { peekGuest, takeGuestQuestion, withGuestCookie } from "@/lib/ai/guest.server";
-import { applyChatReasoning, extractPieces, softenReasoning, ThinkGate, toolReasoningFields } from "@/lib/ai/reasoning";
+import { applyChatReasoning, extractPieces, parseReasoningChoice, softenReasoning, ThinkGate } from "@/lib/ai/reasoning";
 import { formatSearch, searchWeb } from "@/lib/ai/search.server";
 import { isSearchEngine } from "@/lib/ai/search-engine";
 import type { ChatPart, Source, Usage } from "@/lib/ai/types";
@@ -51,6 +54,7 @@ type ChatBody = {
   webSearch?: unknown;
   searchEngine?: unknown;
   reasoning?: unknown;
+  reasoningChoice?: unknown;
   imageModel?: unknown;
   chatId?: unknown;
   track?: unknown;
@@ -113,7 +117,7 @@ function readTrack(body: ChatBody) {
 	return { chatId, messageId };
 }
 function blankSink(stickerPolicy?: StickerReplyPolicy) {
-	return { stickerPolicy, text: "", reason: "", error: "", imageUrl: "", truncated: false, sources: undefined as Source[] | undefined, search: undefined as SearchSummary | undefined };
+	return { publicFailure: "", stickerPolicy, text: "", reason: "", error: "", imageUrl: "", truncated: false, sources: undefined as Source[] | undefined, search: undefined as SearchSummary | undefined };
 }
 function armRun(userId: string | null, track: { chatId: string } | null, request: Request, timeoutMs: number) {
 	const timeout = AbortSignal.timeout(timeoutMs);
@@ -469,7 +473,7 @@ function normalizeSse(upstream: ReadableStream<Uint8Array>, secret: string | und
 			const push = (event: string, data: unknown) => {
 				if (gone) return;
 				try {
-					controller.enqueue(sse(event, data));
+					controller.enqueue(sse(event, event === "error" && sink.publicFailure ? { message: sink.publicFailure } : data));
 				} catch {
 					gone = true;
 				}
@@ -500,7 +504,7 @@ function normalizeSse(upstream: ReadableStream<Uint8Array>, secret: string | und
 							const json = JSON.parse(payload);
 							const error = extractError(json, secret);
 							if (error) {
-								sink.error = sanitize(error, secret).slice(0, 500);
+								sink.error = sink.publicFailure || sanitize(error, secret).slice(0, 500);
 								push("error", { message: sink.error });
 							}
 							const pieces = extractPieces(json);
@@ -613,7 +617,7 @@ function builtinTargets(catalog: CatalogChat | null, source = "chat"): { url: st
 		});
 	}
 	if (!targets.length) return json(503, { message: catalog ? "Для этой модели нет ключа" : "Встроенная модель сейчас недоступна" });
-	return targets;
+	return rotateChatTargets(catalog?.name || "", targets);
 }
 function imageDataUrl(value: unknown) {
 	if (typeof value !== "string") return "";
@@ -1058,13 +1062,20 @@ async function handleChatRequest(request: Request): Promise<Response> {
 	try {
 		const model = modelName(body.model);
 		const catalog = kind === "builtin" ? await loadCatalog(model) : null;
-		if (kind === "builtin") await assertBuiltinChat(catalog?.name || model);
+		if (kind === "builtin") {
+      const access = await assertBuiltinChat(catalog?.name || model);
+      if (access?.role !== "admin") {
+        const lang = request.headers.get("x-vvvion-lang");
+        sink.publicFailure = busyModelNotice[lang === "en" || lang === "kk" ? lang : "ru"];
+      }
+    }
 		const messagesIn: MessageIn[] = Array.isArray(body.messages) ? (body.messages as MessageIn[]) : [];
         const stickerNow = new Date();
         const stickerZone = typeof body.timeZone === "string" && body.timeZone.length <= 100 ? body.timeZone : "UTC";
         sink.stickerPolicy = stickerReplyPolicy(messagesIn, stickerNow, stickerZone, body.stickerReplies === true);
 		const cap = kind === "builtin" ? 24e3 : 48e3;
-		const reasoningOn = body.reasoning !== false;
+		const reasoningChoice = parseReasoningChoice(body.reasoningChoice) ?? (body.reasoning === false ? "off" : "auto");
+		const reasoningOn = reasoningChoice !== "off";
 		const messages: Array<{ role: string; content: string | ChatPart[]; reasoning_content?: string }> = messagesIn.slice(-32).map((item) => {
 			const role = item.role === "assistant" || item.role === "system" ? item.role : "user";
 			const content = normalizeContent(item.content, cap);
@@ -1097,7 +1108,7 @@ async function handleChatRequest(request: Request): Promise<Response> {
 		let targets: { url: string; headers: Headers; secret: string; model: string }[];
 		if (kind === "builtin") {
 			const built = builtinTargets(catalog);
-			if (built instanceof Response) return built;
+			if (built instanceof Response) return sink.publicFailure ? json(503, { message: sink.publicFailure }) : built;
 			targets = built;
 		} else {
 			const baseUrl = typeof body.baseUrl === "string" ? body.baseUrl.trim() : "";
@@ -1162,9 +1173,7 @@ async function handleChatRequest(request: Request): Promise<Response> {
 		};
 		if (temperature != null) payload.temperature = temperature;
 		const lastUser = [...messages].reverse().find((item) => item.role === "user");
-		payload.vvReason = reasoningOn;
-		payload.vvUser = contentToText(lastUser?.content).slice(0, 4_000);
-		const userAsk = String(payload.vvUser || "");
+		const userAsk = contentToText(lastUser?.content).slice(0, 4_000);
 		const aboutUser = isAboutUser(userAsk);
 		const memoryOn = Boolean(actorUser) && body.memoryOn === true;
 		track = actorUser ? readTrack(body) : null;
@@ -1174,7 +1183,7 @@ async function handleChatRequest(request: Request): Promise<Response> {
 		}), request);
 		try {
 		const signal = armRun(actorUser, track, request, 24e4);
-        const providerRouter = createProviderRouter(targets, (url, headers, body, signal, secret) => callChat(url, headers, applyChatReasoning(body, typeof body.model === "string" ? body.model : "", model), signal, secret), signal);
+        const providerRouter = createProviderRouter(targets, (url, headers, body, signal, secret) => callChat(url, headers, applyChatReasoning(body, typeof body.model === "string" ? body.model : "", model, { choice: reasoningChoice, userText: userAsk, endpoint: url }), signal, secret), signal);
         if (body.webSearch === true && !aboutUser) {
           const rawQuery = contentToText([...messages].reverse().find(item => item.role === "user")?.content);
           const engine = isSearchEngine(typeof body.searchEngine === "string" ? body.searchEngine : "") ? body.searchEngine : "duck";
@@ -1191,6 +1200,7 @@ async function handleChatRequest(request: Request): Promise<Response> {
         const profile = modelProfile(model, kind);
         const enabledTools = [
           agent.web && !aboutUser ? "web_search, fetch_url" : "",
+          actorUser && agent.web && !aboutUser ? "send_web_image" : "",
           actorUser && agent.image && !aboutUser ? "list_image_models, generate_image" : "",
           actorUser && agent.files && !aboutUser ? "my_files, read_my_file, save_files, create_my_folder, write_my_file" : "",
           memoryOn ? "memory_list, memory_save, memory_forget" : "",
@@ -1228,6 +1238,21 @@ async function handleChatRequest(request: Request): Promise<Response> {
                 else if (mcpUrls.length) noteMcp("Серверы MCP сейчас не ответили. Не выдумывай их результат.");
                 const local = wantDisk && actorUser ? await prepareDiskTools(actorUser, userText, part => pendingImages.push(part), signal, { autonomy: agent.autonomy }) : null;
                 const web = wantWebTools ? createWebTools(isSearchEngine(typeof body.searchEngine === "string" ? body.searchEngine : "") ? body.searchEngine : "duck", signal) : null;
+                let publishWebImage: (url: string) => void = () => {};
+                const webImagePack = wantWebTools && actorUser ? {
+                  tools: [webImageTool],
+                  invoke: createWebImageAttachment({
+                    signal,
+                    attached: () => Boolean(sink.imageUrl),
+                    attach: async (found) => {
+                      const url = await storeDiskImage(actorUser!, found.dataUrl);
+                      if (!url || url === "full") return url === "full" ? "На Диске нет свободного места" : "Изображение не удалось сохранить";
+                      sink.imageUrl = url;
+                      sink.sources = [found.source, ...(sink.sources ?? []).filter(source => source.url !== found.source.url)].slice(0, 6);
+                      publishWebImage(url);
+                    },
+                  }),
+                } : null;
                 let drawn = 0;
                 const imageTool = wantImageTool ? {
                   tools: [
@@ -1283,7 +1308,7 @@ async function handleChatRequest(request: Request): Promise<Response> {
                     invoke: (name: string, args: unknown) => invokeCalendarTool(userId, name, args),
                   };
                 })();
-                const packs = [remote, local, web, imageTool, memoryTool, calendarPack].filter(Boolean) as Array<{ tools: Array<{ function: { name: string } }>; invoke: (name: string, args: unknown) => Promise<string> }>;
+                const packs = [remote, local, web, webImagePack, imageTool, memoryTool, calendarPack].filter(Boolean) as Array<{ tools: Array<{ function: { name: string } }>; invoke: (name: string, args: unknown) => Promise<string> }>;
                 const pack = packs.length ? {
                   tools: packs.flatMap(item => item.tools),
                   invoke: (name: string, args: unknown) => {
@@ -1299,17 +1324,18 @@ async function handleChatRequest(request: Request): Promise<Response> {
 						if (spent.blocked) return seal(spent.blocked);
 					}
 					const wire = messages as Array<{ role: string; content: string | ChatPart[] | null; tool_calls?: unknown; tool_call_id?: string }>;
-                    const toolPayload: Record<string, unknown> = { model, stream: false, tools: pack.tools, tool_choice: "auto", max_tokens: Math.min(16384, profile.maxOutputTokens) };
+                    const toolPayload: Record<string, unknown> = { model, stream: false, tools: pack.tools, tool_choice: "auto", vvToolTurn: true, max_tokens: Math.min(16384, profile.maxOutputTokens) };
                     if (temperature != null) toolPayload.temperature = temperature;
-                    const reasoning = toolReasoningFields(model);
-                    if (profile.reasoning.first === "medium" && reasoning.reasoning_effort === "low") reasoning.reasoning_effort = "medium";
-                    Object.assign(toolPayload, reasoning);
                     const live = new ReadableStream<Uint8Array>({
                       async start(controller) {
                         let gone = false;
                         const push = (event: string, data: unknown) => {
                           if (gone) return;
-                          try { controller.enqueue(sse(event, data)); } catch { gone = true; }
+                          try { controller.enqueue(sse(event, event === "error" && sink.publicFailure ? { message: sink.publicFailure } : data)); } catch { gone = true; }
+                        };
+                        publishWebImage = (url) => {
+                          push("image", { url });
+                          push("sources", { sources: sink.sources, search: sink.search });
                         };
                         publishMemory = (entries: string[], revision?: number) => push("memory", { entries, revision });
                         const ping = setInterval(() => push("ping", {}), 10_000);
@@ -1390,7 +1416,7 @@ async function handleChatRequest(request: Request): Promise<Response> {
                             else wire.unshift({ role: "system", content: note });
                           }
                           providerRouter.clearSoftFailures();
-                          const upstreamNow = await providerRouter.send(closeoutChatPayload(payload, wire, model, pack.tools));
+                          const upstreamNow = await providerRouter.send(closeoutChatPayload(payload, wire, pack.tools));
                           secret = upstreamNow.secret ?? secret;
                           if (upstreamNow.failed || !upstreamNow.response.body) {
                             let message = "Ни один из провайдеров не ответил";
@@ -1408,13 +1434,13 @@ async function handleChatRequest(request: Request): Promise<Response> {
                           const attemptId = await recordAttempt({ userId: actorUser, guestId: actorGuest, model, kind, mode: body.webSearch === true ? "web" : "chat", ok: true, note: attemptNote(body) });
                           const remember = (total: number) => { void storeTokens(attemptId, total); };
                           if (limitNotice) push("limit", limitNotice);
-                          if (body.webSearch === true) push("sources", { sources, search: searchSummary });
+                          if (body.webSearch === true) push("sources", { sources: sink.sources ?? sources, search: sink.search ?? searchSummary });
                           const type = upstreamNow.response.headers.get("content-type") || "";
                           if (type.includes("text/event-stream") || type.includes("text/plain")) {
                             await relay(recoverChatStream(normalizeSse(upstreamNow.response.body, secret, remember, sink, reasoningOn), async () => {
                               providerRouter.failCurrent();
                               const context = sink.text ? [...wire, { role: "assistant", content: sink.text }, { role: "user", content: "Предыдущий ответ оборвался. Продолжи его с места остановки без повторения уже написанного, без вступления и без повторного выполнения действий с файлами." }] : wire;
-                              const next = await providerRouter.send(closeoutChatPayload(payload, context, model, pack.tools));
+                              const next = await providerRouter.send(closeoutChatPayload(payload, context, pack.tools));
                               if (next.failed || !next.response.body) return null;
                               secret = next.secret ?? secret;
                               sink.error = "";
@@ -1426,7 +1452,7 @@ async function handleChatRequest(request: Request): Promise<Response> {
                               sink.text += parts.text;
                               if (reasoningOn) sink.reason += parts.reason;
                               return streamFromText(parts.text, usage, reasoningOn ? parts.reason : "", blankSink(sink.stickerPolicy));
-                            }, signal));
+                            }, signal, sink.publicFailure || undefined));
                           } else {
                             const parsed = await upstreamNow.response.json();
                             const error = extractError(parsed, secret);
@@ -1466,7 +1492,7 @@ async function handleChatRequest(request: Request): Promise<Response> {
 				ok: false,
 				note: attemptNote(body)
 			});
-			return seal(upstream.response);
+			return seal(sink.publicFailure ? json(503, { message: sink.publicFailure }) : upstream.response);
 		}
 		if (guest) {
 			const spent = await commitBuiltinGuest(request, guestSeal);
@@ -1490,7 +1516,7 @@ async function handleChatRequest(request: Request): Promise<Response> {
 				ok: false,
 				note: attemptNote(body)
 			});
-			return seal(json(502, { message: "Пустой ответ провайдера" }));
+			return seal(json(502, { message: sink.publicFailure || "Пустой ответ провайдера" }));
 		}
 		const attemptId = await recordAttempt({
 			userId: actorUser,
@@ -1521,13 +1547,13 @@ async function handleChatRequest(request: Request): Promise<Response> {
               sink.text += parts.text;
               if (reasoningOn) sink.reason += parts.reason;
               return streamFromText(parts.text, usage, reasoningOn ? parts.reason : "", blankSink(sink.stickerPolicy));
-            }, signal);
+            }, signal, sink.publicFailure || undefined);
 		} else {
 			const parsed = await upstream.response.json();
 			const error = extractError(parsed, secret);
 			if (error) {
 				disarmRun(actorUser, track);
-				return seal(json(502, { message: sanitize(error, secret) }));
+				return seal(json(502, { message: sink.publicFailure || sanitize(error, secret) }));
 			}
 			const parts = splitAnswer(parsed);
 			const usage = pickUsage(parsed.usage);
@@ -1559,8 +1585,8 @@ async function handleChatRequest(request: Request): Promise<Response> {
 			return seal(new Response(null, { status: 499 }));
 		}
 		if (message === PREMIUM_MODEL_MESSAGE) return seal(json(403, { code: "premium_required", message }));
-		if (/timeout|aborted/i.test(message)) return seal(json(504, { message: "Провайдер не ответил вовремя" }));
-		return seal(json(400, { message: sanitize(message, secret) }));
+		if (/timeout|aborted/i.test(message)) return seal(json(504, { message: sink.publicFailure || "Провайдер не ответил вовремя" }));
+		return seal(json(400, { message: sink.publicFailure || sanitize(message, secret) }));
 	}
 }
 async function handleImage(request: Request, body: ChatBody, kind: "builtin" | "custom") {
@@ -1823,7 +1849,7 @@ async function callChat(url: string, headers: Headers, payload: Record<string, u
 		delete retry.stream_options;
 		changed = true;
 	}
-	if ((lower.includes("reasoning_effort") || lower.includes("reasoning effort") || lower.includes("reasoning_content") || lower.includes("thinking") || lower.includes("enable_thinking")) && softenReasoning(retry, errText)) {
+	if ((lower.includes("reasoning_effort") || lower.includes("reasoning effort") || lower.includes("reasoning_content") || lower.includes("thinking") || lower.includes("enable_thinking") || lower.includes("include_reasoning")) && softenReasoning(retry, errText)) {
 		changed = true;
 	}
 	if (!changed) return fail(json(res.status, { message: told(res.status, url, errText, secret) }), /tool|function|инструмент|функци/i.test(errText));

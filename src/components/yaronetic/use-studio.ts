@@ -1,3 +1,5 @@
+import { txNow } from "@/lib/lang";
+import { effectiveReasoning, parseReasoningChoice, reasoningCapability, type ReasoningChoice, type ReasoningCapability } from "@/lib/ai/reasoning";
 import { getPremium } from "@/lib/social/premium";
 import { VOICE_PROMPT } from "@/lib/ai/voice-turn";
 import {stickerMeaning} from "@/lib/stickers";
@@ -47,7 +49,7 @@ import { useCurrentUserState } from "@/lib/auth/use-current-user";
 
 const LEGACY_NAME = "Yaronetic";
 
-function seedBuiltin(rows?: { name: string; displayName: string; icon?: string; premiumOnly?: boolean }[]): Provider {
+function seedBuiltin(rows?: { name: string; displayName: string; icon?: string; premiumOnly?: boolean; popular?: boolean; reasoning?: ReasoningCapability }[]): Provider {
   const base = builtinProvider();
   if (!rows?.length) return base;
   const models = rows.map((row) => row.name);
@@ -104,11 +106,12 @@ function readSearch(): SearchEngine {
   }
 }
 
-function readReasoning(): boolean {
+function readReasoning(): ReasoningChoice {
   try {
-    return localStorage.getItem(PREF_REASON) !== "0";
+    const value = localStorage.getItem(PREF_REASON);
+    return value === "0" ? "off" : parseReasoningChoice(value) ?? "auto";
   } catch {
-    return true;
+    return "auto";
   }
 }
 
@@ -195,6 +198,7 @@ function wireTurns(items: ChatMessage[]): ChatTurn[] {
 }
 
 type LiveRun = {
+  controller: AbortController;
   chatId: string;
   asstId: string;
   base: Chat;
@@ -260,10 +264,13 @@ async function postStop(chatId: string) {
   });
 }
 
-export function useStudio(initialModels?: { name: string; displayName: string; icon?: string; premiumOnly?: boolean }[]) {
+export function useStudio(initialModels?: { name: string; displayName: string; icon?: string; premiumOnly?: boolean; popular?: boolean; reasoning?: ReasoningCapability }[]) {
   const { user, isPending } = useCurrentUserState();
   const premiumUserId = user?.id;
   const [premiumModels, setPremiumModels] = useState<string[]>(() => (initialModels ?? []).filter(m=>m.premiumOnly).map(m=>m.name));
+  const [popularModels, setPopularModels] = useState<string[]>(() =>
+    (initialModels ?? []).filter((row) => row.popular).map((row) => row.name),
+  );
   const [premiumActive, setPremiumActive] = useState(false);
   useEffect(() => {
     let dead = false;
@@ -278,20 +285,25 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
   const [paper, setPaperState] = useState<PaperId>("plain");
   const [face, setFaceState] = useState<FaceVariant>("pebble");
   const [searchEngine, setSearchEngineState] = useState<SearchEngine>("duck");
-  const [reasoning, setReasoningState] = useState(true);
+  const [reasoningChoice, setReasoningState] = useState<ReasoningChoice>("auto");
   const [displayName, setDisplayNameState] = useState(DEFAULT_NAME);
   const [providers, setProviders] = useState<Provider[]>(() => [seedBuiltin(initialModels)]);
   const [activeProviderId, setActiveProviderIdState] = useState(BUILTIN_ID);
   const [chats, setChats] = useState<Chat[]>([]);
   const [activeChatId, setActiveChatIdState] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [streaming, setStreaming] = useState(false);
-  const [streamingChatId, setStreamingChatId] = useState<string | null>(null);
-  const setStreamId = (id: string | null) => {
-    streamingIdRef.current = id;
-    setStreamingChatId(id);
-  };
-  const [continuingId, setContinuingId] = useState<string | null>(null);
+  const [, refreshRuns] = useState(0);
+  const liveRuns = useRef(new Map<string, LiveRun>());
+  const watches = useRef(new Map<string, DetachedWatch>());
+  const preparing = useRef(false);
+  const markRuns = useCallback(() => {
+    busyRef.current = preparing.current || liveRuns.current.size > 0 || watches.current.size > 0;
+    refreshRuns(revision => revision + 1);
+  }, []);
+  const runningHere = activeChatId && (liveRuns.current.has(activeChatId) || watches.current.has(activeChatId));
+  const streamingChatId = runningHere ? activeChatId : null;
+  const streaming = Boolean(runningHere);
+  const continuingId = activeChatId && watches.current.has(activeChatId) ? activeChatId : null;
   const [draft, setDraftState] = useState("");
   const [guestLeft, setGuestLeft] = useState<number | null>(null);
   const [needAccount, setNeedAccount] = useState(false);
@@ -304,6 +316,11 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
   const [modelLabels, setModelLabels] = useState<Record<string, string>>(() =>
     Object.fromEntries((initialModels ?? []).map((row) => [row.name, row.displayName || row.name])),
   );
+  const [modelReasoning, setModelReasoning] = useState<Record<string, ReasoningCapability>>(() =>
+    Object.fromEntries((initialModels ?? []).flatMap((row) => row.reasoning ? [[row.name, row.reasoning]] : [])),
+  );
+  const modelReasoningRef = useRef(modelReasoning);
+  modelReasoningRef.current = modelReasoning;
   const [modelIcons, setModelIcons] = useState<Record<string, string>>(() =>
     Object.fromEntries((initialModels ?? []).map((row) => [row.name, row.icon || ""])),
   );
@@ -314,23 +331,19 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
   const chatsRef = useRef<Chat[]>([]);
   const providersRef = useRef<Provider[]>(providers);
   const activeChatRef = useRef<string | null>(null);
-  const abortRef = useRef<AbortController | null>(null);
   const stopRef = useRef(false);
   const abandonRef = useRef(false);
-  const liveRef = useRef<LiveRun | null>(null);
-  const detachedRef = useRef<DetachedWatch | null>(null);
   const pullRef = useRef<() => void>(() => undefined);
   const persistRef = useRef<(chat: Chat, cloudNow?: boolean) => Promise<void>>(async () => undefined);
   const imageModelsRef = useRef<{ name: string; displayName: string }[]>([]);
   const modelLabelsRef = useRef<Record<string, string>>({});
   const modelPromptsRef = useRef<Record<string, string>>({});
   const searchEngineRef = useRef<SearchEngine>("duck");
-  const reasoningRef = useRef(true);
+  const reasoningRef = useRef<ReasoningChoice>("auto");
   const displayNameRef = useRef(DEFAULT_NAME);
   const wipeEpoch = useRef(0);
   displayNameRef.current = displayName;
   const busyRef = useRef(false);
-  const streamingIdRef = useRef<string | null>(null);
   const readyRef = useRef(true);
   const userIdRef = useRef<string | null>(null);
   const draftWarning = useRef(false);
@@ -442,7 +455,7 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
     return () => {
       cancelled = true;
       abandonRef.current = true;
-      abortRef.current?.abort();
+      for (const run of liveRuns.current.values()) run.controller.abort();
     };
   }, [setMsgs]);
 
@@ -456,21 +469,22 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
       localStorage.setItem(PREF_PAPER, paper);
       localStorage.setItem(PREF_FACE, face);
       localStorage.setItem(PREF_SEARCH, searchEngine);
-      localStorage.setItem(PREF_REASON, reasoning ? "1" : "0");
       if (activeChatId) localStorage.setItem(PREF_CHAT, activeChatId);
       else localStorage.removeItem(PREF_CHAT);
     } catch {
       /* private mode */
     }
-  }, [ready, providers, activeProviderId, displayName, theme, paper, face, searchEngine, reasoning, activeChatId]);
+  }, [ready, providers, activeProviderId, displayName, theme, paper, face, searchEngine, activeChatId]);
 
   useEffect(() => {
     if (!ready) return;
     let cancelled = false;
-    const apply = (rows: { name: string; displayName: string; prompt?: string; icon?: string; premiumOnly?: boolean }[]) => {
+    const apply = (rows: { name: string; displayName: string; prompt?: string; icon?: string; premiumOnly?: boolean; popular?: boolean; reasoning?: ReasoningCapability }[]) => {
       if (cancelled || rows.length === 0) return;
       const models = rows.map((row) => row.name);
+      setPopularModels(rows.filter((row) => row.popular).map((row) => row.name));
       setPremiumModels(rows.filter(row=>row.premiumOnly).map(row=>row.name));
+      setModelReasoning(Object.fromEntries(rows.flatMap((row) => row.reasoning ? [[row.name, row.reasoning]] : [])));
       setModelLabels(Object.fromEntries(rows.map((row) => [row.name, row.displayName || row.name])));
       setModelIcons(Object.fromEntries(rows.map((row) => [row.name, row.icon || ""])));
       setModelPrompts(Object.fromEntries(rows.map((row) => [row.name, (row.prompt || "").trim()])));
@@ -548,9 +562,14 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
     setSearchEngineState(next);
   }, []);
 
-  const setReasoning = useCallback((next: boolean) => {
+  const setReasoning = useCallback((next: ReasoningChoice) => {
     reasoningRef.current = next;
     setReasoningState(next);
+    try {
+      localStorage.setItem(PREF_REASON, next);
+    } catch {
+      /* private mode */
+    }
   }, []);
 
   const setDisplayName = useCallback((value: string) => {
@@ -597,7 +616,7 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
     (id: string) => {
       const chat = chatsRef.current.find((item) => item.id === id);
       if (!chat) return;
-      const live = liveRef.current;
+      const live = liveRuns.current.get(activeChatRef.current ?? "");
       if (live && live.chatId !== id) {
         const current = chatsRef.current.find((item) => item.id === live.chatId);
         if (current && !current.unread) {
@@ -618,7 +637,7 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
   );
 
   const newChat = useCallback(() => {
-    const live = liveRef.current;
+    const live = liveRuns.current.get(activeChatRef.current ?? "");
     if (live) {
       const current = chatsRef.current.find((item) => item.id === live.chatId);
       if (current) {
@@ -650,18 +669,13 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
     async (id: string) => {
       const chat = chatsRef.current.find((item) => item.id === id);
       if (!chat) return;
-      const live = liveRef.current;
-      if (live?.chatId === id || detachedRef.current?.chatId === id) {
-        stopRef.current = true;
-        if (userIdRef.current) await postStop(id).catch(() => undefined);
-        abortRef.current?.abort();
-        if (detachedRef.current?.chatId === id) {
-          detachedRef.current = null;
-          setContinuingId(null);
-          busyRef.current = false;
-          setStreaming(false);
-          setStreamId(null);
-        }
+      const run = liveRuns.current.get(id);
+      if (run || watches.current.has(id)) {
+        liveRuns.current.delete(id);
+        watches.current.delete(id);
+        run?.controller.abort();
+        if (userIdRef.current) void postStop(id).catch(() => undefined);
+        markRuns();
       }
       const wasActive = activeChatRef.current === id;
       chatsRef.current = chatsRef.current.filter((item) => item.id !== id);
@@ -677,10 +691,10 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
         void deleteChat(id);
         if (userIdRef.current) void deleteCloudChat({ data: id }).catch(() => undefined);
       }, 5000);
-      toast("Удалено", {
+      toast(txNow({ ru: "Удалено", en: "Deleted", kk: "Жойылды" }), {
         duration: 5000,
         action: {
-          label: "Отменить",
+          label: txNow({ ru: "Отменить", en: "Undo", kk: "Қайтару" }),
           onClick: () => {
             undone = true;
             window.clearTimeout(timer);
@@ -701,15 +715,11 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
   const removeAllChats = useCallback(async () => {
     wipeEpoch.current += 1;
     const epoch = wipeEpoch.current;
-    const running = liveRef.current?.chatId || detachedRef.current?.chatId;
-    stopRef.current = true;
-    abortRef.current?.abort();
-    liveRef.current = null;
-    detachedRef.current = null;
-    setContinuingId(null);
-    busyRef.current = false;
-    setStreaming(false);
-    setStreamId(null);
+    const running = [...liveRuns.current.keys(), ...watches.current.keys()];
+    for (const run of liveRuns.current.values()) run.controller.abort();
+    liveRuns.current.clear();
+    watches.current.clear();
+    markRuns();
     chatsRef.current = [];
     setChats([]);
     activeChatRef.current = null;
@@ -722,7 +732,7 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
     }
     await clearChats().catch(() => undefined);
     if (wipeEpoch.current !== epoch) return;
-    if (running && userIdRef.current) await postStop(running).catch(() => undefined);
+    if (userIdRef.current) await Promise.all(running.map(id => postStop(id).catch(() => undefined)));
     if (wipeEpoch.current !== epoch || !userIdRef.current) return;
     await deleteAllCloudChats().catch(() => undefined);
   }, [setMsgs]);
@@ -753,8 +763,10 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
       const trimmed = text.trim();
       const pending = opts?.voice ? [] : opts?.reuseUser ? opts.reuseUser.files ?? [] : attachmentsRef.current;
       let voiceReply: { text: string; error?: string } | undefined;
-      if (busyRef.current) {
-        const other = chatsRef.current.find((item) => item.id === streamingIdRef.current);
+      const currentId = activeChatRef.current ?? "";
+      if (preparing.current || liveRuns.current.has(currentId) || watches.current.has(currentId) || (!premiumActive && busyRef.current)) {
+        const otherId = liveRuns.current.keys().next().value ?? watches.current.keys().next().value;
+        const other = chatsRef.current.find((item) => item.id === otherId);
         const raw = other?.title?.trim();
         const name = raw ? showChatTitle(raw) : "другом";
         toast(`Ответ ещё пишется в чате «${name}»`);
@@ -781,9 +793,12 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
         toast(ACCOUNT_REQUIRED_MESSAGE);
         return;
       }
+      preparing.current = true;
       busyRef.current = true;
       stopRef.current = false;
       abandonRef.current = false;
+      const ownerAtSend = userIdRef.current;
+      let pendingRun: LiveRun | undefined;
       let streamingStarted = false;
       const pendingDraftChat = activeChatRef.current;
       try {
@@ -866,7 +881,7 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
           /* хранилище переполнено — ответ всё равно уходит */
         }
       }
-      if (opts?.voice && stopRef.current) return;
+      if (userIdRef.current !== ownerAtSend || activeChatRef.current !== draftOrigin || abandonRef.current || (opts?.voice && stopRef.current)) return;
       const memory = memoryOn ? memoryForChat(userIdRef.current, draftOrigin) : undefined;
       const chatId = existing?.id ?? crypto.randomUUID();
       const nextMessages = [...history, userMsg, asst];
@@ -875,8 +890,7 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
       setMsgs(nextMessages);
 
       if (!opts?.reuseUser && !opts?.voice) setAttachments([]);
-      setStreaming(true);
-      setStreamId(chatId);
+      const controller = new AbortController();
       haptic("medium");
 
       const chatBase: Chat = {
@@ -887,18 +901,20 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
         messages: nextMessages,
         unread: false,
       };
-      liveRef.current = { chatId, asstId, base: chatBase, messages: nextMessages };
+      pendingRun = { chatId, asstId, base: chatBase, messages: nextMessages, controller };
+      liveRuns.current.set(chatId, pendingRun);
+      markRuns();
       await persistChat(chatBase, true);
+      if (controller.signal.aborted || userIdRef.current !== ownerAtSend) return;
       if (!draftOrigin) moveNewChatMemory(userIdRef.current, chatId);
       if (userIdRef.current) void flushOwner(userIdRef.current);
       if (!opts?.voice) {
         writeDraft(userIdRef.current, draftOrigin, "");
-        setDraftState("");
+        if (activeChatRef.current === chatId) setDraftState("");
       }
+      preparing.current = false;
       streamingStarted = true;
 
-      const controller = new AbortController();
-      abortRef.current = controller;
       if (opts?.voice && stopRef.current) controller.abort();
       let acc = "";
       let reason = "";
@@ -910,14 +926,13 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
       let sources: ChatMessage["sources"];
       let search: ChatMessage["search"];
       let steps: NonNullable<ChatMessage["steps"]> = [];
-      let raf = 0;
+      let paintTimer = 0;
       let lastSave = 0;
-      let slow = 0;
       let lastPaint = 0;
 
       const paint = (forceSave: boolean) => {
-        const live = liveRef.current;
-        if (!live || live.chatId !== chatId) return;
+        const live = liveRuns.current.get(chatId);
+        if (!live || live.asstId !== asstId) return;
         if (!chatsRef.current.some((item) => item.id === chatId)) return;
         const peeled = peelQuestionLike(acc);
         const updated = live.messages.map((item) => {
@@ -958,22 +973,14 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
       };
 
       const schedule = () => {
-        const low = document.documentElement.classList.contains("vv-lowend");
-        if (low) {
-          if (slow) return;
-          const wait = Math.max(0, 120 - (Date.now() - lastPaint));
-          slow = window.setTimeout(() => {
-            slow = 0;
-            lastPaint = Date.now();
-            paint(false);
-          }, wait);
-          return;
-        }
-        if (raf) return;
-        raf = requestAnimationFrame(() => {
-          raf = 0;
+        if (paintTimer) return;
+        const interval = document.documentElement.classList.contains("vv-lowend") ? 120 : 70;
+        const wait = Math.max(0, interval - (performance.now() - lastPaint));
+        paintTimer = window.setTimeout(() => {
+          paintTimer = 0;
+          lastPaint = performance.now();
           paint(false);
-        });
+        }, wait);
       };
 
       let left = false;
@@ -1003,7 +1010,10 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
             webSearch: wantWeb,
             scenario: wantScenario,
             searchEngine: searchEngineRef.current,
-            reasoning: reasoningRef.current,
+            reasoningChoice: effectiveReasoning(
+              reasoningRef.current,
+              (provider.kind === "builtin" ? modelReasoningRef.current[provider.model] : undefined) ?? reasoningCapability(provider.model, "", provider.baseUrl),
+            ),
             track: userIdRef.current ? { chatId, messageId: asstId } : undefined,
             mcp: wantImage ? undefined : enabledMcpUrls(),
             diskAccess: !wantImage && (diskAccessEnabled() || readAgentPrefs().files),
@@ -1062,8 +1072,7 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
         );
       } catch (err) {
         if (controller.signal.aborted || (err instanceof DOMException && err.name === "AbortError")) {
-          if (stopRef.current) stopped = true;
-          else if (abandonRef.current) left = true;
+          if (abandonRef.current) left = true;
           else stopped = true;
         } else if (userIdRef.current && !wantImage && !opts?.voice && isNetworkDrop(err)) {
           detached = true;
@@ -1076,21 +1085,19 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
           setNeedAccount(true);
         }
       } finally {
-        if (raf) cancelAnimationFrame(raf);
-        if (slow) window.clearTimeout(slow);
+        window.clearTimeout(paintTimer);
         if (detached) {
           const have = chatsRef.current.find((item) => item.id === chatId);
           const current = have?.messages.find((item) => item.id === asstId);
-          detachedRef.current = {
+          watches.current.set(chatId, {
             chatId,
             asstId,
             until: Date.now() + 240_000,
             startedAt: have?.updatedAt ?? 0,
             seen: current?.content.length ?? acc.length,
-          };
-          setContinuingId(chatId);
-          if (liveRef.current?.chatId === chatId) liveRef.current = null;
-          abortRef.current = null;
+          });
+          if (liveRuns.current.get(chatId)?.asstId === asstId) liveRuns.current.delete(chatId);
+          markRuns();
           toast("Ответ допишется сам. Экран можно выключить.");
           pullRef.current();
         } else {
@@ -1106,16 +1113,8 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
             else if (acc.trim() || imageUrl) haptic("success");
           }
         }
-        if (liveRef.current?.chatId === chatId) liveRef.current = null;
-        abortRef.current = null;
-        busyRef.current = false;
-        stopRef.current = false;
-        const releaseStream = () => {
-          setStreaming(false);
-          setStreamId(null);
-        };
-        if (acc.length > 24) requestAnimationFrame(releaseStream);
-        else releaseStream();
+        if (liveRuns.current.get(chatId)?.asstId === asstId) liveRuns.current.delete(chatId);
+        markRuns();
         if (nativeShell() && document.hidden && !stopped && !left) {
           const chatTitle = showChatTitle(chatsRef.current.find((item) => item.id === chatId)?.title?.trim() || "");
           const preview = messagePreviewOn() ? plainText(acc).slice(0, 1500) : "";
@@ -1148,43 +1147,32 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
       } catch (err) {
         if (!streamingStarted) {
           setDraftState(readDraft(userIdRef.current, pendingDraftChat));
-          setStreaming(false);
-          setStreamId(null);
-          liveRef.current = null;
+
           toast.error(err instanceof Error ? err.message : "Не удалось отправить");
           haptic("error");
         }
       } finally {
-        if (!streamingStarted) busyRef.current = false;
+        if (!streamingStarted) {
+          if (pendingRun && liveRuns.current.get(pendingRun.chatId) === pendingRun) liveRuns.current.delete(pendingRun.chatId);
+          preparing.current = false;
+          markRuns();
+        }
       }
       return voiceReply;
     },
-    [activeProviderId, persistChat, setMsgs],
+    [activeProviderId, persistChat, setMsgs, premiumActive, markRuns],
   );
 
   const stop = useCallback(() => {
-    const watch = detachedRef.current;
-    if (watch) {
-      detachedRef.current = null;
-      setContinuingId(null);
-      stopRef.current = true;
-      if (userIdRef.current) void postStop(watch.chatId).catch(() => undefined);
-      busyRef.current = false;
-      setStreaming(false);
-      setStreamId(null);
-    }
-    const live = liveRef.current;
-    if (!live) {
-      stopRef.current = true;
-      abortRef.current?.abort();
-      return;
-    }
+    const id = activeChatRef.current;
     stopRef.current = true;
-    const chatId = live.chatId;
-    void (async () => {
-      if (userIdRef.current) await postStop(chatId).catch(() => undefined);
-      abortRef.current?.abort();
-    })();
+    if (!id) return;
+    const live = liveRuns.current.get(id);
+    if (!live && !watches.current.has(id)) return;
+    if (userIdRef.current) void postStop(id).catch(() => undefined);
+    live?.controller.abort();
+    watches.current.delete(id);
+    markRuns();
   }, []);
 
   const regenerate = useCallback(
@@ -1211,7 +1199,7 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
 
   const dropMessage = useCallback(
     (messageId: string) => {
-      if (busyRef.current) {
+      if (liveRuns.current.has(activeChatRef.current ?? "") || watches.current.has(activeChatRef.current ?? "")) {
         toast("Сначала дождитесь ответа");
         return;
       }
@@ -1231,10 +1219,10 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
       if (!chat || !id) return;
       void persistChat({ ...chat, messages: next, updatedAt: Date.now() }, true);
       let undone = false;
-      toast("Удалено", {
+      toast(txNow({ ru: "Удалено", en: "Deleted", kk: "Жойылды" }), {
         duration: 5000,
         action: {
-          label: "Отменить",
+          label: txNow({ ru: "Отменить", en: "Undo", kk: "Қайтару" }),
           onClick: () => {
             if (undone) return;
             undone = true;
@@ -1298,6 +1286,10 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
       const epoch = wipeEpoch.current;
       const access = localChatAccess(readOwner(), userId);
       if (access === "drop") {
+        for (const run of liveRuns.current.values()) run.controller.abort();
+        liveRuns.current.clear();
+        watches.current.clear();
+        markRuns();
         await clearChats().catch(() => undefined);
         writeOwner(userId ?? GUEST_OWNER);
         try {
@@ -1392,7 +1384,7 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
         }
       }
       if (access === "drop") return;
-      const pending = next.find((chat) => {
+      const pendingChats = next.filter((chat) => {
         const last = chat.messages.at(-1);
         if (!last || last.role !== "assistant") return false;
         if (Date.now() - chat.updatedAt > 5 * 60 * 1000) return false;
@@ -1400,20 +1392,18 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
         if (last.content.trim() || last.error || last.imageUrl || last.stopped) return false;
         return true;
       });
-      if (pending && !busyRef.current) {
+      for (const pending of pendingChats) {
+        if (liveRuns.current.has(pending.id) || watches.current.has(pending.id)) continue;
         const last = pending.messages.at(-1);
         if (last) {
-          detachedRef.current = {
+          watches.current.set(pending.id, {
             chatId: pending.id,
             asstId: last.id,
             until: Date.now() + 240_000,
             startedAt: pending.updatedAt,
             seen: last.content.length,
-          };
-          setContinuingId(pending.id);
-          setStreaming(true);
-          setStreamId(pending.id);
-          busyRef.current = true;
+          });
+          markRuns();
         }
       }
       for (const chat of uploads) {
@@ -1436,7 +1426,7 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
     let lastStamp: string | null = null;
     const run = (idle: boolean) => {
       if (cancelled || !userIdRef.current) return;
-      if (document.visibilityState === "hidden" && !detachedRef.current) return;
+      if (document.visibilityState === "hidden" && watches.current.size === 0) return;
       const epoch = wipeEpoch.current;
       const fetchChats = async (): Promise<Chat[] | null> => {
         const stamp = await cloudChatsStamp().then((row) => row.stamp).catch(() => null);
@@ -1444,8 +1434,8 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
           !idle ||
           stamp === null ||
           lastStamp === null ||
-          Boolean(detachedRef.current) ||
-          Boolean(liveRef.current) ||
+          watches.current.size > 0 ||
+          liveRuns.current.size > 0 ||
           chatsRef.current.some((item) => isDropError(lastAssistant(item)?.error));
         if (!mustLoad && stamp === lastStamp) return null;
         const rows = await listCloudChats();
@@ -1456,12 +1446,12 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
         .then((remote) => {
           if (!remote) return;
           if (cancelled || epoch !== wipeEpoch.current) return;
-          const liveId = liveRef.current?.chatId ?? null;
-          const watch = detachedRef.current;
+
+          const watch = watches.current.get(activeChatRef.current ?? "");
           const map = new Map(chatsRef.current.map((item) => [item.id, item]));
           let changed = false;
           for (const chat of remote) {
-            if (chat.id === liveId) continue;
+            if (liveRuns.current.has(chat.id)) continue;
             const have = map.get(chat.id);
             const replace =
               !have ||
@@ -1475,7 +1465,7 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
           }
           if (changed) {
             const active = activeChatRef.current;
-            const fresh = active && active !== liveId ? map.get(active) : undefined;
+            const fresh = active && !liveRuns.current.has(active) ? map.get(active) : undefined;
             if (fresh && (document.visibilityState === "visible" || watch?.chatId === active)) {
               const shown = fresh.unread ? { ...fresh, unread: false, updatedAt: Date.now() } : fresh;
               map.set(shown.id, shown);
@@ -1490,18 +1480,15 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
             chatsRef.current = next;
             setChats(next);
           }
-          const currentWatch = detachedRef.current;
-          if (!currentWatch) return;
-          const found = map.get(currentWatch.chatId);
-          if ((found && watchReady(found, currentWatch)) || Date.now() > currentWatch.until) {
-            detachedRef.current = null;
-            setContinuingId(null);
-            busyRef.current = false;
-            setStreaming(false);
-            setStreamId(null);
-            const msg = found?.messages.find((item) => item.id === currentWatch.asstId);
-            const arrived = Boolean(msg && !msg.live && (msg.content.trim() || msg.error || msg.imageUrl || msg.stopped));
-            if (!arrived) toast("Ответ ещё может дописаться. Если пусто — откройте диалог снова.");
+          for (const currentWatch of watches.current.values()) {
+            const found = map.get(currentWatch.chatId);
+            if ((found && watchReady(found, currentWatch)) || Date.now() > currentWatch.until) {
+              watches.current.delete(currentWatch.chatId);
+              markRuns();
+              const msg = found?.messages.find((item) => item.id === currentWatch.asstId);
+              const arrived = Boolean(msg && !msg.live && (msg.content.trim() || msg.error || msg.imageUrl || msg.stopped));
+              if (!arrived) toast("Ответ ещё может дописаться. Если пусто — откройте диалог снова.");
+            }
           }
         })
         .catch(() => undefined);
@@ -1509,7 +1496,7 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
     const pull = () => run(false);
     pullRef.current = pull;
     const onVis = () => {
-      const live = liveRef.current;
+      const live = liveRuns.current.get(activeChatRef.current ?? "");
       if (document.visibilityState === "hidden") {
         if (live) {
           const current = chatsRef.current.find((item) => item.id === live.chatId);
@@ -1535,7 +1522,7 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
     document.addEventListener("visibilitychange", onVis);
     const timer = window.setInterval(() => run(true), 15_000);
     const fast = window.setInterval(() => {
-      if (detachedRef.current) pull();
+      if (watches.current.size) pull();
     }, 4_000);
     return () => {
       cancelled = true;
@@ -1548,15 +1535,13 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
   }, [ready, isPending, user?.id]);
 
   const clearLocal = useCallback(async () => {
-    const live = liveRef.current;
-    const watch = detachedRef.current;
-    if (live || watch) {
-      stopRef.current = true;
-      if (userIdRef.current) await postStop((live ?? watch)!.chatId).catch(() => undefined);
+    for (const id of [...liveRuns.current.keys(), ...watches.current.keys()]) {
+      liveRuns.current.get(id)?.controller.abort();
+      if (userIdRef.current) void postStop(id).catch(() => undefined);
     }
-    detachedRef.current = null;
-    setContinuingId(null);
-    abortRef.current?.abort();
+    liveRuns.current.clear();
+    watches.current.clear();
+    markRuns();
     await wipeDatabase();
     try {
       for (const key of [PREF_CHAT, PREF_CHAT_OWNER, PREF_NAME, PREF_PROVIDER, PREF_THEME, PREF_PAPER, PREF_FACE, PREF_SEARCH, PREF_REASON, PREF_SCENARIO]) localStorage.removeItem(key);
@@ -1577,7 +1562,7 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
     setPaper("plain");
     setFace("pebble");
     setSearchEngine("duck");
-    setReasoning(true);
+    setReasoning("auto");
     setScenarioMode(false);scenarioRef.current=false;
     if (userIdRef.current) {
       writeOwner(userIdRef.current);
@@ -1596,7 +1581,7 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
     if (!target || (target.role !== "assistant" && target.role !== "user")) return;
     const liked = !target.liked;
     const next=messagesRef.current.map(m=>m.id===messageId?{...m,liked}:m);
-    const live = liveRef.current;
+    const live = liveRuns.current.get(activeChatRef.current ?? "");
     if (live) live.messages = live.messages.map((item) => (item.id === messageId ? { ...item, liked } : item));
     setMsgs(next);
     const chat=chatsRef.current.find(c=>c.id===activeChatRef.current);
@@ -1612,8 +1597,9 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
     setFace,
     searchEngine,
     setSearchEngine,
-    reasoning,
+    reasoningChoice,
     setReasoning,
+    modelReasoning,
     displayName,
     setDisplayName,
     providers,
@@ -1659,6 +1645,7 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
     modelLabels,
     modelIcons,
     premiumModels,
+    popularModels,
     premiumActive,
     modelPrompts,
     imageModels,

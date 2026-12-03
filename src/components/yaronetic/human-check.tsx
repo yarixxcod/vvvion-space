@@ -1,3 +1,4 @@
+import { ShieldCheck } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { AltchaWidgetElement } from "altcha";
 import "altcha/altcha.css";
@@ -63,8 +64,15 @@ export function HumanCheck({ resetKey = 0, onPayload }: { resetKey?: number; onP
     return <p className="text-xs text-faint">{copy[lang]}</p>;
   }
 
+  const title = { ru: "Проверка безопасности", en: "Security check", kk: "Қауіпсіздік тексерісі" };
   return (
-    <div className="human-check">
+    <div className="human-check rounded-2xl border border-line bg-elev p-3">
+      <div className="mb-2 flex items-center gap-2 text-sm font-medium">
+        <span className="grid size-7 place-items-center rounded-lg bg-subtle text-accent">
+          <ShieldCheck aria-hidden="true" className="size-4" />
+        </span>
+        {title[lang]}
+      </div>
       <altcha-widget key={resetKey} ref={ref} />
     </div>
   );

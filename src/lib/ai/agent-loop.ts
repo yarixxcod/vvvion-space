@@ -330,7 +330,6 @@ export async function runAgentLoop(options: {
         ? { tool_choice: "auto" }
         : {}),
     };
-    if (round > 0 && sent.reasoning_effort === "medium") sent.reasoning_effort = "low";
     let attempt: Awaited<ReturnType<typeof options.send>>;
     try {
       attempt = await options.send(sent);
@@ -629,6 +628,7 @@ function stepInfo(
     }
     return { label: host ? `Читаю ${host}` : "Читаю страницу" };
   }
+  if (name === "send_web_image") return { label: "Ищу и прикрепляю картинку", detail: text(args?.query) || undefined };
   if (name === "generate_image") return { label: "Рисую", detail: text(args?.prompt) || undefined };
   if (name === "create_my_folder") {
     const folder = text(args?.name, 60);

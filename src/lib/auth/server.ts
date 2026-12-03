@@ -30,6 +30,7 @@
  * a verified id via `@/lib/auth/middleware`.
  */
 import { betterAuth } from "better-auth";
+import { APIError } from "better-auth/api";
 import { bearer, genericOAuth } from "better-auth/plugins";
 import { tanstackStartCookies } from "better-auth/tanstack-start";
 import { getCookie } from "@tanstack/react-start/server";
@@ -41,6 +42,7 @@ import { getSql } from "@/lib/db";
 import { emailAndPasswordEnabled } from "./email-password";
 import { sessionEpoch } from "@/lib/security/epoch.server";
 import { vvvionGuard } from "./guard.server";
+import { desktopQrLogin } from "./desktop-qr.server";
 import { GATE_PROVIDER_ID, gateIdentitySessions } from "./gate-session.server";
 import { GROK_PROVIDERS } from "./providers";
 import { MIRROR_HOST } from "@/lib/site-hosts";
@@ -249,12 +251,30 @@ export const auth = betterAuth({
   // routes cannot skip the confirmed-address check.
   ...(emailAndPasswordEnabled ? { emailAndPassword: { enabled: true } } : {}),
   disabledPaths: ["/change-password", "/change-email"],
+  databaseHooks: {
+    user: {
+      create: {
+        before: async (user, context) => {
+          if (context?.path !== "/sign-up/email") return;
+          const legal = (context.context as { acceptedLegalVersion?: string | null }).acceptedLegalVersion;
+          if (legal === undefined) throw new APIError("BAD_REQUEST", { message: "LEGAL_VERSION_REQUIRED" });
+          if (legal) return { data: { ...user, legalVersionId: legal, legalAcceptedAt: new Date() } };
+        },
+      },
+    },
+  },
   user: {
+    additionalFields: {
+      legalVersionId: { type: "string", fieldName: "legal_version_id", required: false, input: false, returned: false },
+      legalAcceptedAt: { type: "date", fieldName: "legal_accepted_at", required: false, input: false, returned: false },
+    },
     deleteUser: {
       enabled: true,
       beforeDelete: async (user) => {
         const sql = await getSql();
         const id = user.id;
+        const official = await sql`select 1 from circle_agent where user_id = ${id}`;
+        if (official.length) throw new APIError("FORBIDDEN", { message: "Служебный аккаунт нельзя удалить." });
         await sql`delete from direct_messages where from_user_id = ${id} or to_user_id = ${id}`;
         await sql`delete from post_likes where user_id = ${id} or post_id in (select id from posts where user_id = ${id})`;
         await sql`delete from posts where user_id = ${id}`;
@@ -303,6 +323,7 @@ export const auth = betterAuth({
     // fires when an Authorization header is present, so the cookie path
     // (deployed apps) is unaffected.
     bearer(),
+    ...(authConfigured ? [desktopQrLogin()] : []),
 
     // Bridges Better Auth's Set-Cookie into TanStack Start responses. MUST be
     // last so it runs after every other plugin's hooks.

@@ -159,6 +159,8 @@ export const sendMessage = createServerFn({ method: "POST" })
     try {
       await assertActive(context.userId);
       if (data.to === context.userId) throw new Error("Себе писать не нужно");
+      const { assertAgentRecipient } = await import("./circle-agent.server");
+      await assertAgentRecipient(data.to);
       const sql = await getSql();
       const peer = await sql<{ id: string; banned: boolean | null }>`
         select u.id, (m.banned_at is not null) as banned

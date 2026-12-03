@@ -1,9 +1,11 @@
 import { auth } from "@/lib/auth/server";
+import { megaBrowserOrigin } from "@/lib/social/mega-browser-origins";
 import { playbackType } from "@/lib/music/tags";
 import { byteRange } from "@/lib/http/byte-range";
+import { serveFile } from "@/lib/social/file-accept";
 import { assertActive } from "@/lib/social/access";
 import { MEGA_CHUNK } from "@/lib/social/mega-plan";
-import { beginMegaUpload, cancelMegaUpload, finishMegaUpload, peekMegaFile, peekMegaShare, publicMegaFileBody, publicMegaFileMeta, readMegaDownload, readMegaShare, stampMegaHead, uploadOffset, writeMegaChunk, writeMegaChunkStream } from "@/lib/social/mega";
+import { beginMegaUpload, canUploadMegaDirect, cancelMegaUpload, finishMegaUpload, megaDownloadMeta, megaDownloadUrl, megaPartUrl, publicMegaFileBody, publicMegaFileMeta, readMegaDownload, readMegaShare, stampMegaHead, uploadOffset, writeMegaChunk, writeMegaChunkStream } from "@/lib/social/mega";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -61,13 +63,19 @@ export async function handleMega(request: Request): Promise<Response> {
       await writeMegaChunkStream(userId, id, offset, stream, declared);
       return json(200, { ok: true });
     }
-    const body = (await request.json().catch(() => null)) as { op?: string; id?: string; name?: string; parent?: string | null; mime?: string; size?: number } | null;
-    if (!body || (body.op !== "start" && body.op !== "finish" && body.op !== "cancel" && body.op !== "status")) return json(400, { message: "Нечего отправить" });
+    const body = (await request.json().catch(() => null)) as { op?: string; id?: string; name?: string; parent?: string | null; mime?: string; size?: number; offset?: number; length?: number } | null;
+    if (!body || (body.op !== "start" && body.op !== "finish" && body.op !== "cancel" && body.op !== "status" && body.op !== "part")) return json(400, { message: "Нечего отправить" });
     if (body.op === "start") {
-      const id = await beginMegaUpload(userId, body.name || "файл", body.parent ?? null, body.mime || "", Number(body.size));
-      return json(200, { id });
+      const id = await beginMegaUpload(userId, body.name || "файл", body.parent ?? null, body.mime || "", Number(body.size), body.id);
+      const direct = megaBrowserOrigin(request.headers.get("origin")) && await canUploadMegaDirect(userId, id);
+      return json(200, { id, direct });
     }
     if (!body.id || !UUID.test(body.id)) return json(400, { message: "Файл не найден" });
+    if (body.op === "part") {
+      const direct = megaBrowserOrigin(request.headers.get("origin"));
+      const url = direct ? await megaPartUrl(userId, body.id, Number(body.offset), Number(body.length)) : null;
+      return json(200, { url });
+    }
     if (body.op === "status") {
       const received = await uploadOffset(userId, body.id);
       return json(200, { received });
@@ -83,6 +91,21 @@ export async function handleMega(request: Request): Promise<Response> {
   }
 }
 
+async function megaRedirect(
+  request: Request,
+  file: Parameters<typeof megaDownloadUrl>[0],
+  id: string,
+  mime: string,
+  inline: boolean,
+): Promise<Response | null> {
+  const url = new URL(request.url);
+  if (url.searchParams.get("proxy") === "1" || !megaBrowserOrigin(url.origin)) return null;
+  const location = await megaDownloadUrl(file, id, request.method === "HEAD" ? "HEAD" : "GET", mime, inline);
+  return location ? new Response(null, {
+    status: 302, headers: { location, "cache-control": "private, no-store", "referrer-policy": "no-referrer" },
+  }) : null;
+}
+
 function unsat(headers: Headers, size: number): Response {
   headers.set("content-range", `bytes */${size}`);
   headers.delete("content-length");
@@ -95,12 +118,12 @@ export async function readMega(request: Request, id: string): Promise<Response> 
   try {
     const url = new URL(request.url);
     const shared = url.searchParams.get("room") === "1";
-    const file = shared ? await peekMegaShare(userId, id) : await peekMegaFile(userId, id);
+    const file = await megaDownloadMeta(userId, id, shared);
     const mime = playbackType(file.name, file.mime || "");
-    const media = mime.startsWith("image/") || mime.startsWith("video/") || mime.startsWith("audio/") || mime === "application/pdf";
-    const inline = url.searchParams.get("dl") !== "1" && (url.searchParams.get("view") === "1" || media);
+    const served = serveFile(mime);
+    const inline = url.searchParams.get("dl") !== "1" && served.inline;
     const headers = new Headers({
-      "content-type": mime,
+      "content-type": served.type,
       "cache-control": inline ? "private, max-age=86400" : "private, no-store",
       "x-content-type-options": "nosniff",
       "accept-ranges": "bytes",
@@ -109,6 +132,8 @@ export async function readMega(request: Request, id: string): Promise<Response> 
     if (file.size > 0) headers.set("content-length", String(file.size));
     const asked = byteRange(request.headers.get("range"), file.size);
     if (asked === "bad") return unsat(headers, file.size);
+    const direct = await megaRedirect(request, file, id, mime, inline);
+    if (direct) return direct;
     if (request.method === "HEAD") {
       if (asked) {
         headers.set("content-range", `bytes ${asked.start}-${asked.end}/${file.size}`);
@@ -138,11 +163,11 @@ export async function readPublicMegaHttp(request: Request, token: string, id: st
     const file = await publicMegaFileMeta(token, id);
     if (!file) return json(404, { message: "Ссылка не действует" });
     const mime = playbackType(file.name, file.mime || "");
-    const media = mime.startsWith("image/") || mime.startsWith("video/") || mime.startsWith("audio/") || mime === "application/pdf" || mime.startsWith("text/");
+    const served = serveFile(mime);
     const url = new URL(request.url);
-    const inline = url.searchParams.get("dl") !== "1" && (url.searchParams.get("view") === "1" || media);
+    const inline = url.searchParams.get("dl") !== "1" && served.inline;
     const headers = new Headers({
-      "content-type": mime,
+      "content-type": served.type,
       "cache-control": "private, max-age=86400",
       "x-content-type-options": "nosniff",
       "x-robots-tag": "noindex, nofollow",
@@ -152,6 +177,8 @@ export async function readPublicMegaHttp(request: Request, token: string, id: st
     if (file.size > 0) headers.set("content-length", String(file.size));
     const asked = byteRange(request.headers.get("range"), file.size);
     if (asked === "bad") return unsat(headers, file.size);
+    const direct = await megaRedirect(request, file, id, mime, inline);
+    if (direct) return direct;
     if (request.method === "HEAD") {
       if (asked) {
         headers.set("content-range", `bytes ${asked.start}-${asked.end}/${file.size}`);

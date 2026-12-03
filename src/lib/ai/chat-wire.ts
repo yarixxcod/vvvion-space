@@ -1,5 +1,3 @@
-import { toolReasoningFields } from "@/lib/ai/reasoning";
-
 type Row = {
   role?: unknown;
   content?: unknown;
@@ -34,11 +32,10 @@ export function inspectChatWire(payload: Record<string, unknown>): string[] {
   return issues;
 }
 
-/** Final answer after tools: same tool list, no further calls, thinking off, no private hints. */
+/** Keep the tool schema for post-tool history and let the provider router set reasoning. */
 export function closeoutChatPayload(
   payload: Record<string, unknown>,
   messages: unknown[],
-  model: string,
   tools: unknown,
 ): Record<string, unknown> {
   const rest = { ...payload };
@@ -49,13 +46,12 @@ export function closeoutChatPayload(
   delete rest.thinking;
   delete rest.enable_thinking;
   delete rest.chat_template_kwargs;
-  const picked = typeof rest.model === "string" && rest.model ? rest.model : model;
   return {
     ...rest,
     messages,
     stream: true,
     tools,
     tool_choice: "none",
-    ...toolReasoningFields(picked),
+    vvToolTurn: true,
   };
 }

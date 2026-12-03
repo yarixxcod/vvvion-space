@@ -76,6 +76,8 @@ async function assertMember(roomId: string, userId: string): Promise<"dm" | "gro
 
 async function isFriend(me: string, other: string): Promise<boolean> {
   const sql = await getSql();
+  const { assertAgentRecipient } = await import("./circle-agent.server");
+  await assertAgentRecipient(other, sql);
   const rows = await sql<{ n: number }>`
     select count(*) as n from friend_links
     where status = 'accepted'
