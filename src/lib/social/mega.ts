@@ -989,6 +989,66 @@ async function fileMeta(userId: string, id: string): Promise<{ name: string; mim
   return { name: row.name, mime: row.mime || "application/octet-stream", size: Number(row.bytes) || 0, link };
 }
 
+const directDns = new Map<string, { until: number; result: Promise<boolean> }>();
+
+async function directBase(link: NodeLink | null): Promise<string | null> {
+  const domain = link?.directDomain;
+  if (!link || link.status !== "ready" || link.agentVersion < AGENT_VERSION || link.tlsMode !== "letsencrypt" ||
+      !link.token || !domain || !agentPortOk(link.port)) return null;
+  const now = Date.now();
+  const key = `${domain}:${link.host}`;
+  let cached = directDns.get(key);
+  if (!cached || cached.until <= now) {
+    if (directDns.size >= 256) directDns.clear();
+    cached = { until: now + 30_000, result: domainReport(domain, link.host).then((report) => report.status === "ok") };
+    directDns.set(key, cached);
+  }
+  return await cached.result ? `https://${domain}:${link.port}` : null;
+}
+
+export async function canUploadMegaDirect(userId: string, id: string): Promise<boolean> {
+  return Boolean(await directBase(await linkForFile(userId, id)));
+}
+
+export async function megaPartUrl(userId: string, id: string, offset: number, length: number): Promise<string | null> {
+  if (!Number.isSafeInteger(offset) || offset < 0 || !Number.isSafeInteger(length) || length < 1 || length > MEGA_CHUNK) {
+    throw new Error("Кусок файла не принят");
+  }
+  const row = await pendingUpload(await getSql(), userId, id);
+  if (!row) throw new Error("Загрузка прервана");
+  if (offset + length > Number(row.expect)) throw new Error("Кусок не на месте");
+  if (!row.agent_reserved) return null;
+  const link = await linkForFile(userId, id);
+  const base = await directBase(link);
+  if (!base || !link) return null;
+  const { signMegaBlob } = await import("@/lib/social/mega-direct.server");
+  return signMegaBlob(base, link.token, {
+    method: "PUT", path: `/blob/${megaKey(userId)}/${id}`, name: "",
+    disposition: "attachment", mime: "application/octet-stream", part: { offset, length },
+  });
+}
+
+export async function megaDownloadUrl(
+  file: { name: string; link: NodeLink | null; ownerId: string },
+  id: string, method: "GET" | "HEAD", mime: string, view: boolean,
+): Promise<string | null> {
+  const base = await directBase(file.link);
+  if (!base || !file.link) return null;
+  const [{ signMegaBlob }, { serveFile }] = await Promise.all([
+    import("@/lib/social/mega-direct.server"), import("@/lib/social/file-accept"),
+  ]);
+  const served = serveFile(mime);
+  return signMegaBlob(base, file.link.token, {
+    method, path: `/blob/${megaKey(file.ownerId)}/${id}`, name: entryName(file.name),
+    disposition: view && served.inline ? "inline" : "attachment", mime: served.type,
+  });
+}
+
+export async function megaDownloadMeta(userId: string, id: string, shared: boolean) {
+  if (shared) return shareMeta(userId, id);
+  return { ...await fileMeta(userId, id), ownerId: userId };
+}
+
 export async function readMegaDownload(
   userId: string,
   id: string,
@@ -1306,7 +1366,7 @@ export const readPublicMega = createServerFn({ method: "GET" })
     };
   });
 
-export async function publicMegaFileMeta(token: string, id: string): Promise<{ name: string; mime: string; size: number } | null> {
+export async function publicMegaFileMeta(token: string, id: string) {
   const share = await shareRoot(token);
   if (!share || !UUID.test(id)) return null;
   if (!(await insideShare(share.owner, share.root, id))) return null;
@@ -1319,7 +1379,8 @@ export async function publicMegaFileMeta(token: string, id: string): Promise<{ n
   `;
   const row = rows[0];
   if (!row) return null;
-  return { name: row.name, mime: row.mime || "application/octet-stream", size: Number(row.bytes) || 0 };
+  return { name: row.name, mime: row.mime || "application/octet-stream", size: Number(row.bytes) || 0,
+    ownerId: share.owner, link: await linkForFile(share.owner, id) };
 }
 
 export async function publicMegaFileBody(token: string, id: string, range?: { start: number; end: number } | null): Promise<Response> {
