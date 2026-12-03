@@ -1,4 +1,5 @@
 export const RELEASE_CHUNK = 512 * 1024;
+export const RELEASE_UPLOAD_CHUNK = 2 * 1024 * 1024;
 export const ANDROID_MAX = 80 * 1024 * 1024;
 export const WINDOWS_MIN = 1024 * 1024;
 export const WINDOWS_MAX = 150 * 1024 * 1024;
@@ -27,14 +28,14 @@ export function exeName(version: string): string {
   return `vvvion-space-desktop-${version}-x64-setup.exe`;
 }
 
-export function chunkCount(size: number): number {
+export function chunkCount(size: number, chunkBytes = RELEASE_CHUNK): number {
   if (size < 1) return 0;
-  return Math.ceil(size / RELEASE_CHUNK);
+  return Math.ceil(size / chunkBytes);
 }
 
-export function chunkSpan(size: number, index: number): { start: number; bytes: number } {
-  const start = index * RELEASE_CHUNK;
-  return { start, bytes: Math.max(0, Math.min(RELEASE_CHUNK, size - start)) };
+export function chunkSpan(size: number, index: number, chunkBytes = RELEASE_CHUNK): { start: number; bytes: number } {
+  const start = index * chunkBytes;
+  return { start, bytes: Math.max(0, Math.min(chunkBytes, size - start)) };
 }
 
 /** Accept a Tauri `.sig`: base64 whose decoded text starts with `untrusted comment:`. */

@@ -15,10 +15,11 @@ import {
   desktopUpdate,
 } from "@/lib/social/desktop-release.server";
 import { memoryReleaseStore, streamObject, streamStoredApk } from "@/lib/social/release-blob.server";
-import { cleanSignature, compareSemver, exeName, parseUpdatePath, semverNewer, semverOk, updateWanted, updaterBody, versionDocument } from "@/lib/social/release-rules";
+import { RELEASE_UPLOAD_CHUNK, cleanSignature, compareSemver, exeName, parseUpdatePath, semverNewer, semverOk, updateWanted, updaterBody, versionDocument } from "@/lib/social/release-rules";
 
 const slots = readFileSync(new URL("../../../migrations/0039_app_release_slots.sql", import.meta.url), "utf8");
 const desktop = readFileSync(new URL("../../../migrations/0061_desktop_release.sql", import.meta.url), "utf8");
+const uploadSessions = readFileSync(new URL("../../../migrations/0069_release_upload_sessions.sql", import.meta.url), "utf8");
 const SIG = Buffer.from("untrusted comment: signature from tauri secret key\nRWTTEST\n").toString("base64");
 
 function toSql(pg: PGlite): Sql {
@@ -36,6 +37,7 @@ async function db() {
   const pg = new PGlite();
   await pg.exec(slots);
   await pg.exec(desktop);
+  await pg.exec(uploadSessions);
   return { sql: toSql(pg), close: () => pg.close() };
 }
 
@@ -267,6 +269,47 @@ test("old android chunks and new object storage still serve ranges", async () =>
   assert.equal(object.status, 206);
   assert.deepEqual([...new Uint8Array(await object.arrayBuffer())], [0x50, 0x4b]);
   assert.equal(object.headers.get("content-length"), "2");
+  } finally {
+    await close();
+  }
+});
+
+
+test("binary Windows session resumes and cannot overwrite a newer draft", async () => {
+  const { sql, close } = await db();
+  const store = memoryReleaseStore();
+  try {
+    const id = crypto.randomUUID();
+    const meta = { version: "0.4.4", signature: SIG, size: RELEASE_UPLOAD_CHUNK + 11, uploadId: id };
+    const began = await desktopBegin(sql, store, meta);
+    assert.equal((await began.json()).chunkBytes, RELEASE_UPLOAD_CHUNK);
+    const first = Buffer.alloc(RELEASE_UPLOAD_CHUNK, 0x44);
+    first.set([0x4d, 0x5a]);
+    assert.equal((await desktopChunk(sql, store, { index: 0, uploadId: crypto.randomUUID(), raw: first })).status, 409);
+    await assert.rejects(() => desktopChunk(sql, store, { index: 0, uploadId: id, raw: first.subarray(0, 10) }), /Размер части/);
+    const sent = await desktopChunk(sql, store, { index: 0, uploadId: id, raw: first });
+    assert.equal((await sent.json()).received, RELEASE_UPLOAD_CHUNK);
+    const again = await desktopBegin(sql, store, meta);
+    assert.equal((await again.json()).received, RELEASE_UPLOAD_CHUNK);
+    assert.equal((await desktopChunk(sql, store, { index: 0, uploadId: id, raw: first })).status, 200);
+    const tail = Buffer.from("last bytes!");
+    assert.equal((await desktopChunk(sql, store, { index: 1, uploadId: id, raw: tail })).status, 200);
+    assert.equal((await desktopFinish(sql, store, id)).status, 200);
+    assert.equal((await desktopFinish(sql, store, id)).status, 200);
+    const name = exeName(meta.version);
+    const path = "/app/desktop/" + name;
+    const file = await desktopBytes(sql, store, new Request("https://vvvion.space" + path, {
+      headers: { Range: `bytes=${RELEASE_UPLOAD_CHUNK - 1}-` },
+    }), name);
+    assert.equal(file.status, 206);
+    assert.deepEqual(Buffer.from(await file.arrayBuffer()), Buffer.concat([first.subarray(-1), tail]));
+
+    const replaced = { ...meta, version: "0.4.5", uploadId: crypto.randomUUID() };
+    await desktopBegin(sql, store, replaced);
+    await desktopBegin(sql, store, { ...replaced, version: "0.4.6", uploadId: crypto.randomUUID() });
+    assert.equal((await desktopBegin(sql, store, replaced)).status, 409);
+    assert.equal((await desktopFinish(sql, store, replaced.uploadId)).status, 409);
+    assert.equal((await desktopLatest(sql, ask("/app/desktop/latest"))).headers.get("location"), "https://vvvion.space" + path);
   } finally {
     await close();
   }

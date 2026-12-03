@@ -1,6 +1,7 @@
+import { createHash } from "node:crypto";
 import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import type { Sql } from "@/lib/db";
-import { chunkCount, chunkSpan } from "@/lib/social/release-rules";
+import { chunkCount, chunkSpan, RELEASE_CHUNK } from "@/lib/social/release-rules";
 
 export type BlobStore = {
   put(key: string, bytes: Uint8Array): Promise<void>;
@@ -15,8 +16,19 @@ export function useReleaseStore(store: BlobStore | null) {
   override = store;
 }
 
-export function releasePrefix(kind: "android" | "windows", slot: number): string {
-  return `vvvion-releases/${kind}/${slot}`;
+
+export class ReleaseStorageError extends Error {
+  constructor(operation: "put" | "get", cause: unknown) {
+    super("Хранилище установщиков временно недоступно. Повторите отправку.");
+    this.name = "ReleaseStorageError";
+    const kind = cause instanceof Error && /^\w{1,64}$/.test(cause.name) ? cause.name : "Unknown";
+    console.warn("[app-release] storage", operation, kind);
+  }
+}
+
+export function releasePrefix(kind: "android" | "windows", slot: number, uploadId?: string | null): string {
+  const base = `vvvion-releases/${kind}/${slot}`;
+  return uploadId ? `${base}/${uploadId}` : base;
 }
 
 export function releaseStore(): BlobStore | null {
@@ -31,20 +43,28 @@ export function releaseStore(): BlobStore | null {
     region,
     endpoint,
     forcePathStyle: true,
+    maxAttempts: 2,
+    requestChecksumCalculation: "WHEN_REQUIRED",
+    responseChecksumValidation: "WHEN_REQUIRED",
     credentials: { accessKeyId, secretAccessKey },
   });
   const s3 = client;
   return {
     async put(key, bytes) {
-      await s3.send(
-        new PutObjectCommand({
-          Bucket: bucket,
-          Key: key,
-          Body: bytes,
-          ContentType: "application/octet-stream",
-        }),
-        { abortSignal: AbortSignal.timeout(20_000) },
-      );
+      try {
+        await s3.send(
+          new PutObjectCommand({
+            Bucket: bucket,
+            Key: key,
+            Body: bytes,
+            ContentType: "application/octet-stream",
+            ContentMD5: createHash("md5").update(bytes).digest("base64"),
+          }),
+          { abortSignal: AbortSignal.timeout(15_000) },
+        );
+      } catch (error) {
+        throw new ReleaseStorageError("put", error);
+      }
     },
     async get(key) {
       try {
@@ -54,18 +74,25 @@ export function releaseStore(): BlobStore | null {
         const name = (err as { name?: string }).name;
         const status = (err as { $metadata?: { httpStatusCode?: number } }).$metadata?.httpStatusCode;
         if (name === "NoSuchKey" || name === "NotFound" || status === 404) return null;
-        throw err;
+        throw new ReleaseStorageError("get", err);
       }
     },
     async remove(key) {
-      await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: key })).catch(() => undefined);
+      await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }), { abortSignal: AbortSignal.timeout(5_000) });
     },
   };
 }
 
-export async function removeRelease(store: BlobStore, prefix: string, size: number) {
-  const count = chunkCount(size);
-  for (let index = 0; index < count; index += 1) await store.remove(`${prefix}/${index}`);
+export type ReleaseCleanup = (prefix: string, parts: number) => void;
+
+export async function removeRelease(store: BlobStore, prefix: string, parts: number) {
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(8, parts) }, async () => {
+    while (next < parts) {
+      const index = next++;
+      await store.remove(`${prefix}/${index}`).catch(() => undefined);
+    }
+  }));
 }
 
 export function memoryReleaseStore(): BlobStore & { objects: Map<string, Uint8Array> } {
@@ -119,6 +146,7 @@ export async function streamObject(
   size: number,
   request: Request,
   contentType: string,
+  chunkBytes = RELEASE_CHUNK,
 ): Promise<Response> {
   const range = byteRange(request.headers.get("range"), size);
   if (range === "bad") return new Response(null, { status: 416, headers: fileHeaders(name, size, contentType) });
@@ -127,9 +155,8 @@ export async function streamObject(
   if (request.method === "HEAD") return new Response(null, { status, headers });
   const start = range ? range.start : 0;
   const end = range ? range.end : Math.max(0, size - 1);
-  const count = chunkCount(size);
-  let index = 0;
-  while (index < count && chunkSpan(size, index).start + chunkSpan(size, index).bytes - 1 < start) index += 1;
+  const count = chunkCount(size, chunkBytes);
+  let index = Math.floor(start / chunkBytes);
   const stream = new ReadableStream<Uint8Array>({
     async pull(controller) {
       if (size < 1 || index >= count) {
@@ -138,14 +165,14 @@ export async function streamObject(
       }
       const idx = index;
       index += 1;
-      const span = chunkSpan(size, idx);
+      const span = chunkSpan(size, idx, chunkBytes);
       if (span.start > end) {
         controller.close();
         return;
       }
       const raw = await store.get(`${prefix}/${idx}`);
-      if (!raw) {
-        controller.error(new Error("missing"));
+      if (raw?.byteLength !== span.bytes) {
+        controller.error(new Error("Часть установщика в хранилище повреждена или отсутствует"));
         return;
       }
       const from = Math.max(0, start - span.start);
