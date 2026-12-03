@@ -1,3 +1,4 @@
+import { FriendlyErrorText } from "@/components/yaronetic/section-unavailable";
 import { useEffect, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { PageLoader } from "@/components/yaronetic/page-loader";
@@ -146,7 +147,7 @@ function OverviewPane() {
           {(row?.staff ?? []).map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}
         </select>
       </div>
-      {error ? <p className="mt-3 text-sm text-danger">{error}</p> : null}
+      {error ? <p className="mt-3 text-sm text-danger"><FriendlyErrorText error={error} /></p> : null}
       {!row && !error ? <PageLoader compact /> : null}
       {row ? (
         <ul className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">

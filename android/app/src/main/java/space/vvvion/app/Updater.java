@@ -4,6 +4,11 @@ import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.res.Configuration;
+import android.webkit.CookieManager;
+import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import android.content.pm.PackageInfo;
 import android.net.Uri;
 import android.os.Build;
@@ -81,25 +86,43 @@ class Updater {
         }).start();
     }
 
+    Context updateStrings() {
+        // Prefer the language the user chose in the app, then Android's current locale.
+        try {
+            MainActivity main = (MainActivity) a;
+            String address = main.web == null ? null : main.web.getUrl();
+            String host = address == null ? null : Uri.parse(address).getHost();
+            if ("vvvion.space".equals(host) || "www.vvvion.space".equals(host) || "rus.vvvion.space".equals(host)) {
+                String cookies = CookieManager.getInstance().getCookie(address);
+                Matcher preference = Pattern.compile("(?:^|;\\s*)vvvion_lang=(ru|en|kk)(?:;|$)").matcher(cookies == null ? "" : cookies);
+                if (preference.find()) {
+                    Configuration config = new Configuration(a.getResources().getConfiguration());
+                    config.setLocale(Locale.forLanguageTag(preference.group(1)));
+                    return a.createConfigurationContext(config);
+                }
+            }
+        } catch (RuntimeException ignored) {}
+        return a;
+    }
+
     void showDialog(String name, long code, List<String> items, String page, boolean mandatory) {
         if (a.isFinishing() || a.isDestroyed()) { busy = false; return; }
         if (VvDialog.showing()) { a.getSharedPreferences("upd", Context.MODE_PRIVATE).edit().putLong("last", 0).apply(); busy = false; return; }   // another dialog is up: ask again on the next resume
         String cur = "";
         try { cur = a.getPackageManager().getPackageInfo(a.getPackageName(), 0).versionName; } catch (Exception ignored) {}
+        Context strings = updateStrings();
         VvDialog d = new VvDialog(a)
-                .title("Доступно обновление")
+                .title(strings.getString(R.string.update_title))
                 .chip(name)
-                .sub(cur == null || cur.isEmpty() ? null : "Сейчас установлена " + cur)
+                .sub(cur == null || cur.isEmpty() ? null : strings.getString(R.string.update_installed, cur))
                 .lines(items)
                 .cancelable(!mandatory)
-                .primary("Обновить", () -> open(page))
+                .primary(strings.getString(R.string.update_open), () -> open(page))
                 .onDismiss(() -> busy = false);
-        if (items.isEmpty()) d.message(mandatory
-                ? "Эта версия обязательна. Откройте страницу загрузки, чтобы обновить VVVion Space."
-                : "Откройте страницу загрузки, чтобы обновить VVVion Space.");
+        if (items.isEmpty()) d.message(strings.getString(mandatory ? R.string.update_required : R.string.update_description));
         if (!mandatory) {
-            d.secondary("Позже", null);
-            d.tertiary("Не напоминать об этой версии", () -> a.getSharedPreferences("upd", Context.MODE_PRIVATE).edit().putLong("skip", code).apply());
+            d.secondary(strings.getString(R.string.update_later), null);
+            d.tertiary(strings.getString(R.string.update_skip), () -> a.getSharedPreferences("upd", Context.MODE_PRIVATE).edit().putLong("skip", code).apply());
         }
         d.show();
     }

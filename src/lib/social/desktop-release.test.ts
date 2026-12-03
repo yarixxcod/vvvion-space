@@ -14,7 +14,7 @@ import {
   desktopSignature,
   desktopUpdate,
 } from "@/lib/social/desktop-release.server";
-import { memoryReleaseStore, streamObject, streamStoredApk } from "@/lib/social/release-blob.server";
+import { memoryReleaseStore, ReleaseStorageError, streamObject, streamStoredApk } from "@/lib/social/release-blob.server";
 import { RELEASE_UPLOAD_CHUNK, cleanSignature, compareSemver, exeName, parseUpdatePath, semverNewer, semverOk, updateWanted, updaterBody, versionDocument } from "@/lib/social/release-rules";
 
 const slots = readFileSync(new URL("../../../migrations/0039_app_release_slots.sql", import.meta.url), "utf8");
@@ -38,6 +38,7 @@ async function db() {
   await pg.exec(slots);
   await pg.exec(desktop);
   await pg.exec(uploadSessions);
+  await pg.exec(readFileSync(new URL("../../../migrations/0070_release_storage_fallback.sql", import.meta.url), "utf8"));
   return { sql: toSql(pg), close: () => pg.close() };
 }
 
@@ -318,6 +319,50 @@ test("binary Windows session resumes and cannot overwrite a newer draft", async 
     assert.equal((await desktopBegin(sql, store, replaced)).status, 409);
     assert.equal((await desktopFinish(sql, store, replaced.uploadId)).status, 409);
     assert.equal((await desktopLatest(sql, ask("/app/desktop/latest"))).headers.get("location"), "https://vvvion.space" + path);
+  } finally {
+    await close();
+  }
+});
+
+
+test("Windows continues through database fallback and serves ranges across both stores", async () => {
+  const { sql, close } = await db();
+  const memory = memoryReleaseStore();
+  let puts = 0;
+  const store = {
+    ...memory,
+    async put(key: string, bytes: Uint8Array) {
+      if (++puts > 1) throw new ReleaseStorageError("put", new DOMException("Timed out", "AbortError"));
+      await memory.put(key, bytes);
+    },
+  };
+  try {
+    const id = crypto.randomUUID();
+    const step = RELEASE_UPLOAD_CHUNK;
+    const file = Buffer.alloc(step * 2 + 11, 42);
+    file.set([77, 90]);
+    await desktopBegin(sql, store, { version: "0.4.4", signature: SIG, size: file.length, uploadId: id });
+    for (const index of [0, 1, 1, 2]) {
+      const part = await desktopChunk(sql, store, { index, uploadId: id, raw: file.subarray(index * step, (index + 1) * step) });
+      assert.equal(part.status, 200);
+      const progress = await part.json();
+      assert.equal(progress.fallback, index > 0);
+      assert.equal(progress.received, Math.min(file.length, (index + 1) * step));
+    }
+    assert.equal(puts, 2);
+    assert.equal(memory.objects.size, 1);
+    assert.equal((await desktopFinish(sql, store, id)).status, 200);
+    const name = exeName("0.4.4");
+    const path = "/app/desktop/" + name;
+    const response = await desktopBytes(sql, store, new Request("https://vvvion.space" + path, { headers: {
+      Range: `bytes=${step - 2}-${step + 4}`,
+    } }), name);
+    assert.equal(response.status, 206);
+    assert.deepEqual(Buffer.from(await response.arrayBuffer()), file.subarray(step - 2, step + 5));
+    const [row] = await sql<{ sha256: string }>`select sha256 from desktop_release where ready`;
+    assert.equal(row?.sha256, createHash("sha256").update(file).digest("hex"));
+    await desktopDrop(sql, store);
+    assert.deepEqual(await sql`select * from release_fallback_chunks`, []);
   } finally {
     await close();
   }

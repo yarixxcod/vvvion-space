@@ -1,23 +1,81 @@
 <!doctype html>
 <html lang="ru">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#0c0c0e" />
-    <title>Нет сети · vvvion.space</title>
-    <style>
-      body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #0c0c0e; color: #f4f1ea; font: 16px/1.45 "Wix Madefor Text", system-ui, sans-serif; }
-      main { max-width: 24rem; padding: 2rem; text-align: center; }
-      h1 { font-family: "Exo 2", system-ui, sans-serif; font-weight: 600; font-size: 2.4rem; margin: 0; }
-      p { color: #b7b1a6; }
-      button { margin-top: 1rem; height: 2.75rem; border-radius: 0.9rem; border: 1px solid #2c2c31; background: #c4b5e8; color: #16141c; padding: 0 1rem; }
-    </style>
-  </head>
-  <body>
-    <main>
-      <h1>Связи нет</h1>
-      <p>vvvion.space откроется, как только сеть вернётся. Уже открытые страницы можно не закрывать.</p>
-      <button type="button" onclick="location.reload()">Повторить</button>
-    </main>
-  </body>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#111019">
+  <title>Связи нет · VVVion Space</title>
+  <style>
+    :root { color-scheme: dark; --bg: #111019; --fg: #f3efff; --muted: #bdb3d2; --line: #ffffff23; --card: #1b1729; --accent: #d3baff; --accent-ink: #271b38; }
+    :root[data-theme="light"] { color-scheme: light; --bg: #f3eef9; --fg: #281d38; --muted: #625472; --line: #56407c31; --card: #fffcff; --accent: #6f46a1; --accent-ink: #fff; }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: 1.25rem; background: radial-gradient(ellipse at 50% 24%, #9d68e725 0, transparent 26rem), var(--bg); color: var(--fg); font: 16px/1.5 system-ui, sans-serif; }
+    main { width: min(100%, 25rem); padding: clamp(1.5rem, 6vw, 2.5rem); border: 1px solid var(--line); border-radius: 2rem; background: var(--card); text-align: center; box-shadow: 0 24px 70px #08051032; }
+    .orbit { display: grid; position: relative; place-items: center; width: 7rem; height: 7rem; margin: 0 auto 1.05rem; isolation: isolate; color: var(--accent); }
+    .orbit::before, .orbit::after { content: ""; position: absolute; z-index: -1; inset: .15rem; border: 1px solid var(--line); border-radius: 50%; }
+    .orbit::after { inset: .95rem; border-style: dashed; animation: drift 25s linear infinite; }
+    .face { width: 4.2rem; height: 4.2rem; animation: hover 4s ease-in-out infinite; }
+    .signal { position: absolute; right: 2px; top: 17px; width: .55rem; height: .55rem; border-radius: 50%; background: var(--accent); box-shadow: 0 0 1rem #ba8afe94; animation: blink 3s ease-in-out infinite; }
+    h1 { margin: 0; font-size: clamp(1.7rem, 7vw, 2.15rem); line-height: 1.13; letter-spacing: -.035em; }
+    p { margin: .85rem auto 1.4rem; max-width: 29ch; color: var(--muted); font-size: .95rem; }
+    button { min-height: 2.85rem; display: inline-flex; align-items: center; gap: .55rem; border: 0; border-radius: 1rem; background: var(--accent); color: var(--accent-ink); padding: .5rem 1.05rem; font: inherit; font-weight: 650; cursor: pointer; }
+    button:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+    button svg { width: 1rem; height: 1rem; }
+    @keyframes hover { 50% { transform: translateY(-5px); } }
+    @keyframes blink { 50% { opacity: .35; } }
+    @keyframes drift { to { transform: rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; } }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="orbit" aria-hidden="true">
+      <span class="signal"></span>
+      <svg class="face" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round">
+        <circle cx="32" cy="32" r="26"/>
+        <path d="M22 27h.1m19.9 0h.1M22 42c4-7 16-7 20 0" />
+      </svg>
+    </div>
+    <h1 id="title">Связи нет</h1>
+    <p id="detail">Продолжим с этой страницы, когда вернётся интернет.</p>
+    <button id="retry" type="button">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5m-4-1a7.5 7.5 0 0 1 13-4l2 5M4 12l2 5a7.5 7.5 0 0 0 13-4"/></svg>
+      <span id="label">Повторить</span>
+    </button>
+  </main>
+  <script>
+    (() => {
+      const messages = {
+        ru: ["Связи нет", "Продолжим с этой страницы, когда вернётся интернет.", "Повторить"],
+        en: ["You're offline", "We'll return to this page when your connection is back.", "Try again"],
+        kk: ["Байланыс жоқ", "Интернет қайта қосылғанда осы бетке ораламыз.", "Қайталау"],
+      };
+      let stored, theme;
+      try {
+        stored = localStorage.getItem("vvvion.lang");
+        theme = localStorage.getItem("yaronetic.theme");
+      } catch {}
+      const query = new URLSearchParams(location.search);
+      const cookie = (document.cookie.match(/(?:^|;\s*)vvvion_lang=(ru|en|kk)/) || [])[1];
+      const pick = [query.get("lang"), cookie, stored, navigator.language.slice(0, 2)].find((value) => Object.prototype.hasOwnProperty.call(messages, value));
+      const lang = pick || "ru";
+      if (theme === "light") {
+        document.documentElement.dataset.theme = "light";
+        document.querySelector("meta[name=theme-color]").content = "#f3eef9";
+      }
+      document.documentElement.lang = lang;
+      const [title, detail, retryLabel] = messages[lang];
+      document.title = title + " · VVVion Space";
+      document.getElementById("title").textContent = title;
+      document.getElementById("detail").textContent = detail;
+      document.getElementById("label").textContent = retryLabel;
+      const retry = () => {
+        if (location.pathname === "/offline.html") location.replace("/");
+        else location.reload();
+      };
+      document.getElementById("retry").addEventListener("click", retry);
+      addEventListener("online", retry, { once: true });
+    })();
+  </script>
+</body>
 </html>

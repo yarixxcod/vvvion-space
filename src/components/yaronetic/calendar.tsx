@@ -1,3 +1,4 @@
+import { FriendlyErrorText } from "@/components/yaronetic/section-unavailable";
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { createPortal } from "react-dom";
 import { ChevronLeft, ChevronRight, Plus, Search, Settings, X } from "lucide-react";
@@ -440,7 +441,7 @@ export function CalendarDesk({ eventId, onBack }: { eventId?: string; onBack?: (
         <input id="cal-search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={tx({ ru: "Поиск", en: "Search", kk: "Іздеу" })} className="h-11 w-full rounded-2xl border border-line bg-bg pr-3 pl-9 text-sm outline-none" data-no-swipe />
       </label>
       <div className={view === "month" ? "min-h-0 flex-1 overflow-hidden px-2 py-2" : "min-h-0 flex-1 overflow-y-auto px-3 py-3"}>
-        {error ? <p className="mb-3 text-sm text-danger">{error}</p> : null}
+        {error ? <p className="mb-3 text-sm text-danger"><FriendlyErrorText error={error} /></p> : null}
         {view === "agenda" ? (
           <Agenda items={shown} tz={tz} picked={picked} onOpen={setOpen} empty={tx({ ru: "Пока пусто. Напишите ниже: «завтра в 15:00 встреча».", en: "Nothing yet. Try “tomorrow at 3pm coffee”.", kk: "Әзірге бос. Төменге жазыңыз: «ертең сағат 15:00 кездесу»." })} />
         ) : view === "month" ? (

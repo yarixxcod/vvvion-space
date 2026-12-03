@@ -60,7 +60,7 @@ export function releaseStore(): BlobStore | null {
             ContentType: "application/octet-stream",
             ContentMD5: createHash("md5").update(bytes).digest("base64"),
           }),
-          { abortSignal: AbortSignal.timeout(15_000) },
+          { abortSignal: AbortSignal.timeout(7_000) },
         );
       } catch (error) {
         throw new ReleaseStorageError("put", error);
@@ -140,7 +140,7 @@ export function byteRange(header: string | null, size: number): { start: number;
 }
 
 export async function streamObject(
-  store: BlobStore,
+  store: Pick<BlobStore, "get">,
   prefix: string,
   name: string,
   size: number,

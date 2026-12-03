@@ -1,3 +1,4 @@
+import { FriendlyErrorText } from "@/components/yaronetic/section-unavailable";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { PageLoader } from "@/components/yaronetic/page-loader";
@@ -74,7 +75,7 @@ export function WhisperCard() {
     return (
       <section className="rounded-2xl border border-line bg-bg p-3">
         <h3 className="text-sm font-medium">Расшифровка</h3>
-        <p className="mt-1 text-sm text-danger">{error}</p>
+        <p className="mt-1 text-sm text-danger"><FriendlyErrorText error={error} /></p>
       </section>
     );
   }

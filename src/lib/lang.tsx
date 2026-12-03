@@ -4,6 +4,10 @@ import { LANGS, explicitLangFromSearch, ui, type Lang } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { MAIN_ORIGIN } from "@/lib/site-hosts";
 
+import ruFlag from "flag-icons/flags/4x3/ru.svg";
+import enFlag from "flag-icons/flags/4x3/gb.svg";
+import kkFlag from "flag-icons/flags/4x3/kz.svg";
+
 const STORAGE_KEY = "vvvion.lang";
 
 let clientLang: Lang = "ru";
@@ -114,35 +118,11 @@ export function txNow(copy: Record<Lang, string>): string {
 
 const NAMES: Record<Lang, string> = { ru: "Русский", en: "English", kk: "Қазақша" };
 
+const FLAGS: Record<Lang, string> = { ru: ruFlag, en: enFlag, kk: kkFlag };
+
 function Flag({ code }: { code: Lang }) {
-  if (code === "ru") {
-    return (
-      <svg viewBox="0 0 24 16" className="h-3.5 w-5 overflow-hidden rounded-[3px] shadow-[inset_0_0_0_1px_rgba(0,0,0,0.18)]" aria-hidden="true">
-        <rect width="24" height="16" fill="#fff" />
-        <rect y="5.34" width="24" height="5.33" fill="#0039a6" />
-        <rect y="10.67" width="24" height="5.33" fill="#d52b1e" />
-      </svg>
-    );
-  }
-  if (code === "en") {
-    return (
-      <svg viewBox="0 0 60 30" className="h-3.5 w-5 overflow-hidden rounded-[3px] shadow-[inset_0_0_0_1px_rgba(0,0,0,0.18)]" aria-hidden="true">
-        <rect width="60" height="30" fill="#012169" />
-        <path d="M0 0 L60 30 M60 0 L0 30" stroke="#fff" strokeWidth="8" />
-        <path d="M0 0 L60 30 M60 0 L0 30" stroke="#C8102E" strokeWidth="4" />
-        <path d="M30 0 V30 M0 15 H60" stroke="#fff" strokeWidth="12" />
-        <path d="M30 0 V30 M0 15 H60" stroke="#C8102E" strokeWidth="6" />
-      </svg>
-    );
-  }
-  return (
-    <svg viewBox="0 0 24 16" className="h-3.5 w-5 overflow-hidden rounded-[3px] shadow-[inset_0_0_0_1px_rgba(0,0,0,0.18)]" aria-hidden="true">
-      <rect width="24" height="16" fill="#00afca" />
-      <circle cx="12" cy="8" r="3.1" fill="#fec50c" />
-      <circle cx="12" cy="8" r="1.35" fill="#00afca" />
-      <path d="M12 3.2 l.45 1.15 h1.2 l-.95.75.35 1.2 L12 5.6 l-1.05.7.35-1.2-.95-.75 h1.2 z" fill="#fec50c" />
-    </svg>
-  );
+  return <img src={FLAGS[code]} alt="" width={24} height={18}
+    className="h-[18px] w-6 shrink-0 rounded-[4px] object-cover ring-1 ring-black/15 dark:ring-white/15" draggable={false} />;
 }
 
 export function LangSwitch({ compact = false }: { compact?: boolean }) {
@@ -163,7 +143,7 @@ export function LangSwitch({ compact = false }: { compact?: boolean }) {
               title={NAMES[code]}
               className={cn(
                 "press inline-flex items-center justify-center gap-1.5 border text-xs",
-                compact ? "h-10 rounded-xl px-1.5" : "h-11 rounded-xl px-2",
+                compact ? "h-10 rounded-xl px-1.5" : "h-11 min-w-0 rounded-xl px-2",
                 on ? "border-accent bg-accent font-medium text-accent-fg" : "border-line bg-elev text-muted",
               )}
               onClick={() => setLang(code)}

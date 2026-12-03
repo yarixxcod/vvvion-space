@@ -1,0 +1,12 @@
+<resources>
+    <string name="update_title">Update available</string>
+    <string name="update_installed">Installed version %1$s</string>
+    <string name="update_open">Update</string>
+    <string name="update_required">This update is required. Open the download page to update VVVion Space.</string>
+    <string name="update_description">Open the download page to update VVVion Space.</string>
+    <string name="update_later">Later</string>
+    <string name="update_skip">Skip this version</string>
+    <string name="offline_title">You’re offline</string>
+    <string name="offline_sub">We’ll return to this page when your connection is back.</string>
+    <string name="offline_retry">Try again</string>
+</resources>

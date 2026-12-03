@@ -1,3 +1,5 @@
+import { SectionUnavailable } from "@/components/yaronetic/section-unavailable";
+import { isNetworkError } from "@/lib/load-error";
 import { readSiteAsset } from "@/lib/files/documents.fn";
 import { isSiteAsset, documentKind } from "@/lib/files/document-kind";
 import { Monitor } from "lucide-react";
@@ -551,6 +553,7 @@ export function MegaDisk() {
     if (nextName !== entry.name) setView(await renameMega({ data: { id: entry.id, folder, name: nextName } }));
   }
 
+  if (!view && isNetworkError(error)) return <SectionUnavailable retry={() => void load(null).catch(() => undefined)} />;
   if (!view && error) {
     return (
       <div className="px-4 py-6">

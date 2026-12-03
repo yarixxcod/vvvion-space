@@ -1,3 +1,4 @@
+import { FriendlyErrorText } from "@/components/yaronetic/section-unavailable";
 import { useCircleNest } from "@/lib/circle-history";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { LoaderCircle, Monitor, Smartphone, RefreshCw } from "lucide-react";
@@ -198,7 +199,7 @@ export function SitePreview({
       </p>
       {error ? (
         <p role="alert" className="m-4 text-sm text-danger">
-          {error}
+          <FriendlyErrorText error={error} />
         </p>
       ) : null}
       {built?.missing.length ? (

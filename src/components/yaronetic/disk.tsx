@@ -1,3 +1,4 @@
+import { SectionUnavailable } from "@/components/yaronetic/section-unavailable";
 import { DiskImports } from "./disk-imports";
 import { readSiteAsset } from "@/lib/files/documents.fn";
 import { isSiteAsset, documentKind } from "@/lib/files/document-kind";
@@ -25,7 +26,7 @@ import { deleteDiskFile, getDisk, makeDiskFolder, moveDiskFiles, removeDiskFolde
 import type { DiskFile, DiskSnapshot } from "@/lib/social/disk";
 import { sizeLabel } from "@/lib/share-download";
 import { cn } from "@/lib/utils";
-import { loadError } from "@/lib/load-error";
+import { isNetworkError, loadError } from "@/lib/load-error";
 import { previewPathPrefix } from "@/lib/preview-path-prefix";
 
 function mb(bytes: number) {
@@ -142,6 +143,7 @@ function PlainAudio({ file, src, menu }: { file: DiskFile; src: string; menu: Re
 
 function OwnDisk() {
   const tx = useTx();
+  const [attempt, setAttempt] = useState(0);
   const [disk, setDisk] = useState<DiskSnapshot | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -181,12 +183,12 @@ function OwnDisk() {
         if (!cancelled) setDisk(next);
       })
       .catch((err) => {
-        if (!cancelled) setError(loadError(err instanceof Error ? err.message : "", "Диск не открылся"));
+        if (!cancelled) setError(err instanceof Error ? err.message : "Диск не открылся");
       });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [attempt]);
 
   async function remove(file: DiskFile) {
     if (busy) return;
@@ -273,7 +275,11 @@ function OwnDisk() {
     }
   }
 
-  if (error) return <p className="p-4 text-sm text-danger">{error}</p>;
+  if (error && isNetworkError(error)) return <SectionUnavailable retry={() => {
+    setError(null);
+    setAttempt((value) => value + 1);
+  }} />;
+  if (error) return <p className="p-4 text-sm text-danger">{loadError(error, "Диск не открылся")}</p>;
   if (!disk) return <PageLoader />;
 
   const pool = disk.files.filter((file) => (folder ? file.folderId === folder : !file.folderId));

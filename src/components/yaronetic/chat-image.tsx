@@ -1,3 +1,4 @@
+import { FriendlyErrorText } from "@/components/yaronetic/section-unavailable";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -187,7 +188,7 @@ export function ImageViewer({
       <footer className="shrink-0 border-t border-white/15 px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-5">
         {error && !painted ? (
           <div role="alert" className="mb-3 text-center text-sm text-rose-200">
-            {error}.{" "}
+            <FriendlyErrorText error={error} />.{" "}
             <a
               href={image.src}
               target="_blank"

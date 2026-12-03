@@ -1,3 +1,4 @@
+import { NetworkNotices } from "@/components/yaronetic/section-unavailable";
 import { RolePicker } from "./role-picker";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -840,6 +841,7 @@ export function App({
           setAskInterests(false);
         }}
       />
+      <NetworkNotices />
       <Toaster
         theme={studio.theme === "light" ? "light" : "dark"}
         position="top-center"

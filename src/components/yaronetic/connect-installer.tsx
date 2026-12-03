@@ -1,3 +1,4 @@
+import { FriendlyErrorText } from "@/components/yaronetic/section-unavailable";
 import { useEffect, useRef, useState } from "react";
 import { Check, LoaderCircle, Server, ShieldCheck, Terminal, X } from "lucide-react";
 import { toast } from "sonner";
@@ -430,7 +431,7 @@ export function ConnectInstaller({ onDesk }: { onDesk: (desk: VpnDesk) => void }
       ) : null}
       {error ? (
         <p role="alert" className="mt-3 text-sm text-danger">
-          {error}
+          <FriendlyErrorText error={error} />
         </p>
       ) : null}
       <p className="mt-3 text-xs leading-relaxed text-faint">

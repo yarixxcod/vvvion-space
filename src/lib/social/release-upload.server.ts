@@ -1,5 +1,5 @@
 import type { Sql } from "@/lib/db";
-import { chunkSpan, RELEASE_CHUNK, RELEASE_UPLOAD_CHUNK } from "@/lib/social/release-rules";
+import { chunkCount, chunkSpan, RELEASE_CHUNK, RELEASE_UPLOAD_CHUNK } from "@/lib/social/release-rules";
 import { releasePrefix, ReleaseStorageError, type BlobStore } from "@/lib/social/release-blob.server";
 
 export type ReleasePlatform = "android" | "windows";
@@ -10,6 +10,7 @@ export type UploadRow = {
   size: number;
   received: number;
   next_idx: number;
+  fallback_from: number | null;
 };
 
 export function uploadId(value: unknown): string | null {
@@ -21,7 +22,7 @@ export function uploadId(value: unknown): string | null {
 }
 
 export function uploadProgress(row: UploadRow, ready = false) {
-  return { uploadId: row.upload_id, chunkBytes: row.chunk_bytes, received: row.received, size: row.size, ready };
+  return { uploadId: row.upload_id, chunkBytes: row.chunk_bytes, received: row.received, size: row.size, ready, fallback: row.fallback_from != null };
 }
 
 export function newUpload(id: string | null) {
@@ -91,13 +92,59 @@ export function releasePartBytes(kind: ReleasePlatform, row: UploadRow, part: Up
   return bytes;
 }
 
-export async function* savedParts(store: BlobStore, kind: ReleasePlatform, row: UploadRow) {
+export async function saveReleasePart(
+  sql: Sql, store: BlobStore | null, kind: ReleasePlatform, row: UploadRow, index: number, bytes: Uint8Array,
+): Promise<number | null> {
+  if (row.fallback_from == null && store) {
+    try {
+      await store.put(`${releasePrefix(kind, row.slot, row.upload_id)}/${index}`, bytes);
+      return null;
+    } catch (error) {
+      if (!(error instanceof ReleaseStorageError)) throw error;
+      console.info("[app-release] switching to database", kind, index);
+    }
+  }
+  await sql`
+    insert into release_fallback_chunks (platform, slot, upload_id, part_index, data)
+    values (${kind}, ${row.slot}, ${row.upload_id}, ${index}, ${Buffer.from(bytes)})
+  `;
+  return row.fallback_from ?? index;
+}
+
+export async function clearReleaseFallback(sql: Sql, kind: ReleasePlatform, slot?: number) {
+  await sql`delete from release_fallback_chunks where platform = ${kind}
+    and (${slot ?? null}::smallint is null or slot = ${slot ?? null})`;
+}
+
+export function storedS3Parts(row: UploadRow): number {
+  return Math.min((row.fallback_from ?? row.next_idx) + 1, chunkCount(row.size, row.chunk_bytes));
+}
+
+export function releaseReader(sql: Sql, store: BlobStore | null, kind: ReleasePlatform, row: UploadRow): Pick<BlobStore, "get"> {
+  return {
+    async get(key) {
+      const index = Number(key.slice(key.lastIndexOf("/") + 1));
+      if (row.fallback_from == null || index < row.fallback_from) {
+        if (!store) throw new ReleaseStorageError("get", new Error("MissingStore"));
+        return store.get(key);
+      }
+      const parts = await sql<{ data: Uint8Array }>`
+        select data from release_fallback_chunks where platform = ${kind} and slot = ${row.slot}
+          and upload_id is not distinct from ${row.upload_id}::uuid and part_index = ${index}
+      `;
+      return parts[0]?.data ?? null;
+    },
+  };
+}
+
+export async function* savedParts(sql: Sql, store: BlobStore | null, kind: ReleasePlatform, row: UploadRow) {
   const prefix = releasePrefix(kind, row.slot, row.upload_id);
+  const reader = releaseReader(sql, store, kind, row);
   const concurrency = 6;
   for (let start = 0; start < row.next_idx; start += concurrency) {
     const parts = await Promise.all(Array.from({ length: Math.min(concurrency, row.next_idx - start) }, async (_, offset) => {
       const index = start + offset;
-      const bytes = await store.get(`${prefix}/${index}`);
+      const bytes = await reader.get(`${prefix}/${index}`);
       if (!bytes || bytes.length !== chunkSpan(row.size, index, row.chunk_bytes).bytes) {
         throw new ReleaseStorageError("get", new Error("InvalidPart"));
       }

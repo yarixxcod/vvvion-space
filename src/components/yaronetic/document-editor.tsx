@@ -1,3 +1,4 @@
+import { FriendlyErrorText } from "@/components/yaronetic/section-unavailable";
 import { pushBackLayer } from "@/lib/app-back";
 import { useEffect, useState, useRef } from "react";
 import { Download, LoaderCircle, Save } from "lucide-react";
@@ -178,7 +179,7 @@ export function DocumentEditor({
       </header>
       {error ? (
         <p role="alert" className="m-3 rounded-xl border border-danger p-3 text-sm text-danger">
-          {error}
+          <FriendlyErrorText error={error} />
         </p>
       ) : null}
       {storage === "mega" ? (

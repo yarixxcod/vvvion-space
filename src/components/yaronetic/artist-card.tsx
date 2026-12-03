@@ -1,3 +1,4 @@
+import { FriendlyErrorText } from "@/components/yaronetic/section-unavailable";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { BackButton } from "@/components/yaronetic/back-button";
@@ -84,7 +85,7 @@ function ArtistSheet({ name, onClose }: { name: string; onClose: () => void }) {
           </button>
         </div>
         <p className="mt-2 font-serif text-2xl tracking-tight">{row?.title || name}</p>
-        {error ? <p className="mt-3 text-sm text-danger">{error}</p> : null}
+        {error ? <p className="mt-3 text-sm text-danger"><FriendlyErrorText error={error} /></p> : null}
         {!error && !row ? <PageLoader compact /> : null}
         {row && !row.text ? <p className="mt-3 text-sm text-muted">{tx({ ru: "Короткой справки не нашлось.", en: "No short note yet.", kk: "Қысқа анықтама табылмады." })}</p> : null}
         {row?.text ? <p className="mt-3 text-sm leading-relaxed text-muted">{row.text}</p> : null}
