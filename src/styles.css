@@ -288,7 +288,25 @@ html.circle-open .circle-glow,
 html.circle-open .circle-glow::before {
   animation-play-state: paused !important;
 }
-html.vv-desktop [data-site-nav] { display: none !important; }
+html.vv-desktop [data-site-nav],
+html.vv-android-shell [data-site-nav],
+html.vv-android-shell [data-shell-header] { display: none !important; }
+html.vv-android-shell {
+  --vv-shell-inset-top: env(safe-area-inset-top, 0px);
+  --vv-shell-inset-bottom: env(safe-area-inset-bottom, 0px);
+  --vv-shell-inset-left: env(safe-area-inset-left, 0px);
+  --vv-shell-inset-right: env(safe-area-inset-right, 0px);
+}
+html.vv-android-shell .app-root,
+html.vv-android-shell aside[data-circle] {
+  padding: var(--vv-shell-inset-top) var(--vv-shell-inset-right)
+    var(--vv-shell-inset-bottom) var(--vv-shell-inset-left);
+}
+html.vv-android-shell aside[data-circle] {
+  inset: 0 0 var(--kb, 0px);
+  width: 100%;
+  border: 0;
+}
 .desktop-only-nav { display: none; }
 html.vv-desktop .desktop-only-nav { display: inline-flex; }
 html.vv-desktop aside[data-circle] {

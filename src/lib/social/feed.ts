@@ -94,14 +94,15 @@ type PostRow = {
   liked: boolean | null;
   replies: number;
 };
-async function queryPosts(userId: string, filter: FeedQuery) {
+export async function queryPosts(userId: string, filter: FeedQuery, page?: Parameters<typeof feedSelect>[2]) {
   await assertActive(userId);
+  const limit = page?.limit ?? FEED_PAGE_SIZE;
   const sql = await getSql();
-  const query = feedSelect(userId, filter);
+  const query = feedSelect(userId, filter, page);
   const rows = await sql.query<PostRow>(query.sql, query.values);
-  const files = await filesFor(rows.slice(0, FEED_PAGE_SIZE).map((row) => row.id));
+  const files = await filesFor(rows.slice(0, limit).map((row) => row.id));
   const posts = rows
-    .slice(0, FEED_PAGE_SIZE)
+    .slice(0, limit)
     .map((row) => ({
       id: row.id,
       body: row.body,
@@ -116,7 +117,7 @@ async function queryPosts(userId: string, filter: FeedQuery) {
       parentId: null,
       files: files.get(row.id) ?? [],
     }));
-  return { posts, hasMore: rows.length > FEED_PAGE_SIZE, nextOffset: filter.offset + posts.length };
+  return { posts, hasMore: rows.length > limit, nextOffset: filter.offset + posts.length };
 }
 export const listPosts = createServerFn({ method: "GET" })
   .middleware([authMiddleware])

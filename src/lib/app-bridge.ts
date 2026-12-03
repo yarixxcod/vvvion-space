@@ -1,3 +1,4 @@
+import { androidUserAgent } from "@/lib/desktop-shell";
 import { getBearerToken } from "@/lib/auth/client";
 import { publicNotifyIcon } from "@/lib/social/push-policy";
 
@@ -9,6 +10,8 @@ type NotifyKind = "ai_ready" | "ai_fail" | "message" | "info";
 type VvvionApp = {
   isApp?: boolean;
   version?: string;
+  navigate?: (path: string) => boolean;
+  routeChanged?: (path: string, title: string) => void;
   notify?: (payload: {
     id: string;
     channel: NotifyChannel;
@@ -101,7 +104,7 @@ type VvvionDesktop = {
   importVpn?: (url: string, name?: string) => Promise<boolean>;
 };
 
-export const isApp = () => typeof navigator !== "undefined" && /vvvionApp\//.test(navigator.userAgent);
+export const isApp = () => typeof navigator !== "undefined" && androidUserAgent(navigator.userAgent);
 
 export const isDesktop = () => typeof window !== "undefined" && window.VvvionDesktop?.isDesktop === true;
 
