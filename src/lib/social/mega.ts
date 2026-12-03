@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { authMiddleware } from "@/lib/auth/middleware";
-import { getSql, withTransaction } from "@/lib/db";
+import { getSql, withTransaction, type Sql } from "@/lib/db";
 import { assertActive, assertAdmin } from "@/lib/social/access";
 import { isUniqueViolation } from "@/lib/social/sql-error";
 import { priceOf } from "@/lib/social/prices";
@@ -19,6 +19,7 @@ import {
 } from "@/lib/social/mega-plan";
 import { AGENT_SOURCE, AGENT_VERSION } from "@/lib/social/mega-agent-source";
 import { puttyScript } from "@/lib/social/mega-install";
+import { MEGA_GIB, megaCapacityOrder } from "@/lib/social/mega-capacity";
 import { megaBrowserOrigin } from "@/lib/social/mega-browser-origins";
 import type { MegaTls } from "@/lib/social/mega-tls.server";
 import { isMusicFile } from "@/lib/music/tags";
@@ -210,26 +211,26 @@ async function linkForFile(userId: string, fileId: string): Promise<NodeLink | n
   return rows[0] ? nodeLink(rows[0]) : linkOf(userId);
 }
 
-async function claimLeastNode(bytes: number): Promise<string> {
-  return withTransaction(async (sql) => {
-    const rows = await sql<{ id: string }>`
-      select id from mega_nodes
-      where status = 'ready'
-      order by used_bytes asc, created_at asc
-      limit 1
-      for update
-    `;
-    const id = rows[0]?.id;
-    if (!id) throw new Error("Диск ещё не поставлен");
-    await sql`update mega_nodes set used_bytes = used_bytes + ${bytes} where id = ${id}`;
-    return id;
-  });
-}
-
-async function releaseClaim(id: string, bytes: number): Promise<void> {
-  if (!id || bytes < 1) return;
+async function uploadCandidates(size: number) {
   const sql = await getSql();
-  await sql`update mega_nodes set used_bytes = greatest(used_bytes - ${bytes}, 0) where id = ${id}`;
+  type Capacity = LinkRow & {
+    used_bytes: number | string; free_bytes: number | string | null; floor_bytes: number | string | null;
+    reserved_bytes: number | string | null; fresh: boolean | null;
+  };
+  const ready = () => sql<Capacity>`select *, (health_at > now() - interval '1 minute') as fresh
+    from mega_nodes where status = 'ready' and (install_until is null or install_until < now()) order by created_at`;
+  let rows = await ready();
+  const stale = rows.filter((row) => row.agent_version > 0 && !row.fresh);
+  if (stale.length) {
+    await Promise.all(stale.map((row) => refreshUsed(nodeLink(row))));
+    rows = await ready();
+  }
+  return megaCapacityOrder(rows.map((row) => ({
+    link: nodeLink(row), agentVersion: row.agent_version, fresh: Boolean(row.fresh), used: Number(row.used_bytes),
+    free: row.free_bytes === null ? null : Number(row.free_bytes),
+    reserved: row.reserved_bytes === null ? null : Number(row.reserved_bytes),
+    floor: row.floor_bytes === null ? null : Number(row.floor_bytes),
+  })), size).map((candidate) => candidate.link);
 }
 
 async function offerOf(userId: string): Promise<MegaOffer & { ready: boolean; diskName: string }> {
@@ -275,7 +276,7 @@ async function sweepExpired(): Promise<void> {
   try {
     rows = await sql<{ id: string; user_id: string }>`
       select id, user_id from mega_entries
-      where kind = 'file' and expires_at is not null and expires_at <= now()
+      where kind = 'file' and status = 'ok' and expires_at is not null and expires_at <= now()
       limit 24
     `;
   } catch {
@@ -315,10 +316,9 @@ async function readView(userId: string, folder: string | null): Promise<MegaView
   await sweepExpired();
   await ensureNode(userId);
   const sql = await getSql();
-  await sql`
-    delete from mega_entries
-    where user_id = ${userId} and status = 'up' and created_at < now() - interval '6 hours'
-  `;
+  const expired = await sql<{ id: string }>`select id from mega_entries
+    where user_id = ${userId} and status = 'up' and created_at < now() - interval '24 hours' limit 8`;
+  for (const { id } of expired) await cancelMegaUpload(userId, id).catch(() => undefined);
   const key = await parentKey(userId, folder);
   const offer = await offerOf(userId);
   const crumbs = folder
@@ -508,10 +508,10 @@ async function pause(ms: number) {
   await new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-async function callAgent(link: NodeLink, method: string, path: string, body?: Uint8Array | ReadableStream<Uint8Array>, extra?: Record<string, string>, length?: number, timeoutMs?: number, idleMs?: number): Promise<Response> {
+async function callAgent(link: NodeLink, method: string, path: string, body?: Uint8Array | ReadableStream<Uint8Array>, extra?: Record<string, string>, length?: number, timeoutMs?: number, idleMs?: number, transaction?: Sql): Promise<Response> {
   if (!link.token || !hostOk(link.host) || !agentPortOk(link.port)) throw new Error("Диск сейчас не отвечает");
   const streaming = method === "GET" && path.startsWith("/blob/");
-  const tries = streaming || (body && !(body instanceof Uint8Array)) ? 1 : 2;
+  const tries = streaming || path === "/health" || (body && !(body instanceof Uint8Array)) ? 1 : 2;
   const { requestMegaAgent, CERT_ERROR } = await import("@/lib/social/mega-tls.server");
   let last = "Диск не ответил";
   for (let attempt = 0; attempt < tries; attempt += 1) {
@@ -567,7 +567,7 @@ async function callAgent(link: NodeLink, method: string, path: string, body?: Ui
     } catch (error) {
       stop();
       if (error instanceof Error && error.message === CERT_ERROR) {
-        const sql = await getSql();
+        const sql = transaction ?? await getSql();
         await sql`update mega_nodes set status = 'error', detail = ${CERT_ERROR}
           where id = ${link.id} and cert_fingerprint is not distinct from ${link.fingerprint}`;
         throw error;
@@ -725,120 +725,145 @@ export const moveMega = createServerFn({ method: "POST" })
     return readView(context.userId, data.folder);
   });
 
-export async function beginMegaUpload(userId: string, name: string, folder: string | null, mime: string, size: number): Promise<string> {
+async function reserveOn(link: NodeLink, userId: string, id: string, size: number, sql?: Sql) {
+  return callAgent(link, "POST", "/reserve", Buffer.from(JSON.stringify({ key: megaKey(userId), id, size })),
+    { "content-type": "application/json" }, undefined, 5_000, undefined, sql);
+}
+
+type PendingUpload = {
+  node_id: string | null; bytes: number | string; expect: number | string; agent_reserved: boolean;
+  name: string; parent_id: string | null; mime: string;
+};
+
+async function pendingUpload(sql: Sql, userId: string, id: string) {
+  const rows = await sql<PendingUpload>`select node_id, bytes, expect, agent_reserved, name, parent_id, mime
+    from mega_entries where id = ${id} and user_id = ${userId} and kind = 'file' and status = 'up'`;
+  return rows[0];
+}
+
+export async function beginMegaUpload(
+  userId: string, name: string, folder: string | null, mime: string, size: number, uploadId?: string,
+): Promise<string> {
   await assertActive(userId);
-  await ensureNode(userId);
-  const offer = await offerOf(userId);
-  if (!offer.active) throw new Error("Подписка на мегадиск не действует");
-  if (!offer.ready) throw new Error("Диск ещё не поставлен");
-  if (!Number.isFinite(size) || size < 1 || size > MEGA_QUOTA) throw new Error("Файл пустой или больше 2 ГБ");
-  if (offer.used + size > MEGA_QUOTA) throw new Error("На мегадиске не хватает места");
-  const nodeId = await claimLeastNode(size);
+  if (!Number.isSafeInteger(size) || size < 1 || size > MEGA_QUOTA) throw new Error("Файл пустой или больше 2 ГБ");
+  if (uploadId && !UUID.test(uploadId)) throw new Error("Неверный идентификатор загрузки");
+  const id = uploadId || crypto.randomUUID();
   const clean = entryName(name);
-  const key = await parentKey(userId, folder);
-  const sql = await getSql();
-  const id = crypto.randomUUID();
-  let rows: { id: string }[] = [];
+  const type = mimeOf(mime);
+  const key = (await parentKey(userId, folder)) || null;
+  const candidates = await uploadCandidates(size);
+  const claimed: { link?: NodeLink } = {};
   try {
-    rows = await sql<{ id: string }>`
-      insert into mega_entries (id, user_id, parent_id, name, kind, mime, bytes, expect, status, node_id)
-      select ${id}, ${userId}, ${key || null}, ${clean}, 'file', ${mimeOf(mime)}, 0, ${size}, 'up', ${nodeId}
-      where not exists (
-        select 1 from mega_entries
-        where user_id = ${userId} and coalesce(parent_id, '') = ${key} and name = ${clean} and status = 'ok'
-      )
-      returning id
-    `;
+    return await withTransaction(async (sql) => {
+      const grant = await sql<{ active: boolean }>`
+        select until_at > now() as active from mega_grants where user_id = ${userId} for update
+      `;
+      if (!grant[0]?.active) throw new Error("Подписка на мегадиск не действует");
+      const existing = await pendingUpload(sql, userId, id);
+      if (existing) {
+        if (Number(existing.expect) === size && existing.name === clean && existing.parent_id === key && existing.mime === type) return id;
+        throw new Error("Идентификатор уже связан с другой загрузкой");
+      }
+      const used = await sql<{ total: string | number }>`select coalesce(sum(case when status = 'up' then expect else bytes end), 0) as total
+        from mega_entries where user_id = ${userId} and kind = 'file'
+          and (status = 'ok' or created_at >= now() - interval '24 hours')`;
+      if (Number(used[0]?.total ?? 0) + size > MEGA_QUOTA) throw new Error("На мегадиске не хватает места");
+      const duplicate = await sql<{ id: string }>`select id from mega_entries
+        where user_id = ${userId} and parent_id is not distinct from ${key}::text and name = ${clean} and status = 'ok'`;
+      if (duplicate.length) throw new Error("Такое имя уже есть");
+      for (const link of candidates) {
+        if (link.agentVersion) {
+          const reserve = await reserveOn(link, userId, id, size, sql).catch(() => null);
+          const status = reserve?.status;
+          await reserve?.body?.cancel().catch(() => undefined);
+          if (status !== 200) continue;
+          claimed.link = link;
+        }
+        await sql`
+          insert into mega_entries (id, user_id, parent_id, name, kind, mime, bytes, expect, status, node_id, agent_reserved)
+          values (${id}, ${userId}, ${key}, ${clean}, 'file', ${type}, 0, ${size}, 'up', ${link.id}, ${link.agentVersion > 0})
+        `;
+        if (!link.agentVersion) {
+          await sql`update mega_nodes set used_bytes = used_bytes + ${size} where id = ${link.id}`;
+        }
+        return id;
+      }
+      throw new Error("На серверах мегадиска нет места для этого файла");
+    });
   } catch (error) {
-    await releaseClaim(nodeId, size);
-    throw error instanceof Error ? error : new Error("Файл не записался");
+    if (claimed.link) {
+      const sql = await getSql();
+      const saved = await pendingUpload(sql, userId, id).catch(() => null);
+      if (saved?.node_id !== claimed.link.id) await dropRemote(claimed.link, userId, [id]).catch(() => undefined);
+    }
+    throw error;
   }
-  if (!rows[0]) {
-    await releaseClaim(nodeId, size);
-    throw new Error("Такое имя уже есть");
-  }
-  return id;
 }
 
 function chunkBudget(bytes: number) {
   return Math.min(120_000, Math.max(25_000, Math.ceil(bytes / 16_384) * 1000));
 }
 
+async function remoteUploadSize(link: NodeLink, userId: string, id: string, transaction?: Sql): Promise<number> {
+  const head = await callAgent(link, "HEAD", `/blob/${megaKey(userId)}/${id}`,
+    undefined, undefined, undefined, 8_000, undefined, transaction);
+  if (head.status === 404) return 0;
+  const received = Number(head.headers.get("content-length"));
+  if (!head.ok || !Number.isSafeInteger(received) || received < 0) throw new Error("Диск не подтвердил файл");
+  return received;
+}
+
 export async function uploadOffset(userId: string, id: string): Promise<number> {
   if (!UUID.test(id)) throw new Error("Файл не найден");
-  const sql = await getSql();
-  const rows = await sql<{ bytes: number | string }>`
-    select bytes from mega_entries
-    where id = ${id} and user_id = ${userId} and kind = 'file' and status = 'up'
-  `;
-  if (!rows[0]) throw new Error("Загрузка прервана");
-  return Number(rows[0].bytes) || 0;
+  const row = await pendingUpload(await getSql(), userId, id);
+  if (!row) throw new Error("Загрузка прервана");
+  const link = await linkForFile(userId, id);
+  if (link?.agentVersion) return Math.min(Number(row.expect), await remoteUploadSize(link, userId, id));
+  return Number(row.bytes) || 0;
 }
 
-export async function writeMegaChunk(userId: string, id: string, offset: number, bytes: Uint8Array): Promise<void> {
-  if (!UUID.test(id) || !Number.isInteger(offset) || offset < 0 || bytes.length < 1 || bytes.length > MEGA_CHUNK) {
+async function writeUploadPart(
+  userId: string, id: string, offset: number, payload: Uint8Array | ReadableStream<Uint8Array>, length: number,
+): Promise<void> {
+  if (!UUID.test(id) || !Number.isSafeInteger(offset) || offset < 0 || !Number.isSafeInteger(length) || length < 1 || length > MEGA_CHUNK) {
     throw new Error("Кусок файла не принят");
   }
   const link = await linkForFile(userId, id);
   if (!link || link.status !== "ready") throw new Error("Диск сейчас не отвечает");
   const sql = await getSql();
-  const rows = await sql<{ bytes: number | string; expect: number | string }>`
-    select bytes, expect from mega_entries
-    where id = ${id} and user_id = ${userId} and kind = 'file' and status = 'up'
-  `;
-  const row = rows[0];
+  const row = await pendingUpload(sql, userId, id);
   if (!row) throw new Error("Загрузка прервана");
-  const have = Number(row.bytes);
-  const expect = Number(row.expect);
-  if (offset + bytes.length > expect) throw new Error("Кусок не на месте");
-  if (offset + bytes.length <= have) return;
-  if (offset !== have) throw new Error("Кусок не на месте");
-  const res = await callAgent(link, "PUT", `/blob/${megaKey(userId)}/${id}`, bytes, { "X-Offset": String(offset) }, undefined, chunkBudget(bytes.length));
-  if (!res.ok) throw new Error("Диск не принял кусок");
-  const saved = await sql<{ id: string }>`
-    update mega_entries set bytes = ${offset + bytes.length}
-    where id = ${id} and user_id = ${userId} and status = 'up' and bytes = ${offset}
-    returning id
-  `;
-  if (saved[0]) return;
-  const again = await sql<{ bytes: number | string }>`
-    select bytes from mega_entries where id = ${id} and user_id = ${userId} and status = 'up'
-  `;
-  if (Number(again[0]?.bytes) >= offset + bytes.length) return;
-  throw new Error("Кусок не на месте");
-}
-
-export async function writeMegaChunkStream(userId: string, id: string, offset: number, stream: ReadableStream<Uint8Array>, length: number): Promise<void> {
-  if (!UUID.test(id) || !Number.isInteger(offset) || offset < 0 || !Number.isInteger(length) || length < 1 || length > MEGA_CHUNK) {
-    throw new Error("Кусок файла не принят");
-  }
-  const link = await linkForFile(userId, id);
-  if (!link || link.status !== "ready") throw new Error("Диск сейчас не отвечает");
-  const sql = await getSql();
-  const rows = await sql<{ bytes: number | string; expect: number | string }>`
-    select bytes, expect from mega_entries
-    where id = ${id} and user_id = ${userId} and kind = 'file' and status = 'up'
-  `;
-  const row = rows[0];
-  if (!row) throw new Error("Загрузка прервана");
-  const have = Number(row.bytes);
   const expect = Number(row.expect);
   if (offset + length > expect) throw new Error("Кусок не на месте");
-  if (offset + length <= have) return;
-  if (offset !== have) throw new Error("Кусок не на месте");
-  const res = await callAgent(link, "PUT", `/blob/${megaKey(userId)}/${id}`, stream, { "X-Offset": String(offset) }, length, chunkBudget(length));
+  if (!link.agentVersion) {
+    const have = Number(row.bytes);
+    if (offset + length <= have) return;
+    if (offset !== have) throw new Error("Кусок не на месте");
+  } else if (!row.agent_reserved) {
+    // An upload created by the previous version can be resumed after upgrading its agent.
+    const reserve = await reserveOn(link, userId, id, expect);
+    if (!reserve.ok) throw new Error("На сервере диска нет места");
+    await reserve.body?.cancel().catch(() => undefined);
+    await sql`update mega_entries set agent_reserved = true where id = ${id} and user_id = ${userId} and status = 'up'`;
+  }
+  const res = await callAgent(link, "PUT", `/blob/${megaKey(userId)}/${id}`, payload,
+    { "X-Offset": String(offset) }, length, chunkBudget(length));
+  await res.body?.cancel().catch(() => undefined);
+  if (res.status === 507) throw new Error("На сервере диска нет места");
   if (!res.ok) throw new Error("Диск не принял кусок");
   const saved = await sql<{ id: string }>`
-    update mega_entries set bytes = ${offset + length}
-    where id = ${id} and user_id = ${userId} and status = 'up' and bytes = ${offset}
-    returning id
+    update mega_entries set bytes = greatest(bytes, ${offset + length})
+    where id = ${id} and user_id = ${userId} and status = 'up' returning id
   `;
-  if (saved[0]) return;
-  const again = await sql<{ bytes: number | string }>`
-    select bytes from mega_entries where id = ${id} and user_id = ${userId} and status = 'up'
-  `;
-  if (Number(again[0]?.bytes) >= offset + length) return;
-  throw new Error("Кусок не на месте");
+  if (!saved[0]) throw new Error("Загрузка прервана");
+}
+
+export function writeMegaChunk(userId: string, id: string, offset: number, bytes: Uint8Array): Promise<void> {
+  return writeUploadPart(userId, id, offset, bytes, bytes.length);
+}
+
+export function writeMegaChunkStream(userId: string, id: string, offset: number, stream: ReadableStream<Uint8Array>, length: number): Promise<void> {
+  return writeUploadPart(userId, id, offset, stream, length);
 }
 
 export async function storeMegaBytes(
@@ -894,51 +919,48 @@ export async function finishMegaUpload(userId: string, id: string): Promise<void
   if (!UUID.test(id)) throw new Error("Файл не найден");
   const link = await linkForFile(userId, id);
   if (!link || link.status !== "ready") throw new Error("Диск сейчас не отвечает");
-  const sql = await getSql();
-  const rows = await sql<{ bytes: number | string; expect: number | string }>`
-    select bytes, expect from mega_entries where id = ${id} and user_id = ${userId} and status = 'up'
-  `;
-  const row = rows[0];
-  if (!row || Number(row.bytes) !== Number(row.expect)) throw new Error("Файл ещё не доехал");
-  let head: Response | null = null;
-  let size = 0;
-  const expect = Number(row.expect);
-  for (let attempt = 0; attempt < 3; attempt += 1) {
-    head = await callAgent(link, "HEAD", `/blob/${megaKey(userId)}/${id}`);
-    size = Number(head.headers.get("content-length") || head.headers.get("x-size") || 0);
-    if (head.ok && size === expect) break;
-    console.error("[mega] finish", head.status, size, expect);
-    if (attempt < 2) await pause(400);
-  }
-  if (!head?.ok || size !== expect) throw new Error("Диск не подтвердил файл");
-  await sql`update mega_entries set status = 'ok' where id = ${id} and user_id = ${userId} and status = 'up'`;
+  await withTransaction(async (sql) => {
+    const rows = await sql<{ bytes: number | string; expect: number | string; status: string }>`
+      select bytes, expect, status from mega_entries where id = ${id} and user_id = ${userId} and kind = 'file' for update
+    `;
+    const row = rows[0];
+    if (row?.status === "ok") return;
+    if (!row || (!link.agentVersion && Number(row.bytes) !== Number(row.expect))) throw new Error("Файл ещё не доехал");
+    const expect = Number(row.expect);
+    if (link.agentVersion) {
+      const response = await callAgent(link, "POST", "/complete", Buffer.from(JSON.stringify({ key: megaKey(userId), id, size: expect })),
+        { "content-type": "application/json" }, undefined, 6_000, undefined, sql);
+      await response.body?.cancel().catch(() => undefined);
+      if (!response.ok) throw new Error("Диск не подтвердил файл");
+    } else if (await remoteUploadSize(link, userId, id, sql) !== expect) {
+      throw new Error("Диск не подтвердил файл");
+    }
+    await sql`update mega_entries set bytes = ${expect}, status = 'ok'
+      where id = ${id} and user_id = ${userId} and status = 'up'`;
+  });
   await refreshUsed(link);
 }
 
 export async function cancelMegaUpload(userId: string, id: string): Promise<void> {
   if (!UUID.test(id)) return;
-  const sql = await getSql();
-  const pending = await sql<{ node_id: string | null; expect: number | string }>`
-    select node_id, expect from mega_entries where id = ${id} and user_id = ${userId} and status = 'up'
-  `;
-  if (!pending[0]) return;
   const link = await linkForFile(userId, id);
-  if (link?.status === "ready") {
-    try {
-      await dropRemote(link, userId, [id]);
-    } catch {
-      /* the row still goes */
+  await withTransaction(async (sql) => {
+    const rows = await sql<{ node_id: string | null; expect: number | string }>`
+      select node_id, expect from mega_entries where id = ${id} and user_id = ${userId} and status = 'up' for update
+    `;
+    if (!rows[0]) return;
+    if (link?.status === "ready") {
+      const response = await callAgent(link, "DELETE", `/blob/${megaKey(userId)}/${id}`,
+        undefined, undefined, undefined, 4_000, undefined, sql).catch(() => null);
+      await response?.body?.cancel().catch(() => undefined);
     }
-  }
-  await sql`delete from mega_entries where id = ${id} and user_id = ${userId} and status = 'up'`;
-  if (pending[0].node_id) await releaseClaim(pending[0].node_id, Number(pending[0].expect) || 0);
-  if (link?.status === "ready") {
-    try {
-      await refreshUsed(link);
-    } catch {
-      /* the release above stands */
+    await sql`delete from mega_entries where id = ${id} and user_id = ${userId} and status = 'up'`;
+    if (link && !link.agentVersion && rows[0].node_id) {
+      await sql`update mega_nodes set used_bytes = greatest(used_bytes - ${Number(rows[0].expect)}, 0)
+        where id = ${rows[0].node_id}`;
     }
-  }
+  });
+  if (link?.status === "ready") await refreshUsed(link);
 }
 
 async function fileMeta(userId: string, id: string): Promise<{ name: string; mime: string; size: number; link: NodeLink }> {
@@ -999,7 +1021,7 @@ export async function stampMegaHead(userId: string, id: string, bytes: Uint8Arra
   const head = await callAgent(meta.link, "HEAD", `/blob/${megaKey(userId)}/${id}`);
   const remote = Number(head.headers.get("content-length") || 0);
   if (!head.ok || remote < bytes.length) throw new Error("Файл не открылся");
-  const res = await callAgent(meta.link, "PUT", `/blob/${megaKey(userId)}/${id}`, bytes, { "X-Offset": "0" });
+  const res = await callAgent(meta.link, "PUT", `/blob/${megaKey(userId)}/${id}`, bytes, { "X-Offset": "0", "X-Stamp": "1" });
   if (!res.ok) throw new Error("Диск не принял теги");
 }
 
@@ -1613,6 +1635,29 @@ export const checkMegaNode = createServerFn({ method: "POST" })
       await sql`update mega_nodes set status = 'error', detail = ${detail}
         where id = ${data} and (install_until is null or install_until < now())`;
     }
+    return listNodes();
+  });
+
+export const setMegaNodeFloor = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: { id: string; floor: number | null }) => {
+    const id = nodeId(input?.id);
+    const floor = input.floor ?? 0;
+    if (!Number.isSafeInteger(floor) || (floor !== 0 && floor < MEGA_GIB)) throw new Error("Запас должен быть не меньше 1 ГиБ");
+    return { id, floor };
+  })
+  .handler(async ({ context, data }) => {
+    await assertAdmin(context.userId);
+    const sql = await getSql();
+    const node = await secretOf(data.id);
+    if (node.status === "ready" && node.agentVersion) {
+      const result = await callAgent(node, "POST", "/floor", Buffer.from(JSON.stringify({ floor: data.floor })),
+        { "content-type": "application/json" }, undefined, 5_000);
+      await result.body?.cancel().catch(() => undefined);
+      if (!result.ok) throw new Error("Узел не принял новый запас");
+      await refreshUsed(node);
+    }
+    await sql`update mega_nodes set floor_override_bytes = ${data.floor || null} where id = ${data.id}`;
     return listNodes();
   });
 

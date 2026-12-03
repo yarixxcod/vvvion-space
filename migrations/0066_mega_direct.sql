@@ -20,3 +20,4 @@ alter table mega_nodes add column if not exists domain_detail text not null defa
 create unique index if not exists mega_nodes_domain_idx on mega_nodes (domain) where domain is not null;
 alter table mega_nodes add column if not exists tls_domain text;
 alter table mega_nodes add column if not exists install_until timestamptz;
+alter table mega_entries add column if not exists agent_reserved boolean not null default false;
