@@ -34,6 +34,7 @@ test("published legal revisions are safe, Agent inboxes are scoped, and deletion
   const agentApi = load("src/lib/social/circle-agent.ts", (id) => {
     if (id === "@/lib/db") return dbModule;
     if (id === "./circle-agent.server") return agent;
+    if (id === "./agent-messages.server") return load("src/lib/social/agent-messages.server.ts", require);
     if (id === "@/lib/auth/middleware") return {};
     if (id === "./access") return {
       assertActive: async () => {},

@@ -3,6 +3,8 @@ import * as AlertDialog from "@radix-ui/react-alert-dialog";
 import { Download, FileJson, MoreHorizontal, Pencil, Pin, Plus, Search, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import type { Chat } from "@/lib/ai/types";
+import { setCloudChatPins } from "@/lib/ai/cloud";
+import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { showChatTitle } from "@/lib/ai/defaults";
 import { replaceStickerTokens } from "@/lib/stickers";
 import { pushBackLayer, useGestureSurface } from "@/lib/app-back";
@@ -106,6 +108,8 @@ export function Sidebar({
   const [pendingAll, setPendingAll] = useState(false);
   const [tools, setTools] = useState(false);
   const [pins, setPins] = useState<string[]>([]);
+  const { user } = useCurrentUserState();
+  const pinWrites = useRef<Promise<unknown>>(Promise.resolve());
   const lang = useLang();
   const surface = useGestureSurface();
   const panel = useRef<HTMLElement>(null);
@@ -116,12 +120,38 @@ export function Sidebar({
     return pushBackLayer(onClose);
   }, [open, overlay, onClose]);
 
+  const userId = user?.id;
+  useEffect(() => {
+    if (!open || !userId) return;
+    const key = `vv.pins.synced.${userId}`;
+    try {
+      if (localStorage.getItem(key)) return;
+      const saved = readPins().filter((id) => /^[A-Za-z0-9-]{8,80}$/.test(id)).slice(0, 40);
+      if (!saved.length) return;
+      pinWrites.current = pinWrites.current.then(async () => {
+        if (localStorage.getItem(key)) return;
+        await setCloudChatPins({ data: { ids: saved, pinned: true } });
+        localStorage.setItem(key, "1");
+      }).catch(() => undefined);
+    } catch {
+      // Private mode may disable local storage.
+    }
+  }, [open, userId]);
+
   function togglePin(id: string) {
-    setPins((current) => {
-      const next = current.includes(id) ? current.filter((item) => item !== id) : [id, ...current];
-      writePins(next);
-      return next;
-    });
+    const pinned = !pins.includes(id);
+    const next = (pinned ? [id, ...pins] : pins.filter((item) => item !== id)).slice(0, 40);
+    writePins(next);
+    setPins(next);
+    if (user) {
+      const removed = pins.filter((item) => !next.includes(item));
+      pinWrites.current = pinWrites.current.then(async () => {
+        if (pinned) await setCloudChatPins({ data: { ids: [id], pinned: true } });
+        if (removed.length) await setCloudChatPins({ data: { ids: removed, pinned: false } });
+      }).catch(() => {
+        toast.error(txNow({ ru: "Закрепление сохранено на этом устройстве", en: "Pin saved on this device", kk: "Бекіту осы құрылғыда сақталды" }));
+      });
+    }
   }
 
   const filtered = useMemo(() => {

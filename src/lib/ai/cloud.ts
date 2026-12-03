@@ -1,3 +1,4 @@
+import { querySavedChats } from "./chat-reads.server";
 import { cleanSearchSummary, type SearchSummary } from "./search-types";
 import { createServerFn } from "@tanstack/react-start";
 import { getSql } from "@/lib/db";
@@ -147,25 +148,7 @@ function parseMessages(value: unknown): ChatMessage[] {
 
 async function readChats(userId: string): Promise<Chat[]> {
   const sql = await getSql();
-  const rows = await sql<{
-    id: string;
-    title: string;
-    messages: unknown;
-    unread: boolean | null;
-    created_ms: number | string;
-    updated_ms: number | string;
-  }>`
-    select id,
-           title,
-           messages,
-           unread,
-           (extract(epoch from created_at) * 1000) as created_ms,
-           (extract(epoch from updated_at) * 1000) as updated_ms
-    from saved_chats
-    where user_id = ${userId}
-    order by updated_at desc
-    limit ${MAX_CHATS}
-  `;
+  const rows = await querySavedChats(sql, userId, MAX_CHATS);
   return rows.map((row) => ({
     id: row.id,
     title: row.title,
@@ -179,6 +162,22 @@ async function readChats(userId: string): Promise<Chat[]> {
 export const listCloudChats = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .handler(async ({ context }): Promise<Chat[]> => readChats(context.userId));
+
+export const setCloudChatPins = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: { ids: string[]; pinned: boolean }) => {
+    if (!Array.isArray(input.ids) || input.ids.length > 40 || typeof input.pinned !== "boolean") {
+      throw new Error("Некорректные закрепления");
+    }
+    return { ids: input.ids.map(asId), pinned: input.pinned };
+  })
+  .handler(async ({ context, data }) => {
+    const sql = await getSql();
+    await sql.query(
+      "update saved_chats set pinned = $1 where user_id = $2 and id = any($3::text[])",
+      [data.pinned, context.userId, data.ids],
+    );
+  });
 
 /**
  * Cheap change detector for the background poll: one md5 over id / updated_at / unread /

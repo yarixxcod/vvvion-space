@@ -87,6 +87,12 @@ import { Route as V1ResponsesIdRouteImport } from './routes/v1/responses/$id'
 import { Route as ApiBooksSharedTokenRouteImport } from './routes/api/books/shared/$token'
 import { Route as ApiCalendarEventsIdRouteImport } from './routes/api/calendar/events/$id'
 import { Route as ApiDTokenIdRouteImport } from './routes/api/d/$token/$id'
+import { Route as ApiMobileV1ConfigRouteImport } from './routes/api/mobile/v1/config'
+import { Route as ApiMobileV1ConversationsRouteImport } from './routes/api/mobile/v1/conversations'
+import { Route as ApiMobileV1FeedRouteImport } from './routes/api/mobile/v1/feed'
+import { Route as ApiMobileV1NotificationsRouteImport } from './routes/api/mobile/v1/notifications'
+import { Route as ApiMobileV1ProfileRouteImport } from './routes/api/mobile/v1/profile'
+import { Route as ApiMobileV1ShopRouteImport } from './routes/api/mobile/v1/shop'
 import { Route as ApiPostShareTokenIdRouteImport } from './routes/api/post-share/$token/$id'
 import { Route as ApiVpnTokenAccountRouteImport } from './routes/api/vpn/$token.account'
 import { Route as ApiVubliTopupIdRouteImport } from './routes/api/vubli/topup/$id'
@@ -485,6 +491,38 @@ const ApiDTokenIdRoute = ApiDTokenIdRouteImport.update({
   path: '/api/d/$token/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiMobileV1ConfigRoute = ApiMobileV1ConfigRouteImport.update({
+  id: '/api/mobile/v1/config',
+  path: '/api/mobile/v1/config',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMobileV1ConversationsRoute =
+  ApiMobileV1ConversationsRouteImport.update({
+    id: '/api/mobile/v1/conversations',
+    path: '/api/mobile/v1/conversations',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiMobileV1FeedRoute = ApiMobileV1FeedRouteImport.update({
+  id: '/api/mobile/v1/feed',
+  path: '/api/mobile/v1/feed',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMobileV1NotificationsRoute =
+  ApiMobileV1NotificationsRouteImport.update({
+    id: '/api/mobile/v1/notifications',
+    path: '/api/mobile/v1/notifications',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiMobileV1ProfileRoute = ApiMobileV1ProfileRouteImport.update({
+  id: '/api/mobile/v1/profile',
+  path: '/api/mobile/v1/profile',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMobileV1ShopRoute = ApiMobileV1ShopRouteImport.update({
+  id: '/api/mobile/v1/shop',
+  path: '/api/mobile/v1/shop',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPostShareTokenIdRoute = ApiPostShareTokenIdRouteImport.update({
   id: '/api/post-share/$token/$id',
   path: '/api/post-share/$token/$id',
@@ -597,6 +635,12 @@ export interface FileRoutesByFullPath {
   '/api/books/shared/$token': typeof ApiBooksSharedTokenRoute
   '/api/calendar/events/$id': typeof ApiCalendarEventsIdRoute
   '/api/d/$token/$id': typeof ApiDTokenIdRoute
+  '/api/mobile/v1/config': typeof ApiMobileV1ConfigRoute
+  '/api/mobile/v1/conversations': typeof ApiMobileV1ConversationsRoute
+  '/api/mobile/v1/feed': typeof ApiMobileV1FeedRoute
+  '/api/mobile/v1/notifications': typeof ApiMobileV1NotificationsRoute
+  '/api/mobile/v1/profile': typeof ApiMobileV1ProfileRoute
+  '/api/mobile/v1/shop': typeof ApiMobileV1ShopRoute
   '/api/post-share/$token/$id': typeof ApiPostShareTokenIdRoute
   '/api/vpn/$token/account': typeof ApiVpnTokenAccountRoute
   '/api/vubli/topup/$id': typeof ApiVubliTopupIdRouteWithChildren
@@ -683,6 +727,12 @@ export interface FileRoutesByTo {
   '/api/books/shared/$token': typeof ApiBooksSharedTokenRoute
   '/api/calendar/events/$id': typeof ApiCalendarEventsIdRoute
   '/api/d/$token/$id': typeof ApiDTokenIdRoute
+  '/api/mobile/v1/config': typeof ApiMobileV1ConfigRoute
+  '/api/mobile/v1/conversations': typeof ApiMobileV1ConversationsRoute
+  '/api/mobile/v1/feed': typeof ApiMobileV1FeedRoute
+  '/api/mobile/v1/notifications': typeof ApiMobileV1NotificationsRoute
+  '/api/mobile/v1/profile': typeof ApiMobileV1ProfileRoute
+  '/api/mobile/v1/shop': typeof ApiMobileV1ShopRoute
   '/api/post-share/$token/$id': typeof ApiPostShareTokenIdRoute
   '/api/vpn/$token/account': typeof ApiVpnTokenAccountRoute
   '/api/vubli/topup/$id': typeof ApiVubliTopupIdRouteWithChildren
@@ -770,6 +820,12 @@ export interface FileRoutesById {
   '/api/books/shared/$token': typeof ApiBooksSharedTokenRoute
   '/api/calendar/events/$id': typeof ApiCalendarEventsIdRoute
   '/api/d/$token/$id': typeof ApiDTokenIdRoute
+  '/api/mobile/v1/config': typeof ApiMobileV1ConfigRoute
+  '/api/mobile/v1/conversations': typeof ApiMobileV1ConversationsRoute
+  '/api/mobile/v1/feed': typeof ApiMobileV1FeedRoute
+  '/api/mobile/v1/notifications': typeof ApiMobileV1NotificationsRoute
+  '/api/mobile/v1/profile': typeof ApiMobileV1ProfileRoute
+  '/api/mobile/v1/shop': typeof ApiMobileV1ShopRoute
   '/api/post-share/$token/$id': typeof ApiPostShareTokenIdRoute
   '/api/vpn/$token/account': typeof ApiVpnTokenAccountRoute
   '/api/vubli/topup/$id': typeof ApiVubliTopupIdRouteWithChildren
@@ -858,6 +914,12 @@ export interface FileRouteTypes {
     | '/api/books/shared/$token'
     | '/api/calendar/events/$id'
     | '/api/d/$token/$id'
+    | '/api/mobile/v1/config'
+    | '/api/mobile/v1/conversations'
+    | '/api/mobile/v1/feed'
+    | '/api/mobile/v1/notifications'
+    | '/api/mobile/v1/profile'
+    | '/api/mobile/v1/shop'
     | '/api/post-share/$token/$id'
     | '/api/vpn/$token/account'
     | '/api/vubli/topup/$id'
@@ -944,6 +1006,12 @@ export interface FileRouteTypes {
     | '/api/books/shared/$token'
     | '/api/calendar/events/$id'
     | '/api/d/$token/$id'
+    | '/api/mobile/v1/config'
+    | '/api/mobile/v1/conversations'
+    | '/api/mobile/v1/feed'
+    | '/api/mobile/v1/notifications'
+    | '/api/mobile/v1/profile'
+    | '/api/mobile/v1/shop'
     | '/api/post-share/$token/$id'
     | '/api/vpn/$token/account'
     | '/api/vubli/topup/$id'
@@ -1030,6 +1098,12 @@ export interface FileRouteTypes {
     | '/api/books/shared/$token'
     | '/api/calendar/events/$id'
     | '/api/d/$token/$id'
+    | '/api/mobile/v1/config'
+    | '/api/mobile/v1/conversations'
+    | '/api/mobile/v1/feed'
+    | '/api/mobile/v1/notifications'
+    | '/api/mobile/v1/profile'
+    | '/api/mobile/v1/shop'
     | '/api/post-share/$token/$id'
     | '/api/vpn/$token/account'
     | '/api/vubli/topup/$id'
@@ -1100,6 +1174,12 @@ export interface RootRouteChildren {
   V1ChatCompletionsRoute: typeof V1ChatCompletionsRoute
   V1ImagesGenerationsRoute: typeof V1ImagesGenerationsRoute
   ApiDTokenIdRoute: typeof ApiDTokenIdRoute
+  ApiMobileV1ConfigRoute: typeof ApiMobileV1ConfigRoute
+  ApiMobileV1ConversationsRoute: typeof ApiMobileV1ConversationsRoute
+  ApiMobileV1FeedRoute: typeof ApiMobileV1FeedRoute
+  ApiMobileV1NotificationsRoute: typeof ApiMobileV1NotificationsRoute
+  ApiMobileV1ProfileRoute: typeof ApiMobileV1ProfileRoute
+  ApiMobileV1ShopRoute: typeof ApiMobileV1ShopRoute
   ApiPostShareTokenIdRoute: typeof ApiPostShareTokenIdRoute
   ApiWebhooksCryptopaySecretRoute: typeof ApiWebhooksCryptopaySecretRoute
   ApiAppDesktopUpdateTargetArchVersionRoute: typeof ApiAppDesktopUpdateTargetArchVersionRoute
@@ -1653,6 +1733,48 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiDTokenIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/mobile/v1/config': {
+      id: '/api/mobile/v1/config'
+      path: '/api/mobile/v1/config'
+      fullPath: '/api/mobile/v1/config'
+      preLoaderRoute: typeof ApiMobileV1ConfigRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/mobile/v1/conversations': {
+      id: '/api/mobile/v1/conversations'
+      path: '/api/mobile/v1/conversations'
+      fullPath: '/api/mobile/v1/conversations'
+      preLoaderRoute: typeof ApiMobileV1ConversationsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/mobile/v1/feed': {
+      id: '/api/mobile/v1/feed'
+      path: '/api/mobile/v1/feed'
+      fullPath: '/api/mobile/v1/feed'
+      preLoaderRoute: typeof ApiMobileV1FeedRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/mobile/v1/notifications': {
+      id: '/api/mobile/v1/notifications'
+      path: '/api/mobile/v1/notifications'
+      fullPath: '/api/mobile/v1/notifications'
+      preLoaderRoute: typeof ApiMobileV1NotificationsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/mobile/v1/profile': {
+      id: '/api/mobile/v1/profile'
+      path: '/api/mobile/v1/profile'
+      fullPath: '/api/mobile/v1/profile'
+      preLoaderRoute: typeof ApiMobileV1ProfileRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/mobile/v1/shop': {
+      id: '/api/mobile/v1/shop'
+      path: '/api/mobile/v1/shop'
+      fullPath: '/api/mobile/v1/shop'
+      preLoaderRoute: typeof ApiMobileV1ShopRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/post-share/$token/$id': {
       id: '/api/post-share/$token/$id'
       path: '/api/post-share/$token/$id'
@@ -1909,6 +2031,12 @@ const rootRouteChildren: RootRouteChildren = {
   V1ChatCompletionsRoute: V1ChatCompletionsRoute,
   V1ImagesGenerationsRoute: V1ImagesGenerationsRoute,
   ApiDTokenIdRoute: ApiDTokenIdRoute,
+  ApiMobileV1ConfigRoute: ApiMobileV1ConfigRoute,
+  ApiMobileV1ConversationsRoute: ApiMobileV1ConversationsRoute,
+  ApiMobileV1FeedRoute: ApiMobileV1FeedRoute,
+  ApiMobileV1NotificationsRoute: ApiMobileV1NotificationsRoute,
+  ApiMobileV1ProfileRoute: ApiMobileV1ProfileRoute,
+  ApiMobileV1ShopRoute: ApiMobileV1ShopRoute,
   ApiPostShareTokenIdRoute: ApiPostShareTokenIdRoute,
   ApiWebhooksCryptopaySecretRoute: ApiWebhooksCryptopaySecretRoute,
   ApiAppDesktopUpdateTargetArchVersionRoute:
