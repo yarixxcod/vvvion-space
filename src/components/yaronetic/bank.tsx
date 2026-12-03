@@ -1,3 +1,4 @@
+import { SectionUnavailable } from "@/components/yaronetic/section-unavailable";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { ArrowDownLeft, ArrowUpRight, Banknote, Copy, Link2 } from "lucide-react";
 import { toast } from "sonner";
@@ -13,7 +14,7 @@ import { claimDaily } from "@/lib/social/checkin";
 import { HumanCheck } from "@/components/yaronetic/human-check";
 import { listFriends, type Person } from "@/lib/social/messenger";
 import { haptic } from "@/lib/haptic";
-import { loadError } from "@/lib/load-error";
+import { isNetworkError, loadError } from "@/lib/load-error";
 
 function waitLabel(ts: number) {
   const left = ts - Date.now();
@@ -385,6 +386,7 @@ export function Bank() {
     }
   }
 
+  if (error && isNetworkError(error)) return <SectionUnavailable retry={() => void load().catch((err) => setError(err instanceof Error ? err.message : "Банк сейчас закрыт"))} />;
   if (error) {
     return (
       <div className="p-4">

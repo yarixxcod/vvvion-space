@@ -1,3 +1,4 @@
+import { FriendlyErrorText } from "@/components/yaronetic/section-unavailable";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ChevronLeft, ClipboardPaste, Download, Link, LoaderCircle, X } from "lucide-react";
 import { toast } from "sonner";
@@ -318,7 +319,7 @@ export function Grabber({ onBack }: { onBack: () => void }) {
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
         {error ? (
           <div className="rounded-2xl border border-danger/30 bg-danger/5 p-4" role="alert">
-            <p className="text-sm text-danger">{error}</p>
+            <p className="text-sm text-danger"><FriendlyErrorText error={error} /></p>
             <p className="mt-2 text-xs text-muted">
               {tx({
                 ru: "Ролик должен быть открытым. Для YouTube можно сменить формат и повторить.",

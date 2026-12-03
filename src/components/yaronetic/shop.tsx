@@ -1,3 +1,4 @@
+import { SectionUnavailable } from "@/components/yaronetic/section-unavailable";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { useNavigate, useSearch } from "@tanstack/react-router";
@@ -21,7 +22,7 @@ import { getShopShelf } from "@/lib/social/prices";
 import { localizePersona } from "@/lib/social/persona-label";
 import { useLang, useTx } from "@/lib/lang";
 import { haptic } from "@/lib/haptic";
-import { loadError } from "@/lib/load-error";
+import { isNetworkError, loadError } from "@/lib/load-error";
 
 const SECTIONS = [
   ["main", "Главное"],
@@ -94,7 +95,7 @@ export function Shop() {
   }
 
   useEffect(() => {
-    void load().catch((err: unknown) => setError(loadError(err instanceof Error ? err.message : "", "Магазин сейчас закрыт")));
+    void load().catch((err: unknown) => setError(err instanceof Error ? err.message : "Магазин сейчас закрыт"));
   }, []);
 
   useEffect(() => {
@@ -152,11 +153,12 @@ export function Shop() {
     setIntent(null);
   }
 
+  if (error && isNetworkError(error)) return <SectionUnavailable retry={() => void load().catch((err) => setError(err instanceof Error ? err.message : "Магазин сейчас закрыт"))} />;
   if (error) {
     return (
       <div className="p-4">
-        <p className="text-sm text-danger">{error}</p>
-        <button type="button" className="press mt-3 min-h-11 rounded-xl border border-line px-3 text-sm" onClick={() => void load().catch((err) => setError(loadError(err instanceof Error ? err.message : "", "Магазин сейчас закрыт")))}>
+        <p className="text-sm text-danger">{loadError(error, "Магазин сейчас закрыт")}</p>
+        <button type="button" className="press mt-3 min-h-11 rounded-xl border border-line px-3 text-sm" onClick={() => void load().catch((err) => setError(err instanceof Error ? err.message : "Магазин сейчас закрыт"))}>
           Повторить
         </button>
       </div>

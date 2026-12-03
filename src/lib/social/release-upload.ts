@@ -40,7 +40,7 @@ function confirmedOffset(progress: Progress, size: number, step: number): number
 export async function sendReleaseParts(
   file: Blob,
   session: Progress & { chunkBytes?: number },
-  send: (index: number, chunk: Blob, report: (bytes: number) => void) => Promise<Progress>,
+  send: (index: number, chunk: Blob) => Promise<Progress>,
   status: () => Promise<Progress>,
   report: (bytes: number) => void,
   pause: (ms: number) => Promise<void> = wait,
@@ -55,7 +55,7 @@ export async function sendReleaseParts(
     const part = file.slice(start, end);
     for (let retry = 0; ; retry++) {
       try {
-        const saved = await send(start / step, part, (loaded) => report(Math.min(end - 1, start + loaded)));
+        const saved = await send(start / step, part);
         offset = confirmedOffset(saved, file.size, step);
         if (offset < end) throw new Error("Сервер не подтвердил запись части установщика");
         break;
@@ -75,7 +75,6 @@ export async function sendReleaseParts(
           }
         }
         if (retry >= 3) throw error;
-        report(start);
         await pause(500 * 2 ** retry);
       }
     }

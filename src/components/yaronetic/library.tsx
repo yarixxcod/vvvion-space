@@ -1,3 +1,4 @@
+import { FriendlyErrorText } from "@/components/yaronetic/section-unavailable";
 import { useEffect, useRef, useState } from "react";
 import { BookOpen, ChevronLeft, ChevronRight, Clapperboard, Gamepad2, List, Maximize2, Minimize2, Minus, Plus, Search, Share2, Trash2, Upload, X } from "lucide-react";
 import { BackButton } from "@/components/yaronetic/back-button";
@@ -359,7 +360,7 @@ function Shelf({
       >
         {error ? (
           <div>
-            <p className="text-sm text-danger">{error}</p>
+            <p className="text-sm text-danger"><FriendlyErrorText error={error} /></p>
             <button type="button" className="press mt-3 h-10 rounded-xl border border-line px-3 text-sm" onClick={onRetry}>
               Повторить
             </button>

@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { SectionUnavailable } from "@/components/yaronetic/section-unavailable";
+import { isNetworkError, loadError as friendlyError } from "@/lib/load-error";
 import { PageLoader } from "@/components/yaronetic/page-loader";
 import { UploadMeter, sizeLabel, type UploadView } from "@/components/yaronetic/upload-meter";
 import { getBearerToken } from "@/lib/auth/client";
-import { useTx } from "@/lib/lang";
+import { useLang, useTx } from "@/lib/lang";
 
 import { ReleaseRequestError, retryReleaseRequest, sendReleaseParts } from "@/lib/social/release-upload";
 import { ANDROID_MAX, WINDOWS_MAX, WINDOWS_MIN } from "@/lib/social/release-rules";
@@ -24,7 +26,7 @@ type AndroidStatus = { current: ReleaseView | null; nextCode: number };
 type WindowsCurrent = { version: string; fileName: string; changelog: string; size: number; publishedAt: string | null; url: string };
 type WindowsStatus = { platform: "windows"; current: WindowsCurrent | null };
 
-type Reply = AndroidStatus & WindowsStatus & { received?: number; message?: string; uploadId?: string; chunkBytes?: number; ready?: boolean };
+type Reply = AndroidStatus & WindowsStatus & { received?: number; message?: string; uploadId?: string; chunkBytes?: number; ready?: boolean; fallback?: boolean };
 
 function parseReply(status: number, raw: string): Reply {
   let reply: Partial<Reply> = {};
@@ -85,6 +87,7 @@ function sendPart(platform: Platform, id: string, index: number, part: Blob, rep
 
 export function AppReleaseCard() {
   const tx = useTx();
+  const lang = useLang();
   const [platform, setPlatform] = useState<Platform>("android");
   const [android, setAndroid] = useState<AndroidStatus | null>(null);
   const [windows, setWindows] = useState<WindowsStatus | null>(null);
@@ -96,7 +99,8 @@ export function AppReleaseCard() {
   const [signature, setSignature] = useState("");
   const [busy, setBusy] = useState(false);
   const [meter, setMeter] = useState<UploadView | null>(null);
-  const [phase, setPhase] = useState<"prepare" | "upload" | "finish" | null>(null);
+  const [phase, setPhase] = useState<"prepare" | "upload" | "save" | "finish" | null>(null);
+  const [backup, setBackup] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [reload, setReload] = useState(0);
   const session = useRef<{ file: File; meta: string; id: string } | null>(null);
@@ -123,16 +127,29 @@ export function AppReleaseCard() {
 
   async function sendFile(selected: File, data: Record<string, unknown>, id: string) {
     setPhase("prepare");
+    setBackup(false);
     setMeter({ name: selected.name, ratio: 0, loaded: 0, total: selected.size, speed: 0 });
     const start = await retryReleaseRequest(() => call(platform, { ...data, op: "begin", uploadId: id }));
     if (start.uploadId !== id) throw new Error("Сервер не подтвердил номер загрузки");
     setPhase("upload");
     const started = performance.now();
     const base = start.received || 0;
+    setBackup(start.fallback === true);
     await sendReleaseParts(
       selected, start,
-      (index, part, report) => sendPart(platform, id, index, part, report),
-      () => call(platform, { op: "status", uploadId: id }),
+      async (index, part) => {
+        setPhase("upload");
+        const reply = await sendPart(platform, id, index, part, (sent) => {
+          if (sent >= part.size) setPhase("save");
+        });
+        if (reply.fallback) setBackup(true);
+        return reply;
+      },
+      async () => {
+        const reply = await call(platform, { op: "status", uploadId: id });
+        if (reply.fallback) setBackup(true);
+        return reply;
+      },
       (loaded) => {
         const seconds = Math.max(0.25, (performance.now() - started) / 1000);
         setMeter({ name: selected.name, ratio: loaded / selected.size, loaded, total: selected.size, speed: Math.max(0, loaded - base) / seconds });
@@ -158,9 +175,22 @@ export function AppReleaseCard() {
       toast.error(tx({ ru: "Нужен файл подписи .sig", en: "The .sig file is required", kk: ".sig файлы керек" }));
       return;
     }
+    if (platform === "android") {
+      const code = Number(versionCode);
+      if (!/^[0-9]+(\.[0-9]+){1,3}$/.test(versionName.trim())) {
+        toast.error(tx({ ru: "Введите версию в формате 2.4.0", en: "Enter a version such as 2.4.0", kk: "Нұсқаны 2.4.0 пішімінде енгізіңіз" }));
+        return;
+      }
+      if (!Number.isInteger(code) || code < (android?.nextCode ?? 1) || code > 1_000_000) {
+        toast.error(tx({ ru: "Укажите допустимый номер выше текущего", en: "Enter a valid version code above the current one", kk: "Ағымдағыдан жоғары жарамды нұсқа кодын енгізіңіз" }));
+        return;
+      }
+    }
     if (!file.size || (platform === "windows" && (file.size < WINDOWS_MIN || file.size > WINDOWS_MAX)) ||
         (platform === "android" && (file.size < 1000 || file.size > ANDROID_MAX))) {
-      toast.error(platform === "windows" ? "Размер установщика должен быть от 1 до 150 МБ" : "Размер APK должен быть от 1 КБ до 80 МБ");
+      toast.error(platform === "windows"
+        ? tx({ ru: "Размер установщика должен быть от 1 до 150 МБ", en: "The installer must be between 1 and 150 MB", kk: "Орнатқыш өлшемі 1–150 МБ болуы керек" })
+        : tx({ ru: "Размер APK должен быть от 1 КБ до 80 МБ", en: "The APK must be between 1 KB and 80 MB", kk: "APK өлшемі 1 КБ–80 МБ болуы керек" }));
       return;
     }
     const data = {
@@ -205,7 +235,7 @@ export function AppReleaseCard() {
     if (action.current) return;
     const question = platform === "windows"
       ? tx({ ru: "Снять Windows-версию? Приложение перестанет её предлагать.", en: "Remove the Windows release? The app will stop offering it.", kk: "Windows нұсқасын алу керек пе?" })
-      : "Убрать это обновление? Телефон перестанет его предлагать.";
+      : tx({ ru: "Снять это обновление Android?", en: "Remove this Android update?", kk: "Осы Android жаңартуын алып тастау керек пе?" });
     if (!window.confirm(question)) return;
     action.current = true;
     setBusy(true);
@@ -227,11 +257,15 @@ export function AppReleaseCard() {
   }
 
   const waiting = (platform === "android" && !android) || (platform === "windows" && !windows);
-  const stageLabel = phase === "prepare" ? "Подготовка отправки…" : phase === "finish" ? "Проверка файла и публикация…" : null;
+  const stageLabel = phase === "prepare" ? tx({ ru: "Подготавливаем отправку…", en: "Preparing upload…", kk: "Жүктеуді дайындап жатырмыз…" })
+    : phase === "finish" ? tx({ ru: "Проверяем файл и публикуем…", en: "Checking and publishing…", kk: "Файлды тексеріп, жариялап жатырмыз…" })
+    : phase === "save" ? tx({ ru: "Сохраняем часть файла…", en: "Saving this part…", kk: "Файл бөлігін сақтап жатырмыз…" }) : null;
+  const retryLoad = () => { setLoadError(""); setReload((value) => value + 1); };
   const progress = meter ? (
     <div className="mt-3">
       <UploadMeter view={meter} />
       {stageLabel ? <p role="status" className="mt-1 text-xs text-muted">{stageLabel}</p> : null}
+      {backup ? <p className="mt-1 text-xs text-muted">{tx({ ru: "Запись через резервное хранилище", en: "Saving to backup storage", kk: "Резервтік қоймаға сақталып жатыр" })}</p> : null}
     </div>
   ) : null;
   const current = android?.current;
@@ -259,58 +293,58 @@ export function AppReleaseCard() {
           </button>
         ))}
       </div>
-      {waiting ? (loadError ? (
+      {waiting ? (loadError ? (isNetworkError(loadError) ? <SectionUnavailable retry={retryLoad} /> : (
         <div className="mt-3 space-y-2 text-sm">
-          <p role="status">{loadError}</p>
-          <button type="button" className="press h-10 rounded-xl border border-line px-3" onClick={() => { setLoadError(""); setReload((value) => value + 1); }}>Повторить</button>
+          <p role="status">{friendlyError(loadError)}</p>
+          <button type="button" className="press h-10 rounded-xl border border-line px-3" onClick={retryLoad}>{tx({ ru: "Повторить", en: "Try again", kk: "Қайталау" })}</button>
         </div>
-      ) : <PageLoader />) : platform === "android" ? (
+      )) : <PageLoader />) : platform === "android" ? (
         <>
-          <p className="mt-3 text-sm text-muted">Телефон смотрит обновление при запуске и при возврате в приложение, не чаще раза в 6 часов. Предлагает его, только если номер больше установленного. Файл хранится в объектном хранилище, не на диске сайта.</p>
+          <p className="mt-3 text-sm text-muted">{tx({ ru: "Android проверяет обновление при запуске и при возврате в приложение, не чаще раза в шесть часов.", en: "Android checks for updates at launch and when the app returns to the foreground, at most once every six hours.", kk: "Android жаңартуды қолданба ашылғанда және оған оралғанда, алты сағатта бір реттен жиі емес тексереді." })}</p>
           {current ? (
             <section className="mt-3 rounded-[1.4rem] border border-line bg-elev p-4">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <h4 className="font-serif text-2xl tracking-tight">
                   {current.versionName}
-                  <span className="ml-2 text-sm text-faint">№ {current.versionCode}</span>
+                  <span className="ml-2 text-sm text-faint">{tx({ ru: "№", en: "Code", kk: "Код" })} {current.versionCode}</span>
                 </h4>
-                <p className="text-xs text-faint">{sizeLabel(current.size)}</p>
+                <p className="text-xs text-faint">{sizeLabel(current.size, lang)}</p>
               </div>
               <p className="mt-1 truncate text-xs text-faint">{current.fileName}</p>
-              {current.force ? <p className="mt-2 text-xs text-muted">Без кнопки «Позже»</p> : null}
-              {current.changelog ? <p className="mt-3 whitespace-pre-wrap text-sm text-muted">{current.changelog}</p> : <p className="mt-3 text-sm text-faint">Текст обновления пуст.</p>}
+              {current.force ? <p className="mt-2 text-xs text-muted">{tx({ ru: "Без кнопки «Позже»", en: "Require this update", kk: "Осы жаңарту міндетті" })}</p> : null}
+              {current.changelog ? <p className="mt-3 whitespace-pre-wrap text-sm text-muted">{current.changelog}</p> : <p className="mt-3 text-sm text-faint">{tx({ ru: "Текст обновления пуст.", en: "No release notes.", kk: "Жаңарту жазбалары жоқ." })}</p>}
               <button type="button" disabled={busy} className="press mt-3 h-10 rounded-xl border border-line px-3 text-sm text-danger disabled:opacity-40" onClick={() => void remove()}>
-                Удалить
+                {tx({ ru: "Удалить", en: "Remove", kk: "Алып тастау" })}
               </button>
             </section>
           ) : (
-            <p className="mt-3 text-sm text-muted">Сейчас обновления нет. Загрузите установщик.</p>
+            <p className="mt-3 text-sm text-muted">{tx({ ru: "Сейчас обновления нет. Загрузите установщик.", en: "No Android update yet.", kk: "Android жаңартуы әзірге жоқ." })}</p>
           )}
           <fieldset disabled={busy} className="mt-3 rounded-[1.4rem] border border-line bg-bg p-4">
-            <h4 className="text-sm font-medium">Новое обновление</h4>
+            <h4 className="text-sm font-medium">{tx({ ru: "Новое обновление", en: "New Android update", kk: "Жаңа Android жаңартуы" })}</h4>
             <label className="mt-3 block text-xs text-faint">
-              Версия
+              {tx({ ru: "Версия", en: "Version", kk: "Нұсқа" })}
               <input className="field mt-1" value={versionName} placeholder="2.4.0" maxLength={20} onChange={(event) => setVersionName(event.target.value)} />
             </label>
             <label className="mt-3 block text-xs text-faint">
-              Номер, больше текущего
+              {tx({ ru: "Номер, больше текущего", en: "Version code above the current one", kk: "Ағымдағыдан жоғары нұсқа коды" })}
               <input className="field mt-1" inputMode="numeric" value={versionCode} maxLength={7} onChange={(event) => setVersionCode(event.target.value.replace(/\D/g, "").slice(0, 7))} />
             </label>
             <label className="mt-3 block text-xs text-faint">
-              Что изменилось
+              {tx({ ru: "Что изменилось", en: "Release notes", kk: "Жаңарту жазбалары" })}
               <textarea className="field mt-1 min-h-28 resize-y py-2" value={notes} maxLength={2000} onChange={(event) => setNotes(event.target.value)} />
             </label>
             <label className="mt-3 flex items-center gap-2 text-sm">
               <input type="checkbox" checked={force} onChange={(event) => setForce(event.target.checked)} />
-              Без кнопки «Позже»
+              {tx({ ru: "Без кнопки «Позже»", en: "Require this update", kk: "Осы жаңарту міндетті" })}
             </label>
             <label className="press mt-3 flex h-11 cursor-pointer items-center justify-center rounded-xl border border-line px-3 text-sm">
-              {file ? file.name : "Выбрать установщик"}
+              {file ? file.name : tx({ ru: "Выбрать APK", en: "Choose the APK", kk: "APK таңдау" })}
               <input type="file" accept=".apk,application/vnd.android.package-archive" className="hidden" onChange={(event) => { const next = event.target.files?.[0] ?? null; event.target.value = ""; setFile(next); }} />
             </label>
             {progress}
             <button type="button" disabled={busy} className="press mt-3 h-11 w-full rounded-2xl bg-accent text-sm font-medium text-accent-fg disabled:opacity-40" onClick={() => void publish()}>
-              Опубликовать
+              {tx({ ru: "Опубликовать", en: "Publish", kk: "Жариялау" })}
             </button>
           </fieldset>
         </>
@@ -351,22 +385,23 @@ function WindowsForm(props: {
   onRemove: () => void;
 }) {
   const tx = useTx();
+  const lang = useLang();
   const current = props.info?.current;
   const when = current?.publishedAt ? new Date(current.publishedAt).toLocaleString() : "";
   return (
     <>
       <p className="mt-3 text-sm text-muted">
         {tx({
-          ru: "Приложение Windows проверяет обновление через 30 секунд после запуска и затем каждые 4 часа. Установщик и подпись лежат в объектном хранилище, не на диске сайта и не в Мегадиске.",
-          en: "The Windows app checks for an update 30 seconds after launch and then every 4 hours. The installer and signature stay in object storage, not on the site disk or MegaDisk.",
-          kk: "Windows қолданбасы жаңартуды 30 секундтан кейін және әр 4 сағат сайын тексереді. Файл сайт дискісінде емес.",
+          ru: "Приложение Windows проверяет обновление через 30 секунд после запуска и затем каждые 4 часа. Для публикации нужны установщик и его подпись.",
+          en: "The Windows app checks for an update 30 seconds after launch and then every 4 hours. Publishing requires the installer and its signature.",
+          kk: "Windows қолданбасы жаңартуды 30 секундтан кейін және әр 4 сағат сайын тексереді. Жариялау үшін орнатқыш пен қолтаңба қажет.",
         })}
       </p>
       {current ? (
         <section className="mt-3 rounded-[1.4rem] border border-line bg-elev p-4">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h4 className="font-serif text-2xl tracking-tight">{current.version}</h4>
-            <p className="text-xs text-faint">{sizeLabel(current.size)}</p>
+            <p className="text-xs text-faint">{sizeLabel(current.size, lang)}</p>
           </div>
           <p className="mt-1 truncate text-xs text-faint">{current.fileName}</p>
           {when ? <p className="mt-1 text-xs text-faint">{when}</p> : null}

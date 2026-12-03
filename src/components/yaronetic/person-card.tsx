@@ -1,3 +1,4 @@
+import { FriendlyErrorText } from "@/components/yaronetic/section-unavailable";
 import { openAccountPanel } from "@/lib/account-panel";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
@@ -71,7 +72,7 @@ function PersonSheet({ userId, onClose }: { userId: string; onClose: () => void 
           <button type="button" aria-label="Закрыть профиль" className="press hidden min-h-10 rounded-xl px-3 text-xs md:block" onClick={onClose}>Закрыть</button>
           {mine ? <button type="button" aria-label="Настройки аккаунта" className="press size-11 rounded-xl border border-line text-xl" onClick={() => { onClose(); openAccountPanel("settings"); }}>⋯</button> : <button type="button" aria-label="Закрыть профиль" className="press size-11 rounded-xl border border-line" onClick={onClose}>×</button>}
         </div>
-        {error ? <p className="py-10 text-center text-sm text-danger">{error}</p> : null}
+        {error ? <p className="py-10 text-center text-sm text-danger"><FriendlyErrorText error={error} /></p> : null}
         {!error && !person ? <p className="py-10 text-center text-sm text-muted">Открываем профиль…</p> : null}
         {person ? (
           <div className="pb-2">

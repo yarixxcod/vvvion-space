@@ -1,3 +1,4 @@
+import { SectionBoundary } from "@/components/yaronetic/section-unavailable";
 import { useSectionScroll } from "@/lib/section-scroll";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -370,6 +371,7 @@ function Home({
         </div>
         <SectionSwipe tabs={order} active={order.includes(tab) ? tab : "chat"} paused={inService} onChange={(id) => pick(id, true)}>
           <div ref={paneRef} data-circle-pane className={cn("mx-auto flex h-full min-h-0 w-full flex-col pb-[var(--player-dock,0px)]", column)}>
+            <SectionBoundary key={tab}>
             {banned ? (
               <p className="p-4 text-sm text-danger">{ui(lang, "banned")}</p>
             ) : tab === "admin" && admin ? (
@@ -391,6 +393,7 @@ function Home({
             ) : (
               <Messenger openRoom={tab === "chat" ? roomId : null} />
             )}
+            </SectionBoundary>
           </div>
         </SectionSwipe>
         <nav ref={mobileNavRef} data-site-nav="sections" className={cn("circle-nav relative grid shrink-0 grid-cols-5 border-t border-line bg-elev pt-1.5 pb-[max(0.9rem,env(safe-area-inset-bottom))] md:hidden", inService && "hidden")} aria-label={ui(lang, "circle")}>

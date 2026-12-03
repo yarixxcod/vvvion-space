@@ -1,3 +1,4 @@
+import { FriendlyErrorText } from "@/components/yaronetic/section-unavailable";
 import { useEffect, useRef, useState } from "react";
 import { getServiceStatus } from "@/lib/social/service-status";
 import { RELEASE } from "@/lib/release";
@@ -101,7 +102,7 @@ export function ServiceStatus() {
           ) : null}
           {error ? (
             <p role="alert" className="mt-3 text-danger">
-              {error}
+              <FriendlyErrorText error={error} />
             </p>
           ) : null}
           <p className="mt-3 text-faint">

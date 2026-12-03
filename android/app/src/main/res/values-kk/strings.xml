@@ -1,0 +1,12 @@
+<resources>
+    <string name="update_title">Жаңарту қолжетімді</string>
+    <string name="update_installed">Орнатылған нұсқа %1$s</string>
+    <string name="update_open">Жаңарту</string>
+    <string name="update_required">Бұл жаңарту міндетті. VVVion Space қолданбасын жаңарту үшін жүктеу бетін ашыңыз.</string>
+    <string name="update_description">VVVion Space қолданбасын жаңарту үшін жүктеу бетін ашыңыз.</string>
+    <string name="update_later">Кейін</string>
+    <string name="update_skip">Бұл нұсқаны өткізіп жіберу</string>
+    <string name="offline_title">Байланыс жоқ</string>
+    <string name="offline_sub">Интернет қайта қосылғанда осы бетке ораламыз.</string>
+    <string name="offline_retry">Қайталау</string>
+</resources>

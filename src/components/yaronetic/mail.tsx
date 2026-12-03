@@ -1,3 +1,4 @@
+import { FriendlyErrorText } from "@/components/yaronetic/section-unavailable";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { ArrowLeft } from "lucide-react";
 import { toast } from "sonner";
@@ -128,7 +129,7 @@ export function Mail() {
               </p>
             ))
           )}
-          {error ? <p className="text-sm text-danger">{error}</p> : null}
+          {error ? <p className="text-sm text-danger"><FriendlyErrorText error={error} /></p> : null}
         </div>
         <form className="border-t border-line p-3" onSubmit={(event) => void submit(event)}>
           <textarea
@@ -162,7 +163,7 @@ export function Mail() {
 
   return (
     <div className="h-full overflow-y-auto p-3">
-      {error ? <p className="mb-3 text-sm text-danger">{error}</p> : null}
+      {error ? <p className="mb-3 text-sm text-danger"><FriendlyErrorText error={error} /></p> : null}
       <p className="px-1 text-xs text-faint">Кому написать</p>
       {people.length === 0 ? (
         <p className="px-1 py-3 text-sm text-muted">

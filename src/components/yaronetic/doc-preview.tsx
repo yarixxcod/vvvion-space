@@ -1,3 +1,4 @@
+import { FriendlyErrorText } from "@/components/yaronetic/section-unavailable";
 import { useEffect, useRef, useState } from "react";
 import { PageLoader } from "@/components/yaronetic/page-loader";
 import { officeKind, readOffice, type OfficeView } from "@/lib/files/office-preview";
@@ -61,7 +62,7 @@ export function DocPreview({
     };
   }, [name, src]);
 
-  if (error) return <p className="px-4 text-center text-sm">{error}</p>;
+  if (error) return <p className="px-4 text-center text-sm"><FriendlyErrorText error={error} /></p>;
   if (!view) return <PageLoader compact />;
   if (view.type === "pdf") {
     return <iframe title={name} src={view.url} className={`h-full min-h-[70dvh] w-full rounded-2xl bg-white ${className}`} />;

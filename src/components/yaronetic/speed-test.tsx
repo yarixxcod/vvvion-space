@@ -1,3 +1,4 @@
+import { FriendlyErrorText } from "@/components/yaronetic/section-unavailable";
 import { useEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, ChevronLeft, Gauge, Radio, RotateCw, Square } from "lucide-react";
 import { measureSpeed, type SpeedPhase, type SpeedResult } from "@/lib/speed/measure";
@@ -155,7 +156,7 @@ export function SpeedTest({ onBack }: { onBack: () => void }) {
           </div>
           {error ? (
             <p className="mt-4 text-sm text-danger" role="alert">
-              {error}
+              <FriendlyErrorText error={error} />
             </p>
           ) : null}
           <button

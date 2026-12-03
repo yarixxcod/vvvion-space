@@ -633,3 +633,8 @@ html.light .image-plate{background:#e7e1d8}
   outline: 2px solid var(--color-accent);
   outline-offset: 3px;
 }
+
+@keyframes vv-connection-bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-4px); }
+}

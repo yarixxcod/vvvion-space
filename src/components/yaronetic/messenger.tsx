@@ -1,3 +1,4 @@
+import { SectionUnavailable } from "@/components/yaronetic/section-unavailable";
 import { AgentThread } from "@/components/yaronetic/agent-thread";
 import { AGENT_ROOM_ID, readAgentProfile } from "@/lib/social/circle-agent";
 import {LinkText,LinkPreviews} from "./chat-link";
@@ -17,7 +18,7 @@ import { LoaderMark, PageLoader } from "@/components/yaronetic/page-loader";
 import { playSound } from "@/lib/sounds";
 import { cancelAppNotification } from "@/lib/app-bridge";
 import { haptic } from "@/lib/haptic";
-import { loadError } from "@/lib/load-error";
+import { isNetworkError, loadError } from "@/lib/load-error";
 import { useCircleNest } from "@/lib/circle-history";
 import { useEdgeBack } from "@/lib/gestures/use-edge-back";
 import { Holdable } from "@/components/yaronetic/hold-sheet";
@@ -155,7 +156,7 @@ export function Messenger({ openRoom = null }: { openRoom?: string | null }) {
       setRequests(nextRequests);
       setError(null);
     } catch (err) {
-      setError(loadError(err instanceof Error ? err.message : "", "Круг недоступен"));
+      setError(err instanceof Error ? err.message : "Круг недоступен");
     }
   }, []);
 
@@ -236,7 +237,7 @@ export function Messenger({ openRoom = null }: { openRoom?: string | null }) {
           </button>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
-          {error ? <p className="px-2 py-2 text-sm text-danger">{error}</p> : null}
+          {error && isNetworkError(error) ? <SectionUnavailable retry={() => void refreshLists()} /> : error ? <p className="px-2 py-2 text-sm text-danger">{loadError(error, "Круг недоступен")}</p> : null}
           {found ? (
             <section className="mb-3">
               <p className="px-2 py-1 text-xs text-faint">Люди</p>

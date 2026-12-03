@@ -1,3 +1,4 @@
+import { SectionUnavailable } from "@/components/yaronetic/section-unavailable";
 import { pushBackLayer } from "@/lib/app-back";
 import * as Dialog from "@radix-ui/react-dialog";
 import { FeedControls } from "./feed-controls";
@@ -46,7 +47,7 @@ import { clearJump, readJump } from "@/lib/jump";
 import { previewPathPrefix } from "@/lib/preview-path-prefix";
 import { cn } from "@/lib/utils";
 import { haptic } from "@/lib/haptic";
-import { loadError } from "@/lib/load-error";
+import { isNetworkError, loadError } from "@/lib/load-error";
 import { useCircleNest } from "@/lib/circle-history";
 import { useEdgeBack } from "@/lib/gestures/use-edge-back";
 import { HoldSheet } from "@/components/yaronetic/hold-sheet";
@@ -202,7 +203,7 @@ export function Feed() {
       setError(null);
     } catch (err) {
       if (mine === epoch.current) {
-        setError(loadError(err instanceof Error ? err.message : "", "Лента недоступна"));
+        setError(err instanceof Error ? err.message : "Лента недоступна");
         setPosts((current) => current ?? []);
       }
     } finally {
@@ -472,6 +473,8 @@ export function Feed() {
               <div className="h-4 w-full animate-pulse rounded bg-subtle" />
               <div className="h-4 w-5/6 animate-pulse rounded bg-subtle" />
             </div>
+          ) : error && isNetworkError(error) ? (
+            <SectionUnavailable retry={() => void refresh()} />
           ) : error ? (
             <div className="px-1 py-6 text-center">
               <p className="text-sm text-danger">{loadError(error)}</p>

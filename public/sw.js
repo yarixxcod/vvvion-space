@@ -1,4 +1,4 @@
-const CACHE = "vvvion-shell-7";
+const CACHE = "vvvion-shell-8";
 const MAIN_HOSTS = new Set(["vvvion.space", "www.vvvion.space"]);
 const SHELL = ["/offline.html", "/favicon.svg", "/favicon.ico", "/manifest.webmanifest", "/icon-192.png", "/icon-512.png", "/icon-maskable-512.png"];
 const PUBLIC_PAGES = new Set(["/", "/about", "/updates", "/login", "/offline.html"]);
@@ -32,7 +32,7 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((key) => key !== CACHE).map((key) => caches.delete(key))))
+      .then((keys) => Promise.all(keys.filter((key) => key.startsWith("vvvion-shell-") && key !== CACHE).map((key) => caches.delete(key))))
       .then(() => self.clients.claim()),
   );
 });
@@ -64,17 +64,19 @@ self.addEventListener("fetch", (event) => {
   if (request.mode === "navigate") {
     // Direct main-site navigations must reach the regional routing middleware
     // as browser navigations, including its cross-origin HTTP redirect.
-    if ((MAIN_HOSTS.has(url.hostname) && self.navigator.onLine !== false) || !isPublicPage(url.pathname)) return;
+    if (MAIN_HOSTS.has(url.hostname) && self.navigator.onLine !== false) return;
+    const publicPage = isPublicPage(url.pathname) && !url.searchParams.has("place");
     event.respondWith(
       fetch(request)
-        .then((response) => {
-          if (response.status === 200 && response.type === "basic" && isHtml(response)) {
+        .then(async (response) => {
+          if ([502, 503, 504].includes(response.status)) return (await caches.match("/offline.html")) || response;
+          if (response.status === 200 && response.type === "basic" && publicPage && isHtml(response)) {
             const copy = response.clone();
             void caches.open(CACHE).then((cache) => cache.put(request, copy)).catch(() => undefined);
           }
           return response;
         })
-        .catch(async () => (await caches.match(request)) || (await caches.match("/offline.html")) || Response.error()),
+        .catch(async () => (publicPage ? await caches.match(request) : null) || (await caches.match("/offline.html")) || Response.error()),
     );
     return;
   }

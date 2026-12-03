@@ -9,9 +9,8 @@ test("release upload continues after an acknowledgment is lost or storage is una
   let stored = step;
   const attempts = [];
   const progress = [];
-  await sendReleaseParts(file, { received: stored, chunkBytes: step }, async (index, part, report) => {
+  await sendReleaseParts(file, { received: stored, chunkBytes: step }, async (index, part) => {
     attempts.push(index);
-    report(part.size);
     if (index === 1) {
       stored += part.size;
       throw new ReleaseRequestError("Lost acknowledgment");

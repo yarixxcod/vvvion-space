@@ -1,3 +1,4 @@
+import { FriendlyErrorText } from "@/components/yaronetic/section-unavailable";
 import { useEffect, useState } from "react";
 import { Bot, CheckCircle2, ExternalLink, Loader2, RefreshCw, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
@@ -122,7 +123,7 @@ export function TelegramAdmin() {
       </div>
       {error ? (
         <div role="alert" className="rounded-2xl border border-red-500/30 p-4 text-sm text-danger">
-          {error}
+          <FriendlyErrorText error={error} />
         </div>
       ) : null}
       <div className="rounded-3xl border border-line bg-elev p-5">

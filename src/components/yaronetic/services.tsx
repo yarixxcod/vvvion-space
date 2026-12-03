@@ -1,3 +1,4 @@
+import { FriendlyErrorText } from "@/components/yaronetic/section-unavailable";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { ArrowUpRight, ChevronLeft, ExternalLink, Plus, RefreshCw, X } from "lucide-react";
@@ -746,7 +747,7 @@ function News({ onBack }: { onBack: () => void }) {
           </div>
         ) : error ? (
           <div>
-            <p className="text-sm text-danger">{error}</p>
+            <p className="text-sm text-danger"><FriendlyErrorText error={error} /></p>
             <button
               type="button"
               className="press mt-3 h-10 rounded-xl border border-line px-3 text-sm"
@@ -1024,7 +1025,7 @@ function Rates({ onBack }: { onBack: () => void }) {
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
         {error ? (
           <div>
-            <p className="text-sm text-danger">{error}</p>
+            <p className="text-sm text-danger"><FriendlyErrorText error={error} /></p>
             <button
               type="button"
               className="press mt-3 h-10 rounded-xl border border-line px-3 text-sm"

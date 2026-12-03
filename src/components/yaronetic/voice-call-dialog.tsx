@@ -1,3 +1,4 @@
+import { FriendlyErrorText } from "@/components/yaronetic/section-unavailable";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AudioLines, MicOff, Play, Square, X } from "lucide-react";
@@ -215,7 +216,7 @@ export function VoiceCallDialog({
             role="alert"
             className="max-w-md rounded-2xl border border-danger/30 bg-danger/5 px-4 py-3 text-center text-sm text-danger"
           >
-            {state.error}
+            <FriendlyErrorText error={state.error} />
           </p>
         ) : null}
         {state.phase === "playback" ? (

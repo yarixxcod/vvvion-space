@@ -20,9 +20,7 @@
     <string name="sc_play_long">Плеер</string>
     <string name="sc_disk_short">МегаДиск</string>
     <string name="sc_disk_long">МегаДиск</string>
-    <string name="offline_title">Нет подключения к интернету</string>
-    <string name="offline_sub">Проверьте Wi-Fi или мобильный интернет</string>
-    <string name="offline_retry">Повторить</string>
+
     <string name="dl_started">Загрузка начата</string>
     <string name="dl_saved">Сохранено в «Загрузки»: %1$s</string>
     <string name="dl_too_big">Файл больше 200 МБ — слишком большой для сохранения из приложения</string>
@@ -44,4 +42,14 @@
     <string name="wn_rates">Курс тенге</string>
     <string name="wn_balance">Баланс вублей</string>
     <string name="wn_player">Сейчас играет</string>
+    <string name="update_title">Доступно обновление</string>
+    <string name="update_installed">Установлена версия %1$s</string>
+    <string name="update_open">Обновить</string>
+    <string name="update_required">Эта версия обязательна. Откройте страницу загрузки, чтобы обновить VVVion Space.</string>
+    <string name="update_description">Откройте страницу загрузки, чтобы обновить VVVion Space.</string>
+    <string name="update_later">Позже</string>
+    <string name="update_skip">Не напоминать об этой версии</string>
+    <string name="offline_title">Связи нет</string>
+    <string name="offline_sub">Продолжим с этой страницы, когда вернётся интернет.</string>
+    <string name="offline_retry">Повторить</string>
 </resources>
