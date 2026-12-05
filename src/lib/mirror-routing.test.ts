@@ -150,3 +150,46 @@ test("middleware permits signed navigations from a Russian proxy and caches read
   const off = await regionalMirror({ url, req: through }, view) as Response;
   assert.equal(await off.text(), "direct");
 });
+
+test("Oracle does not trust Vercel or forwarded hints; missing GeoIP data fails open", async (t) => {
+  const saved = process.env;
+  t.after(() => { process.env = saved; });
+  process.env = {
+    ...process.env, MIRROR_PROXY_SECRET: secret, REGIONAL_MIRROR_ENABLED: "true",
+    GEO_REDIRECT_ENABLED: "true", ORACLE_GEOIP_DB: "/nonexistent/vvvion-test.mmdb",
+    VERCEL_ENV: "",
+  };
+  const headers = new Headers(browser);
+  headers.set("x-vercel-ip-country", "RU");
+  headers.set("x-forwarded-for", "77.88.8.8");
+  headers.set("x-vvvion-client-ip", "77.88.8.8");
+  const result = await regionalMirror({ url, req: { method: "GET", headers } },
+    () => new Response("main", { headers: { "content-type": "text/html" } })) as Response;
+  assert.equal(result.status, 200);
+  assert.equal(result.headers.get("cache-control"), "private, no-store");
+});
+
+test("Oracle redirects eligible browser traffic from CIS IPs only", {
+  skip: !process.env.VVVION_TEST_GEOIP_DB,
+}, async (t) => {
+  const saved = process.env;
+  t.after(() => { process.env = saved; });
+  process.env = {
+    ...process.env, MIRROR_PROXY_SECRET: secret, REGIONAL_MIRROR_ENABLED: "true",
+    GEO_REDIRECT_ENABLED: "true", ORACLE_GEOIP_DB: process.env.VVVION_TEST_GEOIP_DB,
+    VERCEL_ENV: "",
+  };
+  t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 204 }));
+  const view = () => new Response("main", { headers: { "content-type": "text/html" } });
+  for (const [ip, status] of [["77.88.8.8", 307], ["185.100.66.1", 307], ["8.8.8.8", 200]] as const) {
+    const headers = new Headers(browser);
+    headers.set("x-vvvion-client-ip", ip);
+    headers.set("x-vercel-ip-country", "RU");
+    const result = await regionalMirror({ url, req: { method: "GET", headers } }, view) as Response;
+    assert.equal(result.status, status);
+    if (status === 307) assert.equal(result.headers.get("location"), "https://rus.vvvion.space/?place=disk");
+    const callback = new URL("/api/auth/callback/grok", url);
+    const untouched = await regionalMirror({ url: callback, req: { method: "GET", headers } }, view) as Response;
+    assert.equal(untouched.status, 200);
+  }
+});

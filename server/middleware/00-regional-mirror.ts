@@ -4,6 +4,7 @@ import {
 import {
   cookieValue, directMainHost, REGION_COOKIE, regionChoice, regionalDocument, regionalPage,
 } from "../../src/lib/region-routing.ts";
+import { oracleCountry } from "../../src/lib/oracle-geoip.server.ts";
 import { MIRROR_HOST, MIRROR_ORIGIN, mirrorRedirect } from "../../src/lib/site-hosts.ts";
 
 interface IncomingEvent {
@@ -52,7 +53,9 @@ export default async function regionalMirror(event: IncomingEvent, next: () => u
   }
 
   const officialMirror = identity?.host === MIRROR_HOST;
-  const directProduction = process.env.VERCEL_ENV === "production" && directMainHost(url.hostname);
+  const oracleDb = process.env.ORACLE_GEOIP_DB;
+  const directProduction = (Boolean(oracleDb) || process.env.VERCEL_ENV === "production") &&
+    directMainHost(url.hostname);
   if (regionalEnabled && (officialMirror || directProduction) && regionalDocument(method, headers, url)) {
     const selected = regionChoice(url.searchParams.get("region"));
     const stored = regionChoice(cookieValue(headers.get("cookie"), REGION_COOKIE));
@@ -69,7 +72,7 @@ export default async function regionalMirror(event: IncomingEvent, next: () => u
       const destination = !selected && stored === "mirror" ? MIRROR_ORIGIN + target : mirrorRedirect({
         enabled: true,
         host: url.hostname,
-        country: headers.get("x-vercel-ip-country"),
+        country: oracleDb ? await oracleCountry(headers, oracleDb) : headers.get("x-vercel-ip-country"),
         countries: process.env.REGIONAL_COUNTRIES,
         path: target,
       });

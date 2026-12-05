@@ -170,6 +170,7 @@ function RegionLinks({ lang }: { lang: Lang }) {
       <a className="underline" href={MAIN_ORIGIN + "/?region=main"}>{copy[1]}</a>
       <a className="underline" href="/?region=mirror">{copy[2]}</a>
       <a className="underline" href={MAIN_ORIGIN + "/?region=auto"}>{copy[3]}</a>
+      <a className="underline" href="https://db-ip.com" rel="noreferrer">IP Geolocation by DB-IP</a>
     </div>
   );
 }
