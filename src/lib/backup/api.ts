@@ -211,20 +211,31 @@ export const backupWipe = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
+export const backupScheduleStatus = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => input)
+  .handler(async ({ context, data }) => {
+    await admin(context.userId);
+    const form = readTarget(data);
+    if (simulateOn()) return { schedule: "unknown" as const };
+    const { checkSchedule } = await import("@/lib/backup/ssh.server");
+    return { schedule: await checkSchedule({ host: form.host, port: form.sshPort, username: form.user, secret: form.secret, hostKey: form.hostKey, appPort: form.appPort }) };
+  });
+
 export const backupSchedule = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: unknown) => input)
   .handler(async ({ context, data }) => {
     await admin(context.userId);
     const form = readTarget(data);
-    if (simulateOn()) return { ok: true };
+    if (simulateOn()) return { schedule: "unknown" as const };
     const { setSchedule } = await import("@/lib/backup/ssh.server");
-    await setSchedule(
+    const schedule = await setSchedule(
       { host: form.host, port: form.sshPort, username: form.user, secret: form.secret, hostKey: form.hostKey, appPort: form.appPort },
       form.enable,
       process.env.CRON_SECRET || process.env.PUSH_CRON_SECRET || "",
     );
-    return { ok: true };
+    return { schedule };
   });
 
 function asRecord(data: unknown): Record<string, unknown> {

@@ -1,4 +1,4 @@
-import { FriendlyErrorText } from "@/components/yaronetic/section-unavailable";
+import { SectionUnavailable } from "@/components/yaronetic/section-unavailable";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { PageLoader } from "@/components/yaronetic/page-loader";
@@ -30,23 +30,23 @@ function fromSettings(row: WhisperSettings): Draft {
 export function WhisperCard() {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [revision, setRevision] = useState(0);
 
   const load = useCallback(async () => {
     const row = await getWhisperSettings();
     setDraft(fromSettings(row));
-    setError(null);
   }, []);
 
   useEffect(() => {
     let cancelled = false;
     void load().catch(() => {
-      if (!cancelled) setError("Расшифровка сейчас недоступна");
+      if (!cancelled) setFailed(true);
     });
     return () => {
       cancelled = true;
     };
-  }, [load]);
+  }, [load, revision]);
 
   async function save() {
     if (!draft || busy) return;
@@ -71,11 +71,11 @@ export function WhisperCard() {
     }
   }
 
-  if (error) {
+  if (failed) {
     return (
       <section className="rounded-2xl border border-line bg-bg p-3">
         <h3 className="text-sm font-medium">Расшифровка</h3>
-        <p className="mt-1 text-sm text-danger"><FriendlyErrorText error={error} /></p>
+        <SectionUnavailable network={false} retry={() => { setFailed(false); setRevision((n) => n + 1); }} />
       </section>
     );
   }

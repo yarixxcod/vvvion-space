@@ -29,22 +29,18 @@ async function fixture(t) {
   const db = new PGlite();
   t.after(() => db.close());
   await db.exec(
-    `create table catalog_models(name text primary key,display_name text,icon text default '',system_prompt text default '',base_url text,api_key text,created_at timestamptz default now());create table catalog_providers(model_name text references catalog_models(name) on update cascade on delete cascade,slot smallint check(slot>=0 and slot<4),base_url text,api_key text default '',model_id text default '',primary key(model_name,slot));insert into catalog_models(name,api_key) values('Existing','keep-key');insert into catalog_providers values('Existing',0,'https://keep.example','keep-key','old');`,
+    `create table catalog_models(name text primary key,display_name text,icon text default '',system_prompt text default '',base_url text,api_key text,created_at timestamptz default now(),api_enabled boolean not null default true);create table tts_models(name text primary key,display_name text,base_url text,api_key text,voice text,created_at timestamptz default now());create table catalog_providers(model_name text references catalog_models(name) on update cascade on delete cascade,slot smallint check(slot>=0 and slot<4),base_url text,api_key text default '',model_id text default '',primary key(model_name,slot));insert into catalog_models(name,api_key) values('Existing','keep-key');insert into catalog_providers values('Existing',0,'https://keep.example','keep-key','old');`,
   );
   await db.exec(readFileSync("migrations/0064_model_premium_providers.sql", "utf8"));
-  const sql = async (strings, ...values) =>
-    (
-      await db.query(
-        strings.reduce((s, p, i) => s + (i ? "$" + i : "") + p, ""),
-        values,
-      )
-    ).rows;
+  const tagged = (client) => async (strings, ...values) =>
+    (await client.query(strings.reduce((s, p, i) => s + (i ? "$" + i : "") + p, ""), values)).rows;
+  const sql = tagged(db);
   sql.query = async (text, values) => (await db.query(text, values)).rows;
   const admin = load("src/lib/social/admin.ts", (id) =>
     id === "@tanstack/react-start"
       ? { createServerFn: serverFn }
       : id.includes("/db")
-        ? { getSql: async () => sql }
+        ? { getSql: async () => sql, withTransaction: (fn) => db.transaction((tx) => fn(tagged(tx))) }
         : id.includes("model-access")
           ? policy
           : id.includes("/reasoning")
@@ -92,6 +88,8 @@ test("admin saves ten providers and Premium, preserving IDs across edits and reo
   assert.equal(model.providers.length, 10);
   assert.equal(model.premiumOnly, true);
   assert.equal(new Set(model.providers.map((p) => p.id)).size, 10);
+  assert.ok(model.providers.every((provider) => provider.hasKey && !("apiKey" in provider)));
+  assert.equal(JSON.stringify(await admin.listAdminModels()).includes("keep-key"), false);
   const first = model.providers[0].id;
   const changed = await admin.saveModel({
     ...input,
@@ -233,7 +231,7 @@ test("server entitlement rejects direct calls without an active subscription", a
   await access.assertBuiltinChat("Existing");
 });
 
-test("internal models persist providers but cannot be published through the chat catalogue",async(t)=>{const {admin,sql}=await fixture(t);await sql`alter table catalog_models add column api_enabled boolean not null default true`;await admin.saveModel({name:"service:embedding:test",displayName:"Embedding",providers:[{baseUrl:"https://embed.example/v1",apiKey:"test-key",model:"text-embedding-3-small"}]});const rows=await sql`select api_enabled from catalog_models where name='service:embedding:test'`;assert.equal(rows[0].api_enabled,false);assert.equal((await admin.listModels()).some(m=>m.name.startsWith('service:')),false);});
+test("internal models persist providers but cannot be published through the chat catalogue",async(t)=>{const {admin,sql}=await fixture(t);await admin.saveModel({name:"service:embedding:test",displayName:"Embedding",providers:[{baseUrl:"https://embed.example/v1",apiKey:"test-key",model:"text-embedding-3-small"}]});const rows=await sql`select api_enabled from catalog_models where name='service:embedding:test'`;assert.equal(rows[0].api_enabled,false);assert.equal((await admin.listModels()).some(m=>m.name.startsWith('service:')),false);});
 
 test("catalog shows reasoning capability of the first usable provider without exposing it", async (t) => {
   const { admin, sql } = await fixture(t);
@@ -271,4 +269,39 @@ test("first attempts rotate evenly and each request retains all fallback targets
     assert.equal(new Set(order).size, 10);
   }
   assert.deepEqual(counts, Array(10).fill(10));
+});
+
+test("model writes are atomic and preserve credentials only for the saved origin", async (t) => {
+  const { admin, sql } = await fixture(t);
+  const [model] = await admin.listAdminModels();
+  const [provider] = model.providers;
+  const form = { name: model.name, previousName: model.name, displayName: "Changed", providers: [provider] };
+  await assert.rejects(admin.saveModel({
+    ...form, providers: [{ ...provider, baseUrl: "https://replacement.example/v1" }],
+  }), /введите новый ключ/);
+  const [unchanged] = await sql`select display_name from catalog_models where name = ${model.name}`;
+  assert.equal(unchanged.display_name, null);
+  await assert.rejects(admin.saveModel({
+    name: "Unconfigured", providers: [{ baseUrl: "https://no-key.example/v1" }],
+  }), /требуется ключ/);
+  assert.equal((await sql`select name from catalog_models where name = 'Unconfigured'`).length, 0);
+  const renamed = await admin.saveModel({ ...form, name: "service:internal:existing" });
+  const service = renamed.find((row) => row.name === "service:internal:existing");
+  assert.equal(service.providers[0].hasKey, true);
+  assert.equal((await sql`select api_enabled from catalog_models where name = ${service.name}`)[0].api_enabled, false);
+  await admin.saveModel({ ...form, name: "Existing", previousName: service.name, providers: service.providers });
+  const [chat] = await sql`select api_enabled, api_key from catalog_models where name = 'Existing'`;
+  assert.equal(chat.api_enabled, true);
+  assert.equal(chat.api_key, "keep-key");
+  await sql`update catalog_models set api_enabled = false where name = 'Existing'`;
+  await admin.saveModel(form);
+  assert.equal((await sql`select api_enabled from catalog_models where name = 'Existing'`)[0].api_enabled, false);
+});
+
+test("when removing speech models, at least one stays configured", async (t) => {
+  const { admin, sql } = await fixture(t);
+  await sql`insert into tts_models (name, api_key) values ('speech-one', 'fixture'), ('speech-two', 'fixture')`;
+  await admin.removeTtsModel("speech-one");
+  await assert.rejects(admin.removeTtsModel("speech-two"), /Последнюю модель голоса/);
+  assert.deepEqual(await sql`select name from tts_models`, [{ name: "speech-two" }]);
 });

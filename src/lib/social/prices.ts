@@ -47,7 +47,8 @@ function cleanNote(value: unknown): string {
 
 function cleanPrice(value: unknown): number {
   const price = typeof value === "number" ? value : Number(value);
-  if (!Number.isInteger(price) || price < 1 || price > 1_000_000) throw new Error("Цена: целое число от 1 до 1 000 000");
+  if (!Number.isInteger(price) || price < 1 || price > 1_000_000)
+    throw new Error("Цена: целое число от 1 до 1 000 000");
   return price;
 }
 
@@ -69,7 +70,12 @@ export async function listPriceRows(): Promise<ShopPrice[]> {
     from shop_prices
     order by section, price, sku
   `;
-  return rows.map((row) => ({ ...row, title:row.sku==="vpn"?"Connect":row.title, price: Number(row.price), enabled: Boolean(row.enabled) }));
+  return rows.map((row) => ({
+    ...row,
+    title: row.sku === "vpn" ? "Connect" : row.title,
+    price: Number(row.price),
+    enabled: Boolean(row.enabled),
+  }));
 }
 
 export const listShopPrices = createServerFn({ method: "GET" })
@@ -83,7 +89,13 @@ export const saveShopPrice = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: unknown) => {
     if (!input || typeof input !== "object") throw new Error("Нечего сохранять");
-    const raw = input as { sku?: unknown; price?: unknown; title?: unknown; note?: unknown; enabled?: unknown };
+    const raw = input as {
+      sku?: unknown;
+      price?: unknown;
+      title?: unknown;
+      note?: unknown;
+      enabled?: unknown;
+    };
     const sku = typeof raw.sku === "string" ? raw.sku.trim() : "";
     if (!knownSku(sku)) throw new Error("Такой позиции нет");
     return {
@@ -97,13 +109,19 @@ export const saveShopPrice = createServerFn({ method: "POST" })
   .handler(async ({ context, data }): Promise<ShopPrice[]> => {
     await assertAdmin(context.userId);
     const sql = await getSql();
-    const current = await sql<ShopPrice>`select sku, title, note, section, price, enabled from shop_prices where sku = ${data.sku}`;
+    const current =
+      await sql<ShopPrice>`select sku, title, note, section, price, enabled from shop_prices where sku = ${data.sku}`;
     const row = current[0];
     if (!row && !data.sku.startsWith("gift:")) throw new Error("Такой позиции нет");
-    const title = data.title || row?.title || data.sku;
+    const title =
+      (data.sku.startsWith("gift:") ? data.title : data.title || undefined) ??
+      row?.title ??
+      data.sku;
     const note = data.note ?? row?.note ?? "";
     const section = row?.section ?? "gifts";
-    const enabled = data.enabled ?? row?.enabled ?? true;
+    const requestedEnabled = data.enabled ?? row?.enabled ?? true;
+    // An unnamed gift may be saved as a draft, but must not appear in the public catalog.
+    const enabled = requestedEnabled && (section !== "gifts" || Boolean(title));
     await sql`
       insert into shop_prices (sku, title, note, section, price, enabled, updated_at)
       values (${data.sku}, ${title}, ${note}, ${section}, ${data.price}, ${enabled}, now())

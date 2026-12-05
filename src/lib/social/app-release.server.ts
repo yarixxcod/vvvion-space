@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { auth, authConfigured } from "@/lib/auth/server";
+import { auth } from "@/lib/auth/server";
 import { getSql, withTransaction, type Sql } from "@/lib/db";
 import { assertAdmin } from "@/lib/social/access";
 import { releasePrefix, releaseStore, removeRelease, streamObject, streamStoredApk, ReleaseStorageError, type BlobStore, type ReleaseCleanup } from "@/lib/social/release-blob.server";
@@ -221,10 +221,7 @@ async function streamLive(request: Request, live: LiveRow): Promise<Response> {
 async function requireAdmin(request: Request): Promise<string | Response> {
   const session = await auth.api.getSession({ headers: request.headers });
   const id = session?.user?.id;
-  if (!id) {
-    if (!authConfigured && !process.env.DATABASE_URL?.trim()) return "dev-user";
-    return json(401, { message: "Нужен аккаунт" });
-  }
+  if (!id) return json(401, { message: "Нужен аккаунт" });
   try {
     await assertAdmin(id);
   } catch (error) {

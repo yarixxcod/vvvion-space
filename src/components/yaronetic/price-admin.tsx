@@ -1,7 +1,21 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { SectionUnavailable } from "@/components/yaronetic/section-unavailable";
 import { PageLoader } from "@/components/yaronetic/page-loader";
-import { createGiftPrice, listShopPrices, saveShopPrice, type ShopPrice } from "@/lib/social/prices";
+import {
+  createGiftPrice,
+  listShopPrices,
+  saveShopPrice,
+  type ShopPrice,
+} from "@/lib/social/prices";
+
+const CORE_LABELS: Record<string, string> = {
+  premium: "Подписка VVVion Premium",
+  vpn: "Подписка VVVion Connect",
+  mega: "Место на Мегадиске",
+  boost: "Дополнительные запросы ИИ",
+  disk: "Дополнительное место на диске",
+};
 
 const SECTION: Record<string, string> = {
   subs: "Подписки",
@@ -13,6 +27,7 @@ const SECTION: Record<string, string> = {
 
 export function PriceAdmin() {
   const [rows, setRows] = useState<ShopPrice[] | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [slug, setSlug] = useState("");
   const [title, setTitle] = useState("");
@@ -20,16 +35,27 @@ export function PriceAdmin() {
   const [price, setPrice] = useState("100");
 
   function load() {
-    return listShopPrices().then(setRows);
+    setLoadFailed(false);
+    void listShopPrices()
+      .then(setRows)
+      .catch(() => setLoadFailed(true));
   }
 
   useEffect(() => {
-    void load().catch((err: unknown) => toast.error(err instanceof Error ? err.message : "Цены не открылись"));
+    load();
   }, []);
 
   function save(row: ShopPrice, patch: Partial<ShopPrice>) {
     setBusy(true);
-    void saveShopPrice({ data: { sku: row.sku, price: patch.price ?? row.price, title: patch.title ?? row.title, note: patch.note ?? row.note, enabled: patch.enabled ?? row.enabled } })
+    void saveShopPrice({
+      data: {
+        sku: row.sku,
+        price: patch.price ?? row.price,
+        title: patch.title ?? row.title,
+        note: patch.note ?? row.note,
+        enabled: patch.enabled ?? row.enabled,
+      },
+    })
       .then((next) => {
         setRows(next);
         toast("Цена сохранена");
@@ -38,12 +64,17 @@ export function PriceAdmin() {
       .finally(() => setBusy(false));
   }
 
+  if (loadFailed) return <SectionUnavailable network={false} retry={load} />;
   if (!rows) return <PageLoader compact />;
   const groups = [...new Set(rows.map((row) => row.section))];
 
   return (
     <div className="mt-4 space-y-4">
-      <p className="text-sm text-muted">Цена в вублях. Магазин берёт её сразу, старые покупки не пересчитываются.</p>
+      <p className="text-sm text-muted">
+        Цена в вублях. Старые покупки не пересчитываются. Стандартная цена не скрывает товар: она
+        отключает индивидуальную настройку цены. Подарок без названия сохраняется как скрытый
+        черновик.
+      </p>
       {groups.map((section) => (
         <section key={section} className="rounded-3xl border border-line bg-bg px-3 py-3">
           <p className="text-xs tracking-[0.18em] text-faint">{SECTION[section] ?? section}</p>
@@ -69,18 +100,45 @@ export function PriceAdmin() {
               setNote("");
               toast("Подарок добавлен");
             })
-            .catch((err: unknown) => toast.error(err instanceof Error ? err.message : "Не добавилось"))
+            .catch((err: unknown) =>
+              toast.error(err instanceof Error ? err.message : "Не добавилось"),
+            )
             .finally(() => setBusy(false));
         }}
       >
         <p className="text-sm font-medium">Новый подарок</p>
         <div className="mt-2 grid gap-2 sm:grid-cols-2">
-          <input className="field" placeholder="код, например moon" value={slug} onChange={(event) => setSlug(event.target.value)} />
-          <input className="field" placeholder="Название" value={title} onChange={(event) => setTitle(event.target.value)} />
-          <input className="field" placeholder="Короткая подпись" value={note} onChange={(event) => setNote(event.target.value)} />
-          <input className="field" inputMode="numeric" placeholder="Цена" value={price} onChange={(event) => setPrice(event.target.value.replace(/\D/g, "").slice(0, 7))} />
+          <input
+            className="field"
+            placeholder="код, например moon"
+            value={slug}
+            onChange={(event) => setSlug(event.target.value)}
+          />
+          <input
+            className="field"
+            placeholder="Название"
+            value={title}
+            onChange={(event) => setTitle(event.target.value)}
+          />
+          <input
+            className="field"
+            placeholder="Короткая подпись"
+            value={note}
+            onChange={(event) => setNote(event.target.value)}
+          />
+          <input
+            className="field"
+            inputMode="numeric"
+            placeholder="Цена"
+            value={price}
+            onChange={(event) => setPrice(event.target.value.replace(/\D/g, "").slice(0, 7))}
+          />
         </div>
-        <button type="submit" disabled={busy} className="press mt-3 h-11 rounded-xl bg-accent px-3 text-sm font-medium text-accent-fg disabled:opacity-40">
+        <button
+          type="submit"
+          disabled={busy}
+          className="press mt-3 h-11 rounded-xl bg-accent px-3 text-sm font-medium text-accent-fg disabled:opacity-40"
+        >
           Добавить подарок
         </button>
       </form>
@@ -88,28 +146,73 @@ export function PriceAdmin() {
   );
 }
 
-function PriceRow({ row, busy, onSave }: { row: ShopPrice; busy: boolean; onSave: (row: ShopPrice, patch: Partial<ShopPrice>) => void }) {
+function PriceRow({
+  row,
+  busy,
+  onSave,
+}: {
+  row: ShopPrice;
+  busy: boolean;
+  onSave: (row: ShopPrice, patch: Partial<ShopPrice>) => void;
+}) {
   const [price, setPrice] = useState(String(row.price));
   const [title, setTitle] = useState(row.title);
   useEffect(() => {
     setPrice(String(row.price));
     setTitle(row.title);
   }, [row.price, row.title]);
+  const coreLabel = CORE_LABELS[row.sku];
   return (
     <li className="flex flex-wrap items-center gap-2">
-      <span className="w-full text-xs text-faint sm:w-auto sm:min-w-28">{row.sku}</span>
       {row.section === "gifts" ? (
-        <input className="field min-w-0 flex-1" value={title} onChange={(event) => setTitle(event.target.value)} />
+        <span className="w-full text-xs text-muted">Подарок{!title ? " без названия" : ""}</span>
+      ) : null}
+      {coreLabel && !row.enabled ? (
+        <span className="w-full text-xs text-muted">Действует стандартная цена</span>
+      ) : null}
+      {row.section === "gifts" ? (
+        <input
+          className="field min-w-0 flex-1"
+          aria-label="Название подарка"
+          placeholder="Без названия"
+          value={title}
+          onChange={(event) => setTitle(event.target.value)}
+        />
       ) : (
-        <span className="min-w-0 flex-1 truncate text-sm">{row.title}</span>
+        <span className="min-w-0 flex-1 truncate text-sm">{coreLabel ?? row.title}</span>
       )}
-      <input className="field w-28" inputMode="numeric" value={price} onChange={(event) => setPrice(event.target.value.replace(/\D/g, "").slice(0, 7))} />
-      <button type="button" disabled={busy} className="press h-10 rounded-xl border border-line px-3 text-sm disabled:opacity-40" onClick={() => onSave(row, { price: Number(price), title })}>
+      <input
+        className="field w-28"
+        aria-label="Цена в вублях"
+        inputMode="numeric"
+        value={price}
+        onChange={(event) => setPrice(event.target.value.replace(/\D/g, "").slice(0, 7))}
+      />
+      <button
+        type="button"
+        disabled={busy || !price}
+        className="press h-10 rounded-xl border border-line px-3 text-sm disabled:opacity-40"
+        onClick={() => onSave(row, { price: Number(price), title })}
+      >
         Сохранить
       </button>
       {row.section === "gifts" ? (
-        <button type="button" disabled={busy} className="press h-10 rounded-xl px-2 text-xs text-muted" onClick={() => onSave(row, { enabled: !row.enabled })}>
+        <button
+          type="button"
+          disabled={busy || (!row.enabled && !row.title)}
+          className="press h-10 rounded-xl px-2 text-xs text-muted disabled:opacity-40"
+          onClick={() => onSave(row, { enabled: !row.enabled })}
+        >
           {row.enabled ? "Скрыть" : "Показать"}
+        </button>
+      ) : coreLabel ? (
+        <button
+          type="button"
+          disabled={busy}
+          className="press h-10 rounded-xl px-2 text-xs text-muted disabled:opacity-40"
+          onClick={() => onSave(row, { enabled: !row.enabled })}
+        >
+          {row.enabled ? "Стандартная цена" : "Своя цена"}
         </button>
       ) : null}
     </li>

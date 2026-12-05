@@ -2,6 +2,7 @@ import { FriendlyErrorText } from "@/components/yaronetic/section-unavailable";
 import { useEffect, useState } from "react";
 import { Bot, CheckCircle2, ExternalLink, Loader2, RefreshCw, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
+import { adminDate } from "@/lib/admin-date";
 import { SecretInput } from "@/components/yaronetic/secret-input";
 import {
   clearTelegramBot,
@@ -16,12 +17,31 @@ export function TelegramAdmin() {
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [confirm, setConfirm] = useState(false);
+  const [checkResult, setCheckResult] = useState("");
   async function run(name: string, task: () => Promise<unknown>) {
     setBusy(name);
     setError("");
+    setCheckResult("");
     try {
       await task();
-      setState(await getTelegramDiagnostics());
+      const next = await getTelegramDiagnostics();
+      setState(next);
+      if (name === "check") {
+        const change =
+          next.configured !== state?.configured ||
+          next.reachable !== state?.reachable ||
+          next.webhookReady !== state?.webhookReady;
+        const summary = !next.configured
+          ? "Бот не подключён."
+          : next.reachable
+            ? next.webhookReady
+              ? "API и доставка доступны."
+              : "API доступен, доставка не настроена."
+            : "Telegram API не отвечает.";
+        setCheckResult(
+          `${state ? (change ? "Статус изменился. " : "Статус без изменений. ") : "Проверка завершена. "}${summary}`,
+        );
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Проверка не удалась");
     } finally {
@@ -55,12 +75,20 @@ export function TelegramAdmin() {
         </div>
         <div className="mt-5 flex flex-wrap items-center gap-2 text-sm">
           <span className="rounded-full border border-line bg-subtle px-3 py-1">
-            {state?.configured ? `@${state.username}` : "Бот не подключён"}
+            {state?.configured
+              ? `@${state.username}`
+              : !state
+                ? "Статус ещё не проверен"
+                : "Бот не подключён"}
           </span>
           {state?.reachable && state.webhookReady ? (
             <span className="flex items-center gap-1 text-ok">
               <CheckCircle2 className="size-4" />
               На связи
+            </span>
+          ) : state?.configured ? (
+            <span className="rounded-full border border-danger/30 px-3 py-1 text-danger">
+              {state.reachable ? "Webhook не подключён" : "Telegram API недоступен"}
             </span>
           ) : null}
         </div>
@@ -144,6 +172,11 @@ export function TelegramAdmin() {
             Проверяем Telegram…
           </p>
         ) : null}
+        {checkResult ? (
+          <p role="status" className="mt-3 text-sm">
+            {checkResult}
+          </p>
+        ) : null}
         {state ? (
           <dl className="mt-3 grid grid-cols-2 gap-3 text-sm">
             {[
@@ -157,10 +190,9 @@ export function TelegramAdmin() {
               ["Ошибок за сутки", state.failed],
               [
                 "Последнее событие",
-                state.lastUpdate
-                  ? new Date(state.lastUpdate).toLocaleString("ru-RU")
-                  : "Ещё не было",
+                state.lastUpdate ? adminDate(state.lastUpdate, "ru", true) : "Ещё не было",
               ],
+              ["Проверено", adminDate(state.checkedAt, "ru", true)],
             ].map(([label, value]) => (
               <div key={label} className="min-w-0 rounded-xl bg-subtle p-3">
                 <dt className="text-xs text-muted">{label}</dt>

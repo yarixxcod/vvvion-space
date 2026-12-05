@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { adminTab, type AdminTabId } from "@/lib/admin-tab";
 import { App } from "@/components/yaronetic/app";
 import { homeSeo, documentHeadLang, normalizeLang, placeCopy, type Lang } from "@/lib/i18n";
 import { useLang } from "@/lib/lang";
@@ -23,7 +24,7 @@ function topupId(value: unknown) {
 }
 
 export const Route = createFileRoute("/")({
-  validateSearch: (search: Record<string, unknown>): { place?: CircleTab; lang?: Lang; chat?: string; room?: string; new?: boolean; topup?: string; s?: string; book?: string; view?: "read" | "watch" | "mega"; svc?: ServiceView; event?: string; desktop?: "account" } => {
+  validateSearch: (search: Record<string, unknown>): { place?: CircleTab; lang?: Lang; chat?: string; room?: string; new?: boolean; topup?: string; s?: string; book?: string; view?: "read" | "watch" | "mega"; svc?: ServiceView; event?: string; desktop?: "account"; adminTab?: AdminTabId } => {
     const lang = normalizeLang(search.lang);
     const chat = cleanId(search.chat);
     const room = cleanId(search.room);
@@ -32,6 +33,7 @@ export const Route = createFileRoute("/")({
     const section = typeof search.s === "string" && SHOP_SECTIONS.has(search.s) ? search.s : undefined;
     const event = cleanId(search.event);
     const svc = serviceView(search.svc);
+    const admin = search.place === "admin" ? adminTab(search.adminTab) : undefined;
     return {
       place: isCircleTab(search.place) ? search.place : undefined,
       ...(lang ? { lang } : {}),
@@ -43,6 +45,7 @@ export const Route = createFileRoute("/")({
       ...(cleanId(search.book) ? { book: cleanId(search.book) } : {}),
       ...(search.view === "read" || search.view === "watch" || search.view === "mega" ? { view: search.view } : {}),
       ...(svc ? { svc } : {}),
+      ...(admin ? { adminTab: admin } : {}),
       ...(event ? { event } : {}),
       ...(search.desktop === "account" ? { desktop: "account" as const } : {}),
     };

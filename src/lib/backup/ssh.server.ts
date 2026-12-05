@@ -9,6 +9,9 @@ import {
   evaluateProbe,
   parseProbe,
   scrub,
+  scheduleTimerState,
+  summarizeSchedule,
+  type ScheduleState,
   type ProbeFacts,
 } from "@/lib/backup/plan";
 import { secretValues } from "@/lib/backup/jobs.server";
@@ -297,7 +300,31 @@ export async function wipeServer(target: BackupTarget): Promise<void> {
   }
 }
 
-export async function setSchedule(target: BackupTarget, enabled: boolean, secret: string): Promise<void> {
+async function scheduleState(conn: Awaited<ReturnType<typeof client>>): Promise<ScheduleState> {
+  async function timerStatus(unit: "vvvion-cron-push.timer" | "vvvion-cron-pay.timer") {
+    const ran = await exec(conn, `systemctl show -p LoadState -p ActiveState -p UnitFileState ${unit}`);
+    return scheduleTimerState(ran.out, ran.code);
+  }
+  const push = await timerStatus("vvvion-cron-push.timer");
+  const pay = await timerStatus("vvvion-cron-pay.timer");
+  return summarizeSchedule(push, pay);
+}
+
+export async function checkSchedule(target: BackupTarget): Promise<ScheduleState> {
+  await guardTarget(target);
+  if (!target.hostKey) throw new Error("Отпечаток сервера не подтверждён");
+  const conn = await client();
+  try {
+    await connect(conn, target);
+    return await scheduleState(conn);
+  } catch (error) {
+    throw explain(error, target.secret);
+  } finally {
+    conn.end();
+  }
+}
+
+export async function setSchedule(target: BackupTarget, enabled: boolean, secret: string): Promise<ScheduleState> {
   await guardTarget(target);
   if (!target.hostKey) throw new Error("Отпечаток сервера не подтверждён");
   if (enabled && secret.trim().length < 8) throw new Error("Секрет расписания на сайте не задан");
@@ -321,7 +348,7 @@ ExecStart=/opt/vvvion/node/bin/node -e "fetch('http://127.0.0.1:${target.appPort
     await connect(conn, target);
     if (!enabled) {
       await exec(conn, "systemctl disable --now vvvion-cron-push.timer vvvion-cron-pay.timer || true; rm -f /etc/systemd/system/vvvion-cron-push.timer /etc/systemd/system/vvvion-cron-pay.timer /etc/systemd/system/vvvion-cron-push.service /etc/systemd/system/vvvion-cron-pay.service /opt/vvvion/.migrate/cron.env; systemctl daemon-reload || true");
-      return;
+      return await scheduleState(conn);
     }
     await exec(conn, "mkdir -p /opt/vvvion/.migrate && chmod 700 /opt/vvvion/.migrate");
     await writeFile(conn, "/opt/vvvion/.migrate/cron.env", Buffer.from(`CRON_SECRET=${secret}\n`, "utf8"));
@@ -332,6 +359,7 @@ ExecStart=/opt/vvvion/node/bin/node -e "fetch('http://127.0.0.1:${target.appPort
     await writeFile(conn, "/etc/systemd/system/vvvion-cron-pay.service", Buffer.from(service("/api/cron/cryptopay-reconcile"), "utf8"));
     const ran = await exec(conn, "systemctl daemon-reload && systemctl enable --now vvvion-cron-push.timer vvvion-cron-pay.timer");
     if (ran.code !== 0) throw new Error("Расписание не включилось");
+    return await scheduleState(conn);
   } catch (error) {
     throw new Error(scrub(explain(error, target.secret).message, [secret]));
   } finally {

@@ -16,6 +16,8 @@ import {
   postgresMajorOf,
   publicUrlOk,
   scrub,
+  scheduleTimerState,
+  summarizeSchedule,
   stepTransition,
   volumeAction,
   jobTransition,
@@ -102,4 +104,16 @@ test("host mask, public url and probe rules", () => {
   assert.equal(dumpPercent(100, 1000, false) <= 95, true);
   assert.equal(compareCounts({ users: 100 }, { users: 100 }, ["users"]).failed, false);
   assert.equal(compareCounts({ users: 1000 }, { users: 900 }, ["users"]).failed, true);
+});
+
+
+test("backup schedule reflects both observed systemd timers", () => {
+  const on = scheduleTimerState("UnitFileState=enabled\nLoadState=loaded\nActiveState=active\n", 0);
+  const off = scheduleTimerState("LoadState=not-found\nActiveState=inactive\n", 1);
+  const pending = scheduleTimerState("LoadState=loaded\r\nActiveState=inactive\r\nUnitFileState=enabled\r\n", 0);
+  assert.equal(summarizeSchedule(on, on), "enabled");
+  assert.equal(summarizeSchedule(off, off), "disabled");
+  assert.equal(summarizeSchedule(on, off), "partial");
+  assert.equal(summarizeSchedule(off, pending), "partial");
+  assert.throws(() => scheduleTimerState("", 1), /не определилось/);
 });

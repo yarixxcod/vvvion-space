@@ -2,15 +2,25 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Maximize2, Play, Trash2, X } from "lucide-react";
 import { BackButton } from "@/components/yaronetic/back-button";
 import { toast } from "sonner";
+import { useTx } from "@/lib/lang";
+import { SectionUnavailable } from "@/components/yaronetic/section-unavailable";
+import { AdminActionDialog } from "./admin-action-dialog";
 import { PageLoader } from "@/components/yaronetic/page-loader";
 import { getAccess } from "@/lib/social/admin";
 import { useCircleNest } from "@/lib/circle-history";
 import { frameClass, stageClass, useClipFrame } from "@/components/yaronetic/screen-frame";
-import { addScreenVideo, listScreen, removeScreenVideo, type ScreenVideo } from "@/lib/screen/service";
+import { addScreenVideo, listOlderScreen, listScreen, removeScreenVideo, type ScreenVideo } from "@/lib/screen/service";
 
 const LABEL = { youtube: "YouTube", rutube: "Rutube", vk: "VK" } as const;
 
 export function Screen() {
+  const tx = useTx();
+  const [retry, setRetry] = useState(0);
+  const [listError, setListError] = useState(false);
+  const [moreError, setMoreError] = useState(false);
+  const [cursor, setCursor] = useState<{ id: string; createdAt: string } | null>(null);
+  const [confirmRemove, setConfirmRemove] = useState<ScreenVideo | null>(null);
+  const lock = useRef(false);
   const [rows, setRows] = useState<ScreenVideo[] | null>(null);
   const [admin, setAdmin] = useState(false);
   const [url, setUrl] = useState("");
@@ -29,10 +39,12 @@ export function Screen() {
     let dead = false;
     void listScreen()
       .then((next) => {
-        if (!dead) setRows(next);
+        if (dead) return;
+        setRows(next);
+        setCursor(next.length === 80 ? next.at(-1) ?? null : null);
       })
       .catch(() => {
-        if (!dead) setRows([]);
+        if (!dead) setListError(true);
       });
     void getAccess()
       .then((access) => {
@@ -42,11 +54,32 @@ export function Screen() {
     return () => {
       dead = true;
     };
-  }, []);
+  }, [retry]);
+
+  async function loadOlder() {
+    if (!admin || !cursor || lock.current) return;
+    lock.current = true;
+    setBusy(true);
+    setMoreError(false);
+    try {
+      const next = await listOlderScreen({ data: { id: cursor.id, createdAt: cursor.createdAt } });
+      setRows((current) => {
+        const known = new Set((current ?? []).map((row) => row.id));
+        return [...(current ?? []), ...next.rows.filter((row) => !known.has(row.id))];
+      });
+      setCursor(next.hasMore ? next.rows.at(-1) ?? null : null);
+    } catch {
+      setMoreError(true);
+    } finally {
+      lock.current = false;
+      setBusy(false);
+    }
+  }
 
   async function add(event: FormEvent) {
     event.preventDefault();
-    if (busy || !url.trim()) return;
+    if (lock.current || !url.trim() || !rows) return;
+    lock.current = true;
     setBusy(true);
     try {
       const saved = await addScreenVideo({ data: { url } });
@@ -57,12 +90,14 @@ export function Screen() {
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Ролик не добавился");
     } finally {
+      lock.current = false;
       setBusy(false);
     }
   }
 
   async function remove(id: string) {
-    if (busy) return;
+    if (lock.current) return;
+    lock.current = true;
     setBusy(true);
     try {
       await removeScreenVideo({ data: id });
@@ -71,6 +106,7 @@ export function Screen() {
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Не удалось убрать");
     } finally {
+      lock.current = false;
       setBusy(false);
     }
   }
@@ -88,21 +124,43 @@ export function Screen() {
               placeholder="Ссылка на ролик"
               onChange={(event) => setUrl(event.target.value)}
             />
-            <button type="submit" disabled={busy || !url.trim()} className="press h-11 shrink-0 rounded-2xl bg-accent px-3 text-sm font-medium text-accent-fg disabled:opacity-40">
+            <button type="submit" disabled={busy || !url.trim() || !rows} className="press h-11 shrink-0 rounded-2xl bg-accent px-3 text-sm font-medium text-accent-fg disabled:opacity-40">
               Добавить
             </button>
           </form>
         ) : null}
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-3 pb-10">
-        {rows === null ? <PageLoader compact /> : null}
+        {listError ? (
+          <SectionUnavailable retry={() => { setListError(false); setRetry((n) => n + 1); }} />
+        ) : rows === null ? <PageLoader compact /> : null}
         {rows && rows.length === 0 ? <p className="text-sm text-faint">Пока нет роликов.</p> : null}
         <ul className="grid gap-3 sm:grid-cols-2">
           {(rows ?? []).map((video) => (
-            <Thumb key={video.id} video={video} admin={admin} busy={busy} onOpen={() => setWatch(video)} onRemove={() => void remove(video.id)} />
+            <Thumb key={video.id} video={video} admin={admin} busy={busy} onOpen={() => setWatch(video)} onRemove={() => setConfirmRemove(video)} />
           ))}
         </ul>
+        {admin && cursor ? (
+          <div className="mt-4 text-center">
+            {moreError ? <p className="mb-2 text-sm text-muted" role="alert">
+              {tx({ ru: "Старые ролики не загрузились.", en: "Could not load older videos.", kk: "Ескі бейнелер жүктелмеді." })}
+            </p> : null}
+            <button type="button" disabled={busy} onClick={() => void loadOlder()}
+              className="press min-h-11 rounded-xl border border-line px-4 text-sm disabled:opacity-50">
+              {moreError
+                ? tx({ ru: "Повторить", en: "Retry", kk: "Қайталау" })
+                : tx({ ru: "Показать более ранние ролики", en: "Show older videos", kk: "Бұрынғы бейнелерді көрсету" })}
+            </button>
+          </div>
+        ) : null}
       </div>
+      {confirmRemove ? (
+        <AdminActionDialog danger title={tx({ ru: "Убрать ролик с полки?", en: "Remove this video?", kk: "Бейнені сөресінен алып тастау керек пе?" })}
+          confirmLabel={tx({ ru: "Убрать", en: "Remove", kk: "Алып тастау" })}
+          onCancel={() => setConfirmRemove(null)} onConfirm={() => { const { id } = confirmRemove; setConfirmRemove(null); void remove(id); }}>
+          {confirmRemove.title}
+        </AdminActionDialog>
+      ) : null}
       {watch ? <Player video={watch} onClose={() => setWatch(null)} /> : null}
     </div>
   );

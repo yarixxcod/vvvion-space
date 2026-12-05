@@ -309,6 +309,27 @@ export type ProbeFacts = {
 
 export type Check = { key: string; level: "ok" | "warn" | "fail"; text: string };
 
+export type ScheduleState = "enabled" | "disabled" | "partial";
+
+export function scheduleTimerState(output: string, exitCode: number): "on" | "off" | "partial" {
+  const rows = new Map<string, string>();
+  for (const line of output.split(/\r?\n/)) {
+    const at = line.indexOf("=");
+    if (at > 0) rows.set(line.slice(0, at), line.slice(at + 1));
+  }
+  const active = rows.get("ActiveState");
+  const file = rows.get("UnitFileState");
+  if (rows.get("LoadState") === "not-found" && active === "inactive") return "off";
+  if (exitCode !== 0 || !active) throw new Error("Состояние расписания не определилось");
+  if (active === "active" && (file === "enabled" || file === "enabled-runtime")) return "on";
+  if (active === "inactive" && (file === "disabled" || file === "masked" || file === "masked-runtime")) return "off";
+  return "partial";
+}
+
+export function summarizeSchedule(push: ReturnType<typeof scheduleTimerState>, pay: ReturnType<typeof scheduleTimerState>): ScheduleState {
+  return push === "on" && pay === "on" ? "enabled" : push === "off" && pay === "off" ? "disabled" : "partial";
+}
+
 export function evaluateProbe(facts: ProbeFacts, needBytes: number, overwrite: boolean): { checks: Check[]; canStart: boolean } {
   const checks: Check[] = [];
   const os = facts.os.toLowerCase();

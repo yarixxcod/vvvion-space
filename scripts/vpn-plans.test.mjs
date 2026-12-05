@@ -406,3 +406,30 @@ test("node updates count only subscriptions that can receive nodes", async () =>
     await db.close();
   }
 });
+
+test("Connect admin actions stay bound to the selected member and require a pass to pause", async (t) => {
+  const { db, sql, vpn } = await vpnFixture();
+  t.after(() => db.close());
+  await sql`update "user" set email = id || '@example.test'`;
+  const bob = await vpn.findVpnUser({ data: { email: "bob@example.test" } });
+  assert.equal(bob.userId, "bob");
+  assert.equal(bob.hasPass, false);
+  const target = { email: bob.email, userId: bob.userId };
+  await assert.rejects(vpn.setVpnBlocked({ data: { ...target, blocked: true } }), /нет подписки/);
+  assert.equal((await sql`select kind from vpn_audit where user_id = 'bob'`).length, 0);
+
+  const granted = await vpn.grantVpnDays({ data: { ...target, days: 5 } });
+  assert.equal(granted.active, true);
+  assert.equal(granted.hasPass, true);
+  const paused = await vpn.setVpnBlocked({ data: { ...target, blocked: true } });
+  assert.equal(paused.blocked, true);
+  assert.equal(paused.active, false);
+
+  await sql`update "user" set email = 'bob-new@example.test' where id = 'bob'`;
+  await assert.rejects(vpn.setVpnBlocked({ data: { ...target, blocked: false } }), /Найдите его заново/);
+  const selectedAgain = await vpn.findVpnUser({ data: { email: "bob-new@example.test" } });
+  assert.equal(selectedAgain.blocked, true);
+  const resumed = await vpn.setVpnBlocked({ data: { email: selectedAgain.email, userId: selectedAgain.userId, blocked: false } });
+  assert.equal(resumed.blocked, false);
+  assert.equal(resumed.active, true);
+});

@@ -129,7 +129,7 @@ export type VpnDesk = {
   pullsDay: number;
   plans: VpnPlanRow[];
   suspiciousGb: number;
-  topUsage: { email: string; bytes: number; devices: number; pulls: number }[];
+  topUsage: { userId: string; email: string; bytes: number; devices: number; pulls: number }[];
   audit: { email: string; kind: string; note: string; at: string }[];
   events: { name: string; reach: string; at: string }[];
 };
@@ -757,8 +757,8 @@ async function readDesk(): Promise<VpnDesk> {
       (select count(*) from vpn_passes)::int as total,
       (select count(*) from vpn_pulls where at > now() - interval '24 hours')::int as pulls
   `;
-  const top = await sql<{ email: string; bytes: string; devices: number; pulls: number }>`
-    select u.email,coalesce(sum(d.upload_bytes+d.download_bytes),0)::text bytes,
+  const top = await sql<{ userId: string; email: string; bytes: string; devices: number; pulls: number }>`
+    select u.id as "userId",u.email,coalesce(sum(d.upload_bytes+d.download_bytes),0)::text bytes,
       (select count(*)::int from vpn_devices v where v.user_id=u.id and revoked_at is null) devices,
       (select count(*)::int from vpn_pulls p where p.user_id=u.id and at>now()-interval '3 days') pulls
     from "user" u join vpn_usage_days d on d.user_id=u.id and day>=current_date-2
@@ -1123,13 +1123,20 @@ function daysOf(value: unknown): number {
   return n;
 }
 
-async function userByEmail(email: string): Promise<string> {
+function readVpnTarget(input: unknown) {
+  const raw = input && typeof input === "object" ? (input as { email?: unknown; userId?: unknown }) : {};
+  if (typeof raw.userId !== "string" || !raw.userId || raw.userId.length > 256)
+    throw new Error("Заново выберите участника Connect");
+  return { email: emailOf(raw.email), userId: raw.userId };
+}
+
+async function userByEmail(email: string, expectedUserId?: string): Promise<string> {
   const sql = await getSql();
   const users = await sql<{
     id: string;
-  }>`select id from "user" where lower(email) = ${email} limit 1`;
+  }>`select id from "user" where lower(email) = ${email} and (${expectedUserId ?? null}::text is null or id = ${expectedUserId ?? null}) limit 1`;
   const id = users[0]?.id;
-  if (!id) throw new Error("Такой почты нет");
+  if (!id) throw new Error(expectedUserId ? "Участник изменился. Найдите его заново." : "Такой почты нет");
   return id;
 }
 
@@ -1178,6 +1185,8 @@ export const setVpnMaintenance = createServerFn({ method: "POST" })
   });
 
 export type VpnPerson = {
+  userId: string;
+  hasPass: boolean;
   email: string;
   active: boolean;
   blocked: boolean;
@@ -1189,8 +1198,7 @@ export type VpnPerson = {
   audit: { kind: string; note: string; at: string }[];
 };
 
-async function personOf(email: string): Promise<VpnPerson> {
-  const userId = await userByEmail(email);
+async function personOf(userId: string): Promise<VpnPerson> {
   const sql = await getSql();
   const users = await sql<{ email: string }>`select email from "user" where id = ${userId}`;
   const pass = await sql<{
@@ -1211,8 +1219,11 @@ async function personOf(email: string): Promise<VpnPerson> {
     select kind, note, created_at::text as at from vpn_audit where user_id = ${userId} order by created_at desc limit 8
   `;
   const row = pass[0];
+  if (!users[0]) throw new Error("Участник не найден");
   return {
-    email: users[0]?.email || email,
+    userId,
+    hasPass: Boolean(row),
+    email: users[0].email,
     active: Boolean(row) && !row?.blocked_at && Number(row?.until_ms ?? 0) > Date.now(),
     blocked: Boolean(row?.blocked_at),
     until: row?.until_at ?? null,
@@ -1231,7 +1242,7 @@ export const findVpnUser = createServerFn({ method: "POST" })
   )
   .handler(async ({ context, data }): Promise<VpnPerson> => {
     await assertAdmin(context.userId);
-    return personOf(data);
+    return personOf(await userByEmail(data));
   });
 
 export const grantVpnDays = createServerFn({ method: "POST" })
@@ -1239,27 +1250,25 @@ export const grantVpnDays = createServerFn({ method: "POST" })
   .validator((input: unknown) => {
     const raw =
       input && typeof input === "object" ? (input as { email?: unknown; days?: unknown }) : {};
-    return { email: emailOf(raw.email), days: daysOf(raw.days) };
+    return { ...readVpnTarget(input), days: daysOf(raw.days) };
   })
-  .handler(async ({ context, data }): Promise<VpnDesk> => {
+  .handler(async ({ context, data }): Promise<VpnPerson> => {
     await assertAdmin(context.userId);
-    const userId = await userByEmail(data.email);
+    const userId = await userByEmail(data.email, data.userId);
     await extendPass(userId, data.days, "base");
     await audit(context.userId, userId, "grant", String(data.days));
-    return readDesk();
+    return personOf(userId);
   });
 
 export const grantVpnTrial = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .validator((input: unknown) =>
-    emailOf(input && typeof input === "object" ? (input as { email?: unknown }).email : input),
-  )
-  .handler(async ({ context, data }): Promise<VpnDesk> => {
+  .validator(readVpnTarget)
+  .handler(async ({ context, data }): Promise<VpnPerson> => {
     await assertAdmin(context.userId);
-    const userId = await userByEmail(data);
+    const userId = await userByEmail(data.email, data.userId);
     await extendPass(userId, 3, "trial");
     await audit(context.userId, userId, "trial", "3");
-    return readDesk();
+    return personOf(userId);
   });
 
 export const setVpnBlocked = createServerFn({ method: "POST" })
@@ -1268,46 +1277,47 @@ export const setVpnBlocked = createServerFn({ method: "POST" })
     const raw =
       input && typeof input === "object" ? (input as { email?: unknown; blocked?: unknown }) : {};
     if (typeof raw.blocked !== "boolean") throw new Error("Некорректное действие");
-    return { email: emailOf(raw.email), blocked: raw.blocked };
+    return { ...readVpnTarget(input), blocked: raw.blocked };
   })
   .handler(async ({ context, data }) => {
     await assertAdmin(context.userId);
-    const userId = await userByEmail(data.email);
+    const userId = await userByEmail(data.email, data.userId);
     const sql = await getSql();
-    await sql`update vpn_passes set blocked_at = ${data.blocked ? new Date().toISOString() : null}, updated_at = now() where user_id = ${userId}`;
+    const updated = await sql<{ user_id: string }>`
+      update vpn_passes set blocked_at = ${data.blocked ? new Date().toISOString() : null}, updated_at = now()
+      where user_id = ${userId}
+      returning user_id
+    `;
+    if (!updated.length) throw new Error("У участника нет подписки Connect");
     await audit(context.userId, userId, data.blocked ? "block" : "unblock", "");
-    return personOf(data.email);
+    return personOf(userId);
   });
 
 export const revokeVpnKeys = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .validator((input: unknown) =>
-    emailOf(input && typeof input === "object" ? (input as { email?: unknown }).email : input),
-  )
+  .validator(readVpnTarget)
   .handler(async ({ context, data }) => {
     await assertAdmin(context.userId);
-    const userId = await userByEmail(data);
+    const userId = await userByEmail(data.email, data.userId);
     const sql = await getSql();
     await sql`update vpn_keys set revoked_at = now() where user_id = ${userId} and revoked_at is null`;
     await sql`update vpn_devices set revoked_at = now() where user_id = ${userId} and revoked_at is null`;
     await audit(context.userId, userId, "revoke-keys", "");
-    return personOf(data);
+    return personOf(userId);
   });
 
 export const resetVpnQuota = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .validator((input: unknown) =>
-    emailOf(input && typeof input === "object" ? (input as { email?: unknown }).email : input),
-  )
+  .validator(readVpnTarget)
   .handler(async ({ context, data }) => {
     await assertAdmin(context.userId);
-    const userId = await userByEmail(data);
+    const userId = await userByEmail(data.email, data.userId);
     const sql = await getSql();
     await sql`update vpn_counters set baseline_upload = upload_bytes, baseline_download = download_bytes where user_id = ${userId}`;
     await sql`update vpn_passes set quota_reset_at = now(), updated_at = now() where user_id = ${userId}`;
     await sql`delete from vpn_usage_days where user_id = ${userId}`;
     await audit(context.userId, userId, "reset-quota", "");
-    return personOf(data);
+    return personOf(userId);
   });
 
 export const rotateVpnToken = createServerFn({ method: "POST" })

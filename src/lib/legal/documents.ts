@@ -18,16 +18,27 @@ export const loadLegalDraft = createServerFn({ method: "GET" })
     return { draft, published };
   });
 
+function legalDraftInput(raw: unknown) {
+  const data = raw as { privacyHtml?: unknown; termsHtml?: unknown; publish?: unknown } | null;
+  if (!data || typeof data.privacyHtml !== "string" || typeof data.termsHtml !== "string" ||
+    data.privacyHtml.length > 60_000 || data.termsHtml.length > 60_000) {
+    throw new Error("Документы должны быть не длиннее 60 000 символов каждый.");
+  }
+  return { privacyHtml: data.privacyHtml, termsHtml: data.termsHtml, publish: data.publish === true };
+}
+
+export const previewLegalDraft = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator(legalDraftInput)
+  .handler(async ({ context, data }) => {
+    await assertAdmin(context.userId);
+    const { cleanLegalHtml } = await import("./documents.server");
+    return { privacyHtml: cleanLegalHtml(data.privacyHtml), termsHtml: cleanLegalHtml(data.termsHtml) };
+  });
+
 export const updateLegalDraft = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .validator((raw: unknown) => {
-    const data = raw as { privacyHtml?: unknown; termsHtml?: unknown; publish?: unknown } | null;
-    if (!data || typeof data.privacyHtml !== "string" || typeof data.termsHtml !== "string" ||
-      data.privacyHtml.length > 60_000 || data.termsHtml.length > 60_000) {
-      throw new Error("Документы должны быть не длиннее 60 000 символов каждый.");
-    }
-    return { privacyHtml: data.privacyHtml, termsHtml: data.termsHtml, publish: data.publish === true };
-  })
+  .validator(legalDraftInput)
   .handler(async ({ context, data }) => {
     await assertAdmin(context.userId);
     const { saveLegalCopy } = await import("./documents.server");

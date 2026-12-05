@@ -2,10 +2,16 @@ import { testServiceModel } from "@/lib/ai/service-runtime";
 import { isServiceModel, servicePurpose, serviceModelName, type ServicePurpose } from "@/lib/ai/service-model";
 import { MAX_MODEL_PROVIDERS } from "@/lib/ai/model-access";
 import { ProviderStats } from "./provider-stats";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Archive, BarChart3, FileText, ShieldCheck, Cpu, Image, Key, LifeBuoy, Mic, Send, Server, Smartphone, Tag, Users, type LucideIcon } from "lucide-react";
 import { toast } from "sonner";
+import { AdminActionDialog } from "./admin-action-dialog";
+import { adminDate } from "@/lib/admin-date";
+import { useLang } from "@/lib/lang";
+import { useNavigate, useSearch } from "@tanstack/react-router";
+import { type AdminTabId as TabId } from "@/lib/admin-tab";
 import { PageLoader } from "@/components/yaronetic/page-loader";
+import { SectionUnavailable } from "@/components/yaronetic/section-unavailable";
 import { SecretInput } from "@/components/yaronetic/secret-input";
 import { MegaAdmin } from "@/components/yaronetic/mega-admin";
 import { PersonFace, refreshFaceMarks } from "@/components/yaronetic/person-face";
@@ -20,7 +26,6 @@ import { AgentAdmin, LegalAdmin } from "./legal-agent-admin";
 import { ModerationDesk } from "@/components/yaronetic/moderation-desk";
 import { getUsagePolicy, saveUsagePolicy, type UsagePolicy } from "@/lib/social/limits";
 import {
-  clearAttempts,
   chatStats,
   listAdminImageModels,
   listAdminModels,
@@ -28,7 +33,6 @@ import {
   listAttempts,
   listMembers,
   permanentlyDeleteMember,
-  findAdminMembers,
   removeImageModel,
   removeModel,
   removeTtsModel,
@@ -45,6 +49,7 @@ import {
   type AdminTtsModel,
   type AttemptRow,
   type ChatStats,
+  type MemberPage,
   type MemberRow,
 } from "@/lib/social/admin";
 
@@ -66,9 +71,8 @@ const TABS: { id: TabId; label: string; icon: LucideIcon }[] = [
   { id: "backup", label: "Бэкап", icon: Archive },
 ];
 
-type TabId = "legal" | "agent" | "people" | "telegram" | "models" | "images" | "service" | "desk" | "stats" | "servers" | "release" | "prices" | "api" | "backup";
 
-type DraftProvider = AdminProvider;
+type DraftProvider = AdminProvider & { apiKey: string; clearKey: boolean; keepLegacyKey: boolean };
 
 type ModelDraft = {
   purpose: ServicePurpose;
@@ -98,7 +102,7 @@ function messageOf(error: unknown, fallback: string) {
 }
 
 function blankProvider(): DraftProvider {
-  return { baseUrl: "https://api.x.ai/v1", apiKey: "", model: "" };
+  return { baseUrl: "https://api.x.ai/v1", apiKey: "", hasKey: false, clearKey: false, keepLegacyKey: false, model: "" };
 }
 
 function slugKey(value: string) {
@@ -123,7 +127,10 @@ function fromModel(model: AdminModel): ModelDraft {
   const providers = (model.providers.length ? model.providers : [blankProvider()]).slice(0, MAX_MODEL_PROVIDERS).map((item) => ({
     id: item.id,
     baseUrl: item.baseUrl,
-    apiKey: item.apiKey,
+    apiKey: "",
+    hasKey: item.hasKey,
+    clearKey: false,
+    keepLegacyKey: !item.id && item.hasKey,
     model: item.model || model.name,
   }));
   return {
@@ -191,12 +198,6 @@ function blankTts(): TtsDraft {
   return { ...blankImage(), baseUrl: "https://api.openai.com/v1", voice: "alloy" };
 }
 
-function when(value: string) {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleString("ru-RU", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
-}
-
 async function readIcon(file: File) {
   if (!/^image\/(png|jpeg|webp)$/.test(file.type)) throw new Error("Иконка: png, jpeg или webp");
   const bmp = await createImageBitmap(file);
@@ -224,47 +225,59 @@ async function readIcon(file: File) {
   return data;
 }
 
+function useCatalogLoad<T>(active: boolean, fetch: () => Promise<T>) {
+  const [value, setValue] = useState<T | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [revision, setRevision] = useState(0);
+  useEffect(() => {
+    if (!active || value !== null) return;
+    let cancelled = false;
+    setFailed(false);
+    void fetch().then((rows) => { if (!cancelled) setValue(rows); }, () => { if (!cancelled) setFailed(true); });
+    return () => { cancelled = true; };
+  }, [active, fetch, revision, value]);
+  const retry = () => { setFailed(false); setRevision((current) => current + 1); };
+  return { value, setValue, failed, retry };
+}
+
+function CatalogLoad({ load, children }: {
+  load: { value: unknown; failed: boolean; retry: () => void };
+  children: React.ReactNode;
+}) {
+  return load.value !== null ? children : load.failed
+    ? <SectionUnavailable retry={load.retry} network={false} />
+    : <PageLoader />;
+}
+
 export function AdminPanel() {
-  const [tab, setTab] = useState<TabId>("people");
-  const [members, setMembers] = useState<MemberRow[] | null>(null);
-  const [models, setModels] = useState<AdminModel[] | null>(null);
-  const [images, setImages] = useState<AdminImageModel[] | null>(null);
-  const [voices, setVoices] = useState<AdminTtsModel[] | null>(null);
-  const [policy, setPolicy] = useState<UsagePolicy | null>(null);
+  const navigate = useNavigate();
+  const selectedByUrl = useSearch({ strict: false, select: (search) => search.adminTab });
+  const [lastTab, setLastTab] = useState<TabId>("people");
+  const tab = selectedByUrl ?? lastTab;
+  const scroll = useRef<HTMLDivElement>(null);
+  const models = useCatalogLoad(tab === "models" || tab === "service", listAdminModels);
+  const images = useCatalogLoad(tab === "images", listAdminImageModels);
+  const voices = useCatalogLoad(tab === "service", listAdminTtsModels);
+  const policy = useCatalogLoad(tab === "models", getUsagePolicy);
 
   useEffect(() => {
-    if (tab !== "people" || members) return;
-    void listMembers()
-      .then(setMembers)
-      .catch((error: unknown) => toast.error(messageOf(error, "Участники не открылись")));
-  }, [tab, members]);
+    try {
+      const id = sessionStorage.getItem("vvvion.admin.tab");
+      const selected = TABS.find((item) => item.id === id);
+      if (selected) setLastTab(selected.id);
+    } catch { /* private storage is optional */ }
+  }, []);
 
-  useEffect(() => {
-    if ((tab !== "models" && tab !== "service") || models) return;
-    void listAdminModels()
-      .then(setModels)
-      .catch((error: unknown) => toast.error(messageOf(error, "Модели не открылись")));
-    void getUsagePolicy()
-      .then(setPolicy)
-      .catch((error: unknown) => toast.error(messageOf(error, "Лимиты не открылись")));
-  }, [tab, models]);
-
-  useEffect(() => {
-    if (tab !== "images" || images) return;
-    void listAdminImageModels()
-      .then(setImages)
-      .catch((error: unknown) => toast.error(messageOf(error, "Картинки не открылись")));
-  }, [tab, images]);
-
-  useEffect(() => {
-    if (tab !== "service" || voices) return;
-    void listAdminTtsModels()
-      .then(setVoices)
-      .catch((error: unknown) => toast.error(messageOf(error, "Голос не открылся")));
-  }, [tab, voices]);
+  function selectTab(id: TabId) {
+    if (id === tab) return;
+    setLastTab(id);
+    void navigate({ to: "/", search: (previous) => ({ ...previous, place: "admin", adminTab: id }), replace: true });
+    scroll.current?.scrollTo({ top: 0 });
+    try { sessionStorage.setItem("vvvion.admin.tab", id); } catch { /* private storage is optional */ }
+  }
 
   return (
-    <div className="h-full overflow-y-auto px-3 py-4 sm:px-4">
+    <div ref={scroll} className="h-full overflow-y-auto px-3 py-4 sm:px-4">
       <h3 className="font-serif text-2xl tracking-tight">Админ</h3>
       <BackupChip />
       <p className="mt-1 text-sm text-muted">Модели, лимиты и участники. В чате видно название, запрос уходит с именем модели провайдера.</p>
@@ -278,10 +291,10 @@ export function AdminPanel() {
               type="button"
               aria-pressed={on}
               className={on ? "press flex min-h-16 flex-col items-center justify-center gap-1 rounded-2xl bg-accent px-1 text-xs font-medium text-accent-fg shadow-sm" : "press flex min-h-16 flex-col items-center justify-center gap-1 rounded-2xl bg-subtle px-1 text-xs text-muted hover:text-fg"}
-              onClick={() => setTab(item.id)}
+              onClick={() => selectTab(item.id)}
             >
               <Icon className="size-4" aria-hidden="true" />
-              <span className="max-w-full truncate">{item.label}</span>
+              <span className="max-w-full break-words text-center leading-tight">{item.label}</span>
             </button>
           );
         })}
@@ -289,10 +302,10 @@ export function AdminPanel() {
       {tab === "telegram" ? <TelegramAdmin /> : null}
       {tab === "legal" ? <LegalAdmin /> : null}
       {tab === "agent" ? <AgentAdmin /> : null}
-      {tab === "people" ? <People members={members} onChange={setMembers} /> : null}
-      {tab === "models" ? <Models key="chat" models={models} policy={policy} onModels={setModels} onPolicy={setPolicy} /> : null}
-      {tab === "images" ? <Images models={images} onChange={setImages} /> : null}
-      {tab === "service" ? <div className="mt-4 space-y-5"><p className="text-sm text-muted">Внутренние модели сайта. Whisper и TTS используются в голосе и звонках; служебные модели скрыты из чата и публичного API.</p><WhisperCard/><Voices models={voices} onChange={setVoices}/><Models key="service" service models={models} policy={policy} onModels={setModels} onPolicy={setPolicy}/></div> : null}
+      {tab === "people" ? <People /> : null}
+      {tab === "models" ? <CatalogLoad load={models}><Models key="chat" models={models.value} policy={policy.value} onModels={models.setValue} onPolicy={policy.setValue} policyError={policy.failed} onRetryPolicy={policy.retry} /></CatalogLoad> : null}
+      {tab === "images" ? <CatalogLoad load={images}><Images models={images.value} onChange={images.setValue} /></CatalogLoad> : null}
+      {tab === "service" ? <div className="mt-4 space-y-5"><p className="text-sm text-muted">Внутренние модели сайта. Whisper и TTS используются в голосе и звонках; служебные модели скрыты из чата и публичного API.</p><WhisperCard/><CatalogLoad load={voices}><Voices models={voices.value} onChange={voices.setValue}/></CatalogLoad><CatalogLoad load={models}><Models key="service" service models={models.value} policy={null} onModels={models.setValue} onPolicy={policy.setValue}/></CatalogLoad></div> : null}
       {tab === "desk" ? <ModerationDesk journal={<Journal />} /> : null}
       {tab === "stats" ? <Stats /> : null}
       {tab === "release" ? <AppReleaseCard /> : null}
@@ -311,114 +324,168 @@ export function AdminPanel() {
   );
 }
 
-function People({ members, onChange }: { members: MemberRow[] | null; onChange: (rows: MemberRow[]) => void }) {
-  const [busy, setBusy] = useState(false);
+function MemberMatch({ text, query }: { text: string; query: string }) {
+  const index = query ? text.toLowerCase().indexOf(query.toLowerCase()) : -1;
+  if (index < 0) return <>{text}</>;
+  return <>{text.slice(0, index)}<mark className="rounded bg-accent/20 px-px text-fg">{text.slice(index, index + query.length)}</mark>{text.slice(index + query.length)}</>;
+}
+
+function People() {
+  const lang = useLang();
+  const [page, setPage] = useState<MemberPage | null>(null);
+  const [index, setIndex] = useState(0);
   const [search, setSearch] = useState("");
   const [submittedSearch, setSubmittedSearch] = useState("");
+  const [filter, setFilter] = useState<"all" | "admin" | "banned" | "premium">("all");
+  const [sort, setSort] = useState<"oldest" | "newest">("newest");
+  const [revision, setRevision] = useState(0);
+  const [failed, setFailed] = useState(false);
+  const [pendingId, setPendingId] = useState<string | null>(null);
+  const mutation = useRef(false);
+  const [confirmation, setConfirmation] = useState<{ member: MemberRow; title: string; detail?: string; danger?: boolean; task: () => Promise<unknown>; ok: string } | null>(null);
   const [eraseId, setEraseId] = useState<string | null>(null);
   const [eraseEmail, setEraseEmail] = useState("");
   const [grantTo, setGrantTo] = useState<string | null>(null);
   const [grantAmount, setGrantAmount] = useState("");
   const [grantReason, setGrantReason] = useState("");
 
-  async function run(task: () => Promise<MemberRow[]>, ok: string) {
-    if (busy) return;
-    setBusy(true);
+  useEffect(() => {
+    let active = true;
+    void listMembers({ data: { search: submittedSearch, page: index, filter, sort } }).then((next) => {
+      if (!active) return;
+      if (index > 0 && next.rows.length === 0) {
+        setIndex(index - 1);
+        return;
+      }
+      setPage(next);
+    }, () => { if (active) setFailed(true); });
+    return () => { active = false; };
+  }, [submittedSearch, index, filter, sort, revision]);
+
+  function reload() {
+    setFailed(false);
+    setPage(null);
+    setRevision((value) => value + 1);
+  }
+  function applyQuery(query: string) {
+    setSubmittedSearch(query);
+    setIndex(0);
+    setEraseId(null);
+    setGrantTo(null);
+    reload();
+  }
+
+  async function run(id: string, task: () => Promise<unknown>, ok: string) {
+    if (mutation.current) return;
+    mutation.current = true;
+    setPendingId(id);
     try {
-      const rows = await task();
-      onChange(submittedSearch ? await findAdminMembers({ data: submittedSearch }) : rows);
+      await task();
       refreshFaceMarks();
       toast(ok);
+      reload();
     } catch (error) {
       toast.error(messageOf(error, "Не получилось"));
     } finally {
-      setBusy(false);
+      mutation.current = false;
+      setPendingId(null);
     }
   }
+  const busy = pendingId !== null;
+  const disabled = busy || !page;
+  const action = "press min-h-11 rounded-lg border border-line px-3 text-xs disabled:opacity-40";
 
-  if (!members) return <PageLoader />;
   return (
     <div className="mt-4">
-      <form className="mb-3 flex items-center gap-2" onSubmit={async (event) => {
+      <form className="mb-3 flex flex-wrap items-center gap-2" onSubmit={(event) => {
         event.preventDefault();
-        if (busy) return;
-        const query = search.trim();
-        setBusy(true);
-        try {
-          onChange(await findAdminMembers({ data: query }));
-          setSubmittedSearch(query);
-          setEraseId(null);
-          setGrantTo(null);
-        } catch (error) { toast.error(messageOf(error, "Поиск не удался")); }
-        finally { setBusy(false); }
+        if (!busy) applyQuery(search.trim());
       }}>
-        <input className="field min-w-0 flex-1" aria-label="Поиск участников" placeholder="Имя или почта" value={search} onChange={(event) => setSearch(event.target.value)} />
-        <button className="press rounded-xl border border-line px-3 py-2 text-sm" disabled={busy}>Найти</button>
+        <input className="field min-w-32 flex-1" aria-label="Поиск участников" placeholder="Имя или почта" value={search} onChange={(event) => setSearch(event.target.value)} />
+        <button className={action} disabled={busy}>Найти</button>
+        {submittedSearch ? <button type="button" className={action} disabled={busy} onClick={() => { setSearch(""); applyQuery(""); }}>Сбросить поиск</button> : null}
       </form>
-      {members.length === 0 ? <p className="text-sm text-muted">Участники не найдены.</p> : null}
+      <div className="mb-3 flex flex-wrap items-center gap-3 text-sm">
+        <label>Показать <select className="field ml-1" value={filter} disabled={busy} onChange={(event) => { setFilter(event.target.value as typeof filter); applyQuery(submittedSearch); }}>
+          <option value="all">Всех</option><option value="admin">Администраторов</option><option value="banned">Заблокированных</option><option value="premium">С Premium</option>
+        </select></label>
+        <label>Порядок <select className="field ml-1" value={sort} disabled={busy} onChange={(event) => { setSort(event.target.value as typeof sort); applyQuery(submittedSearch); }}>
+          <option value="newest">Сначала новые</option><option value="oldest">Сначала давние</option>
+        </select></label>
+      </div>
+      {submittedSearch ? <p className="mb-3 break-words text-sm text-muted">Результаты по запросу «{submittedSearch}»</p> : null}
+      {!page ? failed ? <SectionUnavailable retry={reload} network={false} /> : <PageLoader /> : null}
+      {page?.rows.length === 0 ? <p className="text-sm text-muted">Участники не найдены.</p> : null}
       <ul className="space-y-2">
-      {members.map((member) => (
-        <li key={member.id} className="rounded-2xl border border-line bg-elev px-3 py-3">
+      {page?.rows.map((member) => {
+        const self = member.id === page.viewerId;
+        return (
+        <li key={member.id} aria-busy={pendingId === member.id} className="rounded-2xl border border-line bg-elev px-3 py-3">
           <div className="flex items-center gap-3">
             <PersonFace name={member.name} image={member.image} userId={member.id} size={40} />
             <div className="min-w-0 flex-1">
-              <p className="truncate text-sm">
-                {member.name}
+              <p className="break-words text-sm">
+                <MemberMatch text={member.name} query={submittedSearch} />
+                {self ? <span className="ml-2 text-xs text-faint">вы</span> : null}
                 {member.role === "admin" ? <span className="ml-2 text-xs text-faint">админ</span> : null}
-                {member.banned ? <span className="ml-2 text-xs text-danger">блок</span> : null}
-                {member.premiumUntil ? <span className="ml-2 text-xs text-faint">premium</span> : null}
+                {member.banned ? <span className="ml-2 text-xs text-danger">доступ закрыт</span> : null}
               </p>
-              <p className="truncate text-xs text-faint">{member.email}</p>
+              <p className="break-words text-xs text-muted"><MemberMatch text={member.email} query={submittedSearch} /></p>
+              <p className="mt-1 text-xs text-muted">{member.balance.toLocaleString()} Вубли · регистрация {adminDate(member.createdAt, lang)}</p>
+              {member.premiumUntil ? <p className="text-xs text-muted">Premium до {adminDate(member.premiumUntil, lang, true)}</p> : null}
+              {pendingId === member.id ? <p role="status" className="mt-1 text-xs text-accent">Сохраняю изменение…</p> : null}
             </div>
           </div>
           <div className="mt-2 flex flex-wrap gap-1.5">
-            <button
-              type="button"
-              disabled={busy}
-              className="press h-9 rounded-lg border border-line px-2 text-xs disabled:opacity-40"
-              onClick={() => void run(() => setRole({ data: { id: member.id, role: member.role === "admin" ? "member" : "admin" } }), member.role === "admin" ? "Роль снята" : "Теперь админ")}
-            >
+            <button type="button" disabled={disabled || self} className={action}
+              onClick={() => setConfirmation({
+                member, title: member.role === "admin" ? "Снять роль администратора?" : "Выдать права администратора?",
+                detail: member.role === "admin" ? "Доступ к панели управления будет закрыт." : "Участник получит доступ к управлению сервисом. Если аккаунт заблокирован, его блок будет снят.",
+                danger: true, task: () => setRole({ data: { id: member.id, role: member.role === "admin" ? "member" : "admin" } }),
+                ok: member.role === "admin" ? "Роль снята" : "Теперь админ",
+              })}>
               {member.role === "admin" ? "Снять админа" : "Сделать админом"}
             </button>
-            <button
-              type="button"
-              disabled={busy || member.role === "admin"}
-              className="press h-9 rounded-lg border border-line px-2 text-xs disabled:opacity-40"
-              onClick={() => void run(() => setBan({ data: { id: member.id, banned: !member.banned } }), member.banned ? "Доступ открыт" : "Доступ закрыт")}
-            >
+            <button type="button" disabled={disabled || self || member.role === "admin"} className={action}
+              onClick={() => setConfirmation({
+                member, title: member.banned ? "Разблокировать аккаунт?" : "Заблокировать аккаунт?",
+                detail: member.banned ? undefined : "Текущие сессии этого участника будут завершены.",
+                danger: !member.banned, task: () => setBan({ data: { id: member.id, banned: !member.banned } }),
+                ok: member.banned ? "Доступ открыт" : "Доступ закрыт",
+              })}>
               {member.banned ? "Разблокировать" : "Заблокировать"}
             </button>
-            <button type="button" disabled={busy} className="press h-9 rounded-lg border border-line px-2 text-xs disabled:opacity-40" onClick={() => { setGrantTo(grantTo === member.id ? null : member.id); setGrantAmount(""); setGrantReason(""); }}>Начислить Вубли</button>
-            <button
-              type="button"
-              disabled={busy}
-              className="press h-9 rounded-lg border border-line px-2 text-xs disabled:opacity-40"
-              onClick={() => void run(() => setMemberPremium({ data: { id: member.id, grant: !member.premiumUntil } }), member.premiumUntil ? "Premium снят" : "Premium выдан")}
-            >
+            <button type="button" disabled={disabled || self} className={action} onClick={() => { setGrantTo(grantTo === member.id ? null : member.id); setGrantAmount(""); setGrantReason(""); }}>Начислить Вубли</button>
+            <button type="button" disabled={disabled} className={action}
+              onClick={() => setConfirmation({
+                member, title: member.premiumUntil ? "Снять Premium?" : "Выдать Premium?",
+                task: () => setMemberPremium({ data: { id: member.id, grant: !member.premiumUntil } }),
+                ok: member.premiumUntil ? "Premium снят" : "Premium выдан",
+              })}>
               {member.premiumUntil ? "Снять Premium" : "Дать Premium"}
             </button>
           </div>
+          {self ? <p className="mt-2 text-xs text-muted">Свою роль нельзя снять здесь. Блокировка администратора возможна после снятия роли. Начисление может сделать другой администратор.</p> : member.role === "admin" ? <p className="mt-2 text-xs text-muted">Чтобы закрыть доступ к аккаунту, сначала снимите роль администратора.</p> : null}
           {member.role !== "admin" && member.name.trim().toLowerCase() !== "vvvion agent" ? (
-            <button type="button" disabled={busy} className="press mt-2 rounded-lg border border-line px-2 py-2 text-xs text-danger"
+            <button type="button" disabled={disabled} className={action + " mt-2 text-danger"}
               onClick={() => { setEraseId(eraseId === member.id ? null : member.id); setEraseEmail(""); }}>
               Удалить аккаунт
             </button>
           ) : null}
           {eraseId === member.id ? (
-            <div className="mt-2 space-y-2 rounded-xl border border-line p-3">
-              <p className="text-sm">Удаление необратимо. Сессии, данные аккаунта, файлы и ключи доступа будут удалены.</p>
+            <div className="mt-2 space-y-2 rounded-xl border border-danger/40 p-3">
+              <p className="text-sm">Удаление аккаунта необратимо. Закрытые резервные копии очищаются по их сроку хранения.</p>
               <label className="block text-sm text-muted">
                 Введите {member.email} для подтверждения
                 <input className="field mt-1 w-full" type="email" autoComplete="off" maxLength={320}
                   value={eraseEmail} onChange={(event) => setEraseEmail(event.target.value)} />
               </label>
-              <button type="button" disabled={busy || eraseEmail.trim().toLowerCase() !== member.email.toLowerCase()}
-                className="press rounded-lg border border-line px-3 py-2 text-xs text-danger disabled:opacity-40"
-                onClick={() => void run(async () => {
-                  const rows = await permanentlyDeleteMember({ data: { id: member.id, confirmation: eraseEmail } });
+              <button type="button" disabled={disabled || eraseEmail.trim().toLowerCase() !== member.email.toLowerCase()}
+                className={action + " text-danger"}
+                onClick={() => void run(member.id, async () => {
+                  await permanentlyDeleteMember({ data: { id: member.id, confirmation: eraseEmail } });
                   setEraseId(null);
                   setEraseEmail("");
-                  return rows;
                 }, "Аккаунт удалён")}>
                 Удалить безвозвратно
               </button>
@@ -426,15 +493,29 @@ function People({ members, onChange }: { members: MemberRow[] | null; onChange: 
           ) : null}
           {grantTo === member.id ? (
             <div className="mt-3 space-y-2 rounded-xl border border-line p-3">
-              <p className="text-xs text-muted">Начисление Вубли · {member.name}</p>
+              <p className="text-sm text-muted">Начисление Вубли · {member.name} · {member.email}</p>
               <input className="field w-full" aria-label="Количество Вубли" inputMode="numeric" placeholder="Количество (1–100000)" value={grantAmount} onChange={(e) => setGrantAmount(e.target.value.replace(/\D/g, "").slice(0, 6))} />
               <input className="field w-full" aria-label="Причина начисления" maxLength={180} placeholder="Причина начисления" value={grantReason} onChange={(e) => setGrantReason(e.target.value)} />
-              <button type="button" className="press h-9 rounded-lg bg-accent px-3 text-xs text-accent-fg disabled:opacity-40" disabled={busy || !grantReason.trim() || !Number.isSafeInteger(Number(grantAmount)) || Number(grantAmount) < 1 || Number(grantAmount) > 100000} onClick={() => void run(async () => { const rows = await grantMemberVubli({ data: { id: member.id, amount: Number(grantAmount), reason: grantReason } }); setGrantTo(null); setGrantAmount(""); setGrantReason(""); return rows; }, "Вубли начислены")}>Подтвердить начисление</button>
+              <button type="button" className={action} disabled={disabled || !grantReason.trim() || !Number.isSafeInteger(Number(grantAmount)) || Number(grantAmount) < 1 || Number(grantAmount) > 100000} onClick={() => void run(member.id, async () => {
+                await grantMemberVubli({ data: { id: member.id, amount: Number(grantAmount), reason: grantReason } });
+                setGrantTo(null); setGrantAmount(""); setGrantReason("");
+              }, "Вубли начислены")}>Подтвердить начисление</button>
             </div>
           ) : null}
         </li>
-      ))}
+      );
+      })}
       </ul>
+      {page && (index > 0 || page.hasMore) ? <nav className="mt-4 flex flex-wrap items-center justify-between gap-2 text-sm" aria-label="Страницы участников">
+        <button type="button" className={action} disabled={disabled || index === 0} onClick={() => { setIndex(index - 1); reload(); }}>Назад</button>
+        <span>Страница {index + 1}</span>
+        <button type="button" className={action} disabled={disabled || !page.hasMore} onClick={() => { setIndex(index + 1); reload(); }}>Дальше</button>
+      </nav> : null}
+      {confirmation ? <AdminActionDialog title={confirmation.title} danger={confirmation.danger} onCancel={() => setConfirmation(null)}
+        onConfirm={() => { const request = confirmation; setConfirmation(null); void run(request.member.id, request.task, request.ok); }}>
+        <p className="font-medium text-fg">{confirmation.member.name} · {confirmation.member.email}</p>
+        {confirmation.detail ? <p className="mt-2">{confirmation.detail}</p> : null}
+      </AdminActionDialog> : null}
     </div>
   );
 }
@@ -445,19 +526,23 @@ export function Models({
   policy,
   onModels,
   onPolicy,
+  policyError = false,
+  onRetryPolicy,
 }: {
   service?:boolean;
   models: AdminModel[] | null;
   policy: UsagePolicy | null;
   onModels: (rows: AdminModel[]) => void;
   onPolicy: (row: UsagePolicy) => void;
+  policyError?: boolean;
+  onRetryPolicy?: () => void;
 }) {
   const freshModel=():ModelDraft=>({...blankModel(),purpose:service?"embedding":"chat",providers:[{...blankProvider(),baseUrl:service?"https://api.openai.com/v1":"https://api.x.ai/v1"}]});
   const [fresh, setFresh] = useState<ModelDraft>(freshModel);
   if (!models) return <PageLoader />;
   return (
     <div className="mt-4 space-y-3">
-      {!service?<Limits policy={policy} onChange={onPolicy} />:null}
+      {!service ? (policy ? <Limits policy={policy} onChange={onPolicy} /> : policyError ? <SectionUnavailable retry={onRetryPolicy} network={false} /> : <PageLoader compact />) : null}
       {models.filter(model=>isServiceModel(model.name)===service).map((model) => (
         <ModelCard key={model.name} model={model} onSaved={onModels} onRemoved={onModels} />
       ))}
@@ -597,6 +682,8 @@ function ModelForm({
             id: item.id,
             baseUrl: item.baseUrl.trim(),
             apiKey: item.apiKey.trim(),
+            clearKey: item.clearKey,
+            keepLegacyKey: item.keepLegacyKey,
             model: item.model.trim(),
           })),
         },
@@ -688,8 +775,17 @@ function ModelForm({
             </label>
             <label className="mt-2 block text-xs text-faint">
               Ключ
-              <SecretInput className="mt-1 font-mono text-sm" value={provider.apiKey} maxLength={400} autoComplete="off" label={`Ключ провайдера ${index + 1}`} placeholder={draft.purpose==="chat"?"Пусто — ключ сервера":"Ключ служебного провайдера"} onChange={(apiKey) => patchProvider(index, { apiKey })} />
+              <SecretInput className="mt-1 font-mono text-sm" value={provider.apiKey} maxLength={400} autoComplete="off" label={`Ключ провайдера ${index + 1}`} placeholder={provider.hasKey && !provider.clearKey ? "Ключ сохранён" : "Введите ключ провайдера"} onChange={(apiKey) => patchProvider(index, { apiKey, clearKey: false })} />
             </label>
+            <p className="mt-1 text-xs text-muted">
+              {provider.hasKey && !provider.clearKey
+                ? "Сохранённый ключ не показывается. Введите новый, чтобы заменить. При смене домена старый ключ не переносится."
+                : draft.purpose === "chat" ? "Серверный ключ можно использовать только для *.x.ai, если он настроен. Для остальных адресов нужен отдельный ключ." : "Для служебного провайдера нужен отдельный ключ."}
+            </p>
+            {provider.hasKey && draft.purpose === "chat" ? <label className="mt-2 flex items-center gap-2 text-xs text-muted">
+              <input type="checkbox" checked={provider.clearKey} onChange={(event) => patchProvider(index, { clearKey: event.target.checked, apiKey: "" })} />
+              Удалить сохранённый ключ и использовать серверный ключ xAI
+            </label> : null}
             <label className="mt-2 block text-xs text-faint">
               Имя модели на этом сервере
               <input className="field mt-1 font-mono text-sm" value={provider.model} maxLength={120} placeholder="deepseek-chat или deepseek/deepseek-4.1" onChange={(event) => patchProvider(index, { model: event.target.value })} />
@@ -883,7 +979,7 @@ function Voices({ models, onChange }: { models: AdminTtsModel[] | null; onChange
     <div className="mt-4 space-y-3">
       <p className="text-sm text-muted">Озвучка ответов. Берётся первая модель с ключом. Запрос идёт на /audio/speech, как у OpenAI.</p>
       {models.map((model) => (
-        <TtsCard key={model.name} model={model} onChange={onChange} />
+        <TtsCard key={model.name} model={model} onChange={onChange} canRemove={models.length > 1} />
       ))}
       <TtsForm
         title="Новая модель голоса"
@@ -898,7 +994,7 @@ function Voices({ models, onChange }: { models: AdminTtsModel[] | null; onChange
   );
 }
 
-function TtsCard({ model, onChange }: { model: AdminTtsModel; onChange: (rows: AdminTtsModel[]) => void }) {
+function TtsCard({ model, onChange, canRemove }: { model: AdminTtsModel; onChange: (rows: AdminTtsModel[]) => void; canRemove: boolean }) {
   const [draft, setDraft] = useState(() => fromTts(model));
   useEffect(() => setDraft(fromTts(model)), [model]);
   return (
@@ -907,11 +1003,11 @@ function TtsCard({ model, onChange }: { model: AdminTtsModel; onChange: (rows: A
       draft={draft}
       onChange={(patch) => setDraft((current) => ({ ...current, ...patch }))}
       onSaved={onChange}
-      onRemove={async () => {
+      onRemove={canRemove ? async () => {
         if (!window.confirm(`Удалить «${model.displayName || model.name}»?`)) return;
         onChange(await removeTtsModel({ data: model.name }));
         toast("Модель удалена");
-      }}
+      } : undefined}
     />
   );
 }
@@ -1014,53 +1110,31 @@ function TtsForm({
 }
 
 function Journal() {
+  const lang = useLang();
   const [rows, setRows] = useState<AttemptRow[] | null>(null);
   const [span, setSpan] = useState<5 | 30>(5);
-  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [revision, setRevision] = useState(0);
   useEffect(() => {
     let dead = false;
-    setRows(null);
-    void listAttempts({ data: { days: span } })
-      .then((next) => {
-        if (!dead) setRows(next);
-      })
-      .catch((error: unknown) => {
-        if (!dead) toast.error(messageOf(error, "Журнал не открылся"));
-      });
-    return () => {
-      dead = true;
-    };
-  }, [span]);
-  if (!rows) return <PageLoader />;
+    void listAttempts({ data: { days: span } }).then((next) => {
+      if (!dead) setRows(next);
+    }, () => { if (!dead) setFailed(true); });
+    return () => { dead = true; };
+  }, [span, revision]);
+  function changeSpan(value: 5 | 30) {
+    if (span === value) return;
+    setRows(null); setFailed(false); setSpan(value);
+  }
+  if (!rows) return failed ? <SectionUnavailable network={false} retry={() => { setFailed(false); setRevision((value) => value + 1); }} /> : <PageLoader />;
   return (
     <div className="mt-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex gap-1">
-          <button type="button" className={span === 5 ? "press h-9 rounded-xl bg-subtle px-3 text-xs" : "press h-9 rounded-xl px-3 text-xs text-muted"} onClick={() => setSpan(5)}>
-            5 дней
-          </button>
-          <button type="button" className={span === 30 ? "press h-9 rounded-xl bg-subtle px-3 text-xs" : "press h-9 rounded-xl px-3 text-xs text-muted"} onClick={() => setSpan(30)}>
-            30 дней
-          </button>
-        </div>
-        <button
-          type="button"
-          disabled={busy}
-          className="press h-9 rounded-xl border border-line px-3 text-xs disabled:opacity-40"
-          onClick={() => {
-            if (!window.confirm("Очистить журнал попыток?")) return;
-            setBusy(true);
-            void clearAttempts()
-              .then(() => {
-                setRows([]);
-                toast("Журнал очищен");
-              })
-              .catch((error: unknown) => toast.error(messageOf(error, "Не удалось очистить")))
-              .finally(() => setBusy(false));
-          }}
-        >
-          Очистить
-        </button>
+      <h4 className="text-sm font-semibold">Попытки запросов в ИИ-чате</h4>
+      <p className="my-2 text-xs text-muted">Последние 40 записей за выбранный срок. Это журнал только для просмотра.</p>
+      <div className="flex gap-1">
+        {([5, 30] as const).map((value) => <button key={value} type="button" aria-pressed={span === value}
+          className={span === value ? "press h-11 rounded-xl bg-subtle px-3 text-xs" : "press h-11 rounded-xl px-3 text-xs text-muted"}
+          onClick={() => changeSpan(value)}>{value} дней</button>)}
       </div>
       {rows.length === 0 ? <p className="mt-3 text-sm text-muted">За этот срок пусто.</p> : null}
       <div className="mt-2 overflow-x-auto">
@@ -1079,7 +1153,7 @@ function Journal() {
               <tr key={row.id}>
                 <td className="px-2 py-1 align-top">{row.who}</td>
                 <td className="px-2 py-1 align-top">{row.model}</td>
-                <td className="px-2 py-1 align-top text-xs text-faint whitespace-nowrap">{when(row.createdAt)}</td>
+                <td className="px-2 py-1 align-top text-xs text-faint whitespace-nowrap">{adminDate(row.createdAt, lang, true)}</td>
                 <td className="px-2 py-1 align-top">
                   {row.ok ? <span className="text-xs text-muted">ок</span> : <span className="rounded-full px-2 text-xs text-danger">ошибка</span>}
                 </td>
@@ -1094,21 +1168,9 @@ function Journal() {
 }
 
 function Stats() {
-  const [row, setRow] = useState<ChatStats | null>(null);
-  useEffect(() => {
-    let dead = false;
-    void chatStats()
-      .then((next) => {
-        if (!dead) setRow(next);
-      })
-      .catch((error: unknown) => {
-        if (!dead) toast.error(messageOf(error, "Статистика не открылась"));
-      });
-    return () => {
-      dead = true;
-    };
-  }, []);
-  if (!row) return <PageLoader />;
+  const load = useCatalogLoad(true, chatStats);
+  const row = load.value;
+  if (!row) return load.failed ? <SectionUnavailable network={false} retry={load.retry} /> : <PageLoader />;
   const maxTokens = Math.max(1, ...row.days.map((item) => item.tokens), ...row.models.map((item) => item.tokens));
   const num = (value: number) => value.toLocaleString("ru-RU");
   return (

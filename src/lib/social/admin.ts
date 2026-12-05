@@ -4,6 +4,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { getSql, withTransaction } from "@/lib/db";
 import { authMiddleware } from "@/lib/auth/middleware";
 import { assertAdmin, loadAccess, type Access } from "@/lib/social/access";
+import { lockMemberAdministration } from "@/lib/social/admin-members.server";
 import { grantPremium, revokePremium } from "@/lib/social/premium";
 
 export type { Access };
@@ -17,11 +18,13 @@ export type MemberRow = {
   banned: boolean;
   premiumUntil: string | null;
   createdAt: string;
+  balance: number;
 };
 
 export type PublicModel = { name: string; displayName: string; prompt: string; icon: string; premiumOnly: boolean; popular: boolean; reasoning: ReasoningCapability };
 
-export type AdminProvider = { id?: string; baseUrl: string; apiKey: string; model: string };
+export type AdminProvider = { id?: string; baseUrl: string; hasKey: boolean; model: string };
+type ProviderInput = Omit<AdminProvider, "hasKey"> & { apiKey: string; clearKey: boolean; keepLegacyKey: boolean };
 
 export type AdminModel = {
   name: string;
@@ -78,7 +81,7 @@ type SaveModelInput = {
   icon: string;
   prompt: string;
   premiumOnly?: boolean;
-  providers: AdminProvider[];
+  providers: ProviderInput[];
   previousName: string;
 };
 
@@ -97,18 +100,19 @@ function publicIcon(value: string | null | undefined): string {
   return icon;
 }
 
-function providersOf(value: unknown): AdminProvider[] {
+function providersOf(value: unknown): ProviderInput[] {
   if (!Array.isArray(value) || value.length < 1 || value.length > MAX_MODEL_PROVIDERS) throw new Error("Нужен хотя бы один адрес, не больше десяти");
   return value.map((item) => {
     if (!item || typeof item !== "object") throw new Error("Некорректный адрес");
-    const raw = item as { baseUrl?: unknown; apiKey?: unknown; model?: unknown };
+    const raw = item as Record<string, unknown>;
     const apiKey = typeof raw.apiKey === "string" ? raw.apiKey.trim().slice(0, 400) : "";
     if (apiKey && /[\r\n]/.test(apiKey)) throw new Error("Ключ не должен содержать переносы");
     const model = typeof raw.model === "string" ? raw.model.trim().slice(0, 120) : "";
     if (model && !MODEL_RE.test(model)) throw new Error("Некорректное имя модели у провайдера");
-    const id = typeof (raw as Record<string, unknown>).id === "string" ? String((raw as Record<string, unknown>).id) : "";
-    if (id && !/^[0-9a-f-]{36}$/i.test(id)) throw new Error("Некорректный ID провайдера");
-    return { id: id || undefined, baseUrl: catalogUrl(raw.baseUrl), apiKey, model };
+    const id = typeof raw.id === "string" ? raw.id : "";
+    if (id && !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)) throw new Error("Некорректный ID провайдера");
+    if (raw.clearKey === true && apiKey) throw new Error("Выберите очистку или замену ключа");
+    return { id: id || undefined, baseUrl: catalogUrl(raw.baseUrl), apiKey, model, clearKey: raw.clearKey === true, keepLegacyKey: raw.keepLegacyKey === true };
   });
 }
 
@@ -216,16 +220,16 @@ async function readAdminModels(): Promise<AdminModel[]> {
     display_name: string | null;
     icon: string | null;
     base_url: string | null;
-    api_key: string | null;
+    has_key: boolean;
     system_prompt: string | null;
     premium_only: boolean;
   }>`
-    select name, display_name, icon, base_url, api_key, system_prompt, premium_only
+    select name, display_name, icon, base_url, coalesce(btrim(api_key), '') <> '' as has_key, system_prompt, premium_only
     from catalog_models
     order by created_at asc, name asc
   `;
-  const links = await sql<{ model_name: string; base_url: string | null; api_key: string | null; model_id: string | null; provider_id: string; slot: number | string }>`
-    select model_name, base_url, api_key, model_id, slot, provider_id
+  const links = await sql<{ model_name: string; base_url: string | null; has_key: boolean; model_id: string | null; provider_id: string; slot: number | string }>`
+    select model_name, base_url, btrim(api_key) <> '' as has_key, model_id, slot, provider_id
     from catalog_providers
     order by slot asc
   `;
@@ -235,7 +239,7 @@ async function readAdminModels(): Promise<AdminModel[]> {
     list.push({
       id: link.provider_id,
       baseUrl: link.base_url?.trim() || "https://api.x.ai/v1",
-      apiKey: link.api_key || "",
+      hasKey: Boolean(link.has_key),
       model: (link.model_id || "").trim(),
     });
     byName.set(link.model_name, list);
@@ -248,63 +252,97 @@ async function readAdminModels(): Promise<AdminModel[]> {
       icon: publicIcon(row.icon),
       premiumOnly: Boolean(row.premium_only),
       prompt: row.system_prompt || "",
-      providers: stored.length ? stored : [{ baseUrl: row.base_url || "https://api.x.ai/v1", apiKey: row.api_key || "", model: "" }],
+      providers: stored.length ? stored : [{ baseUrl: row.base_url || "https://api.x.ai/v1", hasKey: Boolean(row.has_key), model: "" }],
     };
   });
 }
 
-async function writeProviders(modelName: string, providers: AdminProvider[]) {
-  const sql = await getSql();
-  const rows = providers.map((provider, slot) => ({ slot, id: provider.id || crypto.randomUUID(), base: provider.baseUrl, key: provider.apiKey, model: provider.model }));
-  if (new Set(rows.map(row => row.id)).size !== rows.length) throw new Error("Провайдер повторяется");
-  const first = providers[0];
-  await sql`with input as (select * from jsonb_to_recordset(${JSON.stringify(rows)}::jsonb) as r(slot int,id text,base text,key text,model text)),
-    saved as (insert into catalog_providers(model_name,slot,provider_id,base_url,api_key,model_id)
-      select ${modelName},slot,id,base,key,model from input where true
-      on conflict(model_name,slot) do update set provider_id=excluded.provider_id,base_url=excluded.base_url,api_key=excluded.api_key,model_id=excluded.model_id returning slot),
-    removed as (delete from catalog_providers where model_name=${modelName} and slot >= ${rows.length}),
-    mirrored as (update catalog_models set base_url=${first.baseUrl},api_key=${first.apiKey} where name=${modelName})
-    select count(*) from saved`;
+type StoredProvider = { provider_id: string; base_url: string; api_key: string };
 
+function secretOrigin(value: string | null) {
+  try { return new URL(value || "https://api.x.ai/v1").origin; } catch { return ""; }
 }
 
-async function readMembers(search = ""): Promise<MemberRow[]> {
+async function writeProviders(
+  sql: Awaited<ReturnType<typeof getSql>>,
+  name: string,
+  providers: ProviderInput[],
+  current: { base_url: string | null; api_key: string | null } | undefined,
+  stored: StoredProvider[],
+) {
+  const byId = new Map(stored.map((row) => [row.provider_id, row]));
+  const isService = name.toLowerCase().startsWith("service:");
+  const xaiReady = Boolean(process.env.XAI_API_KEY?.trim());
+  const rows = providers.map((provider, slot) => {
+    const matched = provider.id ? byId.get(provider.id) : undefined;
+    if (provider.id && !matched) throw new Error("Список провайдеров изменился. Обновите страницу");
+    const legacy = !provider.id && provider.keepLegacyKey && !stored.length && current;
+    const oldKey = (matched?.api_key || (legacy && legacy.api_key) || "").trim();
+    const priorOrigin = secretOrigin(matched?.base_url ?? (legacy ? legacy.base_url : null));
+    if (!provider.apiKey && !provider.clearKey && oldKey && priorOrigin !== secretOrigin(provider.baseUrl)) {
+      throw new Error(`Провайдер ${slot + 1}: при смене адреса введите новый ключ или явно очистите старый`);
+    }
+    const key = provider.clearKey ? "" : provider.apiKey || oldKey;
+    if (!key && (isService || !usableKey(provider.baseUrl, key, xaiReady))) {
+      throw new Error(`Провайдер ${slot + 1}: требуется ключ для этого адреса`);
+    }
+    return { slot, id: provider.id || crypto.randomUUID(), base: provider.baseUrl, key, model: provider.model };
+  });
+  if (new Set(rows.map(row => row.id)).size !== rows.length || providers.filter(provider => provider.keepLegacyKey).length > 1) {
+    throw new Error("Провайдер повторяется");
+  }
+  const first = rows[0];
+  await sql`with input as (select * from jsonb_to_recordset(${JSON.stringify(rows)}::jsonb) as r(slot int,id text,base text,key text,model text)),
+    saved as (insert into catalog_providers(model_name,slot,provider_id,base_url,api_key,model_id)
+      select ${name},slot,id,base,key,model from input where true
+      on conflict(model_name,slot) do update set provider_id=excluded.provider_id,base_url=excluded.base_url,api_key=excluded.api_key,model_id=excluded.model_id returning slot),
+    removed as (delete from catalog_providers where model_name=${name} and slot >= ${rows.length}),
+    mirrored as (update catalog_models set base_url=${first.base},api_key=${first.key} where name=${name})
+    select count(*) from saved`;
+}
+
+type MemberQuery = { search: string; page: number; filter: "all" | "admin" | "banned" | "premium"; sort: "newest" | "oldest" };
+export type MemberPage = { rows: MemberRow[]; hasMore: boolean; viewerId: string };
+
+function memberQuery(input: unknown): MemberQuery {
+  const raw = input && typeof input === "object" ? input as Partial<MemberQuery> : {};
+  return {
+    search: typeof raw.search === "string" ? raw.search.trim().slice(0, 254).toLowerCase() : "",
+    page: Number.isSafeInteger(raw.page) && Number(raw.page) >= 0 ? Math.min(Number(raw.page), 10000) : 0,
+    filter: raw.filter === "admin" || raw.filter === "banned" || raw.filter === "premium" ? raw.filter : "all",
+    sort: raw.sort === "oldest" ? "oldest" : "newest",
+  };
+}
+
+async function readMembers(input: MemberQuery, viewerId: string): Promise<MemberPage> {
   const sql = await getSql();
   const rows = await sql<{
-    id: string;
-    name: string;
-    email: string;
-    image: string | null;
-    role: string | null;
-    banned: boolean | null;
-    premium_until: string | null;
-    created_at: string;
+    id: string; name: string; email: string; image: string | null;
+    role: string | null; banned: boolean; premium_until: string | null;
+    created_at: string; balance: number;
   }>`
-    select u.id,
-           u.name,
-           u.email,
-           u.image,
-           u."createdAt"::text as created_at,
-           m.role,
+    select u.id, u.name, u.email, u.image, u."createdAt"::text as created_at, m.role,
            (m.banned_at is not null) as banned,
-           case when g.until_at > now() then g.until_at::text else null end as premium_until
+           case when g.until_at > now() then g.until_at::text else null end as premium_until,
+           coalesce(w.balance, 0) as balance
     from "user" u
     left join members m on m.user_id = u.id
     left join premium_grants g on g.user_id = u.id
-    where ${search} = '' or strpos(lower(u.email), ${search}) > 0 or strpos(lower(u.name), ${search}) > 0
-    order by u."createdAt" asc
-    limit 200
+    left join wallets w on w.user_id = u.id
+    where (${input.search} = '' or strpos(lower(u.email), ${input.search}) > 0 or strpos(lower(u.name), ${input.search}) > 0)
+      and (${input.filter} = 'all'
+        or (${input.filter} = 'admin' and m.role = 'admin')
+        or (${input.filter} = 'banned' and m.banned_at is not null)
+        or (${input.filter} = 'premium' and g.until_at > now()))
+    order by case when ${input.sort} = 'oldest' then u."createdAt" end asc,
+             case when ${input.sort} = 'newest' then u."createdAt" end desc, u.id
+    limit 51 offset ${input.page * 50}
   `;
-  return rows.map((row) => ({
-    id: row.id,
-    name: row.name || "Участник",
-    email: row.email,
-    image: row.image,
-    role: row.role === "admin" ? "admin" : "member",
-    banned: Boolean(row.banned),
-    premiumUntil: row.premium_until,
-    createdAt: row.created_at,
-  }));
+  return { viewerId, hasMore: rows.length > 50, rows: rows.slice(0, 50).map((row) => ({
+    id: row.id, name: row.name || "Участник", email: row.email, image: row.image,
+    role: row.role === "admin" ? "admin" : "member", banned: row.banned,
+    premiumUntil: row.premium_until, createdAt: row.created_at, balance: Number(row.balance),
+  })) };
 }
 
 export const getAccess = createServerFn({ method: "GET" })
@@ -312,12 +350,6 @@ export const getAccess = createServerFn({ method: "GET" })
   .handler(async ({ context }): Promise<Access> => {
     return loadAccess(context.userId);
   });
-
-export const listAdminIds = createServerFn({ method: "GET" }).handler(async (): Promise<string[]> => {
-  const sql = await getSql();
-  const rows = await sql<{ user_id: string }>`select user_id from members where role = 'admin' limit 40`;
-  return rows.map((row) => row.user_id);
-});
 
 export const listModels = createServerFn({ method: "GET" }).handler(async (): Promise<PublicModel[]> => {
   return readPublicModels();
@@ -335,33 +367,39 @@ export const saveModel = createServerFn({ method: "POST" })
   .validator(saveInput)
   .handler(async ({ context, data }): Promise<AdminModel[]> => {
     await assertAdmin(context.userId);
-    const sql = await getSql();
-    const previous = data.previousName;
-    if (!previous) {
-      const existing = await sql<{ name: string }>`select name from catalog_models where name = ${data.name}`;
-      if (existing.length) throw new Error("Такая модель уже есть");
-      const first = data.providers[0];
-      await sql`
-        insert into catalog_models (name, display_name, base_url, api_key, system_prompt, icon, premium_only)
-        values (${data.name}, ${data.displayName}, ${first.baseUrl}, ${first.apiKey}, ${data.prompt}, ${data.icon}, ${data.premiumOnly ?? false})
-      `;
-      if (data.name.toLowerCase().startsWith("service:")) await sql`update catalog_models set api_enabled=false where name=${data.name}`;
-      await writeProviders(data.name, data.providers);
-      return readAdminModels();
-    }
-    if (previous !== data.name) {
-      const clash = await sql<{ name: string }>`select name from catalog_models where name = ${data.name}`;
-      if (clash.length) throw new Error("Такая модель уже есть");
-    }
-    const current = await sql<{ name: string }>`select name from catalog_models where name = ${previous}`;
-    if (!current.length) throw new Error("Модель не найдена");
-    await sql`
-      update catalog_models
-      set name = ${data.name}, display_name = ${data.displayName}, system_prompt = ${data.prompt}, icon = ${data.icon}, premium_only = coalesce(${data.premiumOnly ?? null}, premium_only)
-      where name = ${previous}
-    `;
-    if (data.name.toLowerCase().startsWith("service:")) await sql`update catalog_models set api_enabled=false where name=${data.name}`;
-    await writeProviders(data.name, data.providers);
+    await withTransaction(async (sql) => {
+      const previous = data.previousName;
+      const isService = data.name.toLowerCase().startsWith("service:");
+      const [current] = previous ? await sql<{ base_url: string | null; api_key: string | null }>`
+        select base_url, api_key from catalog_models where name = ${previous} for update
+      ` : [];
+      if (previous && !current) throw new Error("Модель не найдена");
+      if (previous !== data.name) {
+        const clash = await sql<{ name: string }>`select name from catalog_models where name = ${data.name}`;
+        if (clash.length) throw new Error("Такая модель уже есть");
+      }
+      const stored = previous ? await sql<StoredProvider>`
+        select provider_id, base_url, api_key from catalog_providers where model_name = ${previous}
+      ` : [];
+      if (!previous) {
+        const inserted = await sql<{ name: string }>`
+          insert into catalog_models (name, display_name, system_prompt, icon, premium_only, api_enabled)
+          values (${data.name}, ${data.displayName}, ${data.prompt}, ${data.icon}, ${data.premiumOnly ?? false}, ${!isService})
+          on conflict (name) do nothing returning name
+        `;
+        if (!inserted.length) throw new Error("Такая модель уже есть");
+      } else {
+        const wasService = previous.toLowerCase().startsWith("service:");
+        await sql`
+          update catalog_models
+          set name = ${data.name}, display_name = ${data.displayName}, system_prompt = ${data.prompt},
+            icon = ${data.icon}, premium_only = coalesce(${data.premiumOnly ?? null}, premium_only),
+            api_enabled = case when ${isService} then false when ${wasService} then true else api_enabled end
+          where name = ${previous}
+        `;
+      }
+      await writeProviders(sql, data.name, data.providers, current, stored);
+    });
     return readAdminModels();
   });
 
@@ -382,17 +420,10 @@ export const removeModel = createServerFn({ method: "POST" })
 
 export const listMembers = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
-  .handler(async ({ context }): Promise<MemberRow[]> => {
+  .validator(memberQuery)
+  .handler(async ({ context, data }): Promise<MemberPage> => {
     await assertAdmin(context.userId);
-    return readMembers();
-  });
-
-export const findAdminMembers = createServerFn({ method: "POST" })
-  .middleware([authMiddleware])
-  .validator((input: unknown) => typeof input === "string" ? input.trim().slice(0, 254).toLowerCase() : "")
-  .handler(async ({ context, data }) => {
-    await assertAdmin(context.userId);
-    return readMembers(data);
+    return readMembers(data, context.userId);
   });
 
 export const permanentlyDeleteMember = createServerFn({ method: "POST" })
@@ -406,7 +437,7 @@ export const permanentlyDeleteMember = createServerFn({ method: "POST" })
     await assertAdmin(context.userId);
     const { eraseMember } = await import("./member-erasure.server");
     await eraseMember(context.userId, data.id, data.confirmation);
-    return readMembers();
+    return { ok: true };
   });
 
 /** Admin-only wallet adjustment. A unique ledger entry is written in the same transaction. */
@@ -423,8 +454,9 @@ export const grantMemberVubli = createServerFn({ method: "POST" })
     if (!reason) throw new Error("Укажите причину начисления");
     return { id: asId(raw.id), amount, reason };
   })
-  .handler(async ({ context, data }): Promise<MemberRow[]> => {
+  .handler(async ({ context, data }): Promise<{ ok: true }> => {
     await assertAdmin(context.userId);
+    if (data.id === context.userId) throw new Error("Начислить Вубли себе нельзя. Попросите другого администратора.");
     await withTransaction(async (sql) => {
       const target = await sql<{ id: string }>`select id from "user" where id = ${data.id}`;
       if (!target.length) throw new Error("Участник не найден");
@@ -449,7 +481,7 @@ export const grantMemberVubli = createServerFn({ method: "POST" })
            jsonb_build_object('reason', ${data.reason}::text, 'admin_id', ${context.userId}::text))
       `;
     });
-    return readMembers();
+    return { ok: true };
   });
 
 export const setBan = createServerFn({ method: "POST" })
@@ -460,33 +492,35 @@ export const setBan = createServerFn({ method: "POST" })
     if (typeof raw.banned !== "boolean") throw new Error("Некорректное действие");
     return { id: asId(raw.id), banned: raw.banned };
   })
-  .handler(async ({ context, data }): Promise<MemberRow[]> => {
+  .handler(async ({ context, data }): Promise<{ ok: true }> => {
     await assertAdmin(context.userId);
     if (data.id === context.userId) throw new Error("Себя заблокировать нельзя");
-    const sql = await getSql();
-    const target = await sql<{ id: string; role: string | null }>`
-      select u.id, m.role
-      from "user" u
-      left join members m on m.user_id = u.id
-      where u.id = ${data.id}
-    `;
-    if (!target.length) throw new Error("Участник не найден");
-    if (target[0]?.role === "admin") throw new Error("Администратора заблокировать нельзя");
-    if (data.banned) {
-      await sql`
-        insert into members (user_id, role, banned_at)
-        values (${data.id}, 'member', now())
-        on conflict (user_id) do update set banned_at = now()
+    await withTransaction(async (sql) => {
+      await lockMemberAdministration(sql, context.userId);
+      const target = await sql<{ id: string; role: string | null }>`
+        select u.id, m.role
+        from "user" u
+        left join members m on m.user_id = u.id
+        where u.id = ${data.id}
       `;
-      await sql`delete from "session" where "userId" = ${data.id}`;
-    } else {
-      await sql`
-        insert into members (user_id, role, banned_at)
-        values (${data.id}, 'member', null)
-        on conflict (user_id) do update set banned_at = null
-      `;
-    }
-    return readMembers();
+      if (!target.length) throw new Error("Участник не найден");
+      if (target[0]?.role === "admin") throw new Error("Администратора заблокировать нельзя");
+      if (data.banned) {
+        await sql`
+          insert into members (user_id, role, banned_at)
+          values (${data.id}, 'member', now())
+          on conflict (user_id) do update set banned_at = now()
+        `;
+        await sql`delete from "session" where "userId" = ${data.id}`;
+      } else {
+        await sql`
+          insert into members (user_id, role, banned_at)
+          values (${data.id}, 'member', null)
+          on conflict (user_id) do update set banned_at = null
+        `;
+      }
+    });
+    return { ok: true };
   });
 
 export const setRole = createServerFn({ method: "POST" })
@@ -497,33 +531,33 @@ export const setRole = createServerFn({ method: "POST" })
     if (raw.role !== "admin" && raw.role !== "member") throw new Error("Некорректная роль");
     return { id: asId(raw.id), role: raw.role };
   })
-  .handler(async ({ context, data }): Promise<MemberRow[]> => {
+  .handler(async ({ context, data }): Promise<{ ok: true }> => {
     await assertAdmin(context.userId);
     if (data.id === context.userId && data.role !== "admin") throw new Error("Себя снять нельзя");
-    const sql = await getSql();
-    const users = await sql<{ id: string }>`select id from "user" where id = ${data.id}`;
-    if (!users.length) throw new Error("Участник не найден");
-    if (data.role === "admin") {
-      await sql`
-        insert into members (user_id, role, banned_at)
-        values (${data.id}, 'admin', null)
-        on conflict (user_id) do update set role = 'admin', banned_at = null
+    await withTransaction(async (sql) => {
+      await lockMemberAdministration(sql, context.userId);
+      const users = await sql<{ id: string }>`select id from "user" where id = ${data.id} for update`;
+      if (!users.length) throw new Error("Участник не найден");
+      if (data.role === "admin") {
+        await sql`
+          insert into members (user_id, role, banned_at)
+          values (${data.id}, 'admin', null)
+          on conflict (user_id) do update set role = 'admin', banned_at = null
+        `;
+        return;
+      }
+      const updated = await sql<{ user_id: string }>`
+        update members set role = 'member'
+        where user_id = ${data.id} and role = 'admin'
+          and (select count(*) from members where role = 'admin') > 1
+        returning user_id
       `;
-      return readMembers();
-    }
-    const updated = await sql<{ user_id: string }>`
-      update members
-      set role = 'member'
-      where user_id = ${data.id}
-        and role = 'admin'
-        and (select count(*) from members where role = 'admin') > 1
-      returning user_id
-    `;
-    if (!updated.length) {
-      const current = await sql<{ role: string | null }>`select role from members where user_id = ${data.id}`;
-      if (current[0]?.role === "admin") throw new Error("Последнего администратора снять нельзя");
-    }
-    return readMembers();
+      if (!updated.length) {
+        const current = await sql<{ role: string | null }>`select role from members where user_id = ${data.id}`;
+        if (current[0]?.role === "admin") throw new Error("Последнего администратора снять нельзя");
+      }
+    });
+    return { ok: true };
   });
 
 export const setMemberPremium = createServerFn({ method: "POST" })
@@ -534,14 +568,14 @@ export const setMemberPremium = createServerFn({ method: "POST" })
     if (typeof raw.grant !== "boolean") throw new Error("Некорректное действие");
     return { id: asId(raw.id), grant: raw.grant };
   })
-  .handler(async ({ context, data }): Promise<MemberRow[]> => {
+  .handler(async ({ context, data }): Promise<{ ok: true }> => {
     await assertAdmin(context.userId);
     const sql = await getSql();
     const users = await sql<{ id: string }>`select id from "user" where id = ${data.id}`;
     if (!users.length) throw new Error("Участник не найден");
     if (data.grant) await grantPremium(data.id, context.userId);
     else await revokePremium(data.id);
-    return readMembers();
+    return { ok: true };
   });
 
 export type AttemptRow = {
@@ -933,19 +967,11 @@ export const removeTtsModel = createServerFn({ method: "POST" })
   .validator(modelName)
   .handler(async ({ context, data }): Promise<AdminTtsModel[]> => {
     await assertAdmin(context.userId);
-    const sql = await getSql();
-    const gone = await sql<{ name: string }>`
-      delete from tts_models where name = ${data} returning name
-    `;
-    if (!gone.length) throw new Error("Модель не найдена");
+    await withTransaction(async (sql) => {
+      const models = await sql<{ name: string }>`select name from tts_models order by name for update`;
+      if (!models.some((row) => row.name === data)) throw new Error("Модель не найдена");
+      if (models.length <= 1) throw new Error("Последнюю модель голоса удалить нельзя");
+      await sql`delete from tts_models where name = ${data}`;
+    });
     return readAdminTtsModels();
-  });
-
-export const clearAttempts = createServerFn({ method: "POST" })
-  .middleware([authMiddleware])
-  .handler(async ({ context }): Promise<{ ok: true }> => {
-    await assertAdmin(context.userId);
-    const sql = await getSql();
-    await sql`delete from chat_attempts`;
-    return { ok: true };
   });

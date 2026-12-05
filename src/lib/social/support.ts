@@ -193,7 +193,7 @@ export const replyTicket = createServerFn({ method: "POST" })
       values (${messageId}, ${data.id}, ${context.userId}, ${data.body}, false)
     `;
     await saveImages(sql, data.id, messageId, context.userId, data.images);
-    await sql`update support_tickets set status = 'open', updated_at = now() where id = ${data.id}`;
+    await sql`update support_tickets set status = 'open', closed_at = null, updated_at = now() where id = ${data.id}`;
     await logEvent(sql, context.userId, "reply", data.id, "");
     return { ok: true };
   });
@@ -354,14 +354,14 @@ export const supportOverview = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     await assertAdmin(context.userId);
     const sql = await getSql();
-    const tickets = await sql<{ fresh: number; open: number; waiting: number; late: number; first_s: number | null; solve_s: number | null }>`
+    const { overdueTickets } = await import("@/lib/social/support-admin.server");
+    const tickets = await sql<{ fresh: number; open: number; waiting: number; first_s: number | null; solve_s: number | null }>`
       select
         count(*) filter (where status = 'new')::int as fresh,
         count(*) filter (where status in ('new', 'open'))::int as open,
         count(*) filter (where status = 'waiting')::int as waiting,
-        count(*) filter (where status in ('new', 'open', 'waiting') and updated_at < now() - interval '2 days')::int as late,
         avg(extract(epoch from (first_at - created_at))) filter (where first_at is not null) as first_s,
-        avg(extract(epoch from (closed_at - created_at))) filter (where closed_at is not null) as solve_s
+        avg(extract(epoch from (closed_at - created_at))) filter (where status in ('solved', 'closed') and closed_at is not null) as solve_s
       from (
         select t.*, (
           select m.created_at from support_messages m
@@ -402,7 +402,7 @@ export const supportOverview = createServerFn({ method: "POST" })
       fresh: Number(row?.fresh ?? 0),
       open: Number(row?.open ?? 0),
       waiting: Number(row?.waiting ?? 0),
-      late: Number(row?.late ?? 0),
+      late: await overdueTickets(sql, data.assignee),
       users: Number(rep?.users ?? 0),
       posts: Number(rep?.posts ?? 0),
       messages: Number(rep?.messages ?? 0),
@@ -446,20 +446,15 @@ export const adminReply = createServerFn({ method: "POST" })
   })
   .handler(async ({ context, data }) => {
     await assertAdmin(context.userId);
-    const sql = await getSql();
-    const rows = await sql<{ user_id: string }>`select user_id from support_tickets where id = ${data.id} limit 1`;
-    const owner = rows[0]?.user_id;
-    if (!owner) throw new Error("Обращение не найдено");
-    await sql`
-      insert into support_messages (id, ticket_id, author_id, body, internal)
-      values (${crypto.randomUUID()}, ${data.id}, ${context.userId}, ${data.body}, ${data.internal})
-    `;
-    const next = data.internal ? "open" : "waiting";
-    await sql`
-      update support_tickets set status = ${next}, assignee_id = coalesce(assignee_id, ${context.userId}), updated_at = now()
-      where id = ${data.id}
-    `;
-    await logEvent(sql, context.userId, data.internal ? "note" : "reply", data.id, "");
+    const { addAdminTicketMessage } = await import("@/lib/social/support-admin.server");
+    const owner = await withTransaction(async (sql) => {
+      const rows = await sql<{ user_id: string }>`select user_id from support_tickets where id = ${data.id} for update`;
+      const ticket = rows[0];
+      if (!ticket) throw new Error("Обращение не найдено");
+      await addAdminTicketMessage(sql, data.id, context.userId, data.body, data.internal);
+      await logEvent(sql, context.userId, data.internal ? "note" : "reply", data.id, "");
+      return ticket.user_id;
+    });
     if (!data.internal) void notice(owner, "Ответ поддержки", "В вашем обращении появился ответ.", data.id);
     return { ok: true };
   });
@@ -469,12 +464,13 @@ export const setTicket = createServerFn({ method: "POST" })
   .validator((input: unknown) => {
     if (!input || typeof input !== "object") throw new Error("Обращение не найдено");
     const raw = input as { id?: unknown; status?: unknown; priority?: unknown; assigneeId?: unknown };
-    const assigneeId = typeof raw.assigneeId === "string" && raw.assigneeId.trim() ? idOf(raw.assigneeId) : "";
+    const assign = Object.prototype.hasOwnProperty.call(raw, "assigneeId");
+    const assigneeId = !assign || raw.assigneeId === null || raw.assigneeId === "" ? null : idOf(raw.assigneeId);
     return {
       id: idOf(raw.id, "Обращение не найдено"),
       status: raw.status ? ticketStatusOf(raw.status) : "",
       priority: raw.priority ? priorityOf(raw.priority) : "",
-      assigneeId,
+      assign, assigneeId,
     };
   })
   .handler(async ({ context, data }) => {
@@ -484,17 +480,8 @@ export const setTicket = createServerFn({ method: "POST" })
       const staff = await sql<{ role: string | null }>`select role from members where user_id = ${data.assigneeId} limit 1`;
       if (staff[0]?.role !== "admin") throw new Error("Назначать можно только администратора");
     }
-    const rows = await sql<{ user_id: string }>`
-      update support_tickets set
-        status = case when ${data.status} = '' then status else ${data.status} end,
-        priority = case when ${data.priority} = '' then priority else ${data.priority} end,
-        assignee_id = case when ${data.assigneeId} = '' then assignee_id else ${data.assigneeId} end,
-        closed_at = case when ${data.status} in ('solved', 'closed') then coalesce(closed_at, now()) else closed_at end,
-        updated_at = now()
-      where id = ${data.id}
-      returning user_id
-    `;
-    if (!rows[0]) throw new Error("Обращение не найдено");
+    const { changeTicketFields } = await import("@/lib/social/support-admin.server");
+    if (!await changeTicketFields(sql, data)) throw new Error("Обращение не найдено");
     await logEvent(sql, context.userId, "ticket-status", data.id, data.status || data.priority || "assign");
     return { ok: true };
   });
@@ -504,44 +491,15 @@ export const listReports = createServerFn({ method: "POST" })
   .validator((input: unknown) => {
     const raw = input && typeof input === "object" ? (input as { filter?: unknown; q?: unknown; page?: unknown }) : {};
     const filter = typeof raw.filter === "string" ? raw.filter : "new";
-    const allowed = ["new", "open", "high", "user", "post", "message", "mine", "done"];
+    const allowed = ["new", "open", "high", "user", "post", "message", "mine", "free", "assigned", "done"];
     if (!allowed.includes(filter)) throw new Error("Некорректный фильтр");
     return { filter, q: likeOf(raw.q), page: pageOf(raw.page) };
   })
   .handler(async ({ context, data }) => {
     await assertAdmin(context.userId);
     const sql = await getSql();
-    const pattern = `%${data.q}%`;
-    return sql<{
-      id: string;
-      target_type: string;
-      target_id: string;
-      reason: string;
-      comment: string;
-      snapshot: string;
-      status: string;
-      priority: string;
-      created_at: string;
-      author: string;
-    }>`
-      select r.id, r.target_type, r.target_id, r.reason, r.comment, r.snapshot, r.status, r.priority,
-             r.created_at::text as created_at, coalesce(u.name, 'Участник') as author
-      from content_reports r
-      left join "user" u on u.id = r.author_id
-      where (
-        (${data.filter} = 'new' and r.status = 'new') or
-        (${data.filter} = 'open' and r.status = 'open') or
-        (${data.filter} = 'high' and r.priority = 'high' and r.status in ('new', 'open')) or
-        (${data.filter} = 'user' and r.target_type = 'user' and r.status in ('new', 'open')) or
-        (${data.filter} = 'post' and r.target_type = 'post' and r.status in ('new', 'open')) or
-        (${data.filter} = 'message' and r.target_type = 'message' and r.status in ('new', 'open')) or
-        (${data.filter} = 'mine' and r.assignee_id = ${context.userId} and r.status in ('new', 'open')) or
-        (${data.filter} = 'done' and r.status in ('done', 'rejected'))
-      )
-      and (${data.q} = '' or r.snapshot ilike ${pattern} or r.comment ilike ${pattern})
-      order by case when r.priority = 'high' then 0 else 1 end, r.created_at desc
-      limit 20 offset ${data.page * 20}
-    `;
+    const { readDeskReports } = await import("@/lib/social/support-admin.server");
+    return readDeskReports(sql, context.userId, data);
   });
 
 export const decideReport = createServerFn({ method: "POST" })
@@ -571,11 +529,11 @@ export const decideReport = createServerFn({ method: "POST" })
         set status = case when ${data.action} = 'dismiss' then 'rejected' else 'done' end,
             assignee_id = ${context.userId},
             updated_at = now()
-        where id = ${data.id} and status in ('new', 'open')
+        where id = ${data.id} and status in ('new', 'open') and (assignee_id is null or assignee_id = ${context.userId})
         returning id, target_type, target_id, author_id, status
       `;
       const report = locked[0];
-      if (!report) throw new Error("Жалоба уже решена другим модератором");
+      if (!report) throw new Error("Жалоба уже назначена другому модератору или закрыта");
       if (!sanctionFits(data.action, report.target_type)) throw new Error("Эта мера не подходит к объекту");
       const userId = report.author_id;
       if (data.action !== "dismiss" && !userId && data.action !== "hide_post" && data.action !== "delete_post") {
@@ -652,7 +610,7 @@ export const dismissReports = createServerFn({ method: "POST" })
     for (const id of data) {
       const rows = await sql<{ id: string }>`
         update content_reports set status = 'rejected', assignee_id = ${context.userId}, updated_at = now()
-        where id = ${id} and status in ('new', 'open')
+        where id = ${id} and status in ('new', 'open') and (assignee_id is null or assignee_id = ${context.userId})
         returning id
       `;
       if (rows[0]) {
@@ -712,15 +670,8 @@ export const listAppeals = createServerFn({ method: "GET" })
   .handler(async ({ context }) => {
     await assertAdmin(context.userId);
     const sql = await getSql();
-    return sql<{ id: string; body: string; status: string; created_at: string; kind: string; name: string }>`
-      select a.id, a.body, a.status, a.created_at::text as created_at, m.kind, coalesce(u.name, 'Участник') as name
-      from moderation_appeals a
-      join moderation_actions m on m.id = a.action_id
-      left join "user" u on u.id = a.user_id
-      where a.status = 'new'
-      order by a.created_at asc
-      limit 30
-    `;
+    const { readPendingAppeals } = await import("@/lib/social/support-admin.server");
+    return readPendingAppeals(sql);
   });
 
 export const resolveAppeal = createServerFn({ method: "POST" })
@@ -732,25 +683,34 @@ export const resolveAppeal = createServerFn({ method: "POST" })
   })
   .handler(async ({ context, data }) => {
     await assertAdmin(context.userId);
-    const sql = await getSql();
-    const rows = await sql<{ id: string; user_id: string; action_id: string }>`
-      update moderation_appeals set status = ${data.lift ? "lifted" : "kept"}
-      where id = ${data.id} and status = 'new'
-      returning id, user_id, action_id
-    `;
-    const appeal = rows[0];
-    if (!appeal) throw new Error("Апелляция уже рассмотрена");
-    if (data.lift) {
-      const action = await sql<{ target_user_id: string | null }>`select target_user_id from moderation_actions where id = ${appeal.action_id} limit 1`;
-      const userId = action[0]?.target_user_id;
-      if (userId) {
-        await sql`update members set banned_at = null where user_id = ${userId}`;
-        await sql`update account_limits set posts_until = null, suspended_until = null where user_id = ${userId}`;
+    const { liftAppealedRestriction } = await import("@/lib/social/support-admin.server");
+    const appeal = await withTransaction(async (sql) => {
+      const rows = await sql<{ id: string; user_id: string; action_id: string; kind: string }>`
+        select a.id, a.user_id, a.action_id, m.kind
+        from moderation_appeals a join moderation_actions m on m.id = a.action_id and m.target_user_id = a.user_id
+        where a.id = ${data.id} and a.status = 'new'
+        for update of a
+      `;
+      const current = rows[0];
+      if (!current) throw new Error("Апелляция уже рассмотрена или не найдена");
+      if (data.lift && !await liftAppealedRestriction(sql, current.action_id, current.kind)) {
+        throw new Error("У этого решения нет действующего ограничения, которое можно снять");
       }
-    }
-    await logEvent(sql, context.userId, "appeal-decision", appeal.id, data.lift ? "lift" : "kept");
-    void notice(appeal.user_id, "Апелляция рассмотрена", data.lift ? "Ограничение снято." : "Решение оставлено в силе.", appeal.id);
+      await sql`update moderation_appeals set status = ${data.lift ? "lifted" : "kept"} where id = ${data.id}`;
+      await logEvent(sql, context.userId, "appeal-decision", current.id, data.lift ? "lift" : "kept");
+      return current;
+    });
+    void notice(appeal.user_id, "Апелляция рассмотрена", data.lift ? "Ограничение по этому решению снято." : "Решение оставлено в силе.", appeal.id);
     return { ok: true };
+  });
+
+export const listActiveSanctions = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }) => {
+    await assertAdmin(context.userId);
+    const sql = await getSql();
+    const { readActiveSanctions } = await import("@/lib/social/support-admin.server");
+    return readActiveSanctions(sql);
   });
 
 export const claimReport = createServerFn({ method: "POST" })
@@ -759,13 +719,10 @@ export const claimReport = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     await assertAdmin(context.userId);
     const sql = await getSql();
-    const rows = await sql<{ id: string }>`
-      update content_reports
-      set status = 'open', assignee_id = ${context.userId}, updated_at = now()
-      where id = ${data} and status in ('new', 'open')
-      returning id
-    `;
-    if (!rows[0]) throw new Error("Жалоба уже решена другим модератором");
+    const { claimReportForStaff } = await import("@/lib/social/support-admin.server");
+    if (!await claimReportForStaff(sql, data, context.userId)) {
+      throw new Error("Жалоба уже назначена другому модератору или закрыта");
+    }
     await logEvent(sql, context.userId, "claim", data, "");
     return { ok: true };
   });

@@ -6,6 +6,7 @@ import { PageLoader } from "@/components/yaronetic/page-loader";
 import { UploadMeter, sizeLabel, type UploadView } from "@/components/yaronetic/upload-meter";
 import { getBearerToken } from "@/lib/auth/client";
 import { useLang, useTx } from "@/lib/lang";
+import { adminDate } from "@/lib/admin-date";
 
 import { ReleaseRequestError, retryReleaseRequest, sendReleaseParts } from "@/lib/social/release-upload";
 import { ANDROID_MAX, WINDOWS_MAX, WINDOWS_MIN } from "@/lib/social/release-rules";
@@ -387,7 +388,7 @@ function WindowsForm(props: {
   const tx = useTx();
   const lang = useLang();
   const current = props.info?.current;
-  const when = current?.publishedAt ? new Date(current.publishedAt).toLocaleString() : "";
+  const when = current?.publishedAt ? adminDate(current.publishedAt, lang, true) : "";
   return (
     <>
       <p className="mt-3 text-sm text-muted">

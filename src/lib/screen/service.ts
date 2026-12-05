@@ -84,34 +84,58 @@ async function describe(link: ReturnType<typeof parseVideoLink>): Promise<{ titl
   return { title: "Видео ВКонтакте", thumb: "" };
 }
 
+const SCREEN_PAGE_SIZE = 80;
+const VIDEO_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+type ScreenCursor = { createdAt: string; id: string };
+
+async function readScreenPage(before: ScreenCursor | null, limit: number): Promise<ScreenVideo[]> {
+  const sql = await getSql();
+  const rows = await sql<{
+    id: string;
+    provider: ScreenProvider;
+    title: string;
+    thumb: string;
+    embed_url: string;
+    created_at: string;
+  }>`
+    select id, provider, title, thumb, embed_url, created_at::text as created_at
+    from screen_videos
+    where (${before?.createdAt ?? null}::timestamptz is null
+      or (created_at, id) < (${before?.createdAt ?? null}::timestamptz, ${before?.id ?? null}::text))
+    order by created_at desc, id desc
+    limit ${limit}
+  `;
+  return rows.map((row) => ({
+    id: row.id,
+    provider: row.provider,
+    title: row.title,
+    thumb: thumbOk(row.thumb),
+    embedUrl: row.embed_url,
+    createdAt: row.created_at,
+  }));
+}
+
 export const listScreen = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .handler(async ({ context }): Promise<ScreenVideo[]> => {
     await assertActive(context.userId);
-    const sql = await getSql();
-    const rows = await sql<{
-      id: string;
-      provider: string;
-      title: string;
-      thumb: string;
-      embed_url: string;
-      created_at: string;
-    }>`
-      select id, provider, title, thumb, embed_url, created_at::text as created_at
-      from screen_videos
-      order by created_at desc
-      limit 80
-    `;
-    return rows
-      .filter((row) => row.provider === "youtube" || row.provider === "rutube" || row.provider === "vk")
-      .map((row) => ({
-        id: row.id,
-        provider: row.provider as ScreenProvider,
-        title: row.title,
-        thumb: thumbOk(row.thumb),
-        embedUrl: row.embed_url,
-        createdAt: row.created_at,
-      }));
+    return readScreenPage(null, SCREEN_PAGE_SIZE);
+  });
+
+export const listOlderScreen = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .validator((input: unknown): ScreenCursor => {
+    const raw = input && typeof input === "object" ? (input as Partial<ScreenCursor>) : {};
+    // PostgreSQL returns full fractional precision; do not round it via Date.toISOString().
+    if (typeof raw.id !== "string" || !VIDEO_ID.test(raw.id) || typeof raw.createdAt !== "string"
+      || !/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}(?::?\d{2})?)$/.test(raw.createdAt)
+      || !Number.isFinite(Date.parse(raw.createdAt))) throw new Error("Неверная позиция списка роликов");
+    return { id: raw.id, createdAt: raw.createdAt };
+  })
+  .handler(async ({ context, data }) => {
+    await assertAdmin(context.userId);
+    const rows = await readScreenPage(data, SCREEN_PAGE_SIZE + 1);
+    return { rows: rows.slice(0, SCREEN_PAGE_SIZE), hasMore: rows.length > SCREEN_PAGE_SIZE };
   });
 
 export const getScreen = createServerFn({ method: "GET" })
@@ -119,7 +143,7 @@ export const getScreen = createServerFn({ method: "GET" })
   .validator((input: unknown) => {
     const raw = typeof input === "string" ? input : input && typeof input === "object" ? (input as { id?: unknown }).id : "";
     const id = typeof raw === "string" ? raw : "";
-    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) throw new Error("Ролик не найден");
+    if (!VIDEO_ID.test(id)) throw new Error("Ролик не найден");
     return id;
   })
   .handler(async ({ context, data }): Promise<ScreenVideo | null> => {
@@ -187,7 +211,7 @@ export const removeScreenVideo = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: unknown) => {
     const id = typeof input === "string" ? input : input && typeof input === "object" ? (input as { id?: unknown }).id : "";
-    if (typeof id !== "string" || !/^[0-9a-f-]{36}$/i.test(id)) throw new Error("Ролик не найден");
+    if (typeof id !== "string" || !VIDEO_ID.test(id)) throw new Error("Ролик не найден");
     return id;
   })
   .handler(async ({ context, data }): Promise<{ ok: true }> => {

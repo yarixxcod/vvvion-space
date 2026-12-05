@@ -1,6 +1,10 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { AdminActionDialog } from "@/components/yaronetic/admin-action-dialog";
+import { adminDate } from "@/lib/admin-date";
 import { PageLoader } from "@/components/yaronetic/page-loader";
+import { SectionUnavailable } from "@/components/yaronetic/section-unavailable";
+import { useLang, useTx } from "@/lib/lang";
 import { SecretInput } from "@/components/yaronetic/secret-input";
 import { sizeLabel } from "@/components/yaronetic/upload-meter";
 import { MEGA_GIB, megaBytesAvailable } from "@/lib/social/mega-capacity";
@@ -12,6 +16,11 @@ const TLS = { none: "Устаревший агент", pinned: "Закреплё
 const STATUS = { new: "Не поставлен", ready: "Работает", error: "Не отвечает" } as const;
 
 export function MegaAdmin() {
+  const lang = useLang();
+  const tx = useTx();
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [removeTarget, setRemoveTarget] = useState<MegaNodePublic | null>(null);
+  const [domainError, setDomainError] = useState(false);
   const [nodes, setNodes] = useState<MegaNodePublic[] | null>(null);
   const [name, setName] = useState("");
   const [host, setHost] = useState("");
@@ -36,11 +45,11 @@ export function MegaAdmin() {
   const [editPort, setEditPort] = useState("8742");
   const [script, setScript] = useState("");
 
-  useEffect(() => {
-    void listMegaNodes()
-      .then(setNodes)
-      .catch((err: unknown) => toast.error(err instanceof Error ? err.message : "Диски не открылись"));
-  }, []);
+  function load() {
+    setLoadFailed(false);
+    void listMegaNodes().then(setNodes).catch(() => setLoadFailed(true));
+  }
+  useEffect(load, []);
 
   async function run(task: () => Promise<MegaNodePublic[]>, ok: string) {
     if (busy) return;
@@ -68,6 +77,8 @@ export function MegaAdmin() {
     setEditPort(String(node.agentPort));
     setEditPassword("");
   }
+
+  if (loadFailed) return <SectionUnavailable network={false} retry={load} />;
 
   return (
     <section>
@@ -129,7 +140,7 @@ export function MegaAdmin() {
               <p>{node.domain || DNS.none}{node.domain ? ` · ${DNS[node.domainStatus]}` : ""}{node.domainDetail ? ` · ${node.domainDetail}` : ""}</p>
               <p>
                 {node.agentVersion ? `Агент v${node.agentVersion} · ${TLS[node.tlsMode]}` : node.status === "ready" ? "Устаревший агент · HTTP · обновите агент" : "Агент ожидает установки"}
-                {node.certExpiresAt ? ` · сертификат до ${new Date(node.certExpiresAt).toLocaleDateString("ru-RU")}` : ""}
+                {node.certExpiresAt ? ` · сертификат до ${adminDate(node.certExpiresAt, lang, true)}` : ""}
               </p>
               {node.tlsMode !== "letsencrypt" || node.domainStatus !== "ok" ? (
                 <p>Файлы передаются через сайт.</p>
@@ -138,7 +149,7 @@ export function MegaAdmin() {
               {node.total !== null && node.free !== null && node.reserved !== null && node.floor !== null ? (
                 <p>Всего {sizeLabel(node.total)} · свободно {sizeLabel(node.free)} · резерв {sizeLabel(node.reserved)} · запас {sizeLabel(node.floor)}</p>
               ) : null}
-              {node.healthAt ? <p>Замер {new Date(node.healthAt).toLocaleString("ru-RU")}</p> : null}
+              {node.healthAt ? <p>Замер {adminDate(node.healthAt, lang, true)}</p> : null}
               {full || nearFloor ? (
                 <p role="status" className="text-amber-600 dark:text-amber-400">
                   {full ? "Свободное место зарезервировано или достигнут запас. Скачивание и удаление доступны." : "Свободное место приближается к запасу."}
@@ -207,15 +218,28 @@ export function MegaAdmin() {
               <button
                 type="button"
                 disabled={busy}
-                className="press h-9 rounded-lg border border-line px-2 text-xs disabled:opacity-40"
-                onClick={() => {
-                  if (!window.confirm("Убрать сервер из панели? Если на нём ещё есть файлы, он останется.")) return;
-                  void run(() => removeMegaNode({ data: node.id }), "Сервер убран");
-                }}
+                className="press h-9 rounded-lg border border-red-500/40 px-2 text-xs text-red-500 disabled:opacity-40"
+                aria-expanded={removeTarget?.id === node.id}
+                onClick={() => setRemoveTarget(node)}
               >
                 Убрать
               </button>
             </div>
+            {removeTarget?.id === node.id ? (
+              <AdminActionDialog
+                danger
+                title={tx({ ru: "Убрать сервер из панели?", en: "Remove this server from the panel?", kk: "Серверді панельден жою керек пе?" })}
+                confirmLabel={tx({ ru: "Убрать сервер", en: "Remove server", kk: "Серверді жою" })}
+                onCancel={() => setRemoveTarget(null)}
+                onConfirm={() => {
+                  setRemoveTarget(null);
+                  void run(() => removeMegaNode({ data: removeTarget.id }), tx({ ru: "Сервер убран", en: "Server removed", kk: "Сервер жойылды" }));
+                }}
+              >
+                <p><strong>{removeTarget.name} · {removeTarget.host}</strong></p>
+                <p>{tx({ ru: "Если на узле есть файлы, он останется в панели.", en: "The node stays in the panel if it still holds files.", kk: "Түйінде файлдар болса, ол панельде қалады." })}</p>
+              </AdminActionDialog>
+            ) : null}
             {floorId === node.id ? (
               <form className="mt-3 space-y-2" onSubmit={(event) => {
                 event.preventDefault();
@@ -298,7 +322,7 @@ export function MegaAdmin() {
                     Отмена
                   </button>
                 </div>
-                <p className="text-[13px] text-muted">Если меняете адрес, порт или имя диска, после записи нажмите «Поставить снова».</p>
+                <p className="text-[13px] text-muted">Если меняете адрес, порт или имя диска, после сохранения нажмите «Установить агент» или «Обновить агент».</p>
               </form>
             ) : null}
           </li>;
@@ -308,6 +332,11 @@ export function MegaAdmin() {
         className="mt-4 space-y-2 rounded-2xl border border-line bg-bg p-3"
         onSubmit={(event) => {
           event.preventDefault();
+          if (!domain.trim() && !withoutDomain) {
+            setDomainError(true);
+            return;
+          }
+          setDomainError(false);
           void run(async () => {
             const next = await saveMegaNode({
               data: {
@@ -357,14 +386,15 @@ export function MegaAdmin() {
         </div>
         <label className="block text-xs text-faint">
           Домен узла
-          <input className="field mt-1" value={domain} autoCapitalize="none" placeholder="disk.vvvion.space" onChange={(event) => setDomain(event.target.value)} />
+          <input className="field mt-1" value={domain} autoCapitalize="none" placeholder="disk.vvvion.space" onChange={(event) => { setDomain(event.target.value); if (event.target.value.trim()) setWithoutDomain(false); setDomainError(false); }} aria-invalid={domainError} aria-describedby={domainError ? "mega-domain-error" : undefined} />
         </label>
         {!domain.trim() ? (
           <label className="flex items-center gap-2 text-xs text-muted">
-            <input type="checkbox" required checked={withoutDomain} onChange={(event) => setWithoutDomain(event.target.checked)} />
+            <input type="checkbox" checked={withoutDomain} onChange={(event) => { setWithoutDomain(event.target.checked); setDomainError(false); }} />
             Без домена. Файлы будут передаваться через сайт.
           </label>
         ) : null}
+        {domainError ? <p id="mega-domain-error" role="alert" className="text-xs text-red-500">{tx({ ru: "Укажите домен или включите передачу файлов через сайт.", en: "Enter a domain or choose to transfer files through the site.", kk: "Доменді енгізіңіз немесе файлдарды сайт арқылы жіберуді таңдаңыз." })}</p> : null}
         <SecretInput value={password} onChange={setPassword} autoComplete="off" maxLength={200} label="Пароль root" placeholder="Пароль сервера" />
         <label className="block text-xs text-faint">
           Порт диска
