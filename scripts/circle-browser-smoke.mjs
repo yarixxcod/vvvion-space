@@ -34,6 +34,7 @@ try {
     }
     await pg.query(`insert into "user" (id,name,email,"emailVerified") values ($1,'Alice',$2,true),('browser-circle-bob','Bob','bob@example.invalid',true)`, [user, email]);
     await pg.query(`insert into "session" (id,"userId",token,"expiresAt","updatedAt") values ('local-test-session',$1,$2,now()+interval '1 hour',now())`, [user, token]);
+    await pg.query("insert into user_interests (user_id,topics,tone,skipped) values ($1,'','clear',true)", [user]);
     await pg.query("insert into rooms (id,kind,title,created_by) values ($1,'group','Аудит A',$3),($2,'group','Аудит B',$3)", [alpha, beta, user]);
     await pg.query("insert into room_members (room_id,user_id) values ($1,$3),($1,'browser-circle-bob'),($2,$3),($2,'browser-circle-bob')", [alpha, beta, user]);
     await pg.query(`
@@ -91,7 +92,7 @@ try {
     transientFailure = true;
     return route.abort("failed");
   });
-  await page.getByRole("button", { name: "Отправить", exact: true }).click();
+  await page.getByRole("dialog", { name: "Круг", exact: true }).getByRole("button", { name: "Отправить", exact: true }).click();
   await page.getByText("Отправлено. Переписка обновится после восстановления связи.").waitFor();
   assert.ok(transientFailure);
   assert.equal(await page.locator("article").getByText("Черновик только A", { exact: true }).count(), 1);
