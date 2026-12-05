@@ -31,6 +31,10 @@ async function pushBytes(
 
 type UploadReply = { message?: string; id?: string; messageId?: string };
 
+class UploadTransportError extends Error {}
+type PendingFinish = { id: string; roomId: string; messageId: string; body: string; replyToId?: string };
+const pendingFinish = new WeakMap<File, PendingFinish>();
+
 async function post(body: unknown, onWire?: (loaded: number, total: number) => void, signal?: AbortSignal): Promise<UploadReply> {
   if (signal?.aborted) throw new Error("Загрузка отменена");
   const payload = JSON.stringify(body);
@@ -47,11 +51,11 @@ async function post(body: unknown, onWire?: (loaded: number, total: number) => v
     xhr.upload.onprogress = (event) => {
       if (onWire && event.lengthComputable) onWire(event.loaded, event.total);
     };
-    xhr.onerror = () => reject(new Error("Не удалось отправить файл"));
-    xhr.ontimeout = () => reject(new Error("Не удалось отправить файл"));
-    xhr.onabort = () => reject(new Error("Загрузка отменена"));
+    xhr.onerror = () => reject(new UploadTransportError("Не удалось подтвердить отправку файла"));
+    xhr.ontimeout = () => reject(new UploadTransportError("Не удалось подтвердить отправку файла"));
+    xhr.onabort = () => reject(new UploadTransportError("Загрузка отменена"));
+    xhr.onloadend = () => signal?.removeEventListener("abort", stop);
     xhr.onload = () => {
-      signal?.removeEventListener("abort", stop);
       let parsed: UploadReply | null = null;
       try {
         parsed = xhr.responseText ? (JSON.parse(xhr.responseText) as UploadReply) : null;
@@ -59,7 +63,8 @@ async function post(body: unknown, onWire?: (loaded: number, total: number) => v
         parsed = null;
       }
       if (xhr.status < 200 || xhr.status >= 300) {
-        reject(new Error(parsed?.message || "Не удалось отправить файл"));
+        const Err = xhr.status >= 500 ? UploadTransportError : Error;
+        reject(new Err(parsed?.message || "Не удалось отправить файл"));
         return;
       }
       resolve(parsed ?? {});
@@ -89,33 +94,54 @@ export async function uploadCircleFile(options: {
   file: File;
   body?: string;
   messageId?: string;
+  replyToId?: string;
   onProgress?: (tick: UploadTick) => void;
   signal?: AbortSignal;
 }): Promise<{ messageId: string }> {
   if (options.file.size < 1) throw new Error("Файл пустой");
   if (options.file.size > CIRCLE_MAX_BYTES) throw new Error("Файл больше 200 МБ");
-  const started = await post({
-    op: "start",
-    roomId: options.roomId,
-    name: options.file.name,
-    mime: options.file.type || "application/octet-stream",
-    size: options.file.size,
-  }, undefined, options.signal);
-  const id = typeof started.id === "string" ? started.id : "";
-  if (!id) throw new Error("Не удалось начать загрузку");
-  try {
-    await pushBytes(id, options.file, options.onProgress, options.signal);
-    const done = await post({
-      op: "finish",
-      id,
-      body: options.messageId ? "" : options.body || "",
-      messageId: options.messageId || "",
+  const attachTo = options.messageId || "";
+  let finish = pendingFinish.get(options.file);
+  if (!finish || finish.roomId !== options.roomId || finish.messageId !== attachTo) {
+    const started = await post({
+      op: "start",
+      roomId: options.roomId,
+      name: options.file.name,
+      mime: options.file.type || "application/octet-stream",
+      size: options.file.size,
     }, undefined, options.signal);
+    const id = typeof started.id === "string" ? started.id : "";
+    if (!id) throw new Error("Не удалось начать загрузку");
+    try {
+      await pushBytes(id, options.file, options.onProgress, options.signal);
+    } catch (error) {
+      await post({ op: "cancel", id }).catch(() => undefined);
+      throw error;
+    }
+    finish = { id, roomId: options.roomId, messageId: attachTo, body: attachTo ? "" : options.body || "", replyToId: options.replyToId };
+    pendingFinish.set(options.file, finish);
+  }
+  const payload = { op: "finish", id: finish.id, body: finish.body, messageId: finish.messageId, replyToId: finish.replyToId };
+  try {
+    let done: UploadReply;
+    try {
+      done = await post(payload, undefined, options.signal);
+    } catch (error) {
+      if (!(error instanceof UploadTransportError) || options.signal?.aborted) throw error;
+      // The server may already have committed; repeat the same upload ID.
+      done = await post(payload, undefined, options.signal);
+    }
     const messageId = typeof done.messageId === "string" ? done.messageId : "";
-    if (!messageId) throw new Error("Не удалось отправить файл");
+    if (!messageId) throw new UploadTransportError("Не удалось подтвердить отправку файла");
+    pendingFinish.delete(options.file);
     return { messageId };
   } catch (error) {
-    await post({ op: "cancel", id }).catch(() => undefined);
+    // Only discard a staged upload on a definitive server rejection.
+    // A retry after network failure must retain the same file and upload ID.
+    if (!(error instanceof UploadTransportError) && !options.signal?.aborted) {
+      pendingFinish.delete(options.file);
+      await post({ op: "cancel", id: finish.id }).catch(() => undefined);
+    }
     throw error;
   }
 }
@@ -142,11 +168,15 @@ export async function uploadChatFile(file: File, onProgress?: (tick: UploadTick)
   }
 }
 
-export async function fetchCircleBlob(id: string): Promise<string> {
+export function circleFilePath(id: string): string {
+  return `/api/circle-file/${encodeURIComponent(id)}`;
+}
+
+export async function fetchCircleBlob(id: string, signal?: AbortSignal): Promise<string> {
   const head = new Headers();
   const token = getBearerToken();
   if (token) head.set("Authorization", `Bearer ${token}`);
-  const response = await fetch(`/api/circle-file/${id}`, { headers: head, credentials: "same-origin" });
+  const response = await fetch(circleFilePath(id), { headers: head, credentials: "same-origin", cache: "no-store", signal });
   if (!response.ok) throw new Error("Файл не открывается");
   const blob = await response.blob();
   const url = URL.createObjectURL(blob);

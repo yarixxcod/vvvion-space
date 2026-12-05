@@ -6,7 +6,7 @@ import { pastedFiles } from "@/lib/clipboard-images";
 import { ChatImage, ImageViewer } from "./chat-image";
 import {StickerPicker, StickerImage} from "@/components/yaronetic/sticker-picker";
 import {setRoomMessageLike} from "@/lib/social/messenger";
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { SourcePicker } from "@/components/yaronetic/source-picker";
 import { sizeLabel, UploadMeter, type UploadView } from "@/components/yaronetic/upload-meter";
 import { ArrowLeft,  AudioLines, BookOpen, Check, Library, Mic, Newspaper, Paperclip, Pause, Plus, Send, Smile, X } from "lucide-react";
@@ -23,13 +23,13 @@ import { useCircleNest } from "@/lib/circle-history";
 import { useEdgeBack } from "@/lib/gestures/use-edge-back";
 import { Holdable } from "@/components/yaronetic/hold-sheet";
 import { ReportDialog } from "@/components/yaronetic/report-dialog";
-import { isKnownSticker, stickerBody, stickerCode, stickerUrl } from "@/lib/stickers";
+import { isKnownSticker, stickerBody, stickerCode } from "@/lib/stickers";
 import {
   createGroup,
-  leaveRoom,
   listFriends,
   listRequests,
   listRoomMessages,
+  listRoomHistory,
   roomStamp,
   listRooms,
   openDm,
@@ -50,6 +50,8 @@ import { MusicCard } from "@/components/yaronetic/music-dock";
 import { ScreenClip } from "@/components/yaronetic/screen-clip";
 import { HoldHint } from "@/components/yaronetic/hold-hint";
 import { getBearerToken } from "@/lib/auth/client";
+import { useTx } from "@/lib/lang";
+import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { rememberJump } from "@/lib/jump";
 import { isMusicFile } from "@/lib/music/tags";
 import { splitChat } from "@/lib/screen/mark";
@@ -59,16 +61,10 @@ import { readMegaCard } from "@/lib/social/mega";
 import { megaFileUrl } from "@/lib/social/mega-upload";
 import { WishCarousel } from "@/components/yaronetic/wishes";
 import { cn } from "@/lib/utils";
-import { CIRCLE_MAX_BYTES, fetchCircleBlob, uploadCircleFile } from "@/lib/social/circle-upload";
+import { CIRCLE_MAX_BYTES, circleFilePath, fetchCircleBlob, uploadCircleFile } from "@/lib/social/circle-upload";
+import { mergeCircleRows, sendCircleBatch, shiftedCircleRows, threadedDraftKey, type CircleUploadBatch } from "@/lib/social/circle-outbox";
+import { CircleClearHistory, CircleContacts, CircleGroupActions, CircleMessageActions, type CircleMessageChange } from "./circle-management-ui";
 import { forgetImageBlob, rememberImageBlob } from "@/lib/image-download";
-
-const tones = ["#c4b5e8", "#9dccb6", "#e7c89a", "#e7a19c", "#9bb7d4", "#d7b4c8"];
-
-function tone(id: string) {
-  let n = 0;
-  for (const char of id) n = (n + char.charCodeAt(0)) % tones.length;
-  return tones[n] ?? tones[0];
-}
 
 function when(iso: string) {
   const date = new Date(iso);
@@ -92,12 +88,6 @@ function blobToBase64(blob: Blob): Promise<string> {
   });
 }
 
-function circleFileUrl(id: string): string {
-  const token = getBearerToken();
-  const path = `/api/circle-file/${id}`;
-  return token ? `${path}?t=${encodeURIComponent(token)}` : path;
-}
-
 function b64Url(b64: string, mime: string) {
   const bin = atob(b64);
   const bytes = new Uint8Array(bin.length);
@@ -113,6 +103,14 @@ const fileUrls = new Map<string, string>();
 export { useCircleUnread } from "./use-circle-unread";
 
 export function Messenger({ openRoom = null }: { openRoom?: string | null }) {
+  const owner = useCurrentUserState().user?.id;
+  return owner ? <MessengerSession key={owner} owner={owner} openRoom={openRoom} /> : null;
+}
+
+function MessengerSession({ owner, openRoom }: { owner: string; openRoom: string | null }) {
+  const openingDm = useRef(false);
+  const [openingPerson, setOpeningPerson] = useState<string | null>(null);
+  const outbox = useRef(new Map<string, UnsentRoomItems>());
   const [rooms, setRooms] = useState<RoomSummary[]>([]);
   const [agent, setAgent] = useState<Awaited<ReturnType<typeof readAgentProfile>>>(null);
   const [friends, setFriends] = useState<Person[]>([]);
@@ -203,6 +201,9 @@ export function Messenger({ openRoom = null }: { openRoom?: string | null }) {
   }, [query]);
 
   async function startWith(person: Person) {
+    if (openingDm.current) return;
+    openingDm.current = true;
+    setOpeningPerson(person.id);
     try {
       const room = await openDm({ data: person.id });
       setQuery("");
@@ -211,6 +212,9 @@ export function Messenger({ openRoom = null }: { openRoom?: string | null }) {
       void refreshLists();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Не удалось открыть диалог");
+    } finally {
+      openingDm.current = false;
+      setOpeningPerson(null);
     }
   }
 
@@ -249,7 +253,7 @@ export function Messenger({ openRoom = null }: { openRoom?: string | null }) {
                     key={person.id}
                     person={person}
                     action={
-                      person.relation === "friend"
+                      openingPerson === person.id ? "Открываем…" : person.relation === "friend"
                         ? "Написать"
                         : person.relation === "pending-out"
                           ? "Ждём"
@@ -257,7 +261,7 @@ export function Messenger({ openRoom = null }: { openRoom?: string | null }) {
                             ? "Принять"
                             : "Добавить"
                     }
-                    disabled={person.relation === "pending-out"}
+                    disabled={person.relation === "pending-out" || (person.relation === "friend" && openingPerson !== null)}
                     onClick={() => {
                       if (person.relation === "friend") void startWith(person);
                       else if (person.relation === "pending-in") {
@@ -371,11 +375,22 @@ export function Messenger({ openRoom = null }: { openRoom?: string | null }) {
               ))
             )}
           </section>
-          {friends.length > 0 && !found ? (
+          {!found ? (
             <section className="mt-3">
-              <p className="px-2 py-1 text-xs text-faint">Друзья</p>
+              <div className="flex items-center justify-between px-2">
+                <p className="py-1 text-xs text-faint">Друзья</p>
+                <CircleContacts onChanged={() => void refreshLists()} />
+              </div>
               {friends.map((person) => (
-                <PersonRow key={person.id} person={person} action="Написать" onClick={() => void startWith(person)} />
+                <div key={person.id} className="flex items-center gap-1 pr-1">
+                  <div className="min-w-0 flex-1">
+                    <PersonRow person={person} action={openingPerson === person.id ? "Открываем…" : "Написать"} disabled={openingPerson !== null} onClick={() => void startWith(person)} />
+                  </div>
+                  <CircleContacts peerId={person.id} onChanged={() => {
+                    if (rooms.find(r => r.id === roomId)?.peerId === person.id) closeRoom();
+                    else void refreshLists();
+                  }} />
+                </div>
               ))}
             </section>
           ) : null}
@@ -383,9 +398,15 @@ export function Messenger({ openRoom = null }: { openRoom?: string | null }) {
         <WishCarousel embedded />
       </div>
       <div className={cn("min-h-0 min-w-0 flex-1 flex-col", roomId ? "flex" : "hidden xl:flex")}>
-        {roomId === AGENT_ROOM_ID ? <AgentThread profile={agent} onProfile={setAgent} onBack={closeRoom} /> : roomId && active ? (
+        {roomId === AGENT_ROOM_ID ? <AgentThread profile={agent} onProfile={setAgent} onBack={closeRoom} /> : roomId && active && owner ? (
           <Thread
+            key={`${owner}:${active.id}`}
+            owner={owner}
+            outbox={outbox.current}
             room={active}
+            canWrite={active.kind === "group" || friends.some(friend => friend.id === active.peerId)}
+            otherRooms={rooms}
+            onRoomsChanged={() => void refreshLists()}
             onBack={closeRoom}
           />
         ) : (
@@ -457,10 +478,54 @@ function Avatar({ name, image, userId, size = 36 }: { name: string; image?: stri
   return <PersonFace name={name} image={image} size={size} userId={userId} />;
 }
 
-export function Thread({ room, onBack }: { room: RoomSummary; onBack: () => void }) {
+type InlineFile = { name: string; mime: string; data: string };
+type UploadRetry = CircleUploadBatch<File>;
+type VoiceRetry = { transcript: string; file: InlineFile };
+type UnsentRoomItems = { upload: UploadRetry | null; voice: VoiceRetry | null };
+
+function readThreadDraft(key: string): string {
+  if (typeof window === "undefined") return "";
+  try { return sessionStorage.getItem(key)?.slice(0, 4000) ?? ""; } catch { return ""; }
+}
+
+function saveThreadDraft(key: string, draft: string) {
+  try {
+    if (draft) sessionStorage.setItem(key, draft);
+    else sessionStorage.removeItem(key);
+  } catch { /* Storage may be unavailable in private mode. */ }
+}
+
+export function Thread({ room, owner, onBack, outbox, canWrite, otherRooms, onRoomsChanged }: {
+  room: RoomSummary; owner: string; onBack: () => void; outbox: Map<string, UnsentRoomItems>;
+  canWrite: boolean; otherRooms: RoomSummary[]; onRoomsChanged: () => void;
+}) {
+  const tx = useTx();
+  const draftKey = threadedDraftKey(owner, room.id);
   const [messages, setMessages] = useState<RoomMessage[] | null>(null);
-  const [draft, setDraft] = useState("");
+  const [loadFailure, setLoadFailure] = useState<string | null>(null);
+  const [older, setOlder] = useState<RoomMessage[]>([]);
+  const [hasMore, setHasMore] = useState<boolean | null>(null);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const olderBusy = useRef(false);
+  const scrollAnchor = useRef<{ height: number; top: number } | null>(null);
+  const [draft, setDraftValue] = useState(() => readThreadDraft(draftKey));
+  const draftRef = useRef(draft);
+  const setDraft = (value: string) => {
+    draftRef.current = value;
+    saveThreadDraft(draftKey, value);
+    setDraftValue(value);
+  };
   const [files, setFiles] = useState<File[]>([]);
+  const [retryUpload, setUploadState] = useState(() => outbox.get(draftKey)?.upload ?? null);
+  const [retryVoice, setVoiceState] = useState(() => outbox.get(draftKey)?.voice ?? null);
+  function saveUnsent(change: Partial<UnsentRoomItems>) {
+    const next = { upload: null, voice: null, ...outbox.get(draftKey), ...change };
+    if (next.upload || next.voice) outbox.set(draftKey, next);
+    else outbox.delete(draftKey);
+  }
+  const setRetryUpload = (item: UploadRetry | null) => { saveUnsent({ upload: item }); setUploadState(item); };
+  const setRetryVoice = (item: VoiceRetry | null) => { saveUnsent({ voice: item }); setVoiceState(item); };
+  const [reply, setReply] = useState<RoomMessage | null>(null);
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState<UploadView | null>(null);
   const [attachmentMenu,setAttachmentMenu]=useState(false);
@@ -472,41 +537,160 @@ export function Thread({ room, onBack }: { room: RoomSummary; onBack: () => void
   const [reportId, setReportId] = useState<string | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const textboxRef = useRef<HTMLTextAreaElement>(null);
   const uploadAbort = useRef<AbortController | null>(null);
   const stick = useRef(true);
   const busyRef = useRef(false);
+  const refreshNeeded = useRef(false);
+  const acknowledged = useRef(new Map<string, RoomMessage>());
+  const fetchEpoch = useRef(0);
+  const invalidateReads = useCallback(() => { fetchEpoch.current++; }, []);
+  const lastServerPage = useRef<RoomMessage[]>([]);
+  const loadedHistory = useRef(false);
+  const localUrls = useRef(new Set<string>());
   const heard = useRef<Set<string>>(new Set());
   const primed = useRef(false);
   const edge = useEdgeBack(true, onBack);
+  const rendered = messages && mergeCircleRows(older, messages);
 
-  async function like(message:RoomMessage){
-    if(liking.current.has(message.id)||message.id.startsWith("local-"))return;
-    liking.current.add(message.id);likeEpoch.current++;
-    setLikeBusy(v=>[...v,message.id]);
-    const liked=!message.liked;
-    setMessages(v=>v?.map(m=>m.id===message.id?{...m,liked,likes:Math.max(0,(m.likes||0)+(liked?1:-1))}:m)||null);
-    try{const next=await setRoomMessageLike({data:{roomId:room.id,messageId:message.id,liked}});setMessages(v=>v?.map(m=>m.id===message.id?{...m,...next}:m)||null);}
-    catch(e){setMessages(v=>v?.map(m=>m.id===message.id?{...m,liked:message.liked,likes:message.likes}:m)||null);toast.error(e instanceof Error?e.message:"Лайк не сохранился");}
-    finally{liking.current.delete(message.id);likeEpoch.current++;setLikeBusy(v=>v.filter(id=>id!==message.id));}
+  useEffect(() => {
+    const seen = new Set((messages ?? []).flatMap(message => message.files.map(file => file.id)));
+    for (const id of localUrls.current) {
+      if (seen.has(id)) continue;
+      const url = fileUrls.get(id);
+      if (url) { forgetImageBlob(url); URL.revokeObjectURL(url); }
+      fileUrls.delete(id);
+      localUrls.current.delete(id);
+    }
+  }, [messages]);
+
+  function optimisticFile(id: string, create: () => string) {
+    if (!fileUrls.has(id)) {
+      fileUrls.set(id, create());
+      localUrls.current.add(id);
+    }
   }
+
+  useEffect(() => {
+    const urls = localUrls.current;
+    return () => {
+      invalidateReads();
+      uploadAbort.current?.abort();
+      for (const id of urls) {
+        const url = fileUrls.get(id);
+        if (url) { forgetImageBlob(url); URL.revokeObjectURL(url); }
+        fileUrls.delete(id);
+      }
+      urls.clear();
+    };
+  }, [invalidateReads]);
+
+  async function like(message: RoomMessage) {
+    if (liking.current.has(message.id) || message.id.startsWith("local-")) return;
+    liking.current.add(message.id);
+    likeEpoch.current++;
+    setLikeBusy(current => [...current, message.id]);
+    const liked = !message.liked;
+    function paint(update: (row: RoomMessage) => RoomMessage) {
+      const change = (rows: RoomMessage[]) => rows.map(row => row.id === message.id ? update(row) : row);
+      setMessages(current => current && change(current));
+      setOlder(change);
+    }
+    paint(row => ({ ...row, liked, likes: Math.max(0, (row.likes || 0) + (liked ? 1 : -1)) }));
+    try {
+      const next = await setRoomMessageLike({ data: { roomId: room.id, messageId: message.id, liked } });
+      paint(row => ({ ...row, ...next }));
+    } catch (error) {
+      paint(row => ({ ...row, liked: message.liked, likes: message.likes }));
+      toast.error(error instanceof Error ? error.message : "Лайк не сохранился");
+    } finally {
+      liking.current.delete(message.id);
+      likeEpoch.current++;
+      refreshNeeded.current = true;
+      setLikeBusy(current => current.filter(id => id !== message.id));
+    }
+  }
+
   const pull = useCallback(async () => {
-    const epoch=likeEpoch.current;
+    const epoch = ++fetchEpoch.current;
+    const likes = likeEpoch.current;
     const rows = await listRoomMessages({ data: room.id });
-    if(epoch!==likeEpoch.current)return;
+    if (epoch !== fetchEpoch.current || likes !== likeEpoch.current) return false;
+    if (loadedHistory.current) {
+      const shifted = shiftedCircleRows(lastServerPage.current, rows);
+      if (shifted.length) setOlder(current => mergeCircleRows(current, shifted));
+    }
+    lastServerPage.current = rows;
+    for (const row of rows) acknowledged.current.delete(row.id);
+    refreshNeeded.current = false;
+    setLoadFailure(null);
     setMessages((current) => {
-      const pending = (current ?? []).filter((item) => item.id.startsWith("local-"));
-      const merged=rows.map(row=>{const old=current?.find(m=>m.id===row.id);return liking.current.has(row.id)&&old?{...row,liked:old.liked,likes:old.likes}:row;});
-      return pending.length ? [...merged, ...pending] : merged;
+      const pending = (current ?? []).filter(item => item.id.startsWith("local-"));
+      const previous = new Map(current?.map(message => [message.id, message]));
+      const merged = rows.map(row => {
+        const old = previous.get(row.id);
+        return liking.current.has(row.id) && old ? { ...row, liked: old.liked, likes: old.likes } : row;
+      });
+      return [...merged, ...acknowledged.current.values(), ...pending];
     });
+    return true;
   }, [room.id]);
+
+  async function loadOlder() {
+    if (olderBusy.current) return;
+    const first = (rendered ?? []).find(message => !message.id.startsWith("local-") && !acknowledged.current.has(message.id));
+    if (!first) return;
+    olderBusy.current = true;
+    setLoadingOlder(true);
+    try {
+      const { rows, hasMore: more } = await listRoomHistory({ data: { roomId: room.id, before: { id: first.id, createdAt: first.createdAt } } });
+      const el = scroller.current;
+      scrollAnchor.current = el ? { height: el.scrollHeight, top: el.scrollTop } : null;
+      stick.current = false;
+      loadedHistory.current = true;
+      setOlder(current => mergeCircleRows(rows, current));
+      setHasMore(more);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Не удалось загрузить историю");
+    } finally {
+      olderBusy.current = false;
+      setLoadingOlder(false);
+    }
+  }
+
+  useLayoutEffect(() => {
+    const anchor = scrollAnchor.current;
+    const el = scroller.current;
+    scrollAnchor.current = null;
+    if (anchor && el) el.scrollTop = el.scrollHeight - anchor.height + anchor.top;
+  }, [older]);
+
+  function settle(optimistic: RoomMessage, id: string, createdAt = optimistic.createdAt) {
+    // An acknowledged send is successful even if the next read fails.
+    const sent = { ...optimistic, id, createdAt };
+    acknowledged.current.set(id, sent);
+    refreshNeeded.current = true;
+    setMessages(current => [...(current ?? []).filter(item => item.id !== optimistic.id && item.id !== id), sent]);
+  }
+
+  function refreshAfterSend() {
+    refreshNeeded.current = true;
+    void pull().catch(() => {
+      refreshNeeded.current = true;
+      toast("Отправлено. Переписка обновится после восстановления связи.");
+    });
+  }
+
+  function forgetPending(id: string) {
+    setMessages(current => (current ?? []).filter(item => item.id !== id));
+  }
 
   useEffect(() => {
     let dead = false;
     setMessages(null);
     void pull().catch((err) => {
       if (!dead) {
-        setMessages([]);
-        toast.error(err instanceof Error ? err.message : "Переписка недоступна");
+        setLoadFailure(err instanceof Error ? err.message : "Переписка недоступна");
       }
     });
     // Neon egress: every 3 s ask for a tiny fingerprint of the room and download the
@@ -518,9 +702,8 @@ export function Thread({ room, onBack }: { room: RoomSummary; onBack: () => void
       checking = true;
       void roomStamp({ data: room.id })
         .then(async ({ stamp }) => {
-          if (dead || (seen !== null && stamp === seen)) return;
-          await pull();
-          seen = stamp;
+          if (dead || (!refreshNeeded.current && seen !== null && stamp === seen)) return;
+          if (await pull()) seen = stamp;
         })
         .catch(() => pull().catch(() => undefined))
         .finally(() => {
@@ -558,6 +741,38 @@ export function Thread({ room, onBack }: { room: RoomSummary; onBack: () => void
     el.scrollTop = el.scrollHeight;
   }, [messages]);
 
+  function onMessageChanged(change?: CircleMessageChange) {
+    if (change) {
+      fetchEpoch.current++;
+      refreshNeeded.current = true;
+      const editedAt = new Date().toISOString();
+      const update = (rows: RoomMessage[]) => change.action === "edit"
+        ? rows.map(row => row.id === change.id ? { ...row, body: change.body ?? row.body, editedAt } : row)
+        : rows.filter(row => row.id !== change.id);
+      acknowledged.current.delete(change.id);
+      lastServerPage.current = update(lastServerPage.current);
+      setOlder(update);
+      setMessages(rows => rows && update(rows));
+      if (change.action !== "edit") setReply(current => current?.id === change.id ? null : current);
+      void pull().catch(() => undefined);
+    }
+    onRoomsChanged();
+  }
+
+  function onHistoryCleared() {
+    fetchEpoch.current++;
+    refreshNeeded.current = true;
+    acknowledged.current.clear();
+    lastServerPage.current = [];
+    loadedHistory.current = false;
+    setOlder([]);
+    setHasMore(null);
+    setMessages([]);
+    setReply(null);
+    void pull().catch(() => undefined);
+    onRoomsChanged();
+  }
+
   async function onPick(list: FileList | File[] | null) {
     if (!list?.length) return;
     if (busyRef.current) return;
@@ -582,69 +797,78 @@ export function Thread({ room, onBack }: { room: RoomSummary; onBack: () => void
   }
 
   async function place(source: "book" | "video" | "disk" | "post" | "mega", id: string) {
+    if (busyRef.current || !canWrite) return;
+    busyRef.current = true;
+    setBusy(true);
     setFromCircle(false);
     try {
       await sendFromPlace({ data: { roomId: room.id, source, id } });
-      await pull();
+      refreshAfterSend();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Не отправилось");
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
     }
   }
 
-  async function sendAttachments(body: string) {
-    if (busyRef.current || files.length === 0) return;
+  async function sendAttachments(batch: UploadRetry, newBatch: boolean) {
+    if (busyRef.current || !canWrite || batch.index >= batch.files.length) return;
     busyRef.current = true;
     setBusy(true);
-    const pending = files;
-    const optimisticId = `local-${Date.now()}`;
+    const pending = batch.files;
+    const optimisticId = `local-${crypto.randomUUID()}`;
     const optimistic: RoomMessage = {
       id: optimisticId,
-      userId: "me",
+      userId: owner,
       name: "Вы",
       image: null,
-      body,
+      body: batch.body,
+      ...(newBatch && reply ? { replyTo: { id: reply.id, name: reply.name, body: reply.body } } : {}),
       mine: true,
       createdAt: new Date().toISOString(),
-      files: pending.map((file, index) => {
-        const id = `local-file-${optimisticId}-${index}`;
-        if (!fileUrls.has(id)) fileUrls.set(id, URL.createObjectURL(file));
+      files: pending.map((file, fileIndex) => {
+        const id = `local-file-${optimisticId}-${fileIndex}`;
+        optimisticFile(id, () => URL.createObjectURL(file));
         return { id, name: file.name, mime: file.type || "application/octet-stream", size: file.size, blob: true };
       }),
     };
-    setMessages((current) => [...(current ?? []), optimistic]);
-    setDraft("");
-    setFiles([]);
+    if (newBatch) {
+      setDraft("");
+      setFiles([]);
+      setReply(null);
+    }
+    setRetryUpload(null);
+    if (!batch.messageId) setMessages(current => [...(current ?? []), optimistic]);
     setStickers(false);
     haptic("medium");
     try {
-      let messageId = "";
-      for (let index = 0; index < pending.length; index += 1) {
-        const file = pending[index];
+      const sent = await sendCircleBatch(batch, async (file, checkpoint) => {
+        const index = checkpoint.index;
         const name = pending.length > 1 ? `${file.name} · ${index + 1} из ${pending.length}` : file.name;
         const ctrl = new AbortController();
         uploadAbort.current = ctrl;
         setProgress({ name, ratio: 0, loaded: 0, total: file.size, speed: 0 });
-        const sent = await uploadCircleFile({
+        return uploadCircleFile({
           roomId: room.id,
           file,
-          body: index === 0 ? body : "",
-          messageId: messageId || undefined,
-          onProgress: (tick) => setProgress({ name, ...tick }),
+          body: index === 0 ? batch.body : "",
+          messageId: checkpoint.messageId,
+          replyToId: checkpoint.replyToId,
+          onProgress: tick => setProgress({ name, ...tick }),
           signal: ctrl.signal,
         });
-        messageId = sent.messageId;
-      }
-      setMessages((current) => (current ?? []).filter((item) => item.id !== optimisticId));
-      await pull();
-    } catch (err) {
-      setMessages((current) => current?.filter((item) => item.id !== optimisticId) ?? []);
-      setDraft(body);
-      setFiles(pending);
-      const message = err instanceof Error ? err.message : "Не удалось отправить";
-      if (message === "Загрузка отменена") toast("Загрузка отменена");
-      else {
-        haptic("error");
-        toast.error(message);
+      });
+      if (sent.ok) {
+        settle(optimistic, sent.messageId);
+        refreshAfterSend();
+      } else {
+        forgetPending(optimisticId);
+        setRetryUpload(sent.retry);
+        if (sent.retry.messageId) refreshAfterSend();
+        const message = sent.error instanceof Error ? sent.error.message : "Не удалось отправить";
+        if (message === "Загрузка отменена") toast(message);
+        else { haptic("error"); toast.error(message); }
       }
     } finally {
       setProgress(null);
@@ -654,44 +878,47 @@ export function Thread({ room, onBack }: { room: RoomSummary; onBack: () => void
     }
   }
 
-  async function deliver(body: string, sent: { name: string; mime: string; data: string }[], clearDraft: boolean) {
-    if (busyRef.current || (!body && sent.length === 0)) return;
+  async function deliver(body: string, sent: InlineFile[], clearDraft: boolean, voice?: InlineFile) {
+    if (busyRef.current || !canWrite) {
+      if (voice) setRetryVoice({ file: voice, transcript: body });
+      return;
+    }
+    if (!body && sent.length === 0) return;
     busyRef.current = true;
     setBusy(true);
-    const optimisticId = `local-${Date.now()}`;
+    const optimisticId = `local-${crypto.randomUUID()}`;
+    const quote = clearDraft ? reply : null;
     const optimistic: RoomMessage = {
       id: optimisticId,
-      userId: "me",
+      userId: owner,
       name: "Вы",
       image: null,
       body,
+      ...(quote ? { replyTo: { id: quote.id, name: quote.name, body: quote.body } } : {}),
       mine: true,
       createdAt: new Date().toISOString(),
       files: sent.map((file, index) => {
         const id = `local-file-${optimisticId}-${index}`;
-        if (!fileUrls.has(id)) fileUrls.set(id, b64Url(file.data, file.mime));
-        return {
-          id,
-          name: file.name,
-          mime: file.mime,
-          size: Math.round((file.data.length * 3) / 4),
-        };
+        optimisticFile(id, () => b64Url(file.data, file.mime));
+        return { id, name: file.name, mime: file.mime, size: Math.round((file.data.length * 3) / 4) };
       }),
     };
-    setMessages((current) => [...(current ?? []), optimistic]);
-    if (clearDraft) {
-      setDraft("");
-      setFiles([]);
-    }
+    setMessages(current => [...(current ?? []), optimistic]);
+    if (clearDraft) { setDraft(""); setFiles([]); setReply(null); }
+    if (voice) setRetryVoice(null);
     setStickers(false);
     haptic("medium");
     try {
-      await sendRoomMessage({ data: { roomId: room.id, body, files: sent } });
-      setMessages((current) => (current ?? []).filter((item) => item.id !== optimisticId));
-      await pull();
+      const ack = await sendRoomMessage({ data: { roomId: room.id, body, files: sent, ...(quote ? { replyToId: quote.id } : {}) } });
+      settle(optimistic, ack.id, ack.createdAt);
+      refreshAfterSend();
     } catch (err) {
-      setMessages((current) => current?.filter((item) => item.id !== optimisticId) ?? []);
-      if (clearDraft) setDraft(body);
+      forgetPending(optimisticId);
+      if (clearDraft && !draftRef.current) {
+        setDraft(body);
+        setReply(current => current ?? quote);
+      }
+      if (voice) setRetryVoice({ file: voice, transcript: body });
       haptic("error");
       toast.error(err instanceof Error ? err.message : "Не удалось отправить");
     } finally {
@@ -703,8 +930,11 @@ export function Thread({ room, onBack }: { room: RoomSummary; onBack: () => void
   function submit(event?: FormEvent) {
     event?.preventDefault();
     const body = draft.trim();
-    if (!body && files.length === 0) return;
-    if (files.length > 0) void sendAttachments(body);
+    if (!canWrite || (!body && files.length === 0)) return;
+    if (files.length > 0) {
+      if (retryUpload) { toast("Сначала повторите или отмените предыдущую загрузку."); return; }
+      void sendAttachments({ body, files, index: 0, replyToId: reply?.id }, true);
+    }
     else void deliver(body, [], true);
   }
 
@@ -724,19 +954,9 @@ export function Thread({ room, onBack }: { room: RoomSummary; onBack: () => void
           <p className="truncate text-sm font-medium">{room.title}</p>
           <p className="text-xs text-faint">{room.kind === "group" ? "Группа" : "Личный диалог"}</p>
         </div>
-        {room.kind === "group" ? (
-          <button
-            type="button"
-            className="press h-9 rounded-xl px-2 text-xs text-muted"
-            onClick={() => {
-              void leaveRoom({ data: room.id })
-                .then(onBack)
-                .catch((err) => toast.error(err instanceof Error ? err.message : "Не удалось выйти"));
-            }}
-          >
-            Покинуть
-          </button>
-        ) : null}
+        <CircleClearHistory roomId={room.id} onCleared={onHistoryCleared} />
+        {room.kind === "group" ? <CircleGroupActions roomId={room.id} onChanged={onRoomsChanged} onLeave={onBack} />
+          : room.peerId ? <CircleContacts peerId={room.peerId} onChanged={onBack} /> : null}
       </header>
       <div
         ref={scroller}
@@ -746,12 +966,17 @@ export function Thread({ room, onBack }: { room: RoomSummary; onBack: () => void
           stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
         }}
       >
-        {messages === null ? (
-          <PageLoader compact />
-        ) : messages.length === 0 ? (
+        {((hasMore ?? ((messages?.filter(message => !message.id.startsWith("local-")).length ?? 0) >= 120))) ? (
+          <button type="button" className="mx-auto mb-3 block min-h-11 rounded-xl border border-line bg-elev px-4 text-sm text-muted" disabled={loadingOlder} onClick={() => void loadOlder()}>
+            {loadingOlder ? tx({ ru: "Загружаем…", en: "Loading…", kk: "Жүктелуде…" }) : tx({ ru: "Показать более ранние сообщения", en: "Show earlier messages", kk: "Бұрынғы хабарламаларды көрсету" })}
+          </button>
+        ) : null}
+        {rendered === null ? (
+          loadFailure ? <SectionUnavailable retry={() => void pull().catch(() => undefined)} /> : <PageLoader compact />
+        ) : rendered.length === 0 ? (
           <p className="text-sm text-muted">Напишите первое сообщение, стикер или голосовое.</p>
         ) : (
-          messages.map((message) => {
+          rendered.map((message) => {
             const code = stickerCode(message.body);
             const sticker = code && isKnownSticker(code) ? code : null;
             const voice = message.files.find((file) => file.mime.startsWith("audio/") && !isMusicFile(file.name, file.mime));
@@ -772,12 +997,12 @@ export function Thread({ room, onBack }: { room: RoomSummary; onBack: () => void
             return (
               <article key={message.id} className={cn("group/msg flex items-end gap-2", message.mine ? "justify-end" : "justify-start")}>
                 {message.mine ? null : <PersonFace name={message.name} image={message.image} size={28} userId={message.userId} />}
-                <div className={cn("flex max-w-[min(85%,32rem)] flex-col", photoOnly && "max-w-[16rem]", message.mine ? "items-end" : "items-start")}>
+                <div className={cn("flex min-w-0 max-w-[min(85%,32rem)] flex-col", photoOnly && "max-w-[16rem]", message.mine ? "items-end" : "items-start")}>
                   <div className="relative mb-3 max-w-full">
                     {sticker ? (
                       <Holdable text={sticker} liked={message.liked} onLike={local ? undefined : () => void like(message)} onReport={!message.mine && !local ? () => setReportId(message.id) : undefined} className="max-w-[9.5rem]">
                         <StickerImage code={sticker} />
-                        <Meta whenAt={message.createdAt} mine={message.mine} read={message.read} pending={local} />
+                        <Meta whenAt={message.createdAt} mine={message.mine} read={message.read} pending={local} group={room.kind === "group"} readBy={message.readBy} readerCount={message.readerCount} />
                       </Holdable>
                     ) : (
                       <Holdable
@@ -797,6 +1022,12 @@ export function Thread({ room, onBack }: { room: RoomSummary; onBack: () => void
                         {!message.mine && room.kind === "group" ? (
                           <p className="mb-0.5 text-xs font-medium text-muted">{message.name}</p>
                         ) : null}
+                        {message.replyTo ? (
+                          <blockquote className="mb-1 max-w-full truncate border-s-2 border-current/35 ps-2 text-xs opacity-80">
+                            <strong>{message.replyTo.name}</strong> · {message.replyTo.body || "Вложение"}
+                          </blockquote>
+                        ) : null}
+                        {message.editedAt ? <span className="sr-only">Изменено</span> : null}
                         {voice ? <VoiceNote file={voice} mine={message.mine} /> : null}
                         {clip.text && !voice ? <p className="bubble-text whitespace-pre-wrap break-words"><LinkText text={clip.text}/></p> : null}
                         {clip.text && voice ? <p className={cn("bubble-text mt-1 text-xs leading-relaxed", message.mine ? "text-accent-fg/80" : "text-muted")}><LinkText text={clip.text}/></p> : null}
@@ -817,12 +1048,17 @@ export function Thread({ room, onBack }: { room: RoomSummary; onBack: () => void
                         {others.map((file) => (
                           <Attachment key={file.id} file={file} mine={message.mine} />
                         ))}
-                        <Meta whenAt={message.createdAt} mine={message.mine} read={message.read} pending={local} faint={photoOnly || !message.mine} />
+                        <Meta whenAt={message.createdAt} mine={message.mine} read={message.read} pending={local} group={room.kind === "group"} readBy={message.readBy} readerCount={message.readerCount} faint={photoOnly || !message.mine} />
                       </Holdable>
                     )}
                     {!local ? <LikePin count={message.likes} liked={message.liked} busy={likeBusy.includes(message.id)} end onClick={() => void like(message)} /> : null}
                   </div>
                 </div>
+                {local ? null : <CircleMessageActions roomId={room.id} message={message} otherRooms={otherRooms}
+                  onChanged={onMessageChanged} onQuote={quoted => {
+                    setReply(quoted);
+                    window.requestAnimationFrame(() => textboxRef.current?.focus());
+                  }} />}
               </article>
             );
           })
@@ -841,7 +1077,31 @@ export function Thread({ room, onBack }: { room: RoomSummary; onBack: () => void
         onPost={(id) => void place("post", id)}
       />
       {reportId ? <ReportDialog targetType="message" targetId={reportId} onClose={() => setReportId(null)} /> : null}
-      <form className="border-t border-line bg-bg p-2" onSubmit={(event) => void submit(event)}>
+      {!canWrite ? <p className="border-t border-line bg-bg p-3 text-sm text-muted">{tx({
+        ru: "Отправлять сообщения можно только друзьям. История доступна для чтения.",
+        en: "Only friends can send messages here. You can still read the history.",
+        kk: "Мұнда тек достар хабарлама жібере алады. Тарихты әлі оқуға болады.",
+      })}</p> : <form className="border-t border-line bg-bg p-2" onSubmit={(event) => void submit(event)}>
+        {reply ? <div className="mb-2 flex items-center gap-2 rounded-xl border-s-2 border-accent bg-elev px-2 text-sm">
+          <p className="min-w-0 flex-1 truncate">Ответ {reply.name}: {reply.body || "Вложение"}</p>
+          <button type="button" className="grid size-11 place-items-center text-muted" aria-label="Не отвечать цитатой" onClick={() => setReply(null)}><X className="size-4" /></button>
+        </div> : null}
+        {retryUpload ? (
+          <div role="status" className="mb-2 flex flex-wrap items-center gap-2 rounded-2xl border border-line p-2 text-sm">
+            <span className="min-w-0 flex-1">{retryUpload.messageId
+              ? tx({ ru: "Часть файлов отправлена. Остальные можно догрузить.", en: "Some files were sent. You can resume the rest.", kk: "Кейбір файлдар жіберілді. Қалғанын жалғастыра аласыз." })
+              : tx({ ru: "Файлы не отправлены.", en: "Files were not sent.", kk: "Файлдар жіберілмеді." })}</span>
+            <button type="button" disabled={busy} className="min-h-11 px-2 text-accent" onClick={() => void sendAttachments(retryUpload, false)}>{tx({ ru: "Повторить", en: "Retry", kk: "Қайталау" })}</button>
+            <button type="button" disabled={busy} className="min-h-11 px-2 text-muted" onClick={() => setRetryUpload(null)}>{tx({ ru: "Не отправлять", en: "Discard", kk: "Жібермеу" })}</button>
+          </div>
+        ) : null}
+        {retryVoice ? (
+          <div role="status" className="mb-2 flex flex-wrap items-center gap-2 rounded-2xl border border-line p-2 text-sm">
+            <span className="min-w-0 flex-1">{tx({ ru: "Голосовое не отправлено. Запись сохранена.", en: "Voice message not sent. The recording is kept.", kk: "Дауыстық хабарлама жіберілмеді. Жазба сақталды." })}</span>
+            <button type="button" disabled={busy} className="min-h-11 px-2 text-accent" onClick={() => void deliver(retryVoice.transcript, [retryVoice.file], false, retryVoice.file)}>{tx({ ru: "Повторить", en: "Retry", kk: "Қайталау" })}</button>
+            <button type="button" disabled={busy} className="min-h-11 px-2 text-muted" onClick={() => setRetryVoice(null)}>{tx({ ru: "Удалить запись", en: "Discard recording", kk: "Жазбаны өшіру" })}</button>
+          </div>
+        ) : null}
         {attachmentMenu?<div className="mb-2 rounded-2xl border border-line bg-elev p-2"><button type="button" className="press flex min-h-11 w-full items-center justify-center gap-2 rounded-xl text-sm" onClick={()=>{setAttachmentMenu(false);fileRef.current?.click();}}><Paperclip className="size-4"/>Выбрать файл</button></div>:null}
         {progress ? (
           <div className="mb-2">
@@ -910,6 +1170,7 @@ export function Thread({ room, onBack }: { room: RoomSummary; onBack: () => void
             <Smile className="size-5" />
           </button>
           <textarea
+            ref={textboxRef}
             value={draft}
             rows={1}
             maxLength={4000}
@@ -938,12 +1199,12 @@ export function Thread({ room, onBack }: { room: RoomSummary; onBack: () => void
             </button>
           ) : (
             <VoiceHold
-              disabled={busy}
-              onSend={(file, transcript) => void deliver(transcript, [file], false)}
+              disabled={busy || Boolean(retryVoice)}
+              onSend={(file, transcript) => void deliver(transcript, [file], false, file)}
             />
           )}
         </div>
-      </form>
+      </form>}
     </div>
   );
 }
@@ -957,55 +1218,66 @@ function WaTicks({ read }: { read: boolean }) {
   );
 }
 
-function Meta({ whenAt, mine, read, pending, faint }: { whenAt: string; mine?: boolean; read?: boolean; pending: boolean; faint?: boolean }) {
+function Meta({ whenAt, mine, read, pending, faint, group, readBy, readerCount }: {
+  whenAt: string; mine?: boolean; read?: boolean; pending: boolean; faint?: boolean;
+  group?: boolean; readBy?: number; readerCount?: number;
+}) {
+  const tx = useTx();
+  const label = group && readerCount
+    ? read ? tx({ ru: "Прочитано всеми", en: "Read by everyone", kk: "Барлығы оқыды" })
+      : tx({ ru: `Прочитали ${readBy ?? 0} из ${readerCount}`, en: `Read by ${readBy ?? 0} of ${readerCount}`, kk: `${readerCount} адамның ${readBy ?? 0} оқыды` })
+    : read ? tx({ ru: "Прочитано", en: "Read", kk: "Оқылды" }) : tx({ ru: "Отправлено", en: "Sent", kk: "Жіберілді" });
   return (
     <p className={cn("mt-0.5 flex items-center justify-end gap-0.5 text-[11px] tabular-nums leading-none", faint || !mine ? "text-faint" : "text-accent-fg/75")}>
       <span>{when(whenAt)}</span>
-      {mine && !pending ? <span className="inline-flex" aria-label={read ? "Прочитано" : "Отправлено"}><WaTicks read={Boolean(read)} /></span> : null}
+      {mine && !pending ? <span className="inline-flex" role="img" aria-label={label} title={label}><WaTicks read={Boolean(read)} /></span> : null}
     </p>
   );
 }
 
-function useRoomImage(file: FileMeta): string | null {
-  const [url, setUrl] = useState<string | null>(fileUrls.get(file.id) ?? null);
-  const local = file.id.startsWith("local-");
-  useEffect(() => {
-    if (local || fileUrls.has(file.id)) {
-      setUrl(fileUrls.get(file.id) ?? null);
-      return;
-    }
-    if (file.blob) {
+const AUTO_ATTACHMENT_BYTES = 12_000_000;
 
-      let dead = false;
-      void fetchCircleBlob(file.id)
-        .then((next) => {
-          if (dead) {
-            forgetImageBlob(next);
-            URL.revokeObjectURL(next);
-            return;
-          }
-          fileUrls.set(file.id, next);
-          setUrl(next);
-        })
-        .catch(() => undefined);
-      return () => {
-        dead = true;
-      };
-    }
-    let dead = false;
-    void readRoomFile({ data: file.id })
-      .then((row) => {
-        if (dead) return;
-        const next = b64Url(row.data, row.mime);
-        fileUrls.set(file.id, next);
-        setUrl(next);
-      })
-      .catch(() => undefined);
+// Keep protected media URLs scoped to their mounted consumer. Cookie sessions can
+// stream large media in byte ranges; bearer-only sessions use request headers.
+function useRoomFileUrl(file: FileMeta, direct = false, defer = false) {
+  const local = file.id.startsWith("local-");
+  const cookieStream = file.blob && direct && !local && !getBearerToken();
+  const [loaded, setLoaded] = useState<{ id: string; url: string } | null>(null);
+  const [pending, setPending] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [request, setRequest] = useState<{ id: string; attempts: number } | null>(null);
+  const requested = request?.id === file.id;
+  const url = local ? fileUrls.get(file.id) ?? null : cookieStream ? circleFilePath(file.id) : loaded?.id === file.id ? loaded.url : null;
+
+  useEffect(() => {
+    if (local || cookieStream || (defer && !requested)) return;
+    let active = true;
+    let fetched: string | null = null;
+    const ctrl = new AbortController();
+    setPending(true);
+    setFailed(false);
+    const result = file.blob ? fetchCircleBlob(file.id, ctrl.signal) : readRoomFile({ data: file.id }).then(row => b64Url(row.data, row.mime));
+    void result.then((next) => {
+      fetched = next;
+      if (active) setLoaded({ id: file.id, url: next });
+      else { forgetImageBlob(next); URL.revokeObjectURL(next); }
+    }).catch(() => {
+      if (active) setFailed(true);
+    }).finally(() => {
+      if (active) setPending(false);
+    });
     return () => {
-      dead = true;
+      active = false;
+      ctrl.abort();
+      if (fetched) { forgetImageBlob(fetched); URL.revokeObjectURL(fetched); }
     };
-  }, [file.blob, file.id, file.size, local]);
-  return url;
+  }, [file.id, file.blob, local, cookieStream, defer, requested, request?.attempts]);
+
+  return { url, pending, failed, load: () => setRequest(current => ({ id: file.id, attempts: current?.id === file.id ? current.attempts + 1 : 1 })) };
+}
+
+function useRoomImage(file: FileMeta): string | null {
+  return useRoomFileUrl(file, true).url;
 }
 
 function PhotoPile({ files }: { files: FileMeta[] }) {
@@ -1048,83 +1320,36 @@ function Shot({ file, pile, style, onOpen }: { file: FileMeta; pile: boolean; st
   if (!url) return pile ? null : <LoaderMark className="vv-loader-sm mt-1.5" />;
   return (
     <button type="button" className={cn("block text-left", pile && "absolute")} style={style} onClick={() => onOpen(file)}>
-      <img src={url} alt={file.name} className={cn("rounded-xl object-cover", pile ? "h-[6.1rem] w-[7.1rem] shadow-md ring-2 ring-bg" : "max-h-44 max-w-[15rem] rounded-2xl")} />
+      <img src={url} loading="lazy" decoding="async" alt={file.name} className={cn("rounded-xl object-cover", pile ? "h-[6.1rem] w-[7.1rem] shadow-md ring-2 ring-bg" : "max-h-44 max-w-[15rem] rounded-2xl")} />
     </button>
   );
 }
 
 function Attachment({ file, mine }: { file: FileMeta; mine: boolean }) {
-  const [url, setUrl] = useState<string | null>(fileUrls.get(file.id) ?? null);
-  const local = file.id.startsWith("local-");
-
-  const stream = file.mime.startsWith("video/") && file.blob && !local;
-
-  useEffect(() => {
-    if (stream) return;
-    if (local || fileUrls.has(file.id)) {
-      setUrl(fileUrls.get(file.id) ?? null);
-      return;
-    }
-    if (file.blob) {
-      if (file.size > 12_000_000) return;
-      let dead = false;
-      void fetchCircleBlob(file.id)
-        .then((next) => {
-          if (dead) {
-            forgetImageBlob(next);
-            URL.revokeObjectURL(next);
-            return;
-          }
-          fileUrls.set(file.id, next);
-          setUrl(next);
-        })
-        .catch(() => undefined);
-      return () => {
-        dead = true;
-      };
-    }
-    let dead = false;
-    void readRoomFile({ data: file.id })
-      .then((row) => {
-        if (dead) return;
-        const next = b64Url(row.data, row.mime);
-        fileUrls.set(file.id, next);
-        setUrl(next);
-      })
-      .catch(() => undefined);
-    return () => {
-      dead = true;
-    };
-  }, [file.id, file.blob, file.size, local, stream]);
-
-  if (isMusicFile(file.name, file.mime)) {
-    const src = url || (file.blob && !local ? circleFileUrl(file.id) : null);
-    if (!src) return <LoaderMark className="vv-loader-sm mt-1.5" />;
-    return <MusicCard name={file.name} src={src} mine={mine} />;
-  }
+  const music = isMusicFile(file.name, file.mime);
+  const video = file.mime.startsWith("video/");
+  const { url, pending, failed, load } = useRoomFileUrl(file, music || video, Boolean(file.blob && file.size > AUTO_ATTACHMENT_BYTES));
 
   async function saveLarge() {
     try {
       const next = url || (await fetchCircleBlob(file.id));
-      if (!url) {
-        fileUrls.set(file.id, next);
-        setUrl(next);
-      }
       const link = document.createElement("a");
       link.href = next;
       link.download = file.name;
       link.click();
+      if (!url) window.setTimeout(() => { forgetImageBlob(next); URL.revokeObjectURL(next); }, 15_000);
     } catch {
       toast.error("Файл не открывается");
     }
   }
 
-  if (file.mime.startsWith("video/")) {
-    const src = url || (stream ? circleFileUrl(file.id) : null);
-    if (!src) {
-      return <LoaderMark className="vv-loader-sm mt-1.5" />;
-    }
-    return <FileVideo src={src} name={file.name} />;
+  if (music || video) {
+    if (url) return music ? <MusicCard name={file.name} src={url} mine={mine} /> : <FileVideo src={url} name={file.name} />;
+    return <button type="button" disabled={pending} className={chip(mine)} onClick={load}>
+      <Paperclip className="size-3.5 shrink-0" />
+      <span className="min-w-0 flex-1 truncate">{pending ? "Загружаем…" : failed ? "Загрузить ещё раз" : "Загрузить для воспроизведения"} · {file.name}</span>
+      <span className="shrink-0 opacity-70">{sizeLabel(file.size)}</span>
+    </button>;
   }
 
   if (file.mime.startsWith("image/") && url) {
@@ -1262,30 +1487,13 @@ function MegaCard({ id, mine }: { id: string; mine: boolean }) {
 }
 
 function VoiceNote({ file, mine }: { file: FileMeta; mine: boolean }) {
-  const [url, setUrl] = useState<string | null>(fileUrls.get(file.id) ?? null);
+  const { url, pending, load } = useRoomFileUrl(file, true, Boolean(file.blob && file.size > AUTO_ATTACHMENT_BYTES));
   const [playing, setPlaying] = useState(false);
   const [at, setAt] = useState(0);
   const [dur, setDur] = useState(0);
   const [text, setText] = useState<string | null>(null);
   const [reading, setReading] = useState(false);
   const audio = useRef<HTMLAudioElement | null>(null);
-  const local = file.id.startsWith("local-");
-
-  useEffect(() => {
-    if (local || fileUrls.has(file.id)) return;
-    let dead = false;
-    void readRoomFile({ data: file.id })
-      .then((row) => {
-        if (dead) return;
-        const next = b64Url(row.data, row.mime);
-        fileUrls.set(file.id, next);
-        setUrl(next);
-      })
-      .catch(() => undefined);
-    return () => {
-      dead = true;
-    };
-  }, [file.id, local]);
 
   function toggle() {
     const node = audio.current;
@@ -1324,9 +1532,9 @@ function VoiceNote({ file, mine }: { file: FileMeta; mine: boolean }) {
           "grid size-9 shrink-0 place-items-center rounded-full",
           mine ? "bg-accent-fg text-accent" : "bg-accent text-accent-fg",
         )}
-        aria-label={playing ? "Пауза" : "Слушать"}
-        disabled={!url}
-        onClick={toggle}
+        aria-label={!url ? "Загрузить голосовое" : playing ? "Пауза" : "Слушать"}
+        disabled={pending}
+        onClick={url ? toggle : load}
       >
         {playing ? <Pause className="size-4" /> : <Mic className="size-4" />}
       </button>

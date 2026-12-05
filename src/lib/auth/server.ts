@@ -278,14 +278,25 @@ export const auth = betterAuth({
         await sql`delete from direct_messages where from_user_id = ${id} or to_user_id = ${id}`;
         await sql`delete from post_likes where user_id = ${id} or post_id in (select id from posts where user_id = ${id})`;
         await sql`delete from posts where user_id = ${id}`;
+        const { queueCircleAccountBlobs, retryCircleBlobGc } = await import("@/lib/social/circle-blob-gc.server");
+        await queueCircleAccountBlobs(sql, id);
         await sql`delete from room_files where user_id = ${id}`;
         await sql`delete from room_messages where user_id = ${id}`;
         await sql`delete from room_members where user_id = ${id}`;
         await sql`delete from friend_links where from_id = ${id} or to_id = ${id}`;
         await sql`
+          update rooms r set created_by = m.user_id
+          from (
+            select distinct on (room_id) room_id, user_id from room_members
+            order by room_id, joined_at, user_id
+          ) m
+          where r.id = m.room_id and r.kind = 'group' and r.created_by = ${id}
+        `;
+        await sql`
           delete from rooms r
           where not exists (select 1 from room_members m where m.room_id = r.id)
         `;
+        retryCircleBlobGc();
       },
     },
   },

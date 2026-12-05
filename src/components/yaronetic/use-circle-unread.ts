@@ -22,12 +22,15 @@ export function useCircleUnread(enabled: boolean) {
     let ticks = 0;
     let roomsAt = -1;
     let roomsN = -1;
+    let counting = false;
+    let listing = false;
     const pull = () => {
-      if (document.hidden && !nativeShell()) return;
+      if (counting || (document.hidden && !nativeShell())) return;
+      counting = true;
       const tick = ticks++;
       void countUnread()
         .then((row) => {
-          if (dead) return;
+          if (dead || !Number.isSafeInteger(row.n) || row.n < 0) return;
           if (!document.hidden && seen.current != null && row.n > seen.current) playSound("message");
           seen.current = row.n;
           setN(row.n);
@@ -43,9 +46,12 @@ export function useCircleUnread(enabled: boolean) {
             pullRooms();
           }
         })
-        .catch(() => undefined);
+        .catch(() => { /* A failed poll must not replace a known badge with zero. */ })
+        .finally(() => { counting = false; });
     };
     const pullRooms = () => {
+      if (listing) return;
+      listing = true;
       void listRooms()
         .then((rooms) => {
           if (dead) return;
@@ -77,13 +83,21 @@ export function useCircleUnread(enabled: boolean) {
             if (!live.has(id)) roomsSeen.current.delete(id);
           }
         })
-        .catch(() => undefined);
+        .catch(() => { roomsAt = -1; })
+        .finally(() => { listing = false; });
     };
     pull();
+    const restore = () => {
+      if (!document.hidden) pull();
+    };
     const timer = window.setInterval(pull, 8000);
+    window.addEventListener("online", restore);
+    document.addEventListener("visibilitychange", restore);
     return () => {
       dead = true;
       window.clearInterval(timer);
+      window.removeEventListener("online", restore);
+      document.removeEventListener("visibilitychange", restore);
     };
   }, [enabled]);
   return n;

@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { dbSource, withTransaction, type Sql } from "@/lib/db";
+import { queueCircleAccountBlobs, retryCircleBlobGc } from "./circle-blob-gc.server";
 
 const ownedTables = [
   "account_limits", "calendar_reminder_queue", "chat_attempts", "checkin_links",
@@ -19,8 +20,11 @@ export async function purgeMemberRows(sql: Sql, id: string, email: string) {
   await sql`update posts set parent_id = null where user_id <> ${id} and parent_id in (select id from posts where user_id = ${id})`;
   await sql`delete from posts where user_id = ${id}`;
 
-  await sql`delete from file_chunks where id in (select id from file_uploads where user_id = ${id})`;
-  await sql`delete from file_uploads where user_id = ${id}`;
+  await queueCircleAccountBlobs(sql, id);
+  // Bookshelf uploads do not use Circle's filesystem fallback. Circle stays
+  // queued until after commit, because another retained file may share a blob.
+  await sql`delete from file_chunks where id in (select id from file_uploads where user_id = ${id} and room_id = 'shelf')`;
+  await sql`delete from file_uploads where user_id = ${id} and room_id = 'shelf'`;
   await sql`delete from room_files where user_id = ${id}`;
   await sql`delete from room_messages where user_id = ${id}`;
   await sql`
@@ -66,7 +70,7 @@ export async function purgeMemberRows(sql: Sql, id: string, email: string) {
 
 export async function eraseMember(adminId: string, id: string, confirmation: string) {
   if (id === adminId) throw new Error("Свой аккаунт удаляется в настройках профиля.");
-  return withTransaction(async (sql) => {
+  const result = await withTransaction(async (sql) => {
     const [user] = await sql<{ email: string; name: string }>`
       select email, name from "user" where id = ${id} for update
     `;
@@ -94,4 +98,6 @@ export async function eraseMember(adminId: string, id: string, confirmation: str
     await eraseMemoryObject(id, protection.memory);
     await purgeMemberRows(sql, id, user.email);
   });
+  retryCircleBlobGc();
+  return result;
 }

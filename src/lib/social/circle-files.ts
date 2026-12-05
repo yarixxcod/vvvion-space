@@ -6,7 +6,8 @@ import { Readable } from "node:stream";
 import { acceptUpload, claimedMime, serveFile } from "@/lib/social/file-accept";
 import { byteRange } from "@/lib/http/byte-range";
 import { storedBytesResponse } from "@/lib/http/db-blob";
-import { getSql } from "@/lib/db";
+import { getSql, withTransaction, type Sql } from "@/lib/db";
+import { lockCirclePair, lockCircleSend } from "./circle-send-policy.server";
 import { assertActive } from "@/lib/social/access";
 import { grantAchievement } from "@/lib/social/achievements";
 
@@ -44,13 +45,9 @@ function isUuid(value: string): boolean {
 }
 
 const requireUser = createServerOnlyFn(async (request: Request): Promise<string | Response> => {
-  const headers = new Headers(request.headers);
-  const token = new URL(request.url).searchParams.get("t");
-  if (!headers.get("authorization") && token && token.length >= 16 && token.length <= 2000 && /^[\w.~+/-]+=*$/.test(token)) {
-    headers.set("authorization", `Bearer ${token}`);
-  }
   const { auth } = await import("@/lib/auth/server");
-  const session = await auth.api.getSession({ headers });
+  // Use the normal cookie or Authorization header only, never URL credentials.
+  const session = await auth.api.getSession({ headers: request.headers });
   const id = session?.user?.id;
   if (!id) return json(401, { message: "Нужен аккаунт" });
   try {
@@ -61,26 +58,29 @@ const requireUser = createServerOnlyFn(async (request: Request): Promise<string 
   return id;
 });
 
-async function assertMember(roomId: string, userId: string): Promise<"dm" | "group"> {
-  const sql = await getSql();
+async function assertMember(roomId: string, userId: string, sql?: Sql, requireContact = false): Promise<"dm" | "group"> {
+  sql ??= await getSql();
   const rows = await sql<{ kind: string }>`
     select r.kind
     from rooms r
     join room_members m on m.room_id = r.id and m.user_id = ${userId}
     where r.id = ${roomId}
+      and (not ${requireContact} or r.kind <> 'dm' or not exists (
+        select 1 from room_members p where p.room_id = r.id and p.user_id <> ${userId}
+          and circle_has_block(${userId}, p.user_id)
+      ))
   `;
   const kind = rows[0]?.kind;
   if (kind !== "dm" && kind !== "group") throw new Error("Переписка не найдена");
   return kind;
 }
 
-async function isFriend(me: string, other: string): Promise<boolean> {
-  const sql = await getSql();
+async function isFriend(me: string, other: string, sql: Sql): Promise<boolean> {
   const { assertAgentRecipient } = await import("./circle-agent.server");
   await assertAgentRecipient(other, sql);
   const rows = await sql<{ n: number }>`
     select count(*) as n from friend_links
-    where status = 'accepted'
+    where status = 'accepted' and not circle_has_block(${me}, ${other})
       and ((from_id = ${me} and to_id = ${other}) or (from_id = ${other} and to_id = ${me}))
   `;
   return Number(rows[0]?.n ?? 0) > 0;
@@ -91,21 +91,12 @@ function paths(id: string): { bin: string; meta: string } {
   return { bin: join(dir, id), meta: join(dir, `${id}.json`) };
 }
 
-async function readMeta(id: string): Promise<Meta | null> {
-  const sql = await getSql();
-  const rows = await sql<{
-    user_id: string;
-    room_id: string;
-    name: string;
-    mime: string;
-    size: number;
-    received: number;
-    next_idx: number;
-  }>`
-    select user_id, room_id, name, mime, size, received, next_idx
-    from file_uploads
-    where id = ${id}
-  `;
+async function readMeta(id: string, sql?: Sql, lock = false): Promise<Meta | null> {
+  sql ??= await getSql();
+  type Row = { user_id: string; room_id: string; name: string; mime: string; size: number; received: number; next_idx: number };
+  const rows = lock
+    ? await sql<Row>`select user_id, room_id, name, mime, size, received, next_idx from file_uploads where id = ${id} for update`
+    : await sql<Row>`select user_id, room_id, name, mime, size, received, next_idx from file_uploads where id = ${id}`;
   const row = rows[0];
   if (!row) return null;
   return {
@@ -146,7 +137,7 @@ async function startUpload(userId: string, body: Record<string, unknown>): Promi
   const roomId = chat ? "chat" : typeof body.roomId === "string" ? body.roomId.trim() : "";
   if (!chat) {
     if (!isUuid(roomId)) throw new Error("Переписка не найдена");
-    await assertMember(roomId, userId);
+    await assertMember(roomId, userId, undefined, true);
   }
   const size = typeof body.size === "number" ? body.size : Number(body.size);
   if (!Number.isFinite(size) || size < 1 || size > CIRCLE_MAX) throw new Error("Файл больше 200 МБ");
@@ -166,44 +157,39 @@ async function startUpload(userId: string, body: Record<string, unknown>): Promi
 async function takeChunk(userId: string, body: Record<string, unknown>): Promise<Response> {
   const id = typeof body.id === "string" ? body.id : "";
   if (!isUuid(id)) throw new Error("Загрузка не найдена");
-  const meta = await readMeta(id);
-  if (!meta || meta.userId !== userId) throw new Error("Загрузка не найдена");
   const index = typeof body.index === "number" ? body.index : Number(body.index);
-  if (index !== meta.next) throw new Error("Кусок файла пришёл не по порядку");
   const data = typeof body.data === "string" ? body.data.replace(/\s/g, "") : "";
-  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(data)) throw new Error("Файл не удалось прочитать");
+  if (!Number.isSafeInteger(index) || index < 0 || data.length > Math.ceil(CHUNK_MAX / 3) * 4 || !/^[A-Za-z0-9+/]+={0,2}$/.test(data)) {
+    throw new Error("Файл не удалось прочитать");
+  }
   const bytes = Buffer.from(data, "base64");
   if (bytes.length < 1 || bytes.length > CHUNK_MAX) throw new Error("Слишком большой кусок файла");
-  if (meta.received + bytes.length > meta.size) throw new Error("Файл больше заявленного размера");
-  const sql = await getSql();
-  await sql`
-    with inserted as (
-      insert into file_chunks (id, idx, data, bytes)
-      values (${id}, ${index}, ${data}, ${bytes.length})
-      returning idx
-    )
-    update file_uploads
-    set received = received + ${bytes.length}, next_idx = next_idx + 1
-    where id = ${id} and exists (select 1 from inserted)
-  `;
-  return json(200, { received: meta.received + bytes.length });
+  return withTransaction(async (sql) => {
+    const meta = await readMeta(id, sql, true);
+    if (!meta || meta.userId !== userId) throw new Error("Загрузка не найдена");
+    if (index !== meta.next) throw new Error("Кусок файла пришёл не по порядку");
+    if (meta.received + bytes.length > meta.size) throw new Error("Файл больше заявленного размера");
+    await sql`insert into file_chunks (id, idx, data, bytes) values (${id}, ${index}, ${data}, ${bytes.length})`;
+    await sql`update file_uploads set received = received + ${bytes.length}, next_idx = next_idx + 1 where id = ${id}`;
+    return json(200, { received: meta.received + bytes.length });
+  });
 }
 
 async function cancelUpload(userId: string, body: Record<string, unknown>): Promise<Response> {
   const id = typeof body.id === "string" ? body.id : "";
   if (!isUuid(id)) return json(400, { message: "Загрузка не найдена" });
-  const meta = await readMeta(id);
-  if (!meta || meta.userId !== userId) return json(200, { ok: true });
-  const sql = await getSql();
-  const placed = await sql<{ id: string }>`select id from room_files where id = ${id} limit 1`;
-  if (placed.length) return json(400, { message: "Файл уже сохранён" });
-  await sql`delete from file_chunks where id = ${id}`;
-  await sql`delete from file_uploads where id = ${id} and user_id = ${userId}`;
-  return json(200, { ok: true });
+  return withTransaction(async (sql) => {
+    const meta = await readMeta(id, sql, true);
+    if (!meta || meta.userId !== userId) return json(200, { ok: true });
+    const placed = await sql<{ id: string }>`select id from room_files where id = ${id}`;
+    if (placed.length) return json(400, { message: "Файл уже сохранён" });
+    await sql`delete from file_chunks where id = ${id}`;
+    await sql`delete from file_uploads where id = ${id} and user_id = ${userId}`;
+    return json(200, { ok: true });
+  });
 }
 
-async function signedMime(id: string, claimed: string): Promise<string> {
-  const sql = await getSql();
+async function signedMime(id: string, claimed: string, sql: Sql): Promise<string> {
   const rows = await sql<{ data: string }>`select data from file_chunks where id = ${id} and idx = 0`;
   const head = Buffer.from(rows[0]?.data || "", "base64").subarray(0, 64);
   const mime = acceptUpload(claimed, head);
@@ -214,71 +200,99 @@ async function signedMime(id: string, claimed: string): Promise<string> {
 async function finishUpload(userId: string, body: Record<string, unknown>): Promise<Response> {
   const id = typeof body.id === "string" ? body.id : "";
   if (!isUuid(id)) throw new Error("Загрузка не найдена");
-  const meta = await readMeta(id);
-  if (!meta || meta.userId !== userId) throw new Error("Загрузка не найдена");
-  if (meta.received !== meta.size) throw new Error("Файл загрузился не целиком");
-  const mime = await signedMime(id, meta.mime);
-  const sql = await getSql();
-  await sql`update file_uploads set mime = ${mime} where id = ${id}`;
-  meta.mime = mime;
-  if (meta.roomId === "chat" || body.scope === "chat") {
-    void grantAchievement(userId, "file");
-    return json(200, { id });
-  }
   const text = typeof body.body === "string" ? body.body.trim().slice(0, 4000) : "";
   const attachTo = typeof body.messageId === "string" ? body.messageId.trim() : "";
-  const kind = await assertMember(meta.roomId, userId);
-  if (kind === "dm") {
-    const peers = await sql<{ user_id: string }>`
-      select user_id from room_members where room_id = ${meta.roomId} and user_id <> ${userId}
+  if (attachTo && !isUuid(attachTo)) throw new Error("Сообщение не найдено");
+  const replyTo = !attachTo && typeof body.replyToId === "string" ? body.replyToId.trim() : "";
+  if (replyTo && !isUuid(replyTo)) throw new Error("Сообщение не найдено");
+
+  const result = await withTransaction(async (sql) => {
+    const initial = await readMeta(id, sql);
+    if (!initial || initial.userId !== userId) throw new Error("Загрузка не найдена");
+    if (initial.roomId === "chat") {
+      const meta = await readMeta(id, sql, true);
+      if (!meta || meta.received !== meta.size) throw new Error("Файл загрузился не целиком");
+      const mime = await signedMime(id, meta.mime, sql);
+      await sql`update file_uploads set mime = ${mime} where id = ${id}`;
+      return { type: "chat" as const };
+    }
+
+    const kind = await assertMember(initial.roomId, userId, sql);
+    let peer: string | undefined;
+    if (kind === "dm") {
+      const peers = await sql<{ user_id: string }>`
+        select user_id from room_members where room_id = ${initial.roomId} and user_id <> ${userId}
+      `;
+      peer = peers[0]?.user_id;
+      if (!peer) throw new Error("Переписка не найдена");
+      await lockCirclePair(sql, userId, peer);
+    }
+    // Same order as other message writes: pair, sender, room, then upload row.
+    await lockCircleSend(sql, userId, { messages: 0, files: 0 });
+    const rooms = await sql<{ id: string }>`select id from rooms where id = ${initial.roomId} for update`;
+    if (!rooms.length) throw new Error("Переписка не найдена");
+    await assertMember(initial.roomId, userId, sql);
+    const meta = await readMeta(id, sql, true);
+    if (!meta || meta.received !== meta.size) throw new Error("Файл загрузился не целиком");
+    const placed = await sql<{ message_id: string }>`
+      select message_id from room_files where id = ${id} and room_id = ${meta.roomId} and user_id = ${userId}
     `;
-    const peer = peers[0]?.user_id;
-    if (!peer || !(await isFriend(userId, peer))) throw new Error("Этот диалог доступен только друзьям");
-  }
-  let messageId = attachTo;
-  if (messageId) {
-    if (!isUuid(messageId)) throw new Error("Сообщение не найдено");
-    const rows = await sql<{ id: string }>`
-      select id from room_messages
-      where id = ${messageId} and room_id = ${meta.roomId} and user_id = ${userId}
-    `;
-    if (!rows.length) throw new Error("Сообщение не найдено");
-  } else {
-    const recent = await sql<{ n: number }>`
-      select count(*) as n from room_messages
-      where user_id = ${userId} and created_at > now() - interval '10 minutes'
-    `;
-    if (Number(recent[0]?.n ?? 0) >= 40) throw new Error("Слишком много сообщений. Подождите немного.");
-    messageId = crypto.randomUUID();
+    // A closed connection after COMMIT must not create a second message on retry.
+    if (placed[0]) {
+      if (attachTo && attachTo !== placed[0].message_id) throw new Error("Файл уже прикреплён к другому сообщению");
+      return { type: "existing" as const, messageId: placed[0].message_id };
+    }
+    if (kind === "dm" && (!peer || !(await isFriend(userId, peer, sql)))) {
+      throw new Error("Этот диалог доступен только друзьям");
+    }
+    await lockCircleSend(sql, userId, { messages: attachTo ? 0 : 1, files: 1 });
+    const mime = await signedMime(id, meta.mime, sql);
+    await sql`update file_uploads set mime = ${mime} where id = ${id}`;
+    const messageId = attachTo || crypto.randomUUID();
+    if (attachTo) {
+      const rows = await sql<{ id: string }>`
+        select id from room_messages
+        where id = ${messageId} and room_id = ${meta.roomId} and user_id = ${userId}
+      `;
+      if (!rows.length) throw new Error("Сообщение не найдено");
+    } else {
+      if (replyTo) {
+        const target = await sql<{ id: string }>`
+          select m.id from room_messages m where m.id = ${replyTo} and m.room_id = ${meta.roomId}
+            and not exists (select 1 from circle_hidden_messages h where h.message_id = m.id and h.user_id = ${userId})
+        `;
+        if (!target.length) throw new Error("Сообщение не найдено");
+      }
+      await sql`
+        insert into room_messages (id, room_id, user_id, body, reply_to_id)
+        values (${messageId}, ${meta.roomId}, ${userId}, ${text}, ${replyTo || null})
+      `;
+    }
     await sql`
-      insert into room_messages (id, room_id, user_id, body)
-      values (${messageId}, ${meta.roomId}, ${userId}, ${text})
+      insert into room_files (id, room_id, message_id, user_id, name, mime, size, data, blob_path)
+      values (${id}, ${meta.roomId}, ${messageId}, ${userId}, ${meta.name}, ${mime}, ${meta.size}, '', ${id})
     `;
-  }
-  await sql`
-    insert into room_files (id, room_id, message_id, user_id, name, mime, size, data, blob_path)
-    values (${id}, ${meta.roomId}, ${messageId}, ${userId}, ${meta.name}, ${meta.mime}, ${meta.size}, ${""}, ${id})
-  `;
-  await sql`update rooms set updated_at = now() where id = ${meta.roomId}`;
-  await sql`
-    update room_members set last_read_at = now()
-    where room_id = ${meta.roomId} and user_id = ${userId}
-  `;
-  void grantAchievement(userId, "file");
-  const roomId = meta.roomId;
-  const preview = text || "Файл";
+    await sql`update rooms set updated_at = now() where id = ${meta.roomId}`;
+    return { type: "committed" as const, messageId, kind, roomId: meta.roomId };
+  });
+  if (result.type === "existing") return json(200, { messageId: result.messageId });
+  void grantAchievement(userId, "file").catch(() => undefined);
+  if (result.type === "chat") return json(200, { id });
   void import("@/lib/social/telegram.server")
     .then(async ({ notifyUser, senderName }) => {
+      const sql = await getSql();
       const members = await sql<{ user_id: string }>`
-        select user_id from room_members where room_id = ${roomId} and user_id <> ${userId}
+        select user_id from room_members where room_id = ${result.roomId} and user_id <> ${userId}
+          and not circle_has_block(${userId}, user_id)
       `;
       if (!members.length) return;
       const name = await senderName(userId);
-      const line = kind === "group" ? `${name} в группе:\n${preview}` : `Сообщение от ${name}:\n${preview}`;
+      const preview = text || "Файл";
+      const line = result.kind === "group" ? `${name} в группе:\n${preview}` : `Сообщение от ${name}:\n${preview}`;
       await Promise.all(members.map((member) => notifyUser(member.user_id, line)));
     })
     .catch(() => undefined);
-  return json(200, { messageId });
+  return json(200, { messageId: result.messageId });
 }
 
 function applyRange(headers: Headers, range: { start: number; end: number }, size: number): Headers {
@@ -312,7 +326,7 @@ async function chunkBody(request: Request, id: string, name: string, mime: strin
   const headers = new Headers({
     "content-type": served.type,
     "content-length": String(total),
-    "cache-control": "private, max-age=3600",
+    "cache-control": "private, no-store",
     "x-content-type-options": "nosniff",
     "accept-ranges": "bytes",
     "content-disposition": `${served.inline ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(filename)}`,
@@ -364,8 +378,10 @@ export async function readCircleFile(request: Request, id: string): Promise<Resp
   // and the inline case below reads only the slice it answers with.
   const rows = await sql<{ name: string; mime: string; size: number; room_id: string; blob_path: string | null; chars: number; tail: string | null }>`
     select name, mime, size, room_id, blob_path, length(data) as chars, right(data, 2) as tail
-    from room_files
-    where id = ${id}
+    from room_files f
+    where f.id = ${id} and not exists (
+      select 1 from circle_hidden_messages h where h.message_id = f.message_id and h.user_id = ${userId}
+    )
   `;
   const file = rows[0];
   if (!file) {
@@ -383,7 +399,7 @@ export async function readCircleFile(request: Request, id: string): Promise<Resp
   const served = serveFile(file.mime);
   const headers = new Headers({
     "content-type": served.type,
-    "cache-control": "private, max-age=3600",
+    "cache-control": "private, no-store",
     "x-content-type-options": "nosniff",
     "content-disposition": `${served.inline ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(filename)}`,
   });

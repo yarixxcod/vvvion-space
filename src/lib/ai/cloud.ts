@@ -1,13 +1,12 @@
 import { cleanSearchSummary, type SearchSummary } from "./search-types";
 import { createServerFn } from "@tanstack/react-start";
-import { getSql } from "@/lib/db";
+import { getSql, withTransaction } from "@/lib/db";
+import { fitsCloudChat, MAX_CLOUD_MESSAGE_CONTENT } from "./cloud-budget";
 import { authMiddleware } from "@/lib/auth/middleware";
 import type { Chat, ChatFile, ChatMessage, Source } from "@/lib/ai/types";
 import { isDiskPath } from "@/lib/social/disk-path";
 
 const MAX_CHATS = 80;
-const MAX_MESSAGES = 80;
-const MAX_CONTENT = 1_000_000;
 
 function keepImageUrl(value: unknown): string | undefined {
   if (typeof value !== "string") return undefined;
@@ -29,7 +28,7 @@ function asMessage(value: unknown): ChatMessage | null {
   const raw = value as Partial<ChatMessage>;
   if (raw.role !== "user" && raw.role !== "assistant") return null;
   if (typeof raw.id !== "string" || !raw.id.trim()) return null;
-  const content = typeof raw.content === "string" ? raw.content.slice(0, MAX_CONTENT) : "";
+  const content = typeof raw.content === "string" ? raw.content : "";
   const createdAt = typeof raw.createdAt === "number" && Number.isFinite(raw.createdAt) ? raw.createdAt : Date.now();
   const message: ChatMessage = {
     id: raw.id.slice(0, 80),
@@ -124,7 +123,7 @@ function asMessage(value: unknown): ChatMessage | null {
   return message;
 }
 
-function asChat(value: unknown): Chat {
+export function asCloudChat(value: unknown): Chat {
   if (!value || typeof value !== "object") throw new Error("Не удалось сохранить диалог");
   const raw = value as Partial<Chat>;
   const id = asId(raw.id);
@@ -134,7 +133,7 @@ function asChat(value: unknown): Chat {
   const updatedAt =
     typeof raw.updatedAt === "number" && Number.isFinite(raw.updatedAt) ? raw.updatedAt : createdAt;
   const messages = Array.isArray(raw.messages)
-    ? raw.messages.map(asMessage).filter((item): item is ChatMessage => item !== null).slice(-MAX_MESSAGES)
+    ? raw.messages.map(asMessage).filter((item): item is ChatMessage => item !== null)
     : [];
   return { id, title, createdAt, updatedAt, messages, unread: raw.unread === true };
 }
@@ -206,72 +205,75 @@ export const cloudChatsStamp = createServerFn({ method: "GET" })
 
 export const saveCloudChat = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .validator(asChat)
-  .handler(async ({ context, data }): Promise<{ ok: true }> => {
-    const sql = await getSql();
-    const messages = JSON.stringify(data.messages);
-    // Only the stored LAST assistant reply (id + length) decides `keepStored`, so ask the database
-    // for just that instead of downloading the whole chat on every save.
-    const stored = await sql<{ id: string; len: number | string }>`
-      select left(e->>'id', 80) as id,
-             -- UTF-16 length, like JS String.length (characters outside the BMP count twice)
-             length(coalesce(e->>'content', ''))
-               + length(regexp_replace(coalesce(e->>'content', ''), '[^\\U00010000-\\U0010FFFF]', '', 'g')) as len
-      from saved_chats c
-      cross join lateral (
-        select t.e
-        from jsonb_array_elements(
-          case jsonb_typeof(c.messages)
-            when 'array' then c.messages
-            when 'string' then (c.messages #>> '{}')::jsonb
-            else '[]'::jsonb
-          end
-        ) with ordinality as t(e, i)
-        where t.e->>'role' = 'assistant' and btrim(coalesce(t.e->>'id', '')) <> ''
-        order by t.i desc
-        limit 1
-      ) last
-      where c.id = ${data.id} and c.user_id = ${context.userId}
-    `;
-    const prevReply = stored[0] ? { id: stored[0].id, length: Number(stored[0].len) } : undefined;
-    const nextReply = [...data.messages].reverse().find((item) => item.role === "assistant");
-    const keepStored = Boolean(
-      prevReply &&
-        nextReply &&
-        prevReply.id === nextReply.id &&
-        prevReply.length > nextReply.content.length &&
-        !nextReply.stopped,
-    );
-    await sql`
+  .validator(asCloudChat)
+  .handler(({ context, data }) => persistCloudChat(context.userId, data));
+
+export async function persistCloudChat(userId: string, data: Chat): Promise<{ ok: true } | { ok: false; reason: "size" | "stale" }> {
+  const messages = JSON.stringify(data.messages);
+  if (!fitsCloudChat(data.messages, messages)) return { ok: false, reason: "size" };
+  return withTransaction(async (sql) => {
+    const inserted = await sql<{ id: string }>`
       insert into saved_chats (id, user_id, title, messages, unread, created_at, updated_at)
       values (
-        ${data.id},
-        ${context.userId},
-        ${data.title},
-        ${messages}::jsonb,
-        ${data.unread === true},
-        to_timestamp(${data.createdAt} / 1000.0),
-        to_timestamp(${data.updatedAt} / 1000.0)
+        ${data.id}, ${userId}, ${data.title}, ${messages}::jsonb, ${data.unread === true},
+        to_timestamp(${data.createdAt} / 1000.0), to_timestamp(${data.updatedAt} / 1000.0)
       )
-      on conflict (id) do update
-        set title = excluded.title,
-            messages = case when ${keepStored} then saved_chats.messages else excluded.messages end,
-            unread = excluded.unread,
-            updated_at = case when ${keepStored} then saved_chats.updated_at else excluded.updated_at end
-        where saved_chats.user_id = excluded.user_id
+      on conflict (id) do nothing returning id
     `;
+    if (!inserted[0]) {
+      // Synchronize the compare-and-update with streamed checkpoints from another tab/device.
+      const stored = await sql<{ reply_id: string | null; reply_length: number | string; updated_ms: number | string; live: string | null; sync: string | null }>`
+        select left(e->>'id', 80) as reply_id,
+               length(coalesce(e->>'content', ''))
+                 + length(regexp_replace(coalesce(e->>'content', ''), '[^\\U00010000-\\U0010FFFF]', '', 'g')) as reply_length,
+               (extract(epoch from c.updated_at) * 1000) as updated_ms,
+               e->>'live' as live, e->>'sync' as sync
+        from saved_chats c
+        left join lateral (
+          select t.e
+          from jsonb_array_elements(
+            case jsonb_typeof(c.messages)
+              when 'array' then c.messages
+              when 'string' then (c.messages #>> '{}')::jsonb
+              else '[]'::jsonb
+            end
+          ) with ordinality as t(e, i)
+          where t.e->>'role' = 'assistant' and btrim(coalesce(t.e->>'id', '')) <> ''
+          order by t.i desc
+          limit 1
+        ) last on true
+        where c.id = ${data.id} and c.user_id = ${userId}
+        for update of c
+      `;
+      const prev = stored[0];
+      if (!prev || Math.round(Number(prev.updated_ms)) > data.updatedAt) return { ok: false, reason: "stale" };
+      const next = [...data.messages].reverse().find((item) => item.role === "assistant");
+      const sameReply = Boolean(next && next.id === prev.reply_id);
+      const keepStored = Boolean(next && sameReply && !next.stopped &&
+        (Number(prev.reply_length) > next.content.length ||
+          (prev.live !== "true" && Number(prev.sync) >= 2_000_000_000 && next.live)));
+      await sql`
+        update saved_chats
+        set title = ${data.title},
+            messages = case when ${keepStored} then messages else ${messages}::jsonb end,
+            unread = ${data.unread === true},
+            updated_at = case when ${keepStored} then updated_at else to_timestamp(${data.updatedAt} / 1000.0) end
+        where id = ${data.id} and user_id = ${userId}
+      `;
+    }
     await sql`
       delete from saved_chats
-      where user_id = ${context.userId}
+      where user_id = ${userId}
         and id not in (
           select id from saved_chats
-          where user_id = ${context.userId}
+          where user_id = ${userId}
           order by updated_at desc
           limit ${MAX_CHATS}
         )
     `;
     return { ok: true };
   });
+}
 
 export const deleteCloudChat = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
@@ -300,39 +302,42 @@ export async function finishCloudReply(
   patch: { sources?: Source[]; search?: SearchSummary; content: string; reasoning?: string; error?: string; imageUrl?: string; truncated?: boolean; live?: boolean; sync?: number; unread?: boolean; stopped?: boolean },
 ): Promise<void> {
   if (!/^[A-Za-z0-9-]{8,80}$/.test(chatId) || !/^[A-Za-z0-9-]{8,80}$/.test(messageId)) return;
-  const sql = await getSql();
-  const rows = await sql<{ messages: unknown }>`
-    select messages from saved_chats where id = ${chatId} and user_id = ${userId}
-  `;
-  const row = rows[0];
-  if (!row) return;
-  const messages = parseMessages(row.messages);
-  const index = messages.findIndex((item) => item.id === messageId);
-  const current = messages[index];
-  if (!current || current.role !== "assistant") return;
-  if (typeof patch.sync === "number" && typeof current.sync === "number" && patch.sync < current.sync) return;
-  const next: ChatMessage = { ...current, content: patch.content.slice(0, MAX_CONTENT) };
-  if (patch.sources) next.sources = patch.sources;
-  if (patch.search) next.search = cleanSearchSummary(patch.search);
-  if (typeof patch.sync === "number") next.sync = patch.sync;
-  if (patch.live) next.live = true;
-  else delete next.live;
-  if (patch.reasoning?.trim()) next.reasoning = patch.reasoning.trim().slice(0, 24_000);
-  else delete next.reasoning;
-  if (patch.error?.trim()) next.error = patch.error.trim().slice(0, 500);
-  else delete next.error;
-  if (patch.truncated) next.truncated = true;
-  else delete next.truncated;
-  if (patch.stopped) next.stopped = true;
-  else delete next.stopped;
-  const imageUrl = keepImageUrl(patch.imageUrl);
-  if (imageUrl) next.imageUrl = imageUrl;
-  messages[index] = next;
-  await sql`
-    update saved_chats
-    set messages = ${JSON.stringify(messages)}::jsonb,
-        unread = ${patch.unread !== false},
-        updated_at = now()
-    where id = ${chatId} and user_id = ${userId}
-  `;
+  await withTransaction(async (sql) => {
+    const rows = await sql<{ messages: unknown }>`
+      select messages from saved_chats where id = ${chatId} and user_id = ${userId} for update
+    `;
+    const row = rows[0];
+    if (!row) return;
+    const messages = parseMessages(row.messages);
+    const index = messages.findIndex((item) => item.id === messageId);
+    const current = messages[index];
+    if (!current || current.role !== "assistant") return;
+    if (typeof patch.sync === "number" && typeof current.sync === "number" && patch.sync < current.sync) return;
+    const next: ChatMessage = { ...current, content: patch.content.slice(0, MAX_CLOUD_MESSAGE_CONTENT) };
+    if (patch.sources) next.sources = patch.sources;
+    if (patch.search) next.search = cleanSearchSummary(patch.search);
+    if (typeof patch.sync === "number") next.sync = patch.sync;
+    if (patch.live) next.live = true;
+    else delete next.live;
+    if (patch.reasoning?.trim()) next.reasoning = patch.reasoning.trim().slice(0, 24_000);
+    else delete next.reasoning;
+    if (patch.error?.trim()) next.error = patch.error.trim().slice(0, 500);
+    else delete next.error;
+    if (patch.truncated || patch.content.length > MAX_CLOUD_MESSAGE_CONTENT) next.truncated = true;
+    else delete next.truncated;
+    if (patch.stopped) next.stopped = true;
+    else delete next.stopped;
+    const imageUrl = keepImageUrl(patch.imageUrl);
+    if (imageUrl) next.imageUrl = imageUrl;
+    messages[index] = next;
+    const serialized = JSON.stringify(messages);
+    if (!fitsCloudChat(messages, serialized)) return;
+    await sql`
+      update saved_chats
+      set messages = ${serialized}::jsonb,
+          unread = ${patch.unread !== false},
+          updated_at = greatest(updated_at, now())
+      where id = ${chatId} and user_id = ${userId}
+    `;
+  });
 }

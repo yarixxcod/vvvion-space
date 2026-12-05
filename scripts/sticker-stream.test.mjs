@@ -11,9 +11,11 @@ function load(path, imports={}, extra='') {
 }
 const stickers=load('src/lib/stickers.ts');
 const reasoning=load('src/lib/ai/reasoning.ts');
+const replyLimit=load('src/lib/ai/reply-limit.ts');
 const proxy=load('src/lib/ai/proxy.server.ts',{
  '@/lib/stickers':stickers,
  '@/lib/ai/reasoning':reasoning,
+ '@/lib/ai/reply-limit':replyLimit,
  '@/lib/ai/api-error':{readApiFailure:()=>undefined},
 },'\nexport {normalizeSse,streamFromText,blankSink};');
 const policy=stickers.stickerReplyPolicy([],new Date('2026-11-26'),'Asia/Almaty');
@@ -47,6 +49,7 @@ test('a public SSE failure excludes upstream diagnostics and persists only the p
   const subject = load('src/lib/ai/proxy.server.ts', {
     '@/lib/stickers': stickers,
     '@/lib/ai/reasoning': reasoning,
+    '@/lib/ai/reply-limit': replyLimit,
     '@/lib/ai/api-error': { readApiFailure: data => data.error?.message },
   }, '\nexport {normalizeSse,blankSink};');
   for (const publicFailure of ['Choose another model.', '']) {

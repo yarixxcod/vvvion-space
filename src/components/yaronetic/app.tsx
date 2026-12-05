@@ -1,3 +1,4 @@
+import * as Dialog from "@radix-ui/react-dialog";
 import { NetworkNotices } from "@/components/yaronetic/section-unavailable";
 import { RolePicker } from "./role-picker";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -51,6 +52,16 @@ import { AppTour } from "@/components/yaronetic/app-tour";
 import { localizePersona } from "@/lib/social/persona-label";
 import { dayPart, FREE_ROLES, nickOf } from "@/lib/social/persona-free";
 
+const GUEST_READ_ONLY = {
+  ru: "Гостевые вопросы закончились. Чат можно читать. Войди, чтобы отправить новый вопрос.",
+  en: "You’re out of guest questions. You can still read this chat. Sign in to ask again.",
+  kk: "Қонақ сұрақтары таусылды. Чатты әлі де оқи аласыз. Жаңа сұрақ қою үшін кіріңіз.",
+};
+const GUEST_DISMISS = {
+  ru: "Вернуться к чату",
+  en: "Back to chat",
+  kk: "Чатқа оралу",
+};
 const GUEST_QUESTIONS = {
   ru: "Вопросы без входа: осталось {left} из {limit}",
   en: "Questions without signing in: {left} of {limit} left",
@@ -585,7 +596,7 @@ export function App({
         >
           {empty ? (
             <EmptyChat
-              disabled={builtinLocked || streamingHere}
+              disabled={builtinLocked || studio.guestQuotaExhausted || streamingHere}
               suggestions={user && !interests ? [] : suggestions}
               personal={personal}
               name={nickOf(user?.displayName)}
@@ -630,7 +641,11 @@ export function App({
                     field?.focus({ preventScroll: true });
                   }, 30);
                 }}
-                onContinue={() => void studio.send("продолжай")}
+                onContinue={() => void studio.send({
+                  ru: "Продолжи последний ответ с места обрыва. Не повторяй начало и не запускай инструменты заново.",
+                  en: "Continue your last answer from where it stopped. Do not repeat the beginning or run tools again.",
+                  kk: "Соңғы жауапты үзілген жерінен жалғастыр. Басын қайталама және құралдарды қайта іске қоспа.",
+                }[lang], { image: false, web: false, ask: false, scenario: false })}
               />
             </Suspense>
           )}
@@ -643,15 +658,15 @@ export function App({
               ) : null}
               {!user && !isPending && studio.guestLeft !== null && !studio.needAccount ? (
                 <div className="guest-strip mb-2 flex min-h-11 items-center justify-between gap-2 rounded-2xl border border-line bg-elev pl-3 pr-1 text-xs text-muted">
-                  <span>{fill(GUEST_QUESTIONS[lang], { left: studio.guestLeft, limit: GUEST_QUESTION_LIMIT })}</span>
-                  <button type="button" className="press min-h-11 min-w-11 shrink-0 rounded-xl px-3 font-semibold text-accent hover:bg-subtle" onClick={() => setSignIn(true)}>{ui(lang, "signIn")}</button>
+                  <span>{studio.guestQuotaExhausted ? GUEST_READ_ONLY[lang] : fill(GUEST_QUESTIONS[lang], { left: studio.guestLeft, limit: GUEST_QUESTION_LIMIT })}</span>
+                  <button id="guest-sign-in" type="button" className="press min-h-11 min-w-11 shrink-0 rounded-xl px-3 font-semibold text-accent hover:bg-subtle" onClick={() => setSignIn(true)}>{ui(lang, "signIn")}</button>
                 </div>
               ) : null}
               <Composer
                 value={studio.draft}
                 onChange={studio.setDraft}
                 streaming={streamingHere}
-                disabled={builtinLocked}
+                disabled={builtinLocked || (studio.guestQuotaExhausted && !streamingHere)}
                 imageMode={studio.imageMode}
                 webMode={studio.webMode}
                 scenarioMode={studio.scenarioMode}
@@ -714,7 +729,7 @@ export function App({
           onClose={() => setVoiceCall(false)}
         />
       </Suspense> : null}
-      {studio.needAccount ? <AccountGate /> : null}
+      {studio.needAccount ? <AccountGate onClose={studio.dismissAccountGate} /> : null}
       {circle && !studio.needAccount && !signIn ? (
         <>
           <button type="button" className="fixed inset-0 z-30 bg-black/45 xl:hidden" tabIndex={-1} aria-label={ui(lang, "closeCircle")} data-site-nav="circle-scrim" onClick={closeCircle} />
@@ -964,18 +979,36 @@ function MobileModel({ studio, fieldId = "model-mobile", plain = false }: { stud
   );
 }
 
-function AccountGate() {
+function AccountGate({ onClose }: { onClose: () => void }) {
   const lang = useLang();
-  const [node, setNode] = useState<HTMLElement | null>(null);
-  useEffect(() => setNode(document.body), []);
-  if (!node) return null;
-  return createPortal(
-    <div className="fixed inset-0 z-[80] flex items-end justify-center bg-black/55 p-3 sm:items-center" role="dialog" aria-modal="true" aria-label={ui(lang, "needAccount")}>
-      <div className="max-h-[min(100dvh-1.5rem,40rem)] w-full max-w-md overflow-y-auto rounded-3xl border border-line bg-elev p-4 shadow-[var(--shadow)]">
-        <AuthForm locked />
-      </div>
-    </div>,
-    node,
+  useEffect(() => pushBackLayer(onClose), [onClose]);
+  return (
+    <Dialog.Root open onOpenChange={(open) => { if (!open) onClose(); }}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="fixed inset-0 z-[79] bg-black/55" />
+        <Dialog.Content
+          className="fixed bottom-0 left-1/2 z-[80] max-h-[90dvh] w-full max-w-md -translate-x-1/2 overflow-y-auto rounded-t-3xl border border-line bg-elev px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-[var(--shadow)] sm:top-1/2 sm:bottom-auto sm:-translate-y-1/2 sm:rounded-3xl sm:px-5"
+          onCloseAutoFocus={(event) => {
+            const target = document.getElementById("guest-sign-in");
+            if (!target) return;
+            event.preventDefault();
+            target.focus({ preventScroll: true });
+          }}
+        >
+          <Dialog.Title className="sr-only">{ui(lang, "needAccount")}</Dialog.Title>
+          <Dialog.Description className="sr-only">{GUEST_READ_ONLY[lang]}</Dialog.Description>
+          <div className="flex justify-end">
+            <Dialog.Close className="press grid size-11 place-items-center rounded-xl text-muted hover:bg-subtle" aria-label={ui(lang, "close")}>
+              <X className="size-4" />
+            </Dialog.Close>
+          </div>
+          <AuthForm locked onComplete={onClose} />
+          <Dialog.Close className="press mt-2 min-h-11 w-full rounded-xl border border-line text-sm text-muted hover:bg-subtle">
+            {GUEST_DISMISS[lang]}
+          </Dialog.Close>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
   );
 }
 

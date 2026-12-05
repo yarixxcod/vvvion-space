@@ -5,6 +5,7 @@ import { VOICE_PROMPT } from "@/lib/ai/voice-turn";
 import {stickerMeaning} from "@/lib/stickers";
 import { peelQuestionLike } from "@/lib/ai/question-like";
 import { readDraft, writeDraft } from "@/lib/ai/drafts";
+import { editUserTurn, finishUnstartedReply, waitForChatPreparation } from "@/lib/ai/chat-preparation";
 import { factsFromUserText, forgetNeedle, isAboutUser, memoryActive, memoryForChat, moveNewChatMemory, readMemory, upsertMemoryFacts, writeMemory } from "@/lib/ai/memory";
 import { flushOwner, noteConfirmed } from "@/lib/ai/memory-remote";
 import { diskAccessEnabled } from "@/lib/ai/disk-access";
@@ -30,7 +31,8 @@ import {
 } from "@/lib/ai/defaults";
 import { deleteChat, loadChats, loadProviders, saveChat, saveProviders, clearChats, wipeDatabase } from "@/lib/ai/db";
 import { GUEST_OWNER, localChatAccess } from "@/lib/ai/chat-owner";
-import { cloudChatsStamp, deleteCloudChat, deleteAllCloudChats, listCloudChats, saveCloudChat } from "@/lib/ai/cloud";
+import { cloudChatsStamp, deleteCloudChat, deleteAllCloudChats, listCloudChats } from "@/lib/ai/cloud";
+import { saveCloudChatNotice } from "@/lib/ai/cloud-notice";
 import { ACCOUNT_REQUIRED_MESSAGE } from "@/lib/ai/guest-limit";
 import { streamChat } from "@/lib/ai/stream-client";
 import { pluginNote } from "@/lib/ai/calc";
@@ -199,6 +201,7 @@ function wireTurns(items: ChatMessage[]): ChatTurn[] {
 
 type LiveRun = {
   controller: AbortController;
+  requestStarted: boolean;
   chatId: string;
   asstId: string;
   base: Chat;
@@ -307,6 +310,7 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
   const [draft, setDraftState] = useState("");
   const [guestLeft, setGuestLeft] = useState<number | null>(null);
   const [needAccount, setNeedAccount] = useState(false);
+  const dismissAccountGate = useCallback(() => setNeedAccount(false), []);
   const [imageMode, setImageMode] = useState(false);
   const [webMode, setWebMode] = useState(false);
   const [scenarioMode,setScenarioMode]=useState(false);
@@ -342,6 +346,8 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
   const reasoningRef = useRef<ReasoningChoice>("auto");
   const displayNameRef = useRef(DEFAULT_NAME);
   const wipeEpoch = useRef(0);
+  const ownerEpoch = useRef(0);
+  const persistenceTail = useRef(new Map<string, Promise<void>>());
   displayNameRef.current = displayName;
   const busyRef = useRef(false);
   const readyRef = useRef(true);
@@ -376,8 +382,15 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
   }, []);
 
   useEffect(() => {
-    userIdRef.current = user?.id ?? null;
-  }, [user?.id]);
+    const next = user?.id ?? null;
+    if (userIdRef.current === next) return;
+    ownerEpoch.current += 1;
+    userIdRef.current = next;
+    for (const run of liveRuns.current.values()) run.controller.abort();
+    liveRuns.current.clear();
+    watches.current.clear();
+    markRuns();
+  }, [user?.id, markRuns]);
 
   useEffect(() => {
     guestLeftRef.current = guestLeft;
@@ -469,8 +482,8 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
       localStorage.setItem(PREF_PAPER, paper);
       localStorage.setItem(PREF_FACE, face);
       localStorage.setItem(PREF_SEARCH, searchEngine);
+      // The async history load still needs this key on the first render.
       if (activeChatId) localStorage.setItem(PREF_CHAT, activeChatId);
-      else localStorage.removeItem(PREF_CHAT);
     } catch {
       /* private mode */
     }
@@ -646,6 +659,7 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
     }
     activeChatRef.current = null;
     setActiveChatIdState(null);
+    try { localStorage.removeItem(PREF_CHAT); } catch { /* optional */ }
     setMsgs([]);
     setDraftState(readDraft(userIdRef.current, null));
     setAttachments([]);
@@ -662,7 +676,7 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
     if (access === "drop") return;
     writeOwner(userIdRef.current ?? GUEST_OWNER);
     await saveChat(next);
-    if (userIdRef.current) void saveCloudChat({ data: next }).catch(() => undefined);
+    if (userIdRef.current) void saveCloudChatNotice(next).catch(() => undefined);
   }, []);
 
   const removeChat = useCallback(
@@ -683,6 +697,7 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
       if (wasActive) {
         activeChatRef.current = null;
         setActiveChatIdState(null);
+        try { localStorage.removeItem(PREF_CHAT); } catch { /* optional */ }
         setMsgs([]);
       }
       let undone = false;
@@ -737,24 +752,41 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
     await deleteAllCloudChats().catch(() => undefined);
   }, [setMsgs]);
 
-  const persistChat = useCallback(async (chat: Chat, cloudNow = false) => {
-    const epoch = wipeEpoch.current;
+  const persistChat = useCallback((chat: Chat, cloudNow = false): Promise<void> => {
+    const wipe = wipeEpoch.current;
+    const identity = ownerEpoch.current;
+    const owner = userIdRef.current;
+    const stillOwned = () => wipeEpoch.current === wipe && ownerEpoch.current === identity;
     const rest = chatsRef.current.filter((item) => item.id !== chat.id);
     const next = [chat, ...rest].sort((a, b) => b.updatedAt - a.updatedAt);
-    if (wipeEpoch.current !== epoch) return;
     chatsRef.current = next;
     setChats(next);
-    const access = localChatAccess(readOwner(), userIdRef.current);
-    if (access === "drop") return;
-    writeOwner(userIdRef.current ?? GUEST_OWNER);
-    await saveChat(chat);
-    if (wipeEpoch.current !== epoch) {
-      await deleteChat(chat.id).catch(() => undefined);
-      return;
-    }
-    if (!userIdRef.current || !cloudNow) return;
-    await saveCloudChat({ data: chat }).catch(() => undefined);
-    if (wipeEpoch.current !== epoch) await deleteCloudChat({ data: chat.id }).catch(() => undefined);
+    // A Stop can finish a local turn while its original snapshot is still saving.
+    // Keep those writes (and any subsequent retry) in order for this chat only.
+    const queue = persistenceTail.current;
+    const tail = queue.get(chat.id) ?? Promise.resolve();
+    const write = tail.then(async () => {
+      if (!stillOwned()) return;
+      const access = localChatAccess(readOwner(), owner);
+      if (access === "drop") return;
+      writeOwner(owner ?? GUEST_OWNER);
+      await saveChat(chat);
+      if (wipeEpoch.current !== wipe) {
+        await deleteChat(chat.id).catch(() => undefined);
+        return;
+      }
+      if (!stillOwned() || !owner || !cloudNow) return;
+      await saveCloudChatNotice(chat).catch(() => undefined);
+      if (wipeEpoch.current !== wipe && ownerEpoch.current === identity) {
+        await deleteCloudChat({ data: chat.id }).catch(() => undefined);
+      }
+    });
+    const settled = write.catch(() => undefined);
+    queue.set(chat.id, settled);
+    void settled.then(() => {
+      if (queue.get(chat.id) === settled) queue.delete(chat.id);
+    });
+    return write;
   }, []);
   persistRef.current = persistChat;
 
@@ -798,6 +830,9 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
       stopRef.current = false;
       abandonRef.current = false;
       const ownerAtSend = userIdRef.current;
+      const identityAtSend = ownerEpoch.current;
+      const wipeAtSend = wipeEpoch.current;
+      const sameOwner = () => ownerEpoch.current === identityAtSend && wipeEpoch.current === wipeAtSend;
       let pendingRun: LiveRun | undefined;
       let streamingStarted = false;
       const pendingDraftChat = activeChatRef.current;
@@ -881,7 +916,7 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
           /* хранилище переполнено — ответ всё равно уходит */
         }
       }
-      if (userIdRef.current !== ownerAtSend || activeChatRef.current !== draftOrigin || abandonRef.current || (opts?.voice && stopRef.current)) return;
+      if (!sameOwner() || activeChatRef.current !== draftOrigin || abandonRef.current || stopRef.current) return;
       const memory = memoryOn ? memoryForChat(userIdRef.current, draftOrigin) : undefined;
       const chatId = existing?.id ?? crypto.randomUUID();
       const nextMessages = [...history, userMsg, asst];
@@ -901,19 +936,44 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
         messages: nextMessages,
         unread: false,
       };
-      pendingRun = { chatId, asstId, base: chatBase, messages: nextMessages, controller };
+      const clearSubmittedDraft = () => {
+        if (opts?.voice || opts?.reuseUser) return;
+        // Allow the user to start a new draft while this request is preparing.
+        const origins = draftOrigin === chatId ? [chatId] : [draftOrigin, chatId];
+        for (const origin of origins) {
+          if (readDraft(ownerAtSend, origin).trim() === trimmed) writeDraft(ownerAtSend, origin, "");
+        }
+        if (activeChatRef.current === chatId) setDraftState((current) => current.trim() === trimmed ? "" : current);
+      };
+      pendingRun = { chatId, asstId, base: chatBase, messages: nextMessages, controller, requestStarted: false };
       liveRuns.current.set(chatId, pendingRun);
       markRuns();
-      await persistChat(chatBase, true);
-      if (controller.signal.aborted || userIdRef.current !== ownerAtSend) return;
+      const preparation = await waitForChatPreparation(persistChat(chatBase, true), controller.signal);
+      if (!sameOwner() || abandonRef.current || liveRuns.current.get(chatId) !== pendingRun) return;
+      if (preparation.status !== "ready" || controller.signal.aborted) {
+        const stopped = preparation.status === "stopped" || controller.signal.aborted;
+        const message = stopped
+          ? txNow({ ru: "Ответ прерван", en: "Reply stopped", kk: "Жауап тоқтатылды" })
+          : txNow({ ru: "Не удалось сохранить сообщение перед отправкой", en: "Could not save the message before sending", kk: "Хабарды жібермес бұрын сақтау мүмкін болмады" });
+        const listed = chatsRef.current.find((chat) => chat.id === chatId);
+        if (!listed) return;
+        const finished = finishUnstartedReply({ ...listed, messages: pendingRun.messages }, asstId, stopped ? "stopped" : { error: message }, Date.now());
+        if (activeChatRef.current === chatId) {
+          setMsgs(finished.messages);
+          // The submitted text and media are now in the transcript. Retry it there
+          // rather than restoring a second independent copy in the composer.
+        }
+        clearSubmittedDraft();
+        void persistChat(finished, true).catch(() => undefined);
+        if (!stopped) { toast.error(message); haptic("error"); }
+        return opts?.voice ? { text: "", error: message } : undefined;
+      }
       if (!draftOrigin) moveNewChatMemory(userIdRef.current, chatId);
       if (userIdRef.current) void flushOwner(userIdRef.current);
-      if (!opts?.voice) {
-        writeDraft(userIdRef.current, draftOrigin, "");
-        if (activeChatRef.current === chatId) setDraftState("");
-      }
+      clearSubmittedDraft();
       preparing.current = false;
       streamingStarted = true;
+      pendingRun.requestStarted = true;
 
       if (opts?.voice && stopRef.current) controller.abort();
       let acc = "";
@@ -931,6 +991,7 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
       let lastPaint = 0;
 
       const paint = (forceSave: boolean) => {
+        if (!sameOwner()) return;
         const live = liveRuns.current.get(chatId);
         if (!live || live.asstId !== asstId) return;
         if (!chatsRef.current.some((item) => item.id === chatId)) return;
@@ -963,7 +1024,7 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
         }
         if (forceSave || Date.now() - lastSave > 1200) {
           lastSave = Date.now();
-          void persistChat(snapshot, forceSave);
+          void persistChat(snapshot, forceSave).catch(() => undefined);
           return;
         }
         const rest = chatsRef.current.filter((item) => item.id !== snapshot.id);
@@ -1060,8 +1121,8 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
               schedule();
             },
             onMemory(entries, revision) {
-              const owner = userIdRef.current;
-              if (!owner) return;
+              const owner = ownerAtSend;
+              if (!owner || !sameOwner()) return;
               try {
                 noteConfirmed(owner, entries, revision);
               } catch {
@@ -1079,13 +1140,21 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
         } else {
           error = err instanceof Error ? err.message : "Не удалось получить ответ";
         }
-        if (error === ACCOUNT_REQUIRED_MESSAGE) {
+      } finally {
+        window.clearTimeout(paintTimer);
+        if (!sameOwner() || liveRuns.current.get(chatId)?.asstId !== asstId) {
+          if (liveRuns.current.get(chatId)?.asstId === asstId) liveRuns.current.delete(chatId);
+          markRuns();
+        } else {
+        if (controller.signal.aborted && !left) {
+          if (abandonRef.current) left = true;
+          else stopped = true;
+        }
+        if (error === ACCOUNT_REQUIRED_MESSAGE && !ownerAtSend) {
           guestLeftRef.current = 0;
           setGuestLeft(0);
           setNeedAccount(true);
         }
-      } finally {
-        window.clearTimeout(paintTimer);
         if (detached) {
           const have = chatsRef.current.find((item) => item.id === chatId);
           const current = have?.messages.find((item) => item.id === asstId);
@@ -1135,18 +1204,18 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
           void fetch("/api/chat", { method: "GET", credentials: "same-origin" })
             .then((res) => res.json())
             .then((data: { limited?: boolean; remaining?: number | null }) => {
-              if (!data.limited || typeof data.remaining !== "number") return;
+              if (!sameOwner() || !data.limited || typeof data.remaining !== "number") return;
               guestLeftRef.current = data.remaining;
               setGuestLeft(data.remaining);
-              if (data.remaining <= 0) setNeedAccount(true);
             })
             .catch(() => undefined);
         }
         }
+        }
       }
       } catch (err) {
-        if (!streamingStarted) {
-          setDraftState(readDraft(userIdRef.current, pendingDraftChat));
+        if (!streamingStarted && sameOwner() && !abandonRef.current && activeChatRef.current === pendingDraftChat) {
+          setDraftState(readDraft(ownerAtSend, pendingDraftChat));
 
           toast.error(err instanceof Error ? err.message : "Не удалось отправить");
           haptic("error");
@@ -1169,7 +1238,7 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
     if (!id) return;
     const live = liveRuns.current.get(id);
     if (!live && !watches.current.has(id)) return;
-    if (userIdRef.current) void postStop(id).catch(() => undefined);
+    if (userIdRef.current && (live?.requestStarted || watches.current.has(id))) void postStop(id).catch(() => undefined);
     live?.controller.abort();
     watches.current.delete(id);
     markRuns();
@@ -1242,15 +1311,12 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
 
   const resendFrom = useCallback(
     (messageId: string, nextText: string) => {
-      const index = messagesRef.current.findIndex((item) => item.id === messageId);
+      const current = messagesRef.current;
+      const index = current.findIndex((item) => item.id === messageId);
       if (index < 0) return;
-      void send(nextText, {
-        history: messagesRef.current.slice(0, index),
-        image: messagesRef.current[index]?.image,
-        web: messagesRef.current[index]?.web,
-        ask: messagesRef.current[index]?.ask,
-        scenario: messagesRef.current[index]?.scenario===true,
-      });
+      const edited = editUserTurn(current[index], nextText);
+      if (!edited) return;
+      void send(edited.content, { history: current.slice(0, index), reuseUser: edited });
     },
     [send],
   );
@@ -1270,7 +1336,6 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
         if (cancelled || !data.limited || typeof data.remaining !== "number") return;
         guestLeftRef.current = data.remaining;
         setGuestLeft(data.remaining);
-        if (data.remaining <= 0) setNeedAccount(true);
       })
       .catch(() => undefined);
     return () => {
@@ -1379,7 +1444,7 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
             chatsRef.current = cleared;
             setChats(cleared);
             void saveChat(shown);
-            void saveCloudChat({ data: shown }).catch(() => undefined);
+            void saveCloudChatNotice(shown).catch(() => undefined);
           }
         }
       }
@@ -1408,7 +1473,7 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
       }
       for (const chat of uploads) {
         if (cancelled) return;
-        void saveCloudChat({ data: chat }).catch(() => undefined);
+        void saveCloudChatNotice(chat).catch(() => undefined);
       }
     })();
     return () => {
@@ -1473,7 +1538,7 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
               setMessages(shown.messages);
               if (fresh.unread) {
                 void saveChat(shown);
-                void saveCloudChat({ data: shown }).catch(() => undefined);
+                void saveCloudChatNotice(shown).catch(() => undefined);
               }
             }
             const next = [...map.values()].sort((a, b) => b.updatedAt - a.updatedAt);
@@ -1619,6 +1684,8 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
     setDraft,
     guestLeft,
     needAccount,
+    dismissAccountGate,
+    guestQuotaExhausted: !user && activeProvider.kind !== "custom" && guestLeft !== null && guestLeft <= 0,
     imageMode,
     webMode,
     scenarioMode,

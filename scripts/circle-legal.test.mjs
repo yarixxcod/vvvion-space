@@ -53,9 +53,11 @@ test("published legal revisions are safe, Agent inboxes are scoped, and deletion
     };
     return require(id);
   });
+  const circleGc = load("src/lib/social/circle-blob-gc.server.ts", (id) => id === "@/lib/db" ? dbModule : require(id));
   let erasureBlocked = false;
   const erasure = load("src/lib/social/member-erasure.server.ts", (id) => {
     if (id === "@/lib/db") return dbModule;
+    if (id === "./circle-blob-gc.server") return { ...circleGc, retryCircleBlobGc: () => undefined };
     if (id === "@/lib/ai/memory-store.server") return { eraseMemoryObject: async () => {
       if (erasureBlocked) throw new Error("Memory unavailable");
     } };

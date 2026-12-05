@@ -50,6 +50,8 @@ test("usernames resolve consistently across gifts, friends and transfers; self g
       insert into wallets values ('buyer',1000,0,now());
       insert into shop_prices values ('gift:rose','Роза','',100,'gifts',true);
     `);
+    const circleBlockSchema = readFileSync("migrations/0071_circle_management.sql", "utf8").split("alter table room_messages")[0];
+    await db.exec(circleBlockSchema);
     const makeSql = (session) => {
       const sql = async (strings, ...values) =>
         (
@@ -85,7 +87,7 @@ test("usernames resolve consistently across gifts, friends and transfers; self g
     const handles = load("lib/social/handles.ts", common);
     const gifts = load("lib/social/gifts.ts", { ...common, "@/lib/social/handles": handles });
     const bank = load("lib/social/bank.ts", common);
-    const messenger = load("lib/social/messenger.ts", common);
+    const messenger = load("lib/social/messenger.ts", { ...common, "./circle-send-policy.server": load("lib/social/circle-send-policy.server.ts") });
     for (const input of ["@Test_Name", "test_name", "  @TEST_NAME  "]) {
       assert.equal((await handles.lookupHandle({ data: { handle: input } })).handle, "test_name");
       assert.deepEqual(

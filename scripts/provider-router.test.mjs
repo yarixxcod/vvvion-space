@@ -2,16 +2,19 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import ts from "typescript";
 import { readFileSync } from "node:fs";
-function load(name) {
+function load(name, deps = {}) {
   const output = ts.transpileModule(readFileSync(`src/lib/ai/${name}.ts`, "utf8"), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   }).outputText;
   const exports = {};
-  new Function("exports", output)(exports);
+  new Function("require", "exports", output)((id) => {
+    if (!(id in deps)) throw new Error(`Missing ${id}`);
+    return deps[id];
+  }, exports);
   return exports;
 }
 const { createProviderRouter } = load("provider-router");
-const { plainAgentReply, parseToolArguments, embeddedToolCalls, toolCallsFromMessage } = load("agent-loop");
+const { plainAgentReply, parseToolArguments, embeddedToolCalls, toolCallsFromMessage } = load("agent-loop", { "./reply-limit.ts": load("reply-limit") });
 const targets = [0, 1, 2].map((i) => ({
   url: String(i),
   headers: new Headers(),

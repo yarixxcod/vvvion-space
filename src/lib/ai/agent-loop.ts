@@ -1,3 +1,5 @@
+import { replyHitLimit } from "./reply-limit.ts";
+
 export const AGENT_GUIDE = `Режим файлового агента включён пользователем. Сайт, лендинг и веб-проект сохраняй одним вызовом save_files: папка и все файлы сразу. Скрипт, Python, JSON, YAML, конфиг и код для копипаста пиши в ответ целиком и на Диск не клади, пока человек прямо не попросил сохранить. Не останавливайся после папки и не пиши код сайта вместо вызова. Оригиналы не удаляй и не перезаписывай. Если не хватает одного факта, задай один короткий вопрос.`;
 
 type Call = { id: string; name: string; args: string };
@@ -181,7 +183,7 @@ type AgentWire = {
   tool_call_id?: string;
 };
 type AgentUsage = import("./types").Usage;
-type AgentResult = { text: string; reason: string; usage?: AgentUsage };
+type AgentResult = { text: string; reason: string; usage?: AgentUsage; truncated?: boolean };
 
 /** Bounded execution shared by native tools and the JSON adapter used by smaller models. */
 export async function runAgentLoop(options: {
@@ -473,7 +475,7 @@ export async function runAgentLoop(options: {
       } else if (needWrite && !asking)
         parts.text = `Изменения на дисках не выполнялись. ${lastToolError || "Модель не вызвала запись. Напишите «продолжай»."}`;
       else if (lastToolError && !asking) parts.text += `\n\nНе выполнено: ${lastToolError}`;
-      if (parts.text.trim() || parts.reason.trim()) return { ...parts, usage };
+      if (parts.text.trim() || parts.reason.trim()) return { ...parts, usage, ...(replyHitLimit(parsed) ? { truncated: true } : {}) };
       break;
     }
     // Record actual execution, then keep exactly that history when the provider changes.

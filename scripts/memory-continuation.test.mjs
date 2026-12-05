@@ -13,7 +13,7 @@ function load(path, deps = {}) {
   }, exports);
   return exports;
 }
-const { runAgentLoop } = load("src/lib/ai/agent-loop.ts");
+const { runAgentLoop } = load("src/lib/ai/agent-loop.ts", { "./reply-limit.ts": load("src/lib/ai/reply-limit.ts") });
 const tool = (id, name = "memory_save") => ({
   id,
   name,

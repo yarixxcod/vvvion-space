@@ -16,7 +16,7 @@ function load(path, deps = {}) {
   return exports;
 }
 const { createProviderRouter } = load("provider-router");
-const { runAgentLoop, filesFromAnswer } = load("agent-loop");
+const { runAgentLoop, filesFromAnswer } = load("agent-loop", { "./reply-limit.ts": load("reply-limit") });
 
 test("a weak model creates a folder, saves, reads and versions a disk file across provider failure", async () => {
   const db = new PGlite();

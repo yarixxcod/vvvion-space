@@ -328,7 +328,7 @@ export function Transcript({
                       askNote={messages[index + 1]?.role === "user" ? messages[index + 1].content : undefined}
                       onDelete={readonly || pending || !onDelete ? undefined : () => onDelete(message.id)}
                       onQuote={onQuote}
-                      onContinue={!readonly && !pending && message.id === lastAssistantId && onContinue && /продолжай/i.test(message.content) ? onContinue : undefined}
+                      onContinue={!readonly && !streaming && !pending && !message.error && !message.stopped && message.id === lastAssistantId && onContinue && shown.truncated && messages[index + 1]?.role !== "user" ? onContinue : undefined}
                       onLike={!readonly && onLike && !pending ? () => onLike(message.id) : undefined}
                     />
                   )}
@@ -766,7 +766,12 @@ function AssistantBubble({
           <div role="status" className="mt-2 flex items-start gap-3 rounded-2xl border border-line bg-subtle px-4 py-3 text-sm leading-relaxed"><Info aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-accent" /><p className="whitespace-pre-line">{busyNotice ? busyModelNotice[lang] : <FriendlyErrorText error={message.error} />}</p></div>
         ) : null}
         {message.error && canRegenerate ? <button type="button" className="press mt-3 min-h-11 rounded-xl border border-line px-4 text-sm" onClick={onRegenerate}>{{ ru: "Повторить ответ", en: "Try again", kk: "Қайталап көру" }[lang]}</button> : null}
-        {onContinue ? <button type="button" className="press mt-3 min-h-11 rounded-xl border border-line px-4 text-sm" onClick={onContinue}>Продолжить</button> : null}
+        {!pending && !message.error && !message.stopped && message.truncated ? (
+          <div className="mt-3 flex flex-wrap items-center gap-2 text-sm text-muted">
+            <p role="status">{{ ru: "Ответ обрезан по лимиту длины.", en: "The reply reached the length limit.", kk: "Жауап ұзындық шегіне жетті." }[lang]}</p>
+            {onContinue ? <button type="button" className="press min-h-11 rounded-xl border border-line px-4 text-sm" onClick={onContinue}>{{ ru: "Продолжить", en: "Continue", kk: "Жалғастыру" }[lang]}</button> : null}
+          </div>
+        ) : null}
         {message.stopped ? <p className="mt-2 text-sm text-faint">Остановлено</p> : null}
         {onLike ? (
           <div className="flex w-full">

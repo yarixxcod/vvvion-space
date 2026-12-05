@@ -1,10 +1,10 @@
 import { peopleQuery, peopleLike } from "@/lib/social/people-query";
 import { createServerFn } from "@tanstack/react-start";
-import { getSql } from "@/lib/db";
+import { getSql, withTransaction, type Sql } from "@/lib/db";
+import { lockCircleSend, lockCirclePair } from "./circle-send-policy.server";
 import { authMiddleware } from "@/lib/auth/middleware";
 import { grantAchievement } from "@/lib/social/achievements";
 import { assertActive } from "@/lib/social/access";
-import { withTransaction } from "@/lib/db";
 import { stickerCode } from "@/lib/stickers";
 import { bookMark, megaMark, postMark, screenMark, splitChat } from "@/lib/screen/mark";
 
@@ -36,9 +36,13 @@ export type RoomMessage = {
   mine: boolean;
   createdAt: string;
   read?: boolean;
+  readBy?: number;
+  readerCount?: number;
   likes?: number;
   liked?: boolean;
   files: FileMeta[];
+  editedAt?: string;
+  replyTo?: { id: string; body: string; name: string };
 };
 
 const ALLOWED = new Set([
@@ -121,6 +125,7 @@ async function friendsOf(userId: string): Promise<Set<string>> {
   const rows = await sql<{ from_id: string; to_id: string }>`
     select from_id, to_id from friend_links
     where status = 'accepted' and (from_id = ${userId} or to_id = ${userId})
+      and not circle_has_block(from_id, to_id)
     limit 400
   `;
   const set = new Set<string>();
@@ -129,20 +134,20 @@ async function friendsOf(userId: string): Promise<Set<string>> {
   return set;
 }
 
-async function isFriend(me: string, other: string): Promise<boolean> {
-  const sql = await getSql();
+async function isFriend(sql: Sql, me: string, other: string): Promise<boolean> {
   const { assertAgentRecipient } = await import("./circle-agent.server");
   await assertAgentRecipient(other, sql);
   const rows = await sql<{ n: number }>`
     select count(*) as n from friend_links
     where status = 'accepted'
+      and not circle_has_block(${me}, ${other})
       and ((from_id = ${me} and to_id = ${other}) or (from_id = ${other} and to_id = ${me}))
   `;
   return Number(rows[0]?.n ?? 0) > 0;
 }
 
-async function assertMember(roomId: string, userId: string): Promise<{ kind: "dm" | "group" }> {
-  const sql = await getSql();
+async function assertMember(roomId: string, userId: string, db?: Sql): Promise<{ kind: "dm" | "group" }> {
+  const sql = db ?? await getSql();
   const rows = await sql<{ kind: string }>`
     select r.kind
     from rooms r
@@ -152,6 +157,26 @@ async function assertMember(roomId: string, userId: string): Promise<{ kind: "dm
   const kind = rows[0]?.kind;
   if (kind !== "dm" && kind !== "group") throw new Error("Переписка не найдена");
   return { kind };
+}
+
+async function assertWritableRoom(sql: Sql, roomId: string, userId: string) {
+  const room = await assertMember(roomId, userId, sql);
+  if (room.kind !== "dm") return room;
+  const peers = await sql<{ user_id: string }>`
+    select user_id from room_members where room_id = ${roomId} and user_id <> ${userId}
+  `;
+  const peer = peers[0]?.user_id;
+  if (!peer) throw new Error("Этот диалог доступен только друзьям");
+  await lockCirclePair(sql, userId, peer);
+  if (!(await isFriend(sql, userId, peer))) throw new Error("Этот диалог доступен только друзьям");
+  return room;
+}
+
+async function lockWritableRoom(sql: Sql, roomId: string, userId: string) {
+  // Group membership changes also lock the room row. Recheck after waiting for
+  // any in-flight removal, before touching the message or foreign keys.
+  await sql`select id from rooms where id = ${roomId} for update`;
+  await assertMember(roomId, userId, sql);
 }
 
 export const searchPeople = createServerFn({ method: "POST" })
@@ -177,6 +202,7 @@ export const searchPeople = createServerFn({ method: "POST" })
         from "user" u
         left join user_handles h on h.user_id = u.id
         where u.id <> ${context.userId}
+          and not circle_has_block(${context.userId}, u.id)
           and (u.name ilike ${like} or u.email ilike ${like} or h.handle ilike ${like})
           and not exists (select 1 from members m where m.user_id = u.id and m.banned_at is not null)
         order by (h.handle = ${data.toLowerCase()}) desc nulls last, u.name asc, u.id
@@ -216,6 +242,7 @@ export const listFriends = createServerFn({ method: "GET" })
         join "user" u on u.id = case when f.from_id = ${context.userId} then f.to_id else f.from_id end
         left join user_handles h on h.user_id = u.id
         where f.status = 'accepted' and (f.from_id = ${context.userId} or f.to_id = ${context.userId})
+          and not circle_has_block(f.from_id, f.to_id)
         order by name asc
         limit 200
       `;
@@ -236,6 +263,7 @@ export const listRequests = createServerFn({ method: "GET" })
         from friend_links f
         join "user" u on u.id = f.from_id
         where f.to_id = ${context.userId} and f.status = 'pending'
+          and not circle_has_block(f.from_id, f.to_id)
         order by f.created_at desc
         limit 40
       `;
@@ -251,32 +279,36 @@ export const requestFriend = createServerFn({ method: "POST" })
     try {
       await assertActive(context.userId);
       if (data === context.userId) throw new Error("Себе заявку слать не нужно");
-      const sql = await getSql();
-      const peer = await sql<{ id: string }>`
-        select u.id from "user" u
-        where u.id = ${data}
-          and not exists (select 1 from members m where m.user_id = u.id and m.banned_at is not null)
-      `;
-      if (!peer.length) throw new Error("Участник не найден");
-      const links = await sql<{ from_id: string; status: string }>`
-        select from_id, status from friend_links
-        where (from_id = ${context.userId} and to_id = ${data})
-           or (from_id = ${data} and to_id = ${context.userId})
-      `;
-      if (links.some((row) => row.status === "accepted")) return { ok: true as const };
-      const incoming = links.find((row) => row.from_id === data);
-      if (incoming) {
-        await sql`
-          update friend_links set status = 'accepted'
-          where from_id = ${data} and to_id = ${context.userId}
+      const created = await withTransaction(async (sql) => {
+        await lockCirclePair(sql, context.userId, data);
+        const peer = await sql<{ id: string }>`
+          select u.id from "user" u
+          where u.id = ${data}
+            and not circle_has_block(${context.userId}, u.id)
+            and not exists (select 1 from members m where m.user_id = u.id and m.banned_at is not null)
         `;
-        return { ok: true as const };
-      }
-      if (!links.length) {
+        if (!peer.length) throw new Error("Участник не найден");
+        const links = await sql<{ from_id: string; status: string }>`
+          select from_id, status from friend_links
+          where (from_id = ${context.userId} and to_id = ${data})
+             or (from_id = ${data} and to_id = ${context.userId})
+        `;
+        if (links.some((row) => row.status === "accepted")) return false;
+        if (links.some((row) => row.from_id === data)) {
+          await sql`
+            update friend_links set status = 'accepted'
+            where from_id = ${data} and to_id = ${context.userId}
+          `;
+          return false;
+        }
+        if (links.length) return false;
         await sql`
           insert into friend_links (from_id, to_id, status)
           values (${context.userId}, ${data}, 'pending')
         `;
+        return true;
+      });
+      if (created) {
         const to = data;
         const from = context.userId;
         void import("@/lib/social/telegram.server")
@@ -314,20 +346,24 @@ export const respondFriend = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     try {
       await assertActive(context.userId);
-      const sql = await getSql();
-      if (!data.accept) {
-        await sql`
-          delete from friend_links
+      await withTransaction(async (sql) => {
+        await lockCirclePair(sql, context.userId, data.id);
+        if (!data.accept) {
+          await sql`
+            delete from friend_links
+            where from_id = ${data.id} and to_id = ${context.userId} and status = 'pending'
+          `;
+          return;
+        }
+        const updated = await sql<{ from_id: string }>`
+          update friend_links set status = 'accepted'
           where from_id = ${data.id} and to_id = ${context.userId} and status = 'pending'
+            and not circle_has_block(${data.id}, ${context.userId})
+          returning from_id
         `;
-        return { ok: true as const };
-      }
-      const updated = await sql<{ from_id: string }>`
-        update friend_links set status = 'accepted'
-        where from_id = ${data.id} and to_id = ${context.userId} and status = 'pending'
-        returning from_id
-      `;
-      if (!updated.length) throw new Error("Заявка не найдена");
+        if (!updated.length) throw new Error("Заявка не найдена");
+      });
+      if (!data.accept) return { ok: true as const };
       void grantAchievement(context.userId, "friend");
       void grantAchievement(data.id, "friend");
       const requester = data.id;
@@ -356,10 +392,12 @@ export const countUnread = createServerFn({ method: "GET" })
         join room_members me on me.room_id = msg.room_id and me.user_id = ${context.userId}
         where msg.user_id <> ${context.userId}
           and msg.created_at > me.last_read_at
+          and not exists (select 1 from circle_hidden_messages h where h.user_id = ${context.userId} and h.message_id = msg.id)
       `;
       return { n: Number(rows[0]?.n ?? 0) };
-    } catch {
-      return { n: 0 };
+    } catch (err) {
+      // A failed poll is not evidence that unread messages were cleared.
+      fail(err);
     }
   });
 
@@ -386,9 +424,10 @@ export const listRooms = createServerFn({ method: "GET" })
                r.updated_at::text as at,
                (
                  select case when body <> '' then body else 'Вложение' end
-                 from room_messages
-                 where room_id = r.id
-                 order by created_at desc
+                 from room_messages msg
+                 where msg.room_id = r.id
+                   and not exists (select 1 from circle_hidden_messages h where h.user_id = ${context.userId} and h.message_id = msg.id)
+                 order by msg.created_at desc, msg.id desc
                  limit 1
                ) as preview,
                (
@@ -397,6 +436,7 @@ export const listRooms = createServerFn({ method: "GET" })
                  where msg.room_id = r.id
                    and msg.user_id <> ${context.userId}
                    and msg.created_at > me.last_read_at
+                   and not exists (select 1 from circle_hidden_messages h where h.user_id = ${context.userId} and h.message_id = msg.id)
                ) as unread,
                (
                  select coalesce(u.name, 'Участник')
@@ -448,30 +488,31 @@ export const openDm = createServerFn({ method: "POST" })
     try {
       await assertActive(context.userId);
       if (data === context.userId) throw new Error("Себе писать не нужно");
-      if (!(await isFriend(context.userId, data))) throw new Error("Сначала добавьте человека в друзья");
-      const sql = await getSql();
       const key = [context.userId, data].sort().join("|");
-      const existing = await sql<{ id: string }>`select id from rooms where dm_key = ${key}`;
-      if (existing[0]) {
+      return await withTransaction(async (sql) => {
+        await lockCirclePair(sql, context.userId, data);
+        if (!(await isFriend(sql, context.userId, data))) throw new Error("Сначала добавьте человека в друзья");
+        const proposed = crypto.randomUUID();
+        const inserted = await sql<{ id: string }>`
+          insert into rooms (id, kind, dm_key, created_by)
+          values (${proposed}, 'dm', ${key}, ${context.userId})
+          on conflict (dm_key) do nothing
+          returning id
+        `;
+        // Read in a separate statement, so READ COMMITTED sees a concurrent winner.
+        const existing = inserted.length ? inserted : await sql<{ id: string }>`
+          select id from rooms where dm_key = ${key} for update
+        `;
+        const id = existing[0]?.id;
+        if (!id) throw new Error("Переписка не найдена");
+        // Repair pre-transaction rooms whose membership insert was interrupted.
         await sql`
           insert into room_members (room_id, user_id)
-          values (${existing[0].id}, ${context.userId})
+          values (${id}, ${context.userId}), (${id}, ${data})
           on conflict do nothing
         `;
-        return { id: existing[0].id };
-      }
-      const id = crypto.randomUUID();
-      await sql`
-        insert into rooms (id, kind, dm_key, created_by)
-        values (${id}, 'dm', ${key}, ${context.userId})
-      `;
-      await sql`
-        insert into room_members (room_id, user_id) values (${id}, ${context.userId})
-      `;
-      await sql`
-        insert into room_members (room_id, user_id) values (${id}, ${data})
-      `;
-      return { id };
+        return { id };
+      });
     } catch (err) {
       fail(err);
     }
@@ -519,102 +560,154 @@ export const leaveRoom = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     try {
       await assertActive(context.userId);
-      const room = await assertMember(data, context.userId);
-      if (room.kind !== "group") throw new Error("Из личного диалога выходить не нужно");
-      const sql = await getSql();
-      await sql`delete from room_members where room_id = ${data} and user_id = ${context.userId}`;
-      await sql`
-        delete from rooms r
-        where r.id = ${data}
-          and not exists (select 1 from room_members m where m.room_id = r.id)
-      `;
+      const { leaveCircleGroup } = await import("./circle-management.server");
+      await leaveCircleGroup(data, context.userId);
       return { ok: true as const };
     } catch (err) {
       fail(err);
     }
   });
 
+export type RoomHistoryCursor = { id: string; createdAt: string };
+const ROOM_PAGE_SIZE = 120;
+
+async function loadRoomPage(roomId: string, userId: string, before?: RoomHistoryCursor) {
+  await assertActive(userId);
+  await assertMember(roomId, userId);
+  const sql = await getSql();
+  const { ensureMessageLikes } = await import("@/lib/social/message-likes.server");
+  await ensureMessageLikes();
+  const rows = await sql.query<{
+    id: string;
+    user_id: string;
+    name: string;
+    image: string | null;
+    body: string;
+    created_at: string;
+    reader_count: number;
+    edited_at: string | null;
+    reply_id: string | null;
+    reply_body: string | null;
+    reply_name: string | null;
+    read_by: number;
+  }>(`
+    with page as (
+      select m.* from room_messages m
+      where m.room_id = $1
+        and not exists (select 1 from circle_hidden_messages h where h.user_id = $2 and h.message_id = m.id)
+        and ($3::timestamptz is null or (m.created_at, m.id) < ($3::timestamptz, $4::text))
+      order by m.created_at desc, m.id desc
+      limit $5
+    ), peers as (
+      select last_read_at from room_members where room_id = $1 and user_id <> $2
+    )
+    select m.id, m.user_id, coalesce(u.name, 'Участник') as name, u.image, m.body,
+           m.created_at::text as created_at, m.edited_at::text as edited_at,
+           quoted.id as reply_id, left(quoted.body, 240) as reply_body, coalesce(qu.name, 'Участник') as reply_name,
+           (select count(*)::int from peers) as reader_count,
+           (select count(*)::int from peers where last_read_at >= m.created_at) as read_by
+    from page m
+    left join "user" u on u.id = m.user_id
+    left join room_messages quoted on quoted.id = m.reply_to_id and quoted.room_id = m.room_id
+      and not exists (select 1 from circle_hidden_messages h where h.user_id = $2 and h.message_id = quoted.id)
+    left join "user" qu on qu.id = quoted.user_id
+    order by m.created_at desc, m.id desc
+  `, [roomId, userId, before?.createdAt ?? null, before?.id ?? null, ROOM_PAGE_SIZE + 1]);
+  const newest = rows[0];
+  const page = rows.slice(0, ROOM_PAGE_SIZE);
+  const ids = page.map((row) => row.id);
+  const files = ids.length ? await sql<{
+    id: string;
+    message_id: string;
+    name: string;
+    mime: string;
+    size: number;
+    blob: boolean | string | number | null;
+  }>`
+    select id, message_id, name, mime, size, (blob_path is not null) as blob
+    from room_files
+    where room_id = ${roomId} and message_id = any(${ids}::text[])
+    order by created_at asc, id asc
+  ` : [];
+  const likes = ids.length ? await sql<{ message_id: string; n: number; mine: boolean }>`
+    select l.message_id, count(*)::int as n, bool_or(l.user_id = ${userId}) as mine
+    from room_message_likes l
+    where l.message_id = any(${ids}::text[])
+    group by l.message_id
+  ` : [];
+  const byMessage = new Map<string, FileMeta[]>();
+  for (const file of files) {
+    const list = byMessage.get(file.message_id) ?? [];
+    list.push({
+      id: file.id,
+      name: file.name,
+      mime: file.mime,
+      size: Number(file.size),
+      blob: file.blob === true || file.blob === 1 || file.blob === "t" || file.blob === "true",
+    });
+    byMessage.set(file.message_id, list);
+  }
+  const reactions = new Map(likes.map((r) => [r.message_id, r]));
+  // Mark only what was included in the latest page. A concurrent incoming
+  // message beyond that snapshot remains unread, and older pages never advance it.
+  if (!before && newest) {
+    await sql`
+      update room_members set last_read_at = ${newest.created_at}::timestamptz
+      where room_id = ${roomId} and user_id = ${userId}
+        and last_read_at < ${newest.created_at}::timestamptz
+    `;
+  }
+  const messages: RoomMessage[] = page.reverse().map((row) => {
+    const mine = row.user_id === userId;
+    return {
+      id: row.id,
+      userId: row.user_id,
+      name: row.name,
+      image: row.image,
+      body: row.body,
+      mine,
+      read: mine && row.reader_count > 0 && row.read_by === row.reader_count,
+      ...(mine ? { readBy: row.read_by, readerCount: row.reader_count } : {}),
+      createdAt: row.created_at,
+      ...(row.edited_at ? { editedAt: row.edited_at } : {}),
+      ...(row.reply_id ? { replyTo: { id: row.reply_id, body: row.reply_body ?? "", name: row.reply_name ?? "Участник" } } : {}),
+      likes: reactions.get(row.id)?.n ?? 0,
+      liked: reactions.get(row.id)?.mine ?? false,
+      files: byMessage.get(row.id) ?? [],
+    };
+  });
+  return { rows: messages, hasMore: rows.length > ROOM_PAGE_SIZE };
+}
+
 export const listRoomMessages = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: unknown) => asId(input, "Переписка не найдена"))
   .handler(async ({ context, data }): Promise<RoomMessage[]> => {
     try {
-      await assertActive(context.userId);
-      await assertMember(data, context.userId);
-      const sql = await getSql();
-      const rows = await sql<{
-        id: string;
-        user_id: string;
-        name: string;
-        image: string | null;
-        body: string;
-        created_at: string;
-      }>`
-        select m.id,
-               m.user_id,
-               coalesce(u.name, 'Участник') as name,
-               u.image,
-               m.body,
-               m.created_at::text as created_at
-        from room_messages m
-        left join "user" u on u.id = m.user_id
-        where m.room_id = ${data}
-        order by m.created_at asc
-        limit 120
-      `;
-      const files = await sql<{
-        id: string;
-        message_id: string;
-        name: string;
-        mime: string;
-        size: number;
-        blob: boolean | string | number | null;
-      }>`
-        select id, message_id, name, mime, size, (blob_path is not null) as blob
-        from room_files
-        where room_id = ${data}
-        order by created_at asc
-        limit 240
-      `;
-      const peers = await sql<{ last_read_at: string }>`
-        select last_read_at::text as last_read_at
-        from room_members
-        where room_id = ${data} and user_id <> ${context.userId}
-      `;
-      const readAt = peers.length ? Math.min(...peers.map((peer) => Date.parse(peer.last_read_at))) : 0;
-      await sql`
-        update room_members set last_read_at = now()
-        where room_id = ${data} and user_id = ${context.userId}
-      `;
-      const byMessage = new Map<string, FileMeta[]>();
-      for (const file of files) {
-        const list = byMessage.get(file.message_id) ?? [];
-        list.push({
-          id: file.id,
-          name: file.name,
-          mime: file.mime,
-          size: Number(file.size),
-          blob: file.blob === true || file.blob === 1 || file.blob === "t" || file.blob === "true",
-        });
-        byMessage.set(file.message_id, list);
-      }
-      const {ensureMessageLikes}=await import("@/lib/social/message-likes.server");
-      await ensureMessageLikes();
-      const likes=await sql<{message_id:string;n:number;mine:boolean}>`select l.message_id,count(*)::int as n,bool_or(l.user_id=${context.userId}) as mine from room_message_likes l join room_messages m on m.id=l.message_id where m.room_id=${data} group by l.message_id`;
-      const reactions=new Map(likes.map(r=>[r.message_id,r]));
-      return rows.map((row) => ({
-        likes: reactions.get(row.id)?.n||0,
-        liked: reactions.get(row.id)?.mine||false,
-        id: row.id,
-        userId: row.user_id,
-        name: row.name,
-        image: row.image,
-        body: row.body,
-        mine: row.user_id === context.userId,
-        read: row.user_id === context.userId && Number.isFinite(readAt) && readAt > 0 && Date.parse(row.created_at) <= readAt,
-        createdAt: row.created_at,
-        files: byMessage.get(row.id) ?? [],
-      }));
+      return (await loadRoomPage(data, context.userId)).rows;
+    } catch (err) {
+      fail(err);
+    }
+  });
+
+export const listRoomHistory = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => {
+    const raw = input as { roomId?: unknown; before?: { id?: unknown; createdAt?: unknown } } | null;
+    const roomId = asId(raw?.roomId, "Переписка не найдена");
+    const id = asId(raw?.before?.id, "История переписки не найдена");
+    const createdAt = raw?.before?.createdAt;
+    // Preserve Postgres microseconds rather than round-tripping through Date.
+    if (typeof createdAt !== "string"
+      || !/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}(?::?\d{2})?)$/.test(createdAt)
+      || !Number.isFinite(Date.parse(createdAt))) {
+      throw new Error("История переписки не найдена");
+    }
+    return { roomId, before: { id, createdAt } };
+  })
+  .handler(async ({ context, data }): Promise<{ rows: RoomMessage[]; hasMore: boolean }> => {
+    try {
+      return await loadRoomPage(data.roomId, context.userId, data.before);
     } catch (err) {
       fail(err);
     }
@@ -637,7 +730,9 @@ export const roomStamp = createServerFn({ method: "POST" })
       await ensureMessageLikes();
       const rows = await sql<{ stamp: string }>`
         select concat_ws('|',
-          (select count(*) from room_messages where room_id = ${data}),
+          (select updated_at::text from rooms where id = ${data}),
+          (select count(*) from room_messages msg where msg.room_id = ${data}
+             and not exists (select 1 from circle_hidden_messages h where h.user_id = ${context.userId} and h.message_id = msg.id)),
           (select coalesce(max(created_at)::text, '') from room_messages where room_id = ${data}),
           (select count(*) from room_files where room_id = ${data}),
           (select coalesce(string_agg(last_read_at::text, ',' order by user_id), '')
@@ -659,7 +754,7 @@ export const sendRoomMessage = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: unknown) => {
     if (!input || typeof input !== "object") throw new Error("Напишите сообщение");
-    const raw = input as { roomId?: unknown; body?: unknown; files?: unknown };
+    const raw = input as { roomId?: unknown; body?: unknown; files?: unknown; replyToId?: unknown };
     const roomId = asId(raw.roomId, "Переписка не найдена");
     const body = typeof raw.body === "string" ? raw.body.trim().slice(0, 4000) : "";
     const filesIn = Array.isArray(raw.files) ? raw.files.slice(0, 3) : [];
@@ -673,70 +768,57 @@ export const sendRoomMessage = createServerFn({ method: "POST" })
       return { name, mime, data };
     });
     if (!body && files.length === 0) throw new Error("Напишите сообщение или приложите файл");
-    return { roomId, body, files };
+    const replyToId = raw.replyToId == null ? null : asId(raw.replyToId, "Сообщение для ответа не найдено");
+    return { roomId, body, files, replyToId };
   })
-  .handler(async ({ context, data }): Promise<{ id: string }> => {
+  .handler(async ({ context, data }): Promise<{ id: string; createdAt: string }> => {
     try {
       await assertActive(context.userId);
-      const room = await assertMember(data.roomId, context.userId);
-      if (room.kind === "dm") {
-        const sql = await getSql();
-        const peers = await sql<{ user_id: string }>`
-          select user_id from room_members where room_id = ${data.roomId} and user_id <> ${context.userId}
-        `;
-        const peer = peers[0]?.user_id;
-        if (!peer || !(await isFriend(context.userId, peer))) {
-          throw new Error("Этот диалог доступен только друзьям");
-        }
-      }
+      const roomId = data.roomId;
+      const from = context.userId;
+      const body = data.body;
       const prepared = data.files.map((file) => ({
         name: file.name,
         ...decodeFile(file.data, file.mime),
         mime: file.mime,
       }));
-      const sql = await getSql();
-      const recent = await sql<{ n: number }>`
-        select count(*) as n from room_messages
-        where user_id = ${context.userId} and created_at > now() - interval '10 minutes'
-      `;
-      if (Number(recent[0]?.n ?? 0) >= 40) throw new Error("Слишком много сообщений. Подождите немного.");
-      if (prepared.length) {
-        const filesN = await sql<{ n: number }>`
-          select count(*) as n from room_files
-          where user_id = ${context.userId} and created_at > now() - interval '10 minutes'
-        `;
-        if (Number(filesN[0]?.n ?? 0) + prepared.length > 12) {
-          throw new Error("Слишком много файлов. Подождите немного.");
+      const notificationsSql = await getSql();
+      const sent = await withTransaction(async (sql) => {
+        const room = await assertWritableRoom(sql, roomId, from);
+        await lockCircleSend(sql, from, { files: prepared.length });
+        await lockWritableRoom(sql, roomId, from);
+        if (data.replyToId) {
+          const quote = await sql<{ id: string }>`
+            select m.id from room_messages m
+            where m.id = ${data.replyToId} and m.room_id = ${roomId}
+              and not exists (select 1 from circle_hidden_messages h where h.user_id = ${from} and h.message_id = m.id)
+            for key share of m
+          `;
+          if (!quote.length) throw new Error("Сообщение для ответа не найдено");
         }
-      }
-      const id = crypto.randomUUID();
-      await sql`
-        insert into room_messages (id, room_id, user_id, body)
-        values (${id}, ${data.roomId}, ${context.userId}, ${data.body})
-      `;
-      for (const file of prepared) {
-        const fileId = crypto.randomUUID();
-        await sql`
-          insert into room_files (id, room_id, message_id, user_id, name, mime, size, data)
-          values (${fileId}, ${data.roomId}, ${id}, ${context.userId}, ${file.name}, ${file.mime}, ${file.size}, ${file.b64})
+        const id = crypto.randomUUID();
+        const created = await sql<{ created_at: string }>`
+          insert into room_messages (id, room_id, user_id, body, reply_to_id, created_at)
+          values (${id}, ${roomId}, ${from}, ${body}, ${data.replyToId}, clock_timestamp())
+          returning created_at::text as created_at
         `;
-      }
-      await sql`update rooms set updated_at = now() where id = ${data.roomId}`;
-      await sql`
-        update room_members set last_read_at = now()
-        where room_id = ${data.roomId} and user_id = ${context.userId}
-      `;
-      const roomId = data.roomId;
-      const from = context.userId;
-      const kind = room.kind;
-      const body = data.body;
+        for (const file of prepared) {
+          await sql`
+            insert into room_files (id, room_id, message_id, user_id, name, mime, size, data)
+            values (${crypto.randomUUID()}, ${roomId}, ${id}, ${from}, ${file.name}, ${file.mime}, ${file.size}, ${file.b64})
+          `;
+        }
+        await sql`update rooms set updated_at = greatest(updated_at, ${created[0].created_at}::timestamptz) where id = ${roomId}`;
+        return { id, createdAt: created[0].created_at, kind: room.kind };
+      });
+      const kind = sent.kind;
       const attached = prepared.length > 0;
       void import("@/lib/social/push.server")
         .then((mod) => mod.pushRoomMessage(roomId, from, body, attached))
         .catch(() => undefined);
       void import("@/lib/social/telegram.server")
         .then(async ({ notifyUser, senderName }) => {
-          const members = await sql<{ user_id: string }>`
+          const members = await notificationsSql<{ user_id: string }>`
             select user_id from room_members where room_id = ${roomId} and user_id <> ${from}
           `;
           if (!members.length) return;
@@ -747,9 +829,10 @@ export const sendRoomMessage = createServerFn({ method: "POST" })
         })
         .catch(() => undefined);
       void grantAchievement(context.userId, "hello");
-      const sent = await sql<{ n: number }>`select count(*)::int as n from room_messages where user_id = ${context.userId}`;
-      if (Number(sent[0]?.n ?? 0) >= 10) void grantAchievement(context.userId, "writer");
-      return { id };
+      void notificationsSql<{ n: number }>`select count(*)::int as n from room_messages where user_id = ${context.userId}`
+        .then((rows) => (Number(rows[0]?.n ?? 0) >= 10 ? grantAchievement(context.userId, "writer") : undefined))
+        .catch(() => undefined);
+      return { id: sent.id, createdAt: sent.createdAt };
     } catch (err) {
       fail(err);
     }
@@ -769,17 +852,10 @@ export const sendFromPlace = createServerFn({ method: "POST" })
     if (!source || !id || id.length > 80) throw new Error("Нечего отправить");
     return { roomId, source, id };
   })
-  .handler(async ({ context, data }): Promise<{ id: string }> => {
+  .handler(async ({ context, data }): Promise<{ id: string; createdAt: string }> => {
     await assertActive(context.userId);
-    const room = await assertMember(data.roomId, context.userId);
+    await assertMember(data.roomId, context.userId);
     const sql = await getSql();
-    if (room.kind === "dm") {
-      const peers = await sql<{ user_id: string }>`
-        select user_id from room_members where room_id = ${data.roomId} and user_id <> ${context.userId}
-      `;
-      const peer = peers[0]?.user_id;
-      if (!peer || !(await isFriend(context.userId, peer))) throw new Error("Этот диалог доступен только друзьям");
-    }
     let body = "";
     let file: { name: string; mime: string; size: number; data: string } | null = null;
     const markId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -816,24 +892,31 @@ export const sendFromPlace = createServerFn({ method: "POST" })
       file = { name: row.name, mime: row.mime, size: Number(row.bytes), data: row.data };
       body = "";
     }
-    const id = crypto.randomUUID();
-    await sql`
-      insert into room_messages (id, room_id, user_id, body)
-      values (${id}, ${data.roomId}, ${context.userId}, ${body})
-    `;
-    if (file) {
-      await sql`
-        insert into room_files (id, room_id, message_id, user_id, name, mime, size, data)
-        values (${crypto.randomUUID()}, ${data.roomId}, ${id}, ${context.userId}, ${file.name}, ${file.mime}, ${file.size}, ${file.data})
+    const sent = await withTransaction(async (tx) => {
+      await assertWritableRoom(tx, data.roomId, context.userId);
+      await lockCircleSend(tx, context.userId, { files: file ? 1 : 0 });
+      await lockWritableRoom(tx, data.roomId, context.userId);
+      const id = crypto.randomUUID();
+      const created = await tx<{ created_at: string }>`
+        insert into room_messages (id, room_id, user_id, body, created_at)
+        values (${id}, ${data.roomId}, ${context.userId}, ${body}, clock_timestamp())
+        returning created_at::text as created_at
       `;
-      void grantAchievement(context.userId, "file");
-    }
-    await sql`update rooms set updated_at = now() where id = ${data.roomId}`;
+      if (file) {
+        await tx`
+          insert into room_files (id, room_id, message_id, user_id, name, mime, size, data)
+          values (${crypto.randomUUID()}, ${data.roomId}, ${id}, ${context.userId}, ${file.name}, ${file.mime}, ${file.size}, ${file.data})
+        `;
+      }
+      await tx`update rooms set updated_at = greatest(updated_at, ${created[0].created_at}::timestamptz) where id = ${data.roomId}`;
+      return { id, createdAt: created[0].created_at };
+    });
+    if (file) void grantAchievement(context.userId, "file");
     void import("@/lib/social/push.server")
       .then((mod) => mod.pushRoomMessage(data.roomId, context.userId, body, Boolean(file)))
       .catch(() => undefined);
     void grantAchievement(context.userId, "hello");
-    return { id };
+    return sent;
   });
 
 export const readRoomFile = createServerFn({ method: "POST" })
@@ -844,7 +927,8 @@ export const readRoomFile = createServerFn({ method: "POST" })
       await assertActive(context.userId);
       const sql = await getSql();
       const rows = await sql<{ name: string; mime: string; data: string; room_id: string }>`
-        select name, mime, data, room_id from room_files where id = ${data}
+        select f.name, f.mime, f.data, f.room_id from room_files f where f.id = ${data}
+          and not exists (select 1 from circle_hidden_messages h where h.user_id = ${context.userId} and h.message_id = f.message_id)
       `;
       const file = rows[0];
       if (!file) throw new Error("Файл не найден");

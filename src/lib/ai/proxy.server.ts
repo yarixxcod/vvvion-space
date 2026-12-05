@@ -21,6 +21,7 @@ import { isBlockedHost, publicFetch } from "@/lib/security/net-guard";
 import { ownedPersonaPrompt } from "@/lib/social/personas";
 import { enforceDailyLimit } from "@/lib/social/limits";
 import { finishCloudReply } from "@/lib/ai/cloud";
+import { replyHitLimit } from "@/lib/ai/reply-limit";
 import { waitUntil } from "@vercel/functions";
 import { assertDiskRoom, storeDiskImage } from "@/lib/social/disk";
 import { getSql } from "@/lib/db";
@@ -137,7 +138,7 @@ function settleReply(request: Request, userId: string | null, track: { chatId: s
 	const content = normalizeStickerReply(sink.text, sink.stickerPolicy).trim();
 	const reasoning = sink.reason.trim();
 	const error = sink.error.trim();
-	if (!content && !reasoning && !error && !sink.imageUrl) return Promise.resolve();
+	if (!content && !reasoning && !error && !sink.imageUrl && !sink.truncated) return Promise.resolve();
 	const left = clientGone || request.signal.aborted;
 	const saved = finishCloudReply(userId, track.chatId, track.messageId, {
 		content,
@@ -145,6 +146,7 @@ function settleReply(request: Request, userId: string | null, track: { chatId: s
 		error,
 		imageUrl: sink.imageUrl, sources: sink.sources, search: sink.search,
 		live: false,
+		truncated: sink.truncated,
 		sync: 2_000_000_000,
 		unread: left && !stopped,
 		stopped
@@ -446,20 +448,22 @@ function extractError(payload: unknown, secret?: string): string | undefined {
 function sse(event: any,  data: any) {
 	return new TextEncoder().encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
 }
-function streamFromText(text: any, usage: any, reason: any, sink: ReturnType<typeof blankSink>) {
+export function streamFromText(text: string, usage: Usage | undefined, reason: string, sink: ReturnType<typeof blankSink>, truncated = false) {
   const stickerGate = new StickerTextGate(sink.stickerPolicy);
   text = stickerGate.push(String(text || "")) + stickerGate.flush();
 	if (reason) sink.reason = String(reason);
 	if (text) sink.text = String(text);
+	sink.truncated = truncated;
 	return new ReadableStream({ start(controller) {
 		if (reason) controller.enqueue(sse("reason", { text: reason }));
 		if (text) controller.enqueue(sse("delta", { text }));
 		if (usage) controller.enqueue(sse("usage", { usage }));
+		if (truncated) controller.enqueue(sse("meta", { truncated: true }));
 		controller.enqueue(sse("done", {}));
 		controller.close();
 	} });
 }
-function normalizeSse(upstream: ReadableStream<Uint8Array>, secret: string | undefined, onUsage: ((total: number) => void) | undefined, sink: ReturnType<typeof blankSink>, keepReason = true) {
+export function normalizeSse(upstream: ReadableStream<Uint8Array>, secret: string | undefined, onUsage: ((total: number) => void) | undefined, sink: ReturnType<typeof blankSink>, keepReason = true) {
 	const decoder = new TextDecoder();
 	const gate = new ThinkGate();
   const stickerGate = new StickerTextGate(sink.stickerPolicy);
@@ -470,6 +474,7 @@ function normalizeSse(upstream: ReadableStream<Uint8Array>, secret: string | und
 			const reader = upstream.getReader();
             activeReader = reader;
 			let gone = false;
+      let truncated = false;
 			const push = (event: string, data: unknown) => {
 				if (gone) return;
 				try {
@@ -488,35 +493,38 @@ function normalizeSse(upstream: ReadableStream<Uint8Array>, secret: string | und
                 const answer = stickerGate.push(split.answer);
                 if (answer) { sink.text += answer; push("delta", { text: answer }); }
 			};
-			try {
-				while (true) {
-					const { done, value } = await reader.read();
-					if (done) break;
-					buffer += decoder.decode(value, { stream: true });
-					const lines = buffer.split("\n");
-					buffer = lines.pop() ?? "";
-					for (const line of lines) {
-						const trimmed = line.trim();
-						if (!trimmed.startsWith("data:")) continue;
-						const payload = trimmed.slice(5).trim();
-						if (!payload || payload === "[DONE]") continue;
-						try {
-							const json = JSON.parse(payload);
-							const error = extractError(json, secret);
-							if (error) {
-								sink.error = sink.publicFailure || sanitize(error, secret).slice(0, 500);
-								push("error", { message: sink.error });
-							}
-							const pieces = extractPieces(json);
-							note(pieces.text, pieces.reason);
-							const usage = pickUsage(json.usage);
-							if (usage) {
-								push("usage", { usage });
-								if (usage.total_tokens) onUsage?.(usage.total_tokens);
-							}
-						} catch { /* Best-effort operation; caller continues. */ }
-					}
-				}
+      const consumeLine = (line: string) => {
+        const trimmed = line.trim();
+        if (!trimmed.startsWith("data:")) return;
+        const payload = trimmed.slice(5).trim();
+        if (!payload || payload === "[DONE]") return;
+        try {
+          const json = JSON.parse(payload);
+          truncated ||= replyHitLimit(json);
+          const error = extractError(json, secret);
+          if (error) {
+            sink.error = sink.publicFailure || sanitize(error, secret).slice(0, 500);
+            push("error", { message: sink.error });
+          }
+          const pieces = extractPieces(json);
+          note(pieces.text, pieces.reason);
+          const usage = pickUsage(json.usage);
+          if (usage) {
+            push("usage", { usage });
+            if (usage.total_tokens) onUsage?.(usage.total_tokens);
+          }
+        } catch { /* Ignore a malformed provider event without dropping valid events. */ }
+      };
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split("\n");
+          buffer = lines.pop() ?? "";
+          for (const line of lines) consumeLine(line);
+        }
+        consumeLine(buffer + decoder.decode());
 				const rest = gate.flush();
 				if (keepReason && rest.reason) {
 					sink.reason = (sink.reason + rest.reason).slice(0, 24000);
@@ -524,6 +532,10 @@ function normalizeSse(upstream: ReadableStream<Uint8Array>, secret: string | und
 				}
                 const answer = stickerGate.push(rest.answer) + stickerGate.flush();
                 if (answer) { sink.text += answer; push("delta", { text: answer }); }
+        if (!sink.error && truncated) {
+          sink.truncated = true;
+          push("meta", { truncated: true });
+        }
 				push("done", {});
 				if (!gone) try { controller.close(); } catch { gone = true; }
 			} catch {
@@ -1406,7 +1418,7 @@ async function handleChatRequest(request: Request): Promise<Response> {
                             if (direct.usage?.total_tokens) void storeTokens(attemptId, direct.usage.total_tokens);
                             if (limitNotice) push("limit", limitNotice);
                             if (body.webSearch === true || sink.sources?.length) push("sources", { sources: sink.sources ?? sources, search: sink.search ?? searchSummary });
-                            await relay(streamFromText(direct.text, direct.usage, reasoningOn ? direct.reason : "", sink));
+                            await relay(streamFromText(direct.text, direct.usage, reasoningOn ? direct.reason : "", sink, direct.truncated));
                             return;
                           }
                           if (wire.some((item) => item.role === "tool")) {
@@ -1451,7 +1463,8 @@ async function handleChatRequest(request: Request): Promise<Response> {
                               if (usage?.total_tokens) remember(usage.total_tokens);
                               sink.text += parts.text;
                               if (reasoningOn) sink.reason += parts.reason;
-                              return streamFromText(parts.text, usage, reasoningOn ? parts.reason : "", blankSink(sink.stickerPolicy));
+                              sink.truncated = replyHitLimit(parsed);
+              return streamFromText(parts.text, usage, reasoningOn ? parts.reason : "", blankSink(sink.stickerPolicy), sink.truncated);
                             }, signal, sink.publicFailure || undefined));
                           } else {
                             const parsed = await upstreamNow.response.json();
@@ -1460,7 +1473,7 @@ async function handleChatRequest(request: Request): Promise<Response> {
                             const parts = splitAnswer(parsed);
                             const usage = pickUsage(parsed.usage);
                             if (usage?.total_tokens) remember(usage.total_tokens);
-                            await relay(streamFromText(parts.text, usage, reasoningOn ? parts.reason : "", sink));
+                            await relay(streamFromText(parts.text, usage, reasoningOn ? parts.reason : "", sink, replyHitLimit(parsed)));
                           }
                         } catch (error) {
                           if (request.signal.aborted) return;
@@ -1546,7 +1559,8 @@ async function handleChatRequest(request: Request): Promise<Response> {
               if (usage?.total_tokens) remember(usage.total_tokens);
               sink.text += parts.text;
               if (reasoningOn) sink.reason += parts.reason;
-              return streamFromText(parts.text, usage, reasoningOn ? parts.reason : "", blankSink(sink.stickerPolicy));
+              sink.truncated = replyHitLimit(parsed);
+              return streamFromText(parts.text, usage, reasoningOn ? parts.reason : "", blankSink(sink.stickerPolicy), sink.truncated);
             }, signal, sink.publicFailure || undefined);
 		} else {
 			const parsed = await upstream.response.json();
@@ -1558,7 +1572,7 @@ async function handleChatRequest(request: Request): Promise<Response> {
 			const parts = splitAnswer(parsed);
 			const usage = pickUsage(parsed.usage);
 			if (usage?.total_tokens) remember(usage.total_tokens);
-			stream = streamFromText(parts.text, usage, reasoningOn ? parts.reason : "", sink);
+			stream = streamFromText(parts.text, usage, reasoningOn ? parts.reason : "", sink, replyHitLimit(parsed));
 		}
 		if (limitNotice) stream = withLead(stream, sse("limit", limitNotice));
 		const outgoing = holdStream(withLead(stream, lead), request, actorUser, track, sink, { model });
