@@ -12,7 +12,7 @@ import { LangProvider, useLang } from "@/lib/lang";
 import { documentPreferences } from "@/lib/document-preferences";
 import { localeOf } from "@/lib/seo";
 import { DESKTOP_UA_SOURCE } from "@/lib/desktop-shell";
-import appCss from "../styles.css?url";
+import "../styles.css";
 
 const apiHostBoot = `try{if(location.hostname==="api.vvvion.space"&&location.pathname!=="/v1"&&location.pathname.indexOf("/v1/")!==0)location.replace("/v1/models")}catch(e){}`;
 const mirrorCanonical = `try{if(location.hostname==="rus.vvvion.space"){document.querySelectorAll('link[rel="canonical"],link[rel="alternate"]').forEach(function(n){var h=n.getAttribute("href")||"";if((h==="https://vvvion.space"||h.indexOf("https://vvvion.space/")===0))n.setAttribute("href","https://rus.vvvion.space"+h.slice(19))})}}catch(e){}`;
@@ -40,7 +40,6 @@ export const Route = createRootRoute({
       { rel: "icon", href: "/favicon.ico", sizes: "48x48" },
       { rel: "icon", type: "image/png", sizes: "192x192", href: "/icon-192.png" },
       { rel: "icon", type: "image/svg+xml", href: "/favicon.svg" },
-      { rel: "stylesheet", href: appCss },
       { rel: "manifest", href: "/manifest.webmanifest" },
       { rel: "apple-touch-icon", href: "/icon-192.png" },
     ],

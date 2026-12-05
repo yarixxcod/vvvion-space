@@ -46,6 +46,7 @@ jobs:
                jq -e '.ok == true and .db == true' >/dev/null; then
               count=$(docker exec vvvion-smoke-db psql -v ON_ERROR_STOP=1 -U vvvion -d vvvion -Atc 'SELECT count(*) FROM _migrations')
               [[ "$count" =~ ^[1-9][0-9]*$ ]]
+              node scripts/check-server-styles.mjs http://127.0.0.1:18080
               exit 0
             fi
             if [ "$(docker inspect -f '{{.State.Running}}' vvvion-smoke-web)" != true ]; then break; fi
