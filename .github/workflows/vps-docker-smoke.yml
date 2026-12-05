@@ -1,0 +1,68 @@
+name: VPS Docker smoke
+
+on:
+  push:
+    branches: [fix/vps-docker-runtime]
+  pull_request:
+    branches: [uiux-polish-3.0.1]
+    paths:
+      - Dockerfile
+      - .dockerignore
+      - package.json
+      - package-lock.json
+      - scripts/**
+      - migrations/**
+      - .github/workflows/vps-docker-smoke.yml
+
+permissions:
+  contents: read
+
+jobs:
+  amd64-postgres:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Build linux/amd64 runtime image
+        run: docker build --platform linux/amd64 -t vvvion-smoke .
+      - name: Start the actual image with disposable PostgreSQL
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker network create vvvion-smoke
+          docker run -d --network vvvion-smoke --name vvvion-smoke-db \
+            -e POSTGRES_USER=vvvion -e POSTGRES_PASSWORD=smoke-only-password \
+            -e POSTGRES_DB=vvvion postgres:16-alpine
+          for attempt in {1..40}; do
+            if docker exec vvvion-smoke-db pg_isready -h 127.0.0.1 -U vvvion -d vvvion; then break; fi
+            sleep 2
+          done
+          docker exec vvvion-smoke-db pg_isready -h 127.0.0.1 -U vvvion -d vvvion
+          docker run -d --network vvvion-smoke --name vvvion-smoke-web -p 127.0.0.1:18080:8080 \
+            -e DATABASE_URL=postgresql://vvvion:smoke-only-password@vvvion-smoke-db:5432/vvvion \
+            -e BETTER_AUTH_SECRET=disposable-smoke-test-secret-not-for-production \
+            -e BETTER_AUTH_URL=http://127.0.0.1:18080 vvvion-smoke
+          for attempt in {1..75}; do
+            if curl -fsS --max-time 3 http://127.0.0.1:18080/api/health |
+               jq -e '.ok == true and .db == true' >/dev/null; then
+              count=$(docker exec vvvion-smoke-db psql -v ON_ERROR_STOP=1 -U vvvion -d vvvion -Atc 'SELECT count(*) FROM _migrations')
+              [[ "$count" =~ ^[1-9][0-9]*$ ]]
+              exit 0
+            fi
+            if [ "$(docker inspect -f '{{.State.Running}}' vvvion-smoke-web)" != true ]; then break; fi
+            sleep 2
+          done
+          echo 'VVVion did not become ready with PostgreSQL' >&2
+          exit 1
+      - name: Show disposable containers on failure
+        if: failure()
+        run: |
+          docker logs --tail 100 vvvion-smoke-web || true
+          docker logs --tail 50 vvvion-smoke-db || true
+      - name: Remove disposable containers and network
+        if: always()
+        run: |
+          docker rm -fv vvvion-smoke-web vvvion-smoke-db || true
+          docker network rm vvvion-smoke || true
