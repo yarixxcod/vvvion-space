@@ -3,16 +3,6 @@ name: VPS Docker smoke
 on:
   push:
     branches: [fix/vps-docker-runtime]
-  pull_request:
-    branches: [uiux-polish-3.0.1]
-    paths:
-      - Dockerfile
-      - .dockerignore
-      - package.json
-      - package-lock.json
-      - scripts/**
-      - migrations/**
-      - .github/workflows/vps-docker-smoke.yml
 
 permissions:
   contents: read
@@ -21,12 +11,19 @@ jobs:
   amd64-postgres:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
+    permissions:
+      contents: read
+      packages: write
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
       - name: Build linux/amd64 runtime image
-        run: docker build --platform linux/amd64 -t vvvion-smoke .
+        run: |
+          docker build --platform linux/amd64 \
+            --label org.opencontainers.image.source=https://github.com/yarixxcod/vvvion-space \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            -t vvvion-smoke .
       - name: Start the actual image with disposable PostgreSQL
         shell: bash
         run: |
@@ -56,6 +53,21 @@ jobs:
           done
           echo 'VVVion did not become ready with PostgreSQL' >&2
           exit 1
+      - name: Publish the verified image to the private VPS preview package
+        if: github.event_name == 'push' && github.ref == 'refs/heads/fix/vps-docker-runtime'
+        shell: bash
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          export DOCKER_CONFIG
+          DOCKER_CONFIG="$(mktemp -d)"
+          trap 'rm -rf "$DOCKER_CONFIG"' EXIT
+          tag="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/vvvion-vps-preview-20261205:sha-${GITHUB_SHA}"
+          printf '%s\n' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker tag vvvion-smoke "$tag"
+          docker push "$tag"
+          docker image inspect --format '{{index .RepoDigests 0}}' "$tag" >>"$GITHUB_STEP_SUMMARY"
       - name: Show disposable containers on failure
         if: failure()
         run: |
