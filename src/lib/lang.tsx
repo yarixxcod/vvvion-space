@@ -1,12 +1,9 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, type ReactNode } from "react";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
-import { LANGS, explicitLangFromSearch, ui, type Lang } from "@/lib/i18n";
+import { LANGS, normalizeLang, resolveUiLang, ui, type Lang } from "@/lib/i18n";
+import type { RegionPreference } from "@/lib/document-preferences";
 import { cn } from "@/lib/utils";
 import { MAIN_ORIGIN } from "@/lib/site-hosts";
-
-import ruFlag from "flag-icons/flags/4x3/ru.svg";
-import enFlag from "flag-icons/flags/4x3/gb.svg";
-import kkFlag from "flag-icons/flags/4x3/kz.svg";
 
 const STORAGE_KEY = "vvvion.lang";
 
@@ -19,8 +16,7 @@ export function readUiLang(): Lang {
 function readStored(): Lang | undefined {
   if (typeof window === "undefined") return undefined;
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    return raw ? explicitLangFromSearch(`lang=${raw}`) : undefined;
+    return normalizeLang(localStorage.getItem(STORAGE_KEY));
   } catch {
     return undefined;
   }
@@ -35,60 +31,41 @@ function writeStored(lang: Lang) {
   document.cookie = `vvvion_lang=${lang}; Path=/; Max-Age=31536000; SameSite=Lax${location.protocol === "https:" ? "; Secure" : ""}`;
 }
 
-const Ctx = createContext<{ lang: Lang; setLang: (lang: Lang) => void; regional: boolean }>({
+const Ctx = createContext<{
+  lang: Lang;
+  setLang: (lang: Lang) => void;
+  regional: boolean;
+  regionPreference: RegionPreference;
+  isMirrorHost: boolean;
+}>({
   regional: false,
+  regionPreference: "auto",
+  isMirrorHost: false,
   lang: "ru",
   setLang: () => {},
 });
 
-export function LangProvider({ children, defaultLang, savedLang, regional }: {
+export function LangProvider({ children, defaultLang, savedLang, regional, regionPreference, isMirrorHost }: {
   children: ReactNode;
   defaultLang: Lang;
   savedLang?: Lang;
   regional: boolean;
+  regionPreference: RegionPreference;
+  isMirrorHost: boolean;
 }) {
-  const searchStr = useRouterState({ select: (state) => state.location.searchStr });
-  const urlLang = explicitLangFromSearch(searchStr);
-  const [pick, setPick] = useState<Lang | null>(null);
-  const lang = pick ?? urlLang ?? savedLang ?? defaultLang;
+  const urlLang = useRouterState({ select: (state) => normalizeLang(state.location.search.lang) });
+  const lang = resolveUiLang(urlLang, savedLang, defaultLang);
   const navigate = useNavigate();
 
   if (typeof window !== "undefined") clientLang = lang;
 
-  useEffect(() => {
-    document.documentElement.lang = lang;
-  }, [lang]);
-
-  useEffect(() => {
-    if (urlLang) {
-      writeStored(urlLang);
-      setPick(null);
-      return;
-    }
-    if (!savedLang) {
-      const stored = readStored();
-      if (stored) {
-        writeStored(stored);
-        setPick(stored);
-      }
-    }
-  }, [urlLang, savedLang]);
-
   const setLang = useCallback(
     (next: Lang) => {
       writeStored(next);
-      setPick(next);
-      document.documentElement.lang = next;
-      const url = new URL(window.location.href);
-      url.searchParams.set("lang", next);
-      window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
       void navigate({
         to: ".",
-        search: (prev) => {
-          const copy: Record<string, unknown> = { ...((prev as Record<string, unknown> | undefined) ?? {}) };
-          copy.lang = next;
-          return copy;
-        },
+        search: (prev) => ({ ...prev, lang: next }),
+        hash: true,
         replace: true,
         resetScroll: false,
       });
@@ -96,7 +73,28 @@ export function LangProvider({ children, defaultLang, savedLang, regional }: {
     [navigate],
   );
 
-  return <Ctx.Provider value={{ lang, setLang, regional }}>{children}</Ctx.Provider>;
+  useEffect(() => {
+    if (urlLang) {
+      writeStored(urlLang);
+      return;
+    }
+    if (!savedLang) {
+      // Upgrade preferences from a pre-cookie client via the same router transition
+      // as the language picker, so route titles and metadata update with the UI.
+      const stored = readStored();
+      if (stored) setLang(stored);
+    }
+  }, [urlLang, savedLang, setLang]);
+
+  return <Ctx.Provider value={{ lang, setLang, regional, regionPreference, isMirrorHost }}>{children}</Ctx.Provider>;
+}
+
+export function useRegionChoice(): RegionPreference {
+  return useContext(Ctx).regionPreference;
+}
+
+export function useIsMirrorHost(): boolean {
+  return useContext(Ctx).isMirrorHost;
 }
 
 export function useLang(): Lang {
@@ -118,59 +116,101 @@ export function txNow(copy: Record<Lang, string>): string {
 
 const NAMES: Record<Lang, string> = { ru: "Русский", en: "English", kk: "Қазақша" };
 
-const FLAGS: Record<Lang, string> = { ru: ruFlag, en: enFlag, kk: kkFlag };
-
-function Flag({ code }: { code: Lang }) {
-  return <img src={FLAGS[code]} alt="" width={24} height={18}
-    className="h-[18px] w-6 shrink-0 rounded-[4px] object-cover ring-1 ring-black/15 dark:ring-white/15" draggable={false} />;
-}
-
 export function LangSwitch({ compact = false }: { compact?: boolean }) {
   const { lang, setLang, regional } = useContext(Ctx);
   const label = ui(lang, "language");
-  return (
-    <div className={cn(compact ? "inline-flex" : "block w-full px-1 py-1")} role="group" aria-label={label}>
-      {compact ? null : <p className="px-1 pb-1 text-xs text-faint">{label}</p>}
-      <div className={cn("grid grid-cols-3 gap-1", compact ? "" : "w-full")}>
-        {LANGS.map((code) => {
-          const on = lang === code;
-          return (
-            <button
-              key={code}
-              type="button"
-              aria-pressed={on}
-              aria-label={NAMES[code]}
-              title={NAMES[code]}
-              className={cn(
-                "press inline-flex items-center justify-center gap-1.5 border text-xs",
-                compact ? "h-10 rounded-xl px-1.5" : "h-11 min-w-0 rounded-xl px-2",
-                on ? "border-accent bg-accent font-medium text-accent-fg" : "border-line bg-elev text-muted",
-              )}
-              onClick={() => setLang(code)}
-            >
-              <Flag code={code} />
-              {compact ? null : <span className="truncate">{NAMES[code]}</span>}
-            </button>
-          );
-        })}
+  const disclosure = compact ? (
+    <details className="relative">
+      <summary className="press flex min-h-11 min-w-11 list-none items-center justify-center rounded-xl border border-line bg-elev px-2 text-xs font-semibold text-muted hover:bg-subtle [&::-webkit-details-marker]:hidden" aria-label={`${label}: ${NAMES[lang]}`}>
+        {lang.toUpperCase()}
+      </summary>
+      <div className="absolute end-0 top-full z-[1] mt-1 flex min-w-max gap-1 rounded-2xl border border-line bg-elev p-1 shadow-[var(--shadow)]" role="group" aria-label={label}>
+        {LANGS.map((code) => <button
+          key={code}
+          type="button"
+          lang={code}
+          aria-pressed={lang === code}
+          aria-label={NAMES[code]}
+          className={cn("press min-h-11 min-w-11 rounded-xl px-2 text-xs font-semibold", lang === code ? "bg-accent text-accent-fg" : "text-muted hover:bg-subtle")}
+          onClick={(event) => {
+            const details = event.currentTarget.closest("details");
+            if (details) {
+              details.open = false;
+              details.querySelector("summary")?.focus();
+            }
+            setLang(code);
+          }}
+        >{code.toUpperCase()}</button>)}
       </div>
-      {!compact && regional && <RegionLinks lang={lang} />}
+    </details>
+  ) : null;
+  if (disclosure) return disclosure;
+
+  return (
+    <div className="w-full px-1 py-1">
+      <div role="group" aria-label={label}>
+        <p className="px-1 pb-1 text-sm font-medium">{label}</p>
+        <div className="grid grid-cols-3 gap-1">
+          {LANGS.map((code) => <button
+            key={code}
+            type="button"
+            lang={code}
+            aria-pressed={lang === code}
+            className={cn("press min-h-11 min-w-0 rounded-xl border px-1 text-xs font-medium", lang === code ? "border-accent bg-accent text-accent-fg" : "border-line bg-elev text-muted hover:bg-subtle")}
+            onClick={() => setLang(code)}
+          >{NAMES[code]}</button>)}
+        </div>
+      </div>
+      {regional && <RegionLinks lang={lang} />}
     </div>
   );
 }
 
 function RegionLinks({ lang }: { lang: Lang }) {
+  const selected = useRegionChoice();
+  const isMirror = useIsMirrorHost();
   const copy = {
-    ru: ["Регион сайта", "Основной сайт", "Зеркало", "Автовыбор"],
-    en: ["Site region", "Main site", "Regional mirror", "Automatic"],
-    kk: ["Сайт аймағы", "Негізгі сайт", "Аймақтық айна", "Автоматты таңдау"],
+    ru: {
+      title: "Регион сайта", main: "Основной сайт", mirror: "Зеркало", auto: "Автовыбор",
+      hint: "При автовыборе сайт определяет страну по вашему IP-адресу.",
+      current: "Сейчас открыт:",
+    },
+    en: {
+      title: "Site region", main: "Main site", mirror: "Regional mirror", auto: "Automatic",
+      hint: "Automatic uses your IP address to determine your country.",
+      current: "Currently open:",
+    },
+    kk: {
+      title: "Сайт аймағы", main: "Негізгі сайт", mirror: "Аймақтық айна", auto: "Автоматты",
+      hint: "Автоматты таңдау еліңізді IP мекенжайыңыз бойынша анықтайды.",
+      current: "Қазір ашық:",
+    },
   }[lang];
   return (
-    <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1 px-1 text-xs text-faint" role="group" aria-label={copy[0]}>
-      <a className="underline" href={MAIN_ORIGIN + "/?region=main"}>{copy[1]}</a>
-      <a className="underline" href="/?region=mirror">{copy[2]}</a>
-      <a className="underline" href={MAIN_ORIGIN + "/?region=auto"}>{copy[3]}</a>
-      <a className="underline" href="https://db-ip.com" rel="noreferrer">IP Geolocation by DB-IP</a>
+    <div className="mt-4">
+      <nav aria-label={copy.title}>
+        <h3 className="mb-2 text-sm font-medium text-fg">{copy.title}</h3>
+        <ul className="flex flex-wrap gap-1.5">
+          {(["main", "mirror", "auto"] as const).map((choice) => (
+            <li key={choice} className="flex flex-1">
+              <a
+                href={`${choice === "mirror" ? "" : MAIN_ORIGIN}/?region=${choice}`}
+                aria-current={selected === choice ? "true" : undefined}
+                className={cn(
+                  "press flex min-h-11 flex-1 items-center justify-center rounded-xl border px-2 text-center text-xs font-medium",
+                  selected === choice ? "border-accent bg-accent text-accent-fg" : "border-line text-muted",
+                )}
+              >
+                {copy[choice]}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </nav>
+      <p className="mt-2 text-xs leading-relaxed text-muted">
+        <span>{copy.current} {isMirror ? copy.mirror : copy.main}. </span>
+        {copy.hint} <a className="underline" href="https://db-ip.com" rel="noreferrer">IP Geolocation by DB-IP</a>
+      </p>
     </div>
   );
 }

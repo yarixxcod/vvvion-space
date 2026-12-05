@@ -76,7 +76,16 @@ export default async function regionalMirror(event: IncomingEvent, next: () => u
         countries: process.env.REGIONAL_COUNTRIES,
         path: target,
       });
-      if (destination && await mirrorReady()) return redirect(destination, selected, true);
+      if (destination && await mirrorReady()) {
+        // Region cookies are host-only. An explicit reset must reach the
+        // destination mirror too, so it can expire its own manual preference.
+        if (selected === "auto") {
+          const mirror = new URL(destination);
+          mirror.searchParams.set("region", "auto");
+          return redirect(mirror.href, selected, true);
+        }
+        return redirect(destination, selected, true);
+      }
     }
     if (selected) return redirect(target, selected === "mirror" && !identity ? "auto" : selected);
   }

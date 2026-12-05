@@ -130,8 +130,16 @@ test("middleware permits signed navigations from a Russian proxy and caches read
     req: { method: "GET", headers: addressBar },
   }, view) as Response;
   assert.equal(reset.status, 307);
-  assert.equal(reset.headers.get("location"), "https://rus.vvvion.space/?place=disk");
-  assert.match(reset.headers.get("set-cookie") || "", /Max-Age=0/);
+  assert.equal(reset.headers.get("location"), "https://rus.vvvion.space/?place=disk&region=auto");
+  assert.match(reset.headers.get("set-cookie") || "", /__Host-vvvion_region=auto;.*Max-Age=0/);
+
+  const mirrorResetUrl = new URL(new URL(reset.headers.get("location")!).search, url.origin);
+  const mirrorReset = signed(mirrorResetUrl, "GET", Date.now());
+  mirrorReset.headers.set("cookie", "__Host-vvvion_region=mirror");
+  const mirrorResetResult = await regionalMirror({ url: mirrorResetUrl, req: mirrorReset }, view) as Response;
+  assert.equal(mirrorResetResult.status, 307);
+  assert.equal(mirrorResetResult.headers.get("location"), "/?place=disk");
+  assert.match(mirrorResetResult.headers.get("set-cookie") || "", /__Host-vvvion_region=auto;.*Max-Age=0/);
 
   const fallback = await regionalMirror({
     url, req: { method: "GET", headers: addressBar },

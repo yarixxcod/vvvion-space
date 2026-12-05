@@ -3,7 +3,7 @@ import { RolePicker } from "./role-picker";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "@tanstack/react-router";
-import { Circle as CircleIcon, Languages, Moon, MoreHorizontal, PanelLeft, Plus, Settings, Share2, Sun, X } from "lucide-react";
+import { Circle as CircleIcon, Languages, Moon, MoreHorizontal, Newspaper, PanelLeft, Settings, Share2, Sun, X } from "lucide-react";
 import { BackButton } from "@/components/yaronetic/back-button";
 import { toast, Toaster } from "sonner";
 import { DesktopQrSignIn } from "@/components/yaronetic/desktop-qr-sign-in";
@@ -50,6 +50,12 @@ import { haptic } from "@/lib/haptic";
 import { AppTour } from "@/components/yaronetic/app-tour";
 import { localizePersona } from "@/lib/social/persona-label";
 import { dayPart, FREE_ROLES, nickOf } from "@/lib/social/persona-free";
+
+const GUEST_QUESTIONS = {
+  ru: "Вопросы без входа: осталось {left} из {limit}",
+  en: "Questions without signing in: {left} of {limit} left",
+  kk: "Кірмей қоятын сұрақтар: {limit} ішінен {left} қалды",
+};
 
 const VoiceCallDialog = lazy(() => import("./voice-call-dialog").then(mod => ({ default: mod.VoiceCallDialog })));
 const Transcript = lazy(() => import("@/components/yaronetic/transcript").then((mod) => ({ default: mod.Transcript })));
@@ -515,6 +521,7 @@ export function App({
         onRename={(id, title) => void studio.renameChat(id, title)}
         onDelete={(id) => void studio.removeChat(id)}
         onDeleteAll={() => void studio.removeAllChats()}
+        onGuestSignIn={studio.ready && !hasAccount && !isPending ? () => { if (narrow) setSidebar(false); setSignIn(true); } : undefined}
       />
       <div className="relative z-20 flex min-w-0 flex-1 flex-col">
         <header className="relative z-[70] flex min-h-14 items-center gap-1.5 px-2 sm:gap-2 sm:px-4">
@@ -529,83 +536,41 @@ export function App({
             <PanelLeft className="size-4" />
           </button>
           <div className="flex min-w-0 flex-1 items-center gap-2">
-            <p className="brand-v hidden shrink-0 lg:block" aria-label="VVVION SPACE">
-              V
-            </p>
-            <p className="min-w-0 flex-1 truncate text-base font-medium">
-              {activeChat ? showChatTitle(activeChat.title) : ui(lang, "newDialog")}
-            </p>
+            <p className="shrink-0 text-xs font-bold tracking-wide text-fg">VVVion</p>
+            {activeChat ? <span className="min-w-0 truncate border-l border-line pl-2 text-sm font-medium text-muted">
+              {showChatTitle(activeChat.title)}
+            </span> : null}
           </div>
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-            <span className="circle-glow" data-site-nav="circle">
+            <span data-site-nav="circle">
               <button
                 ref={circleBtn}
                 type="button"
-                className="press inline-flex h-11 items-center justify-center gap-1.5 rounded-2xl border px-3 text-sm"
-                aria-label={ui(lang,"circle")}
+                className="press inline-flex min-h-11 items-center justify-center gap-1.5 rounded-2xl border border-line bg-elev px-3 text-sm hover:border-line-strong hover:bg-subtle"
+                aria-label={ui(lang, "circle")}
+                aria-haspopup="dialog"
                 data-tour="circle"
                 onClick={() => (circle ? closeCircle() : openPlace("chat"))}
               >
-                <CircleIcon className="size-5 min-[400px]:hidden" aria-hidden="true"/><span className="hidden min-[400px]:inline">{ui(lang, "circle")}</span>
+                <CircleIcon className="size-4 shrink-0" aria-hidden="true" />
+                <span>{ui(lang, "circle")}</span>
                 {unread > 0 ? (
                   <span className="grid min-w-5 place-items-center rounded-full bg-accent px-1 text-xs font-medium tabular-nums text-accent-fg">
                     {unread > 9 ? "9+" : unread}
                   </span>
                 ) : null}
               </button>
-              {release && unread === 0 ? (
-                <a
-                  href={lang === "ru" ? "/about#journal" : `/about?lang=${lang}#journal`}
-                  className="absolute -top-0.5 -right-0.5 z-10 size-2 rounded-full bg-accent"
-                  aria-label={ui(lang, "unreadUpdate")}
-                />
-              ) : null}
             </span>
             <button
               type="button"
-              className="press inline-flex size-11 items-center justify-center rounded-2xl border border-line bg-elev text-muted disabled:opacity-40"
-              onClick={() => studio.newChat()}
-              aria-label={ui(lang, "newChat")}
-              title={`${ui(lang, "newChat")} (${modLabel()}+Shift+O)`}
-            >
-              <Plus className="size-4" />
-            </button>
-            <button
-              type="button"
-              className="press hidden size-11 shrink-0 items-center justify-center rounded-2xl border border-line bg-elev text-muted disabled:opacity-40 lg:inline-flex"
-              aria-label={ui(lang, "shareDialog")}
-              disabled={studio.messages.length === 0 || streamingHere || sharing}
-              onClick={() => void shareDialog()}
-            >
-              <Share2 className="size-4" />
-            </button>
-            <button
-              type="button"
-              className="press hidden size-11 items-center justify-center rounded-2xl border border-line bg-elev text-muted lg:inline-flex"
-              aria-label={studio.theme === "dark" ? ui(lang, "lightTheme") : ui(lang, "darkTheme")}
-              onClick={() => studio.setTheme(studio.theme === "dark" ? "light" : "dark")}
-            >
-              {studio.theme === "dark" ? <Sun className="size-4" /> : <Moon className="size-4" />}
-            </button>
-            <span className="hidden lg:inline-flex">
-              <LangSwitch compact />
-            </span>
-            <button
-              type="button"
-              className="press hidden size-11 items-center justify-center rounded-2xl border border-line bg-elev text-muted lg:inline-flex"
-              aria-label={ui(lang, "settings")}
-              onClick={() => setSettings(true)}
-            >
-              <Settings className="size-4" />
-            </button>
-            <button
-              type="button"
-              className="press inline-flex size-11 items-center justify-center rounded-2xl border border-line bg-elev text-muted lg:hidden"
-              aria-label="Ещё"
+              className="press relative inline-flex size-11 items-center justify-center rounded-2xl border border-line bg-elev text-muted hover:bg-subtle"
+              aria-label={ui(lang, "more")}
+              aria-haspopup="dialog"
               aria-expanded={headerMenu}
               onClick={() => setHeaderMenu(true)}
             >
               <MoreHorizontal className="size-4" />
+              {release ? <span aria-hidden="true" className="pointer-events-none absolute right-2 top-2 size-2 rounded-full bg-accent" /> : null}
             </button>
           </div>
         </header>
@@ -677,10 +642,10 @@ export function App({
                 </p>
               ) : null}
               {!user && !isPending && studio.guestLeft !== null && !studio.needAccount ? (
-                <p className="guest-strip mb-2 flex items-center gap-2 px-1 text-xs text-faint">
-                  <span className="truncate">{fill(ui(lang, "guestLeft"), { left: studio.guestLeft, limit: GUEST_QUESTION_LIMIT })}</span>
-                  <button type="button" className="shrink-0 text-accent" onClick={() => setSignIn(true)}>{ui(lang, "signIn")}</button>
-                </p>
+                <div className="guest-strip mb-2 flex min-h-11 items-center justify-between gap-2 rounded-2xl border border-line bg-elev pl-3 pr-1 text-xs text-muted">
+                  <span>{fill(GUEST_QUESTIONS[lang], { left: studio.guestLeft, limit: GUEST_QUESTION_LIMIT })}</span>
+                  <button type="button" className="press min-h-11 min-w-11 shrink-0 rounded-xl px-3 font-semibold text-accent hover:bg-subtle" onClick={() => setSignIn(true)}>{ui(lang, "signIn")}</button>
+                </div>
               ) : null}
               <Composer
                 value={studio.draft}
@@ -750,9 +715,9 @@ export function App({
         />
       </Suspense> : null}
       {studio.needAccount ? <AccountGate /> : null}
-      {circle ? (
+      {circle && !studio.needAccount && !signIn ? (
         <>
-          <button type="button" className="fixed inset-0 z-30 bg-black/45 xl:hidden" aria-label={ui(lang, "closeCircle")} data-site-nav="circle-scrim" onClick={closeCircle} />
+          <button type="button" className="fixed inset-0 z-30 bg-black/45 xl:hidden" tabIndex={-1} aria-label={ui(lang, "closeCircle")} data-site-nav="circle-scrim" onClick={closeCircle} />
           <aside role="dialog" aria-modal="true" aria-label={ui(lang, "circle")} data-circle className="fixed inset-0 z-40 flex w-full flex-col bg-elev md:inset-y-0 md:right-0 md:left-auto md:w-[min(100%,52rem)] md:border-l md:border-line md:shadow-[var(--shadow)] xl:inset-0 xl:w-full xl:border-0">
             <Suspense fallback={<div className="grid flex-1 place-items-center"><span className="vv-loader" /></div>}>
               <Circle onClose={closeCircle} tab={place} onTab={openPlace} theme={studio.theme} onTheme={studio.setTheme} roomId={openRoom} svc={svc} eventId={eventId} />
@@ -856,9 +821,9 @@ export function App({
       <MusicDock />
       <SoundBridge />
       {shareUrl ? <ShareSheet url={shareUrl} onClose={() => setShareUrl(null)} /> : null}
-      {headerMenu ? <HeaderMenu onClose={() => setHeaderMenu(false)} onShare={() => void shareDialog()} onTheme={() => studio.setTheme(studio.theme === "dark" ? "light" : "dark")} theme={studio.theme} onSettings={() => { setHeaderMenu(false); setSettings(true); }} shareDisabled={studio.messages.length === 0 || streamingHere || sharing} /> : null}
+      {headerMenu ? <HeaderMenu release={release} onClose={() => setHeaderMenu(false)} onShare={() => void shareDialog()} onTheme={() => studio.setTheme(studio.theme === "dark" ? "light" : "dark")} theme={studio.theme} onSettings={() => { setHeaderMenu(false); setSettings(true); }} shareDisabled={studio.messages.length === 0 || streamingHere || sharing} /> : null}
       {keysOpen ? <KeysSheet onClose={() => setKeysOpen(false)} /> : null}
-      {signIn ? <SignInSheet onClose={() => setSignIn(false)} /> : null}
+      {signIn && !studio.needAccount ? <SignInSheet onClose={() => setSignIn(false)} /> : null}
       {tour != null ? (
         <AppTour
           index={tour}
@@ -1075,7 +1040,7 @@ function EmptyChat({
   const title = name ? `${greet}, ${name}` : greet;
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4">
-      <div className="m-auto flex w-full max-w-xl flex-col items-center py-8 lg:max-w-2xl">
+      <div className="m-auto flex w-full max-w-xl flex-col items-center py-5 lg:mb-3 lg:max-w-3xl">
         <Mark size={72} />
         <h1 className="mt-5 text-center font-serif text-4xl tracking-tight" suppressHydrationWarning>{title}</h1>
         <p className="mt-2 max-w-md text-center text-sm text-pretty text-muted lg:hidden">{ui(lang, "emptyRoles")}</p>
@@ -1104,7 +1069,7 @@ function EmptyChat({
         {suggestions.length === 0 ? (
           <p className="mt-8 hidden text-sm text-faint lg:block">{ui(lang, "gathering")}</p>
         ) : (
-          <div className="mt-8 hidden w-full grid-cols-2 gap-3 lg:grid">
+          <div className="mt-5 hidden w-full grid-cols-2 gap-3 lg:grid">
             {cards.map((item, index) => (
               <button
                 key={`${item.title}-${index}`}
@@ -1114,12 +1079,12 @@ function EmptyChat({
                 onClick={() => onPick(item.prompt)}
               >
                 <span className="text-[15px] font-medium leading-snug">{item.title}</span>
-                <span className="mt-1.5 line-clamp-3 text-sm leading-relaxed text-muted">{item.prompt}</span>
+                <span className="mt-1.5 text-sm leading-relaxed text-muted">{item.prompt}</span>
               </button>
             ))}
           </div>
         )}
-        <button type="button" className="press mt-6 text-sm text-faint underline-offset-4 hover:text-fg hover:underline" onClick={onTour}>
+        <button type="button" className="press mt-3 inline-flex min-h-11 items-center rounded-xl px-3 text-sm text-muted underline-offset-4 hover:bg-elev hover:text-fg hover:underline" onClick={onTour}>
           {ui(lang, "tourStart")}
         </button>
       </div>
@@ -1187,6 +1152,7 @@ function MenuRow({
 }
 
 function HeaderMenu({
+  release,
   onClose,
   onShare,
   onTheme,
@@ -1194,6 +1160,7 @@ function HeaderMenu({
   onSettings,
   shareDisabled,
 }: {
+  release: boolean;
   onClose: () => void;
   onShare: () => void;
   onTheme: () => void;
@@ -1203,10 +1170,10 @@ function HeaderMenu({
 }) {
   const lang = useLang();
   return (
-    <SheetFrame label="Ещё" onClose={onClose}>
+    <SheetFrame label={ui(lang, "more")} onClose={onClose}>
       <div className="mb-1 flex items-center justify-between px-1.5">
-        <p className="text-[11px] font-medium tracking-[0.16em] text-faint uppercase">Ещё</p>
-        <button type="button" className="press grid size-9 place-items-center rounded-xl text-muted" aria-label={ui(lang, "close")} onClick={onClose}>
+        <p className="text-[11px] font-medium tracking-[0.16em] text-faint uppercase">{ui(lang, "more")}</p>
+        <button type="button" className="press grid size-11 place-items-center rounded-xl text-muted" aria-label={ui(lang, "close")} onClick={onClose}>
           <X className="size-4" />
         </button>
       </div>
@@ -1219,6 +1186,14 @@ function HeaderMenu({
         <span className="min-w-0 flex-1 text-sm font-medium">{lang === "en" ? "Language" : lang === "kk" ? "Тіл" : "Язык"}</span>
         <LangSwitch compact />
       </div>
+      {release ? <a
+        href={`/about?lang=${lang}#journal`}
+        className="press flex min-h-12 items-center gap-3 rounded-2xl px-1.5 text-sm font-medium hover:bg-subtle"
+        onClick={onClose}
+      >
+        <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-subtle text-muted"><Newspaper className="size-4" /></span>
+        {ui(lang, "unreadUpdate")}
+      </a> : null}
       <MenuRow icon={<Settings className="size-4" />} label={ui(lang, "settings")} onClick={onSettings} />
     </SheetFrame>
   );

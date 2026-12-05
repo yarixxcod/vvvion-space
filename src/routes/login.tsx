@@ -1,12 +1,13 @@
 import { useEffect } from "react";
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { AuthForm } from "@/components/yaronetic/auth-form";
 import { Wordmark } from "@/components/yaronetic/wordmark";
 import { authEnabled } from "@/lib/auth/client";
 import { safeAppPath } from "@/lib/auth/safe-path";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { ui, documentHeadLang, normalizeLang, type Lang } from "@/lib/i18n";
-import { LangSwitch, useLang } from "@/lib/lang";
+import { LangSwitch, useLang, useTx } from "@/lib/lang";
+import { ChevronLeft } from "lucide-react";
 
 const COPY = {
   ru: { title: "Вход — vvvion.space", description: "Вход в vvvion.space по почте и паролю. Чат с ИИ и круг." },
@@ -40,6 +41,7 @@ function Login() {
   const search = Route.useSearch();
   const navigate = useNavigate();
   const lang = useLang();
+  const tx = useTx();
   const { user, isPending } = useCurrentUserState();
   const next = safeAppPath(search.redirect);
   const signedIn = Boolean(authEnabled && user && !user.isDevFallback);
@@ -55,12 +57,16 @@ function Login() {
     );
   }
   return (
-    <main className="grid min-h-dvh place-items-center bg-bg px-6 py-10 text-fg">
-      <div className="w-full max-w-sm rounded-3xl border border-line bg-elev p-6">
-        <div className="mb-4 flex items-center justify-between gap-3">
-          <Wordmark large />
+    <main className="grid min-h-dvh content-start justify-items-center bg-bg px-3 py-4 text-fg sm:py-10">
+      <div className="w-full max-w-md rounded-3xl border border-line bg-elev p-4 sm:p-6">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-x-2">
+          <Link to="/" search={{ lang }} className="press -ml-1 inline-flex min-h-11 items-center gap-1 rounded-xl px-1 text-sm font-medium hover:bg-subtle">
+            <ChevronLeft className="size-4 shrink-0" aria-hidden="true" />
+            {tx({ ru: "Вернуться в чат", en: "Back to chat", kk: "Чатқа оралу" })}
+          </Link>
           <LangSwitch compact />
         </div>
+        <div className="mb-3"><Wordmark large /></div>
         <AuthForm redirectTo={next} />
       </div>
     </main>

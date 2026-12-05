@@ -2,18 +2,22 @@ export const LANGS = ["ru", "en", "kk"] as const;
 export type Lang = (typeof LANGS)[number];
 
 export function normalizeLang(value: unknown): Lang | undefined {
-  return value === "en" || value === "kk" ? value : undefined;
+  return value === "ru" || value === "en" || value === "kk" ? value : undefined;
 }
 
 export function langOf(value: unknown): Lang {
   return normalizeLang(value) ?? "ru";
 }
 
-export function documentHeadLang(value: unknown, matches: ReadonlyArray<{ id: string; loaderData?: unknown }>): Lang {
-  const preferences = matches.find((match) => match.id === "__root__")?.loaderData;
+export function resolveUiLang(explicit: unknown, saved: unknown, fallback: unknown): Lang {
+  return normalizeLang(explicit) ?? normalizeLang(saved) ?? langOf(fallback);
+}
+
+export function documentHeadLang(value: unknown, matches: ReadonlyArray<{ routeId: string; loaderData?: unknown }>): Lang {
+  const preferences = matches.find((match) => match.routeId === "__root__")?.loaderData;
   if (preferences && typeof preferences === "object") {
     const { savedLang, defaultLang } = preferences as { savedLang?: unknown; defaultLang?: unknown };
-    return normalizeLang(value) ?? normalizeLang(savedLang) ?? langOf(defaultLang);
+    return resolveUiLang(value, savedLang, defaultLang);
   }
   return langOf(value);
 }
@@ -70,6 +74,7 @@ const UI = {
   newDialog: { ru: "Новый диалог", en: "New chat", kk: "Жаңа диалог" },
   searchHistory: { ru: "Поиск по истории", en: "Search history", kk: "Тарихтан іздеу" },
   nothingFound: { ru: "Ничего не нашлось", en: "Nothing found", kk: "Ештеңе табылмады" },
+  more: { ru: "Ещё", en: "More", kk: "Тағы" },
   noChats: { ru: "Диалогов пока нет", en: "No chats yet", kk: "Диалог әлі жоқ" },
   closeList: { ru: "Закрыть список", en: "Close list", kk: "Тізімді жабу" },
   hideHistory: { ru: "Скрыть историю", en: "Hide history", kk: "Тарихты жасыру" },

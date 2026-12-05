@@ -5,7 +5,7 @@ import { readAgentPrefs, writeAgentPrefs, type AgentPrefs } from "@/lib/ai/agent
 import { useEffect, useState, type ReactNode } from "react";
 import * as AlertDialog from "@radix-ui/react-alert-dialog";
 import * as Dialog from "@radix-ui/react-dialog";
-import { X } from "lucide-react";
+import { Check, X } from "lucide-react";
 import { toast } from "sonner";
 import { BackButton } from "@/components/yaronetic/back-button";
 import { pushBackLayer } from "@/lib/app-back";
@@ -111,7 +111,8 @@ export function SettingsDialog({
                 <button
                   key={mode}
                   type="button"
-                  className={cn("press h-10 flex-1 rounded-xl text-sm", theme === mode ? "bg-subtle text-fg" : "text-muted")}
+                  aria-pressed={theme === mode}
+                  className={cn("press h-11 flex-1 rounded-xl text-sm", theme === mode ? "bg-subtle text-fg" : "text-muted")}
                   onClick={() => onTheme(mode)}
                 >
                   {mode === "dark" ? tx({ ru: "Тёмная", en: "Dark", kk: "Қараңғы" }) : tx({ ru: "Светлая", en: "Light", kk: "Жарық" })}
@@ -122,7 +123,7 @@ export function SettingsDialog({
               <LangSwitch />
             </div>
             <div className="mt-4">
-              <p className="px-1 text-xs font-medium tracking-wide text-faint uppercase">{tx({ ru: "Фон чата", en: "Chat background", kk: "Чат фоны" })}</p>
+              <h3 className="px-1 text-sm font-medium text-fg">{tx({ ru: "Фон чата", en: "Chat background", kk: "Чат фоны" })}</h3>
               <div className="mt-2 grid grid-cols-2 gap-2">
                 {PAPERS.map((item) => (
                   <button
@@ -136,9 +137,9 @@ export function SettingsDialog({
                     onClick={() => onPaper(item.id)}
                   >
                     <span className="paper-swatch" data-paper={item.id === "plain" ? undefined : item.id} />
-                    <span className="flex items-baseline justify-between gap-2 px-2.5 py-2">
-                      <span className="text-sm">{item.label}</span>
-                      <span className="text-[13px] text-muted">{item.hint}</span>
+                    <span className="flex flex-col gap-0.5 px-2.5 py-2 sm:flex-row sm:flex-wrap sm:items-baseline sm:justify-between sm:gap-x-2">
+                      <span className="text-sm">{tx(item.label)}</span>
+                      <span className="text-[13px] text-muted">{tx(item.hint)}</span>
                     </span>
                   </button>
                 ))}
@@ -146,29 +147,29 @@ export function SettingsDialog({
               <p className="mt-1.5 px-1 text-[13px] text-muted">{tx({ ru: "Рисунок виден в чате с ИИ и в переписке круга. Светлая и тёмная тема его не ломают.", en: "The pattern shows in the AI chat and in circle messages. Light and dark themes leave it alone.", kk: "Сурет ЖИ чатында және шеңбер хатында көрінеді. Жарық пен қараңғы тақырып оны бұзбайды." })}</p>
             </div>
             <div className="mt-4">
-              <p className="px-1 text-xs font-medium tracking-wide text-faint uppercase">{tx({ ru: "Лицо", en: "Face", kk: "Бет" })}</p>
+              <h3 className="px-1 text-sm font-medium text-fg">{tx({ ru: "Лицо", en: "Face", kk: "Бет" })}</h3>
               <div className="mt-2 grid grid-cols-3 gap-1.5">
                 {FACE_VARIANTS.map((item) => (
                   <button
                     key={item.id}
                     type="button"
                     aria-pressed={face === item.id}
-                    aria-label={tx({ ru: `Лицо «${item.label}»`, en: `Face “${item.label}”`, kk: `«${item.label}» беті` })}
+                    aria-label={tx({ ru: `Лицо «${tx(item.label)}»`, en: `Face “${tx(item.label)}”`, kk: `«${tx(item.label)}» беті` })}
                     className={cn(
                       "press flex flex-col items-center gap-1 rounded-2xl border px-1 py-2",
                       face === item.id ? "border-accent bg-subtle text-fg" : "border-line text-muted",
                     )}
                     onClick={() => onFace(item.id)}
                   >
-                    <ModelFace name={item.label} variant={item.id} mood="idle" size={36} />
-                    <span className="text-xs">{item.label}</span>
+                    <ModelFace name={tx(item.label)} variant={item.id} mood="idle" size={36} />
+                    <span className="text-xs">{tx(item.label)}</span>
                   </button>
                 ))}
               </div>
             </div>
             <FaceEmotionPreview variant={face} />
             <div className="mt-4">
-              <p className="px-1 text-xs font-medium tracking-wide text-faint uppercase">{tx({ ru: "Поиск", en: "Search", kk: "Іздеу" })}</p>
+              <h3 className="px-1 text-sm font-medium text-fg">{tx({ ru: "Поиск", en: "Search", kk: "Іздеу" })}</h3>
               <div className="mt-2 flex flex-wrap gap-1.5">
                 {SEARCH_ENGINES.map((item) => (
                   <button
@@ -188,7 +189,7 @@ export function SettingsDialog({
               <p className="mt-1.5 px-1 text-[13px] text-muted">{tx({ ru: "Глобус в поле сообщения ищет выбранным движком.", en: "The globe in the message field searches with the engine you pick.", kk: "Хабарлама жолындағы глобус таңдалған іздеуішпен іздейді." })}</p>
             </div>
             <div className="mt-4">
-              <p className="px-1 text-xs font-medium tracking-wide text-faint uppercase">MCP</p>
+              <h3 className="px-1 text-sm font-medium text-fg">MCP</h3>
               <button type="button" className="press mt-2 flex h-11 w-full items-center justify-between rounded-2xl border border-line px-3 text-sm" onClick={onOpenMcp}>
                 <span>{tx({ ru: "Подключения по ссылке", en: "Connections by link", kk: "Сілтеме арқылы қосу" })}</span>
                 <span className="text-muted">{tx({ ru: "Настроить", en: "Set up", kk: "Баптау" })}</span>
@@ -214,7 +215,7 @@ export function SettingsDialog({
                 </div>
               </div>
             ) : null}
-            <p className="mt-4 rounded-xl border border-line px-3 py-2 text-sm text-muted">Роли и персонажи теперь выбираются в меню «+» рядом с моделью в чате.</p>
+            <p className="mt-4 rounded-xl border border-line px-3 py-2 text-sm text-muted">{tx({ ru: "Роли и персонажи выбираются в меню инструментов чата.", en: "Choose roles and characters in the chat tools menu.", kk: "Рөлдер мен кейіпкерлерді чат құралдары мәзірінен таңдаңыз." })}</p>
             <label className="mt-5 block">
               <span className="mb-1.5 block text-sm text-muted">
                 {activePersona
@@ -244,6 +245,15 @@ export function SettingsDialog({
             <AppAbout />
             <ClearLocal onClear={onClear} />
           </div>
+          <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-line px-4 pt-2 pb-[max(.5rem,env(safe-area-inset-bottom))] sm:px-5">
+            <p className="max-w-[24ch] text-xs leading-snug text-muted">
+              {tx({ ru: "Оформление меняется сразу, без кнопки сохранения.", en: "Appearance changes apply immediately.", kk: "Көрініс өзгерістері бірден қолданылады." })}
+            </p>
+            <Dialog.Close className="press inline-flex min-h-11 shrink-0 items-center gap-2 rounded-xl bg-accent px-4 text-sm font-medium text-accent-fg">
+              <Check className="size-4" aria-hidden="true" />
+              {tx({ ru: "Готово", en: "Done", kk: "Дайын" })}
+            </Dialog.Close>
+          </footer>
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
@@ -442,6 +452,7 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 }
 
 function DiskAiAccess() {
+  const tx = useTx();
   const [enabled, setEnabled] = useState(false);
   useEffect(() => {
     const sync = () => setEnabled(diskAccessEnabled());
@@ -451,10 +462,14 @@ function DiskAiAccess() {
   }, []);
   return <section className="mt-4 rounded-2xl border border-line p-3">
     <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 text-sm font-medium">
-      Мой диск в ИИ-чате
+      {tx({ ru: "Мой диск в ИИ-чате", en: "My Disk in AI chat", kk: "ЖИ чаттағы менің дискім" })}
       <input type="checkbox" checked={enabled} onChange={event => { setEnabled(event.target.checked); setDiskAccess(event.target.checked); const next = readAgentPrefs(); writeAgentPrefs({ ...next, files: event.target.checked }); window.dispatchEvent(new Event("vv-agent")); }} className="size-5 accent-[var(--accent)]" />
     </label>
-    <p className="mt-1 text-xs text-muted">Разрешить выбранной ИИ-модели по вашему запросу искать личные файлы и музыку, читать тексты и изображения, создавать папки и текстовые файлы на Диске и Мегадиске, сохранять правки новыми версиями. Содержимое передаётся активному провайдеру выбранной модели, а при его ошибке — резервному из её настроек. Существующие файлы не удаляются и не перезаписываются.</p>
+    <p className="mt-1 text-xs text-muted">{tx({
+      ru: "Разрешить выбранной ИИ-модели по вашему запросу искать личные файлы и музыку, читать тексты и изображения, создавать папки и текстовые файлы на Диске и Мегадиске, сохранять правки новыми версиями. Содержимое передаётся активному провайдеру выбранной модели, а при его ошибке — резервному из её настроек. Существующие файлы не удаляются и не перезаписываются.",
+      en: "Let the selected model, at your request, find personal files and music, read text and images, create folders and text files on Disk and Mega Disk, and save changes as new versions. Content goes to the active provider for the selected model, or to its configured fallback if the active provider fails. Existing files aren’t deleted or overwritten.",
+      kk: "Таңдалған ЖИ моделіне сұрауыңыз бойынша жеке файлдар мен музыканы іздеуге, мәтіндер мен кескіндерді оқуға, Диск пен Мегадискіде қалталар және мәтіндік файлдар жасауға, өзгерістерді жаңа нұсқа ретінде сақтауға рұқсат беріңіз. Мазмұн таңдалған модельдің белсенді провайдеріне жіберіледі. Ол істемесе, баптаудағы резервтік провайдерге жіберіледі. Бар файлдар өшірілмейді және қайта жазылмайды.",
+    })}</p>
   </section>;
 }
 
@@ -495,9 +510,30 @@ function AgentAccess() {
 
 function FaceEmotionPreview({ variant }: { variant: FaceVariant }) {
   const [mood, setMood] = useState<FaceMood>("idle");
-  const moods: [FaceMood, string][] = [["idle", "Спокойствие"], ["think", "Размышление"], ["talk", "Речь"], ["happy", "Радость"], ["oops", "Ошибка"], ["look", "Интерес"], ["wonder", "Удивление"], ["draw", "Рисование"], ["seek", "Поиск"]];
-  return <section className="mt-3 rounded-2xl border border-line bg-bg p-3" aria-label="Эмоции лица ИИ">
-    <div className="flex items-center gap-4"><ModelFace name="VVVion" variant={variant} mood={mood} size={80} /><div><p className="text-sm font-medium">{moods.find(item => item[0] === mood)?.[1]}</p><p className="mt-1 text-xs leading-relaxed text-muted">Во время общения выражение меняется по состоянию ответа. Здесь можно примерить эмоции.</p></div></div>
+  const tx = useTx();
+  const moods: [FaceMood, string][] = [
+    ["idle", tx({ ru: "Спокойствие", en: "Calm", kk: "Сабыр" })],
+    ["think", tx({ ru: "Размышление", en: "Thinking", kk: "Ойлану" })],
+    ["talk", tx({ ru: "Речь", en: "Speaking", kk: "Сөйлеу" })],
+    ["happy", tx({ ru: "Радость", en: "Joy", kk: "Қуаныш" })],
+    ["oops", tx({ ru: "Ошибка", en: "Error", kk: "Қате" })],
+    ["look", tx({ ru: "Интерес", en: "Curiosity", kk: "Қызығушылық" })],
+    ["wonder", tx({ ru: "Удивление", en: "Surprise", kk: "Таңғалу" })],
+    ["draw", tx({ ru: "Рисование", en: "Drawing", kk: "Сурет салу" })],
+    ["seek", tx({ ru: "Поиск", en: "Searching", kk: "Іздеу" })],
+  ];
+  return <section className="mt-3 rounded-2xl border border-line bg-bg p-3" aria-label={tx({ ru: "Эмоции лица ИИ", en: "AI face expressions", kk: "ЖИ бетінің әлпеттері" })}>
+    <div className="flex items-center gap-4">
+      <ModelFace name="VVVion" variant={variant} mood={mood} size={80} />
+      <div>
+        <p className="text-sm font-medium">{moods.find(item => item[0] === mood)?.[1]}</p>
+        <p className="mt-1 text-xs leading-relaxed text-muted">{tx({
+          ru: "Лицо меняется в зависимости от того, что делает ИИ. Здесь можно посмотреть разные выражения.",
+          en: "The face changes with what the AI is doing. Preview its expressions here.",
+          kk: "ЖИ әрекетіне қарай бет әлпеті өзгереді. Түрлі әлпеттерді осында көре аласыз.",
+        })}</p>
+      </div>
+    </div>
     <div className="mt-3 flex gap-2 overflow-x-auto pb-1">{moods.map(([id, label]) => <button type="button" key={id} aria-pressed={mood === id} className={`press min-h-10 shrink-0 rounded-full border px-3 text-xs ${mood === id ? "border-accent bg-subtle" : "border-line text-muted"}`} onClick={() => setMood(id)}>{label}</button>)}</div>
   </section>;
 }

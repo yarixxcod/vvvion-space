@@ -19,12 +19,12 @@ const LOOK: Record<FaceVariant, [string, string]> = {
 };
 
 export const FACE_VARIANTS = [
-  { id: "pebble", label: "Камешек" },
-  { id: "moon", label: "Луна" },
-  { id: "spark", label: "Искра" },
-  { id: "visor", label: "Визор" },
-  { id: "bloom", label: "Бутон" },
-  { id: "pixel", label: "Пиксель" },
+  { id: "pebble", label: { ru: "Камешек", en: "Pebble", kk: "Малтатас" } },
+  { id: "moon", label: { ru: "Луна", en: "Moon", kk: "Ай" } },
+  { id: "spark", label: { ru: "Искра", en: "Spark", kk: "Ұшқын" } },
+  { id: "visor", label: { ru: "Визор", en: "Visor", kk: "Қалқанша" } },
+  { id: "bloom", label: { ru: "Бутон", en: "Bud", kk: "Бүршік" } },
+  { id: "pixel", label: { ru: "Пиксель", en: "Pixel", kk: "Пиксель" } },
 ] as const;
 
 export type FaceVariant = (typeof FACE_VARIANTS)[number]["id"];

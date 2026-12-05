@@ -1,4 +1,4 @@
-import { createRootRoute, HeadContent, Outlet, Scripts } from "@tanstack/react-router";
+import { createRootRoute, HeadContent, Outlet, retainSearchParams, Scripts } from "@tanstack/react-router";
 import { AuthProvider } from "@/lib/auth/provider";
 import { PreviewHostBridge } from "@/components/preview-host-bridge";
 import { Pwa } from "@/components/yaronetic/pwa";
@@ -7,26 +7,33 @@ import { AccountPanelHost } from "@/components/yaronetic/account-menu";
 import { PersonCardHost } from "@/components/yaronetic/person-card";
 import { PullRefresh } from "@/components/yaronetic/pull-refresh";
 import { NotFoundPage } from "@/lib/error-component";
-import { LANGS, type Lang } from "@/lib/i18n";
+import { documentHeadLang, LANGS, normalizeLang, type Lang } from "@/lib/i18n";
 import { LangProvider, useLang } from "@/lib/lang";
-import { documentPreferences } from "@/lib/document-preferences";
+import { documentPreferences, type RegionPreference } from "@/lib/document-preferences";
 import { localeOf } from "@/lib/seo";
+import { MAIN_ORIGIN, MIRROR_HOST, MIRROR_ORIGIN } from "@/lib/site-hosts";
 import { DESKTOP_UA_SOURCE } from "@/lib/desktop-shell";
 import "../styles.css";
 
 const apiHostBoot = `try{if(location.hostname==="api.vvvion.space"&&location.pathname!=="/v1"&&location.pathname.indexOf("/v1/")!==0)location.replace("/v1/models")}catch(e){}`;
-const mirrorCanonical = `try{if(location.hostname==="rus.vvvion.space"){document.querySelectorAll('link[rel="canonical"],link[rel="alternate"]').forEach(function(n){var h=n.getAttribute("href")||"";if((h==="https://vvvion.space"||h.indexOf("https://vvvion.space/")===0))n.setAttribute("href","https://rus.vvvion.space"+h.slice(19))})}}catch(e){}`;
+const mirrorCanonical = `try{if(location.hostname===${JSON.stringify(MIRROR_HOST)}){var main=${JSON.stringify(MAIN_ORIGIN)};document.querySelectorAll('link[rel="canonical"],link[rel="alternate"]').forEach(function(n){var h=n.getAttribute("href")||"";if(h===main||h.indexOf(main+"/")===0)n.setAttribute("href",${JSON.stringify(MIRROR_ORIGIN)}+h.slice(main.length))})}}catch(e){}`;
 const themeBoot = `try{if(localStorage.getItem("yaronetic.theme")==="light")document.documentElement.classList.add("light")}catch(e){}try{document.documentElement.style.backgroundColor=document.documentElement.classList.contains("light")?"#f4f2ee":"#0c0c0e";var tm=document.querySelector('meta[name="theme-color"]');if(tm)tm.setAttribute("content",document.documentElement.classList.contains("light")?"#f4f1ea":"#0c0c0e")}catch(e){}try{var p=localStorage.getItem("yaronetic.paper");if(p==="dots")p="warm";if(p==="hatch")p="edge";if(p==="warm"||p==="edge"||p==="mesh")document.documentElement.dataset.paper=p}catch(e){}try{var ua=navigator.userAgent||"";var android=/(?:^|\\s)vvvionApp\\//.test(ua);var desktop=!android&&new RegExp(${JSON.stringify(DESKTOP_UA_SOURCE)},"u").test(ua);if(!desktop&&!android&&window.VvvionDesktop&&window.VvvionDesktop.isDesktop===true&&window.VvvionDesktop.platform==="windows")desktop=true;if(desktop)document.documentElement.classList.add("vv-desktop")}catch(e){}try{var h=window.__REACT_DEVTOOLS_GLOBAL_HOOK__;if(h){if(!h.renderers||typeof h.renderers.forEach!="function")h.renderers=new Map();if(typeof h.inject!="function")h.inject=function(){return 0};if(typeof h.onCommitFiberRoot!="function")h.onCommitFiberRoot=function(){};if(typeof h.onCommitFiberUnmount!="function")h.onCommitFiberUnmount=function(){}}}catch(e){}`;
 
 export const Route = createRootRoute({
   notFoundComponent: NotFoundPage,
+  validateSearch: (search: Record<string, unknown>): { lang?: Lang } => {
+    const lang = normalizeLang(search.lang);
+    return lang ? { lang } : {};
+  },
+  search: { middlewares: [retainSearchParams(["lang"])] },
   loader: () => documentPreferences(),
-  head: () => ({
+  head: ({ match, matches }) => ({
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" },
       { name: "theme-color", content: "#0c0c0e" },
       { name: "application-name", content: "vvvion.space" },
+      { property: "og:locale", content: localeOf(documentHeadLang(match.search.lang, matches)) },
       { name: "apple-mobile-web-app-title", content: "vvvion" },
       { name: "apple-mobile-web-app-capable", content: "yes" },
       { name: "apple-mobile-web-app-status-bar-style", content: "black" },
@@ -49,13 +56,13 @@ export const Route = createRootRoute({
 
 function RootDocument() {
   const preferences = Route.useLoaderData();
-  return <LangProvider {...preferences}><DocumentShell regional={preferences.regional} /></LangProvider>;
+  return <LangProvider {...preferences}><DocumentShell regional={preferences.regional} regionPreference={preferences.regionPreference} /></LangProvider>;
 }
 
-function DocumentShell({ regional }: { regional: boolean }) {
+function DocumentShell({ regional, regionPreference }: { regional: boolean; regionPreference: RegionPreference }) {
   const lang = useLang();
   return (
-    <html lang={lang} data-regional={regional} suppressHydrationWarning>
+    <html lang={lang} data-regional={regional} data-region-preference={regionPreference} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: apiHostBoot }} />
         <HeadContent />

@@ -87,6 +87,7 @@ export function Sidebar({
   onRename,
   onDelete,
   onDeleteAll,
+  onGuestSignIn,
 }: {
   open: boolean;
   overlay: boolean;
@@ -98,6 +99,7 @@ export function Sidebar({
   onRename: (id: string, title: string) => void;
   onDelete: (id: string) => void;
   onDeleteAll: () => void;
+  onGuestSignIn?: () => void;
 }) {
   const [query, setQuery] = useState("");
   const [editing, setEditing] = useState<string | null>(null);
@@ -175,7 +177,8 @@ export function Sidebar({
       {open && overlay ? (
         <button
           type="button"
-          className="fixed inset-0 z-30 bg-black/45"
+          className="fixed inset-0 z-30 bg-black/55"
+          tabIndex={-1}
           aria-label={ui(lang, "closeList")}
           onClick={onClose}
         />
@@ -204,11 +207,11 @@ export function Sidebar({
             <Plus className="size-4" />
             {ui(lang, "newChat")}
           </button>
-          <div className="relative">
+          {chats.length > 0 ? <div className="relative">
             <button
               type="button"
               className="press inline-flex size-11 items-center justify-center rounded-2xl border border-line text-muted"
-              aria-label="Ещё"
+              aria-label={ui(lang, "more")}
               aria-expanded={tools}
               onClick={() => setTools((value) => !value)}
             >
@@ -229,7 +232,7 @@ export function Sidebar({
                 </button>
               </div>
             ) : null}
-          </div>
+          </div> : null}
           {overlay ? (
             <button
               type="button"
@@ -302,9 +305,19 @@ export function Sidebar({
             </section>
           ) : null}
           {groups.length === 0 && pinnedChats.length === 0 ? (
-            <p className="px-3 py-8 text-center text-sm text-faint">
-              {query ? ui(lang, "nothingFound") : ui(lang, "noChats")}
-            </p>
+            <div className="space-y-2 px-3 py-8 text-center text-sm text-muted">
+              <p>{query ? ui(lang, "nothingFound") : ui(lang, "noChats")}</p>
+              {!query && onGuestSignIn ? <>
+                <p>{{
+                  ru: "Войди, чтобы сохранять историю чатов.",
+                  en: "Sign in to save your chat history.",
+                  kk: "Чат тарихын сақтау үшін кіріңіз.",
+                }[lang]}</p>
+                <button type="button" className="press min-h-11 rounded-xl border border-line px-4 font-medium text-accent hover:bg-subtle" onClick={onGuestSignIn}>
+                  {ui(lang, "signIn")}
+                </button>
+              </> : null}
+            </div>
           ) : (
             groups.map(([label, items]) => (
               <section key={label} className="mt-3">
@@ -550,7 +563,7 @@ function HistoryItem({
           <button
             type="button"
             className="press inline-flex size-8 items-center justify-center rounded-lg text-faint hover:bg-bg hover:text-fg"
-            aria-label="Ещё"
+            aria-label={ui(lang, "more")}
             aria-expanded={menu}
             aria-haspopup="menu"
             onClick={() => setMenu((value) => !value)}

@@ -1,5 +1,5 @@
-import { aboutCopy, placeCopy, type FaqItem, type Lang } from "@/lib/i18n";
-import { absoluteUrl } from "@/lib/places";
+import { aboutCopy, LANGS, placeCopy, type FaqItem, type Lang } from "@/lib/i18n";
+import { absoluteUrl } from "./places.ts";
 
 export function localeOf(lang: Lang): string {
   if (lang === "en") return "en_US";
@@ -9,11 +9,8 @@ export function localeOf(lang: Lang): string {
 
 export function localizedUrl(path: string, lang: Lang): string {
   const clean = path.split("?")[0] || "/";
-  const url = absoluteUrl(clean === "" ? "/" : clean);
-  return lang === "ru" ? url : `${url}?lang=${lang}`;
+  return `${absoluteUrl(clean)}?lang=${lang}`;
 }
-
-const LANGS: Lang[] = ["ru", "en", "kk"];
 
 export function seoHead(lang: Lang, path: string, title: string, description: string) {
   return {
@@ -30,7 +27,7 @@ export function seoHead(lang: Lang, path: string, title: string, description: st
     links: [
       { rel: "canonical", href: localizedUrl(path, lang) },
       ...LANGS.map((code) => ({ rel: "alternate", hrefLang: code, href: localizedUrl(path, code) })),
-      { rel: "alternate", hrefLang: "x-default", href: localizedUrl(path, "ru") },
+      { rel: "alternate", hrefLang: "x-default", href: absoluteUrl(path.split("?")[0] || "/") },
     ],
   };
 }

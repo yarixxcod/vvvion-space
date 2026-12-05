@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useLang } from "@/lib/lang";
 
 type Props = {
   kind: "builtin" | "custom";
@@ -26,6 +27,7 @@ function litBars(tone: Tone) {
 }
 
 export function SignalPing({ kind, baseUrl, model, image, imageModel }: Props) {
+  const lang = useLang();
   const [ready, setReady] = useState(false);
   const [ok, setOk] = useState(false);
   const [ms, setMs] = useState<number | null>(null);
@@ -69,15 +71,20 @@ export function SignalPing({ kind, baseUrl, model, image, imageModel }: Props) {
 
   const tone = toneOf(ready, ok, ms);
   const lit = litBars(tone);
-  const label = !ready ? "Пинг до API модели" : ok && ms != null ? `${ms} мс` : "API модели не отвечает";
+  const labels = {
+    ru: { pending: "Проверяем задержку модели", latency: "Задержка модели", unit: "мс", unavailable: "API модели не отвечает" },
+    en: { pending: "Checking model latency", latency: "Model latency", unit: "ms", unavailable: "Model API is not responding" },
+    kk: { pending: "Үлгінің кідірісі тексеріліп жатыр", latency: "Үлгінің кідірісі", unit: "мс", unavailable: "Үлгінің API жауап бермейді" },
+  }[lang];
+  const label = !ready ? labels.pending : ok && ms != null ? `${labels.latency}: ${ms} ${labels.unit}` : labels.unavailable;
 
   return (
-    <p className={`signal signal-${tone} ml-auto flex shrink-0 items-center gap-1.5 text-xs tabular-nums`} title={label} aria-label={label}>
+    <span role="img" className={`signal signal-${tone} ml-auto flex shrink-0 items-center gap-1.5 text-xs tabular-nums`} title={label} aria-label={label}>
       <span className="signal-bars" aria-hidden="true">
         {[0, 1, 2, 3].map((index) => (
           <i key={index} className={index < lit ? "on" : "off"} />
         ))}
       </span>
-    </p>
+    </span>
   );
 }

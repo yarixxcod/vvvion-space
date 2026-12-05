@@ -1,3 +1,4 @@
+import { ui } from "@/lib/i18n";
 import { FriendlyErrorText } from "@/components/yaronetic/section-unavailable";
 import { useLang } from "@/lib/lang";
 import { busyModelNotice, isProviderNotice } from "@/lib/ai/provider-notice";
@@ -732,7 +733,7 @@ function AssistantBubble({
               <button
                 type="button"
                 className="press inline-flex size-8 items-center justify-center rounded-lg text-faint hover:bg-subtle hover:text-fg"
-                aria-label="Ещё"
+                aria-label={ui(lang, "more")}
                 onClick={() => {
                   haptic("light");
                   setMore(true);

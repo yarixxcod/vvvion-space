@@ -39,6 +39,11 @@ export function ModelMenu({
   onLocked?: () => void;
 }) {
   const lang = useLang();
+  const labels = {
+    ru: { search: "Найти модель", unavailable: "Нет модели", empty: "Модели не найдены", subscription: "нужна подписка", premium: "Доступно с подпиской VVVion Premium" },
+    en: { search: "Find a model", unavailable: "No model available", empty: "No models found", subscription: "subscription required", premium: "Available with VVVion Premium" },
+    kk: { search: "Үлгіні іздеу", unavailable: "Үлгі жоқ", empty: "Үлгілер табылмады", subscription: "жазылым қажет", premium: "VVVion Premium жазылымымен қолжетімді" },
+  }[lang];
   const popularLabel = { ru: "Топ‑3 за 14 дней", en: "Top 3 over 14 days", kk: "14 күндегі үздік 3" }[lang];
   const [open, setOpen] = useState(false);
   const [narrow, setNarrow] = useState(false);
@@ -83,7 +88,7 @@ export function ModelMenu({
     };
     window.addEventListener("keydown", onKey);
     const search = listRef.current?.querySelector<HTMLInputElement>(
-      "input[aria-label='Найти модель']",
+      'input[type=search]',
     );
     const picked =
       listRef.current?.querySelector<HTMLElement>("[role='option'][aria-selected='true']") ??
@@ -105,7 +110,7 @@ export function ModelMenu({
         disabled
         className="h-9 max-w-[70%] rounded-xl border border-line bg-elev px-3 text-sm text-faint"
       >
-        Нет модели
+        {labels.unavailable}
       </button>
     );
   }
@@ -120,7 +125,7 @@ export function ModelMenu({
   function pick(next: string) {
     if (options.find((item) => item.value === next)?.locked) {
       setOpen(false);
-      toast("Доступно с подпиской VVVion Premium");
+      toast(labels.premium);
       onLocked?.();
       return;
     }
@@ -150,9 +155,10 @@ export function ModelMenu({
         <input
           value={query}
           onChange={(event) => setQuery(event.target.value)}
-          placeholder="Найти модель"
+          type="search"
+          placeholder={labels.search}
           className="mb-1 h-10 w-full rounded-xl border border-line-strong bg-bg px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
-          aria-label="Найти модель"
+          aria-label={labels.search}
           onKeyDown={(event) => {
             if (event.key === "ArrowDown") {
               event.preventDefault();
@@ -163,7 +169,7 @@ export function ModelMenu({
       ) : null}
       {shown.length === 0 ? (
         <p className="px-3 py-4 text-center text-sm text-muted" role="status">
-          Модели не найдены
+          {labels.empty}
         </p>
       ) : null}
       {shown.map((item) => {
@@ -174,7 +180,7 @@ export function ModelMenu({
             type="button"
             role="option"
             aria-selected={selected}
-            aria-label={`${item.label}${item.popular ? " · " + popularLabel : ""}${item.premium ? " · VVVion Premium" : ""}${item.locked ? " · нужна подписка" : ""}`}
+            aria-label={`${item.label}${item.popular ? " · " + popularLabel : ""}${item.premium ? " · VVVion Premium" : ""}${item.locked ? " · " + labels.subscription : ""}`}
             data-premium={item.premium || undefined}
             className={cn(
               "press flex w-full items-center gap-2 rounded-xl px-3 text-left text-sm",
@@ -217,8 +223,8 @@ export function ModelMenu({
             ) : null}
             <span className="min-w-0 flex-1">
               <span className="flex min-w-0 items-center gap-1.5">
-                <span className="truncate">{item.label}</span>
-                {item.popular ? <Flame aria-hidden="true" className="size-4 shrink-0 fill-current text-orange-400" /> : null}
+                <span className="min-w-0 break-words">{item.label}</span>
+                {item.popular ? <Flame aria-hidden="true" className="size-4 shrink-0 text-accent" /> : null}
               </span>
               {item.premium ? (
                 <span className="mt-0.5 inline-flex items-center gap-1 text-xs font-medium text-accent">
@@ -243,6 +249,7 @@ export function ModelMenu({
       <button
         id={id}
         type="button"
+        title={`${current.label}${current.popular ? " · " + popularLabel : ""}`}
         aria-haspopup="listbox"
         aria-expanded={open}
         className={cn(
@@ -270,7 +277,7 @@ export function ModelMenu({
           ) : null}
           <span className="min-w-0 flex-1 truncate">{current.label}</span>
         </span>
-        {current.popular ? <Flame role="img" aria-label={popularLabel} className="size-4 shrink-0 fill-current text-orange-400" /> : null}
+        {current.popular ? <Flame role="img" aria-label={popularLabel} className="size-4 shrink-0 text-accent" /> : null}
         {current.premium ? (
           <Crown aria-label="VVVion Premium" className="size-4 shrink-0 text-accent" />
         ) : null}

@@ -160,18 +160,15 @@ a, button, [role="button"], [role="tab"], [role="menuitem"], [role="switch"], su
 .orb.orb-a { background: radial-gradient(circle, var(--orb-a) 0%, transparent 68%); }
 .orb.orb-b { background: radial-gradient(circle, var(--orb-b) 0%, transparent 68%); }
 html[data-paper="mesh"] .chat-paper { animation: none; }
-.circle-glow { animation: none; overflow: hidden; background: none; }
-.circle-glow::before {
-  content: "";
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: 280%;
-  background: linear-gradient(115deg, #c4b5e8, #f3e7b0, #9dccb6, #e7a19c, #c4b5e8);
-  animation: glow-slide 8s ease-in-out infinite;
-  z-index: 0;
+/* Keep the background still; only the empty-state mark has ambient motion. */
+.app-root .ambient .orb,
+.app-root .mark-core,
+.app-root .mark-ring-2 { animation: none; }
+.app-root .ambient .grain { display: none; }
+:is(button, a[href], summary, input, textarea, select, [role="tab"], [role="menuitem"]):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
-.circle-glow > button { position: relative; z-index: 1; }
-@keyframes glow-slide { 50% { transform: translateX(-42%); } }
 .mark-spin { position: absolute; inset: 0; animation: spin 18s linear infinite; }
 .mark-dot { offset-path: none; animation: none; top: 6%; left: 50%; margin-left: -2.5px; }
 .mark-spin .mark-dot:nth-child(2) { top: 78%; left: 14%; }
@@ -179,21 +176,17 @@ html[data-paper="mesh"] .chat-paper { animation: none; }
 .mic-live { animation: mic-ring 1.35s ease-out infinite; }
 
 @media (prefers-reduced-motion: reduce) {
-  .orb, .chat-paper, .circle-glow, .circle-glow::before, .mark-ring-2, .mark-core, .mark-dot, .mark-spin, .mic-live, .player-wash, .player-cover { animation: none !important; }
+  .orb, .chat-paper, .mark-ring-2, .mark-core, .mark-dot, .mark-spin, .mic-live, .player-wash, .player-cover { animation: none !important; }
   .orb { display: none; }
 }
 html.vv-lowend .orb, html.vv-reduce-motion .orb { display: none; }
 html.vv-lowend .chat-paper,
-html.vv-lowend .circle-glow,
-html.vv-lowend .circle-glow::before,
 html.vv-lowend .mark-dot,
 html.vv-lowend .mark-spin,
 html.vv-lowend .mark-ring-2,
 html.vv-lowend .mark-core,
 html.vv-lowend .mic-live,
 html.vv-reduce-motion .chat-paper,
-html.vv-reduce-motion .circle-glow,
-html.vv-reduce-motion .circle-glow::before,
 html.vv-reduce-motion .mark-dot,
 html.vv-reduce-motion .mark-spin,
 html.vv-reduce-motion .mark-ring-2,
@@ -283,9 +276,7 @@ html.vv-kb-open aside[data-circle] { bottom: var(--kb, 0px); }
 html.circle-open .ambient,
 html.circle-open .ambient *,
 html.circle-open .mface,
-html.circle-open .mface *,
-html.circle-open .circle-glow,
-html.circle-open .circle-glow::before {
+html.circle-open .mface * {
   animation-play-state: paused !important;
 }
 html.vv-desktop [data-site-nav] { display: none !important; }

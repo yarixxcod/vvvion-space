@@ -22,7 +22,7 @@ import { type CircleTab } from "@/lib/places";
 import { serviceView } from "@/lib/service-view";
 import { readJump } from "@/lib/jump";
 import { ui, type UiKey } from "@/lib/i18n";
-import { useLang } from "@/lib/lang";
+import { useLang, useTx } from "@/lib/lang";
 import { cn } from "@/lib/utils";
 import { haptic } from "@/lib/haptic";
 import { useGestureSurface, pushBackLayer } from "@/lib/app-back";
@@ -30,21 +30,38 @@ import { useSwipe } from "@/lib/gestures/use-swipe";
 
 export type { CircleTab };
 
-function CircleGate({ onClose }: { onClose?: () => void }) {
+function CircleGate({
+  onClose,
+  onComplete,
+  backToApps = false,
+}: {
+  onClose?: () => void;
+  onComplete?: () => void;
+  backToApps?: boolean;
+}) {
+  const tx = useTx();
+  const lead = useRef<HTMLParagraphElement>(null);
+  useEffect(() => { lead.current?.focus(); }, []);
+  const backLabel = backToApps
+    ? tx({ ru: "Назад к приложениям", en: "Back to apps", kk: "Қолданбаларға оралу" })
+    : tx({ ru: "Вернуться в чат", en: "Back to chat", kk: "Чатқа оралу" });
   return (
-    <div className="relative h-full">
-      <div className="flex items-center justify-between p-4">
+    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+      <header className="flex min-h-14 shrink-0 flex-wrap items-center justify-between gap-x-3 border-b border-line px-3 pt-[env(safe-area-inset-top)] sm:px-5">
+        {onClose ? (
+          <button type="button" className="press inline-flex min-h-11 items-center gap-1.5 rounded-xl px-2 text-sm font-medium hover:bg-subtle" data-site-nav="home" onClick={onClose}>
+            <ChevronLeft className="size-4 shrink-0" aria-hidden="true" />
+            {backLabel}
+          </button>
+        ) : null}
         <Wordmark />
-        {onClose ? <ToChat onClick={onClose} /> : null}
-      </div>
-      {typeof document !== "undefined" ? createPortal(
-        <div className="fixed inset-0 z-[80] flex items-end justify-center bg-black/55 sm:items-center sm:p-4" role="presentation" onClick={onClose}>
-          <div role="dialog" aria-modal="true" aria-label="Регистрация или вход" className="max-h-[min(90dvh,44rem)] w-full max-w-md overflow-y-auto rounded-t-3xl border border-line bg-elev px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-2 shadow-[var(--shadow)] sm:rounded-3xl sm:p-5" onClick={(event) => event.stopPropagation()}>
-            <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-line-strong sm:hidden" />
-            <AuthForm />
-          </div>
-        </div>, document.body,
-      ) : null}
+      </header>
+      <section className="mx-auto w-full max-w-md px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-6 sm:pt-6">
+        <p ref={lead} tabIndex={-1} className="mb-3 text-sm text-muted">
+          {tx({ ru: "Войдите или создайте аккаунт, чтобы открыть Круг.", en: "Sign in or create an account to open Circle.", kk: "Шеңберді ашу үшін кіріңіз немесе аккаунт тіркеңіз." })}
+        </p>
+        <AuthForm onComplete={onComplete} />
+      </section>
     </div>
   );
 }
@@ -116,6 +133,10 @@ function Home({
   const [access, setAccess] = useState<Access | null>(null);
   const [more, setMore] = useState(false);
   const [askAuth, setAskAuth] = useState(false);
+  useEffect(() => {
+    if (!askAuth || !guest) return;
+    return pushBackLayer(() => setAskAuth(false));
+  }, [askAuth, guest]);
   const [keys, setKeys] = useState(false);
   const [nested, setNested] = useState(false);
   const [calendarWide, setCalendarWide] = useState(false);
@@ -297,16 +318,14 @@ function Home({
     document.querySelector("[data-circle-pane] .overflow-y-auto")?.scrollTo({ top: 0 });
   }
 
+  // Apps are available to guests. Replace their view temporarily when another tab
+  // needs an account so the existing Circle dialog remains the only modal layer.
+  if (guest && askAuth) {
+    return <CircleGate backToApps onClose={() => setAskAuth(false)} onComplete={() => setAskAuth(false)} />;
+  }
+
   return (
     <div className="flex h-full min-h-0 bg-elev">
-      {askAuth ? createPortal(
-        <div className="fixed inset-0 z-[80] flex items-end justify-center bg-black/55 sm:items-center sm:p-4" role="presentation" onClick={() => setAskAuth(false)}>
-          <div role="dialog" aria-modal="true" aria-label="Регистрация или вход" className="max-h-[min(90dvh,44rem)] w-full max-w-md overflow-y-auto rounded-t-3xl border border-line bg-elev px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-2 shadow-[var(--shadow)] sm:rounded-3xl sm:p-5" onClick={(event) => event.stopPropagation()}>
-            <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-line-strong sm:hidden" />
-            <AuthForm />
-          </div>
-        </div>, document.body,
-      ) : null}
       <nav className="hidden w-60 shrink-0 flex-col border-r border-line xl:flex" aria-label={ui(lang, "circle")} data-site-nav="sections">
         <div className="p-3">
           {onClose ? <ToChat onClick={onClose} wide /> : null}
