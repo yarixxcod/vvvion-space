@@ -27,9 +27,12 @@ COPY --from=build /app/.output ./.output
 COPY --from=build /app/migrations ./migrations
 COPY --from=build /app/scripts/migrate.mjs ./scripts/migrate.mjs
 COPY --from=build /app/scripts/migration-plan.mjs ./scripts/migration-plan.mjs
+COPY --from=build /app/scripts/pg-config.mjs ./scripts/pg-config.mjs
 COPY package.json package-lock.json ./
 RUN if [ -n "$NPM_REGISTRY" ]; then npm config set registry "$NPM_REGISTRY"; fi \
   && npm ci --omit=dev
+# Verify the final image can load the migrator without a database or secrets.
+RUN node scripts/migrate.mjs
 COPY --from=build /app/.bin/yt-dlp /usr/local/bin/yt-dlp
 RUN chmod 755 /usr/local/bin/yt-dlp \
   && apt-get update \
