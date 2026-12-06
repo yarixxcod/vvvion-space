@@ -86,8 +86,48 @@ if ! live_hash=$(docker exec "$container" node -e "$check_url") ||
   exit 1
 fi
 echo 'Пишу резервную копию PostgreSQL…'
-docker exec "$container" node -e 'const u=new URL(process.env.DATABASE_URL.trim()); if(u.searchParams.get("sslmode")==="no-verify") u.searchParams.set("sslmode","require"); process.stdout.write(u.toString()+"\n");' |
-  docker run --rm --network "container:$container" -i postgres:17-alpine     sh -ec 'IFS= read -r PGDATABASE; export PGDATABASE; pg_dump --format=custom --no-password' > "$dump.partial"
+# PGDATABASE is a literal database name here, not a connection URI.
+# Give libpq a private service file instead; the password never enters argv.
+docker exec -i "$container" node - <<'NODE' |
+  docker run --rm --network "container:$container" -i postgres:17-alpine \
+    sh -ec 'umask 077; PGSERVICEFILE=$(mktemp); export PGSERVICEFILE; cat > "$PGSERVICEFILE"; pg_dump --dbname=service=vvvion --format=custom --no-password' > "$dump.partial"
+try {
+  const u = new URL(process.env.DATABASE_URL.trim());
+  if (!["postgres:", "postgresql:"].includes(u.protocol) || u.hash) throw Error();
+  const values = new Map([
+    ["host", u.hostname.replace(/^\[|\]$/g, "")],
+    ["port", u.port || "5432"],
+    ["user", decodeURIComponent(u.username)],
+    ["password", decodeURIComponent(u.password)],
+    ["dbname", decodeURIComponent(u.pathname.slice(1))],
+    ["connect_timeout", "15"],
+  ]);
+  if (["host","user","dbname"].some(key => !values.get(key))) throw Error();
+  const allowed = new Set(["sslmode", "sslrootcert", "sslcert", "sslkey", "sslcrl",
+    "sslcrldir", "channel_binding", "connect_timeout", "application_name",
+    "options", "target_session_attrs", "gssencmode"]);
+  const seen = new Set();
+  for (const [key, value] of u.searchParams) {
+    if (key === "uselibpqcompat") continue;
+    if (!allowed.has(key) || seen.has(key)) throw Error();
+    seen.add(key);
+    values.set(key, value);
+  }
+  const noVerify = /^(1|true|yes)$/i.test((process.env.DATABASE_SSL_NO_VERIFY || "").trim());
+  let ssl = values.get("sslmode") || "verify-full";
+  if (ssl === "no-verify" || noVerify) ssl = "require";
+  if (!["require","verify-ca","verify-full"].includes(ssl)) throw Error();
+  values.set("sslmode", ssl);
+  if (ssl.startsWith("verify-") && !values.has("sslrootcert")) values.set("sslrootcert", "/etc/ssl/certs/ca-certificates.crt");
+  for (const value of values.values()) {
+    if (value !== value.trim() || /[\x00-\x1f\x7f]/.test(value) || Buffer.byteLength(value) > 512) throw Error();
+  }
+  process.stdout.write("[vvvion]\n" + [...values].map(([k,v]) => k + "=" + v + "\n").join(""));
+} catch {
+  console.error("Не удалось безопасно подготовить настройки резервной копии PostgreSQL.");
+  process.exitCode = 2;
+}
+NODE
 [[ -s "$dump.partial" ]]
 docker run --rm -i --network none postgres:17-alpine pg_restore --file=/dev/null < "$dump.partial"
 mv -- "$dump.partial" "$dump"
