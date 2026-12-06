@@ -631,8 +631,8 @@ function Card({ item, tz, onClose, onDelete, onEdit }: { item: Item; tz: string;
   const [sure, setSure] = useState(false);
   const when = new Intl.DateTimeFormat(undefined, { timeZone: tz, weekday: "short", day: "numeric", month: "long", hour: item.allDay ? undefined : "2-digit", minute: item.allDay ? undefined : "2-digit" }).format(new Date(item.startsAt));
   return createPortal(
-    <div className="fixed inset-0 z-[140] flex items-end justify-center bg-black/50 p-3 sm:items-center" onClick={onClose}>
-      <div className="w-full max-w-md rounded-[1.6rem] border border-line bg-elev p-4" onClick={(event) => event.stopPropagation()} onPointerDown={(event) => event.stopPropagation()} role="dialog" aria-modal="true">
+    <div className="vv-sheet-scrim fixed inset-0 z-[140] flex items-end justify-center sm:items-center" onClick={onClose}>
+      <div className="vv-sheet w-full max-w-md p-4" onClick={(event) => event.stopPropagation()} onPointerDown={(event) => event.stopPropagation()} role="dialog" aria-modal="true">
         <div className="flex items-start gap-3">
           <h3 className="min-w-0 flex-1 font-serif text-2xl">{item.title}</h3>
           <button type="button" className="press grid size-11 place-items-center" onClick={onClose} aria-label="Close"><X className="size-5" /></button>
@@ -681,8 +681,8 @@ function Editor({ tz, calendars, initial, seed, reminder, onClose, onSaved }: { 
   const [notes, setNotes] = useState(initial?.notes || "");
   const [calendarId, setCalendarId] = useState(initial?.calendarId || calendars.find((cal) => cal.is_default)?.id || calendars[0]?.id || "");
   return (
-    <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/50 sm:items-center" onClick={onClose}>
-      <form className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-t-[1.6rem] border border-line bg-elev p-4 sm:rounded-[1.6rem]" data-no-swipe onClick={(event) => event.stopPropagation()} onSubmit={(event) => {
+    <div className="vv-sheet-scrim fixed inset-0 z-40 flex items-end justify-center sm:items-center" onClick={onClose}>
+      <form className="vv-sheet max-h-[90dvh] w-full max-w-lg overflow-y-auto p-4" data-no-swipe onClick={(event) => event.stopPropagation()} onSubmit={(event) => {
         event.preventDefault();
         const body = {
           title,
@@ -736,8 +736,8 @@ function PrefsForm({ prefs, onClose, onSaved }: { prefs: Prefs; onClose: () => v
   const [week, setWeek] = useState(prefs.week_starts);
   const [reminder, setReminder] = useState(prefs.default_reminder_min);
   return (
-    <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/50 sm:items-center" onClick={onClose}>
-      <form className="w-full max-w-md rounded-t-[1.6rem] border border-line bg-elev p-4 sm:rounded-[1.6rem]" data-no-swipe onClick={(event) => event.stopPropagation()} onSubmit={(event) => {
+    <div className="vv-sheet-scrim fixed inset-0 z-40 flex items-end justify-center sm:items-center" onClick={onClose}>
+      <form className="vv-sheet w-full max-w-md p-4" data-no-swipe onClick={(event) => event.stopPropagation()} onSubmit={(event) => {
         event.preventDefault();
         void api("/api/calendar/prefs", { method: "PUT", body: JSON.stringify({ tz, week_starts: week, default_reminder_min: reminder }) }).then((body) => onSaved((body as { prefs: Prefs }).prefs));
       }}>

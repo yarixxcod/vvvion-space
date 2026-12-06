@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { Link, createFileRoute, notFound } from "@tanstack/react-router";
+import { PageLoader } from "@/components/yaronetic/page-loader";
 import { PublicPage, ShareLink } from "@/components/yaronetic/public-page";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { documentHeadLang, normalizeLang, placeCopy, ui, type Lang } from "@/lib/i18n";
@@ -53,7 +54,7 @@ function SectionPage() {
   if (place.slug === "apps" || (ready && !isPending && user)) {
     return (
       <div className="h-dvh">
-        <Suspense fallback={<div className="grid h-full place-items-center"><span className="vv-loader" /></div>}>
+        <Suspense fallback={<PageLoader />}>
           <Circle tab={place.tab} svc={svc} eventId={event} />
         </Suspense>
       </div>

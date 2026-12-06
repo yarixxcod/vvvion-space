@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { ChevronLeft, Copy, KeyRound } from "lucide-react";
 import { toast } from "sonner";
-import { LoaderMark } from "@/components/yaronetic/page-loader";
+import { PageLoader } from "@/components/yaronetic/page-loader";
 import { getApiDesk, createApiKey, revokeApiKey, type ApiDesk } from "@/lib/api/desk";
 import { loadPublicModels, type PublicModel } from "@/lib/api/public-models";
 import { useTx } from "@/lib/lang";
@@ -99,7 +99,7 @@ export function ApiService({ onBack }: { onBack: () => void }) {
         })}
       </p>
 
-      {!desk && !failed ? <LoaderMark className="vv-loader-sm mt-6" /> : null}
+      {!desk && !failed ? <PageLoader /> : null}
       {failed && !desk ? (
         <button type="button" className="press mt-4 min-h-11 rounded-xl border border-line px-3 text-sm" onClick={load}>
           {tx({ ru: "Повторить", en: "Try again", kk: "Қайталау" })}

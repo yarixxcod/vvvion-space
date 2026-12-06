@@ -252,7 +252,7 @@ export function Sidebar({
             onChange={(event) => setQuery(event.target.value)}
             placeholder={ui(lang, "searchHistory")}
             aria-label={ui(lang, "searchHistory")}
-            className={cn("h-11 w-full rounded-2xl border border-line bg-bg pl-9 text-sm outline-none placeholder:text-faint focus-visible:ring-2 focus-visible:ring-[var(--accent)]", query ? "pr-11" : "pr-3")}
+            className={cn("h-11 w-full rounded-2xl border border-line bg-bg pl-9 text-sm outline-none placeholder:text-faint", query ? "pr-11" : "pr-3")}
           />
           {query ? (
             <button
@@ -539,7 +539,7 @@ function HistoryItem({
             value={title}
             onChange={(event) => onTitle(event.target.value)}
             onBlur={onFinish}
-            className="h-11 w-full rounded-xl border border-line bg-bg px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+            className="h-11 w-full rounded-xl border border-line bg-bg px-3 text-sm outline-none"
           />
         </form>
       ) : (

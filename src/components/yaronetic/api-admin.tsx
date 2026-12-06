@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { LoaderMark } from "@/components/yaronetic/page-loader";
+import { PageLoader } from "@/components/yaronetic/page-loader";
 import {
   getApiAdmin,
   revokeUserApiKeys,
@@ -134,7 +134,7 @@ export function ApiAdmin() {
   }
 
   if (loadFailed) return <SectionUnavailable network={false} retry={load} />;
-  if (!desk || !draft) return <LoaderMark className="vv-loader-sm mt-6" />;
+  if (!desk || !draft) return <PageLoader />;
   return (
     <div className="space-y-3">
       <section className="rounded-2xl border border-line bg-elev p-4">

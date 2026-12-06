@@ -1,6 +1,6 @@
 import { useEffect, useId, useState, type ReactNode } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
-import { Ellipsis, History, Settings2, Shield, Users, X } from "lucide-react";
+import { ArrowLeft, Copy, EyeOff, Flag, Forward, History, Pencil, Reply, Shield, Trash2, Users, X } from "lucide-react";
 import { toast } from "sonner";
 import { pushBackLayer } from "@/lib/app-back";
 import { copyText } from "@/lib/copy-text";
@@ -11,6 +11,8 @@ import {
   updateCircleContact, updateCircleGroup,
 } from "@/lib/social/circle-management";
 import { leaveRoom, listFriends, type Person, type RoomMessage, type RoomSummary } from "@/lib/social/messenger";
+
+import { MessageAction, MessageActionMenu } from "./message-action-menu";
 
 const iconButton = "press inline-grid size-10 shrink-0 place-items-center rounded-xl border border-line bg-elev text-muted hover:bg-subtle";
 const control = "press flex min-h-11 items-center gap-2 rounded-xl border border-line px-3 text-sm hover:bg-subtle disabled:opacity-50";
@@ -27,8 +29,8 @@ function Controls({ title, icon, open, onOpen, children }: {
     <Dialog.Root open={open} onOpenChange={onOpen}>
       <Dialog.Trigger type="button" className={iconButton} aria-label={title} title={title}>{icon}</Dialog.Trigger>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-[115] bg-black/55" />
-        <Dialog.Content aria-describedby={undefined} className="fixed bottom-0 left-1/2 z-[116] max-h-[85dvh] w-full max-w-md -translate-x-1/2 overflow-y-auto rounded-t-3xl border border-line bg-elev px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] text-fg shadow-[var(--shadow)] sm:bottom-auto sm:top-1/2 sm:-translate-y-1/2 sm:rounded-3xl">
+        <Dialog.Overlay className="vv-sheet-scrim fixed inset-0 z-[115]" />
+        <Dialog.Content aria-describedby={undefined} className="vv-sheet fixed bottom-0 left-1/2 z-[116] max-h-[85dvh] w-full max-w-md -translate-x-1/2 overflow-y-auto px-4 pt-3 sm:bottom-auto sm:top-1/2 sm:-translate-y-1/2">
           <div className="mb-3 flex items-center justify-between gap-2">
             <Dialog.Title className="text-base font-semibold">{title}</Dialog.Title>
             <Dialog.Close type="button" className={iconButton} aria-label={tx({ ru: "Закрыть", en: "Close", kk: "Жабу" })}><X className="size-4" /></Dialog.Close>
@@ -197,12 +199,13 @@ export function CircleGroupActions({ roomId, onChanged, onLeave }: { roomId: str
 
 export type CircleMessageChange = { action: "edit" | "delete" | "hide"; id: string; body?: string };
 
-export function CircleMessageActions({ roomId, message, otherRooms, onChanged, onQuote }: {
+export function CircleMessageActions({ roomId, message, otherRooms, onChanged, onQuote, onReport, body, footer, disabled, canQuote }: {
   roomId: string; message: RoomMessage; otherRooms: RoomSummary[]; onChanged: (change?: CircleMessageChange) => void;
   onQuote: (message: RoomMessage) => void;
+  onReport?: () => void;
+  body: ReactNode; footer?: ReactNode; disabled?: boolean; canQuote?: boolean;
 }) {
   const tx = useTx();
-  const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<"edit" | "forward" | null>(null);
   const [draft, setDraft] = useState("");
   const [target, setTarget] = useState("");
@@ -214,10 +217,9 @@ export function CircleMessageActions({ roomId, message, otherRooms, onChanged, o
   const editable = Boolean(message.mine && plain && !parsed.books.length && !parsed.posts.length && !parsed.mega.length && !parsed.screen.length);
   const destinations = otherRooms.filter(({ id }) => id !== roomId);
   function opened(next: boolean) {
-    setOpen(next);
     if (next) { setMode(null); setDraft(message.body); setTarget(""); }
   }
-  async function action(kind: "edit" | "delete" | "hide" | "forward") {
+  async function action(kind: "edit" | "delete" | "hide" | "forward", close: () => void) {
     if (busy) return;
     if (kind === "delete" && !window.confirm(tx({ ru: "Удалить сообщение у всех?", en: "Delete this message for everyone?", kk: "Хабарламаны барлығы үшін өшіресіз бе?" }))) return;
     setBusy(true);
@@ -228,15 +230,14 @@ export function CircleMessageActions({ roomId, message, otherRooms, onChanged, o
       } else {
         await changeCircleMessage({ data: { roomId, messageId: message.id, action: kind, body: kind === "edit" ? draft : undefined } });
       }
-      setOpen(false);
+      close();
       onChanged(kind === "forward" ? undefined : { action: kind, id: message.id, body: kind === "edit" ? draft.trim() : undefined });
     } catch (error) { showError(error, failed); }
     finally { setBusy(false); }
   }
   return (
-    <Controls title={tx({ ru: "Действия с сообщением", en: "Message actions", kk: "Хабарлама әрекеттері" })}
-      icon={<Ellipsis className="size-4" />} open={open} onOpen={opened}>
-      {mode ? <form className="grid gap-2" onSubmit={(event) => { event.preventDefault(); void action(mode); }}>
+    <MessageActionMenu body={body} footer={footer} disabled={disabled} align={message.mine ? "end" : "start"} onOpenChange={opened}>
+      {close => mode ? <form className="grid gap-2 p-1" onSubmit={(event) => { event.preventDefault(); void action(mode, close); }}>
         {mode === "edit" ? <>
           <label htmlFor={formId} className="text-sm font-medium">{tx({ ru: "Текст сообщения", en: "Message text", kk: "Хабарлама мәтіні" })}</label>
           <textarea id={formId} className="field min-h-24" value={draft} maxLength={4000} onChange={(event) => setDraft(event.target.value)} />
@@ -249,15 +250,16 @@ export function CircleMessageActions({ roomId, message, otherRooms, onChanged, o
           </select>
         </>}
         <button type="submit" className={control} disabled={busy || (mode === "edit" ? !draft.trim() || draft.trim() === message.body : !target)}>{mode === "edit" ? tx({ ru: "Сохранить", en: "Save", kk: "Сақтау" }) : tx({ ru: "Переслать текст", en: "Forward text", kk: "Мәтінді жіберу" })}</button>
-        <button type="button" className={control} disabled={busy} onClick={() => setMode(null)}>{tx({ ru: "Назад", en: "Back", kk: "Артқа" })}</button>
-      </form> : <div className="grid gap-2">
-        <button type="button" className={control} onClick={() => { setOpen(false); onQuote(message); }}>{tx({ ru: "Ответить цитатой", en: "Reply with quote", kk: "Дәйексөзбен жауап беру" })}</button>
-        {plain && <button type="button" className={control} onClick={() => void copyText(plain).then((done) => { if (done) setOpen(false); })}>{tx({ ru: "Копировать текст", en: "Copy text", kk: "Мәтінді көшіру" })}</button>}
-        {plain && destinations.length > 0 && <button type="button" className={control} onClick={() => setMode("forward")}>{tx({ ru: "Переслать текст", en: "Forward text", kk: "Мәтінді жіберу" })}</button>}
-        {editable && <button type="button" className={control} onClick={() => setMode("edit")}><Settings2 className="size-4" aria-hidden />{tx({ ru: "Изменить", en: "Edit", kk: "Өзгерту" })}</button>}
-        <button type="button" className={control} disabled={busy} onClick={() => void action("hide")}>{tx({ ru: "Удалить у себя", en: "Remove for me", kk: "Өзім үшін өшіру" })}</button>
-        {message.mine && <button type="button" className={control + " text-danger"} disabled={busy} onClick={() => void action("delete")}>{tx({ ru: "Удалить у всех", en: "Delete for everyone", kk: "Барлығы үшін өшіру" })}</button>}
+        <MessageAction disabled={busy} onClick={() => setMode(null)}><ArrowLeft aria-hidden />{tx({ ru: "Назад", en: "Back", kk: "Артқа" })}</MessageAction>
+      </form> : <div className="grid">
+        {canQuote && <MessageAction onClick={() => { close(); onQuote(message); }}><Reply aria-hidden />{tx({ ru: "Ответить", en: "Reply", kk: "Жауап беру" })}</MessageAction>}
+        {plain && <MessageAction onClick={() => void copyText(plain).then((done) => { if (done) close(); })}><Copy aria-hidden />{tx({ ru: "Копировать текст", en: "Copy text", kk: "Мәтінді көшіру" })}</MessageAction>}
+        {plain && destinations.length > 0 && <MessageAction onClick={() => setMode("forward")}><Forward aria-hidden />{tx({ ru: "Переслать текст", en: "Forward text", kk: "Мәтінді жіберу" })}</MessageAction>}
+        {editable && <MessageAction onClick={() => setMode("edit")}><Pencil aria-hidden />{tx({ ru: "Изменить", en: "Edit", kk: "Өзгерту" })}</MessageAction>}
+        {onReport && <MessageAction onClick={() => { close(); onReport(); }}><Flag aria-hidden />{tx({ ru: "Пожаловаться", en: "Report", kk: "Шағымдану" })}</MessageAction>}
+        <MessageAction disabled={busy} onClick={() => void action("hide", close)}><EyeOff aria-hidden />{tx({ ru: "Удалить у себя", en: "Remove for me", kk: "Өзім үшін өшіру" })}</MessageAction>
+        {message.mine && <MessageAction danger disabled={busy} onClick={() => void action("delete", close)}><Trash2 aria-hidden />{tx({ ru: "Удалить у всех", en: "Delete for everyone", kk: "Барлығы үшін өшіру" })}</MessageAction>}
       </div>}
-    </Controls>
+    </MessageActionMenu>
   );
 }

@@ -697,7 +697,7 @@ function MoreSheet({ onClose, children }: { onClose: () => void; children: React
   if (!node) return null;
   return createPortal(
     <div
-      className="fixed inset-0 z-[80] flex items-end bg-black/50 lg:justify-end lg:p-5"
+      className="vv-sheet-scrim fixed inset-0 z-[80] flex items-end lg:justify-end lg:p-5"
       onClick={onClose}
     >
       <div
@@ -705,7 +705,7 @@ function MoreSheet({ onClose, children }: { onClose: () => void; children: React
         role="dialog"
         aria-modal="true"
         aria-label={ui(lang,"composerMore")}
-        className="vv-enter relative max-h-[min(80dvh,32rem)] w-full overflow-y-auto rounded-t-3xl border-t border-line bg-elev px-2 pt-2 pb-[max(0.85rem,env(safe-area-inset-bottom))] shadow-[var(--shadow)] lg:max-h-[85dvh] lg:max-w-md lg:rounded-3xl lg:border"
+        className="vv-sheet vv-enter relative max-h-[min(80dvh,32rem)] w-full overflow-y-auto px-2 pt-2 lg:max-h-[85dvh] lg:max-w-md"
         onClick={(event) => event.stopPropagation()}
       >
         <div

@@ -38,7 +38,7 @@ export function SecretInput({
       />
       <button
         type="button"
-        className="press absolute inset-y-0 right-0 grid w-11 place-items-center text-muted disabled:opacity-40"
+        className="press absolute inset-y-0 right-0 grid w-11 place-items-center rounded-e-2xl text-muted focus-visible:outline-offset-[-2px] disabled:opacity-40"
         aria-label={action}
         title={action}
         disabled={disabled}

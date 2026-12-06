@@ -1,3 +1,4 @@
+import { chatReactions, isChatReaction, type ChatReaction } from "./question-like";
 import { cleanSearchSummary, type SearchSummary } from "./search-types";
 import { createServerFn } from "@tanstack/react-start";
 import { getSql, withTransaction } from "@/lib/db";
@@ -42,6 +43,12 @@ function asMessage(value: unknown): ChatMessage | null {
   if (typeof raw.error === "string") message.error = raw.error.slice(0, 500);
   if (raw.liked === true) message.liked = true;
   if (raw.praised === true) message.praised = true;
+  const reactions = chatReactions(raw.reactions);
+  if (reactions.length) message.reactions = reactions;
+  if (raw.role === "assistant") {
+    if (isChatReaction(raw.modelReaction)) message.modelReaction = raw.modelReaction;
+    if (typeof raw.replyToUserId === "string" && /^[A-Za-z0-9-]{8,80}$/.test(raw.replyToUserId)) message.replyToUserId = raw.replyToUserId;
+  }
   if (raw.stopped) message.stopped = true;
   if (raw.truncated) message.truncated = true;
   if (raw.live) message.live = true;
@@ -299,7 +306,7 @@ export async function finishCloudReply(
   userId: string,
   chatId: string,
   messageId: string,
-  patch: { sources?: Source[]; search?: SearchSummary; content: string; reasoning?: string; error?: string; imageUrl?: string; truncated?: boolean; live?: boolean; sync?: number; unread?: boolean; stopped?: boolean },
+  patch: { modelReaction?: ChatReaction; sources?: Source[]; search?: SearchSummary; content: string; reasoning?: string; error?: string; imageUrl?: string; truncated?: boolean; live?: boolean; sync?: number; unread?: boolean; stopped?: boolean },
 ): Promise<void> {
   if (!/^[A-Za-z0-9-]{8,80}$/.test(chatId) || !/^[A-Za-z0-9-]{8,80}$/.test(messageId)) return;
   await withTransaction(async (sql) => {
@@ -329,6 +336,8 @@ export async function finishCloudReply(
     else delete next.stopped;
     const imageUrl = keepImageUrl(patch.imageUrl);
     if (imageUrl) next.imageUrl = imageUrl;
+    if (isChatReaction(patch.modelReaction)) next.modelReaction = patch.modelReaction;
+    else delete next.modelReaction;
     messages[index] = next;
     const serialized = JSON.stringify(messages);
     if (!fitsCloudChat(messages, serialized)) return;

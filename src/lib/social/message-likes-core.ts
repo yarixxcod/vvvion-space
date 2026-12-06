@@ -12,16 +12,15 @@ export async function setMessageLike(
     [userId, data.messageId, data.roomId],
   );
   if (!row.length) throw new Error("Сообщение недоступно");
-  if (data.liked)
-    await sql.query(
-      "insert into room_message_likes(message_id,user_id) values($1,$2) on conflict do nothing",
-      [data.messageId, userId],
-    );
-  else
-    await sql.query("delete from room_message_likes where message_id=$1 and user_id=$2", [
-      data.messageId,
-      userId,
-    ]);
+  const changed = data.liked
+    ? await sql.query(
+        "insert into room_message_likes(message_id,user_id) values($1,$2) on conflict do nothing returning message_id",
+        [data.messageId, userId],
+      )
+    : await sql.query("delete from room_message_likes where message_id=$1 and user_id=$2 returning message_id", [
+        data.messageId, userId,
+      ]);
+  if (changed.length) await sql.query("update rooms set reaction_version = reaction_version + 1 where id = $1", [data.roomId]);
   const [r] = await sql.query<{ n: number; mine: boolean }>(
     "select count(*)::int as n,coalesce(bool_or(user_id=$1),false) as mine from room_message_likes where message_id=$2",
     [userId, data.messageId],

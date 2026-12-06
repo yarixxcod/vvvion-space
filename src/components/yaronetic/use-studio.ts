@@ -3,7 +3,7 @@ import { effectiveReasoning, parseReasoningChoice, reasoningCapability, type Rea
 import { getPremium } from "@/lib/social/premium";
 import { VOICE_PROMPT } from "@/lib/ai/voice-turn";
 import {stickerMeaning} from "@/lib/stickers";
-import { peelQuestionLike } from "@/lib/ai/question-like";
+import { CHAT_REACTION_PROMPT, chatReactions, isChatReaction, peelModelReaction, peelQuestionLike, type ChatReaction } from "@/lib/ai/question-like";
 import { readDraft, writeDraft } from "@/lib/ai/drafts";
 import { editUserTurn, finishUnstartedReply, waitForChatPreparation } from "@/lib/ai/chat-preparation";
 import { factsFromUserText, forgetNeedle, isAboutUser, memoryActive, memoryForChat, moveNewChatMemory, readMemory, upsertMemoryFacts, writeMemory } from "@/lib/ai/memory";
@@ -867,7 +867,7 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
       const history = opts?.history ?? messagesRef.current;
       const now = Date.now();
       const shownName = (displayNameRef.current || "").replace(/[\r\n]+/g, " ").trim().slice(0, 32) || DEFAULT_NAME;
-      const userMsg: ChatMessage = opts?.reuseUser ?? {
+      const userMsg: ChatMessage = opts?.reuseUser ? { ...opts.reuseUser, praised: undefined } : {
         id: crypto.randomUUID(),
         role: "user",
         content: trimmed,
@@ -882,6 +882,7 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
       const asst: ChatMessage = {
         id: asstId,
         role: "assistant",
+        replyToUserId: userMsg.id,
         content: "",
         createdAt: now + 1,
         model: apiModel,
@@ -996,12 +997,13 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
         const live = liveRuns.current.get(chatId);
         if (!live || live.asstId !== asstId) return;
         if (!chatsRef.current.some((item) => item.id === chatId)) return;
-        const peeled = peelQuestionLike(acc);
+        const peeled = peelModelReaction(acc, true);
         const updated = live.messages.map((item) => {
           if (item.id === asstId) {
             return {
                 ...item,
                 content: peeled.text,
+                modelReaction: forceSave && !error && !stopped && !truncated && peeled.text ? peeled.reaction : undefined,
                 reasoning: reason || undefined,
                 usage,
                 error,
@@ -1013,7 +1015,6 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
                 steps: steps.length ? steps : undefined,
               };
           }
-          if (item.id === userMsg.id) return { ...item, praised: peeled.like || undefined };
           return item;
         });
         live.messages = updated;
@@ -1063,7 +1064,7 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
               opts?.voice ? VOICE_PROMPT : "",
               pluginNote({ calc: false, clock: false, brief: false, translate: false, ask: wantAsk }, trimmed),
               shownName.toLowerCase() === DEFAULT_NAME ? "" : `Тебя зовут «${shownName}». Если спрашивают, как тебя зовут, отвечай этим именем.`,
-              wantImage ? "" : "Ставь реакции пользователю заметно чаще: за интересный вопрос, удачную мысль, шутку, добрые слова, благодарность, личную историю или продвижение в задаче. Короткое сообщение тоже может понравиться. Если пользователь просит лайкнуть его сообщение — выполни просьбу без спора. Чтобы поставить настоящий лайк последнему сообщению пользователя, добавь в конце ответа отдельную строку [[like]]. Не пиши о метке и не изображай лайк словами вместо действия. Реакция добровольная: не ставь её на каждое сообщение и на оскорбления.",
+              wantImage ? "" : CHAT_REACTION_PROMPT,
             ].filter(Boolean).join("\n\n"),
             personaId: readLivePersona() || undefined,
             temperature: provider.temperature,
@@ -1173,7 +1174,7 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
         } else {
         const skip = left && Boolean(userIdRef.current);
         if (!skip) {
-          if (!acc.trim() && !reason.trim() && !imageUrl && !error && !stopped) {
+          if (!peelModelReaction(acc, true).text.trim() && !reason.trim() && !imageUrl && !error && !stopped) {
             error = wantImage ? "Картинка не пришла. Попробуйте ещё раз." : "Модель ничего не ответила. Попробуйте ещё раз.";
           }
           paint(true);
@@ -1187,7 +1188,7 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
         markRuns();
         if (nativeShell() && document.hidden && !stopped && !left) {
           const chatTitle = showChatTitle(chatsRef.current.find((item) => item.id === chatId)?.title?.trim() || "");
-          const preview = messagePreviewOn() ? plainText(acc).slice(0, 1500) : "";
+          const preview = messagePreviewOn() ? plainText(peelModelReaction(acc, true).text).slice(0, 1500) : "";
           appNotify({
             id: `ai:${chatId}:${asstId}`,
             channel: "ai",
@@ -1644,16 +1645,18 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
     toast("Локальные данные очищены");
   }, [setMsgs, setTheme, setPaper, setFace, setSearchEngine, setReasoning]);
 
-  function likeMessage(messageId:string){
+  function reactToMessage(messageId: string, reaction: ChatReaction) {
     const target = messagesRef.current.find((item) => item.id === messageId);
-    if (!target || (target.role !== "assistant" && target.role !== "user")) return;
-    const liked = !target.liked;
-    const next=messagesRef.current.map(m=>m.id===messageId?{...m,liked}:m);
+    if (!target || !isChatReaction(reaction)) return;
+    const old = chatReactions([...(target.reactions ?? []), ...(target.liked ? ["heart"] : [])]);
+    const reactions = old.includes(reaction) ? old.filter((item) => item !== reaction) : chatReactions([...old, reaction]);
+    const update = (item: ChatMessage) => item.id === messageId ? { ...item, reactions, liked: undefined } : item;
+    const next = messagesRef.current.map(update);
     const live = liveRuns.current.get(activeChatRef.current ?? "");
-    if (live) live.messages = live.messages.map((item) => (item.id === messageId ? { ...item, liked } : item));
+    if (live) live.messages = live.messages.map(update);
     setMsgs(next);
-    const chat=chatsRef.current.find(c=>c.id===activeChatRef.current);
-    if(chat)void persistChat({...chat,messages:next,updatedAt:Date.now()},true);
+    const chat = chatsRef.current.find((item) => item.id === activeChatRef.current);
+    if (chat) void persistChat({ ...chat, messages: next, updatedAt: Date.now() }, true).catch(() => undefined);
   }
   return {
     ready,
@@ -1724,7 +1727,7 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
     stop,
     regenerate,
     dropMessage,
-    likeMessage,
+    reactToMessage,
     resendFrom,
     selectChat,
     newChat,

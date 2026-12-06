@@ -77,7 +77,7 @@ export function StickerPicker({
       aria-label="Выбор стикера"
     >
       <div className="flex items-center gap-2">
-        <label className="flex min-w-0 flex-1 items-center gap-2 rounded-xl bg-subtle px-3">
+        <label className="vv-field flex min-w-0 flex-1 items-center gap-2 rounded-xl bg-subtle px-3">
           <Search className="size-4 shrink-0 text-muted" />
           <input
             aria-label="Найти стикер"

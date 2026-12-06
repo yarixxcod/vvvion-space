@@ -1,0 +1,71 @@
+import * as Popover from "@radix-ui/react-popover";
+import { Ellipsis } from "lucide-react";
+import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
+import { useTx } from "@/lib/lang";
+import { pushBackLayer } from "@/lib/app-back";
+import { useLongPress } from "@/lib/gestures/use-long-press";
+import { cn } from "@/lib/utils";
+
+function interactive(target: EventTarget) {
+  return target instanceof Element && Boolean(target.closest("a,button,input,textarea,select,[contenteditable=true],[role=button],video,audio,[data-long-press-skip]"));
+}
+
+export function MessageAction({ className, danger, ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { danger?: boolean }) {
+  return <button {...props} type={props.type ?? "button"} className={cn("press flex min-h-11 w-full items-center gap-2.5 rounded-xl px-3 py-1 text-start text-sm hover:bg-subtle disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0", danger && "text-danger", className)} />;
+}
+
+export function MessageActionMenu({ body, bodyClassName, footer, align = "start", disabled = false, onOpenChange, children }: {
+  body: ReactNode;
+  bodyClassName?: string;
+  footer?: ReactNode;
+  align?: "start" | "end";
+  disabled?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  children: (close: () => void) => ReactNode;
+}) {
+  const tx = useTx();
+  const title = tx({ ru: "Действия с сообщением", en: "Message actions", kk: "Хабарлама әрекеттері" });
+  const [open, setOpen] = useState(false);
+  function change(next: boolean) {
+    if (disabled && next) return;
+    setOpen(next);
+    onOpenChange?.(next);
+  }
+  const close = () => change(false);
+  const closeRef = useRef(close);
+  closeRef.current = close;
+  useEffect(() => { if (open) return pushBackLayer(() => closeRef.current()); }, [open]);
+  const hold = useLongPress(() => {
+    if (!window.getSelection()?.toString()) change(true);
+  });
+  const cancelRef = useRef(hold.onPointerCancel);
+  cancelRef.current = hold.onPointerCancel;
+  useEffect(() => () => cancelRef.current(), []);
+  return <Popover.Root open={open && !disabled} onOpenChange={change}>
+    <div className={cn("flex max-w-full min-w-0 flex-col", align === "end" ? "items-end" : "items-start")}>
+      <Popover.Anchor asChild>
+        <div className={cn("max-w-full min-w-0", bodyClassName)}
+          onPointerDown={event => { if (!disabled && event.isPrimary && !interactive(event.target)) hold.onPointerDown(event); }}
+          onPointerMove={hold.onPointerMove} onPointerUp={hold.onPointerUp} onPointerCancel={hold.onPointerCancel} onPointerLeave={hold.onPointerCancel}
+          onContextMenu={event => {
+            if (disabled || interactive(event.target) || window.getSelection()?.toString()) return;
+            event.preventDefault();
+            hold.onPointerCancel();
+            if (!open) change(true);
+          }}>{body}</div>
+      </Popover.Anchor>
+      {!disabled || footer ? <div className={cn("flex max-w-full flex-wrap items-center gap-x-1", align === "end" && "justify-end")}>
+        {footer}
+        {!disabled ? <Popover.Trigger type="button" aria-label={title} title={title} className="press inline-grid size-11 shrink-0 place-items-center rounded-full text-muted hover:bg-subtle">
+          <Ellipsis className="size-4" aria-hidden="true" />
+        </Popover.Trigger> : null}
+      </div> : null}
+    </div>
+    {!disabled ? <Popover.Portal>
+      <Popover.Content aria-label={title} side="bottom" align={align} sideOffset={4} collisionPadding={8} onEscapeKeyDown={event => event.stopPropagation()}
+        className="z-[120] max-h-[var(--radix-popover-content-available-height)] w-64 max-w-[calc(100vw-1rem)] overflow-y-auto overscroll-contain rounded-2xl border border-line bg-elev p-1.5 text-fg shadow-[var(--shadow)]">
+        {children(close)}
+      </Popover.Content>
+    </Popover.Portal> : null}
+  </Popover.Root>;
+}

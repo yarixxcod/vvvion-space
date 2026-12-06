@@ -960,8 +960,8 @@ export const setRoomMessageLike=createServerFn({method:"POST"}).middleware([auth
 }).handler(async({context,data})=>{
  await assertActive(context.userId);
  const {ensureMessageLikes}=await import("@/lib/social/message-likes.server");await ensureMessageLikes();
- const {setMessageLike}=await import("@/lib/social/message-likes-core");
- return withTransaction(sql=>setMessageLike(sql,context.userId,data));
+ const {setCircleHeart}=await import("@/lib/social/circle-management.server");
+ return setCircleHeart(context.userId,data);
 });
 
 

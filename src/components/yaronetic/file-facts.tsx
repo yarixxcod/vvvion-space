@@ -33,12 +33,12 @@ function Sheet({ label, onClose, children }: { label: string; onClose: () => voi
   }, [onClose]);
   if (!node) return null;
   return createPortal(
-    <div className="fixed inset-0 z-[120] flex items-end justify-center bg-black/55 sm:items-center sm:p-4" onClick={onClose}>
+    <div className="vv-sheet-scrim fixed inset-0 z-[120] flex items-end justify-center sm:items-center sm:p-4" onClick={onClose}>
       <div
         role="dialog"
         aria-modal="true"
         aria-label={label}
-        className="w-full max-w-md rounded-t-3xl border border-line bg-elev px-3 pt-2 pb-[max(0.85rem,env(safe-area-inset-bottom))] shadow-[var(--shadow)] sm:rounded-3xl sm:pb-3"
+        className="vv-sheet w-full max-w-md px-3 pt-2"
         onClick={(event) => event.stopPropagation()}
       >
         <div className="mx-auto mb-2 h-1 w-10 rounded-full bg-line-strong sm:hidden" />

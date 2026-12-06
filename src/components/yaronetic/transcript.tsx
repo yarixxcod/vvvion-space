@@ -1,19 +1,18 @@
-import { ui } from "@/lib/i18n";
 import { FriendlyErrorText } from "@/components/yaronetic/section-unavailable";
-import { useLang } from "@/lib/lang";
+import { useLang, useTx } from "@/lib/lang";
 import { busyModelNotice, isProviderNotice } from "@/lib/ai/provider-notice";
 import {LinkText, LinkPreviews} from "./chat-link";
 import {markdownPlainText} from "@/lib/ai/plain-text";
 import { ChatImage } from "./chat-image";
 import {StickerImage} from "@/components/yaronetic/sticker-picker";
-import { LikePin, type ReactionActor } from "@/components/yaronetic/message-like";
+import { MessageReactions } from "@/components/yaronetic/message-reactions";
+import { MessageAction, MessageActionMenu } from "@/components/yaronetic/message-action-menu";
 import {splitStickerContent} from "@/lib/stickers";
 import { SearchEvidence } from "./search-evidence";
 import { CatalogArt } from "@/components/yaronetic/catalog-art";
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { createPortal } from "react-dom";
+import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { AlertCircle, ArrowDown, Check, ChevronDown, Copy, FileSearch, FileText, FolderPlus, Globe, Pencil, Image as ImageIcon, Info, Loader2, MoreHorizontal, RefreshCw, Search, Square, TextSelect, Trash2, Volume2 } from "lucide-react";
+import { AlertCircle, ArrowDown, Check, ChevronDown, Copy, FileSearch, FileText, FolderPlus, Globe, Pencil, Image as ImageIcon, Info, Loader2, Reply, RefreshCw, Search, Square, TextSelect, Trash2, Volume2 } from "lucide-react";
 import { loadableImageUrl } from "@/lib/social/disk-path";
 import type { ChatMessage, Usage } from "@/lib/ai/types";
 import { Markdown } from "@/components/yaronetic/markdown";
@@ -21,13 +20,12 @@ import { copyText } from "@/lib/copy-text";
 import { SelectText } from "@/components/yaronetic/select-text";
 import { looksLikeAscii } from "@/lib/ascii";
 import { replaceStickerTokens } from "@/lib/stickers";
-import { peelQuestionLike } from "@/lib/ai/question-like";
+import { chatReactionIds, chatReactions, peelModelReaction, type ChatReaction } from "@/lib/ai/question-like";
 import { ModelFace, usePassingMood, type FaceVariant } from "@/components/yaronetic/model-face";
 import { LiveLine } from "@/components/yaronetic/live-status";
 import { formatTime } from "@/lib/format-time";
-import { pushBackLayer, useGestureSurface } from "@/lib/app-back";
+import { useGestureSurface } from "@/lib/app-back";
 import { useSwipe } from "@/lib/gestures/use-swipe";
-import { useLongPress } from "@/lib/gestures/use-long-press";
 import { toast } from "sonner";
 import { haptic } from "@/lib/haptic";
 
@@ -71,13 +69,11 @@ export function Transcript({
   labels = {},
   continuing = false,
   assistantName = "",
-  selfImage,
-  selfName = "Вы",
   onQuote,
-  onLike,
+  onReact,
   onContinue,
 }: {
-  onLike?: (id:string)=>void;
+  onReact?: (id: string, reaction: ChatReaction) => void;
   messages: ChatMessage[];
   streaming: boolean;
   onRegenerate: (messageId?: string) => void;
@@ -91,8 +87,6 @@ export function Transcript({
   labels?: Record<string, string>;
   continuing?: boolean;
   assistantName?: string;
-  selfImage?: string | null;
-  selfName?: string;
   onQuote?: (text: string) => void;
   onContinue?: () => void;
 }) {
@@ -105,6 +99,12 @@ export function Transcript({
   const [editing, setEditing] = useState<string | null>(null);
   const [editText, setEditText] = useState("");
   const reduce = useReducedMotion();
+  const modelReactions = new Map<string, ChatReaction>();
+  for (const item of messages) {
+    if (item.role === "assistant" && item.replyToUserId && item.modelReaction && !item.live && !item.error && !item.stopped) {
+      modelReactions.set(item.replyToUserId, item.modelReaction);
+    }
+  }
   const lastUserId = [...messages].reverse().find((item) => item.role === "user")?.id ?? "";
   const lastAssistantId = [...messages].reverse().find((item) => item.role === "assistant")?.id ?? "";
 
@@ -267,17 +267,20 @@ export function Transcript({
         <div ref={content} className="mx-auto flex w-full max-w-xl flex-col gap-6 px-4 py-6 lg:max-w-2xl">
           <AnimatePresence initial={false}>
             {messages.map((message, index) => {
-              const body = peelQuestionLike(message.content);
-              const visual=splitStickerContent(body.text);
-              const shown={...message,content:visual.text};
               const pending = streaming && index === messages.length - 1 && message.role === "assistant";
+              const body = message.role === "assistant" ? peelModelReaction(message.content, pending || Boolean(message.live)) : { text: message.content };
+              const visual = splitStickerContent(body.text);
+              const shown = { ...message, content: visual.text };
               const next = messages[index + 1];
-              const praised = message.role === "user" && (message.praised || (next?.role === "assistant" && peelQuestionLike(next.content).like));
-              const selfActor: ReactionActor = { id: "self", label: selfName, image: selfImage };
-              const actors: ReactionActor[] = [
-                ...(message.liked ? [selfActor] : []),
-                ...(praised ? [{ id: "assistant", label: assistantName || "ИИ", node: personaId ? <CatalogArt kind="personas" id={personaId} className="size-6 rounded-full" sizes="24px" /> : <ModelFace name={next?.model || "vvvion"} mood="happy" size={24} variant={face} /> }] : []),
-              ];
+              const modelReaction = message.role === "user" ? modelReactions.get(message.id)
+                ?? (message.praised ? "heart" : undefined)
+                ?? (next?.role === "assistant" && !next.replyToUserId && !next.live && !next.stopped && !next.error ? peelModelReaction(next.content).reaction : undefined) : undefined;
+              const selected = chatReactions([...(message.reactions ?? []), ...(message.liked ? ["heart"] : [])]);
+              const reactions = chatReactionIds.flatMap((reaction) => {
+                const mine = selected.includes(reaction);
+                const count = Number(mine) + Number(modelReaction === reaction);
+                return count ? [{ reaction, count, selected: mine }] : [];
+              });
               return (
                 <motion.article
                   key={message.id}
@@ -286,9 +289,10 @@ export function Transcript({
                   transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
                   className={message.role === "user" ? "msg-row flex justify-end" : pending ? "msg-row msg-live" : "msg-row"}
                 >
-                  {message.role === "user" ? (visual.text || message.files?.length ? <UserBubble
-                      message={{ ...shown, praised }}
-                      reactionActors={actors}
+                  {message.role === "user" ? (visual.text || message.files?.length || visual.stickers.length ? <UserBubble
+                      message={shown}
+                      reactions={reactions}
+                      stickers={visual.stickers}
                       editing={editing === message.id}
                       editText={editText}
                       disabled={streaming}
@@ -307,20 +311,20 @@ export function Transcript({
                       }}
                       onDelete={readonly || !onDelete ? undefined : () => onDelete(message.id)}
                       onQuote={onQuote}
-                      onLike={!readonly && onLike ? () => onLike(message.id) : undefined}
+                      onReact={!readonly && onReact ? (reaction) => onReact(message.id, reaction) : undefined}
                     /> : null
                   ) : (
                     <AssistantBubble
                       diagnostics={diagnostics && !readonly}
                       message={shown}
-                      reactionActors={actors}
+                      reactions={reactions}
+                      stickers={visual.stickers}
                       pending={pending}
                       continuing={continuing && pending}
                       canRegenerate={!readonly && !streaming && !pending}
                       face={face}
                       personaId={personaId}
                       label={shownModel(message, labels)}
-                      full={message.id === lastAssistantId}
                       assistantName={assistantName}
                       onRegenerate={() => onRegenerate(message.id)}
                       onAsk={onAsk}
@@ -329,12 +333,10 @@ export function Transcript({
                       onDelete={readonly || pending || !onDelete ? undefined : () => onDelete(message.id)}
                       onQuote={onQuote}
                       onContinue={!readonly && !streaming && !pending && !message.error && !message.stopped && message.id === lastAssistantId && onContinue && shown.truncated && messages[index + 1]?.role !== "user" ? onContinue : undefined}
-                      onLike={!readonly && onLike && !pending ? () => onLike(message.id) : undefined}
+                      onReact={!readonly && onReact && !pending ? (reaction) => onReact(message.id, reaction) : undefined}
                     />
                   )}
-                                  {visual.stickers.length?<div className={message.role==="user"?"flex gap-2":"mt-2 flex gap-2"}>{visual.stickers.map((code,i)=><StickerImage key={`${code}-${i}`} code={code} className="size-36 max-w-full"/>)}</div>:null}
-                  {message.role==="user"&&!visual.text&&visual.stickers.length&&!readonly&&onDelete?<button type="button" aria-label="Удалить стикер" className="press ml-1 self-end rounded-full p-2 text-muted" onClick={()=>onDelete(message.id)}><Trash2 className="size-4"/></button>:null}
-</motion.article>
+                </motion.article>
               );
             })}
           </AnimatePresence>
@@ -354,25 +356,14 @@ export function Transcript({
   );
 }
 
-function useFinePointer() {
-  const [fine, setFine] = useState(false);
-  useEffect(() => {
-    const media = window.matchMedia("(pointer: fine)");
-    const apply = () => setFine(media.matches);
-    apply();
-    media.addEventListener("change", apply);
-    return () => media.removeEventListener("change", apply);
-  }, []);
-  return fine;
-}
-
 function motionReduced() {
   return document.documentElement.classList.contains("vv-reduce-motion") || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
 function UserBubble({
   message,
-  reactionActors,
+  reactions,
+  stickers,
   editing,
   editText,
   disabled,
@@ -383,10 +374,11 @@ function UserBubble({
   onSave,
   onDelete,
   onQuote,
-  onLike,
+  onReact,
 }: {
   message: ChatMessage;
-  reactionActors: ReactionActor[];
+  reactions: { reaction: ChatReaction; count: number; selected?: boolean }[];
+  stickers: ReturnType<typeof splitStickerContent>["stickers"];
   editing: boolean;
   editText: string;
   disabled: boolean;
@@ -397,16 +389,11 @@ function UserBubble({
   onSave: () => void;
   onDelete?: () => void;
   onQuote?: (text: string) => void;
-  onLike?: () => void;
+  onReact?: (reaction: ChatReaction) => void;
 }) {
-  const [sheet, setSheet] = useState(false);
+  const tx = useTx();
   const [pick, setPick] = useState(false);
-  const fine = useFinePointer();
   const gestures = useGestureSurface();
-  const hold = useLongPress(() => {
-    if (window.getSelection()?.toString()) return;
-    setSheet(true);
-  });
   const box = useRef<HTMLDivElement>(null);
   const crossed = useRef(false);
   const swipe = useSwipe({
@@ -439,7 +426,9 @@ function UserBubble({
   }
   return (
     <div className="group/msg max-w-[min(100%,36rem)]" {...swipe}>
-      {editing ? (
+      <MessageActionMenu align="end" disabled={editing || !(message.content || !readonly || onDelete)}
+        footer={!editing && (onReact || reactions.length) ? <MessageReactions align="end" reactions={reactions} onToggle={onReact} /> : undefined}
+        body={editing ? (
         <div className="rounded-3xl border border-line bg-subtle p-2">
           <textarea
             value={editText}
@@ -455,14 +444,10 @@ function UserBubble({
             </button>
           </div>
         </div>
-      ) : (
+      ) : (<>
         <div
           ref={box}
           className="relative rounded-[1.35rem] rounded-br-md border-0 bg-fg/[0.06] px-4 py-3 shadow-none select-none [-webkit-touch-callout:none]"
-          onClick={() => {
-            if (fine || window.getSelection()?.toString() || hold.fired.current) return;
-          }}
-          {...hold}
         >
           {message.files?.length ? (
             <div className="mb-2 flex flex-col gap-2">
@@ -495,64 +480,17 @@ function UserBubble({
             )
           ) : null}
         </div>
-      )}
-      {!editing?<LinkPreviews text={message.content}/>:null}
-      {!editing && (message.praised || onLike || message.liked) ? <LikePin reacted={Boolean(message.praised)} liked={message.liked} count={reactionActors.length} actors={reactionActors} onClick={onLike} /> : null}
-      {!editing ? (
-        <div className="msg-actions mt-1 flex justify-end gap-1">
-          <Ghost label="Выделить" onClick={() => setPick(true)}><TextSelect className="size-4" /></Ghost>
-          <Ghost label="Скопировать всё" onClick={() => void copyText(replaceStickerTokens(message.content))}><Copy className="size-4" /></Ghost>
-          {readonly ? null : <Ghost label="Изменить" disabled={disabled} onClick={onEdit}><Pencil className="size-4" /></Ghost>}
-          {onDelete ? <Ghost label="Удалить" disabled={disabled} onClick={onDelete}><Trash2 className="size-4" /></Ghost> : null}
-        </div>
-      ) : null}
-      {sheet && !editing ? (
-        <ActionSheet title={clock(message.createdAt)} onClose={() => setSheet(false)}>
-          <SheetRow
-            label="Выделить"
-            onClick={() => {
-              setSheet(false);
-              setPick(true);
-            }}
-          />
-          <SheetRow
-            label="Скопировать всё"
-            onClick={() => {
-              setSheet(false);
-              void copyText(replaceStickerTokens(message.content));
-            }}
-          />
-          {onQuote && message.content ? (
-            <SheetRow
-              label="Ответить"
-              onClick={() => {
-                setSheet(false);
-                onQuote(replaceStickerTokens(message.content).replace(/\s+/g, " ").trim().slice(0, 240));
-              }}
-            />
-          ) : null}
-          {readonly ? null : (
-            <SheetRow
-              label="Изменить"
-              disabled={disabled}
-              onClick={() => {
-                setSheet(false);
-                onEdit();
-              }}
-            />
-          )}
-          {onDelete ? (
-            <SheetRow
-              label="Удалить"
-              disabled={disabled}
-              onClick={() => {
-                setSheet(false);
-                onDelete();
-              }}
-            />
-          ) : null}
-        </ActionSheet>
-      ) : null}
+        <LinkPreviews text={message.content} />
+        {stickers.length ? <div className="mt-2 flex flex-wrap gap-2">{stickers.map((code, i) => <StickerImage key={code + "-" + i} code={code} className="size-36 max-w-full" />)}</div> : null}
+      </>)}>
+        {(close) => <>
+          {message.content ? <MessageAction onClick={() => { close(); setPick(true); }}><TextSelect aria-hidden />{tx({ ru: "Выделить", en: "Select text", kk: "Мәтінді таңдау" })}</MessageAction> : null}
+          {message.content ? <MessageAction onClick={() => { close(); void copyText(replaceStickerTokens(message.content)); }}><Copy aria-hidden />{tx({ ru: "Скопировать", en: "Copy", kk: "Көшіру" })}</MessageAction> : null}
+          {onQuote && message.content ? <MessageAction onClick={() => { close(); onQuote(replaceStickerTokens(message.content).replace(/\s+/g, " ").trim().slice(0, 240)); }}><Reply aria-hidden />{tx({ ru: "Ответить", en: "Reply", kk: "Жауап беру" })}</MessageAction> : null}
+          {!readonly ? <MessageAction disabled={disabled} onClick={() => { close(); onEdit(); }}><Pencil aria-hidden />{tx({ ru: "Изменить", en: "Edit", kk: "Өңдеу" })}</MessageAction> : null}
+          {onDelete ? <MessageAction danger disabled={disabled} onClick={() => { close(); onDelete(); }}><Trash2 aria-hidden />{tx({ ru: "Удалить", en: "Delete", kk: "Жою" })}</MessageAction> : null}
+        </>}
+      </MessageActionMenu>
       {pick ? <SelectText text={replaceStickerTokens(message.content)} onClose={() => setPick(false)} /> : null}
     </div>
   );
@@ -619,14 +557,14 @@ function AgentTrace({ steps, pending }: { steps: NonNullable<ChatMessage["steps"
 function AssistantBubble({
   diagnostics,
   message,
-  reactionActors,
+  reactions,
+  stickers,
   pending,
   continuing,
   canRegenerate,
   face,
   personaId,
   label,
-  full,
   assistantName = "",
   onRegenerate,
   onAsk,
@@ -635,18 +573,18 @@ function AssistantBubble({
   onDelete,
   onQuote,
   onContinue,
-  onLike,
+  onReact,
 }: {
   diagnostics: boolean;
   message: ChatMessage;
-  reactionActors: ReactionActor[];
+  reactions: { reaction: ChatReaction; count: number; selected?: boolean }[];
+  stickers: ReturnType<typeof splitStickerContent>["stickers"];
   pending: boolean;
   continuing?: boolean;
   canRegenerate: boolean;
   face?: FaceVariant;
   personaId?: string;
   label: string;
-  full?: boolean;
   assistantName?: string;
   onRegenerate: () => void;
   onAsk?: (text: string) => void;
@@ -655,7 +593,7 @@ function AssistantBubble({
   onDelete?: () => void;
   onQuote?: (text: string) => void;
   onContinue?: () => void;
-  onLike?: () => void;
+  onReact?: (reaction: ChatReaction) => void;
 }) {
   const lang = useLang();
   const busyNotice = Boolean(message.error && isProviderNotice(message.error) && !diagnostics);
@@ -667,14 +605,12 @@ function AssistantBubble({
     message.error ? "oops" : waiting && message.image ? "draw" : waiting && message.web ? "seek" : waiting ? "think" : pending ? "talk" : message.content || message.imageUrl ? "happy" : "idle",
   );
   const src = pictureSrc(message.imageUrl);
-  const [more, setMore] = useState(false);
+  const tx = useTx();
   const [pick, setPick] = useState(false);
   const [usageOpen, setUsageOpen] = useState(false);
-  const fine = useFinePointer();
   const gestures = useGestureSurface();
   const box = useRef<HTMLDivElement>(null);
   const crossed = useRef(false);
-  const hold = useLongPress(() => setMore(true));
   const swipe = useSwipe({
     enabled: gestures && !pending,
     onMove(dx) {
@@ -703,13 +639,16 @@ function AssistantBubble({
       if (box.current) box.current.style.transition = "";
     }, 200);
   }
-  const done = !pending && Boolean(message.content || message.error || message.imageUrl);
+  const done = !pending && Boolean(message.content || message.error || message.imageUrl || stickers.length);
   return (
     <div className="group/msg flex sm:gap-3" {...swipe}>
       <div className="hidden sm:block">
         {personaId ? <CatalogArt kind="personas" id={personaId} className="size-10 rounded-full" sizes="40px" /> : <ModelFace name={message.model || message.providerName || "vvvion"} mood={mood} size={40} variant={face} />}
       </div>
-      <div ref={box} className="relative min-w-0 flex-1 pb-3" {...hold}>
+      <div className="min-w-0 flex-1 pb-3">
+        <MessageActionMenu bodyClassName="w-full" disabled={!done || !(message.content || canRegenerate || onDelete)}
+          footer={done && (onReact || reactions.length) ? <MessageReactions reactions={reactions} onToggle={onReact} /> : undefined}
+          body={<div ref={box} className="relative min-w-0">
         <div className="mb-1 flex items-center gap-2 text-xs text-faint">
           <span className="sm:hidden">
             {personaId ? <CatalogArt kind="personas" id={personaId} className="size-6 rounded-full" sizes="24px" /> : <ModelFace name={message.model || message.providerName || "vvvion"} mood={mood} size={24} variant={face} />}
@@ -727,19 +666,6 @@ function AssistantBubble({
                 onClick={() => setUsageOpen((value) => !value)}
               >
                 <Info className="size-3.5" />
-              </button>
-            ) : null}
-            {done && !fine ? (
-              <button
-                type="button"
-                className="press inline-flex size-8 items-center justify-center rounded-lg text-faint hover:bg-subtle hover:text-fg"
-                aria-label={ui(lang, "more")}
-                onClick={() => {
-                  haptic("light");
-                  setMore(true);
-                }}
-              >
-                <MoreHorizontal className="size-4" />
               </button>
             ) : null}
           </span>
@@ -773,90 +699,17 @@ function AssistantBubble({
           </div>
         ) : null}
         {message.stopped ? <p className="mt-2 text-sm text-faint">Остановлено</p> : null}
-        {onLike ? (
-          <div className="flex w-full">
-            <LikePin liked={message.liked} count={reactionActors.length} actors={reactionActors} onClick={onLike} />
-          </div>
-        ) : null}
-        {done ? (
-          <div className={full ? "msg-actions msg-actions-last mt-1 flex gap-1" : "msg-actions mt-1 flex gap-1"}>
-            {message.content ? <SpeakButton text={message.content} /> : null}
-            {message.content ? <SelectToggle text={message.content} /> : null}
-            {message.content ? (
-              <Ghost label="Скопировать всё" onClick={() => void copyText(markdownPlainText(replaceStickerTokens(message.content)))}>
-                <Copy className="size-4" />
-              </Ghost>
-            ) : null}
-            {canRegenerate ? (
-              <Ghost label="Заново" onClick={onRegenerate}>
-                <RefreshCw className="size-4" />
-              </Ghost>
-            ) : null}
-            {onDelete ? (
-              <Ghost label="Удалить" onClick={onDelete}>
-                <Trash2 className="size-4" />
-              </Ghost>
-            ) : null}
-          </div>
-        ) : null}
-        {more ? (
-          <ActionSheet title="Действия" onClose={() => setMore(false)}>
-            {message.content ? (
-              <SheetRow
-                label="Озвучить"
-                onClick={() => {
-                  setMore(false);
-                  void playSpeech(message.content, unlockSpeech());
-                }}
-              />
-            ) : null}
-            {message.content ? (
-              <SheetRow
-                label="Выделить"
-                onClick={() => {
-                  setMore(false);
-                  setPick(true);
-                }}
-              />
-            ) : null}
-            {message.content ? (
-              <SheetRow
-                label="Скопировать всё"
-                onClick={() => {
-                  setMore(false);
-                  void copyText(markdownPlainText(replaceStickerTokens(message.content)));
-                }}
-              />
-            ) : null}
-            {onQuote && message.content ? (
-              <SheetRow
-                label="Ответить"
-                onClick={() => {
-                  setMore(false);
-                  onQuote(replaceStickerTokens(message.content).replace(/\s+/g, " ").trim().slice(0, 240));
-                }}
-              />
-            ) : null}
-            {canRegenerate ? (
-              <SheetRow
-                label="Заново"
-                onClick={() => {
-                  setMore(false);
-                  onRegenerate();
-                }}
-              />
-            ) : null}
-            {onDelete ? (
-              <SheetRow
-                label="Удалить"
-                onClick={() => {
-                  setMore(false);
-                  onDelete();
-                }}
-              />
-            ) : null}
-          </ActionSheet>
-        ) : null}
+          {stickers.length ? <div className="mt-2 flex flex-wrap gap-2">{stickers.map((code, i) => <StickerImage key={code + "-" + i} code={code} className="size-36 max-w-full" />)}</div> : null}
+          </div>}>
+          {(close) => <>
+            {message.content ? <SpeakButton text={message.content} close={close} /> : null}
+            {message.content ? <MessageAction onClick={() => { close(); setPick(true); }}><TextSelect aria-hidden />{tx({ ru: "Выделить", en: "Select text", kk: "Мәтінді таңдау" })}</MessageAction> : null}
+            {message.content ? <MessageAction onClick={() => { close(); void copyText(markdownPlainText(replaceStickerTokens(message.content))); }}><Copy aria-hidden />{tx({ ru: "Скопировать", en: "Copy", kk: "Көшіру" })}</MessageAction> : null}
+            {onQuote && message.content ? <MessageAction onClick={() => { close(); onQuote(replaceStickerTokens(message.content).replace(/\s+/g, " ").trim().slice(0, 240)); }}><Reply aria-hidden />{tx({ ru: "Ответить", en: "Reply", kk: "Жауап беру" })}</MessageAction> : null}
+            {canRegenerate ? <MessageAction onClick={() => { close(); onRegenerate(); }}><RefreshCw aria-hidden />{tx({ ru: "Ответить заново", en: "Regenerate reply", kk: "Жауапты қайта жазу" })}</MessageAction> : null}
+            {onDelete ? <MessageAction danger onClick={() => { close(); onDelete(); }}><Trash2 aria-hidden />{tx({ ru: "Удалить", en: "Delete", kk: "Жою" })}</MessageAction> : null}
+          </>}
+        </MessageActionMenu>
         {pick ? <SelectText text={replaceStickerTokens(message.content)} onClose={() => setPick(false)} /> : null}
       </div>
     </div>
@@ -1043,7 +896,8 @@ async function playSpeech(text: string, armed?: HTMLAudioElement) {
   }
 }
 
-function SpeakButton({ text }: { text: string }) {
+function SpeakButton({ text, close }: { text: string; close: () => void }) {
+  const tx = useTx();
   const [, setTick] = useState(0);
   useEffect(() => {
     const fn = () => setTick((value) => value + 1);
@@ -1056,129 +910,9 @@ function SpeakButton({ text }: { text: string }) {
   if (clean.length < 2) return null;
   const on = speechNow === clean;
   return (
-    <Ghost label={on ? "Стоп" : "Озвучить"} onClick={() => void playSpeech(text, on ? undefined : unlockSpeech())}>
-      {on ? <Square className="size-3.5 fill-current" /> : <Volume2 className="size-4" />}
-    </Ghost>
-  );
-}
-
-function SelectToggle({ text }: { text: string }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <>
-      <Ghost label="Выделить" onClick={() => setOpen(true)}>
-        <TextSelect className="size-4" />
-      </Ghost>
-      {open ? <SelectText text={replaceStickerTokens(text)} onClose={() => setOpen(false)} /> : null}
-    </>
-  );
-}
-
-function ActionSheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
-  const [node, setNode] = useState<HTMLElement | null>(null);
-  const sheet = useRef<HTMLDivElement>(null);
-  const startY = useRef(0);
-  const startX = useRef(0);
-  const startT = useRef(0);
-  const dragging = useRef(false);
-  useEffect(() => setNode(document.body), []);
-  useEffect(() => pushBackLayer(onClose), [onClose]);
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      event.preventDefault();
-      event.stopPropagation();
-      onClose();
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, [onClose]);
-  if (!node) return null;
-  return createPortal(
-    <div className="fixed inset-0 z-[70] flex items-end justify-center bg-black/45 md:items-center" onClick={onClose}>
-      <div
-        ref={sheet}
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-        className="message-action-sheet w-full max-w-lg rounded-t-3xl border border-line bg-elev px-3 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:rounded-3xl"
-        onClick={(event) => event.stopPropagation()}
-      >
-        <div
-          className="mx-auto mb-1 flex h-6 w-full touch-none items-center justify-center md:hidden"
-          aria-hidden
-          onPointerDown={(event) => {
-            dragging.current = true;
-            startY.current = event.clientY;
-            startX.current = event.clientX;
-            startT.current = performance.now();
-            event.currentTarget.setPointerCapture(event.pointerId);
-          }}
-          onPointerMove={(event) => {
-            if (!dragging.current || !sheet.current) return;
-            const dy = event.clientY - startY.current;
-            const dx = event.clientX - startX.current;
-            if (Math.abs(dx) > 24) {
-              dragging.current = false;
-              sheet.current.style.transform = "";
-              return;
-            }
-            sheet.current.style.transform = `translateY(${Math.max(0, dy)}px)`;
-          }}
-          onPointerUp={(event) => {
-            if (!dragging.current) return;
-            dragging.current = false;
-            const dy = event.clientY - startY.current;
-            const dx = event.clientX - startX.current;
-            const velocity = dy / Math.max(1, performance.now() - startT.current);
-            if (sheet.current) sheet.current.style.transform = "";
-            if (Math.abs(dx) > 24) return;
-            if ((dy >= 96 && velocity >= 0.4) || dy >= 160) onClose();
-          }}
-          onPointerCancel={() => {
-            dragging.current = false;
-            if (sheet.current) sheet.current.style.transform = "";
-          }}
-        >
-          <span className="h-1.5 w-10 rounded-full bg-line-strong" />
-        </div>
-        <p className="px-2 py-2 text-center text-xs text-faint">{title}</p>
-        <div className="flex flex-col gap-1">{children}</div>
-      </div>
-    </div>,
-    node,
-  );
-}
-
-function SheetRow({ label, onClick, disabled }: { label: string; onClick: () => void; disabled?: boolean }) {
-  return (
-    <button type="button" disabled={disabled} className="press min-h-12 rounded-2xl px-3 text-left text-base disabled:opacity-40" onClick={onClick}>
-      {label}
-    </button>
-  );
-}
-
-function Ghost({
-  label,
-  onClick,
-  disabled,
-  children,
-}: {
-  label: string;
-  onClick?: () => void;
-  disabled?: boolean;
-  children: ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      aria-label={label}
-      title={label}
-      disabled={disabled}
-      className="press inline-flex size-10 items-center justify-center rounded-lg text-faint hover:bg-subtle hover:text-fg disabled:opacity-40"
-      onClick={onClick}
-    >
-      {children}
-    </button>
+    <MessageAction onClick={() => { close(); void playSpeech(text, on ? undefined : unlockSpeech()); }}>
+      {on ? <Square aria-hidden className="fill-current" /> : <Volume2 aria-hidden />}
+      {on ? tx({ ru: "Остановить", en: "Stop speaking", kk: "Тоқтату" }) : tx({ ru: "Озвучить", en: "Read aloud", kk: "Дауыстап оқу" })}
+    </MessageAction>
   );
 }

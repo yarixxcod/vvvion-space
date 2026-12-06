@@ -75,8 +75,8 @@ export function InterestSurvey({
   if (!open || !node) return null;
 
   return createPortal(
-    <div className="fixed inset-0 z-[90] flex items-end justify-center bg-black/70 p-0 sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-label="Интересы">
-      <div className="flex max-h-[92dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl sm:max-h-[min(90dvh,42rem)] sm:rounded-3xl border border-line bg-elev shadow-[var(--shadow)]">
+    <div className="vv-sheet-scrim fixed inset-0 z-[90] flex items-end justify-center sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-label="Интересы">
+      <div className="vv-sheet vv-sheet--layout flex max-h-[92dvh] w-full max-w-lg flex-col overflow-hidden sm:max-h-[min(90dvh,42rem)]">
         <div className="flex shrink-0 items-center justify-between gap-3 px-5 pt-5">
           <div className="flex items-center gap-2">
             {canDismiss ? <BackButton onClick={() => void finish(true)} label="Назад" /> : null}

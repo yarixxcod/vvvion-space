@@ -847,9 +847,9 @@ function storeSize(value: number): number {
 
 function ShareLink({ url, onClose }: { url: string; onClose: () => void }) {
   return (
-    <div className="fixed inset-0 z-[75] flex items-end justify-center bg-black/55 p-3 sm:items-center" role="presentation" onClick={onClose}>
+    <div className="vv-sheet-scrim fixed inset-0 z-[75] flex items-end justify-center sm:items-center" role="presentation" onClick={onClose}>
       <div
-        className="w-full max-w-md rounded-3xl border border-line bg-elev p-4 shadow-[var(--shadow)]"
+        className="vv-sheet w-full max-w-md p-4"
         role="dialog"
         aria-modal="true"
         aria-label="Ссылка на книгу"

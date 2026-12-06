@@ -15,6 +15,7 @@ import {
 import { toast } from "sonner";
 import { DocPreview } from "@/components/yaronetic/doc-preview";
 import { FileVideo } from "@/components/yaronetic/fit-video";
+import { PageLoader } from "./page-loader";
 import { Mark } from "@/components/yaronetic/mark";
 import { Wordmark } from "@/components/yaronetic/wordmark";
 import {
@@ -37,30 +38,8 @@ const CACHE_LIMIT = 48 * 1024 * 1024;
 
 const spin = "size-5 animate-spin motion-reduce:animate-none";
 
-function Loading({ label = "Загружаем…" }: { label?: string }) {
-  return (
-    <span role="status" className="inline-flex items-center gap-2 text-sm text-muted">
-      <LoaderCircle className={spin} aria-hidden="true" />
-      {label}
-    </span>
-  );
-}
-
 export function ShareLoading() {
-  return (
-    <div className="mx-auto min-h-dvh max-w-3xl px-5 pt-12" aria-busy="true">
-      <Loading label="Открываем общую ссылку…" />
-      <div className="mt-8 h-40 animate-pulse rounded-3xl border border-line bg-elev motion-reduce:animate-none" />
-      <div className="mt-4 grid grid-cols-2 gap-3">
-        {[0, 1, 2, 3].map((id) => (
-          <div
-            key={id}
-            className="h-24 animate-pulse rounded-2xl bg-subtle motion-reduce:animate-none"
-          />
-        ))}
-      </div>
-    </div>
-  );
+  return <div className="mx-auto min-h-dvh max-w-3xl px-5" aria-busy="true"><PageLoader /></div>;
 }
 
 async function openSink(name: string): Promise<FileSink | "cancel" | null> {
@@ -289,7 +268,7 @@ export function SharePage({ token, data }: { token: string; data: SharePageData 
         <div aria-busy={opening} className="relative mt-4">
           {opening ? (
             <div className="absolute inset-0 z-20 flex justify-center rounded-3xl bg-bg/85 pt-8 backdrop-blur-sm">
-              <Loading label="Открываем папку…" />
+              <PageLoader />
             </div>
           ) : null}
           {file ? (
@@ -480,7 +459,7 @@ function Preview({
       {entry.media === "image" ? <SharedImage src={entry.view} name={entry.name} /> : null}
       {loading ? (
         <div className="px-5 py-4">
-          <Loading label="Готовим предпросмотр…" />
+          <PageLoader compact />
         </div>
       ) : null}
       {failed ? (

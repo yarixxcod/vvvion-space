@@ -71,12 +71,12 @@ export function VerifyMailSheet({ onClose, onVerified }: { onClose: () => void; 
 
   if (!node) return null;
   return createPortal(
-    <div className="fixed inset-0 z-[80] flex items-end bg-black/50 sm:items-center sm:justify-center" onClick={onClose}>
+    <div className="vv-sheet-scrim fixed inset-0 z-[80] flex items-end sm:items-center sm:justify-center" onClick={onClose}>
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="verify-mail-title"
-        className="w-full rounded-t-3xl border border-line bg-elev px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:max-w-md sm:rounded-3xl"
+        className="vv-sheet w-full px-4 pt-4 sm:max-w-md"
         onClick={(event) => event.stopPropagation()}
       >
         <h2 id="verify-mail-title" className="font-serif text-2xl tracking-tight">Подтвердить почту</h2>

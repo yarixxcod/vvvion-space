@@ -16,9 +16,9 @@ export function SelectText({ text, onClose }: { text: string; onClose: () => voi
   }, [onClose]);
   if (!node) return null;
   return createPortal(
-    <div className="fixed inset-0 z-[90] flex items-end justify-center bg-black/55 p-3 sm:items-center" role="presentation" onClick={onClose}>
+    <div className="vv-sheet-scrim fixed inset-0 z-[90] flex items-end justify-center sm:items-center" role="presentation" onClick={onClose}>
       <div
-        className="flex max-h-[min(32rem,86dvh)] w-full max-w-lg flex-col rounded-3xl border border-line bg-elev p-4 shadow-[var(--shadow)]"
+        className="vv-sheet flex max-h-[min(32rem,86dvh)] w-full max-w-lg flex-col p-4"
         role="dialog"
         aria-modal="true"
         aria-labelledby="select-text-title"

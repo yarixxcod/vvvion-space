@@ -895,12 +895,12 @@ function ShareBox({ entry, onClose }: { entry: { id: string; name: string }; onC
   if (!node) return null;
   const url = token ? diskLink(token) : "";
   return createPortal(
-    <div className="fixed inset-0 z-[80] flex items-end justify-center bg-black/55 sm:items-center sm:p-4" role="presentation" onClick={onClose}>
+    <div className="vv-sheet-scrim fixed inset-0 z-[80] flex items-end justify-center sm:items-center sm:p-4" role="presentation" onClick={onClose}>
       <div
         role="dialog"
         aria-modal="true"
         aria-label={tx({ ru: "Публичная ссылка", en: "Public link", kk: "Жалпы сілтеме" })}
-        className="w-full max-w-md rounded-t-3xl border border-line bg-elev px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-[var(--shadow)] sm:rounded-3xl"
+        className="vv-sheet w-full max-w-md px-4 pt-3"
         onClick={(event) => event.stopPropagation()}
       >
         <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-line-strong sm:hidden" />

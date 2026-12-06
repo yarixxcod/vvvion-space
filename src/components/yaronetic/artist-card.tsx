@@ -76,8 +76,8 @@ function ArtistSheet({ name, onClose }: { name: string; onClose: () => void }) {
 
   const close = tx({ ru: "Закрыть", en: "Close", kk: "Жабу" });
   const sheet = (
-    <div className="fixed inset-0 z-[200] flex items-end justify-center bg-black/55 p-3 sm:items-center" role="dialog" aria-modal="true" aria-label={name} onClick={onClose}>
-      <div className="max-h-[min(32rem,calc(100dvh-1.5rem))] w-full max-w-md overflow-y-auto rounded-[1.6rem] border border-line bg-elev p-4 shadow-[var(--shadow)]" onClick={(event) => event.stopPropagation()}>
+    <div className="vv-sheet-scrim fixed inset-0 z-[200] flex items-end justify-center sm:items-center" role="dialog" aria-modal="true" aria-label={name} onClick={onClose}>
+      <div className="vv-sheet max-h-[min(32rem,calc(100dvh-1.5rem))] w-full max-w-md overflow-y-auto p-4" onClick={(event) => event.stopPropagation()}>
         <div className="flex items-center justify-between gap-2">
           <BackButton onClick={onClose} label={tx({ ru: "Назад", en: "Back", kk: "Артқа" })} />
           <button type="button" className="press hidden h-10 rounded-xl border border-line px-3 text-sm md:inline-flex" onClick={onClose}>

@@ -210,7 +210,7 @@ export function Grabber({ onBack }: { onBack: () => void }) {
         className="mx-4 mt-3 space-y-3 rounded-3xl border border-line bg-elev p-3"
         onSubmit={(event) => void run(event)}
       >
-        <div className="flex items-center gap-2 rounded-2xl border border-line bg-bg px-3">
+        <div className="vv-field flex items-center gap-2 rounded-2xl border border-line bg-bg px-3">
           <Link className="size-4 shrink-0 text-faint" aria-hidden="true" />
           <input
             disabled={busy}

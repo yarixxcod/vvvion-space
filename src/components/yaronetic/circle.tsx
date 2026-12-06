@@ -1,9 +1,11 @@
 import { searchLabel } from "./global-search";
+import { sectionIcons } from "./section-icons";
+import { PageLoader } from "./page-loader";
 import { SectionBoundary } from "@/components/yaronetic/section-unavailable";
 import { useSectionScroll } from "@/lib/section-scroll";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { BookOpen, ChevronLeft, Compass, HardDrive, Landmark, MessageCircle, MonitorSmartphone, Moon, MoreHorizontal, Newspaper, Search, Shield, ShoppingBag, Sun } from "lucide-react";
+import { ChevronLeft, Moon, MoreHorizontal, Search, Shield, Sun } from "lucide-react";
 import { useReducedMotion } from "motion/react";
 import { AuthForm } from "@/components/yaronetic/auth-form";
 import { Bank } from "@/components/yaronetic/bank";
@@ -92,15 +94,7 @@ export function Circle({
   const [ready, setReady] = useState(false);
   useEffect(() => setReady(true), []);
 
-  if (!ready || isPending) {
-    return (
-      <div className="flex h-full flex-col gap-3 p-4">
-        <div className="h-6 w-24 rounded-lg bg-subtle" />
-        <div className="h-24 rounded-2xl bg-subtle" />
-        <div className="h-24 rounded-2xl bg-subtle" />
-      </div>
-    );
-  }
+  if (!ready || isPending) return <PageLoader />;
 
   if (!user && initialTab !== "apps") {
     return <CircleGate onClose={onClose} />;
@@ -369,7 +363,7 @@ function Home({
               {ui(lang, "admin")}
             </button>
           ) : null}
-          {onClose ? <button type="button" className="press min-h-10 rounded-xl border border-line px-3 text-xs xl:hidden" data-site-nav="home" onClick={onClose}>ИИ-чат</button> : null}
+          {onClose ? <button type="button" className="press min-h-10 rounded-xl border border-line px-3 text-xs xl:hidden" data-site-nav="home" onClick={onClose}>{searchLabel(lang, "ai")}</button> : null}
           {onTheme ? (
             <button
               type="button"
@@ -477,20 +471,8 @@ function Home({
   );
 }
 
-const ICONS = {
-  chat: MessageCircle,
-  feed: Newspaper,
-  play: BookOpen,
-  services: Compass,
-  disk: HardDrive,
-  bank: Landmark,
-  shop: ShoppingBag,
-  apps: MonitorSmartphone,
-  admin: Shield,
-} as const;
-
 function TabIcon({ id, big = false }: { id: CircleTab; big?: boolean }) {
-  const Icon = ICONS[id];
+  const Icon = sectionIcons[id];
   return <Icon className={big ? "size-6" : "size-4"} aria-hidden="true" />;
 }
 
@@ -573,8 +555,8 @@ function MoreSheet({ title, onClose, children }: { title: string; onClose: () =>
   useEffect(() => pushBackLayer(() => closeRef.current()), []);
   if (!node) return null;
   return createPortal(
-    <div className="fixed inset-0 z-[80] flex items-end bg-black/50" onClick={onClose}>
-      <div role="dialog" aria-modal="true" aria-label={title} className="w-full rounded-t-3xl border border-line bg-elev px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]" onClick={(event) => event.stopPropagation()}>
+    <div className="fixed inset-0 z-[80] flex items-end vv-sheet-scrim" onClick={onClose}>
+      <div role="dialog" aria-modal="true" aria-label={title} className="vv-sheet w-full px-3 pt-3" onClick={(event) => event.stopPropagation()}>
         <p className="px-2 pb-2 text-center text-xs text-faint">{title}</p>
         {children}
       </div>

@@ -4,7 +4,7 @@ import { type AccountPanel } from "@/lib/account-panel";
 import { pushBackLayer } from "@/lib/app-back";
 import { ServiceStatus } from "@/components/yaronetic/service-status";
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { Check, Copy, Eye, EyeOff, Info, LogOut, Send, UserRound, Volume2, VolumeX } from "lucide-react";
+import { Check, Copy, Eye, EyeOff, Info, LogOut, Send, UserRound, Volume2, VolumeX, X } from "lucide-react";
 import { BackButton } from "@/components/yaronetic/back-button";
 import { toast } from "sonner";
 import { authClient, rememberBearer, signOut } from "@/lib/auth/client";
@@ -107,8 +107,8 @@ export function AccountPanelHost() {
   let content: ReactNode;
   if (view === "profile") content = <ProfileSheet label={label} email={user.primaryEmail} image={user.profileImageUrl} userId={user.id} onClose={back} />;
   else if (view === "about") content = <AboutSheet onClose={back} />;
-  else content = <div className="fixed inset-0 flex items-end justify-center bg-black/55 sm:items-center" onClick={() => setView(null)}><section role="dialog" aria-modal="true" aria-label="Настройки аккаунта" className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-t-3xl border border-line bg-elev p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:rounded-3xl" onClick={e => e.stopPropagation()}>
-    <div className="flex items-center justify-between"><h2 className="font-serif text-2xl">Настройки</h2><button type="button" aria-label="Закрыть настройки" className="press size-11 rounded-xl border border-line" onClick={() => setView(null)}>×</button></div>
+  else content = <div className="vv-sheet-scrim fixed inset-0 flex items-end justify-center sm:items-center" onClick={() => setView(null)}><section role="dialog" aria-modal="true" aria-label="Настройки аккаунта" className="vv-sheet max-h-[90dvh] w-full max-w-md overflow-y-auto p-4" onClick={e => e.stopPropagation()}>
+    <div className="flex items-center justify-between"><h2 className="font-serif text-2xl">Настройки</h2><button type="button" aria-label="Закрыть настройки" className="press size-11 rounded-xl border border-line" onClick={() => setView(null)}><X aria-hidden="true" /></button></div>
     <button type="button" className="press mt-4 min-h-12 w-full rounded-xl border border-line px-3 text-left text-sm" onClick={() => go("profile")}>Редактировать профиль и аккаунт</button>
     <div className="mt-4 rounded-xl border border-line p-3"><LangSwitch /></div>
     <button type="button" className="press mt-2 min-h-12 w-full rounded-xl border border-line px-3 text-left text-sm" onClick={() => { const next = !light; setLight(next); window.dispatchEvent(new CustomEvent("vv-theme-request", { detail: next ? "light" : "dark" })); }}>{light ? "Включить тёмную тему" : "Включить светлую тему"}</button>

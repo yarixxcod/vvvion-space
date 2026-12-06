@@ -11,7 +11,6 @@ import { SourcePicker } from "@/components/yaronetic/source-picker";
 import { sizeLabel, UploadMeter, type UploadView } from "@/components/yaronetic/upload-meter";
 import { ArrowLeft,  AudioLines, BookOpen, Check, Library, Mic, Newspaper, Paperclip, Pause, Plus, Send, Smile, X } from "lucide-react";
 import { CircleMessageReactions } from "./circle-message-reactions";
-import { LikePin } from "@/components/yaronetic/message-like";
 import { BackButton } from "@/components/yaronetic/back-button";
 import { PersonFace } from "@/components/yaronetic/person-face";
 import { toast } from "sonner";
@@ -22,7 +21,6 @@ import { haptic } from "@/lib/haptic";
 import { isNetworkError, loadError } from "@/lib/load-error";
 import { useCircleNest } from "@/lib/circle-history";
 import { useEdgeBack } from "@/lib/gestures/use-edge-back";
-import { Holdable } from "@/components/yaronetic/hold-sheet";
 import { ReportDialog } from "@/components/yaronetic/report-dialog";
 import { isKnownSticker, stickerBody, stickerCode } from "@/lib/stickers";
 import {
@@ -1037,7 +1035,7 @@ export function Thread({ room, owner, onBack, outbox, canWrite, otherRooms, onRo
           </button>
         ) : null}
         {rendered === null ? (
-          loadFailure ? <SectionUnavailable retry={() => void pull().catch(() => undefined)} /> : <PageLoader compact />
+          loadFailure ? <SectionUnavailable retry={() => void pull().catch(() => undefined)} /> : <PageLoader />
         ) : rendered.length === 0 ? (
           <p className="text-sm text-muted">Напишите первое сообщение, стикер или голосовое.</p>
         ) : (
@@ -1063,18 +1061,29 @@ export function Thread({ room, owner, onBack, outbox, canWrite, otherRooms, onRo
               <article key={message.id} className={cn("group/msg flex items-end gap-2", message.mine ? "justify-end" : "justify-start")}>
                 {message.mine ? null : <PersonFace name={message.name} image={message.image} size={28} userId={message.userId} />}
                 <div className={cn("flex min-w-0 max-w-[min(85%,32rem)] flex-col", photoOnly && "max-w-[16rem]", message.mine ? "items-end" : "items-start")}>
-                  <div className="relative mb-3 max-w-full">
-                    {sticker ? (
-                      <Holdable text={sticker} liked={message.liked} onLike={local ? undefined : () => void like(message)} onReport={!message.mine && !local ? () => setReportId(message.id) : undefined} className="max-w-[9.5rem]">
+                  <CircleMessageActions roomId={room.id} message={message} otherRooms={otherRooms}
+                    disabled={local} canQuote={canWrite} onChanged={onMessageChanged} onQuote={quoted => {
+                      setReply(quoted);
+                      window.requestAnimationFrame(() => textboxRef.current?.focus());
+                    }}
+                    onReport={!message.mine && !local ? () => setReportId(message.id) : undefined}
+                    footer={!local ? <CircleMessageReactions roomId={room.id} messageId={message.id}
+                      counts={message.reactions ?? []} likes={message.likes} liked={message.liked} own={message.mine}
+                      canWrite={canWrite} heartPending={likeBusy.includes(message.id)} onHeart={() => void like(message)}
+                      onCommit={(reactions) => {
+                        likeEpoch.current++;
+                        refreshNeeded.current = true;
+                        const update = (rows: RoomMessage[]) => rows.map(row => row.id === message.id ? { ...row, reactions } : row);
+                        setMessages(rows => rows && update(rows));
+                        setOlder(update);
+                      }} /> : undefined}
+                    body={sticker ? (
+                      <div className="max-w-[9.5rem]">
                         <StickerImage code={sticker} />
                         <Meta whenAt={message.createdAt} mine={message.mine} read={message.read} pending={local} group={room.kind === "group"} readBy={message.readBy} readerCount={message.readerCount} />
-                      </Holdable>
+                      </div>
                     ) : (
-                      <Holdable
-                        text={clip.text}
-                        liked={message.liked}
-                        onLike={local ? undefined : () => void like(message)}
-                        onReport={!message.mine && !local ? () => setReportId(message.id) : undefined}
+                      <div
                         className={cn(
                           photoOnly
                             ? "text-base"
@@ -1114,19 +1123,9 @@ export function Thread({ room, owner, onBack, outbox, canWrite, otherRooms, onRo
                           <Attachment key={file.id} file={file} mine={message.mine} />
                         ))}
                         <Meta whenAt={message.createdAt} mine={message.mine} read={message.read} pending={local} group={room.kind === "group"} readBy={message.readBy} readerCount={message.readerCount} faint={photoOnly || !message.mine} />
-                      </Holdable>
-                    )}
-                    {!local ? <LikePin count={message.likes} liked={message.liked} busy={likeBusy.includes(message.id)} end onClick={() => void like(message)} /> : null}
-                  </div>
-                  {!local && canWrite ? <CircleMessageReactions roomId={room.id} messageId={message.id}
-                    counts={message.reactions ?? []} own={message.mine}
-                    onCommit={(reactions) => setMessages((rows) => rows?.map((row) => row.id === message.id ? { ...row, reactions } : row) ?? rows)} /> : null}
+                      </div>
+                    )} />
                 </div>
-                {local ? null : <CircleMessageActions roomId={room.id} message={message} otherRooms={otherRooms}
-                  onChanged={onMessageChanged} onQuote={quoted => {
-                    setReply(quoted);
-                    window.requestAnimationFrame(() => textboxRef.current?.focus());
-                  }} />}
               </article>
             );
           })

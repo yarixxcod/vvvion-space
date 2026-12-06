@@ -29,7 +29,7 @@ export function FeedControls({
   return (
     <div className="feed-controls mx-auto w-full max-w-3xl space-y-2 p-3 sm:px-5">
       <div className="flex min-w-0 items-center gap-2">
-        <label className="flex min-w-0 flex-1 items-center gap-2 rounded-2xl border border-line bg-elev px-3">
+        <label className="vv-field flex min-w-0 flex-1 items-center gap-2 rounded-2xl border border-line bg-elev px-3">
           <Search className="size-4 shrink-0 text-muted" />
           <input
             type="search"

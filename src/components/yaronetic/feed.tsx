@@ -766,7 +766,7 @@ export function Composer({
           rows={4}
           placeholder={placeholder}
           aria-label={placeholder}
-          className="max-h-[45dvh] min-h-[28dvh] w-full resize-y rounded-2xl border border-line bg-bg px-3 py-2 text-base leading-6 outline-none placeholder:text-faint focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+          className="max-h-[45dvh] min-h-[28dvh] w-full resize-y rounded-2xl border border-line bg-bg px-3 py-2 text-base leading-6 outline-none placeholder:text-faint"
           onChange={(event) => setValue(event.target.value)}
         />
       )}
@@ -779,7 +779,7 @@ export function Composer({
           {value.length}/{POST_SOURCE_MAX}
         </span>
       </p>
-      <div className="mt-3 flex items-center gap-2 pb-[env(safe-area-inset-bottom)]">
+      <div className="mt-3 flex items-center gap-2">
         <button
           type="button"
           className="press inline-flex size-11 shrink-0 items-center justify-center gap-1 rounded-xl border border-line text-muted sm:w-auto sm:px-3"
@@ -1074,9 +1074,9 @@ export function PostEditorDialog({
       }}
     >
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-[60] bg-black/55 backdrop-blur-sm" />
+        <Dialog.Overlay className="vv-sheet-scrim fixed inset-0 z-[60]" />
         <Dialog.Content
-          className="feed-editor-sheet fixed inset-x-0 bottom-0 z-[70] mx-auto flex max-h-[92dvh] w-full min-w-0 flex-col overflow-hidden rounded-t-3xl border border-line bg-elev text-fg shadow-xl sm:inset-auto sm:top-1/2 sm:left-1/2 sm:max-w-2xl sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-3xl"
+          className="vv-sheet vv-sheet--layout feed-editor-sheet fixed inset-x-0 bottom-0 z-[70] mx-auto flex max-h-[92dvh] w-full min-w-0 flex-col overflow-hidden sm:inset-auto sm:top-1/2 sm:left-1/2 sm:max-w-2xl sm:-translate-x-1/2 sm:-translate-y-1/2"
           onCloseAutoFocus={(event) => {
             event.preventDefault();
             document.getElementById("feed-write")?.focus();

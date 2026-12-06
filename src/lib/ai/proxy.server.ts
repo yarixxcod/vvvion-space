@@ -1,3 +1,4 @@
+import { peelModelReaction } from "@/lib/ai/question-like";
 import { busyModelNotice } from "./provider-notice";
 import { rotateChatTargets } from "./provider-router";
 import {SCENARIO_PROMPT,readScenarioFlag} from "@/lib/ai/scenario-prompt.server";
@@ -135,13 +136,15 @@ function settleReply(request: Request, userId: string | null, track: { chatId: s
 	disarmRun(userId, track);
 	if (!userId || !track) return Promise.resolve();
 	const stopped = takeStop(userId, track.chatId);
-	const content = normalizeStickerReply(sink.text, sink.stickerPolicy).trim();
+	const parsed = peelModelReaction(normalizeStickerReply(sink.text, sink.stickerPolicy), true);
+	const content = parsed.text.trim();
 	const reasoning = sink.reason.trim();
 	const error = sink.error.trim();
 	if (!content && !reasoning && !error && !sink.imageUrl && !sink.truncated) return Promise.resolve();
 	const left = clientGone || request.signal.aborted;
 	const saved = finishCloudReply(userId, track.chatId, track.messageId, {
 		content,
+		modelReaction: !stopped && !error && !sink.truncated && content ? parsed.reaction : undefined,
 		reasoning,
 		error,
 		imageUrl: sink.imageUrl, sources: sink.sources, search: sink.search,
@@ -204,7 +207,7 @@ function holdStream(stream: ReadableStream<Uint8Array>, request: Request, userId
 		lastFlush = now;
 		sync += 1;
 		const mine = sync;
-		const snap = { content: normalizeStickerReply(sink.text, sink.stickerPolicy), reasoning: sink.reason, imageUrl: sink.imageUrl, sources: sink.sources, search: sink.search };
+		const snap = { content: peelModelReaction(normalizeStickerReply(sink.text, sink.stickerPolicy), true).text, reasoning: sink.reason, imageUrl: sink.imageUrl, sources: sink.sources, search: sink.search };
 		tail = tail.then(() => finishCloudReply(userId, track.chatId, track.messageId, {
 			...snap,
 			live: true,
@@ -1587,7 +1590,7 @@ async function handleChatRequest(request: Request): Promise<Response> {
 		if (request.signal.aborted) {
 			if (actorUser && track && !stopped) {
 				keep(finishCloudReply(actorUser, track.chatId, track.messageId, {
-					content: normalizeStickerReply(sink.text, sink.stickerPolicy),
+					content: peelModelReaction(normalizeStickerReply(sink.text, sink.stickerPolicy), true).text,
 					reasoning: sink.reason,
 					error: sink.error || (/timeout|aborted/i.test(message) ? "Провайдер не ответил вовремя" : "Не удалось дождаться ответа"),
 					imageUrl: sink.imageUrl, sources: sink.sources, search: sink.search,

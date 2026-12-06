@@ -10,7 +10,7 @@ const vite = await createServer({ server: { middlewareMode: true, hmr: false }, 
 const paths = [];
 try {
   const { getSql, withTransaction } = await vite.ssrLoadModule("/src/lib/db.ts");
-  const { changeCircleContact, changeRoomMessage, circleHasBlock, forwardRoomText, hideCircleHistory, leaveCircleGroup, modifyCircleGroup, setCircleReaction } =
+  const { changeCircleContact, changeRoomMessage, circleHasBlock, forwardRoomText, hideCircleHistory, leaveCircleGroup, modifyCircleGroup, setCircleHeart, setCircleReaction } =
     await vite.ssrLoadModule("/src/lib/social/circle-management.server.ts");
   const { drainCircleBlobGc, queueCircleAccountBlobs } = await vite.ssrLoadModule("/src/lib/social/circle-blob-gc.server.ts");
   const sql = await getSql();
@@ -87,8 +87,14 @@ try {
   assert.deepEqual((await sql`select updated_at::text as stamp, reaction_version::int as version from rooms where id = ${room}`)[0], { stamp: activityBefore.stamp, version: 3 });
   await assert.rejects(setCircleReaction(outsider, reaction), /Переписка не найдена/);
   await assert.rejects(setCircleReaction(peer, { ...reaction, roomId: dest }), /Сообщение недоступно/);
+  const heart = { roomId: room, messageId: message, liked: true };
+  assert.deepEqual(await setCircleHeart(peer, heart), { likes: 1, liked: true });
+  assert.deepEqual(await setCircleHeart(peer, heart), { likes: 1, liked: true });
+  await assert.rejects(setCircleHeart(outsider, heart), /Переписка не найдена/);
+  assert.deepEqual((await sql`select updated_at::text as stamp, reaction_version::int as version from rooms where id = ${room}`)[0], { stamp: activityBefore.stamp, version: 4 });
   await changeRoomMessage(peer, { roomId: room, messageId: message, action: "hide", body: "" });
   await assert.rejects(setCircleReaction(peer, reaction), /Сообщение недоступно/);
+  await assert.rejects(setCircleHeart(peer, heart), /Сообщение недоступно/);
   assert.equal((await sql`select count(*) as n from circle_hidden_messages where message_id = ${message} and user_id = ${peer}`)[0].n, 1);
   await assert.rejects(forwardRoomText(peer, room, message, dest), /только текст/);
 

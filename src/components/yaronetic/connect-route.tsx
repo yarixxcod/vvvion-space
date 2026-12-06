@@ -111,7 +111,7 @@ function ConnectRouteSheet({
 
   return (
     <div
-      className="fixed inset-0 z-[80] flex items-end justify-center bg-black/55 sm:items-center sm:p-4"
+      className="vv-sheet-scrim fixed inset-0 z-[80] flex items-end justify-center sm:items-center sm:p-4"
       role="presentation"
       onClick={onClose}
     >
@@ -119,7 +119,7 @@ function ConnectRouteSheet({
         role="dialog"
         aria-modal="true"
         aria-label={`Конфиг ${node.name}`}
-        className="max-h-[min(92dvh,44rem)] w-full max-w-lg overflow-y-auto rounded-t-3xl border border-line bg-elev px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 shadow-[var(--shadow)] sm:rounded-3xl"
+        className="vv-sheet max-h-[min(92dvh,44rem)] w-full max-w-lg overflow-y-auto px-4 pt-3"
         onClick={(event) => event.stopPropagation()}
       >
         <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-line sm:hidden" />

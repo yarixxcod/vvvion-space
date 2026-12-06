@@ -17,9 +17,9 @@ export function ReportDialog({
   const [comment, setComment] = useState("");
   const [busy, setBusy] = useState(false);
   return createPortal(
-    <div className="fixed inset-0 z-[240] flex items-end justify-center bg-black/55 sm:items-center" onClick={onClose}>
+    <div className="vv-sheet-scrim fixed inset-0 z-[240] flex items-end justify-center sm:items-center" onClick={onClose}>
       <form
-        className="w-full max-w-md rounded-t-3xl border border-line bg-elev p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:rounded-3xl"
+        className="vv-sheet w-full max-w-md p-4"
         role="dialog"
         aria-modal="true"
         aria-label="Жалоба"

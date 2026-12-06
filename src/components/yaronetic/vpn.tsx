@@ -768,8 +768,8 @@ export function VpnService({ onBack }: { onBack: () => void }) {
           }}
         >
           <AlertDialog.Portal>
-            <AlertDialog.Overlay className="fixed inset-0 z-[80] bg-black/50" />
-            <AlertDialog.Content className="fixed inset-x-0 bottom-0 z-[81] rounded-t-3xl border border-line bg-elev p-5 sm:inset-auto sm:top-1/2 sm:left-1/2 sm:w-[min(420px,90vw)] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-3xl">
+            <AlertDialog.Overlay className="vv-sheet-scrim fixed inset-0 z-[80]" />
+            <AlertDialog.Content className="vv-sheet fixed inset-x-0 bottom-0 z-[81] p-5 sm:inset-auto sm:top-1/2 sm:left-1/2 sm:w-[min(420px,90vw)] sm:-translate-x-1/2 sm:-translate-y-1/2">
               <AlertDialog.Title className="text-xl font-medium">
                 {confirm?.title}
               </AlertDialog.Title>

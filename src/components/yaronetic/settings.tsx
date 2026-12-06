@@ -84,8 +84,8 @@ export function SettingsDialog({
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-[80] bg-black/55" />
-        <Dialog.Content className="fixed inset-x-0 bottom-0 z-[90] flex h-[100dvh] max-h-[100dvh] flex-col overflow-hidden rounded-t-3xl border border-line bg-elev shadow-[var(--shadow)] sm:inset-auto sm:top-1/2 sm:left-1/2 sm:h-auto sm:max-h-[min(720px,calc(100dvh-3rem))] sm:w-[min(32rem,calc(100vw-3rem))] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-3xl">
+        <Dialog.Overlay className="vv-sheet-scrim fixed inset-0 z-[80]" />
+        <Dialog.Content className="vv-sheet vv-sheet--layout vv-sheet--full fixed inset-x-0 bottom-0 z-[90] flex h-[100dvh] max-h-[100dvh] flex-col overflow-hidden sm:inset-auto sm:top-1/2 sm:left-1/2 sm:h-auto sm:max-h-[min(720px,calc(100dvh-3rem))] sm:w-[min(32rem,calc(100vw-3rem))] sm:-translate-x-1/2 sm:-translate-y-1/2">
           <header className="flex shrink-0 items-center justify-between border-b border-line px-4 py-3 sm:px-5">
             <div className="flex min-w-0 items-start gap-1">
               <BackButton onClick={() => onOpenChange(false)} label={ui(lang, "close")} />
@@ -245,7 +245,7 @@ export function SettingsDialog({
             <AppAbout />
             <ClearLocal onClear={onClear} />
           </div>
-          <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-line px-4 pt-2 pb-[max(.5rem,env(safe-area-inset-bottom))] sm:px-5">
+          <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-line px-4 py-2 sm:px-5">
             <p className="max-w-[24ch] text-xs leading-snug text-muted">
               {tx({ ru: "Оформление меняется сразу, без кнопки сохранения.", en: "Appearance changes apply immediately.", kk: "Көрініс өзгерістері бірден қолданылады." })}
             </p>

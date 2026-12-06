@@ -1,3 +1,4 @@
+import type { ChatReaction } from "./question-like";
 import type { SearchProvider, SearchSummary } from "./search-types";
 export type ProviderKind = "builtin" | "custom";
 
@@ -59,6 +60,9 @@ export type ChatMessage = {
   content: string;
   liked?: boolean;
   praised?: boolean;
+  reactions?: ChatReaction[];
+  modelReaction?: ChatReaction;
+  replyToUserId?: string;
   createdAt: number;
   model?: string;
   modelLabel?: string;

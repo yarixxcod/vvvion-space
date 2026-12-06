@@ -196,9 +196,9 @@ export function FileEditor({
   const locked = busy || saving;
 
   return (
-    <div className="fixed inset-0 z-[85] flex items-end justify-center bg-black/50 p-3 sm:items-center" role="dialog" aria-modal="true" aria-label="Файл">
+    <div className="vv-sheet-scrim fixed inset-0 z-[85] flex items-end justify-center sm:items-center" role="dialog" aria-modal="true" aria-label="Файл">
       <form
-        className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-3xl border border-line bg-elev p-4"
+        className="vv-sheet max-h-[90dvh] w-full max-w-md overflow-y-auto p-4"
         onSubmit={(event) => {
           event.preventDefault();
           void save();

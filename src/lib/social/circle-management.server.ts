@@ -1,6 +1,7 @@
 import { withTransaction, type Sql } from "@/lib/db";
 import { splitChat } from "@/lib/screen/mark";
 import type { CircleReaction, CircleReactionCount } from "./circle-reactions";
+import { setMessageLike } from "./message-likes-core";
 import { retryCircleBlobGc } from "./circle-blob-gc.server";
 import { lockCirclePair, lockCircleSend } from "./circle-send-policy.server";
 
@@ -119,22 +120,33 @@ export async function changeRoomMessage(
   if (data.action === "delete") retryCircleBlobGc();
 }
 
+async function requireCircleReactionMessage(sql: Sql, userId: string, data: { roomId: string; messageId: string }) {
+  if ((await readMemberRoom(sql, data.roomId, userId)).kind === "dm") {
+    const peer = await dmPeer(sql, data.roomId, userId);
+    await lockCirclePair(sql, userId, peer);
+    await requireContact(sql, userId, peer);
+  }
+  await requireVisibleRoom(sql, data.roomId, userId);
+  const [message] = await sql`
+    select m.id from room_messages m where m.id = ${data.messageId} and m.room_id = ${data.roomId}
+      and not exists (select 1 from circle_hidden_messages h where h.user_id = ${userId} and h.message_id = m.id)
+    for key share of m
+  `;
+  if (!message) throw new Error("Сообщение недоступно");
+}
+
+export async function setCircleHeart(userId: string, data: { roomId: string; messageId: string; liked: boolean }) {
+  return withTransaction(async (sql) => {
+    await requireCircleReactionMessage(sql, userId, data);
+    return setMessageLike(sql, userId, data);
+  });
+}
+
 export async function setCircleReaction(userId: string, data: {
   roomId: string; messageId: string; reaction: CircleReaction; active: boolean;
 }): Promise<CircleReactionCount[]> {
   return withTransaction(async (sql) => {
-    if ((await readMemberRoom(sql, data.roomId, userId)).kind === "dm") {
-      const peer = await dmPeer(sql, data.roomId, userId);
-      await lockCirclePair(sql, userId, peer);
-      await requireContact(sql, userId, peer);
-    }
-    await requireVisibleRoom(sql, data.roomId, userId);
-    const [message] = await sql`
-      select m.id from room_messages m where m.id = ${data.messageId} and m.room_id = ${data.roomId}
-        and not exists (select 1 from circle_hidden_messages h where h.user_id = ${userId} and h.message_id = m.id)
-      for key share of m
-    `;
-    if (!message) throw new Error("Сообщение недоступно");
+    await requireCircleReactionMessage(sql, userId, data);
     const changed = data.active ? await sql`
       insert into circle_message_reactions(message_id, user_id, reaction)
       values (${data.messageId}, ${userId}, ${data.reaction})

@@ -1,3 +1,4 @@
+import { X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { toast } from "sonner";
@@ -58,11 +59,11 @@ export function SupportCenter({ onClose }: { onClose: () => void }) {
   useEffect(load, []);
 
   return createPortal(
-    <div className="fixed inset-0 z-[230] flex items-end justify-center bg-black/55 sm:items-center" onClick={onClose}>
-      <section className="max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-t-3xl border border-line bg-elev p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:rounded-3xl" role="dialog" aria-modal="true" aria-label="Поддержка" onClick={(event) => event.stopPropagation()}>
+    <div className="vv-sheet-scrim fixed inset-0 z-[230] flex items-end justify-center sm:items-center" onClick={onClose}>
+      <section className="vv-sheet max-h-[92dvh] w-full max-w-lg overflow-y-auto p-4" role="dialog" aria-modal="true" aria-label="Поддержка" onClick={(event) => event.stopPropagation()}>
         <div className="flex items-center justify-between">
           <h2 className="font-serif text-2xl">Поддержка</h2>
-          <button type="button" className="press size-11 rounded-xl border border-line" aria-label="Закрыть поддержку" onClick={onClose}>×</button>
+          <button type="button" className="press size-11 rounded-xl border border-line" aria-label="Закрыть поддержку" onClick={onClose}><X aria-hidden="true" /></button>
         </div>
         {notices.length ? (
           <ul className="mt-3 space-y-2">

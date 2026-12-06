@@ -157,7 +157,7 @@ export function ModelMenu({
           onChange={(event) => setQuery(event.target.value)}
           type="search"
           placeholder={labels.search}
-          className="mb-1 h-10 w-full rounded-xl border border-line-strong bg-bg px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+          className="mb-1 h-10 w-full rounded-xl border border-line-strong bg-bg px-3 text-sm outline-none"
           aria-label={labels.search}
           onKeyDown={(event) => {
             if (event.key === "ArrowDown") {
@@ -296,12 +296,11 @@ export function ModelMenu({
       {open && narrow && typeof document !== "undefined"
         ? createPortal(
             <div
-              className="fixed inset-0 z-[80] flex items-end bg-black/45"
+              className="vv-sheet-scrim fixed inset-0 z-[80] flex items-end"
               onClick={() => setOpen(false)}
             >
               <div
-                style={{ background: "var(--elev)" }}
-                className="vv-enter w-full rounded-t-3xl border border-line bg-elev px-2 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[var(--shadow)]"
+                className="vv-sheet vv-enter w-full px-2 pt-2"
                 onClick={(event) => event.stopPropagation()}
               >
                 <div

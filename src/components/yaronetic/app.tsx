@@ -1,3 +1,4 @@
+import { PageLoader } from "./page-loader";
 import { GlobalSearch, searchLabel, type SearchDestination } from "./global-search";
 import * as Dialog from "@radix-ui/react-dialog";
 import { NetworkNotices } from "@/components/yaronetic/section-unavailable";
@@ -613,12 +614,10 @@ export function App({
               onPick={(prompt) => void studio.send(prompt)}
             />
           ) : (
-            <Suspense fallback={<div className="min-h-0 flex-1" />}>
+            <Suspense fallback={<PageLoader />}>
               <Transcript
                 diagnostics={Boolean(user && adminId === user.id)}
                 key={studio.activeChatId}
-                selfImage={user?.profileImageUrl}
-                selfName={user?.displayName || "Вы"}
                 messages={studio.messages}
                 streaming={streamingHere}
                 continuing={studio.continuingId === studio.activeChatId}
@@ -632,7 +631,7 @@ export function App({
                 onRegenerate={studio.regenerate}
                 onResend={studio.resendFrom}
                 onDelete={studio.dropMessage}
-                onLike={studio.likeMessage}
+                onReact={studio.reactToMessage}
                 onAsk={(text) =>
                   void studio.send(text, {
                     web: studio.webMode,
@@ -723,7 +722,7 @@ export function App({
         </main>
       </div>
       </div>
-      {voiceCall ? <Suspense fallback={<div className="fixed inset-0 z-[110] grid place-items-center bg-bg"><span className="vv-loader" /></div>}>
+      {voiceCall ? <Suspense fallback={<div className="fixed inset-0 z-[110] grid items-center bg-bg"><PageLoader /></div>}>
         <VoiceCallDialog
           name={personaShop?.items.find(item => item.id === personaShop.activeId)?.name || studio.displayName}
           model={studio.modelLabels[studio.activeProvider.model] || studio.activeProvider.model}
@@ -741,7 +740,7 @@ export function App({
         <>
           <button type="button" className="fixed inset-0 z-30 bg-black/45 xl:hidden" tabIndex={-1} aria-label={ui(lang, "closeCircle")} data-site-nav="circle-scrim" onClick={closeCircle} />
           <aside role="dialog" aria-modal="true" aria-label={ui(lang, "circle")} data-circle className="fixed inset-0 z-40 flex w-full flex-col bg-elev md:inset-y-0 md:right-0 md:left-auto md:w-[min(100%,52rem)] md:border-l md:border-line md:shadow-[var(--shadow)] xl:inset-0 xl:w-full xl:border-0">
-            <Suspense fallback={<div className="grid flex-1 place-items-center"><span className="vv-loader" /></div>}>
+            <Suspense fallback={<PageLoader />}>
               <Circle onSearch={focusSearch} onClose={closeCircle} tab={place} onTab={openPlace} theme={studio.theme} onTheme={studio.setTheme} roomId={openRoom} svc={svc} eventId={eventId} />
             </Suspense>
           </aside>
@@ -875,9 +874,9 @@ export function ShareSheet({ url, onClose }: { url: string; onClose: () => void 
   useEffect(() => setNode(document.body), []);
   if (!node) return null;
   return createPortal(
-    <div className="fixed inset-0 z-[75] flex items-end justify-center bg-black/55 p-3 sm:items-center" role="presentation" onClick={onClose}>
+    <div className="vv-sheet-scrim fixed inset-0 z-[75] flex items-end justify-center sm:items-center" role="presentation" onClick={onClose}>
       <div
-        className="w-full max-w-md rounded-3xl border border-line bg-elev p-4 shadow-[var(--shadow)]"
+        className="vv-sheet w-full max-w-md p-4"
         role="dialog"
         aria-modal="true"
         aria-labelledby="share-title"
@@ -995,9 +994,9 @@ function AccountGate({ onClose }: { onClose: () => void }) {
   return (
     <Dialog.Root open onOpenChange={(open) => { if (!open) onClose(); }}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-[79] bg-black/55" />
+        <Dialog.Overlay className="vv-sheet-scrim fixed inset-0 z-[79]" />
         <Dialog.Content
-          className="fixed bottom-0 left-1/2 z-[80] max-h-[90dvh] w-full max-w-md -translate-x-1/2 overflow-y-auto rounded-t-3xl border border-line bg-elev px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-[var(--shadow)] sm:top-1/2 sm:bottom-auto sm:-translate-y-1/2 sm:rounded-3xl sm:px-5"
+          className="vv-sheet fixed bottom-0 left-1/2 z-[80] max-h-[90dvh] w-full max-w-md -translate-x-1/2 overflow-y-auto px-4 pt-2 sm:top-1/2 sm:bottom-auto sm:-translate-y-1/2 sm:px-5"
           onCloseAutoFocus={(event) => {
             const target = document.getElementById("guest-sign-in");
             if (!target) return;
@@ -1151,12 +1150,12 @@ function SheetFrame({ label, onClose, children }: { label: string; onClose: () =
   }, [onClose]);
   if (!node) return null;
   return createPortal(
-    <div className="fixed inset-0 z-[75] flex items-end justify-center bg-black/55 sm:items-center sm:p-4" onClick={onClose}>
+    <div className="vv-sheet-scrim fixed inset-0 z-[75] flex items-end justify-center sm:items-center sm:p-4" onClick={onClose}>
       <div
         role="dialog"
         aria-modal="true"
         aria-label={label}
-        className="w-full max-w-md rounded-t-3xl border border-line bg-elev px-3 pt-2 pb-[max(0.85rem,env(safe-area-inset-bottom))] shadow-[var(--shadow)] sm:rounded-3xl sm:pb-3"
+        className="vv-sheet w-full max-w-md px-3 pt-2"
         onClick={(event) => event.stopPropagation()}
       >
         <div className="mx-auto mb-2 h-1 w-10 rounded-full bg-line-strong sm:hidden" />

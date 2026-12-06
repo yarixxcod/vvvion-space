@@ -57,9 +57,9 @@ function PersonSheet({ userId, onClose }: { userId: string; onClose: () => void 
   const born = person?.birthDate ? formatBirth(person.birthDate) : "";
   const mine = Boolean(me?.id && me.id === userId);
   return createPortal(
-    <div className="fixed inset-0 z-[200] flex items-end justify-center bg-black/55 sm:items-center" role="presentation" onClick={onClose}>
+    <div className="vv-sheet-scrim fixed inset-0 z-[200] flex items-end justify-center sm:items-center" role="presentation" onClick={onClose}>
       <div
-        className="max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-elev px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-[var(--shadow)] sm:rounded-3xl"
+        className="vv-sheet max-h-[92dvh] w-full max-w-md overflow-y-auto px-4 pt-2"
         role="dialog"
         aria-modal="true"
         aria-label={person?.name || "Профиль"}

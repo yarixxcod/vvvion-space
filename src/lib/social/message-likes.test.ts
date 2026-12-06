@@ -16,6 +16,7 @@ import {
 } from "../stickers.ts";
 const pg = new PGlite();
 await pg.exec(`create table "user"(id text primary key);insert into "user" values('alice'),('bob'),('outsider');
+create table rooms(id text primary key,reaction_version bigint not null default 0);insert into rooms(id) values('room-one'),('room-two');
 create table room_messages(id text primary key,room_id text);insert into room_messages values('message-one','room-one'),('message-two','room-two');
 create table room_members(user_id text,room_id text);insert into room_members values('alice','room-one'),('bob','room-one');`);
 await pg.exec(readFileSync("migrations/0055_message_likes.sql", "utf8"));
@@ -32,6 +33,7 @@ test("likes are idempotent and unique per person", async () => {
   assert.deepEqual(await change("alice", true), { likes: 1, liked: true });
   assert.deepEqual(await change("alice", true), { likes: 1, liked: true });
   assert.deepEqual(await change("bob", true), { likes: 2, liked: true });
+  assert.equal((await pg.query<{ version: number }>("select reaction_version::int as version from rooms where id='room-one'")).rows[0].version, 2);
 });
 test("unlike removes only the current persons like", async () => {
   assert.deepEqual(await change("alice", false), { likes: 1, liked: false });

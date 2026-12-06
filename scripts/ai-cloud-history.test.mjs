@@ -28,6 +28,8 @@ test("cloud keeps long histories, refuses destructive saves and persists the pro
         id: `message-${index}`,
         role: index % 2 ? "assistant" : "user",
         content: `Text ${index} 🚀`,
+        ...(index === 0 ? { reactions: ["wow", "wow", "fake", "heart"] } : {}),
+        ...(index === 121 ? { replyToUserId: "message-120" } : {}),
         createdAt: now - 50_000 + index,
       })),
     });
@@ -40,6 +42,7 @@ test("cloud keeps long histories, refuses destructive saves and persists the pro
     const initial = await stored();
     assert.equal(initial.length, 122);
     assert.equal(initial[0].content, "Text 0 🚀");
+    assert.deepEqual(initial[0].reactions, ["heart", "wow"]);
     const tooManyBytes = { ...chat, updatedAt: now + 100, messages: [...chat.messages,
       ...Array.from({ length: 5 }, (_, index) => ({ id: `oversized-${index}`, role: "user", content: "Ж".repeat(400_000), createdAt: now }))] };
     assert.deepEqual(await persistCloudChat(owner.id, tooManyBytes), { ok: false, reason: "size" });
@@ -52,6 +55,11 @@ test("cloud keeps long histories, refuses destructive saves and persists the pro
     const finished = await stored();
     assert.equal(finished.length, 122);
     assert.equal(finished.at(-1).truncated, true);
+
+    await finishCloudReply(owner.id, chat.id, "message-121", { content: "Nice work.", modelReaction: "thumbs", sync: 2_000_000_001, unread: false });
+    const reacted = (await stored()).at(-1);
+    assert.equal(reacted.modelReaction, "thumbs");
+    assert.equal(reacted.replyToUserId, "message-120");
 
     const stubSink = () => ({ publicFailure: "", text: "", reason: "", error: "", imageUrl: "", truncated: false });
     const finish = { choices: [{ finish_reason: "length" }] };

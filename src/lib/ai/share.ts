@@ -1,3 +1,4 @@
+import { isChatReaction } from "./question-like";
 import { createServerFn } from "@tanstack/react-start";
 import { authMiddleware } from "@/lib/auth/middleware";
 import type { ChatFile, ChatMessage, Source } from "@/lib/ai/types";
@@ -47,6 +48,10 @@ export function asPublicMessage(value: unknown): ChatMessage | null {
     message.error = raw.error.trim().slice(0, 300);
   if (raw.stopped) message.stopped = true;
   if (raw.praised === true) message.praised = true;
+  if (raw.role === "assistant") {
+    if (isChatReaction(raw.modelReaction)) message.modelReaction = raw.modelReaction;
+    if (typeof raw.replyToUserId === "string" && /^[A-Za-z0-9-]{8,80}$/.test(raw.replyToUserId)) message.replyToUserId = raw.replyToUserId;
+  }
   if (raw.truncated) message.truncated = true;
   if (raw.image) message.image = true;
   if (raw.web) message.web = true;

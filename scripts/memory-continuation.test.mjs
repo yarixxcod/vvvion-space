@@ -167,6 +167,7 @@ const sql = async (strings, ...values) => {
   return [];
 };
 const share = load("src/lib/ai/share.ts", {
+  "./question-like": load("src/lib/ai/question-like.ts"),
   "@tanstack/react-start": { createServerFn: builder },
   "@/lib/auth/middleware": { authMiddleware: {} },
   "@/lib/db": { getSql: async () => sql },

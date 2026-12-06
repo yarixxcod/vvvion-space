@@ -9,11 +9,13 @@ function load(path, imports={}, extra='') {
  new Function('require','module','exports',js)(id=>imports[id]||{},mod,mod.exports);
  return mod.exports;
 }
+const reactionProtocol=load('src/lib/ai/question-like.ts');
 const stickers=load('src/lib/stickers.ts');
 const reasoning=load('src/lib/ai/reasoning.ts');
 const replyLimit=load('src/lib/ai/reply-limit.ts');
 const proxy=load('src/lib/ai/proxy.server.ts',{
- '@/lib/stickers':stickers,
+ '@/lib/ai/question-like': reactionProtocol,
+    '@/lib/stickers':stickers,
  '@/lib/ai/reasoning':reasoning,
  '@/lib/ai/reply-limit':replyLimit,
  '@/lib/ai/api-error':{readApiFailure:()=>undefined},
@@ -47,6 +49,7 @@ test('real nonstream/agent response applies the same season policy and permits a
 
 test('a public SSE failure excludes upstream diagnostics and persists only the public notice', async () => {
   const subject = load('src/lib/ai/proxy.server.ts', {
+    '@/lib/ai/question-like': reactionProtocol,
     '@/lib/stickers': stickers,
     '@/lib/ai/reasoning': reasoning,
     '@/lib/ai/reply-limit': replyLimit,

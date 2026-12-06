@@ -61,12 +61,12 @@ export function McpDialog({ open, onClose, onBack }: { open: boolean; onClose: (
   }
 
   return createPortal(
-    <div className="fixed inset-0 z-[100] flex items-end justify-center bg-black/55 p-0 sm:items-center sm:p-4" role="presentation" onClick={onBack}>
+    <div className="vv-sheet-scrim fixed inset-0 z-[100] flex items-end justify-center sm:items-center sm:p-4" role="presentation" onClick={onBack}>
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="mcp-title"
-        className="flex max-h-[min(100dvh,40rem)] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl border border-line bg-elev shadow-[var(--shadow)] sm:rounded-3xl"
+        className="vv-sheet vv-sheet--layout flex max-h-[min(100dvh,40rem)] w-full max-w-lg flex-col overflow-hidden"
         onClick={(event) => event.stopPropagation()}
       >
         <header className="flex shrink-0 items-start justify-between gap-2 border-b border-line px-3 py-3 sm:px-5">
