@@ -28,13 +28,17 @@ export function MessageActionMenu({ body, bodyClassName, footer, align = "start"
   const [open, setOpen] = useState(false);
   const [point, setPoint] = useState<{ x: number; y: number } | null>(null);
   const down = useRef<{ x: number; y: number } | null>(null);
+  const eatHeldClick = useRef(false);
   const pointAnchor = useMemo(() => point
     ? { current: { getBoundingClientRect: () => new DOMRect(point.x, point.y, 1, 1) } }
     : null, [point]);
   function change(next: boolean) {
     if (disabled && next) return;
     setOpen(next);
-    if (!next) setPoint(null);
+    if (!next) {
+      eatHeldClick.current = false;
+      setPoint(null);
+    }
     onOpenChange?.(next);
   }
   const close = () => change(false);
@@ -43,6 +47,7 @@ export function MessageActionMenu({ body, bodyClassName, footer, align = "start"
   useEffect(() => { if (open) return pushBackLayer(() => closeRef.current()); }, [open]);
   const hold = useLongPress(() => {
     if (!window.getSelection()?.toString() && down.current) {
+      eatHeldClick.current = true;
       setPoint(down.current);
       change(true);
     }
@@ -55,9 +60,17 @@ export function MessageActionMenu({ body, bodyClassName, footer, align = "start"
     <div className={cn("flex max-w-full min-w-0 flex-col", align === "end" ? "items-end" : "items-start")}>
       <div className={cn("max-w-full min-w-0", bodyClassName)}
           onPointerDown={event => {
+            if (event.isPrimary) eatHeldClick.current = false;
             if (disabled || !event.isPrimary || interactive(event.target)) return;
             down.current = { x: event.clientX, y: event.clientY };
             hold.onPointerDown(event);
+          }}
+          onClickCapture={event => {
+            // Mobile browsers can emit a click when the finger leaves a long press.
+            if (!eatHeldClick.current) return;
+            eatHeldClick.current = false;
+            event.preventDefault();
+            event.stopPropagation();
           }}
           onPointerMove={hold.onPointerMove} onPointerUp={hold.onPointerUp} onPointerCancel={hold.onPointerCancel} onPointerLeave={hold.onPointerCancel}
           onContextMenu={event => {
