@@ -31,6 +31,15 @@ export function peelModelReaction(input: string, hidePartial = false): { text: s
   const lastLine = text.slice(line);
   if (/^(?: {4}| {0,3}\t)/.test(lastLine)) return { text };
   const tail = lastLine.trim().toLowerCase();
+  // Older assistants appended this marker to the sentence instead of a separate line.
+  const inlineLegacy = /[ \t]+\[\[like\]\]$/i.exec(lastLine);
+  if (inlineLegacy && lastLine.slice(0, inlineLegacy.index).trim() && !inCodeFence(text.slice(0, line))) {
+    const prefix = lastLine.slice(0, inlineLegacy.index);
+    const backtickRuns = prefix.match(/\x60+/g);
+    if (!backtickRuns || backtickRuns.length % 2 === 0) {
+      return { text: (text.slice(0, line) + prefix).trimEnd(), reaction: "heart" };
+    }
+  }
   const match = complete.exec(tail);
   if (!(match || (hidePartial && tail.startsWith("[[") && tags.some((tag) => tag.startsWith(tail)))) || inCodeFence(text.slice(0, line))) return { text };
   const raw = match?.[1];

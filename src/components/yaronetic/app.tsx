@@ -538,59 +538,62 @@ export function App({
         onGuestSignIn={studio.ready && !hasAccount && !isPending ? () => { if (narrow) setSidebar(false); setSignIn(true); } : undefined}
       />
       <div className="relative z-20 flex min-w-0 flex-1 flex-col">
-        <header className="relative z-[70] flex min-h-14 items-center gap-1.5 px-2 sm:gap-2 sm:px-4">
-          <button
-            type="button"
-            className="press inline-flex size-11 shrink-0 items-center justify-center rounded-2xl border border-line bg-elev/80 text-muted"
-            data-tour="history"
-            aria-label={sidebar ? ui(lang, "hideHistory") : ui(lang, "showHistory")}
-            title={`${sidebar ? ui(lang, "hideHistory") : ui(lang, "showHistory")} (${modLabel()}+B)`}
-            onClick={toggleSidebar}
-          >
-            <PanelLeft className="size-4" />
-          </button>
-          <div className="flex min-w-0 flex-1 items-center gap-2">
-            <p className="shrink-0 text-xs font-bold tracking-wide text-fg">VVVion</p>
-            {activeChat ? <span className="min-w-0 truncate border-l border-line pl-2 text-sm font-medium text-muted">
-              {showChatTitle(activeChat.title)}
-            </span> : null}
-          </div>
-          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-            <button type="button" onClick={focusSearch} aria-label={searchLabel(lang)}
-              title={`${searchLabel(lang)} (${modLabel()}+K)`} aria-haspopup="dialog"
-              className="press inline-flex size-11 shrink-0 items-center justify-center rounded-2xl border border-line bg-elev text-muted hover:bg-subtle">
-              <Search className="size-4" aria-hidden="true" />
-            </button>
-            <span data-site-nav="circle">
-              <button
-                ref={circleBtn}
-                type="button"
-                className="press inline-flex min-h-11 items-center justify-center gap-1.5 rounded-2xl border border-line bg-elev px-3 text-sm hover:border-line-strong hover:bg-subtle"
-                aria-label={ui(lang, "circle")}
-                aria-haspopup="dialog"
-                data-tour="circle"
-                onClick={() => (circle ? closeCircle() : openPlace("chat"))}
-              >
-                <CircleIcon className="size-4 shrink-0" aria-hidden="true" />
-                <span>{ui(lang, "circle")}</span>
-                {unread > 0 ? (
-                  <span className="grid min-w-5 place-items-center rounded-full bg-accent px-1 text-xs font-medium tabular-nums text-accent-fg">
-                    {unread > 9 ? "9+" : unread}
-                  </span>
-                ) : null}
-              </button>
-            </span>
+        <header data-chat-header className="chat-header relative z-[70] shrink-0">
+          <div className="chat-header-row flex min-h-16 min-w-0 items-center gap-2 px-2.5 py-2 sm:gap-3 sm:px-4">
             <button
               type="button"
-              className="press relative inline-flex size-11 items-center justify-center rounded-2xl border border-line bg-elev text-muted hover:bg-subtle"
-              aria-label={ui(lang, "more")}
-              aria-haspopup="dialog"
-              aria-expanded={headerMenu}
-              onClick={() => setHeaderMenu(true)}
+              className="press inline-flex size-11 shrink-0 items-center justify-center rounded-2xl border border-line bg-elev/80 text-muted"
+              data-tour="history"
+              aria-label={sidebar ? ui(lang, "hideHistory") : ui(lang, "showHistory")}
+              title={`${sidebar ? ui(lang, "hideHistory") : ui(lang, "showHistory")} (${modLabel()}+B)`}
+              onClick={toggleSidebar}
             >
-              <MoreHorizontal className="size-4" />
-              {release ? <span aria-hidden="true" className="pointer-events-none absolute right-2 top-2 size-2 rounded-full bg-accent" /> : null}
+              <PanelLeft className="size-4" />
             </button>
+            <div className="min-w-0 flex-1 sm:flex sm:items-center sm:gap-3">
+              <p className="shrink-0 text-sm leading-tight font-semibold text-fg sm:text-base">VVVion</p>
+              {activeChat ? <span className="mt-0.5 line-clamp-2 text-xs leading-tight font-medium text-muted [overflow-wrap:anywhere] sm:mt-0 sm:line-clamp-1 sm:border-s sm:border-line sm:ps-3 sm:text-sm"
+                title={showChatTitle(activeChat.title)}>
+                {showChatTitle(activeChat.title)}
+              </span> : null}
+            </div>
+            <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+              <button type="button" onClick={focusSearch} aria-label={searchLabel(lang)}
+                title={`${searchLabel(lang)} (${modLabel()}+K)`} aria-haspopup="dialog"
+                className="press inline-flex size-11 shrink-0 items-center justify-center rounded-2xl border border-line bg-elev text-muted hover:bg-subtle">
+                <Search className="size-4" aria-hidden="true" />
+              </button>
+              <span data-site-nav="circle">
+                <button
+                  ref={circleBtn}
+                  type="button"
+                  className="press inline-flex min-h-11 items-center justify-center gap-1.5 rounded-2xl border border-line bg-elev px-3 text-sm hover:border-line-strong hover:bg-subtle"
+                  aria-label={ui(lang, "circle")}
+                  aria-haspopup="dialog"
+                  data-tour="circle"
+                  onClick={() => (circle ? closeCircle() : openPlace("chat"))}
+                >
+                  <CircleIcon className="size-4 shrink-0" aria-hidden="true" />
+                  <span className="hidden min-[360px]:inline">{ui(lang, "circle")}</span>
+                  {unread > 0 ? (
+                    <span className="grid min-w-5 place-items-center rounded-full bg-accent px-1 text-xs font-medium tabular-nums text-accent-fg">
+                      {unread > 9 ? "9+" : unread}
+                    </span>
+                  ) : null}
+                </button>
+              </span>
+              <button
+                type="button"
+                className="press relative inline-flex size-11 items-center justify-center rounded-2xl border border-line bg-elev text-muted hover:bg-subtle"
+                aria-label={ui(lang, "more")}
+                aria-haspopup="dialog"
+                aria-expanded={headerMenu}
+                onClick={() => setHeaderMenu(true)}
+              >
+                <MoreHorizontal className="size-4" />
+                {release ? <span aria-hidden="true" className="pointer-events-none absolute right-2 top-2 size-2 rounded-full bg-accent" /> : null}
+              </button>
+            </div>
           </div>
         </header>
         <main

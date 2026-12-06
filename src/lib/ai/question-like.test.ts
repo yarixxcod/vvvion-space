@@ -35,3 +35,9 @@ test("partial, unknown and duplicate reactions never become metadata", () => {
   }
   assert.deepEqual(chatReactions(["wow", "wow", "thumbs", "unknown"]), ["thumbs", "wow"]);
 });
+
+test("legacy inline suffix is removed without turning literal code into a vote", () => {
+  assert.deepEqual(peelModelReaction("Привет! Чем помочь? [[like]]"), { text: "Привет! Чем помочь?", reaction: "heart" });
+  assert.deepEqual(peelModelReaction("Example \x60literal [[like]]"), { text: "Example \x60literal [[like]]" });
+  assert.deepEqual(peelModelReaction("~~~md\nExample [[like]]"), { text: "~~~md\nExample [[like]]" });
+});

@@ -1,6 +1,6 @@
 import * as Popover from "@radix-ui/react-popover";
 import { Ellipsis } from "lucide-react";
-import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
 import { useTx } from "@/lib/lang";
 import { pushBackLayer } from "@/lib/app-back";
 import { useLongPress } from "@/lib/gestures/use-long-press";
@@ -26,9 +26,15 @@ export function MessageActionMenu({ body, bodyClassName, footer, align = "start"
   const tx = useTx();
   const title = tx({ ru: "Действия с сообщением", en: "Message actions", kk: "Хабарлама әрекеттері" });
   const [open, setOpen] = useState(false);
+  const [point, setPoint] = useState<{ x: number; y: number } | null>(null);
+  const down = useRef<{ x: number; y: number } | null>(null);
+  const pointAnchor = useMemo(() => point
+    ? { current: { getBoundingClientRect: () => new DOMRect(point.x, point.y, 1, 1) } }
+    : null, [point]);
   function change(next: boolean) {
     if (disabled && next) return;
     setOpen(next);
+    if (!next) setPoint(null);
     onOpenChange?.(next);
   }
   const close = () => change(false);
@@ -36,24 +42,34 @@ export function MessageActionMenu({ body, bodyClassName, footer, align = "start"
   closeRef.current = close;
   useEffect(() => { if (open) return pushBackLayer(() => closeRef.current()); }, [open]);
   const hold = useLongPress(() => {
-    if (!window.getSelection()?.toString()) change(true);
+    if (!window.getSelection()?.toString() && down.current) {
+      setPoint(down.current);
+      change(true);
+    }
   });
   const cancelRef = useRef(hold.onPointerCancel);
   cancelRef.current = hold.onPointerCancel;
   useEffect(() => () => cancelRef.current(), []);
   return <Popover.Root open={open && !disabled} onOpenChange={change}>
+    {pointAnchor ? <Popover.Anchor virtualRef={pointAnchor} /> : null}
     <div className={cn("flex max-w-full min-w-0 flex-col", align === "end" ? "items-end" : "items-start")}>
-      <Popover.Anchor asChild>
-        <div className={cn("max-w-full min-w-0", bodyClassName)}
-          onPointerDown={event => { if (!disabled && event.isPrimary && !interactive(event.target)) hold.onPointerDown(event); }}
+      <div className={cn("max-w-full min-w-0", bodyClassName)}
+          onPointerDown={event => {
+            if (disabled || !event.isPrimary || interactive(event.target)) return;
+            down.current = { x: event.clientX, y: event.clientY };
+            hold.onPointerDown(event);
+          }}
           onPointerMove={hold.onPointerMove} onPointerUp={hold.onPointerUp} onPointerCancel={hold.onPointerCancel} onPointerLeave={hold.onPointerCancel}
           onContextMenu={event => {
             if (disabled || interactive(event.target) || window.getSelection()?.toString()) return;
             event.preventDefault();
             hold.onPointerCancel();
-            if (!open) change(true);
+            if (!open) {
+              // Keyboard context-menu events may not carry pointer coordinates.
+              setPoint(event.clientX || event.clientY ? { x: event.clientX, y: event.clientY } : null);
+              change(true);
+            }
           }}>{body}</div>
-      </Popover.Anchor>
       {!disabled || footer ? <div className={cn("flex max-w-full flex-wrap items-center gap-x-1", align === "end" && "justify-end")}>
         {footer}
         {!disabled ? <Popover.Trigger type="button" aria-label={title} title={title} className="press inline-grid size-11 shrink-0 place-items-center rounded-full text-muted hover:bg-subtle">
@@ -62,8 +78,8 @@ export function MessageActionMenu({ body, bodyClassName, footer, align = "start"
       </div> : null}
     </div>
     {!disabled ? <Popover.Portal>
-      <Popover.Content aria-label={title} side="bottom" align={align} sideOffset={4} collisionPadding={8} onEscapeKeyDown={event => event.stopPropagation()}
-        className="z-[120] max-h-[var(--radix-popover-content-available-height)] w-64 max-w-[calc(100vw-1rem)] overflow-y-auto overscroll-contain rounded-2xl border border-line bg-elev p-1.5 text-fg shadow-[var(--shadow)]">
+      <Popover.Content data-message-actions aria-label={title} side="bottom" align={point ? "start" : align} sideOffset={6} collisionPadding={10} onEscapeKeyDown={event => event.stopPropagation()}
+        className="z-[120] max-h-[min(20rem,var(--radix-popover-content-available-height))] w-60 max-w-[calc(100vw-1.25rem)] overflow-y-auto overscroll-contain rounded-2xl border border-line bg-elev p-1.5 text-fg shadow-[var(--shadow)]">
         {children(close)}
       </Popover.Content>
     </Popover.Portal> : null}

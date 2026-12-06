@@ -672,3 +672,10 @@ html.light .image-plate{background:#e7e1d8}
     outline-offset: 2px;
   }
 }
+
+/* A stable header surface separates the view from decorative background layers. */
+.chat-header {
+  background: var(--elev);
+  border-block-end: 1px solid var(--line);
+  padding-block-start: env(safe-area-inset-top, 0px);
+}
