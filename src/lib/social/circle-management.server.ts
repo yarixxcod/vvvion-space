@@ -1,5 +1,6 @@
 import { withTransaction, type Sql } from "@/lib/db";
 import { splitChat } from "@/lib/screen/mark";
+import type { CircleReaction, CircleReactionCount } from "./circle-reactions";
 import { retryCircleBlobGc } from "./circle-blob-gc.server";
 import { lockCirclePair, lockCircleSend } from "./circle-send-policy.server";
 
@@ -116,6 +117,39 @@ export async function changeRoomMessage(
     await sql`update rooms set updated_at = now() where id = ${data.roomId}`;
   });
   if (data.action === "delete") retryCircleBlobGc();
+}
+
+export async function setCircleReaction(userId: string, data: {
+  roomId: string; messageId: string; reaction: CircleReaction; active: boolean;
+}): Promise<CircleReactionCount[]> {
+  return withTransaction(async (sql) => {
+    if ((await readMemberRoom(sql, data.roomId, userId)).kind === "dm") {
+      const peer = await dmPeer(sql, data.roomId, userId);
+      await lockCirclePair(sql, userId, peer);
+      await requireContact(sql, userId, peer);
+    }
+    await requireVisibleRoom(sql, data.roomId, userId);
+    const [message] = await sql`
+      select m.id from room_messages m where m.id = ${data.messageId} and m.room_id = ${data.roomId}
+        and not exists (select 1 from circle_hidden_messages h where h.user_id = ${userId} and h.message_id = m.id)
+      for key share of m
+    `;
+    if (!message) throw new Error("Сообщение недоступно");
+    const changed = data.active ? await sql`
+      insert into circle_message_reactions(message_id, user_id, reaction)
+      values (${data.messageId}, ${userId}, ${data.reaction})
+      on conflict do nothing returning message_id
+    ` : await sql`
+      delete from circle_message_reactions
+      where message_id = ${data.messageId} and user_id = ${userId} and reaction = ${data.reaction}
+      returning message_id
+    `;
+    if (changed.length) await sql`update rooms set reaction_version = reaction_version + 1 where id = ${data.roomId}`;
+    return sql<CircleReactionCount>`
+      select reaction, count(*)::int as count, bool_or(user_id = ${userId}) as mine
+      from circle_message_reactions where message_id = ${data.messageId} group by reaction
+    `;
+  });
 }
 
 export async function hideCircleHistory(userId: string, roomId: string) {

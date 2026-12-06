@@ -10,6 +10,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProp
 import { SourcePicker } from "@/components/yaronetic/source-picker";
 import { sizeLabel, UploadMeter, type UploadView } from "@/components/yaronetic/upload-meter";
 import { ArrowLeft,  AudioLines, BookOpen, Check, Library, Mic, Newspaper, Paperclip, Pause, Plus, Send, Smile, X } from "lucide-react";
+import { CircleMessageReactions } from "./circle-message-reactions";
 import { LikePin } from "@/components/yaronetic/message-like";
 import { BackButton } from "@/components/yaronetic/back-button";
 import { PersonFace } from "@/components/yaronetic/person-face";
@@ -160,11 +161,14 @@ function MessengerSession({ owner, openRoom }: { owner: string; openRoom: string
 
   useEffect(() => {
     void refreshLists();
-    const timer = window.setInterval(() => {
-      if (!document.hidden) void refreshLists();
-    }, 6000);
-    return () => window.clearInterval(timer);
-  }, [refreshLists]);
+    const refreshVisible = () => { if (!document.hidden) void refreshLists(); };
+    const timer = window.setInterval(refreshVisible, roomId ? 20_000 : 8000);
+    document.addEventListener("visibilitychange", refreshVisible);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refreshVisible);
+    };
+  }, [refreshLists, roomId]);
 
   useEffect(() => {
     let active = true;
@@ -693,26 +697,87 @@ export function Thread({ room, owner, onBack, outbox, canWrite, otherRooms, onRo
         setLoadFailure(err instanceof Error ? err.message : "Переписка недоступна");
       }
     });
-    // Neon egress: every 3 s ask for a tiny fingerprint of the room and download the
-    // message list only when it changed (a quiet open chat used to re-download it forever).
+    let source: EventSource | null = null;
+    let streamReady = false;
+    let dirty = false;
     let seen: string | null = null;
     let checking = false;
-    const timer = window.setInterval(() => {
-      if (document.hidden || busyRef.current || checking) return;
+    let retry: number | undefined;
+
+    const fallback = () => {
+      if (dead || document.hidden || !navigator.onLine || busyRef.current || checking) return;
       checking = true;
       void roomStamp({ data: room.id })
         .then(async ({ stamp }) => {
-          if (dead || (!refreshNeeded.current && seen !== null && stamp === seen)) return;
+          if (dead || streamReady || (!refreshNeeded.current && seen !== null && stamp === seen)) return;
           if (await pull()) seen = stamp;
         })
-        .catch(() => pull().catch(() => undefined))
-        .finally(() => {
-          checking = false;
-        });
+        .catch(() => dead || streamReady ? undefined : pull().catch(() => undefined))
+        .finally(() => { checking = false; });
+    };
+
+    const flush = () => {
+      if (dead || document.hidden || !streamReady || !dirty || checking || busyRef.current) return;
+      checking = true;
+      dirty = false;
+      void pull().then(ok => { if (!ok) dirty = true; })
+        .catch(() => { dirty = true; })
+        .finally(() => { checking = false; });
+    };
+
+    const disconnect = () => {
+      if (retry !== undefined) window.clearTimeout(retry);
+      retry = undefined;
+      source?.close();
+      source = null;
+      streamReady = false;
+    };
+
+    const connect = () => {
+      if (dead || document.hidden || !navigator.onLine) { disconnect(); return; }
+      if (source || retry !== undefined || typeof EventSource === "undefined" || getBearerToken()) return;
+      const next = new EventSource(`/api/circle-stream?room=${encodeURIComponent(room.id)}`);
+      source = next;
+      const invalidate = () => {
+        if (source !== next || dead) return;
+        streamReady = true;
+        dirty = true;
+        flush();
+      };
+      next.addEventListener("ready", invalidate);
+      next.addEventListener("invalidate", invalidate);
+      next.onerror = () => {
+        if (source !== next || dead) return;
+        const needsCatchup = streamReady;
+        streamReady = false;
+        if (needsCatchup) fallback();
+        if (next.readyState === EventSource.CLOSED) {
+          disconnect();
+          // HTTP auth, capacity, disabled hosts, or a proxy that doesn't stream.
+          retry = window.setTimeout(() => { retry = undefined; connect(); }, 60_000);
+        }
+      };
+    };
+
+    const onConnectionChange = () => {
+      connect();
+      if (!streamReady) fallback();
+    };
+    connect();
+    const timer = window.setInterval(() => {
+      if (streamReady) flush();
+      else fallback();
     }, 3000);
+    document.addEventListener("visibilitychange", onConnectionChange);
+    window.addEventListener("online", onConnectionChange);
+    window.addEventListener("offline", onConnectionChange);
     return () => {
       dead = true;
+      disconnect();
       window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onConnectionChange);
+      window.removeEventListener("online", onConnectionChange);
+      window.removeEventListener("offline", onConnectionChange);
     };
   }, [pull, room.id]);
 
@@ -1053,6 +1118,9 @@ export function Thread({ room, owner, onBack, outbox, canWrite, otherRooms, onRo
                     )}
                     {!local ? <LikePin count={message.likes} liked={message.liked} busy={likeBusy.includes(message.id)} end onClick={() => void like(message)} /> : null}
                   </div>
+                  {!local && canWrite ? <CircleMessageReactions roomId={room.id} messageId={message.id}
+                    counts={message.reactions ?? []} own={message.mine}
+                    onCommit={(reactions) => setMessages((rows) => rows?.map((row) => row.id === message.id ? { ...row, reactions } : row) ?? rows)} /> : null}
                 </div>
                 {local ? null : <CircleMessageActions roomId={room.id} message={message} otherRooms={otherRooms}
                   onChanged={onMessageChanged} onQuote={quoted => {

@@ -1,10 +1,11 @@
+import { GlobalSearch, searchLabel, type SearchDestination } from "./global-search";
 import * as Dialog from "@radix-ui/react-dialog";
 import { NetworkNotices } from "@/components/yaronetic/section-unavailable";
 import { RolePicker } from "./role-picker";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "@tanstack/react-router";
-import { Circle as CircleIcon, Languages, Moon, MoreHorizontal, Newspaper, PanelLeft, Settings, Share2, Sun, X } from "lucide-react";
+import { Circle as CircleIcon, Languages, Moon, MoreHorizontal, Newspaper, PanelLeft, Search, Settings, Share2, Sun, X } from "lucide-react";
 import { BackButton } from "@/components/yaronetic/back-button";
 import { toast, Toaster } from "sonner";
 import { DesktopQrSignIn } from "@/components/yaronetic/desktop-qr-sign-in";
@@ -384,18 +385,19 @@ export function App({
     });
   }, []);
 
-  const focusSearch = useCallback(() => {
-    if (window.matchMedia("(max-width: 1023px)").matches) setSidebar(true);
-    else {
-      setSidebar(true);
-      try {
-        localStorage.setItem("vv.sidebar", "1");
-      } catch {
-        /* private mode */
-      }
-    }
-    window.setTimeout(() => document.getElementById("history-search")?.focus(), 40);
-  }, []);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const closeSearch = useCallback(() => setSearchOpen(false), []);
+  const focusSearch = useCallback(() => setSearchOpen(true), []);
+
+  function pickSearch(destination: SearchDestination) {
+    closeSearch();
+    if (destination.place) circleViaUi.current = true;
+    void navigate({
+      to: "/",
+      search: { ...destination, ...(lang !== "ru" ? { lang } : {}) },
+      replace: Boolean(place),
+    });
+  }
 
   const copyLast = useCallback(() => {
     const last = [...studio.messages].reverse().find((item) => item.role === "assistant" && item.content);
@@ -553,6 +555,11 @@ export function App({
             </span> : null}
           </div>
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+            <button type="button" onClick={focusSearch} aria-label={searchLabel(lang)}
+              title={`${searchLabel(lang)} (${modLabel()}+K)`} aria-haspopup="dialog"
+              className="press inline-flex size-11 shrink-0 items-center justify-center rounded-2xl border border-line bg-elev text-muted hover:bg-subtle">
+              <Search className="size-4" aria-hidden="true" />
+            </button>
             <span data-site-nav="circle">
               <button
                 ref={circleBtn}
@@ -735,11 +742,14 @@ export function App({
           <button type="button" className="fixed inset-0 z-30 bg-black/45 xl:hidden" tabIndex={-1} aria-label={ui(lang, "closeCircle")} data-site-nav="circle-scrim" onClick={closeCircle} />
           <aside role="dialog" aria-modal="true" aria-label={ui(lang, "circle")} data-circle className="fixed inset-0 z-40 flex w-full flex-col bg-elev md:inset-y-0 md:right-0 md:left-auto md:w-[min(100%,52rem)] md:border-l md:border-line md:shadow-[var(--shadow)] xl:inset-0 xl:w-full xl:border-0">
             <Suspense fallback={<div className="grid flex-1 place-items-center"><span className="vv-loader" /></div>}>
-              <Circle onClose={closeCircle} tab={place} onTab={openPlace} theme={studio.theme} onTheme={studio.setTheme} roomId={openRoom} svc={svc} eventId={eventId} />
+              <Circle onSearch={focusSearch} onClose={closeCircle} tab={place} onTab={openPlace} theme={studio.theme} onTheme={studio.setTheme} roomId={openRoom} svc={svc} eventId={eventId} />
             </Suspense>
           </aside>
         </>
       ) : null}
+      {searchOpen && <GlobalSearch key={user?.id ?? ""}
+        accountId={hasAccount && !banned ? user?.id ?? null : null}
+        chats={studio.searchHistoryReady ? studio.chats : []} close={closeSearch} onPick={pickSearch} />}
       {settingsHeld.current ? (
         <Suspense fallback={null}>
       <SettingsDialog
@@ -1233,12 +1243,13 @@ function HeaderMenu({
 }
 
 function KeysSheet({ onClose }: { onClose: () => void }) {
+  const lang = useLang();
   const mod = modLabel();
   const rows = [
     ["Enter", "Отправить"],
     ["Shift+Enter", "Новая строка"],
     ["Esc", "Стоп или закрыть"],
-    [`${mod}+K`, "Поиск по истории"],
+    [`${mod}+K`, searchLabel(lang)],
     [`${mod}+Shift+O`, "Новый чат"],
     [`${mod}+B`, "История"],
     ["/", "В поле ввода"],

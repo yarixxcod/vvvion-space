@@ -41,6 +41,7 @@ test("Circle pages preserve recent files, safely acknowledge writes, and keep pe
     if (id === "@/lib/social/achievements") return { grantAchievement: async () => {} };
     if (id === "@/lib/social/message-likes.server") return { ensureMessageLikes: async () => {} };
     if (id === "./circle-agent.server") return { assertAgentRecipient: async () => {} };
+    if (id === "@/lib/social/circle-reactions") return load("src/lib/social/circle-reactions.ts", require);
     if (id === "@/lib/social/people-query") return { peopleQuery: (q) => String(q).toLowerCase(), peopleLike: (q) => "%" + q + "%" };
     if (id === "@/lib/social/push.server") return { pushRoomMessage: async () => {} };
     if (id === "@/lib/social/telegram.server") return { notifyUser: async () => {}, senderName: async () => "" };

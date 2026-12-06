@@ -14,7 +14,7 @@ function cleanCity(value: unknown): string {
   return city;
 }
 
-async function fetchWttr(city: string): Promise<Omit<WeatherCard, "advice">> {
+export async function fetchWttr(city: string): Promise<Omit<WeatherCard, "advice">> {
   let response: Response;
   try {
     response = await fetch(`https://wttr.in/${encodeURIComponent(city)}?format=j1`, {

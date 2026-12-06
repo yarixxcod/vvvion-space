@@ -33,3 +33,26 @@ The additive 0054 migration creates only telegram_sessions / telegram_updates an
 ## Verification
 
 Isolated PGlite integration tests execute the real webhook and workspace handlers against mocked Telegram and AI transports. They cover private sender checks, forged secrets, duplicate deliveries, one-time linking, bans, chat ownership, encrypted token roundtrips/tampering, failed provider lease release, busy session guards, file ownership and non-mutating wallet reads, plus diagnostics and menu repair. Full site checks and mobile/desktop admin UI verification run separately. A live BotFather token and linked Telegram user are required for the final real Telegram network smoke test; automated tests do not message production users.
+
+### Личный ежедневный дайджест
+
+В личном чате с привязанным ботом: `/digest on` (08:00, пояс календаря или
+`Asia/Almaty`), `/digest on 08:30 Europe/Berlin`, `/digest status`, `/digest off`.
+По умолчанию нового согласия нет. Чтобы добавить погоду, укажите `weather`
+в конце команды: для прогноза имя последнего сохранённого города передаётся
+провайдеру погоды. Дайджест может включать три заголовка по Казахстану, курс
+USD/KZT и количество сегодняшних событий вашего календаря. Названия, заметки
+и ссылки из календаря наружу не отправляются. Отвязка Telegram удаляет подписку.
+
+Для фактической фоновой доставки примените миграцию `0075_telegram_digest.sql`,
+настройте защищённый вызов существующего `/api/push/cron` с
+`Authorization: Bearer <CRON_SECRET>` или `PUSH_CRON_SECRET`, а затем установите
+`TELEGRAM_DIGEST_ENABLED=1` в окружении веб-сервиса. Не включайте до проверки
+подключения и расписания. Для разных часовых поясов планируйте вызов раз в
+10–15 минут, используя только один планировщик; ежедневного вызова в UTC
+недостаточно. Обработчик берёт максимум шесть подписок за вызов; задержку свыше
+четырёх часов не догоняет. Одна попытка на пользователя и местную дату, даже
+при тайм-ауте Telegram: это осознанно исключает повторные сообщения, но не
+гарантирует доставку. Для отображения новой команды в меню бота обновите
+команды через существующую настройку/восстановление бота; ввод команды вручную
+не требует этого.

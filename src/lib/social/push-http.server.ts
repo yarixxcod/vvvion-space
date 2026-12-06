@@ -136,5 +136,10 @@ export async function handlePushCron(request: Request) {
   await import("@/lib/calendar/http.server")
     .then((mod) => mod.runCalendarReminders())
     .catch(() => undefined);
+  if (secret && process.env.TELEGRAM_DIGEST_ENABLED === "1") {
+    await import("@/lib/social/telegram-digest.server")
+      .then((mod) => mod.runTelegramDigest(new Date(), request.signal))
+      .catch(() => undefined);
+  }
   return json(200, { ok: true });
 }

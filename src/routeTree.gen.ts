@@ -22,6 +22,7 @@ import { Route as ApiCalendarRouteRouteImport } from './routes/api/calendar/rout
 import { Route as ApiCaptchaRouteImport } from './routes/api/captcha'
 import { Route as ApiChatRouteImport } from './routes/api/chat'
 import { Route as ApiCircleFileRouteImport } from './routes/api/circle-file'
+import { Route as ApiCircleStreamRouteImport } from './routes/api/circle-stream'
 import { Route as ApiDiskRouteImport } from './routes/api/disk'
 import { Route as ApiGrabRouteImport } from './routes/api/grab'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
@@ -157,6 +158,11 @@ const ApiChatRoute = ApiChatRouteImport.update({
 const ApiCircleFileRoute = ApiCircleFileRouteImport.update({
   id: '/api/circle-file',
   path: '/api/circle-file',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiCircleStreamRoute = ApiCircleStreamRouteImport.update({
+  id: '/api/circle-stream',
+  path: '/api/circle-stream',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiDiskRoute = ApiDiskRouteImport.update({
@@ -532,6 +538,7 @@ export interface FileRoutesByFullPath {
   '/api/captcha': typeof ApiCaptchaRoute
   '/api/chat': typeof ApiChatRoute
   '/api/circle-file': typeof ApiCircleFileRouteWithChildren
+  '/api/circle-stream': typeof ApiCircleStreamRoute
   '/api/disk': typeof ApiDiskRouteWithChildren
   '/api/grab': typeof ApiGrabRoute
   '/api/health': typeof ApiHealthRoute
@@ -618,6 +625,7 @@ export interface FileRoutesByTo {
   '/api/captcha': typeof ApiCaptchaRoute
   '/api/chat': typeof ApiChatRoute
   '/api/circle-file': typeof ApiCircleFileRouteWithChildren
+  '/api/circle-stream': typeof ApiCircleStreamRoute
   '/api/disk': typeof ApiDiskRouteWithChildren
   '/api/grab': typeof ApiGrabRoute
   '/api/health': typeof ApiHealthRoute
@@ -705,6 +713,7 @@ export interface FileRoutesById {
   '/api/captcha': typeof ApiCaptchaRoute
   '/api/chat': typeof ApiChatRoute
   '/api/circle-file': typeof ApiCircleFileRouteWithChildren
+  '/api/circle-stream': typeof ApiCircleStreamRoute
   '/api/disk': typeof ApiDiskRouteWithChildren
   '/api/grab': typeof ApiGrabRoute
   '/api/health': typeof ApiHealthRoute
@@ -793,6 +802,7 @@ export interface FileRouteTypes {
     | '/api/captcha'
     | '/api/chat'
     | '/api/circle-file'
+    | '/api/circle-stream'
     | '/api/disk'
     | '/api/grab'
     | '/api/health'
@@ -879,6 +889,7 @@ export interface FileRouteTypes {
     | '/api/captcha'
     | '/api/chat'
     | '/api/circle-file'
+    | '/api/circle-stream'
     | '/api/disk'
     | '/api/grab'
     | '/api/health'
@@ -965,6 +976,7 @@ export interface FileRouteTypes {
     | '/api/captcha'
     | '/api/chat'
     | '/api/circle-file'
+    | '/api/circle-stream'
     | '/api/disk'
     | '/api/grab'
     | '/api/health'
@@ -1052,6 +1064,7 @@ export interface RootRouteChildren {
   ApiCaptchaRoute: typeof ApiCaptchaRoute
   ApiChatRoute: typeof ApiChatRoute
   ApiCircleFileRoute: typeof ApiCircleFileRouteWithChildren
+  ApiCircleStreamRoute: typeof ApiCircleStreamRoute
   ApiDiskRoute: typeof ApiDiskRouteWithChildren
   ApiGrabRoute: typeof ApiGrabRoute
   ApiHealthRoute: typeof ApiHealthRoute
@@ -1196,6 +1209,13 @@ declare module '@tanstack/react-router' {
       path: '/api/circle-file'
       fullPath: '/api/circle-file'
       preLoaderRoute: typeof ApiCircleFileRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/circle-stream': {
+      id: '/api/circle-stream'
+      path: '/api/circle-stream'
+      fullPath: '/api/circle-stream'
+      preLoaderRoute: typeof ApiCircleStreamRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/disk': {
@@ -1861,6 +1881,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiCaptchaRoute: ApiCaptchaRoute,
   ApiChatRoute: ApiChatRoute,
   ApiCircleFileRoute: ApiCircleFileRouteWithChildren,
+  ApiCircleStreamRoute: ApiCircleStreamRoute,
   ApiDiskRoute: ApiDiskRouteWithChildren,
   ApiGrabRoute: ApiGrabRoute,
   ApiHealthRoute: ApiHealthRoute,

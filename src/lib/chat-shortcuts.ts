@@ -33,12 +33,13 @@ export function useChatShortcuts(api: Api) {
         if (composer) target.blur();
         return;
       }
-      if (document.documentElement.classList.contains("circle-open")) return;
-      if (mod && event.key.toLowerCase() === "k") {
+      if (mod && !event.shiftKey && !event.altKey && event.key.toLowerCase() === "k") {
+        if (target?.closest('[role="dialog"]:not([data-circle])')) return;
         event.preventDefault();
         api.focusSearch();
         return;
       }
+      if (document.documentElement.classList.contains("circle-open")) return;
       if (mod && event.shiftKey && event.key.toLowerCase() === "o") {
         event.preventDefault();
         api.newChat();

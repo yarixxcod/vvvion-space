@@ -264,6 +264,7 @@ const COMMANDS = [
   { command: "release", description: "Что в последнем выпуске" },
   { command: "disk", description: "Положить файл на мегадиск" },
   { command: "unlink", description: "Отвязать этот чат" },
+  { command: "digest", description: "Личный ежедневный дайджест" },
   { command: "help", description: "Что умеет бот" },
 ];
 
@@ -687,7 +688,7 @@ async function runAction(token: string, chatId: string, userId: string, action: 
       token,
       chatId,
       action === "help"
-        ? "VVVion Space в Telegram\n\n/ai — включить ИИ-чат\n/models — модели сайта\n/new — начать новый диалог\n/chats — продолжить историю с сайта\n/stop — выйти из ИИ-чата\n/bank и /topup — общий кошелёк и пополнение\n/books и /videos — библиотека и ролики\n/files — диск и Мегадиск\n/say Имя текст — написать другу\n\nФайлы до 20 МБ сохраняются на Мегадиск. /grant — ссылка на ежедневный бонус. Пароли и платёжные данные сюда не отправляйте."
+        ? "VVVion Space в Telegram\n\n/ai — включить ИИ-чат\n/models — модели сайта\n/new — начать новый диалог\n/chats — продолжить историю с сайта\n/stop — выйти из ИИ-чата\n/bank и /topup — общий кошелёк и пополнение\n/books и /videos — библиотека и ролики\n/files — диск и Мегадиск\n/digest — личный ежедневный дайджест\n/say Имя текст — написать другу\n\nФайлы до 20 МБ сохраняются на Мегадиск. /grant — ссылка на ежедневный бонус. Пароли и платёжные данные сюда не отправляйте."
         : `Что открыть?\n${dayLine(userId)}`,
       MENU,
     );
@@ -1048,6 +1049,11 @@ async function processTelegramUpdate(
           "Чтобы общаться с ИИ, нажмите «ИИ-чат» или /ai. Другу: /say Имя текст. Файл до 20 МБ можно отправить прямо сюда.",
           MENU,
         );
+      return new Response("ok");
+    }
+    if (command.name === "digest") {
+      const { configureTelegramDigest } = await import("@/lib/social/telegram-digest.server");
+      await configureTelegramDigest(bot.token, chatId, userId, command.arg);
       return new Response("ok");
     }
     if (command.name === "ask" && command.arg) {

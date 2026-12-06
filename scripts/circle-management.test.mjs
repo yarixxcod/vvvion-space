@@ -10,7 +10,7 @@ const vite = await createServer({ server: { middlewareMode: true, hmr: false }, 
 const paths = [];
 try {
   const { getSql, withTransaction } = await vite.ssrLoadModule("/src/lib/db.ts");
-  const { changeCircleContact, changeRoomMessage, circleHasBlock, forwardRoomText, hideCircleHistory, leaveCircleGroup, modifyCircleGroup } =
+  const { changeCircleContact, changeRoomMessage, circleHasBlock, forwardRoomText, hideCircleHistory, leaveCircleGroup, modifyCircleGroup, setCircleReaction } =
     await vite.ssrLoadModule("/src/lib/social/circle-management.server.ts");
   const { drainCircleBlobGc, queueCircleAccountBlobs } = await vite.ssrLoadModule("/src/lib/social/circle-blob-gc.server.ts");
   const sql = await getSql();
@@ -78,13 +78,24 @@ try {
   const { id: forwarded } = await forwardRoomText(peer, room, message, dest);
   assert.equal((await sql`select body from room_messages where id = ${forwarded}`)[0].body, "Updated");
   assert.equal((await sql`select count(*) as n from room_files where message_id = ${forwarded}`)[0].n, 0);
+  const [activityBefore] = await sql`select updated_at::text as stamp from rooms where id = ${room}`;
+  const reaction = { roomId: room, messageId: message, reaction: "sparkles", active: true };
+  assert.deepEqual(await setCircleReaction(peer, reaction), [{ reaction: "sparkles", count: 1, mine: true }]);
+  await setCircleReaction(peer, reaction);
+  assert.deepEqual(await setCircleReaction(owner, reaction), [{ reaction: "sparkles", count: 2, mine: true }]);
+  assert.deepEqual(await setCircleReaction(owner, { ...reaction, active: false }), [{ reaction: "sparkles", count: 1, mine: false }]);
+  assert.deepEqual((await sql`select updated_at::text as stamp, reaction_version::int as version from rooms where id = ${room}`)[0], { stamp: activityBefore.stamp, version: 3 });
+  await assert.rejects(setCircleReaction(outsider, reaction), /Переписка не найдена/);
+  await assert.rejects(setCircleReaction(peer, { ...reaction, roomId: dest }), /Сообщение недоступно/);
   await changeRoomMessage(peer, { roomId: room, messageId: message, action: "hide", body: "" });
+  await assert.rejects(setCircleReaction(peer, reaction), /Сообщение недоступно/);
   assert.equal((await sql`select count(*) as n from circle_hidden_messages where message_id = ${message} and user_id = ${peer}`)[0].n, 1);
   await assert.rejects(forwardRoomText(peer, room, message, dest), /только текст/);
 
   await changeRoomMessage(owner, { roomId: room, messageId: message, action: "delete", body: "" });
   await drainCircleBlobGc();
   assert.equal((await sql`select reply_to_id from room_messages where id = ${reply}`)[0].reply_to_id, null);
+  assert.equal((await sql`select count(*)::int as n from circle_message_reactions where message_id = ${message}`)[0].n, 0);
   assert.equal((await sql`select count(*) as n from file_chunks where id = ${file}`)[0].n, 1);
   assert.equal(await readFile(legacy, "utf8"), "a");
   await changeRoomMessage(owner, { roomId: dest, messageId: sharesFile, action: "delete", body: "" });

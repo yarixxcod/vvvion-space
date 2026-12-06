@@ -1,3 +1,4 @@
+import { parseCircleReaction, type CircleReactionCount } from "@/lib/social/circle-reactions";
 import { peopleQuery, peopleLike } from "@/lib/social/people-query";
 import { createServerFn } from "@tanstack/react-start";
 import { getSql, withTransaction, type Sql } from "@/lib/db";
@@ -40,6 +41,7 @@ export type RoomMessage = {
   readerCount?: number;
   likes?: number;
   liked?: boolean;
+  reactions?: CircleReactionCount[];
   files: FileMeta[];
   editedAt?: string;
   replyTo?: { id: string; body: string; name: string };
@@ -635,6 +637,16 @@ async function loadRoomPage(roomId: string, userId: string, before?: RoomHistory
     where l.message_id = any(${ids}::text[])
     group by l.message_id
   ` : [];
+  const emoji = ids.length ? await sql<CircleReactionCount & { message_id: string }>`
+    select message_id, reaction, count(*)::int as count, bool_or(user_id = ${userId}) as mine
+    from circle_message_reactions where message_id = any(${ids}::text[]) group by message_id, reaction
+  ` : [];
+  const emojiByMessage = new Map<string, CircleReactionCount[]>();
+  for (const { message_id, ...reaction } of emoji) {
+    const list = emojiByMessage.get(message_id) ?? [];
+    list.push(reaction);
+    emojiByMessage.set(message_id, list);
+  }
   const byMessage = new Map<string, FileMeta[]>();
   for (const file of files) {
     const list = byMessage.get(file.message_id) ?? [];
@@ -673,6 +685,7 @@ async function loadRoomPage(roomId: string, userId: string, before?: RoomHistory
       ...(row.reply_id ? { replyTo: { id: row.reply_id, body: row.reply_body ?? "", name: row.reply_name ?? "Участник" } } : {}),
       likes: reactions.get(row.id)?.n ?? 0,
       liked: reactions.get(row.id)?.mine ?? false,
+      reactions: emojiByMessage.get(row.id) ?? [],
       files: byMessage.get(row.id) ?? [],
     };
   });
@@ -731,6 +744,7 @@ export const roomStamp = createServerFn({ method: "POST" })
       const rows = await sql<{ stamp: string }>`
         select concat_ws('|',
           (select updated_at::text from rooms where id = ${data}),
+          (select reaction_version::text from rooms where id = ${data}),
           (select count(*) from room_messages msg where msg.room_id = ${data}
              and not exists (select 1 from circle_hidden_messages h where h.user_id = ${context.userId} and h.message_id = msg.id)),
           (select coalesce(max(created_at)::text, '') from room_messages where room_id = ${data}),
@@ -949,3 +963,16 @@ export const setRoomMessageLike=createServerFn({method:"POST"}).middleware([auth
  const {setMessageLike}=await import("@/lib/social/message-likes-core");
  return withTransaction(sql=>setMessageLike(sql,context.userId,data));
 });
+
+
+export const setRoomReaction = createServerFn({ method: "POST" }).middleware([authMiddleware])
+  .validator((input: unknown) => {
+    const value = input as { roomId?: unknown; messageId?: unknown; reaction?: unknown; active?: unknown } | null;
+    if (!value || typeof value.active !== "boolean") throw new Error("Реакция не найдена");
+    return { roomId: asId(value.roomId), messageId: asId(value.messageId),
+      reaction: parseCircleReaction(value.reaction), active: value.active };
+  }).handler(async ({ context, data }) => {
+    await assertActive(context.userId);
+    const { setCircleReaction } = await import("./circle-management.server");
+    return setCircleReaction(context.userId, data);
+  });

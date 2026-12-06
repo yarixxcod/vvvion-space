@@ -1,8 +1,9 @@
+import { searchLabel } from "./global-search";
 import { SectionBoundary } from "@/components/yaronetic/section-unavailable";
 import { useSectionScroll } from "@/lib/section-scroll";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { BookOpen, ChevronLeft, Compass, HardDrive, Landmark, MessageCircle, MonitorSmartphone, Moon, MoreHorizontal, Newspaper, Shield, ShoppingBag, Sun } from "lucide-react";
+import { BookOpen, ChevronLeft, Compass, HardDrive, Landmark, MessageCircle, MonitorSmartphone, Moon, MoreHorizontal, Newspaper, Search, Shield, ShoppingBag, Sun } from "lucide-react";
 import { useReducedMotion } from "motion/react";
 import { AuthForm } from "@/components/yaronetic/auth-form";
 import { Bank } from "@/components/yaronetic/bank";
@@ -68,6 +69,7 @@ function CircleGate({
 
 export function Circle({
   onClose,
+  onSearch,
   tab: initialTab = "chat",
   onTab,
   theme = "dark",
@@ -77,6 +79,7 @@ export function Circle({
   eventId = null,
 }: {
   onClose?: () => void;
+  onSearch?: () => void;
   tab?: CircleTab;
   onTab?: (tab: CircleTab) => void;
   theme?: "dark" | "light";
@@ -103,11 +106,12 @@ export function Circle({
     return <CircleGate onClose={onClose} />;
   }
 
-  return <Home onClose={onClose} initialTab={initialTab} onTab={onTab} theme={theme} onTheme={onTheme} roomId={roomId} svc={svc} eventId={eventId} />;
+  return <Home onClose={onClose} onSearch={onSearch} initialTab={initialTab} onTab={onTab} theme={theme} onTheme={onTheme} roomId={roomId} svc={svc} eventId={eventId} />;
 }
 
 function Home({
   onClose,
+  onSearch,
   initialTab,
   onTab,
   theme,
@@ -117,6 +121,7 @@ function Home({
   eventId,
 }: {
   onClose?: () => void;
+  onSearch?: () => void;
   initialTab: CircleTab;
   onTab?: (tab: CircleTab) => void;
   theme: "dark" | "light";
@@ -354,6 +359,11 @@ function Home({
             </button>
           ) : null}
           <h1 className="min-w-0 flex-1 truncate font-serif text-xl leading-tight">{title}</h1>
+          {onSearch ? <button type="button" aria-label={searchLabel(lang)} title={searchLabel(lang)}
+            aria-haspopup="dialog" onClick={onSearch}
+            className="press grid size-11 shrink-0 place-items-center rounded-xl text-muted hover:bg-subtle">
+            <Search className="size-4" aria-hidden="true" />
+          </button> : null}
           {admin ? (
             <button type="button" className="desktop-only-nav press h-9 items-center rounded-xl border border-line px-2.5 text-xs" onClick={() => pick("admin", true)}>
               {ui(lang, "admin")}

@@ -104,7 +104,7 @@ async function fetchGoogle(countries: NewsCode[]): Promise<NewsItem[]> {
     .slice(0, 24);
 }
 
-async function fetchNews(countries: NewsCode[]): Promise<NewsItem[]> {
+export async function fetchNews(countries: NewsCode[]): Promise<NewsItem[]> {
   const key = countries.join(",");
   const hit = cache.get(key);
   if (hit && Date.now() - hit.at < TTL) return hit.items;

@@ -23,7 +23,7 @@ async function pull(url: string, base: FxCode): Promise<FxBoard> {
   }
 }
 
-async function fetchFx(base: FxCode): Promise<FxBoard> {
+export async function fetchFx(base: FxCode): Promise<FxBoard> {
   const hit = cache.get(base);
   if (hit && Date.now() - hit.at < TTL) return hit.board;
   const path = `v1/currencies/${base.toLowerCase()}.min.json`;

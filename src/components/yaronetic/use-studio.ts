@@ -284,6 +284,7 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
     return () => { dead=true; window.clearInterval(timer); window.removeEventListener("focus",refresh); };
   }, [premiumUserId]);
   const [ready, setReady] = useState(false);
+  const [loadedHistoryOwner, setLoadedHistoryOwner] = useState<string | null>(null);
   const [theme, setThemeState] = useState<ThemeMode>("dark");
   const [paper, setPaperState] = useState<PaperId>("plain");
   const [face, setFaceState] = useState<FaceVariant>("pebble");
@@ -1377,6 +1378,7 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
       if (!userId) {
         chatsRef.current = local;
         setChats(local);
+        setLoadedHistoryOwner(GUEST_OWNER);
         let preferred: string | null = null;
         try {
           preferred = localStorage.getItem(PREF_CHAT);
@@ -1425,6 +1427,7 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
       const next = [...map.values()].sort((a, b) => b.updatedAt - a.updatedAt);
       chatsRef.current = next;
       setChats(next);
+      setLoadedHistoryOwner(userId);
       let preferred: string | null = null;
       try {
         preferred = localStorage.getItem(PREF_CHAT);
@@ -1654,6 +1657,7 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
   }
   return {
     ready,
+    searchHistoryReady: !isPending && loadedHistoryOwner === (user?.id ?? GUEST_OWNER),
     theme,
     setTheme,
     paper,
