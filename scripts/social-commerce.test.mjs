@@ -78,6 +78,7 @@ test("usernames resolve consistently across gifts, friends and transfers; self g
       "@/lib/social/access": { assertActive: async () => {} },
       "@/lib/social/sql-error": { isUniqueViolation: (err) => err.code === "23505" },
       "@/lib/social/people-query": query,
+      "@/lib/social/circle-reactions": load("lib/social/circle-reactions.ts"),
       "@/lib/social/amount": { wholeVubles: Number },
       "@/lib/social/prices": { priceOf() {} },
       "@/lib/social/achievements": { grantAchievement() {} },
