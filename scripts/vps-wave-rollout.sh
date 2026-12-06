@@ -88,9 +88,8 @@ fi
 echo 'Пишу резервную копию PostgreSQL…'
 # PGDATABASE is a literal database name here, not a connection URI.
 # Give libpq a private service file instead; the password never enters argv.
-docker exec -i "$container" node - <<'NODE' |
-  docker run --rm --network "container:$container" -i postgres:17-alpine \
-    sh -ec 'umask 077; PGSERVICEFILE=$(mktemp); export PGSERVICEFILE; cat > "$PGSERVICEFILE"; pg_dump --dbname=service=vvvion --format=custom --no-password' > "$dump.partial"
+make_db_service() {
+  docker exec -i "$container" node - <<'NODE'
 try {
   const u = new URL(process.env.DATABASE_URL.trim());
   if (!["postgres:", "postgresql:"].includes(u.protocol) || u.hash) throw Error();
@@ -128,6 +127,9 @@ try {
   process.exitCode = 2;
 }
 NODE
+}
+make_db_service | docker run --rm --network "container:$container" -i postgres:17-alpine \
+    sh -ec 'umask 077; PGSERVICEFILE=$(mktemp); export PGSERVICEFILE; cat > "$PGSERVICEFILE"; pg_dump --dbname=service=vvvion --format=custom --no-password' > "$dump.partial"
 [[ -s "$dump.partial" ]]
 docker run --rm -i --network none postgres:17-alpine pg_restore --file=/dev/null < "$dump.partial"
 mv -- "$dump.partial" "$dump"
