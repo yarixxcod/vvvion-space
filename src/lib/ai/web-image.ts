@@ -80,7 +80,7 @@ function pageImages(html: string, source: URL) {
     if (!raw || candidates.size >= 3) return;
     try {
       const url = publicUrl(new URL(raw.replace(/&amp;/gi, "&"), source).href);
-      if (!url || url.href === source.href || /(?:^|[\/_\-.])(?:logo|favicon|placeholder|avatar|pixel|spacer|sprite)(?:[\/_\-.]|$)/i.test(url.pathname)) return;
+      if (!url || url.href === source.href || /(?:^|[/_.-])(?:logo|favicon|placeholder|avatar|pixel|spacer|sprite)(?:[/_.-]|$)/i.test(url.pathname)) return;
       candidates.add(url.href);
     } catch { /* malformed attribute */ }
   };
