@@ -32,6 +32,14 @@ async function fixture(t) {
     `create table catalog_models(name text primary key,display_name text,icon text default '',system_prompt text default '',base_url text,api_key text,created_at timestamptz default now(),api_enabled boolean not null default true);create table tts_models(name text primary key,display_name text,base_url text,api_key text,voice text,created_at timestamptz default now());create table catalog_providers(model_name text references catalog_models(name) on update cascade on delete cascade,slot smallint check(slot>=0 and slot<4),base_url text,api_key text default '',model_id text default '',primary key(model_name,slot));insert into catalog_models(name,api_key) values('Existing','keep-key');insert into catalog_providers values('Existing',0,'https://keep.example','keep-key','old');`,
   );
   await db.exec(readFileSync("migrations/0064_model_premium_providers.sql", "utf8"));
+  await db.exec('create table "user"(id text primary key, name text)');
+  for (const file of ["0008_attempts.sql", "0015_profile_limits.sql", "0078_ai_telemetry_privacy.sql"]) {
+    await db.exec(readFileSync(`migrations/${file}`, "utf8"));
+  }
+  const pendingAnalytics = [];
+  const usageMath = load("src/lib/ai/provider-usage.ts", () => ({}));
+  const observer = load("src/lib/ai/provider-usage-observer.ts", () => usageMath);
+  const pricing = load("src/lib/ai/provider-pricing.ts");
   const tagged = (client) => async (strings, ...values) =>
     (await client.query(strings.reduce((s, p, i) => s + (i ? "$" + i : "") + p, ""), values)).rows;
   const sql = tagged(db);
@@ -41,7 +49,9 @@ async function fixture(t) {
       ? { createServerFn: serverFn }
       : id.includes("/db")
         ? { getSql: async () => sql, withTransaction: (fn) => db.transaction((tx) => fn(tagged(tx))) }
-        : id.includes("model-access")
+        : id.includes("provider-usage")
+          ? usageMath
+          : id.includes("model-access")
           ? policy
           : id.includes("/reasoning")
           ? reasoning
@@ -49,7 +59,14 @@ async function fixture(t) {
             ? { assertAdmin: async () => {} }
             : {},
   );
-  return { db, sql, admin };
+  const measured = load("src/lib/ai/provider-usage.server.ts", (id) =>
+    id.endsWith("/db") ? { getSql: async () => sql }
+      : id.endsWith("provider-usage-observer") ? observer
+      : id.endsWith("provider-usage") ? usageMath
+      : id.endsWith("provider-pricing") ? pricing
+      : { waitUntil: (p) => pendingAnalytics.push(p) },
+  );
+  return { db, sql, admin, measured, flushAnalytics: () => Promise.all(pendingAnalytics.splice(0)) };
 }
 test("migration preserves old config, defaults all models to free and permits slot 9 but not 10", async (t) => {
   const { db } = await fixture(t);
@@ -116,8 +133,7 @@ test("Premium policy rejects both guests and expired subscriptions", () => {
   assert.equal(policy.premiumModelAllowed(false, false), true);
 });
 test("real outgoing attempts, retries and failures are counted without credentials or prompts", async (t) => {
-  const { sql, db } = await fixture(t);
-  const usage = load("src/lib/ai/provider-usage.server.ts", () => ({ getSql: async () => sql }));
+  const { measured: usage, db, flushAnalytics } = await fixture(t);
   const headers = new Headers({ authorization: "Bearer DO-NOT-STORE" });
   usage.tagProvider(headers, {
     model: "Existing",
@@ -134,15 +150,41 @@ test("real outgoing attempts, retries and failures are counted without credentia
       throw Error("network");
     }),
   );
+  await flushAnalytics();
   const row = (await db.query("select * from provider_usage_hourly")).rows[0];
   assert.equal(Number(row.requests), 3);
   assert.equal(Number(row.accepted), 1);
   assert.equal(Number(row.errors), 2);
+  assert.equal(Number(row.headers_measured), 1);
+  assert.equal(Number(row.failure_measured), 2);
   assert.equal(JSON.stringify(row).includes("DO-NOT-STORE"), false);
 });
+test("reports actual cached token coverage and latency buckets in admin only", async (t) => {
+  const { measured, db, flushAnalytics, admin } = await fixture(t);
+  const headers = new Headers();
+  measured.tagProvider(headers, { model: "Existing", id: "approved", slot: 0, host: "example.com", upstream: "test", source: "chat" });
+  const res = await measured.measuredProviderFetch(headers, async () => Response.json({
+    choices: [{ message: { content: "not retained" } }],
+    usage: { prompt_tokens: 20, completion_tokens: 10, prompt_tokens_details: { cached_tokens: 0 } },
+  }));
+  await res.json();
+  const res2 = await measured.measuredProviderFetch(headers, async () => Response.json({
+    usage: { prompt_tokens: 20, completion_tokens: 10, prompt_tokens_details: { cached_tokens: 5 } },
+  }));
+  await res2.json();
+  await flushAnalytics();
+  const [row] = (await admin.chatStats()).providers;
+  assert.equal(row.cachedPromptTokens, 5);
+  assert.equal(row.cacheReported, 2);
+  assert.equal(row.reportedUsage, 2);
+  assert.equal(row.pricedUsage, 0);
+  assert.equal(row.p50HeadersMs, 250);
+  assert.equal(row.p95FailureMs, null);
+  assert.equal(JSON.stringify((await db.query("select * from provider_usage_hourly")).rows[0]).includes("not retained"), false);
+});
+
 test("the tenth provider is reached, in priority order, and each attempt is attributed", async (t) => {
-  const { sql, db } = await fixture(t);
-  const usage = load("src/lib/ai/provider-usage.server.ts", () => ({ getSql: async () => sql }));
+  const { measured: usage, db, flushAnalytics } = await fixture(t);
   const { createProviderRouter } = load("src/lib/ai/provider-router.ts", () => ({}));
   const calls = [];
   const targets = Array.from({ length: 10 }, (_, slot) => {
@@ -186,6 +228,7 @@ test("the tenth provider is reached, in priority order, and each attempt is attr
     calls,
     Array.from({ length: 10 }, (_, i) => `ds-${i}`),
   );
+  await flushAnalytics();
   const rows = (
     await db.query(
       "select sum(requests) as n,sum(errors) as errors,sum(accepted) as accepted from provider_usage_hourly",
@@ -244,16 +287,16 @@ test("catalog shows reasoning capability of the first usable provider without ex
 
 test("the popularity badge follows recent successful usage, aliases and the visible catalog", async (t) => {
   const { admin, sql } = await fixture(t);
-  await sql.query(`create table chat_attempts(model text, kind text, mode text, ok boolean, total_tokens int, created_at timestamptz)`);
   await sql.query(`insert into catalog_models (name, display_name, api_key) values
     ('alpha', 'Alpha', 'fixture'), ('beta', 'Beta', 'fixture'), ('gamma', 'Gamma', 'fixture'),
     ('service:internal', 'Internal', 'fixture')`);
-  await sql.query(`insert into chat_attempts values
+  await sql.query(`insert into chat_attempts (id, model, kind, mode, ok, total_tokens, created_at)
+    select gen_random_uuid()::text, v.* from (values
     ('old', 'builtin', 'chat', true, 10, now()), ('Existing', 'builtin', 'web', true, 10, now()),
     ('alpha', 'builtin', 'chat', true, 50, now()), ('beta', 'builtin', 'chat', true, 30, now()),
     ('service:internal', 'builtin', 'chat', true, 500, now()),
     ('gamma', 'builtin', 'chat', false, 550, now()), ('gamma', 'custom', 'chat', true, 200, now()),
-    ('gamma', 'builtin', 'chat', true, 700, now() - interval '20 days')`);
+    ('gamma', 'builtin', 'chat', true, 700, now() - interval '20 days')) v`);
   const current = await admin.listModels();
   assert.deepEqual(current.filter((m) => m.popular).map((m) => m.name).sort(), ["Existing", "alpha", "beta"]);
   assert.equal(current.find((m) => m.name === "gamma").popular, false);

@@ -6,11 +6,11 @@ export type ModelProfile = {
   reasoning: { first: "low" | "medium"; rest: "low" | "medium" };
 };
 
-export function modelProfile(model: string, providerKind: "builtin" | "custom" = "builtin"): ModelProfile {
+export function modelProfile(model: string, providerKind: "builtin" | "custom" = "builtin", nativeTools?: boolean): ModelProfile {
   const name = model.toLowerCase();
-  const known = /grok|deepseek|qwen|ernie/.test(name);
-  const weak = providerKind === "custom" && !known;
-  if (/ernie/.test(name) || weak) {
+  // BYOK endpoints use the OpenAI-compatible format unless configured otherwise.
+  // A server may still reject native tools; the router then adapts on that slot.
+  if (providerKind === "custom" ? nativeTools === false : /ernie/.test(name)) {
     return { tools: "json", core: "lite", maxOutputTokens: 8192, parallelCalls: false, reasoning: { first: "low", rest: "low" } };
   }
   if (/deepseek|qwen/.test(name)) {

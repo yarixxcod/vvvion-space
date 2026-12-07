@@ -68,9 +68,7 @@ function callFromRecord(row: Record<string, unknown>): Call | null {
       return null;
     }
   } else if (argsSource !== undefined && typeof argsSource !== "object") return null;
-  const limit = /^(save_my_text|write_my_file|save_files|edit_my_file)$/.test(name)
-    ? 110_000
-    : 8_000;
+  const limit = argumentLimit(name);
   const id =
     typeof row.id === "string" && row.id.trim()
       ? row.id.trim().slice(0, 80)
@@ -175,6 +173,191 @@ export function parseToolArguments(value: string): Record<string, unknown> | nul
   }
 }
 
+const MAX_SSE_BYTES = 2_000_000;
+const MAX_SSE_TEXT = 300_000;
+const MAX_STREAM_CALLS = 6;
+const CALL_ID = /^[A-Za-z0-9_.:-]{1,80}$/;
+const argumentLimit = (name: string) =>
+  /^(save_my_text|write_my_file|save_files|edit_my_file)$/.test(name) ? 110_000 : 8_000;
+
+type NativeRound = { parsed: Record<string, unknown>; calls: Call[]; emittedText: string };
+
+function object(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
+}
+
+/** An SSE carrier is not authorization: require a terminal, fully assembled native tool batch.
+ * A broken stream is eligible to fail over only if it has not emitted visible output.
+ */
+export async function readNativeAgentRound(
+  response: Response,
+  signal: AbortSignal,
+  onTextDelta?: (text: string) => void,
+): Promise<NativeRound> {
+  if (!response.body) throw new Error("empty_agent_stream");
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder("utf-8", { fatal: true });
+  const byIndex = new Map<number, Call>();
+  let buffer = "", text = "", reason = "", emittedText = "", finish = "";
+  let hadReason = false, ended = false, bytes = 0, dataLength = 0, lineScan = 0;
+  let usage: unknown;
+  const data: string[] = [];
+  const preview = (flush = false) => {
+    if (!onTextDelta || byIndex.size || emittedText.length === text.length) return;
+    // Do not preview JSON/tool protocol, code fences, or inline thinking tags. Buffer these
+    // until the terminal frame so that malformed adapter text never reaches a live tool turn.
+    if ((!flush && text.trimStart().length < 12) || /^[\s\uFEFF]*[{[<`]/.test(text)) return;
+    const rest = text.slice(emittedText.length);
+    const marker = rest.search(/<|```/);
+    const amount = marker >= 0 ? marker : flush ? rest.length : Math.max(0, rest.length - 2);
+    if (!amount) return;
+    const chunk = rest.slice(0, amount);
+    emittedText += chunk;
+    onTextDelta(chunk);
+  };
+  const event = () => {
+    if (!data.length) return;
+    const body = data.join("\n");
+    data.length = 0;
+    dataLength = 0;
+    if (body.trim() === "[DONE]") {
+      ended = true;
+      return;
+    }
+    if (ended) throw new Error("data_after_agent_stream");
+    const payload = object(JSON.parse(body));
+    if (!payload || payload.error || payload.type === "error") throw new Error("invalid_agent_event");
+    if (object(payload.usage)) usage = payload.usage;
+    if (payload.choices !== undefined && !Array.isArray(payload.choices)) throw new Error("invalid_agent_event");
+    const choices: unknown[] = Array.isArray(payload.choices) ? payload.choices : [];
+    for (const value of choices) {
+      const choice = object(value);
+      if (!choice) throw new Error("invalid_agent_choice");
+      if (choice.index != null && choice.index !== 0) continue;
+      const delta = object(choice.delta);
+      if (delta?.function_call != null) throw new Error("unsupported_agent_function_stream");
+      if (delta?.role != null && delta.role !== "assistant") throw new Error("invalid_agent_role");
+      if (delta?.content != null && typeof delta.content !== "string") throw new Error("invalid_agent_text");
+      if (delta?.reasoning_content != null && typeof delta.reasoning_content !== "string")
+        throw new Error("invalid_agent_reasoning");
+      const reasoningDelta = delta?.reasoning_content ?? delta?.reasoning ?? delta?.thinking;
+      if (delta?.tool_calls != null) {
+        if (finish || !Array.isArray(delta.tool_calls) || delta.tool_calls.length > MAX_STREAM_CALLS)
+          throw new Error("invalid_agent_calls");
+        const seen = new Set<number>();
+        for (const value of delta.tool_calls) {
+          const call = object(value), fn = object(call?.function);
+          const index = call?.index;
+          if (!call || typeof index !== "number" || !Number.isInteger(index) || index < 0 ||
+              index >= MAX_STREAM_CALLS || seen.has(index) || (call.type != null && call.type !== "function") ||
+              (call.id != null && typeof call.id !== "string") ||
+              (call.function != null && !fn) || (fn?.name != null && typeof fn.name !== "string") ||
+              (fn?.arguments != null && typeof fn.arguments !== "string")) throw new Error("invalid_agent_call");
+          seen.add(index);
+          const row = byIndex.get(index) ?? { id: "", name: "", args: "" };
+          if (typeof call.id === "string") row.id += call.id;
+          if (typeof fn?.name === "string") row.name += fn.name;
+          if (typeof fn?.arguments === "string") row.args += fn.arguments;
+          if (row.id.length > 80 || row.name.length > 80 || row.args.length > 110_000)
+            throw new Error("agent_call_too_large");
+          byIndex.set(index, row);
+        }
+      }
+      if (finish && (delta?.content || reasoningDelta)) throw new Error("data_after_agent_finish");
+      if (typeof delta?.content === "string") text += delta.content;
+      if (typeof reasoningDelta === "string") {
+        hadReason = true;
+        reason += reasoningDelta;
+      }
+      if (text.length > MAX_SSE_TEXT || reason.length > MAX_SSE_TEXT) throw new Error("agent_content_too_large");
+      if (choice.finish_reason != null) {
+        if (finish || typeof choice.finish_reason !== "string" || choice.finish_reason.length > 40)
+          throw new Error("invalid_agent_finish");
+        finish = choice.finish_reason;
+      }
+      if (!finish || finish === "stop" || finish === "length") preview();
+    }
+  };
+  const line = (line: string) => {
+    if (!line) event();
+    else if (line.startsWith("data:")) {
+      const chunk = line.slice(5).replace(/^ /, "");
+      dataLength += chunk.length;
+      if (dataLength > MAX_SSE_BYTES || data.length >= 16_384) throw new Error("agent_event_too_large");
+      data.push(chunk);
+    } else if (/^event:\s*error\s*$/i.test(line)) throw new Error("agent_provider_error");
+  };
+  const consume = (final = false) => {
+    let cut = 0;
+    // Accept CRLF, LF, and CR while handling a split CRLF across network chunks.
+    const separators = /\r\n|\r|\n/g;
+    separators.lastIndex = lineScan;
+    for (const match of buffer.matchAll(separators)) {
+      if (!final && match[0] === "\r" && match.index === buffer.length - 1) break;
+      line(buffer.slice(cut, match.index));
+      cut = match.index + match[0].length;
+    }
+    buffer = buffer.slice(cut);
+    lineScan = Math.max(0, buffer.length - (!final && buffer.endsWith("\r") ? 1 : 0));
+    if (final) {
+      if (buffer) line(buffer);
+      event();
+    }
+  };
+  const aborted = () => { void reader.cancel().catch(() => undefined); };
+  signal.addEventListener("abort", aborted, { once: true });
+  try {
+    while (!ended) {
+      signal.throwIfAborted();
+      const chunk = await reader.read();
+      if (chunk.done) break;
+      bytes += chunk.value.byteLength;
+      if (bytes > MAX_SSE_BYTES) throw new Error("agent_stream_too_large");
+      buffer += decoder.decode(chunk.value, { stream: true });
+      consume();
+    }
+    signal.throwIfAborted();
+    buffer += decoder.decode();
+    consume(true);
+    const calls = [...byIndex.entries()].sort(([a], [b]) => a - b).map(([, value]) => value);
+    if (!finish && ended && !calls.length && text) finish = "stop";
+    if (!finish || (finish === "tool_calls") !== (calls.length > 0)) throw new Error("incomplete_agent_stream");
+    if (byIndex.size && calls.some((call, i) => !byIndex.has(i) || !CALL_ID.test(call.id) || !TOOL_NAME.test(call.name) ||
+        call.args.length > argumentLimit(call.name) || !parseToolArguments(call.args) ||
+        calls.slice(0, i).some((prior) => prior.id === call.id))) throw new Error("invalid_agent_arguments");
+    if (!calls.length && (finish === "stop" || finish === "length")) preview(true);
+    return buildRound(text, reason, hadReason, finish, usage, calls, emittedText);
+  } catch (error) {
+    signal.throwIfAborted();
+    if (!emittedText) throw error;
+    // Never retry or execute an ambiguous batch after the answer is visible.
+    return buildRound(emittedText, "", false, "length", usage, [], emittedText);
+  } finally {
+    signal.removeEventListener("abort", aborted);
+    void reader.cancel().catch(() => undefined);
+    reader.releaseLock();
+  }
+}
+function buildRound(text: string, reason: string, hadReason: boolean, finish: string, usage: unknown, calls: Call[], emittedText: string): NativeRound {
+  return {
+    parsed: {
+      choices: [{ index: 0, finish_reason: finish, message: { role: "assistant", content: text, ...(hadReason ? { reasoning_content: reason } : {}) } }],
+      usage,
+    },
+    calls,
+    emittedText,
+  };
+}
+
+function stableArgs(value: unknown): string {
+  if (Array.isArray(value)) return "[" + value.map(stableArgs).join(",") + "]";
+  const row = object(value);
+  if (row) return "{" + Object.keys(row).sort().map((key) => JSON.stringify(key) + ":" + stableArgs(row[key])).join(",") + "}";
+  return JSON.stringify(value) ?? "null";
+}
+
 type AgentWire = {
   role: string;
   content: string | import("./types").ChatPart[] | null;
@@ -182,8 +365,21 @@ type AgentWire = {
   reasoning_content?: string;
   tool_call_id?: string;
 };
+const tokenEncoder = new TextEncoder();
+function tokenEstimate(text: string) {
+  const size = tokenEncoder.encode(text).length;
+  return Math.ceil(size / (size === text.length ? 3 : 2));
+}
+function agentMessageTokens(turn: AgentWire) {
+  const input = typeof turn.content === "string" ? tokenEstimate(turn.content) :
+    (turn.content ?? []).reduce((sum, part) => sum + 8 +
+      (part.type === "text" ? tokenEstimate(part.text) : 1_600), 0);
+  return input + 12 + (turn.reasoning_content ? tokenEstimate(turn.reasoning_content) : 0) +
+    (turn.tool_calls ? tokenEstimate(JSON.stringify(turn.tool_calls)) : 0);
+}
+
 type AgentUsage = import("./types").Usage;
-type AgentResult = { text: string; reason: string; usage?: AgentUsage; truncated?: boolean };
+type AgentResult = { text: string; reason: string; usage?: AgentUsage; truncated?: boolean; streamedTextLength?: number };
 
 /** Bounded execution shared by native tools and the JSON adapter used by smaller models. */
 export async function runAgentLoop(options: {
@@ -210,9 +406,31 @@ export async function runAgentLoop(options: {
     status: "running" | "done" | "error";
   }) => void;
   forcePlain?: () => void;
+  streamFirstRound?: boolean;
+  onInvalidStream?: () => void;
+  onTextDelta?: (text: string) => void;
+  maxTurnTokens?: number;
+  contextWindowTokens?: number;
+  deduplicateTool?: (name: string) => boolean;
   afterTools?: () => void;
 }): Promise<AgentResult | null> {
   const { wire, signal } = options;
+  const externalReceipts = new Map<string, Promise<string>>();
+  let emittedPrefix = "";
+  let billed = 0;
+  let budgetHit = false;
+  let contextHit = false;
+  const budget = options.maxTurnTokens && options.maxTurnTokens > 0 ? options.maxTurnTokens : Infinity;
+  const contextWindow = options.contextWindowTokens && options.contextWindowTokens > 0
+    ? options.contextWindowTokens : Infinity;
+  const measureTokens = Number.isFinite(budget) || Number.isFinite(contextWindow);
+  const schemaTokens = measureTokens ? tokenEstimate(JSON.stringify(options.payload.tools ?? [])) : 0;
+  const output = (parts: AgentResult): AgentResult => {
+    const text = emittedPrefix
+      ? (parts.text.startsWith(emittedPrefix) ? parts.text : emittedPrefix + (parts.text ? "\n\n" + parts.text : ""))
+      : parts.text;
+    return { ...parts, text, ...(emittedPrefix ? { streamedTextLength: emittedPrefix.length } : {}) };
+  };
   let repaired = 0;
   let lastToolError = "";
   let lastMemoryResult: { name: string; data: Record<string, unknown> } | null = null;
@@ -256,6 +474,14 @@ export async function runAgentLoop(options: {
   ) => {
     options.onProgress?.({ id, tool, label, detail, status });
   };
+  const showArtifactVerification = (id: string, result: unknown) => {
+    const verification = object(object(result)?.verification);
+    if (verification?.scope !== "static-saved-batch") return;
+    if (verification.status === "passed")
+      note(id + ":verify", "Статическая проверка файлов пройдена", "done", "artifact_verify");
+    else if (verification.status === "warnings")
+      note(id + ":verify", "Статическая проверка: есть замечания", "done", "artifact_verify");
+  };
   const salvage = async (text: string): Promise<string | null> => {
     if (options.hasFiles?.()) return null;
     const files = filesFromAnswer(text);
@@ -279,6 +505,7 @@ export async function runAgentLoop(options: {
       };
       if (typeof parsed.error === "string") errorText = parsed.error;
       saved = parsed.files?.filter((file) => file.saved).length ?? 0;
+      if (saved) showArtifactVerification("salvage", parsed);
       if (!saved && !errorText) errorText = parsed.files?.find((file) => file.error)?.error || "";
     } catch {
       errorText = "Не сохранилось";
@@ -307,13 +534,14 @@ export async function runAgentLoop(options: {
       .map((item, index) => (item.role === "tool" ? index : -1))
       .filter((index) => index >= 0)
       .slice(0, -2);
+    const retain = Math.max(800, Math.min(4_000, Math.floor((options.contextWindowTokens ?? 26_000) / 32)));
     for (const index of oldTools) {
       const item = wire[index];
-      if (typeof item.content !== "string" || item.content.length <= 1600) continue;
+      if (typeof item.content !== "string" || item.content.length <= retain * 2) continue;
       try {
         const result = JSON.parse(item.content);
-        if (typeof result.text === "string" && result.text.length > 800) {
-          result.text = result.text.slice(0, 800);
+        if (typeof result.text === "string" && result.text.length > retain) {
+          result.text = result.text.slice(0, retain);
           result.context_compacted = true;
           result.note =
             "Старая часть текста сокращена для контекста. При необходимости перечитай её по id и offset.";
@@ -323,8 +551,25 @@ export async function runAgentLoop(options: {
         /* External tool result formats remain unchanged. */
       }
     }
+    const estimatedInput = measureTokens
+      ? wire.reduce((sum, item) => sum + agentMessageTokens(item), schemaTokens)
+      : 0;
+    // Keep exact active assistant/tool pairs (notably DeepSeek's reasoning_content), rather
+    // than silently chopping a pair or passing a predictably oversized request upstream.
+    const contextAllowance = contextWindow - estimatedInput - 256;
+    const budgetAllowance = budget - billed - estimatedInput;
+    const allowance = Math.min(contextAllowance, budgetAllowance);
+    if (allowance < 256) {
+      contextHit = contextAllowance < 256;
+      budgetHit = true;
+      break;
+    }
+    const preferStream = round === 0 && options.streamFirstRound === true;
+    const maxOutput = typeof options.payload.max_tokens === "number" ? options.payload.max_tokens : 16_384;
     const sent: Record<string, unknown> = {
       ...options.payload,
+      ...(measureTokens ? { max_tokens: Math.min(maxOutput, allowance) } : {}),
+      ...(preferStream ? { stream: true, stream_options: { include_usage: true } } : {}),
       messages: wire,
       // A forced tool call cannot be the final answer. Once the files exist, or the tool says to stop, let the model speak or ask.
       ...(options.payload.tool_choice === "required" &&
@@ -333,25 +578,47 @@ export async function runAgentLoop(options: {
         : {}),
     };
     let attempt: Awaited<ReturnType<typeof options.send>>;
+    let parsed: Record<string, unknown>;
+    let native: NativeRound | undefined;
     try {
       attempt = await options.send(sent);
+      if (attempt.failed && preferStream) {
+        void attempt.response.body?.cancel().catch(() => undefined);
+        const { stream_options: _streamOptions, ...retry } = sent;
+        attempt = await options.send({ ...retry, stream: false });
+      }
+      if (attempt.failed) break;
+      if (preferStream && !attempt.plainTools && /text\/(?:event-stream|plain)/i.test(attempt.response.headers.get("content-type") ?? "")) {
+        try {
+          native = await readNativeAgentRound(attempt.response, signal,
+            options.filesRequested || options.writeRequested ? undefined : options.onTextDelta);
+        } catch {
+          signal.throwIfAborted();
+          options.onInvalidStream?.();
+          const { stream_options: _streamOptions, ...retry } = sent;
+          attempt = await options.send({ ...retry, stream: false });
+        }
+      }
+      if (attempt.failed) break;
+      parsed = native?.parsed ?? (await attempt.response.json()) as Record<string, unknown>;
+      if (native?.emittedText) emittedPrefix = native.emittedText;
     } catch (error) {
       signal.throwIfAborted();
       const recovered = memoryAnswer();
-      if (recovered) return recovered;
+      if (recovered) return output(recovered);
+      if (emittedPrefix) return output({ text: "", reason: "", usage, truncated: true });
       throw error;
     }
-    if (attempt.failed) break;
     options.onStep?.(attempt.secret);
-    const parsed = (await attempt.response.json()) as Record<string, unknown>;
     const spent = options.usage(parsed.usage);
     for (const key of [
       "prompt_tokens",
       "completion_tokens",
       "total_tokens",
       "reasoning_tokens",
+      "cached_tokens",
     ] as const)
-      if (spent?.[key]) usage[key] = (usage[key] ?? 0) + spent[key];
+      if (typeof spent?.[key] === "number") usage[key] = (usage[key] ?? 0) + spent[key];
     const parts = options.split(parsed);
     // DeepSeek requires its exact reasoning_content back with subsequent tool requests.
     const choice = Array.isArray(parsed.choices) ? parsed.choices[0] : null;
@@ -366,8 +633,16 @@ export async function runAgentLoop(options: {
         ? { reasoning_content: reasoning }
         : {};
     const finish = finishReason(parsed);
-    let calls = options.calls(parsed);
-    if (!calls.length) calls = embeddedToolCalls(`${parts.text}\n${parts.reason}`);
+    let calls = native?.calls ?? options.calls(parsed);
+    // Native streamed prose is never re-interpreted as a tool protocol. A native request
+    // with a broken or length-limited structured batch must not invoke a partial write.
+    if (!calls.length && !native && finish !== "length")
+      calls = embeddedToolCalls(`${parts.text}\n${parts.reason}`);
+    if (Number.isFinite(budget))
+      billed += spent?.total_tokens ?? (
+        estimatedInput + tokenEstimate(parts.text) + tokenEstimate(parts.reason) +
+          calls.reduce((sum, call) => sum + tokenEstimate(call.args), 0)
+      );
     // The receipt is assigned by an awaited tool callback; expose that mutation to TypeScript.
     const memoryReceipt = lastMemoryResult as {
       name: string;
@@ -424,7 +699,7 @@ export async function runAgentLoop(options: {
       else {
         const missing = Boolean(options.filesRequested) && !(options.hasFiles?.() ?? true);
         const saved = missing ? await salvage(parts.text) : null;
-        if (saved) return { text: saved, reason: "", usage };
+        if (saved) return output({ text: saved, reason: "", usage });
         if (repaired >= 3) parts.text = parts.text.trim();
         else {
           repaired += 1;
@@ -447,8 +722,8 @@ export async function runAgentLoop(options: {
       const asking = parts.text.trim().endsWith("?") && parts.text.trim().length < 600;
       const blocked = /достигнут предел|квот|подписк/i.test(lastToolError);
       if ((needWrite || filesMissing) && !asking && !blocked) {
-        const saved = filesMissing ? await salvage(parts.text) : null;
-        if (saved) return { text: saved, reason: "", usage };
+        const saved = filesMissing && !native ? await salvage(parts.text) : null;
+        if (saved) return output({ text: saved, reason: "", usage });
         if (repaired < 3) {
           repaired += 1;
           if (!attempt.plainTools) options.forcePlain?.();
@@ -475,7 +750,7 @@ export async function runAgentLoop(options: {
       } else if (needWrite && !asking)
         parts.text = `Изменения на дисках не выполнялись. ${lastToolError || "Модель не вызвала запись. Напишите «продолжай»."}`;
       else if (lastToolError && !asking) parts.text += `\n\nНе выполнено: ${lastToolError}`;
-      if (parts.text.trim() || parts.reason.trim()) return { ...parts, usage, ...(replyHitLimit(parsed) ? { truncated: true } : {}) };
+      if (parts.text.trim() || parts.reason.trim()) return output({ ...parts, usage, ...(replyHitLimit(parsed) ? { truncated: true } : {}) });
       break;
     }
     // Record actual execution, then keep exactly that history when the provider changes.
@@ -502,8 +777,22 @@ export async function runAgentLoop(options: {
         status: "running",
       });
       const cut = !call.args.trim().endsWith("}") || finish === "length";
-      const text = args
-        ? await options.invoke(call.name, args)
+      const invoke = async () => {
+        if (!options.deduplicateTool?.(call.name)) return options.invoke(call.name, args);
+        let key: string;
+        try { key = call.name + ":" + stableArgs(args); }
+        catch { return JSON.stringify({ error: "Слишком сложные аргументы внешнего инструмента" }); }
+        let pending = externalReceipts.get(key);
+        if (!pending) {
+          // Keep errors too: an ambiguous upstream failure is not permission to repeat a write.
+          pending = Promise.resolve().then(() => options.invoke(call.name, args)).catch(() =>
+            JSON.stringify({ error: "Внешний инструмент не подтвердил результат; запрос не повторён" }));
+          externalReceipts.set(key, pending);
+        }
+        return pending;
+      };
+      const text = args && finish !== "length"
+        ? await invoke()
         : JSON.stringify({
             error: cut
               ? "Вызов не поместился. Раздели содержимое на несколько файлов меньшего размера и вызови save_files заново."
@@ -512,6 +801,8 @@ export async function runAgentLoop(options: {
       let failed = false;
       try {
         const result = JSON.parse(text);
+        if (call.name === "save_files" || call.name === "write_my_file")
+          showArtifactVerification(call.id, result);
         if (
           /^memory_(list|save|forget)$/.test(call.name) &&
           result &&
@@ -547,7 +838,8 @@ export async function runAgentLoop(options: {
       return text;
     };
     const writes = (name: string) =>
-      /^(save_my_text|save_files|create_my_folder|write_my_file|generate_image)$/.test(name);
+      /^(save_my_text|save_files|create_my_folder|write_my_file|generate_image|calendar_(create|update|delete))$/.test(name) ||
+      options.deduplicateTool?.(name) === true;
     const texts: string[] = [];
     for (let index = 0; index < batch.length;) {
       if (writes(batch[index].name) || /^memory_(save|forget)$/.test(batch[index].name)) {
@@ -586,29 +878,39 @@ export async function runAgentLoop(options: {
     !options.filesRequested &&
     !options.writeRequested
   )
-    return recoveredMemory;
+    return output(recoveredMemory);
   if (options.hasChanges())
-    return {
+    return output({
       text:
         options.filesRequested && !(options.hasFiles?.() ?? false)
           ? `Папка есть, файлы не записались. ${lastToolError || "Напишите «продолжай» — сохраню сайт целиком."}`
           : "Готово. Сохранённое уже на диске. Напишите «продолжай», если нужно доделать остальное.",
       reason: "",
       usage,
-    };
+      ...(budgetHit ? { truncated: true } : {}),
+    });
   if (options.filesRequested && !(options.hasFiles?.() ?? false))
-    return {
+    return output({
       text: `Файлы на диск не легли. ${lastToolError || "Напишите «продолжай» — соберу проект ещё раз."}`,
       reason: "",
       usage,
-    };
+      ...(budgetHit ? { truncated: true } : {}),
+    });
   if (options.writeRequested)
-    return {
+    return output({
       text: "Изменения на дисках не выполнялись: модель не завершила задачу за отведённые шаги. Попробуйте разбить её на части.",
       reason: "",
       usage,
-    };
-  return null;
+      ...(budgetHit ? { truncated: true } : {}),
+    });
+  if (budgetHit)
+    return output({
+      text: contextHit
+        ? "Контекст действий не помещается в выбранную модель. Попробуйте разделить задачу на части."
+        : "Достигнут лимит токенов на этот ответ. Попробуйте разделить задачу на части.",
+      reason: "", usage, truncated: true,
+    });
+  return emittedPrefix ? output({ text: "", reason: "", usage, truncated: true }) : null;
 }
 
 function stepInfo(

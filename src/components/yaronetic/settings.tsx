@@ -194,7 +194,7 @@ export function SettingsDialog({
                 <span>{tx({ ru: "Подключения по ссылке", en: "Connections by link", kk: "Сілтеме арқылы қосу" })}</span>
                 <span className="text-muted">{tx({ ru: "Настроить", en: "Set up", kk: "Баптау" })}</span>
               </button>
-              <p className="mt-1.5 px-1 text-[13px] text-muted">{tx({ ru: "Инструменты сервера попадут в следующий ответ чата.", en: "The server’s tools go into the next chat reply.", kk: "Сервер құралдары келесі чат жауабына кіреді." })}</p>
+              <p className="mt-1.5 px-1 text-[13px] text-muted">{tx({ ru: "Проверенные подключения и выбор инструментов хранятся в аккаунте.", en: "Verified connections and tool choices are saved to your account.", kk: "Тексерілген қосылымдар мен құрал таңдауы есептік жазбаңызда сақталады." })}</p>
             </div>
             <MemoryPanel chatId={chatId} />
             <DiskAiAccess />

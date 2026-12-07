@@ -1147,7 +1147,7 @@ function Journal() {
               <th className="px-2 py-1 font-medium">Модель</th>
               <th className="px-2 py-1 font-medium">Время</th>
               <th className="px-2 py-1 font-medium">Статус</th>
-              <th className="px-2 py-1 font-medium">Запрос</th>
+              <th className="px-2 py-1 font-medium">Режим</th>
             </tr>
           </thead>
           <tbody>
@@ -1159,7 +1159,7 @@ function Journal() {
                 <td className="px-2 py-1 align-top">
                   {row.ok ? <span className="text-xs text-muted">ок</span> : <span className="rounded-full px-2 text-xs text-danger">ошибка</span>}
                 </td>
-                <td className="px-2 py-1 align-top text-muted">{row.note || row.mode}</td>
+                <td className="px-2 py-1 align-top text-muted">{row.mode}</td>
               </tr>
             ))}
           </tbody>

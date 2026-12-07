@@ -6,6 +6,7 @@ export type McpLink = {
   tools: string[];
 };
 
+// Old installations stored these links per browser. Read only for manual re-connection.
 const KEY = "vvvion.mcp";
 const MAX = 4;
 
@@ -29,21 +30,6 @@ export function loadMcp(): McpLink[] {
   }
 }
 
-export function saveMcp(rows: McpLink[]) {
-  const next = rows.slice(0, MAX).map((row) => ({
-    id: row.id,
-    name: row.name.trim().slice(0, 40) || hostOf(row.url),
-    url: row.url.trim(),
-    enabled: row.enabled,
-    tools: row.tools.slice(0, 24),
-  }));
-  localStorage.setItem(KEY, JSON.stringify(next));
-}
-
-export function enabledMcpUrls(): string[] {
-  return loadMcp().filter((row) => row.enabled).map((row) => row.url).slice(0, MAX);
-}
-
 function hostOf(url: string) {
   try {
     return new URL(url).hostname.replace(/^www\./, "");
@@ -51,3 +37,27 @@ function hostOf(url: string) {
     return "MCP";
   }
 }
+
+export type McpMode = "auto" | "always";
+export type AccountMcpLink = {
+  id: string;
+  label: string;
+  endpoint: string;
+  enabled: boolean;
+  mode: McpMode;
+  tools: string[];
+  readOnlyTools: string[];
+  enabledTools: string[];
+  authenticated: boolean;
+  status: "ready" | "error";
+  checkedAt: string;
+  revision: number;
+};
+
+export type AccountMcpChange =
+  | { action: "add"; endpoint: string; label: string; token?: string }
+  | { action: "update"; id: string; revision: number; enabled: boolean; mode: McpMode; enabledTools: string[] }
+  | { action: "refresh"; id: string; revision: number; token?: string; removeToken?: boolean }
+  | { action: "remove"; id: string; revision: number };
+
+export const MCP_SETTINGS_CHANGED = "vvvion:mcp-settings-change";

@@ -11,7 +11,7 @@ const DEFAULT_LOOKUP: LookupFn = async (host) => {
 };
 
 export { hostMatches, hostInList } from "./net-host.ts";
-import { hostMatches, hostInList } from "./net-host.ts";
+import { hostInList } from "./net-host.ts";
 
 function ipv4Blocked(parts: number[]): boolean {
   if (parts.length !== 4 || parts.some((part) => !Number.isInteger(part) || part < 0 || part > 255)) return true;
@@ -82,8 +82,16 @@ function pinnedFetch(current: URL, init: RequestInit, ip: string, timeoutMs: num
           if (typeof value === "string") responseHeaders.set(key, value);
           else if (Array.isArray(value)) value.forEach((item) => responseHeaders.append(key, item));
         }
-        const body = Readable.toWeb(incoming) as ReadableStream<Uint8Array>;
-        resolve(new Response(body, { status: incoming.statusCode || 0, headers: responseHeaders }));
+        const status = incoming.statusCode || 0;
+        const noBody = init.method?.toUpperCase() === "HEAD" || status === 204 || status === 205 || status === 304;
+        if (noBody) incoming.resume();
+        try {
+          const body = noBody ? null : Readable.toWeb(incoming) as ReadableStream<Uint8Array>;
+          resolve(new Response(body, { status, headers: responseHeaders }));
+        } catch (error) {
+          incoming.destroy();
+          reject(error);
+        }
       },
     );
     const fail = (error: Error) => reject(error);

@@ -36,7 +36,6 @@ import { saveCloudChatNotice } from "@/lib/ai/cloud-notice";
 import { ACCOUNT_REQUIRED_MESSAGE } from "@/lib/ai/guest-limit";
 import { streamChat } from "@/lib/ai/stream-client";
 import { pluginNote } from "@/lib/ai/calc";
-import { enabledMcpUrls } from "@/lib/ai/mcp";
 import type { Chat, ChatFile, ChatMessage, ChatTurn, Provider, ThemeMode, Usage } from "@/lib/ai/types";
 import { isFaceVariant, type FaceVariant } from "@/components/yaronetic/model-face";
 import { isSearchEngine, type SearchEngine } from "@/lib/ai/search-engine";
@@ -193,7 +192,6 @@ function wireTurns(items: ChatMessage[]): ChatTurn[] {
             ),
           ],
         };
-    if (item.role === "assistant" && item.reasoning) turn.reasoning = item.reasoning.slice(0, 6_000);
     turns.push(turn);
   }
   return turns;
@@ -1068,6 +1066,7 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
             ].filter(Boolean).join("\n\n"),
             personaId: readLivePersona() || undefined,
             temperature: provider.temperature,
+            nativeTools: provider.nativeTools,
             maxTokens: provider.maxTokens,
             mode: wantImage ? "image" : "chat",
             webSearch: wantWeb,
@@ -1078,7 +1077,6 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
               (provider.kind === "builtin" ? modelReasoningRef.current[provider.model] : undefined) ?? reasoningCapability(provider.model, "", provider.baseUrl),
             ),
             track: userIdRef.current ? { chatId, messageId: asstId } : undefined,
-            mcp: wantImage ? undefined : enabledMcpUrls(),
             diskAccess: !wantImage && (diskAccessEnabled() || readAgentPrefs().files),
             agent: wantImage ? undefined : readAgentPrefs(),
             memory: memoryOn ? memory : undefined,

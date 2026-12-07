@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
 import ts from "typescript";
+import { verifySavedArtifacts } from "../src/lib/ai/artifact-verification.ts";
 import { PGlite } from "@electric-sql/pglite";
 function load(path, deps = {}) {
   const js = ts.transpileModule(readFileSync(`src/lib/ai/${path}.ts`, "utf8"), {
@@ -59,6 +60,7 @@ test("a weak model creates a folder, saves, reads and versions a disk file acros
     const storage = load("agent-files.server", deps);
     const { prepareDiskTools } = load("disk-tools.server", {
       "node:crypto": { createHash },
+      "./artifact-verification.ts": { verifySavedArtifacts },
       ...deps,
       "@/lib/ai/agent-files.server": storage,
       "@/lib/social/access": { assertActive: async (id) => assert.equal(id, "owner") },

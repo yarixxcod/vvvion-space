@@ -119,3 +119,41 @@ test("the actual provider receives its own reasoning parameters on tool and fall
     reasoning_effort: "high",
   });
 });
+
+test("tool turn reasoning is capability-gated, and explicit off remains off", () => {
+  const endpoint = "https://api.deepseek.com/v1/chat/completions";
+  const tool = { stream: true, tools: [{}], messages: [{ role: "user", content: "Разбери и вычисли результат" }] };
+  const settings = { choice: "auto", userText: "Разбери и вычисли результат", endpoint } as const;
+  const native = applyChatReasoning(tool, "deepseek-v4-pro", "", settings);
+  assert.deepEqual(native.thinking, { type: "enabled" });
+  assert.equal(native.reasoning_effort, "high");
+  const oldAssistant = applyChatReasoning({ ...tool, messages: [{ role: "assistant", content: "уточните" }, ...tool.messages] }, "deepseek-v4-pro", "", settings);
+  assert.deepEqual(oldAssistant.thinking, { type: "disabled" });
+  assert.deepEqual(applyChatReasoning(tool, "deepseek-v4-pro", "", { ...settings, choice: "off" }).thinking, { type: "disabled" });
+  assert.deepEqual(applyChatReasoning(tool, "deepseek-v4-pro", "", { ...settings, endpoint: "https://example.com" }).thinking, { type: "disabled" });
+  assert.equal(applyChatReasoning(tool, "gpt-5.2", "", settings).reasoning_effort, "high");
+  assert.equal(applyChatReasoning(tool, "gpt-5.2", "", { ...settings, userText: "привет" }).reasoning_effort, "low");
+});
+
+test("documented Qwen tool-thinking requires streaming", () => {
+  const settings = { choice: "high", userText: "Разбери и вычисли результат", endpoint: "https://dashscope-intl.aliyuncs.com/compatible-mode/v1/chat/completions" } as const;
+  assert.deepEqual(applyChatReasoning({ stream: true, tools: [{}] }, "qwen3.6-plus", "", settings), {
+    stream: true, tools: [{}], enable_thinking: true,
+  });
+  assert.equal(applyChatReasoning({ stream: false, tools: [{}] }, "qwen3.6-plus", "", settings).enable_thinking, false);
+  assert.equal(applyChatReasoning({ stream: true, tools: [{}] }, "qwen3.6-plus", "", { ...settings, endpoint: "https://example.com" }).enable_thinking, false);
+});
+
+test("reasoning compatibility retry does not re-enable provider-default thinking", () => {
+  const request = {
+    thinking: { type: "enabled" }, reasoning_effort: "high",
+    messages: [{ role: "assistant", reasoning_content: "trace" }],
+  };
+  assert.equal(softenReasoning(request, "The reasoning_content must be passed back in thinking mode"), true);
+  assert.deepEqual(request, { thinking: { type: "disabled" }, messages: [{ role: "assistant" }] });
+  const nonStreaming = { enable_thinking: true };
+  assert.equal(softenReasoning(nonStreaming, "enable_thinking only supports stream calls"), true);
+  assert.deepEqual(nonStreaming, { enable_thinking: false });
+  assert.equal(softenReasoning(nonStreaming, "unknown parameter enable_thinking"), true);
+  assert.deepEqual(nonStreaming, {});
+});

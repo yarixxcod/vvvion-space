@@ -1,0 +1,20 @@
+create table if not exists mcp_account_servers (
+  user_id text not null references "user" (id) on delete cascade,
+  id uuid not null,
+  slot smallint not null check (slot between 0 and 3),
+  label text not null check (char_length(label) between 1 and 40),
+  endpoint text not null check (char_length(endpoint) <= 300),
+  enabled boolean not null default true,
+  mode text not null default 'auto' check (mode in ('auto', 'always')),
+  credential text,
+  observed_tools jsonb not null default '[]',
+  readonly_tools jsonb not null default '[]',
+  enabled_tools jsonb not null default '[]',
+  status text not null check (status in ('ready', 'error')),
+  checked_at timestamptz not null default now(),
+  revision integer not null default 1,
+  primary key (user_id, id),
+  unique (user_id, slot),
+  unique (user_id, endpoint),
+  check (jsonb_typeof(observed_tools) = 'array' and jsonb_typeof(readonly_tools) = 'array' and jsonb_typeof(enabled_tools) = 'array')
+);

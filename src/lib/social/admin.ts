@@ -1,5 +1,6 @@
 import { reasoningCapability, type ReasoningCapability } from "@/lib/ai/reasoning";
 import { MAX_MODEL_PROVIDERS } from "@/lib/ai/model-access";
+import { headerLatencyUpperBound } from "@/lib/ai/provider-usage";
 import { createServerFn } from "@tanstack/react-start";
 import { getSql, withTransaction } from "@/lib/db";
 import { authMiddleware } from "@/lib/auth/middleware";
@@ -584,7 +585,6 @@ export type AttemptRow = {
   model: string;
   mode: string;
   ok: boolean;
-  note: string;
   createdAt: string;
 };
 
@@ -603,14 +603,12 @@ export const listAttempts = createServerFn({ method: "GET" })
       model: string;
       mode: string;
       ok: boolean;
-      note: string;
       created_at: string;
     }>`
       select a.id,
              a.model,
              a.mode,
              a.ok,
-             a.note,
              a.created_at::text as created_at,
              coalesce(u.name, case when a.user_id is null then 'Гость' else 'Участник' end) as who
       from chat_attempts a
@@ -625,7 +623,6 @@ export const listAttempts = createServerFn({ method: "GET" })
       model: row.model,
       mode: row.mode,
       ok: Boolean(row.ok),
-      note: row.note,
       createdAt: row.created_at,
     }));
   });
@@ -636,7 +633,17 @@ export type ChatStats = {
   tokens: number;
   days: { day: string; requests: number; tokens: number }[];
   models: { model: string; requests: number; tokens: number; icon: string }[];
-  providers: { model: string; id: string; slot: number; host: string; upstream: string; source: string; requests: number; accepted: number; errors: number; avgMs: number }[];
+  providers: {
+    model: string; id: string; slot: number; host: string; upstream: string; source: string;
+    requests: number; accepted: number; errors: number; avgMs: number;
+    p50HeadersMs: ReturnType<typeof headerLatencyUpperBound>;
+    p95HeadersMs: ReturnType<typeof headerLatencyUpperBound>;
+    p50FailureMs: ReturnType<typeof headerLatencyUpperBound>;
+    p95FailureMs: ReturnType<typeof headerLatencyUpperBound>;
+    pricedUsage: number; estimatedCostUsd: number;
+    reportedUsage: number; promptTokens: number; completionTokens: number;
+    cacheReported: number; cachedPromptTokens: number;
+  }[];
 };
 
 export const chatStats = createServerFn({ method: "GET" })
@@ -680,17 +687,50 @@ export const chatStats = createServerFn({ method: "GET" })
       order by coalesce(sum(a.total_tokens), 0) desc, count(*) desc
       limit 8
     `;
-    const providers = await sql<{ model: string; id: string; slot: number; host: string; upstream: string; source: string; requests: number; accepted: number; errors: number; avg_ms: number }>`
+    const providers = await sql<{
+      model: string; id: string; slot: number; host: string; upstream: string; source: string;
+      requests: number; accepted: number; errors: number; avg_ms: number;
+      sampled: number; h250: number; h1000: number; h3000: number; h10000: number; h30000: number;
+      failed: number; f250: number; f1000: number; f3000: number; f10000: number; f30000: number;
+      priced_usage: number; estimated_cost_usd: number | string;
+      reported_usage: number; prompt_tokens: number; completion_tokens: number;
+      cache_reported: number; cached_prompt_tokens: number;
+    }>`
       select coalesce(nullif(c.display_name,''),p.model_name) as model,p.provider_id as id,coalesce(max(cp.slot),max(p.slot))::int as slot,p.provider_host as host,p.upstream_model as upstream,p.source,
         sum(p.requests)::bigint as requests,sum(p.accepted)::bigint as accepted,sum(p.errors)::bigint as errors,
-        (sum(p.elapsed_ms)/greatest(sum(p.requests),1))::int as avg_ms
+        (sum(p.elapsed_ms)/greatest(sum(p.requests),1))::int as avg_ms,
+        sum(p.headers_measured)::bigint as sampled,sum(p.headers_le_250)::bigint as h250,
+        sum(p.headers_le_1000)::bigint as h1000,sum(p.headers_le_3000)::bigint as h3000,
+        sum(p.headers_le_10000)::bigint as h10000,sum(p.headers_le_30000)::bigint as h30000,
+        sum(p.failure_measured)::bigint as failed,sum(p.failure_le_250)::bigint as f250,
+        sum(p.failure_le_1000)::bigint as f1000,sum(p.failure_le_3000)::bigint as f3000,
+        sum(p.failure_le_10000)::bigint as f10000,sum(p.failure_le_30000)::bigint as f30000,
+        sum(p.priced_usage)::bigint as priced_usage,sum(p.estimated_cost_usd) as estimated_cost_usd,
+        sum(p.reported_usage)::bigint as reported_usage,sum(p.prompt_tokens)::bigint as prompt_tokens,
+        sum(p.completion_tokens)::bigint as completion_tokens,sum(p.cache_reported)::bigint as cache_reported,
+        sum(p.cached_prompt_tokens)::bigint as cached_prompt_tokens
       from provider_usage_hourly p left join catalog_models c on c.name=p.model_name
       left join catalog_providers cp on cp.provider_id=p.provider_id and cp.model_name=p.model_name
       where p.bucket >= now()-interval '14 days'
-      group by 1,p.provider_id,p.provider_host,p.upstream_model,p.source order by sum(p.requests) desc limit 100`;
+      group by 1,p.provider_id,p.provider_host,p.upstream_model,p.source order by sum(p.estimated_cost_usd) desc,sum(p.requests) desc limit 100`;
     const row = totals[0];
     return {
-      providers: providers.map(p => ({ model:p.model,id:p.id,slot:Number(p.slot),host:p.host,upstream:p.upstream,source:p.source,requests:Number(p.requests),accepted:Number(p.accepted),errors:Number(p.errors),avgMs:Number(p.avg_ms) })),
+      providers: providers.map(p => {
+        const samples = [p.h250,p.h1000,p.h3000,p.h10000,p.h30000].map(Number);
+        const failures = [p.f250,p.f1000,p.f3000,p.f10000,p.f30000].map(Number);
+        return {
+          model:p.model,id:p.id,slot:Number(p.slot),host:p.host,upstream:p.upstream,source:p.source,
+          requests:Number(p.requests),accepted:Number(p.accepted),errors:Number(p.errors),avgMs:Number(p.avg_ms),
+          p50HeadersMs:headerLatencyUpperBound(Number(p.sampled), samples, 0.5),
+          p95HeadersMs:headerLatencyUpperBound(Number(p.sampled), samples, 0.95),
+          p50FailureMs:headerLatencyUpperBound(Number(p.failed), failures, 0.5),
+          p95FailureMs:headerLatencyUpperBound(Number(p.failed), failures, 0.95),
+          pricedUsage:Number(p.priced_usage),estimatedCostUsd:Number(p.estimated_cost_usd),
+          reportedUsage:Number(p.reported_usage),promptTokens:Number(p.prompt_tokens),
+          completionTokens:Number(p.completion_tokens),cacheReported:Number(p.cache_reported),
+          cachedPromptTokens:Number(p.cached_prompt_tokens),
+        };
+      }),
       requests: Number(row?.requests ?? 0),
       ok: Number(row?.ok ?? 0),
       tokens: Number(row?.tokens ?? 0),

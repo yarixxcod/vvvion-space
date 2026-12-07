@@ -3,6 +3,8 @@ export type ChatAttempt = {
   failed: boolean;
   response: Response;
   unsupportedTools?: boolean;
+  retryAfterMs?: number;
+  retryable?: boolean;
   plainTools?: boolean;
   secret?: string;
 };
@@ -30,11 +32,19 @@ function briefTools(tools: unknown): string {
 }
 
 export function plainToolPayload(payload: Record<string, unknown>): Record<string, unknown> {
-  const { tools, tool_choice: _choice, ...rest } = payload;
-  const instruction = `Инструменты работают через JSON. Верни только один JSON-объект без пояснений: {"tool":"имя","arguments":{...}} для действия, либо {"answer":"ответ пользователю"} для завершения. Не изображай выполненные действия. Сначала вызов, затем дождись результата. Исправляй аргументы по сообщению error. Схемы: ${briefTools(tools)}. Пример: {"tool":"save_files","arguments":{"folder":"Кофейня","files":[{"path":"index.html","text":"<!doctype html>..."}]}}. Пример: {"tool":"web_search","arguments":{"query":"цена iPhone 17 Москва 2026"}}`;
+  const { tools, tool_choice: choice, parallel_tool_calls: _parallel, ...rest } = payload;
+  const closeout = choice === "none";
+  const instruction = closeout
+    ? "Ответь пользователю обычным текстом на основе полученных результатов. Не вызывай инструменты и не утверждай, что что-либо выполнено, если результат этого не подтверждает."
+    : `Инструменты работают через JSON. Верни только один JSON-объект без пояснений: {"tool":"имя","arguments":{...}} для действия, либо {"answer":"ответ пользователю"} для завершения. Не изображай выполненные действия. Сначала вызов, затем дождись результата. Исправляй аргументы по сообщению error. Схемы: ${briefTools(tools)}.`;
+  // JSON mode is consumed as one response by the agent, not as a sequence of tool deltas.
+  if (tools && !closeout) {
+    rest.stream = false;
+    delete rest.stream_options;
+  }
   const messages = (Array.isArray(payload.messages) ? payload.messages : []).map(
     (message: Record<string, unknown>) => {
-      const { tool_calls, tool_call_id: _id, ...row } = message;
+      const { tool_calls, tool_call_id: _id, reasoning_content: _reason, ...row } = message;
       if (message.role === "tool")
         return {
           role: "user",
@@ -50,10 +60,57 @@ export function plainToolPayload(payload: Record<string, unknown>): Record<strin
   if (first?.role === "system" && typeof first.content === "string") {
     return {
       ...rest,
-      messages: [{ ...first, content: `${first.content}\n\n${instruction}`.slice(0, 24_000) }, ...messages.slice(1)],
+      messages: [{ ...first, content: `${first.content.slice(0, 60_000 - instruction.length)}\n\n${instruction}` }, ...messages.slice(1)],
     };
   }
   return { ...rest, messages: [{ role: "system", content: instruction }, ...messages] };
+}
+
+/** Only downgrade for a specific provider rejection, never for an invalid schema/model or an auth/not-found error. */
+export function rejectsNativeTools(status: number, raw: string): boolean {
+  if (status !== 400 && status !== 422) return false;
+  let message = raw.slice(0, 4_000);
+  try {
+    const parsed = JSON.parse(raw) as { message?: unknown; error?: { message?: unknown; code?: unknown; param?: unknown } };
+    const err = parsed.error;
+    if (err?.code === "unsupported_tools" || err?.code === "tool_use_not_supported") return true;
+    if (err?.code === "unsupported_parameter" &&
+        /^(?:tools|functions)$/i.test(String(err.param ?? ""))) return true;
+    message = typeof err?.message === "string" ? err.message :
+      typeof parsed.message === "string" ? parsed.message : message;
+  } catch { /* Some gateways return plain text. */ }
+  const text = message.replace(/["'`]/g, "").trim();
+  if (/^(?:tools|tool use|tool calls?|tool calling|function calls?|function calling) unsupported[.!]?$/i.test(text)) return true;
+  return /\b(?:this model|model [^,;.!?]{1,80}|the selected model) (?:does not|doesn't) support (?:native )?(?:tools|tool use|tool calls?|tool calling|function calls?|function calling)\b|\b(?:tools|tool use|tool calls?|tool calling|function calls?|function calling) (?:are|is) not supported(?: by| for| on|[.!?]|$)|\b(?:unsupported|unknown|unrecognized|unexpected) (?:parameter|field)[: ]+tools(?:\s|[.!?]$|$)/i.test(text);
+}
+
+/** A server may request a longer cooldown than we are willing to wait in one chat. */
+export function parseRetryAfter(value: string | null, now = Date.now()): number | undefined {
+  if (!value?.trim()) return undefined;
+  const raw = value.trim();
+  if (/^\d{1,10}$/.test(raw)) return Math.min(Number(raw) * 1_000, 86_400_000);
+  if (!/^[A-Za-z]{3},/.test(raw)) return undefined;
+  const timestamp = Date.parse(raw);
+  return Number.isFinite(timestamp) ? Math.min(Math.max(0, timestamp - now), 86_400_000) : undefined;
+}
+
+function retryDelay(attempt: ChatAttempt, failures: number) {
+  if (!attempt.retryable && attempt.response.status !== 429) return undefined;
+  const backoff = Math.min(2_000, 350 * (2 ** Math.min(3, failures)));
+  return Math.max(backoff, attempt.retryAfterMs ?? parseRetryAfter(attempt.response.headers.get("Retry-After")) ?? 0)
+    + Math.floor(Math.random() * 150);
+}
+
+function waitForRetry(ms: number, signal: AbortSignal) {
+  signal.throwIfAborted();
+  return new Promise<void>((resolve, reject) => {
+    const abort = () => { clearTimeout(timer); reject(signal.reason); };
+    const timer = setTimeout(() => {
+      signal.removeEventListener("abort", abort);
+      resolve();
+    }, ms);
+    signal.addEventListener("abort", abort, { once: true });
+  });
 }
 
 /** Inspect before exposing a provider response; never splice two providers after visible output. */
@@ -211,7 +268,7 @@ function noteSlot(slot: number, url: string, kind: string, status: number | unde
   const host = hostOf(url);
   const safe = clipPublic(detail);
   last.current = { status: status ?? 0, host, kind, detail: safe };
-  console.info("[provider]", { slot, host, kind, status: status ?? 0, detail: safe });
+  console.info("[provider]", { slot, host, kind, status: status ?? 0 });
 }
 
 function failureDetail(last: { status: number; host: string; kind: string; detail: string } | undefined) {
@@ -234,11 +291,14 @@ export function createProviderRouter(
   send: Send,
   signal: AbortSignal,
   timeoutMs = 25_000,
+  options: { reasoning?: boolean; nativeTools?: boolean } = {},
 ) {
   const hard = new Set<number>();
   const soft = new Map<number, number>();
   const started = Date.now();
+  const cooldown = new Map<number, number>();
   const plain = new Set<number>();
+  const prefersPlain = (i: number) => options.nativeTools === false || plain.has(i);
   let last: ChatAttempt | undefined;
   let selected = -1;
   const noted: { current?: { status: number; host: string; kind: string; detail: string } } = {};
@@ -257,13 +317,15 @@ export function createProviderRouter(
       const fresh: number[] = [];
       const retry: number[] = [];
       for (let i = 0; i < targets.length; i++) {
-        if (hard.has(i)) continue;
+        if (hard.has(i) || (cooldown.get(i) ?? 0) > Date.now()) continue;
         const times = soft.get(i) ?? 0;
         if (times === 0) fresh.push(i);
         else if (times < 2) retry.push(i);
       }
       const queue = [...fresh, ...retry];
-      const long = needsLongWait(payload);
+      const effort = payload.reasoning_effort;
+      const long = needsLongWait(payload) || options.reasoning === true ||
+        effort === "medium" || effort === "high" || effort === "xhigh" || effort === "max";
       for (let n = 0; n < queue.length; n++) {
         const i = queue[n]!;
         signal.throwIfAborted();
@@ -283,27 +345,36 @@ export function createProviderRouter(
             target.url,
             target.headers,
             {
-              ...(plain.has(i) ? plainToolPayload(payload) : payload),
+              ...(prefersPlain(i) ? plainToolPayload(payload) : payload),
               model: target.model || payload.model,
             },
             combined,
             target.secret,
           );
         try {
+          const slotEnds = Date.now() + waitMs;
           let result = await request();
-          if (result.failed && payload.tools && [400, 404, 422].includes(result.response.status)) {
-            const error = await result.response.clone().text();
-            if (result.unsupportedTools || /tool|function|additionalproperties|unsupported parameter|инструмент|функци/i.test(error)) {
-              plain.add(i);
-              result = await request();
-            }
+          let delay = result.failed ? retryDelay(result, soft.get(i) ?? 0) : undefined;
+          // Use a healthy alternate first. With no alternate, one short, cancellable retry only.
+          if (delay !== undefined && queue.length - n === 1 && delay <= 2_500 && slotEnds - Date.now() > delay + 100) {
+            await waitForRetry(delay, combined);
+            result = await request();
+            delay = result.failed ? retryDelay(result, (soft.get(i) ?? 0) + 1) : undefined;
+          }
+          if (result.failed && payload.tools && !prefersPlain(i) && [400, 422].includes(result.response.status) &&
+              (result.unsupportedTools || rejectsNativeTools(result.response.status, await result.response.clone().text()))) {
+            plain.add(i);
+            result = await request();
+            delay = result.failed ? retryDelay(result, soft.get(i) ?? 0) : undefined;
           }
           if (!result.failed) {
             const response = await probeChatResponse(result.response, combined);
             selected = i;
             soft.delete(i);
-            return { failed: false, response, plainTools: plain.has(i), secret: target.secret };
+            cooldown.delete(i);
+            return { failed: false, response, plainTools: prefersPlain(i), secret: target.secret };
           }
+          if (delay !== undefined) cooldown.set(i, Date.now() + delay);
           last = result;
           const status = result.response.status;
           const raw = await result.response.clone().text().catch(() => "");

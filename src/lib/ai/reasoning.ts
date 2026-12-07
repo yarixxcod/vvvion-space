@@ -192,7 +192,7 @@ function profile(name: string): ReasoningProfile | undefined {
   }
   if (/^qwen(?:2|1)(?:[.-]|$)/.test(id)) return NONE;
   if (/^(?:qwq(?:-|$)|qwen.*(?:^|-)thinking(?:-|$))/.test(id)) return { kind: "always", levels: [], wire: "qwen" };
-  if (/^qwen(?:3[0-9.]*|-(?:plus|turbo|max))(?:-|$)/.test(id)) return { kind: "switch", levels: [], wire: "qwen" };
+  if (/^qwen(?:[34][0-9.]*|-(?:plus|turbo|max))(?:-|$)/.test(id)) return { kind: "switch", levels: [], wire: "qwen" };
   if (/^grok-4[.-]3(?:-|$)/.test(id)) return effort("switch", ["low", "medium"]);
   if (/^grok-4[.-][67](?:-|$)/.test(id)) return effort("always", [...STANDARD, "xhigh"]);
   if (/^grok-4(?:\b|$)/.test(id)) return effort("always");
@@ -205,8 +205,23 @@ function profile(name: string): ReasoningProfile | undefined {
   return undefined;
 }
 
+function providerHost(endpoint: string): string {
+  if (!URL.canParse(endpoint)) return "";
+  const url = new URL(endpoint);
+  return url.protocol === "https:" ? url.hostname : "";
+}
+
 function groqEndpoint(endpoint: string) {
-  return URL.canParse(endpoint) && new URL(endpoint).hostname === "api.groq.com";
+  return providerHost(endpoint) === "api.groq.com";
+}
+
+function supportsToolThinking(model: string, endpoint: string, stream: boolean) {
+  const name = model.toLowerCase().split("/").pop() ?? "";
+  const host = providerHost(endpoint);
+  // Match documented direct APIs (not arbitrary gateways presenting similarly named models).
+  if (host === "api.deepseek.com") return /^(?:deepseek-(?:flash|v4-(?:pro|flash)|v3\.2))(?:[-:]|$)/.test(name);
+  if (!stream || !/^(?:dashscope(?:-intl|-us)?\.aliyuncs\.com|[a-z0-9-]+\.maas\.aliyuncs\.com)$/.test(host)) return false;
+  return /^(?:qwen(?:4-max|3\.(?:5|6|7|8)-(?:max|plus|flash)))(?:-|$)/.test(name);
 }
 
 function resolvedProfile(model: string, fallback = "", endpoint = ""): ReasoningProfile {
@@ -258,24 +273,26 @@ export function wantsThought(text: string): boolean {
 }
 
 export function reasoningFields(
-  model: string, preference: boolean | ReasoningChoice, userText = "", fallback = "", tools = false, endpoint = "",
+  model: string, preference: boolean | ReasoningChoice, userText = "", fallback = "", tools = false, endpoint = "", stream = false,
 ): Record<string, unknown> {
   const capability = resolvedProfile(model, fallback, endpoint);
   if (capability.kind === "never") return {};
   const choice = effectiveReasoning(typeof preference === "boolean" ? (preference ? "auto" : "off") : preference, capability);
-  // These tool integrations use the non-thinking wire format throughout the turn.
-  if (capability.wire === "deepseek" && (tools || choice === "off")) return { thinking: { type: "disabled" } };
+  if (capability.wire === "deepseek" && (choice === "off" || (tools && !supportsToolThinking(model, endpoint, stream)))) {
+    return { thinking: { type: "disabled" } };
+  }
   if (capability.wire === "qwen") {
     if (capability.kind === "always") return {};
-    const enabled = !tools && choice !== "off";
-    return { enable_thinking: enabled, chat_template_kwargs: { enable_thinking: enabled } };
+    const enabled = choice !== "off" && (!tools || supportsToolThinking(model, endpoint, stream));
+    const official = /\.aliyuncs\.com$/.test(providerHost(endpoint));
+    return official ? { enable_thinking: enabled } : { enable_thinking: enabled, chat_template_kwargs: { enable_thinking: enabled } };
   }
   if (choice === "off") return { reasoning_effort: "none" };
-  const hard = !tools && (!userText || wantsThought(userText));
+  const hard = !userText || wantsThought(userText);
   const strongAuto = capability.wire === "deepseek" || (capability.kind === "always" && /^grok/i.test(model.split("/").pop()!));
-  const automatic = hard ? (strongAuto ? "high" : "medium") : "low";
+  const automatic = hard ? (tools || strongAuto ? "high" : "medium") : "low";
   const picked = choice === "auto" ? automatic : choice;
-  const level = capability.levels.includes(picked) ? picked : capability.levels[0];
+  const level = effectiveReasoning(picked, capability);
   return capability.wire === "deepseek"
     ? { reasoning_effort: level, thinking: { type: "enabled" } }
     : { reasoning_effort: level };
@@ -294,7 +311,15 @@ export function applyChatReasoning(
   const trace = groqEndpoint(endpoint) && /(?:^|\/)gpt-oss-(?:20b|120b)$/i.test(model)
     ? { include_reasoning: choice !== "off" }
     : {};
-  return { ...rest, ...reasoningFields(model, choice, userText, catalog, tools, endpoint), ...trace };
+  const fields = reasoningFields(model, choice, userText, catalog, tools, endpoint, rest.stream === true);
+  if (tools && fields.thinking && providerHost(endpoint) === "api.deepseek.com" &&
+      Array.isArray(rest.messages) && rest.messages.some((row) => row?.role === "assistant" && typeof row.reasoning_content !== "string")) {
+    // In a tool-bearing request this direct API needs every prior assistant trace.
+    // A restored chat may not have an exact trace; do not invent it or send an invalid request.
+    fields.thinking = { type: "disabled" };
+    delete fields.reasoning_effort;
+  }
+  return { ...rest, ...fields, ...trace };
 }
 
 /** One retry when a provider rejects the reasoning switch. Returns true if the body changed. */
@@ -314,11 +339,22 @@ export function softenReasoning(payload: Record<string, unknown>, errorText: str
     changed = true;
   }
   const thinking =
-    lower.includes("enable_thinking") || lower.includes("chat_template") || /\bthinking\b/.test(lower);
+    lower.includes("enable_thinking") || lower.includes("chat_template") ||
+    lower.includes("reasoning_content") || /\bthinking\b/.test(lower);
   if (thinking && ("thinking" in payload || "enable_thinking" in payload || "chat_template_kwargs" in payload)) {
-    delete payload.thinking;
-    delete payload.enable_thinking;
-    delete payload.chat_template_kwargs;
+    const unsupported = /unknown|unrecognized|unexpected|extra inputs|additional propert|unsupported parameter/.test(lower);
+    // Some APIs default back to thinking-on when the field is omitted.
+    if (!unsupported && (payload.thinking as { type?: string } | undefined)?.type === "enabled") {
+      payload.thinking = { type: "disabled" };
+      delete payload.reasoning_effort;
+    } else delete payload.thinking;
+    if (!unsupported && payload.enable_thinking === true) {
+      payload.enable_thinking = false;
+      if ("chat_template_kwargs" in payload) payload.chat_template_kwargs = { enable_thinking: false };
+    } else {
+      delete payload.enable_thinking;
+      delete payload.chat_template_kwargs;
+    }
     changed = true;
   }
   if ((effort || lower.includes("reasoning_content")) && Array.isArray(payload.messages)) {

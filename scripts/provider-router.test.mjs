@@ -290,6 +290,90 @@ test('a provider error after visible text continues once without exposing an int
 
 test('safe user-facing error text does not hide the native-tools capability signal',async()=>{
  const used=[];
- const result=await createProviderRouter(targets,async(url,_h,payload)=>{used.push(url);return payload.tools?{failed:true,unsupportedTools:true,response:Response.json({message:'Эндпоинт не найден. Проверьте адрес.'},{status:404})}:ok('{"answer":"Готово"}');},new AbortController().signal).send({tools:[{type:'function',function:{name:'my_files'}}],messages:[]});
+ const result=await createProviderRouter(targets,async(url,_h,payload)=>{used.push(url);return payload.tools?{failed:true,unsupportedTools:true,response:Response.json({message:'Провайдер отклонил запрос.'},{status:422})}:ok('{"answer":"Готово"}');},new AbortController().signal).send({tools:[{type:'function',function:{name:'my_files'}}],messages:[]});
  assert.equal(result.plainTools,true);assert.deepEqual(used,['0','0']);
+});
+
+test("native tool downgrade is limited to an explicit capability rejection", async () => {
+  const { rejectsNativeTools } = load("provider-router");
+  assert.equal(rejectsNativeTools(400, "This model does not support tool calling"), true);
+  assert.equal(rejectsNativeTools(422, JSON.stringify({ error: { code: "unsupported_parameter", param: "tools" } })), true);
+  assert.equal(rejectsNativeTools(404, "This model does not support tool calling"), false);
+  assert.equal(rejectsNativeTools(400, "Invalid schema for function x: expected additionalProperties"), false);
+  assert.equal(rejectsNativeTools(422, "Unexpected field: temperature"), false);
+  const used = [];
+  const router = createProviderRouter(targets.slice(0, 2), async (url, _headers, body) => {
+    used.push([url, Array.isArray(body.tools)]);
+    return url === "0" ? { failed: true, response: Response.json({ error: { message: "Invalid schema for function x" } }, { status: 400 }) } : ok();
+  }, new AbortController().signal);
+  await router.send({ tools: [] });
+  assert.deepEqual(used, [["0", true], ["1", true]]);
+});
+
+test("opted-out or downgraded tool streams use the JSON wire; closeout never invites another call", async () => {
+  const { plainToolPayload } = load("provider-router");
+  const parsed = plainToolPayload({ stream: true, stream_options: { include_usage: true }, tools: [], messages: [{ role: "system", content: "x".repeat(40_000) }] });
+  assert.equal(parsed.stream, false);
+  assert.equal("stream_options" in parsed, false);
+  assert.match(parsed.messages[0].content, /Инструменты работают через JSON/);
+  const closing = plainToolPayload({ stream: true, tools: [], tool_choice: "none", messages: [] });
+  assert.equal(closing.stream, true);
+  assert.match(closing.messages[0].content, /Не вызывай инструменты/);
+  const router = createProviderRouter(targets.slice(0, 1), async (_url, _headers, body) => {
+    assert.equal(body.stream, false);
+    assert.equal("tools" in body, false);
+    return ok();
+  }, new AbortController().signal, undefined, { nativeTools: false });
+  assert.equal((await router.send({ stream: true, tools: [] })).plainTools, true);
+});
+
+test("Retry-After accepts seconds or an HTTP date and does not hold up a healthy fallback", async () => {
+  const { parseRetryAfter } = load("provider-router");
+  assert.equal(parseRetryAfter("2"), 2_000);
+  assert.equal(parseRetryAfter("9999999"), 86_400_000);
+  const now = Date.UTC(2026, 11, 7);
+  assert.equal(parseRetryAfter(new Date(now + 1_000).toUTCString(), now), 1_000);
+  assert.equal(parseRetryAfter("1.5"), undefined);
+  const used = [];
+  const limited = () => ({ failed: true, response: Response.json({ message: "slow down" }, { status: 429, headers: { "Retry-After": "60" } }) });
+  const router = createProviderRouter(targets.slice(0, 2), async (url) => {
+    used.push(url);
+    return url === "0" ? limited() : ok();
+  }, new AbortController().signal);
+  await router.send({});
+  router.clearSoftFailures();
+  await router.send({});
+  assert.deepEqual(used, ["0", "1", "1"]);
+  let tries = 0;
+  const one = createProviderRouter(targets.slice(0, 1), async () => { tries++; return limited(); }, new AbortController().signal);
+  const failure = await one.send({});
+  assert.equal(failure.response.status, 429);
+  assert.equal(tries, 1);
+});
+
+test("short single-slot backoff responds to cancellation", async () => {
+  let tries = 0;
+  const controller = new AbortController();
+  const one = createProviderRouter(targets.slice(0, 1), async () => {
+    tries++;
+    setTimeout(() => controller.abort(), 10);
+    return { failed: true, response: Response.json({ message: "slow down" }, { status: 429 }) };
+  }, controller.signal);
+  await assert.rejects(one.send({}), { name: "AbortError" });
+  assert.equal(tries, 1);
+});
+
+test("reasoning without tools gets longer startup time, plain chat retains the short timeout", async () => {
+  const send = async (_url, _headers, _body, signal) => {
+    await new Promise((resolve, reject) => {
+      const timer = setTimeout(resolve, 12);
+      signal.addEventListener("abort", () => { clearTimeout(timer); reject(signal.reason); }, { once: true });
+    });
+    return ok();
+  };
+  const targetsOne = targets.slice(0, 1);
+  const ordinary = createProviderRouter(targetsOne, send, new AbortController().signal, 2);
+  assert.equal((await ordinary.send({ stream: true })).failed, true);
+  const reasoning = createProviderRouter(targetsOne, send, new AbortController().signal, 2, { reasoning: true });
+  assert.equal((await reasoning.send({ stream: true })).failed, false);
 });

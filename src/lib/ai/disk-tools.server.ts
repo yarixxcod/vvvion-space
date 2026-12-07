@@ -2,8 +2,9 @@ import { createHash } from "node:crypto";
 import { agentName, createAgentFolder, saveAgentText } from "@/lib/ai/agent-files.server";
 import { getSql } from "@/lib/db";
 import { assertActive } from "@/lib/social/access";
-import { readMegaDownload, peekMegaFile, storeMegaBytes } from "@/lib/social/mega";
+import { readMegaDownload, peekMegaFile } from "@/lib/social/mega";
 import { readTags } from "@/lib/music/tags";
+import { verifySavedArtifacts } from "./artifact-verification.ts";
 import type { ChatPart } from "@/lib/ai/types";
 
 const MAX_READ = 256_000;
@@ -399,6 +400,7 @@ export async function prepareDiskTools(
         writtenBytes += length;
         return JSON.stringify({
           ...file,
+          verification: verifySavedArtifacts([{ name: file.name, text }]),
           ...(previousId ? { previousId, originalPreserved: true } : {}),
         });
       }
@@ -406,7 +408,7 @@ export async function prepareDiskTools(
         writable();
         const storage = storageOf(args.storage, "disk");
         const list = Array.isArray(args.files) ? args.files.slice(0, 12) : [];
-        if (!list.length) throw new Error("Передайте files");
+        if (!Array.isArray(args.files) || !list.length) throw new Error("Передайте files");
         let folder = recentFolder && recentFolder.storage === storage ? recentFolder.id : null;
         let folderInfo: { id: string; name: string; created?: boolean } | undefined;
         if (typeof args.folder === "string" && args.folder.trim()) {
@@ -420,6 +422,7 @@ export async function prepareDiskTools(
         }
         let batch = 0;
         const files: Array<Record<string, unknown>> = [];
+        const written: Array<{ name: string; text: string }> = [];
         for (const item of list) {
           const row = item && typeof item === "object" ? (item as Record<string, unknown>) : {};
           const asked = typeof row.path === "string" ? row.path : typeof row.name === "string" ? row.name : "";
@@ -429,18 +432,27 @@ export async function prepareDiskTools(
             const text = typeof row.text === "string" ? row.text : "";
             const length = Buffer.byteLength(text);
             if (!EXT.test(filename) || length > 100_000) throw new Error("Файл слишком большой или расширение не разрешено");
-            if (/\.json$/i.test(filename)) JSON.parse(text);
+            if (/\.json$/i.test(filename)) {
+              try { JSON.parse(text); }
+              catch { throw new Error("В .json файле некорректный JSON. Исправьте синтаксис и повторите сохранение."); }
+            }
             batch += length;
             if (writtenBytes + batch > 400_000) throw new Error("Предел записи за запрос — 400 КБ");
             const saved = await saveAgentText(userId, storage, filename, text, folder, signal);
             mutations += 1;
             writtenBytes += length;
+            written.push({ name: saved.name, text });
             files.push({ path: asked, ...saved });
           } catch (error) {
             files.push({ path: asked, error: error instanceof Error ? error.message : "Не сохранилось" });
           }
         }
-        return JSON.stringify({ folder: folderInfo, files, note: "Частичный успех виден по error у файла. На Диске путь a/b.css сохранён как a__b.css." });
+        return JSON.stringify({
+          folder: folderInfo,
+          files,
+          verification: verifySavedArtifacts(written, written.length !== args.files.length),
+          note: "Частичный успех виден по error у файла. На Диске путь a/b.css сохранён как a__b.css. verification — только статическая проверка сохранённых файлов этого вызова: не запуск сайта и не проверка внешних URL.",
+        });
       }
       throw new Error("Неизвестный инструмент");
     } catch (error) {

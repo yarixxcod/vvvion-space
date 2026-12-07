@@ -19,8 +19,30 @@ function load(name) {
   return inner(name);
 }
 
-const { closeoutChatPayload, inspectChatWire } = load("chat-wire");
+const { closeoutChatPayload } = load("chat-wire");
 const { applyChatReasoning } = load("reasoning");
+/** Why a post-tool completion body would be rejected by DeepSeek and similar gateways. */
+function inspectChatWire(payload) {
+  const issues = [];
+  const rows = Array.isArray(payload.messages) ? payload.messages : [];
+  const toolHistory = rows.some((row) => row.role === "tool" || row.tool_calls != null);
+  if (toolHistory && !payload.tools) issues.push("tools_missing");
+  if (rows.some((row) => row.role === "assistant" && row.tool_calls != null && row.content === ""))
+    issues.push("empty_assistant_content");
+  const thinking = payload.thinking;
+  const thinkingOn =
+    (thinking != null && typeof thinking === "object" && thinking.type === "enabled") ||
+    payload.reasoning_effort === "high";
+  if (
+    thinkingOn &&
+    payload.tools &&
+    rows.some((row) => row.role === "assistant" && row.tool_calls != null && row.reasoning_content == null)
+  )
+    issues.push("missing_reasoning_content");
+  return issues;
+}
+
+
 const tools = [
   { type: "function", function: { name: "web_search" } },
   { type: "function", function: { name: "fetch_url" } },

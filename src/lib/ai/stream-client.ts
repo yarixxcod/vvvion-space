@@ -8,6 +8,7 @@ export type StreamPayload = {
   baseUrl: string;
   apiKey: string;
   extraHeaders: { name: string; value: string }[];
+  nativeTools?: boolean;
   chatPath: string;
   model: string;
   imageModel?: string;
@@ -156,6 +157,7 @@ export async function requestModels(input: {
   baseUrl: string;
   apiKey: string;
   extraHeaders: { name: string; value: string }[];
+  nativeTools?: boolean;
 }): Promise<ModelsResult> {
   const res = await fetch("/api/models", {
     method: "POST",

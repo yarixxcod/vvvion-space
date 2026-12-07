@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
+import { verifySavedArtifacts } from "../src/lib/ai/artifact-verification.ts";
 import { createHash } from "node:crypto";
 
 let deps;
@@ -9,7 +10,7 @@ const source = readFileSync("src/lib/ai/disk-tools.server.ts", "utf8")
   .replace(/import[\s\S]*?from ["'][^"']+["'];\n/g, "")
   .replace(
     "export async function prepareDiskTools",
-    "const { getSql, assertActive, readMegaDownload, peekMegaFile, storeMegaBytes, readTags, createHash, agentName, createAgentFolder, saveAgentText } = globalThis.__diskToolsTest;\nexport async function prepareDiskTools",
+    "const { getSql, assertActive, readMegaDownload, peekMegaFile, storeMegaBytes, readTags, createHash, verifySavedArtifacts, agentName, createAgentFolder, saveAgentText } = globalThis.__diskToolsTest;\nexport async function prepareDiskTools",
   );
 async function pack(request = "Покажи файлы", mode) {
   globalThis.__diskToolsTest = deps;
@@ -24,6 +25,7 @@ async function pack(request = "Покажи файлы", mode) {
 function reset() {
   deps = {
     createHash,
+    verifySavedArtifacts,
     agentName: (value) => {
       if (typeof value !== "string" || !value || /[/\\]/.test(value)) throw new Error("bad name");
       return value;
@@ -331,4 +333,63 @@ test("a copy-paste config is not saved, even when autonomy is on", async () => {
   const asked = await pack("Сохрани файл data.json на диск", { autonomy: "ask" });
   assert.equal(asked.writeRequested, true);
   assert.equal(asked.filesRequested, true);
+});
+
+test("static verification ties project links to actual filenames and ignores non-local URLs", () => {
+  const result = verifySavedArtifacts([
+    {
+      name: "index.html",
+      text: `<!doctype html><title>Test</title><link rel="stylesheet" href="css__main.css?v=1"><a href="#anchor">top</a><img src='https://example.com/remote.png'><script>const markup = '<img src="fake.png">';</script><!-- <img src="comment.png"> -->`,
+    },
+    { name: "css__main.css", text: "@import 'base.css'; .hero { background: url('logo.svg?q=abc#preview'); content: 'url(fake-from-string.png)'; }" },
+    { name: "base.css", text: "body { color: red }" },
+    { name: "logo.svg", text: "<svg/>" },
+    { name: "data.json", text: '{"value":1}' },
+  ]);
+  assert.equal(result.status, "passed");
+  assert.deepEqual(result.warnings, []);
+  assert.deepEqual(result.checked.sort(), ["css-parse", "html-parse", "json-syntax", "local-batch-links"]);
+});
+
+test("verifies relative links, HTML and CSS without exposing query values or parser source", () => {
+  const result = verifySavedArtifacts([
+    { name: "index.html", text: '<link href="css/main.css?secret=example" rel="stylesheet"><img src="photo.svg" src="duplicate">' },
+    { name: "css__main.css", text: "body { color: red" },
+  ]);
+  assert.equal(result.status, "warnings");
+  assert.ok(result.warnings.some((item) => item.code === "html-duplicate-attribute"));
+  assert.ok(result.warnings.some((item) => item.code === "css-parse-error"));
+  assert.ok(result.warnings.some((item) => item.code === "local-target-not-in-batch" && item.target === "css/main.css"));
+  assert.doesNotMatch(JSON.stringify(result), /secret=example|color: red/);
+});
+
+test("reports the bounded check honestly instead of calling skipped or truncated work verified", () => {
+  assert.equal(verifySavedArtifacts([{ name: "readme.md", text: "# Hello" }]).status, "not_checked");
+  assert.equal(verifySavedArtifacts([{ name: "huge.html", text: "x".repeat(100001) }]).status, "warnings");
+  const refs = Array.from({length: 300}, (_, i) => `<img src="${i}.jpg">`).join("");
+  const limited = verifySavedArtifacts([{ name: "index.html", text: refs }]);
+  assert.equal(limited.status, "warnings");
+  assert.equal(limited.warnings.length, 12);
+  assert.ok(limited.omitted > 0);
+});
+
+test("save_files and save_my_text expose static warnings separately from successful writes", async () => {
+  reset();
+  const tools = await pack("Создай папку и сохрани файл");
+  const batch = JSON.parse(await tools.invoke("save_files", {
+    folder: "Сайт",
+    files: [
+      { path: "index.html", text: '<link rel="stylesheet" href="css/style.css">' },
+      { path: "css/style.css", text: "p { color: red }" },
+      { path: "data.json", text: '{"sample":"redacted"} oops' },
+    ],
+  }));
+  assert.equal(batch.files.filter((file) => file.saved).length, 2);
+  assert.equal(batch.verification.status, "warnings");
+  assert.ok(batch.verification.warnings.some((warning) => warning.code === "batch-incomplete"));
+  assert.ok(batch.verification.warnings.some((warning) => warning.target === "css/style.css"));
+  assert.doesNotMatch(batch.files[2].error, /redacted/);
+  const file = JSON.parse(await tools.invoke("save_my_text", { name: "ok.json", text: "{}" }));
+  assert.equal(file.saved, true);
+  assert.equal(file.verification.status, "passed");
 });

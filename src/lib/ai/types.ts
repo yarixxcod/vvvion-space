@@ -15,6 +15,7 @@ export type Provider = {
   baseUrl: string;
   apiKey: string;
   extraHeaders: HeaderPair[];
+  nativeTools?: boolean;
   chatPath: string;
   models: string[];
   model: string;
@@ -29,6 +30,7 @@ export type Usage = {
   completion_tokens?: number;
   total_tokens?: number;
   reasoning_tokens?: number;
+  cached_tokens?: number;
 };
 
 export type Source = {

@@ -15,6 +15,7 @@ import { openAccountPanel } from "@/lib/account-panel";
 import { windowsShellFrom } from "@/lib/desktop-shell";
 import { AuthForm } from "@/components/yaronetic/auth-form";
 import { Composer } from "@/components/yaronetic/composer";
+import { McpStatusBadge } from "@/components/yaronetic/mcp-status-badge";
 import { InterestSurvey } from "@/components/yaronetic/interests";
 import { Mark } from "@/components/yaronetic/mark";
 import { ModelMenu } from "@/components/yaronetic/model-menu";
@@ -676,6 +677,7 @@ export function App({
                   <button id="guest-sign-in" type="button" className="press min-h-11 min-w-11 shrink-0 rounded-xl px-3 font-semibold text-accent hover:bg-subtle" onClick={() => setSignIn(true)}>{ui(lang, "signIn")}</button>
                 </div>
               ) : null}
+              {user && !studio.imageMode ? <McpStatusBadge key={user.id} ownerId={user.id} onClick={() => setMcpOpen(true)} /> : null}
               <Composer
                 value={studio.draft}
                 onChange={studio.setDraft}
@@ -818,6 +820,8 @@ export function App({
       {mcpOpen ? (
         <Suspense fallback={null}>
       <McpDialog
+        key={user?.id ?? "signed-out"}
+        ownerId={user?.id}
         open={mcpOpen}
         onClose={() => setMcpOpen(false)}
         onBack={() => {
