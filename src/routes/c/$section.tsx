@@ -54,7 +54,7 @@ function SectionPage() {
   if (place.slug === "apps" || (ready && !isPending && user)) {
     return (
       <div className="h-dvh">
-        <Suspense fallback={<PageLoader />}>
+        <Suspense fallback={<PageLoader fill />}>
           <Circle tab={place.tab} svc={svc} eventId={event} />
         </Suspense>
       </div>

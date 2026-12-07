@@ -398,7 +398,7 @@ function Weather({ onBack }: { onBack: () => void }) {
       </form>
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
         {cards === null ? (
-          <PageLoader />
+          <PageLoader fill />
         ) : weatherError ? (
           <div className="rounded-2xl border border-line p-5">
             <p className="text-sm text-muted">
@@ -737,23 +737,11 @@ function News({ onBack }: { onBack: () => void }) {
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
         {items === null ? (
-          <div
-            className="space-y-3"
-            role="status"
-            aria-label={tx({
-              ru: "Загружаем новости",
-              en: "Loading news",
-              kk: "Жаңалықтар жүктелуде",
-            })}
-          >
-            {[0, 1, 2, 3].map((i) => (
-              <div key={i} className="animate-pulse rounded-2xl border border-line p-4">
-                <div className="h-3 w-24 rounded bg-subtle" />
-                <div className="mt-3 h-5 w-full rounded bg-subtle" />
-                <div className="mt-2 h-5 w-3/4 rounded bg-subtle" />
-              </div>
-            ))}
-          </div>
+          <PageLoader fill label={tx({
+            ru: "Загружаем новости",
+            en: "Loading news",
+            kk: "Жаңалықтар жүктелуде",
+          })} />
         ) : error ? (
           <div>
             <p className="text-sm text-danger"><FriendlyErrorText error={error} /></p>
@@ -1045,7 +1033,7 @@ function Rates({ onBack }: { onBack: () => void }) {
             </button>
           </div>
         ) : board === null ? (
-          <PageLoader />
+          <PageLoader fill />
         ) : (
           <ul className="space-y-2">
             {board.quotes.map((quote) => {

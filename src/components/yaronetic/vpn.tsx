@@ -1,3 +1,4 @@
+import { PageLoader } from "./page-loader";
 import { useEffect, useRef, useState } from "react";
 import { ChevronLeft, Copy, ShieldCheck, RefreshCw, Smartphone } from "lucide-react";
 import * as AlertDialog from "@radix-ui/react-alert-dialog";
@@ -227,13 +228,7 @@ export function VpnService({ onBack }: { onBack: () => void }) {
           <ShieldCheck className="size-12 text-accent" />
         </header>
         {!row && !failed ? (
-          <div
-            aria-label={t("Загрузка Connect", "Loading Connect", "Connect жүктелуде")}
-            className="mt-5 grid animate-pulse gap-3 sm:grid-cols-2"
-          >
-            <div className="h-52 rounded-3xl bg-subtle" />
-            <div className="h-52 rounded-3xl bg-subtle" />
-          </div>
+          <PageLoader label={t("Загрузка Connect", "Loading Connect", "Connect жүктелуде")} />
         ) : null}
         {failed ? (
           <div role="alert" className="mt-4 rounded-2xl border border-line p-4">

@@ -1,7 +1,9 @@
+import { PageLoader } from "./page-loader";
+import { useTx } from "@/lib/lang";
 import { FriendlyErrorText } from "@/components/yaronetic/section-unavailable";
 import { useCircleNest } from "@/lib/circle-history";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { LoaderCircle, Monitor, Smartphone, RefreshCw } from "lucide-react";
+import { Monitor, Smartphone, RefreshCw } from "lucide-react";
 import { BackButton } from "./back-button";
 import { buildSite, type SiteFile } from "@/lib/files/site-bundle";
 export type SiteSource = {
@@ -90,6 +92,7 @@ export function SitePreview({
   load: (signal: AbortSignal) => Promise<SiteSource[]>;
   onClose: () => void;
 }) {
+  const tx = useTx();
   const [files, setFiles] = useState<SiteFile[] | null>(null),
     [error, setError] = useState(""),
     [page, setPage] = useState(entry ?? ""),
@@ -223,10 +226,7 @@ export function SitePreview({
             style={{ width: mobile ? "390px" : "100%", maxWidth: "100%" }}
           />
         ) : !error ? (
-          <div role="status" className="grid place-content-center gap-3 text-center text-muted">
-            <LoaderCircle className="mx-auto size-6 animate-spin" />
-            Собираем файлы сайта…
-          </div>
+          <PageLoader fill label={tx({ ru: "Собираем файлы сайта…", en: "Preparing site files…", kk: "Сайт файлдары дайындалуда…" })} />
         ) : null}
       </div>
     </div>

@@ -7,7 +7,7 @@ import { RolePicker } from "./role-picker";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "@tanstack/react-router";
-import { Circle as CircleIcon, Download, MoreHorizontal, PanelLeft, Search, Settings, Share2, SlidersHorizontal, X } from "lucide-react";
+import { Check, Circle as CircleIcon, Download, MoreHorizontal, PanelLeft, Search, Settings, Share2, SlidersHorizontal, X } from "lucide-react";
 import { BackButton } from "@/components/yaronetic/back-button";
 import { toast } from "sonner";
 import { DesktopQrSignIn } from "@/components/yaronetic/desktop-qr-sign-in";
@@ -117,7 +117,7 @@ export function App({
   const [signIn, setSignIn] = useState(false);
   const [mcpOpen, setMcpOpen] = useState(false);
   const [sharing, setSharing] = useState(false);
-  const [shareUrl, setShareUrl] = useState<string | null>(null);
+  const [shareLink, setShareLink] = useState<{ url: string; copied: boolean } | null>(null);
   const [adminId, setAdminId] = useState<string | null>(null);
   const [banned, setBanned] = useState(false);
   const [interests, setInterests] = useState<InterestProfile | null>(null);
@@ -351,12 +351,12 @@ export function App({
       });
       const prefix = previewPathPrefix(window.location.hostname, window.location.pathname) ?? "";
       const url = `${window.location.origin}${prefix}/s/${id}`;
-      setShareUrl(url);
+      setShareLink({ url, copied: false });
       try {
         await navigator.clipboard.writeText(url);
-        toast("Ссылка скопирована");
+        setShareLink((open) => open?.url === url ? { url, copied: true } : open);
       } catch {
-        toast("Ссылка готова — скопируйте её");
+        // Some browsers require a fresh tap after publication. The copy button remains available.
       }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Не удалось создать ссылку");
@@ -844,7 +844,7 @@ export function App({
       />
       <MusicDock />
       <SoundBridge />
-      {shareUrl ? <ShareSheet url={shareUrl} onClose={() => setShareUrl(null)} /> : null}
+      {shareLink ? <ShareSheet key={shareLink.url} url={shareLink.url} copiedOnOpen={shareLink.copied} onClose={() => setShareLink(null)} /> : null}
       {headerMenu ? (
         <HeaderMenu
           onClose={() => setHeaderMenu(false)}
@@ -879,15 +879,18 @@ export function App({
   );
 }
 
-export function ShareSheet({ url, onClose }: { url: string; onClose: () => void }) {
+export function ShareSheet({ url, copiedOnOpen = false, onClose }: { url: string; copiedOnOpen?: boolean; onClose: () => void }) {
   const lang = useLang();
+  const tx = useTx();
   const [node, setNode] = useState<HTMLElement | null>(null);
+  const [copyResult, setCopyResult] = useState<"copied" | "failed" | null>(null);
+  const copied = copyResult === "copied" || (copyResult === null && copiedOnOpen);
   useEffect(() => setNode(document.body), []);
   if (!node) return null;
   return createPortal(
-    <div className="vv-sheet-scrim fixed inset-0 z-[75] flex items-end justify-center sm:items-center" role="presentation" onClick={onClose}>
+    <div className="vv-sheet-scrim fixed inset-0 z-[75] flex items-center justify-center p-3" role="presentation" onClick={onClose}>
       <div
-        className="vv-sheet w-full max-w-md p-4"
+        className="vv-sheet w-full max-w-md rounded-3xl! p-4"
         role="dialog"
         aria-modal="true"
         aria-labelledby="share-title"
@@ -902,7 +905,16 @@ export function ShareSheet({ url, onClose }: { url: string; onClose: () => void 
             </h2>
             <p className="mt-1 text-sm text-muted">{ui(lang, "shareNote")}</p>
           </div>
-          <button type="button" className="press inline-flex size-11 shrink-0 items-center justify-center rounded-2xl border border-line text-muted" aria-label={ui(lang,"share")} onClick={()=>{void shareOut({url,title:ui(lang,"shareTitle")});}}><Share2 className="size-4"/></button>
+          <button
+            type="button"
+            className="press inline-flex size-11 shrink-0 items-center justify-center rounded-2xl border border-line text-muted"
+            aria-label={ui(lang, "share")}
+            onClick={() => {
+              void shareOut({ url, title: ui(lang, "shareTitle") }).then((result) => {
+                if (result === "copy") setCopyResult("copied");
+              }, () => setCopyResult("failed"));
+            }}
+          ><Share2 className="size-4" aria-hidden="true" /></button>
           <button
             type="button"
             className="press hidden size-11 shrink-0 items-center justify-center rounded-2xl border border-line text-muted md:inline-flex"
@@ -912,7 +924,15 @@ export function ShareSheet({ url, onClose }: { url: string; onClose: () => void 
             <X className="size-4" />
           </button>
         </div>
-        <input readOnly className="field mt-3 font-mono text-xs" value={url} aria-label={ui(lang, "linkLabel")} onFocus={(event) => event.currentTarget.select()} />
+        <p role="status" className="mt-2 flex min-h-5 items-center gap-1.5 text-xs text-muted">
+          {copied ? <><Check className="size-4 shrink-0 text-accent" aria-hidden="true" />{ui(lang, "copied")}</> : null}
+          {copyResult === "failed" ? tx({
+            ru: "Не удалось скопировать. Выдели ссылку и скопируй вручную.",
+            en: "Couldn’t copy. Select the link to copy it manually.",
+            kk: "Көшіру мүмкін болмады. Сілтемені таңдап, қолмен көшіріңіз.",
+          }) : null}
+        </p>
+        <input readOnly className="field mt-1 font-mono text-xs" value={url} aria-label={ui(lang, "linkLabel")} onFocus={(event) => event.currentTarget.select()} />
         <div className="share-dialog-actions mt-3 grid grid-cols-2 gap-2">
           <button type="button" className="press inline-flex min-h-11 items-center justify-center rounded-2xl border border-line px-4 py-2 text-center text-sm" onClick={onClose}>
             {ui(lang, "close")}
@@ -920,9 +940,7 @@ export function ShareSheet({ url, onClose }: { url: string; onClose: () => void 
           <button
             type="button"
             className="press inline-flex min-h-11 items-center justify-center rounded-2xl bg-accent px-4 py-2 text-center text-sm font-medium text-accent-fg"
-            onClick={() => {
-              void copyText(url);
-            }}
+            onClick={() => { void copyText(url, { notify: false }).then((ok) => setCopyResult(ok ? "copied" : "failed")); }}
           >
             {ui(lang, "copyVerb")}
           </button>

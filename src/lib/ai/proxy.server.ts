@@ -22,7 +22,7 @@ import { calendarToolSchemas } from "@/lib/calendar/tools";
 import { invokeCalendarTool } from "@/lib/calendar/http.server";
 import { prepareMcp } from "@/lib/ai/mcp.server";
 import { loadAccountMcp } from "@/lib/ai/mcp-settings.server";
-import { chatIntent, chooseChatMcp, isLookupRequest, matchesMcpIntent, requestedImageModel } from "@/lib/ai/chat-intent";
+import { chatIntent, chooseChatMcp, defaultRequestedImageModel, firstPartyAction, isLookupRequest, matchesMcpIntent, requestedImageModel } from "@/lib/ai/chat-intent";
 import { fitChatContext, rejectsContextLength, resolveChatTokenBudget, verifiedRouteCaps } from "@/lib/ai/chat-context";
 import { peekBenchContext } from "@/lib/ai/bench.server";
 import { CHAT_CARD_GUIDE, CHAT_MATH_GUIDE } from "@/lib/ai/chat-format-guide";
@@ -1172,7 +1172,13 @@ async function handleChatRequest(request: Request): Promise<Response> {
 		const intentText = (content: unknown) => contentToText(content).split(/(?:^|\n\n)(?:Файл «|Приложен файл «)/u, 1)[0] ?? "";
 		const userAsk = intentText(lastUser?.content).slice(0, 4_000);
 		const userTurns = messages.filter(item => item.role === "user");
-		const intent = chatIntent(userAsk, intentText(userTurns.at(-2)?.content));
+		const previousContent = userTurns.at(-2)?.content;
+		const previousAsk = typeof previousContent === "string" ? intentText(previousContent) : "";
+		const intent = chatIntent(userAsk, previousAsk);
+		const firstParty = firstPartyAction(userAsk, previousAsk);
+		const langHeader = request.headers.get("x-vvvion-lang");
+		const lang = langHeader === "en" || langHeader === "kk" ? langHeader : "ru";
+		const tx = (ru: string, en: string, kk: string) => ({ ru, en, kk })[lang];
 		const customNativeTools = kind === "custom" && typeof body.nativeTools === "boolean" ? body.nativeTools : undefined;
 		const profile = modelProfile(model, kind, customNativeTools);
 		const { contextWindow, outputTokens } = resolveChatTokenBudget(model, targets, kind === "custom", body.maxTokens,
@@ -1188,8 +1194,40 @@ async function handleChatRequest(request: Request): Promise<Response> {
 		try {
 		const signal = armRun(actorUser, track, request, 24e4);
         const providerRouter = createProviderRouter(targets, (url, headers, body, signal, secret) => callChat(url, headers, applyChatReasoning(body, typeof body.model === "string" ? body.model : "", model, { choice: reasoningChoice, userText: userAsk, endpoint: url }), signal, secret), signal, undefined, { reasoning: reasoningOn && targets.some(target => reasoningCapability(target.model || model, model, target.url).kind !== "never"), nativeTools: kind === "custom" && typeof body.nativeTools === "boolean" ? body.nativeTools : undefined });
-        if (body.webSearch === true && userAsk) {
-          const rawQuery = userAsk;
+        const agent = readAgent(body);
+        // A foreground search button is an explicit override; account preferences still
+        // gate automatic requests. A disabled tool gets UI guidance, never model guesswork.
+        const consentTextOnly = !Array.isArray(lastUser?.content) && userAsk === contentToText(lastUser?.content).trim();
+        const canUseMcp = actorUser && userAsk && consentTextOnly && !intent.memory && !intent.calendar &&
+          !(agent.files && (intent.files || readScenarioFlag(body))) && !(agent.image && intent.image);
+        const registeredMcp = actorUser && canUseMcp ? await loadAccountMcp(actorUser).catch(() => []) : [];
+        const namedMcp = chooseChatMcp(registeredMcp, userAsk, true);
+        const explicit = firstParty && !namedMcp.length && !matchesMcpIntent(userAsk, []) &&
+          !intent.calendar && !intent.memory && consentTextOnly && !(agent.files && readScenarioFlag(body)) ? firstParty : null;
+        const isImage = explicit?.tool === "generate_image";
+        const ordinaryLookup = explicit?.tool === "web_search";
+        const imageRequest = explicit?.tool === "generate_image" || explicit?.tool === "send_web_image";
+        const blockedTool = (ordinaryLookup || imageRequest)
+          ? isImage && !agent.image ? "image"
+            : !isImage && !agent.web && body.webSearch !== true ? "web"
+            : imageRequest && !actorUser ? "account" : null
+          : null;
+        if (blockedTool) {
+          if (guest) {
+            const spent = await commitBuiltinGuest(request, guestSeal);
+            guestSeal = spent.seal;
+            if (spent.blocked) { disarmRun(actorUser, track); return seal(spent.blocked); }
+          }
+          const hint = blockedTool === "image"
+            ? tx("Генерация изображений выключена. Откройте «Настройки ИИ-чата → ИИ-агент» и включите «Рисовать картинки».", "Image generation is off. Open AI chat settings → AI agent and turn on Draw images.", "Сурет салу өшірулі. «ЖИ чат баптаулары → ЖИ агент» ішінен «Сурет салу» опциясын қосыңыз.")
+            : blockedTool === "web"
+              ? tx("Поиск выключен. Откройте «Настройки ИИ-чата → ИИ-агент» и включите «Поиск в интернете».", "Search is off. Open AI chat settings → AI agent and turn on Web search.", "Іздеу өшірулі. «ЖИ чат баптаулары → ЖИ агент» ішінен «Интернеттен іздеу» опциясын қосыңыз.")
+              : tx("Войдите в VVVion, чтобы добавить картинку в диалог.", "Sign in to VVVion to attach an image to the chat.", "Чатқа сурет қосу үшін VVVion аккаунтына кіріңіз.");
+          return seal(sseResponse(holdStream(streamFromText(hint, undefined, "", sink, false, false), request, actorUser, track, sink, { model })));
+        }
+        const autoSearch = ordinaryLookup && agent.web && explicit?.tool === "web_search";
+        if ((autoSearch || (body.webSearch === true && !imageRequest)) && userAsk) {
+          const rawQuery = autoSearch && explicit?.tool === "web_search" ? explicit.query : userAsk;
           const engine = isSearchEngine(typeof body.searchEngine === "string" ? body.searchEngine : "") ? body.searchEngine : "duck";
           const result = await searchWeb(rawQuery, engine, signal);
           sources = result.sources;
@@ -1197,27 +1235,29 @@ async function handleChatRequest(request: Request): Promise<Response> {
           sink.sources = sources;
           sink.search = searchSummary;
           const note = formatSearch(sources, result.summary.query, result.summary.status === "unavailable");
-          if (note) searchNote = `${note}\n\nРезультаты уже есть. Можно искать дальше самому через web_search.`;
+          if (note) searchNote = `${note}\n\nПоиск выполнен сервером. Используй эти результаты; не утверждай, что поиска не было. При необходимости можно искать дальше через web_search.`;
           console.info("[search]", { requested: engine, status: result.summary.status, engines: result.summary.used, count: sources.length, ms: result.summary.durationMs, cached: Boolean(result.summary.cached), attempts: result.summary.attempts.map(({engine,status,ms}) => ({engine,status,ms})) });
         }
-		const agent = readAgent(body);
         const wantDisk = Boolean(actorUser && agent.files && (intent.files || readScenarioFlag(body)));
-        const wantWebTools = agent.web && (body.webSearch === true || intent.web);
+        const wantWebTools = body.webSearch === true || (agent.web && intent.web);
         const wantWebImages = Boolean(actorUser && wantWebTools && intent.webImage);
         const previousImageIntent = chatIntent(intentText(userTurns.at(-2)?.content)).image;
-        const imageCandidate = Boolean(actorUser && agent.image && (intent.image || (previousImageIntent && userAsk.trim().length <= 100)));
+        const imageCandidate = Boolean(actorUser && agent.image && (isImage || intent.image || (previousImageIntent && userAsk.trim().length <= 100)));
         const wantCalendar = Boolean(actorUser && intent.calendar);
         const wantMemory = memoryOn && (intent.memory || isAboutUser(userAsk));
         // Never mix a remotely supplied tool response with private tool packs in the same turn.
         const privateTurn = wantDisk || wantMemory || wantCalendar || imageCandidate ||
           (Array.isArray(lastUser?.content) || intentText(lastUser?.content) !== contentToText(lastUser?.content));
         const mcpEndpoints = actorUser && userAsk && !privateTurn
-          ? chooseChatMcp(await loadAccountMcp(actorUser).catch(() => []), userAsk, wantWebTools || body.webSearch === true)
+          ? chooseChatMcp(registeredMcp, userAsk, wantWebTools || body.webSearch === true)
           : [];
         const scenario = readScenarioFlag(body);
         const imageModels = imageCandidate ? await listImageModels().catch(() => []) : [];
-        const chosenImage = imageCandidate ? requestedImageModel(userAsk, imageModels, chatIntent(userAsk).image ? process.env.AI_DEFAULT_IMAGE_MODEL : undefined) : null;
-        const wantImageTool = imageCandidate && (intent.image || chosenImage !== null);
+        const builtInImageChoice = typeof body.imageModel === "string" && imageModels.some(row => row.name === body.imageModel) ? body.imageModel : undefined;
+        const chosenImage = !imageCandidate ? null : isImage
+          ? defaultRequestedImageModel(userAsk, imageModels, builtInImageChoice || process.env.AI_DEFAULT_IMAGE_MODEL)
+          : requestedImageModel(userAsk, imageModels, chatIntent(userAsk).image ? process.env.AI_DEFAULT_IMAGE_MODEL : undefined);
+        const wantImageTool = imageCandidate && (isImage || intent.image || chosenImage !== null);
         const configuredImageLimit = Number(process.env.AI_MAX_AGENT_IMAGES);
         const imageLimit = Number.isInteger(configuredImageLimit) && configuredImageLimit >= 1 && configuredImageLimit <= 4 ? configuredImageLimit : 2;
         const enabledTools = [
@@ -1357,7 +1397,7 @@ ${CHAT_CARD_GUIDE}`,
                 } : null;
 				const target = targets[0];
 				if (pack && target) {
-                    if (!fitChatContext(messages, contextWindow, outputTokens, pack.tools)) return contextError();
+                    if (!imageRequest && !fitChatContext(messages, contextWindow, outputTokens, pack.tools)) return contextError();
 					if (guest) {
 						const spent = await commitBuiltinGuest(request, guestSeal);
 						guestSeal = spent.seal;
@@ -1373,7 +1413,7 @@ ${CHAT_CARD_GUIDE}`,
                       const missing = generatedImages.filter(url => !text.includes(`](${url})`));
                       return [text, ...missing.map(url => `![картинка](${url})`)].filter(Boolean).join("\n\n");
                     };
-                    const attemptMode = web || body.webSearch === true ? "web" : "chat";
+                    const attemptMode = web || searchSummary || body.webSearch === true ? "web" : "chat";
                     const explicitMcp = remote && matchesMcpIntent(userAsk, mcpEndpoints.flatMap(item => [item.label, ...(item.enabledTools ?? [])]));
                     const expectedTools = explicitMcp ? remote.tools.map(item => item.function.name)
                       : imageTool ? [chosenImage ? "generate_image" : "list_image_models"]
@@ -1411,6 +1451,61 @@ ${CHAT_CARD_GUIDE}`,
                           } finally { reader.releaseLock(); }
                         };
                         try {
+                          // Execute clear image requests in the application, not in a
+                          // text-model repair loop. No repeated paid call after a refusal.
+                          if (!remote && explicit && ((explicit.tool === "generate_image" && imageTool) || (explicit.tool === "send_web_image" && webImagePack))) {
+                            const tool = explicit.tool;
+                            const draw = tool === "generate_image";
+                            const label = draw ? tx("Рисую", "Drawing", "Салып жатырмын") : tx("Ищу фото", "Finding a photo", "Фото іздеп жатырмын");
+                            const step = (status: "running" | "done" | "error") => push("step", { id: "direct-image", tool, label, status });
+                            let reply: string;
+                            if (explicit.tool === "generate_image") {
+                              if (!explicit.prompt) reply = tx("Что нарисовать? Опишите сюжет и стиль.", "What should I draw? Describe the subject and style.", "Не салайын? Тақырыбы мен стилін сипаттаңыз.");
+                              else if (!chosenImage) reply = imageModels.length
+                                ? tx(`Укажите доступную модель: ${imageModels.slice(0, 8).map(row => row.displayName || row.name).join(", ")}.`, `Choose an available image model: ${imageModels.slice(0, 8).map(row => row.displayName || row.name).join(", ")}.`, `Қолжетімді сурет моделін таңдаңыз: ${imageModels.slice(0, 8).map(row => row.displayName || row.name).join(", ")}.`)
+                                : tx("Сейчас нет доступного генератора изображений. Настройка «Рисовать картинки» включена; нужен провайдер генерации.", "No image generator is available now. Draw images is enabled, but an image provider is required.", "Қазір қолжетімді сурет генераторы жоқ. «Сурет салу» қосулы, бірақ провайдер қажет.");
+                              else {
+                                step("running");
+                                const raw = await imageTool!.invoke(tool, { prompt: explicit.prompt, model_id: chosenImage });
+                                signal.throwIfAborted();
+                                const result = JSON.parse(raw) as { url?: string; error?: string };
+                                step(result.url ? "done" : "error");
+                                if (result.url) {
+                                  sink.imageUrl = result.url;
+                                  push("image", { url: result.url });
+                                }
+                                reply = result.url
+                                  ? tx("Картинка готова.", "The image is ready.", "Сурет дайын.")
+                                  : /диск.*мест|мест.*диск/i.test(result.error ?? "")
+                                    ? tx("На Диске не хватило места. Освободите место и попробуйте ещё раз.", "Disk is full. Free some space and try again.", "Дискте орын жетпеді. Орын босатып, қайта көріңіз.")
+                                    : tx("Генератор не вернул изображение. Попробуйте позже или укажите другую доступную модель.", "The image provider did not return an image. Try again later or choose another available model.", "Генератор сурет қайтармады. Кейінірек қайталаңыз немесе басқа модель таңдаңыз.");
+                              }
+                            } else if (!explicit.url && explicit.query.length < 2) {
+                              reply = tx("Какое фото найти? Укажите тему или HTTPS-ссылку.", "What photo should I find? Give me a subject or an HTTPS link.", "Қандай фото іздейін? Тақырыбын не HTTPS сілтемесін жіберіңіз.");
+                            } else {
+                              step("running");
+                              const raw = await webImagePack!.invoke(tool, explicit);
+                              signal.throwIfAborted();
+                              const result = JSON.parse(raw) as { attached?: boolean };
+                              step(result.attached ? "done" : "error");
+                              if (!result.attached && explicit.query.length >= 2 && web) {
+                                const search = await searchWeb(explicit.query, isSearchEngine(typeof body.searchEngine === "string" ? body.searchEngine : "") ? body.searchEngine : "duck", signal);
+                                sink.sources = search.sources;
+                                sink.search = search.summary;
+                                push("sources", { sources: sink.sources, search: sink.search });
+                              }
+                              reply = result.attached
+                                ? tx("Нашёл фото и прикрепил его с источником.", "I found and attached a photo with its source.", "Фотоны тауып, дереккөзімен қоса тіркедім.")
+                                : sink.sources?.length
+                                  ? tx("Не удалось прикрепить фото. Ниже источники, которые удалось найти.", "I couldn’t attach a photo. Here are the sources I found.", "Фото тіркелмеді. Табылған дереккөздер төменде.")
+                                  : tx("Искал, но не смог скачать подходящее фото. Попробуйте уточнить тему или пришлите прямую ссылку.", "I searched, but couldn’t download a matching photo. Try a more specific subject or a direct link.", "Іздедім, бірақ тиісті фото жүктелмеді. Тақырыпты нақтылаңыз немесе тікелей сілтеме жіберіңіз.");
+                            }
+                            await recordAttempt({ userId: actorUser, guestId: actorGuest, model, kind, mode: draw ? "image" : "web", ok: Boolean(sink.imageUrl || sink.sources?.length) });
+                            if (limitNotice) push("limit", limitNotice);
+                            await relay(streamFromText(reply, undefined, "", sink, false, false));
+                            return;
+                          }
+                          if (searchSummary) push("sources", { sources: sink.sources ?? sources, search: sink.search ?? searchSummary });
                           push("step", { id: "plan", tool: "plan", label: "Думаю над задачей", status: "running" });
                           const started = Date.now();
                           const counts: Record<string, number> = {};
@@ -1465,6 +1560,12 @@ ${CHAT_CARD_GUIDE}`,
                           const plan = [...steps].reverse().find((step) => step.id === "plan");
                           push("step", { id: "plan", tool: "plan", label: plan?.label || "Думаю над задачей", status: "done" });
                           if (direct) {
+                            if (autoSearch && (sink.sources?.length ?? 0) > 0 &&
+                                /(?:нет доступа|не могу).{0,45}(?:интернет|поиск)|(?:no access|cannot access|can['’]t access).{0,40}(?:internet|web|search)|интернетке\s+қол\s+жетімділік\s+жоқ/iu.test(direct.text)) {
+                              direct.text = tx("Поиск выполнен. Ниже найденные источники.", "The search is complete. The sources are below.", "Іздеу аяқталды. Табылған дереккөздер төменде.");
+                              direct.reason = "";
+                              delete direct.reactionReady;
+                            }
                             const modelAnswer = peelModelReaction(direct.text, true);
                             direct.text = modelAnswer.text;
                             const changes = local?.changes() ?? [];
@@ -1474,7 +1575,7 @@ ${CHAT_CARD_GUIDE}`,
                             const attemptId = await recordAttempt({ userId: actorUser, guestId: actorGuest, model, kind, mode: attemptMode, ok: true });
                             if (direct.usage?.total_tokens) void storeTokens(attemptId, direct.usage.total_tokens);
                             if (limitNotice) push("limit", limitNotice);
-                            if (body.webSearch === true || sink.sources?.length) push("sources", { sources: sink.sources ?? sources, search: sink.search ?? searchSummary });
+                            if (searchSummary || sink.sources?.length) push("sources", { sources: sink.sources ?? sources, search: sink.search ?? searchSummary });
                             const answer = direct.reactionReady && modelAnswer.reaction && modelAnswer.text
                               ? `${direct.text}\n\n[[reaction:${modelAnswer.reaction}]]` : direct.text;
                             await relay(streamFromText(answer, direct.usage, reasoningOn ? direct.reason : "", sink, direct.truncated, direct.reactionReady === true));
@@ -1516,7 +1617,7 @@ ${CHAT_CARD_GUIDE}`,
                           const attemptId = await recordAttempt({ userId: actorUser, guestId: actorGuest, model, kind, mode: attemptMode, ok: true });
                           const remember = (total: number) => { void storeTokens(attemptId, total); };
                           if (limitNotice) push("limit", limitNotice);
-                          if (body.webSearch === true) push("sources", { sources: sink.sources ?? sources, search: sink.search ?? searchSummary });
+                          if (searchSummary || body.webSearch === true) push("sources", { sources: sink.sources ?? sources, search: sink.search ?? searchSummary });
                           const type = upstreamNow.response.headers.get("content-type") || "";
                           if (type.includes("text/event-stream") || type.includes("text/plain")) {
                             await relay(recoverChatStream(normalizeSse(upstreamNow.response.body, secret, remember, sink, reasoningOn), async () => {
@@ -1563,7 +1664,7 @@ ${CHAT_CARD_GUIDE}`,
 				}
 			} catch (error) {
 				if (signal.aborted) throw error;
-				console.error("[mcp]", error instanceof Error ? error.message : "skip");
+				console.error("[chat-tools]", error instanceof Error ? error.message : "skip");
 			}
 		}
         if (!fitChatContext(messages, contextWindow, outputTokens)) return contextError();
@@ -1571,7 +1672,7 @@ ${CHAT_CARD_GUIDE}`,
         upstream = await providerRouter.send(payload);
         secret = upstream.secret ?? secret;
 		if (!upstream) return seal(json(502, { message: "Провайдер не ответил" }));
-		const mode = body.webSearch === true ? "web" : "chat";
+		const mode = searchSummary || body.webSearch === true ? "web" : "chat";
 		if (upstream.failed) {
 			disarmRun(actorUser, track);
 			await recordAttempt({
@@ -1593,7 +1694,7 @@ ${CHAT_CARD_GUIDE}`,
 				return seal(spent.blocked);
 			}
 		}
-		const lead = body.webSearch === true ? sse("sources", { sources, search: searchSummary }) : null;
+		const lead = searchSummary ? sse("sources", { sources, search: searchSummary }) : null;
 		const type = upstream.response.headers.get("content-type") || "";
 		if (!upstream.response.body) {
 			disarmRun(actorUser, track);

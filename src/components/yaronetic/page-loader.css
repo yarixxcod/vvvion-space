@@ -1,0 +1,102 @@
+/* The Android 4.0.2 mark: fixed optical bounds and one orbiting highlight. */
+.vv-orbit-mark {
+  display: block;
+  flex: none;
+  inline-size: clamp(4.25rem, 12vw, 6rem);
+  aspect-ratio: 1;
+  overflow: visible;
+  color: var(--accent);
+  background: radial-gradient(circle closest-side, color-mix(in srgb, currentColor 21%, transparent), transparent);
+}
+
+.vv-orbit-mark--compact {
+  inline-size: 1.625rem;
+}
+
+.vv-orbit-inline {
+  display: inline-grid;
+  place-items: center;
+  vertical-align: middle;
+}
+
+.vv-orbit-mark__glint {
+  transform-origin: 50% 50%;
+  transform: rotate(-48deg);
+  animation: vv-orbit-turn 2350ms linear infinite;
+}
+
+@keyframes vv-orbit-turn {
+  to { transform: rotate(312deg); }
+}
+
+.vv-page-loader {
+  display: grid;
+  place-items: center;
+  inline-size: 100%;
+  min-inline-size: 0;
+  min-block-size: clamp(11rem, 44svh, 30rem);
+  padding: .75rem;
+}
+
+.vv-page-loader--viewport {
+  min-block-size: 100svh;
+  min-block-size: 100dvh;
+  padding-block: max(.75rem, env(safe-area-inset-top)) max(.75rem, env(safe-area-inset-bottom));
+}
+
+.vv-page-loader[data-page-loader="inline"] {
+  min-block-size: 3rem;
+  padding: .375rem;
+}
+
+/* Full-height route fallbacks, known flex hosts, and replaced file/preview panels. */
+.vv-page-loader[data-loader-fill="true"],
+:where([data-circle], [data-circle-pane], .chat-paper) > .vv-page-loader[data-page-loader="section"] {
+  flex: 1 1 0%;
+  align-self: stretch;
+  block-size: 100%;
+  min-block-size: 0;
+}
+
+.vv-page-loader__status {
+  display: grid;
+  justify-items: center;
+  gap: .25rem;
+  max-inline-size: 22rem;
+  min-inline-size: 0;
+  text-align: center;
+}
+
+.vv-page-loader__wordmark {
+  margin-block-start: .35rem;
+  font-family: var(--font-display, system-ui);
+  font-size: clamp(1rem, 2vw, 1.25rem);
+  font-weight: 650;
+  letter-spacing: .115em;
+  line-height: 1.15;
+}
+
+.vv-page-loader__label {
+  color: var(--muted);
+  font-size: .8125rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 48rem) {
+  .vv-orbit-mark:not(.vv-orbit-mark--compact) { inline-size: 5.25rem; }
+}
+
+@media (min-width: 75rem) {
+  .vv-orbit-mark:not(.vv-orbit-mark--compact) { inline-size: 6rem; }
+}
+
+@media (max-height: 30rem) {
+  .vv-orbit-mark:not(.vv-orbit-mark--compact) { inline-size: 4rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vv-orbit-mark__glint { animation: none; }
+}
+
+:where(.vv-lowend, .vv-reduce-motion) .vv-orbit-mark__glint { animation: none; }

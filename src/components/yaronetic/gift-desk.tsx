@@ -1,3 +1,4 @@
+import { PageLoader } from "./page-loader";
 import { localizeKnownUiError } from "@/lib/public-ui-error";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -104,9 +105,7 @@ export function GiftDesk({ balance, verified, onDone, onNeed }: { balance: numbe
         </label>
       </section>
       {deskState === "loading" && gifts.length === 0 ? (
-        <div role="status" className="grid gap-2 sm:grid-cols-2" aria-label="Загружаем подарки">
-          {[0, 1, 2, 3].map((item) => <div key={item} className="h-36 animate-pulse rounded-3xl border border-line bg-subtle motion-reduce:animate-none" />)}
-        </div>
+        <PageLoader />
       ) : null}
       {deskState === "error" ? (
         <div role="alert" className="rounded-2xl border border-line bg-elev p-4 text-sm">
@@ -223,7 +222,7 @@ export function GiftCollectionCard() {
         <span className="rounded-full bg-subtle px-3 py-1 text-xs text-muted">{items.length}</span>
       </div>
       <p className="mt-1 text-xs text-muted">{tx({ ru: "Подарки, которые вы получили или купили себе. Можно оставить на память или продать за вубли.", en: "Keep gifts you've received or bought for yourself, or sell them for Vubli.", kk: "Алынған немесе өзіңізге сатып алған сыйлықтарды сақтауға не Вублиге сатуға болады." })}</p>
-      {loading ? <p className="mt-3 text-sm text-muted">{tx({ ru: "Загружаем коллекцию…", en: "Loading collection…", kk: "Жинақ жүктелуде…" })}</p> : items.length === 0 ? <p className="mt-3 text-sm text-faint">{tx({ ru: "Пока подарков нет.", en: "No gifts yet.", kk: "Сыйлықтар әлі жоқ." })}</p> : (
+      {loading ? <PageLoader compact label={tx({ ru: "Загружаем коллекцию…", en: "Loading collection…", kk: "Жинақ жүктелуде…" })} /> : items.length === 0 ? <p className="mt-3 text-sm text-faint">{tx({ ru: "Пока подарков нет.", en: "No gifts yet.", kk: "Сыйлықтар әлі жоқ." })}</p> : (
         <ul className="mt-3 grid grid-cols-2 gap-2">
           {items.map((item) => (
             <li key={item.id} className="flex min-w-0 flex-col items-center rounded-2xl border border-line bg-bg p-3 text-center">

@@ -729,13 +729,9 @@ function FeedSession({ owner }: { owner: string }) {
         />
       </PostEditorDialog>
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-        <div className="mx-auto w-full min-w-0 max-w-3xl px-3 pb-6 sm:px-5">
+        <div className={cn("mx-auto w-full min-w-0 max-w-3xl px-3 pb-6 sm:px-5", posts === null && "h-full")}>
           {posts === null ? (
-            <div className="space-y-3 px-1 py-4" aria-busy="true" aria-label={copy("loading")}>
-              <div className="h-4 w-2/3 animate-pulse rounded bg-subtle" />
-              <div className="h-4 w-full animate-pulse rounded bg-subtle" />
-              <div className="h-4 w-5/6 animate-pulse rounded bg-subtle" />
-            </div>
+            <PageLoader fill label={copy("loading")} />
           ) : error && isNetworkError(error) ? (
             <SectionUnavailable retry={() => void refresh()} />
           ) : error ? (

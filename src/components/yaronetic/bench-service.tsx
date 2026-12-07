@@ -137,7 +137,7 @@ export function BenchService({ onBack }: { onBack?: () => void }) {
         {data?.source.fetchedAt ? <span>BenchGecko · {s.updated}: {dateLabel(data.source.fetchedAt, lang)}</span> : null}
         {data?.source.stale || (error && models) ? <span role="status">{sourceDown ? s.sourceDown : s.stale}</span> : null}
       </div>
-      {!models && loading ? <div className="grid min-h-28 place-items-center" aria-label={s.loading}><PageLoader label={s.loading} /></div> : null}
+      {!models && loading ? <PageLoader label={s.loading} /> : null}
       {!models && error ? <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-elev p-4"><p role="status">{s.error}</p><button type="button" className="press min-h-11 rounded-xl bg-subtle px-4 text-sm" onClick={retry}>{s.retry}</button></div> : null}
       {models ? <>
         <label className="inline-flex min-h-11 flex-wrap items-center gap-2 text-sm text-muted">

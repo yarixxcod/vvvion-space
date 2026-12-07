@@ -1,3 +1,4 @@
+import { PageLoader } from "./page-loader";
 import { useEffect, useState } from "react";
 import { ArrowLeft, LockKeyhole } from "lucide-react";
 import { PersonFace } from "@/components/yaronetic/person-face";
@@ -45,7 +46,7 @@ export function AgentThread({ profile, onProfile, onBack }: {
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-5" aria-live="polite">
         {error ? <p className="text-sm text-danger">{tx({ ru: "Не удалось загрузить уведомления.", en: "Could not load notifications.", kk: "Ескертулер жүктелмеді." })}</p> : null}
         {!error && chat?.messages.length === 0 ? <p className="text-sm text-muted">{tx({ ru: "Здесь появятся объявления и уведомления VVVion Space.", en: "VVVion Space announcements and notifications will appear here.", kk: "VVVion Space хабарландырулары мен ескертулері осында шығады." })}</p> : null}
-        {!chat && !error ? <p className="text-sm text-muted">{tx({ ru: "Загрузка…", en: "Loading…", kk: "Жүктелуде…" })}</p> : null}
+        {!chat && !error ? <PageLoader fill /> : null}
         <ol className="mx-auto grid max-w-xl gap-3">
           {chat?.messages.map((message) => (
             <li key={message.id} className="rounded-2xl border border-line bg-elev p-4">

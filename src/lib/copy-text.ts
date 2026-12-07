@@ -1,33 +1,39 @@
 import { toast } from "sonner";
 import { txNow } from "@/lib/lang";
 
-export async function copyText(value: string) {
+export async function copyText(value: string, { notify = true }: { notify?: boolean } = {}) {
+  let copied = false;
   try {
     if (navigator.clipboard?.writeText) {
       await navigator.clipboard.writeText(value);
-      toast(txNow({ ru: "Скопировано", en: "Copied", kk: "Көшірілді" }));
-      return true;
+      copied = true;
     }
   } catch {
     /* fall through */
   }
-  try {
+  if (!copied) {
+    const focused = document.activeElement;
     const area = document.createElement("textarea");
-    area.value = value;
-    area.setAttribute("readonly", "");
-    area.style.position = "fixed";
-    area.style.top = "0";
-    area.style.left = "-9999px";
-    document.body.appendChild(area);
-    area.focus();
-    area.select();
-    const ok = document.execCommand("copy");
-    area.remove();
-    if (!ok) throw new Error("copy");
-    toast(txNow({ ru: "Скопировано", en: "Copied", kk: "Көшірілді" }));
-    return true;
-  } catch {
-    toast.error(txNow({ ru: "Не удалось скопировать", en: "Could not copy", kk: "Көшіру мүмкін болмады" }));
-    return false;
+    try {
+      area.value = value;
+      area.setAttribute("readonly", "");
+      area.style.position = "fixed";
+      area.style.top = "0";
+      area.style.left = "-9999px";
+      document.body.appendChild(area);
+      area.focus({ preventScroll: true });
+      area.select();
+      copied = document.execCommand("copy");
+    } catch {
+      /* leave the link available for manual copying */
+    } finally {
+      area.remove();
+      if (focused instanceof HTMLElement && focused.isConnected) focused.focus({ preventScroll: true });
+    }
   }
+  if (notify) {
+    if (copied) toast(txNow({ ru: "Скопировано", en: "Copied", kk: "Көшірілді" }));
+    else toast.error(txNow({ ru: "Не удалось скопировать", en: "Could not copy", kk: "Көшіру мүмкін болмады" }));
+  }
+  return copied;
 }

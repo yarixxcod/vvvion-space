@@ -1,3 +1,5 @@
+import { PageLoader } from "./page-loader";
+import { useTx } from "@/lib/lang";
 import { FriendlyErrorText } from "@/components/yaronetic/section-unavailable";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -68,6 +70,7 @@ export function ImageViewer({
   onClose: () => void;
   navigation?: { index: number; total: number; previous: () => void; next: () => void };
 }) {
+  const tx = useTx();
   const [file, setFile] = useState<File | null>(null);
   const [error, setError] = useState("");
   const [painted, setPainted] = useState(false);
@@ -182,7 +185,7 @@ export function ImageViewer({
             className={zoom ? "mx-auto max-w-none" : "absolute inset-0 m-auto max-h-full max-w-full object-contain"}
           />
         ) : (
-          <Loader2 aria-label="Загружаю фото" className="absolute inset-0 m-auto size-8 animate-spin" />
+          <PageLoader fill label={tx({ ru: "Загружаю фото…", en: "Loading the photo…", kk: "Фото жүктелуде…" })} />
         )}
       </div>
       <footer className="shrink-0 border-t border-white/15 px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-5">

@@ -420,7 +420,7 @@ function MessengerSession({ owner, openRoom, onThreadOpen }: { owner: string; op
             <header className="border-b border-line p-2 pt-[max(0.5rem,env(safe-area-inset-top))] lg:pt-2">
               <BackButton onClick={closeRoom} label={tx({ ru: "К списку", en: "Back to chats", kk: "Чаттар тізіміне оралу" })} />
             </header>
-            {error || loadedRooms ? <SectionUnavailable retry={() => void refreshLists()} /> : <PageLoader />}
+            {error || loadedRooms ? <SectionUnavailable retry={() => void refreshLists()} /> : <PageLoader fill />}
           </div>
         ) : (
           <div className="grid h-full place-items-center px-6 text-center">
@@ -1111,14 +1111,14 @@ export function Thread({ room, owner, onBack, outbox, canWrite, otherRooms, onRo
           if (stick.current) setWaiting(0);
         }}
       >
-        <div className="mx-auto w-full max-w-[46rem] space-y-1.5">
+        <div className={cn("mx-auto w-full max-w-[46rem] space-y-1.5", rendered === null && !loadFailure && "h-full")}>
         {((hasMore ?? ((messages?.filter(message => !message.id.startsWith("local-")).length ?? 0) >= 120))) ? (
           <button type="button" className="mx-auto mb-3 block min-h-11 rounded-xl border border-line bg-elev px-4 text-sm text-muted" disabled={loadingOlder} onClick={() => void loadOlder()}>
             {loadingOlder ? tx({ ru: "Загружаем…", en: "Loading…", kk: "Жүктелуде…" }) : tx({ ru: "Показать более ранние сообщения", en: "Show earlier messages", kk: "Бұрынғы хабарламаларды көрсету" })}
           </button>
         ) : null}
         {rendered === null ? (
-          loadFailure ? <SectionUnavailable retry={() => void pull().catch(() => undefined)} /> : <PageLoader />
+          loadFailure ? <SectionUnavailable retry={() => void pull().catch(() => undefined)} /> : <PageLoader fill />
         ) : rendered.length === 0 ? (
           <p className="text-sm text-muted">{tx({ ru: "Напишите первое сообщение, отправьте стикер или голосовое.", en: "Send the first message, sticker or voice note.", kk: "Алғашқы хабарламаны, стикерді немесе дауыстық хабарламаны жіберіңіз." })}</p>
         ) : (
@@ -1507,7 +1507,7 @@ function RoomGalleryImage({ file, onClose, navigation }: { file: FileMeta; onClo
 
 function Shot({ file, pile, style, onOpen }: { file: FileMeta; pile: boolean; style?: CSSProperties; onOpen: (file: FileMeta) => void }) {
   const url = useRoomImage(file);
-  if (!url) return pile ? null : <LoaderMark className="vv-loader-sm mt-1.5" />;
+  if (!url) return pile ? null : <LoaderMark className="mt-1.5" />;
   return (
     <button type="button" className={cn("block text-left", pile && "absolute")} style={style} onClick={() => onOpen(file)}>
       <img src={url} loading="lazy" decoding="async" alt={file.name} className={cn("rounded-xl object-cover", pile ? "h-[6.1rem] w-[7.1rem] shadow-md ring-2 ring-bg" : "max-h-44 max-w-[15rem] rounded-2xl")} />

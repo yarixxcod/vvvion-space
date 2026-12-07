@@ -1,3 +1,4 @@
+import { PageLoader } from "./page-loader";
 import { localizeKnownUiError } from "@/lib/public-ui-error";
 import { FriendlyErrorText } from "@/components/yaronetic/section-unavailable";
 import { pushBackLayer } from "@/lib/app-back";
@@ -214,13 +215,7 @@ export function DocumentEditor({
         </div>
       ) : null}
       {!loaded && !error ? (
-        <div
-          role="status"
-          className="grid flex-1 place-content-center gap-3 text-center text-muted"
-        >
-          <LoaderCircle className="mx-auto size-6 animate-spin" />
-          {tx({ ru: "Загружаем файл…", en: "Loading the file…", kk: "Файл жүктелуде…" })}
-        </div>
+        <PageLoader fill label={tx({ ru: "Загружаем файл…", en: "Loading the file…", kk: "Файл жүктелуде…" })} />
       ) : loaded?.word ? (
         <div className="min-h-0 flex-1 overflow-y-auto p-3 sm:p-6">
           <div className="mx-auto max-w-3xl space-y-2 rounded-2xl border border-line bg-elev p-4 sm:p-8">

@@ -1,3 +1,4 @@
+import { PageLoader } from "./page-loader";
 import { useEffect, useId, useState, type ReactNode } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { ArrowLeft, Copy, EyeOff, Flag, Forward, History, Pencil, Reply, Shield, Trash2, Users, X } from "lucide-react";
@@ -91,7 +92,7 @@ export function CircleContacts({ peerId, onChanged, historyAction }: { peerId?: 
           {historyAction}
         </div>
       ) : blocked === null ? (
-        <p className="text-sm text-muted">{tx({ ru: "Загрузка…", en: "Loading…", kk: "Жүктелуде…" })}</p>
+        <PageLoader compact />
       ) : blocked.length ? (
         <ul className="grid gap-2">
           {blocked.map((person) => <li key={person.id} className="flex items-center justify-between gap-2">
@@ -237,7 +238,7 @@ export function CircleGroupActions({ roomId, onChanged, onLeave, historyAction }
         {owner && <button type="button" className={control} disabled={busy} onClick={() => void revokeLink()}>{tx({ ru: "Отозвать ссылку", en: "Revoke invite link", kk: "Сілтеменің күшін жою" })}</button>}
         {historyAction}
         <button type="button" className={control + " text-danger"} disabled={busy} onClick={() => void leave()}>{tx({ ru: "Покинуть группу", en: "Leave group", kk: "Топтан шығу" })}</button>
-      </div> : <p className="text-sm text-muted">{tx({ ru: "Загрузка…", en: "Loading…", kk: "Жүктелуде…" })}</p>}
+      </div> : <PageLoader compact />}
     </Controls>
   );
 }

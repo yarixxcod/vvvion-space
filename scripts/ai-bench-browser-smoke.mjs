@@ -27,7 +27,46 @@ const models = [
 async function assertGuestCanBrowse(page, lang) {
   const auth = await page.request.get(base + "/api/auth/get-session");
   assert.ok(!(await auth.json())?.user, "public benchmark visitor has no session");
+
+  // Delay the real catalog request so its actual UI stays visible long enough to measure.
+  const api = base + "/api/ai-bench";
+  let finish;
+  const held = new Promise(resolve => { finish = resolve; });
+  const defer = async route => { await held; await route.continue(); };
+  await page.route(api, defer);
   const response = await page.goto(`${base}/ai-bench?lang=${lang}`);
+  try {
+    const frame = page.locator('[data-ai-bench] [data-page-loader="section"]');
+    const status = frame.getByRole("status");
+    await status.waitFor();
+    assert.equal(await status.locator(".vv-page-loader__label").innerText(), {
+      ru: "Загружаю каталог моделей",
+      en: "Loading model catalog",
+      kk: "Үлгілер каталогы жүктелуде",
+    }[lang]);
+    const mark = status.locator(".vv-orbit-mark");
+    assert.equal(await mark.getAttribute("aria-hidden"), "true");
+    const bounds = await frame.boundingBox();
+    const center = await status.boundingBox();
+    const optical = await mark.boundingBox();
+    const width = page.viewportSize().width;
+    assert.equal(Math.round(optical.width), width >= 1200 ? 96 : width >= 768 ? 84 : 68);
+    assert.ok(Math.abs(optical.width - optical.height) < 1);
+    assert.ok(optical.x >= 0 && optical.x + optical.width <= width + 1);
+    assert.ok(Math.abs(bounds.x + bounds.width / 2 - (center.x + center.width / 2)) < 2);
+    assert.ok(Math.abs(bounds.y + bounds.height / 2 - (center.y + center.height / 2)) < 2);
+    const glint = mark.locator(".vv-orbit-mark__glint");
+    assert.equal(await glint.evaluate(el => getComputedStyle(el).animationName), "vv-orbit-turn");
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    assert.equal(await glint.evaluate(el => getComputedStyle(el).animationName), "none");
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    // The 320px case targets the loading state; the pre-existing compare table
+    // and the rest of the catalog checks remain at the supported 390px baseline.
+    if (width === 320) await page.setViewportSize({ width: 390, height: 840 });
+  } finally {
+    finish();
+    await page.unroute(api, defer);
+  }
   assert.equal(response?.status(), 200);
   assert.equal(new URL(page.url()).pathname, "/ai-bench");
   assert.equal(new URL(page.url()).searchParams.get("lang"), lang);
@@ -123,7 +162,7 @@ try {
   assert.equal(found?.benchmarks[0]?.sourceUrl, "https://benchgecko.ai/benchmark/gsm8k");
   assert.equal(publicCatalog.models.find(row => row.id === "fixture-unknown")?.score, undefined);
   assert.doesNotMatch(JSON.stringify(publicCatalog), /fixture-key|example.invalid/);
-  for (const [width, lang] of [[390, "ru"], [1280, "en"], [390, "kk"]]) {
+  for (const [width, lang] of [[320, "ru"], [390, "kk"], [820, "en"], [1280, "en"]]) {
     const browser = await chromium.launch({
       executablePath: process.env.CHROMIUM_PATH || undefined,
       args: ["--no-sandbox", "--disable-dev-shm-usage", ...(process.env.CHROMIUM_SINGLE_PROCESS === "1" ? ["--no-zygote", "--single-process", "--disable-gpu"] : [])],

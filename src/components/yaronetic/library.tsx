@@ -787,7 +787,7 @@ export function Reader({
                 dangerouslySetInnerHTML={{ __html: chapter.html }}
               />
             ) : fail ? null : (
-              <PageLoader />
+              <PageLoader fill />
             )}
           </div>
         )}

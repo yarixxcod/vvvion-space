@@ -15,7 +15,7 @@ import {
 import { toast } from "sonner";
 import { DocPreview } from "@/components/yaronetic/doc-preview";
 import { FileVideo } from "@/components/yaronetic/fit-video";
-import { PageLoader } from "./page-loader";
+import { PageLoader, ViewportLoader } from "./page-loader";
 import { Mark } from "@/components/yaronetic/mark";
 import { Wordmark } from "@/components/yaronetic/wordmark";
 import {
@@ -39,7 +39,7 @@ const CACHE_LIMIT = 48 * 1024 * 1024;
 const spin = "size-5 animate-spin motion-reduce:animate-none";
 
 export function ShareLoading() {
-  return <div className="mx-auto min-h-dvh max-w-3xl px-5" aria-busy="true"><PageLoader /></div>;
+  return <ViewportLoader />;
 }
 
 async function openSink(name: string): Promise<FileSink | "cancel" | null> {
@@ -267,8 +267,8 @@ export function SharePage({ token, data }: { token: string; data: SharePageData 
         ) : null}
         <div aria-busy={opening} className="relative mt-4">
           {opening ? (
-            <div className="absolute inset-0 z-20 flex justify-center rounded-3xl bg-bg/85 pt-8 backdrop-blur-sm">
-              <PageLoader />
+            <div className="absolute inset-0 z-20 flex rounded-3xl bg-bg/85 backdrop-blur-sm">
+              <PageLoader fill />
             </div>
           ) : null}
           {file ? (

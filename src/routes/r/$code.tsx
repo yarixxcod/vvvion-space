@@ -1,7 +1,6 @@
 import { useEffect } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { Wordmark } from "@/components/yaronetic/wordmark";
-import { PageLoader } from "@/components/yaronetic/page-loader";
+import { ViewportLoader } from "@/components/yaronetic/page-loader";
 
 const ROBOTS = "noindex, nofollow, noarchive, nosnippet, noimageindex";
 const CODE = /^[a-z0-9]{8}$/;
@@ -35,10 +34,5 @@ function InvitePage() {
     }
     void navigate({ to: "/", replace: true });
   }, [code, navigate]);
-  return (
-    <div className="flex h-dvh flex-col items-center justify-center px-6 text-center">
-      <Wordmark large />
-      <PageLoader compact />
-    </div>
-  );
+  return <ViewportLoader />;
 }
