@@ -3,7 +3,8 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { AdminActionDialog } from "@/components/yaronetic/admin-action-dialog";
 import { adminDate } from "@/lib/admin-date";
 import { useCurrentUser } from "@/lib/auth/use-current-user";
-import { useLang, useTx } from "@/lib/lang";
+import { readUiLang, txNow, useLang, useTx } from "@/lib/lang";
+import { localizeKnownUiError } from "@/lib/public-ui-error";
 import { toast } from "sonner";
 import { PageLoader } from "@/components/yaronetic/page-loader";
 import { labelOf, REPORT_REASONS, sanctionFits, SANCTIONS, TICKET_STATUSES } from "@/lib/social/support-core";
@@ -117,8 +118,8 @@ type Pane = (typeof PANES)[number][0];
 type Staff = { id: string; name: string };
 type Overview = Awaited<ReturnType<typeof supportOverview>>;
 
-function errOf(error: unknown, fallback: string) {
-  return error instanceof Error && error.message ? error.message : fallback;
+function errOf(error: unknown, fallback: Record<ReturnType<typeof readUiLang>, string>) {
+  return localizeKnownUiError(error, readUiLang()) ?? txNow(fallback);
 }
 
 export function ModerationDesk({ journal }: { journal: ReactNode }) {
@@ -318,7 +319,7 @@ function TicketCard({ id, staffId, onBack }: { id: string; staffId: string; onBa
         assignee_id: next.assigneeId === undefined ? current.ticket.assignee_id : next.assigneeId } });
       setSaved("Сохранено");
       setRev((n) => n + 1);
-    }).catch((error: unknown) => toast.error(errOf(error, "Не сохранилось"))).finally(() => setBusy(false));
+    }).catch((error: unknown) => toast.error(errOf(error, { ru: "Не сохранилось", en: "Could not save", kk: "Сақтау мүмкін болмады" }))).finally(() => setBusy(false));
   }
   return (
     <div>
@@ -363,7 +364,7 @@ function TicketCard({ id, staffId, onBack }: { id: string; staffId: string; onBa
         setBusy(true);
         void adminReply({ data: { id, body: text, internal } })
           .then(() => { draft({ text: "", internal }); toast(internal ? "Заметка сохранена" : "Ответ отправлен"); setRev((n) => n + 1); })
-          .catch((error: unknown) => toast.error(errOf(error, "Не отправилось"))).finally(() => setBusy(false));
+          .catch((error: unknown) => toast.error(errOf(error, { ru: "Не отправилось", en: "Could not send", kk: "Жіберу мүмкін болмады" }))).finally(() => setBusy(false));
       }}>
         <select className="field h-9" disabled={busy || !templates} aria-label="Шаблон" value="" onChange={(event) => { const found = templates?.find((item) => item.id === event.target.value); if (found) draft({ text: found.body, internal }); }}>
           <option value="">Шаблон</option>
@@ -422,7 +423,7 @@ function ReportsPane({ preset, queue }: { preset: string; queue: boolean }) {
             setBulkBusy(true);
             void dismissReports({ data: selection })
               .then((res) => { toast(res.n === selection.length ? `Отклонено: ${res.n}` : `Отклонено: ${res.n} из ${selection.length}. Остальные уже заняты или закрыты.`); reload(); })
-              .catch((error: unknown) => toast.error(errOf(error, "Не отклонилось"))).finally(() => setBulkBusy(false));
+              .catch((error: unknown) => toast.error(errOf(error, { ru: "Не отклонилось", en: "Could not dismiss the reports", kk: "Шағымдарды қабылдамау мүмкін болмады" }))).finally(() => setBulkBusy(false));
           } });
         }}>Отклонить выбранные ({picked.length})</button>
       ) : null}
@@ -474,7 +475,7 @@ function Decision({ row, onDone }: { row: DeskReport; onDone: () => void }) {
         setBusy(true);
         void decideReport({ data: { id: row.id, action, reason, days } })
           .then(() => { toast("Решение сохранено"); onDone(); })
-          .catch((error: unknown) => toast.error(errOf(error, "Решение не сохранилось"))).finally(() => setBusy(false));
+          .catch((error: unknown) => toast.error(errOf(error, { ru: "Решение не сохранилось", en: "Could not save the decision", kk: "Шешімді сақтау мүмкін болмады" }))).finally(() => setBusy(false));
       } });
     }}>
       <div className="flex flex-wrap gap-2">
@@ -482,7 +483,7 @@ function Decision({ row, onDone }: { row: DeskReport; onDone: () => void }) {
           title: "Взять жалобу себе?", detail, action: () => {
             setBusy(true);
             void claimReport({ data: row.id }).then(() => { toast("Жалоба у вас"); onDone(); })
-              .catch((error: unknown) => toast.error(errOf(error, "Не взялось"))).finally(() => setBusy(false));
+              .catch((error: unknown) => toast.error(errOf(error, { ru: "Не взялось", en: "Could not claim the report", kk: "Шағымды өзіңізге алу мүмкін болмады" }))).finally(() => setBusy(false));
           },
         })}>Взять себе</button> : null}
         <select className="field h-8 w-auto" disabled={busy} aria-label="Мера модерации" value={action} onChange={(event) => setAction(event.target.value)}>
@@ -516,7 +517,7 @@ function AppealsPane() {
       detail: `${row.name} · ${labelOf(ACTIONS, row.kind)}. Другие ограничения останутся без изменений.`, action: () => {
         setBusy(true);
         void resolveAppeal({ data: { id: row.id, lift } }).then(() => { toast(lift ? "Ограничение снято" : "Решение сохранено"); load(); })
-          .catch((error: unknown) => toast.error(errOf(error, "Не сохранилось"))).finally(() => setBusy(false));
+          .catch((error: unknown) => toast.error(errOf(error, { ru: "Не сохранилось", en: "Could not save", kk: "Сақтау мүмкін болмады" }))).finally(() => setBusy(false));
       } });
   }
   if (failed) return <LoadFailure retry={load} />;
@@ -625,7 +626,7 @@ function TemplatesPane() {
                 <button type="button" className="press h-8 rounded-xl border border-line px-2 text-xs text-danger" disabled={busy} onClick={() => confirm({ title: "Удалить шаблон?", detail: `«${row.title}» больше нельзя будет использовать в ответах.`, danger: true, action: () => {
                   setBusy(true);
                   void deleteTemplate({ data: row.id }).then(() => { toast("Шаблон удалён"); load(); })
-                    .catch((error: unknown) => toast.error(errOf(error, "Не удалился"))).finally(() => setBusy(false));
+                    .catch((error: unknown) => toast.error(errOf(error, { ru: "Не удалился", en: "Could not delete the template", kk: "Үлгіні өшіру мүмкін болмады" }))).finally(() => setBusy(false));
                 } })}>Удалить</button>
               </div>
             </li>
@@ -638,7 +639,7 @@ function TemplatesPane() {
         setBusy(true);
         void saveTemplate({ data: { id: id || undefined, title, body } })
           .then(() => { toast("Шаблон сохранён"); setId(""); setTitle(""); setBody(""); load(); })
-          .catch((error: unknown) => toast.error(errOf(error, "Не сохранилось"))).finally(() => setBusy(false));
+          .catch((error: unknown) => toast.error(errOf(error, { ru: "Не сохранилось", en: "Could not save", kk: "Сақтау мүмкін болмады" }))).finally(() => setBusy(false));
       }}>
         <p className="text-sm font-medium">{id ? "Правка шаблона" : "Новый шаблон"}</p>
         <input className="field mt-2" placeholder="Название" value={title} onChange={(event) => setTitle(event.target.value)} />

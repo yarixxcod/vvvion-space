@@ -1,8 +1,11 @@
+import { localizeKnownUiError } from "@/lib/public-ui-error";
 import { FriendlyErrorText } from "@/components/yaronetic/section-unavailable";
 import { pushBackLayer } from "@/lib/app-back";
 import { useEffect, useState, useRef } from "react";
 import { Download, LoaderCircle, Save } from "lucide-react";
 import { toast } from "sonner";
+import { readUiLang, txNow, useLang, useTx } from "@/lib/lang";
+import { characterCount, uiLocale } from "@/lib/ui-format";
 import { BackButton } from "./back-button";
 import { Markdown } from "./markdown";
 import { readDocument, saveDocument } from "@/lib/files/documents.fn";
@@ -26,6 +29,8 @@ export function DocumentEditor({
   onClose: () => void;
   onSaved: () => void | Promise<void>;
 }) {
+  const lang = useLang();
+  const tx = useTx();
   const [loaded, setLoaded] = useState<{
     version: string;
     raw: Uint8Array;
@@ -59,7 +64,7 @@ export function DocumentEditor({
         }
       })
       .catch((err) => {
-        if (!dead) setError(err instanceof Error ? err.message : "Файл не открылся");
+        if (!dead) setError(localizeKnownUiError(err, readUiLang()) ?? txNow({ ru: "Файл не открылся", en: "Could not open the file", kk: "Файлды ашу мүмкін болмады" }));
       });
     return () => {
       dead = true;
@@ -67,7 +72,7 @@ export function DocumentEditor({
   }, [storage, file.id, file.name]);
   const close = () => {
     if (state.current.saving) return;
-    if (state.current.dirty && !window.confirm("Закрыть без сохранения изменений?")) return;
+    if (state.current.dirty && !window.confirm(txNow({ ru: "Закрыть без сохранения изменений?", en: "Close without saving changes?", kk: "Өзгерістерді сақтамай жабасыз ба?" }))) return;
     onClose();
   };
   useEffect(() => {
@@ -95,15 +100,15 @@ export function DocumentEditor({
       setDirty(false);
       toast.success(
         result.backup
-          ? "Сохранено. Предыдущая версия осталась в этой папке."
-          : "Изменения сохранены",
+          ? txNow({ ru: "Сохранено. Предыдущая версия осталась в этой папке.", en: "Saved. The previous version remains in this folder.", kk: "Сақталды. Алдыңғы нұсқа осы қапшықта қалды." })
+          : txNow({ ru: "Изменения сохранены", en: "Changes saved", kk: "Өзгерістер сақталды" }),
       );
       await Promise.resolve(onSaved()).catch(() =>
-        toast("Файл сохранён. Обновите список, если он ещё не изменился."),
+        toast(txNow({ ru: "Файл сохранён. Обновите список, если он ещё не изменился.", en: "The file was saved. Refresh the list if it has not updated.", kk: "Файл сақталды. Тізім өзгермесе, оны жаңартыңыз." })),
       );
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Не удалось сохранить");
+      setError(localizeKnownUiError(err, readUiLang()) ?? txNow({ ru: "Не удалось сохранить", en: "Could not save changes", kk: "Өзгерістерді сақтау мүмкін болмады" }));
     } finally {
       setSaving(false);
     }
@@ -129,38 +134,39 @@ export function DocumentEditor({
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Не удалось скачать");
+      toast.error(localizeKnownUiError(err, readUiLang()) ?? txNow({ ru: "Не удалось скачать", en: "Could not download the file", kk: "Файлды жүктеп алу мүмкін болмады" }));
     }
   }
+  const paragraphCount = paragraphs.length.toLocaleString(uiLocale(lang));
   return (
     <div
       className="fixed inset-0 z-[90] flex flex-col bg-bg text-fg sm:inset-4 sm:rounded-3xl sm:border sm:border-line"
       role="dialog"
       aria-modal="true"
-      aria-label={`Редактор: ${file.name}`}
+      aria-label={`${tx({ ru: "Редактор", en: "Editor", kk: "Өңдегіш" })}: ${file.name}`}
     >
       <header className="flex shrink-0 flex-wrap items-center gap-2 border-b border-line p-3">
-        <BackButton onClick={close} label="Назад" />
+        <BackButton onClick={close} label={tx({ ru: "Назад", en: "Back", kk: "Артқа" })} />
         <button
           type="button"
           onClick={close}
           className="hidden min-h-11 rounded-xl border border-line px-3 text-sm md:block"
         >
-          Закрыть
+          {tx({ ru: "Закрыть", en: "Close", kk: "Жабу" })}
         </button>
         <div className="min-w-0 flex-1">
           <h2 className="truncate text-sm font-medium">{file.name}</h2>
           <p className="text-xs text-muted">
             {dirty
-              ? "Есть несохранённые изменения"
+              ? tx({ ru: "Есть несохранённые изменения", en: "Unsaved changes", kk: "Сақталмаған өзгерістер бар" })
               : loaded
-                ? "Все изменения сохранены"
-                : "Открываем документ…"}
+                ? tx({ ru: "Все изменения сохранены", en: "All changes saved", kk: "Барлық өзгерістер сақталды" })
+                : tx({ ru: "Открываем документ…", en: "Opening the document…", kk: "Құжат ашылуда…" })}
           </p>
         </div>
         <button
           type="button"
-          aria-label="Скачать свою версию"
+          aria-label={tx({ ru: "Скачать свою версию", en: "Download your version", kk: "Өз нұсқаңызды жүктеп алу" })}
           onClick={download}
           disabled={!loaded}
           className="press grid size-11 place-items-center rounded-xl border border-line disabled:opacity-40"
@@ -174,7 +180,7 @@ export function DocumentEditor({
           className="press flex min-h-11 items-center gap-2 rounded-xl bg-accent px-3 text-sm text-accent-fg disabled:opacity-40"
         >
           {saving ? <LoaderCircle className="size-4 animate-spin" /> : <Save className="size-4" />}
-          {saving ? "Сохраняем…" : "Сохранить"}
+          {saving ? tx({ ru: "Сохраняем…", en: "Saving…", kk: "Сақталуда…" }) : tx({ ru: "Сохранить", en: "Save", kk: "Сақтау" })}
         </button>
       </header>
       {error ? (
@@ -184,14 +190,12 @@ export function DocumentEditor({
       ) : null}
       {storage === "mega" ? (
         <p className="border-b border-line px-4 py-2 text-xs text-muted">
-          При сохранении прежняя версия останется рядом как резервная копия. Для неё нужно свободное
-          место.
+          {tx({ ru: "При сохранении прежняя версия останется рядом как резервная копия. Для неё нужно свободное место.", en: "Saving keeps a backup of the previous version in this folder. It requires free space.", kk: "Сақтағанда алдыңғы нұсқа осы қапшықта сақтық көшірме ретінде қалады. Оған бос орын қажет." })}
         </p>
       ) : null}
       {loaded?.word ? (
         <p className="px-4 py-2 text-xs text-muted">
-          Редактор текста абзацев DOCX. Структура, изображения и оформление остаются в документе.
-          Сложные поля и вёрстку лучше менять в Word.
+          {tx({ ru: "Редактор текста абзацев DOCX. Структура, изображения и оформление остаются в документе. Сложные поля и вёрстку лучше менять в Word.", en: "Edit DOCX paragraph text without changing document structure, images or styling. Use Word for more complex fields and layout.", kk: "DOCX абзацтарының мәтінін өңдеңіз. Құрылым, суреттер және безендіру сақталады. Күрделі өрістер мен бет пішімін Word бағдарламасында өзгерткен дұрыс." })}
         </p>
       ) : null}
       {/\.(md|markdown)$/i.test(file.name) && loaded ? (
@@ -204,7 +208,7 @@ export function DocumentEditor({
               onClick={() => setPreview(value)}
               className={`min-h-10 rounded-xl border px-4 text-sm ${preview === value ? "border-accent text-accent" : "border-line"}`}
             >
-              {value ? "Просмотр" : "Редактор"}
+              {value ? tx({ ru: "Просмотр", en: "Preview", kk: "Алдын ала қарау" }) : tx({ ru: "Редактор", en: "Editor", kk: "Өңдегіш" })}
             </button>
           ))}
         </div>
@@ -215,7 +219,7 @@ export function DocumentEditor({
           className="grid flex-1 place-content-center gap-3 text-center text-muted"
         >
           <LoaderCircle className="mx-auto size-6 animate-spin" />
-          Загружаем файл…
+          {tx({ ru: "Загружаем файл…", en: "Loading the file…", kk: "Файл жүктелуде…" })}
         </div>
       ) : loaded?.word ? (
         <div className="min-h-0 flex-1 overflow-y-auto p-3 sm:p-6">
@@ -223,7 +227,7 @@ export function DocumentEditor({
             {paragraphs.map((part, index) => (
               <textarea
                 key={index}
-                aria-label={`Абзац ${index + 1}`}
+                aria-label={tx({ ru: `Абзац ${index + 1}`, en: `Paragraph ${index + 1}`, kk: `${index + 1}-абзац` })}
                 value={part}
                 disabled={saving}
                 onChange={(event) => {
@@ -247,10 +251,10 @@ export function DocumentEditor({
                 setDirty(true);
               }}
             >
-              Добавить абзац
+              {tx({ ru: "Добавить абзац", en: "Add a paragraph", kk: "Абзац қосу" })}
             </button>
             <p className="text-xs text-faint">
-              Переносы внутри абзаца заменяются пробелом. Новый абзац добавляется ниже.
+              {tx({ ru: "Переносы внутри абзаца заменяются пробелом. Новый абзац добавляется ниже.", en: "Line breaks within a paragraph become spaces. Use the button below to add a new paragraph.", kk: "Абзац ішіндегі жол үзілістері бос орынға ауысады. Жаңа абзацты төмендегі батырмамен қосыңыз." })}
             </p>
           </div>
         </div>
@@ -261,7 +265,7 @@ export function DocumentEditor({
           </div>
         ) : (
           <textarea
-            aria-label="Содержимое файла"
+            aria-label={tx({ ru: "Содержимое файла", en: "File contents", kk: "Файл мазмұны" })}
             value={text}
             disabled={saving}
             onChange={(event) => {
@@ -278,10 +282,10 @@ export function DocumentEditor({
       ) : null}
       <footer className="shrink-0 border-t border-line px-4 py-2 pb-[max(.5rem,env(safe-area-inset-bottom))] text-xs text-muted">
         {loaded?.word
-          ? `Абзацев: ${paragraphs.length}`
-          : `${text.length.toLocaleString("ru-RU")} символов`}
-        {dirty ? " · не сохранено" : ""}
-        <span className="hidden sm:inline"> · Ctrl / ⌘ + S — сохранить</span>
+          ? tx({ ru: `Абзацев: ${paragraphCount}`, en: `Paragraphs: ${paragraphCount}`, kk: `Абзацтар: ${paragraphCount}` })
+          : characterCount(text.length, lang)}
+        {dirty ? tx({ ru: " · не сохранено", en: " · unsaved", kk: " · сақталмаған" }) : ""}
+        <span className="hidden sm:inline">{tx({ ru: " · Ctrl / ⌘ + S — сохранить", en: " · Ctrl / ⌘ + S to save", kk: " · сақтау: Ctrl / ⌘ + S" })}</span>
       </footer>
     </div>
   );

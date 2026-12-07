@@ -1,4 +1,5 @@
 import { PageLoader } from "./page-loader";
+import { feedDraft } from "./feed-draft";
 import { GlobalSearch, searchLabel, type SearchDestination } from "./global-search";
 import * as Dialog from "@radix-ui/react-dialog";
 import { NetworkNotices } from "@/components/yaronetic/section-unavailable";
@@ -138,7 +139,9 @@ export function App({
     };
   }, [desktopAccount, isPending, hasAccount]);
   useEffect(() => { if (studio.needAccount) setVoiceCall(false); }, [studio.needAccount]);
-  const unread = useCircleUnread(Boolean(user) && !isPending);
+  const accountId = !isPending ? user?.id ?? null : null;
+  const unread = useCircleUnread(accountId, Boolean(place));
+  useEffect(() => { if (!isPending) feedDraft.activate(user?.id ?? null); }, [isPending, user?.id]);
   const release = useReleaseFlag();
   const empty = studio.messages.length === 0;
   const builtinLocked = banned && studio.activeProvider.kind === "builtin";
@@ -212,22 +215,23 @@ export function App({
     if (chatShell.current) chatShell.current.inert = Boolean(circle);
     if (!circle) return;
     const off = pushBackLayer(() => {
-      if ((window.history.state as { vvCircle?: number } | null)?.vvCircle) window.history.back();
+      const steps = circleExitDelta();
+      if (steps > 0) window.history.go(-steps);
       else void navigate({ to: "/", search: lang !== "ru" ? { lang } : {}, replace: true });
     });
-    if (!circleViaUi.current && !(window.history.state as { vvCircle?: number } | null)?.vvCircle) {
-      const current = window.location.pathname + window.location.search;
+    if (!circleViaUi.current && !(window.history.state as { vvCircle?: 1 | "local" } | null)?.vvCircle) {
+      const current = window.location.pathname + window.location.search + window.location.hash;
       const underlay = circleUnderlay(window.location.href);
       if (underlay && underlay !== current) {
         window.history.replaceState({ vvChat: 1 }, "", underlay);
         window.history.pushState({ vvCircle: 1 }, "", current);
       } else {
         const prev = typeof window.history.state === "object" && window.history.state ? window.history.state : {};
-        window.history.replaceState({ ...prev, vvCircle: 1 }, "");
+        window.history.replaceState({ ...prev, vvCircle: "local" }, "");
       }
     } else {
       const prev = typeof window.history.state === "object" && window.history.state ? window.history.state : {};
-      window.history.replaceState({ ...prev, vvCircle: 1 }, "");
+      window.history.replaceState({ ...prev, vvCircle: prev.vvCircle ?? 1 }, "");
     }
     circleViaUi.current = false;
     return () => {

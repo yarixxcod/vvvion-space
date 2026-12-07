@@ -1,3 +1,4 @@
+import { localizeKnownUiError } from "@/lib/public-ui-error";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { PurchaseSheet } from "@/components/yaronetic/purchase-sheet";
@@ -5,6 +6,8 @@ import { fmtRubApprox } from "@/lib/pay/format";
 import { getGiftDesk, sellReceivedGift, sendGift, type GiftInboxItem, type GiftItem } from "@/lib/social/gifts";
 import { lookupHandle } from "@/lib/social/handles";
 import { haptic } from "@/lib/haptic";
+import { readUiLang, txNow, useLang } from "@/lib/lang";
+import { uiLocale } from "@/lib/ui-format";
 
 import { CatalogArt, giftRarity } from "@/components/yaronetic/catalog-art";
 
@@ -13,6 +16,7 @@ function GiftArt({ sku, compact = false }: { sku: string; compact?: boolean }) {
 }
 
 export function GiftDesk({ balance, verified, onDone, onNeed }: { balance: number; verified: boolean; onDone: () => void; onNeed: (missing: number) => void }) {
+  const locale = uiLocale(useLang());
   const [gifts, setGifts] = useState<GiftItem[]>([]);
   const [inbox, setInbox] = useState<GiftInboxItem[]>([]);
   const [self, setSelf] = useState(false);
@@ -120,7 +124,7 @@ export function GiftDesk({ balance, verified, onDone, onNeed }: { balance: numbe
             <p className="mt-3 text-base font-semibold leading-tight">{gift.title}</p>
             <p className="mt-1 text-xs text-muted">{gift.note}</p>
             <p className="mt-auto pt-3 text-sm font-semibold tabular-nums">
-              {gift.price.toLocaleString("ru-RU")} вуб.<span className="mt-0.5 block text-xs font-normal text-faint">{fmtRubApprox(gift.price)}</span>
+              {gift.price.toLocaleString(locale)} вуб.<span className="mt-0.5 block text-xs font-normal text-faint">{fmtRubApprox(gift.price)}</span>
             </p>
             <button type="button" className="press mt-3 min-h-11 w-full rounded-2xl border border-line-strong px-3 text-sm font-medium transition-colors hover:bg-subtle" onClick={() => setPick(gift)}>
               {self ? "Купить себе" : "Подарить"}
@@ -144,9 +148,9 @@ export function GiftDesk({ balance, verified, onDone, onNeed }: { balance: numbe
                     setBusy(true);
                     void sellReceivedGift({ data: { id: item.id } })
                       .then(({ amount }) => { toast.success(`Продано за ${amount} вублей`); onDone(); return load(); })
-                      .catch((err: unknown) => toast.error(err instanceof Error ? err.message : "Не удалось продать подарок"))
+                      .catch((err: unknown) => toast.error(localizeKnownUiError(err, readUiLang()) ?? txNow({ ru: "Не удалось продать подарок", en: "Could not sell the gift", kk: "Сыйлықты сату мүмкін болмады" })))
                       .finally(() => setBusy(false));
-                  }}>Продать · {item.resaleValue.toLocaleString("ru-RU")} вуб.</button>
+                  }}>Продать · {item.resaleValue.toLocaleString(locale)} вуб.</button>
                 </div>
               </li>
             ))}
@@ -189,7 +193,7 @@ export function GiftDesk({ balance, verified, onDone, onNeed }: { balance: numbe
             })
             .catch((err: unknown) => {
               haptic("error");
-              toast.error(err instanceof Error ? err.message : "Не отправилось");
+              toast.error(localizeKnownUiError(err, readUiLang()) ?? txNow({ ru: "Не отправилось", en: "Could not send", kk: "Жіберу мүмкін болмады" }));
             })
             .finally(() => {
               sending.current = false;
@@ -203,6 +207,7 @@ export function GiftDesk({ balance, verified, onDone, onNeed }: { balance: numbe
 
 /** Inventory displayed in the actual profile sheet, not in settings. */
 export function GiftCollectionCard() {
+  const locale = uiLocale(useLang());
   const [items, setItems] = useState<GiftInboxItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -224,14 +229,14 @@ export function GiftCollectionCard() {
               <GiftArt sku={item.sku} />
               <p className="mt-2 w-full truncate text-sm font-medium" title={item.title}>{item.title}</p>
               <p className="w-full truncate text-xs text-muted">{item.fromHandle ? `@${item.fromHandle}` : item.fromName}</p>
-              <time dateTime={item.createdAt} className="mt-1 text-[11px] text-faint">{new Date(item.createdAt).toLocaleDateString("ru-RU")}</time>
+              <time dateTime={item.createdAt} className="mt-1 text-[11px] text-faint">{new Date(item.createdAt).toLocaleDateString(locale)}</time>
               <button type="button" disabled={busyId !== null} className="press mt-3 min-h-9 w-full rounded-xl border border-line px-2 text-xs disabled:opacity-40"
                 onClick={() => {
                   if (!window.confirm(`Продать «${item.title}» за ${item.resaleValue} вублей? Отменить нельзя.`)) return;
                   setBusyId(item.id);
                   void sellReceivedGift({ data: { id: item.id } })
                     .then(({ amount }) => { toast.success(`Продано за ${amount} вублей`); window.dispatchEvent(new Event("vv-wallet-refresh")); return refresh(); })
-                    .catch((err: unknown) => toast.error(err instanceof Error ? err.message : "Продажа не удалась"))
+                    .catch((err: unknown) => toast.error(localizeKnownUiError(err, readUiLang()) ?? txNow({ ru: "Продажа не удалась", en: "Could not sell the gift", kk: "Сыйлықты сату мүмкін болмады" })))
                     .finally(() => setBusyId(null));
                 }}>
                 {busyId === item.id ? "Продаём…" : `Продать · ${item.resaleValue} вуб.`}

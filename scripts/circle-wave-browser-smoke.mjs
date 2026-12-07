@@ -79,6 +79,15 @@ try {
   browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined, args: ["--no-sandbox", "--disable-dev-shm-usage"] });
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, locale: "ru-RU" });
   await page.route("**/*", (route) => new URL(route.request().url()).origin === base ? route.continue() : route.abort());
+  await page.addInitScript(() => {
+    if (!sessionStorage.getItem("vv-wave-test-seeded")) {
+      sessionStorage.setItem("vv-wave-test-seeded", "1");
+      sessionStorage.setItem("vvvion.player", JSON.stringify({
+        items: [{ src: "/sounds/message.mp3", file: "fixture.mp3" }],
+        mode: "mini", index: 0, playing: false,
+      }));
+    }
+  });
   // Sign only the random session seeded above with the disposable server's test
   // key. This tests member authorization and never exercises sign-up or CAPTCHA.
   const signed = await serializeSignedCookie(cookieName, token, secret);
@@ -87,11 +96,12 @@ try {
   const auth = await page.request.get(base + "/api/auth/get-session");
   assert.equal((await auth.json())?.user?.id, user, "local fixture authenticates as the seeded room member");
   page.setDefaultTimeout(20_000);
-  const stream = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/circle-stream");
-  await page.goto(`${base}/?place=chat&lang=ru&room=${alpha}`);
+  const [response] = await Promise.all([
+    page.waitForResponse((response) => new URL(response.url()).pathname === "/api/circle-stream"),
+    page.goto(`${base}/?place=chat&lang=ru&room=${alpha}`),
+  ]);
   const thread = page.locator('article[data-circle-message="m-130"]');
   await thread.getByText("Пробное сообщение 130", { exact: true }).waitFor();
-  const response = await stream;
   assert.equal(response.status(), 200);
   assert.match(response.headers()["content-type"], /text\/event-stream/);
   await thread.getByRole("button", { name: "Выбрать реакцию", exact: true }).click();
@@ -102,6 +112,12 @@ try {
   await roomSearch.getByRole("searchbox").fill("Пробное сообщение 129");
   await roomSearch.getByRole("button", { name: /Пробное сообщение 129/ }).click();
   await roomSearch.waitFor({ state: "hidden" });
+  await page.getByRole("button", { name: "Поиск в диалоге", exact: true }).click();
+  assert.equal(await page.locator('article[data-circle-message="m-005"]').count(), 0);
+  await roomSearch.getByRole("searchbox").fill("Пробное сообщение 5");
+  await roomSearch.getByRole("button", { name: /Пробное сообщение 5(?:[\s.,]|$)(?![0-9])/ }).click();
+  await roomSearch.waitFor({ state: "hidden" });
+  await page.locator('article[data-circle-message="m-005"]').waitFor();
   await page.keyboard.press("Control+k");
   const palette = page.getByRole("dialog", { name: "Поиск по VVVion", exact: true });
   await palette.getByRole("combobox").fill("Пробное сообщение 129");
@@ -113,6 +129,26 @@ try {
   const circle = page.locator("[data-circle]");
   const rail = circle.locator('nav [aria-orientation="vertical"]');
   const back = circle.getByRole("button", { name: "К списку", exact: true });
+  const mini = page.locator("[data-player-mini]");
+  const composer = circle.locator("[data-circle-thread-composer]");
+  await mini.waitFor();
+  await composer.waitFor();
+  async function assertDockClear(label) {
+    await page.waitForFunction(() => {
+      const p = document.querySelector("[data-player-mini]");
+      const c = document.querySelector("[data-circle-thread-composer]");
+      if (!p || !c) return false;
+      const box = p.getBoundingClientRect();
+      return box.height > 0 && c.getBoundingClientRect().bottom < box.top;
+    });
+    const [p, c] = await Promise.all([mini.boundingBox(), composer.boundingBox()]);
+    assert.ok(p && c && c.y + c.height <= p.y, label);
+  }
+  await assertDockClear("mini player clears composer on phone");
+  await page.evaluate(() => document.documentElement.classList.add("vv-kb-open"));
+  await mini.waitFor({ state: "hidden" });
+  await page.evaluate(() => document.documentElement.classList.remove("vv-kb-open"));
+  await assertDockClear("opening keyboard does not discard the player");
   assert.equal(await circle.getByRole("heading", { level: 1, name: "Сообщения" }).count(), 0, "no second visible header on phone");
   for (const width of [640, 768, 1023]) {
     await page.setViewportSize({ width, height: 800 });
@@ -121,12 +157,15 @@ try {
   }
   await page.setViewportSize({ width: 1024, height: 800 });
   assert.ok(await rail.isVisible(), "three-pane layout starts at 1024px");
+  await assertDockClear("mini player clears composer on desktop");
   assert.ok(!await back.isVisible(), "thread relies on the visible room list at 1024px");
   assert.ok(await circle.evaluate(root => window.innerWidth - root.getBoundingClientRect().width < 24), "Circle fills the viewport apart from a possible scrollbar gutter");
   await rail.locator('button[aria-controls="circle-panel"]').first().locator("span[aria-label^=Непрочитанных]").waitFor();
   await page.setViewportSize({ width: 820, height: 800 });
   await back.click();
   await circle.getByRole("button", { name: /Аудит B/ }).waitFor();
+  await page.keyboard.press("Escape");
+  await circle.waitFor({ state: "hidden" });
   await page.goto(base + "/#circle-invite=" + inviteToken);
   const invitation = page.getByRole("dialog", { name: "Приглашение в группу", exact: true });
   await invitation.getByRole("button", { name: "Вступить", exact: true }).waitFor();
@@ -136,6 +175,20 @@ try {
   await invitation.getByRole("button", { name: "Вступить", exact: true }).click();
   await page.waitForURL(url => url.searchParams.get("room") === gamma);
   await circle.locator("header").getByText("Группа по приглашению", { exact: true }).waitFor();
+  const desktop = await browser.newPage({ viewport: { width: 1300, height: 800 }, locale: "ru-RU",
+    userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) VVVionDesktop/0.4.4" });
+  await desktop.route("**/*", route => new URL(route.request().url()).origin === base ? route.continue() : route.abort());
+  await desktop.context().addCookies(await page.context().cookies());
+  await desktop.goto(base + "/?place=chat");
+  const desktopCircle = desktop.locator("[data-circle]");
+  await desktopCircle.getByRole("heading", { name: "Сообщения" }).waitFor();
+  assert.equal(await desktop.locator("html.vv-desktop").count(), 1);
+  assert.equal(await desktopCircle.locator('nav[data-site-nav="sections"]').first().isVisible(), false);
+  await desktop.evaluate(() => window.__vvvionNavigate("/?place=feed"));
+  await desktopCircle.getByRole("heading", { name: "Лента" }).waitFor();
+  await desktop.evaluate(() => window.__vvvionNavigate("/"));
+  await desktopCircle.waitFor({ state: "hidden" });
+
   console.log("Circle wave: SSE, persisted emoji, search, unread navigation, recipient-confirmed invite, and room navigation at 390/640/768/820/1023/1024px");
 } finally {
   await browser?.close();

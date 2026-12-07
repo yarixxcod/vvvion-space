@@ -1,3 +1,4 @@
+import { localizeKnownUiError } from "@/lib/public-ui-error";
 import { SectionUnavailable } from "@/components/yaronetic/section-unavailable";
 import { isNetworkError } from "@/lib/load-error";
 import { readSiteAsset } from "@/lib/files/documents.fn";
@@ -22,7 +23,8 @@ import { PageLoader } from "@/components/yaronetic/page-loader";
 import { VerifyMailButton } from "@/components/yaronetic/verify-mail";
 import { UploadMeter, sizeLabel, type UploadView } from "@/components/yaronetic/upload-meter";
 import { compareFiles, matchQuery, type SortDir, type SortKey } from "@/lib/files/order";
-import { useTx } from "@/lib/lang";
+import { readUiLang, txNow, useLang, useTx } from "@/lib/lang";
+import { uiLocale } from "@/lib/ui-format";
 import { bumpFileStamp, dropTags, loadTags, withStamp } from "@/lib/music/load";
 import { coverUrl, isMusicFile, musicBits, type MusicTags } from "@/lib/music/tags";
 import { entryName, siblingName } from "@/lib/social/mega-plan";
@@ -31,15 +33,15 @@ import { downloadMegaFile, finishMegaClient, MegaFinishError, megaAuthHeaders, m
 import { shareOut } from "@/lib/app-bridge";
 import { previewPathPrefix } from "@/lib/preview-path-prefix";
 
-function untilLabel(value: string | null) {
+function untilLabel(value: string | null, locale: string) {
   if (!value) return "";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "";
-  return date.toLocaleDateString("ru-RU", { day: "numeric", month: "long" });
+  return date.toLocaleDateString(locale, { day: "numeric", month: "long" });
 }
 
-function mb(bytes: number) {
-  return (bytes / (1024 * 1024)).toLocaleString("ru-RU", { maximumFractionDigits: 1 });
+function mb(bytes: number, locale: string) {
+  return (bytes / (1024 * 1024)).toLocaleString(locale, { maximumFractionDigits: 1 });
 }
 
 function fileKind(entry: MegaEntry): "image" | "video" | "audio" | "pdf" | "text" | "file" {
@@ -241,6 +243,7 @@ function TrackRow({
 
 export function MegaDisk() {
   const tx = useTx();
+  const locale = uiLocale(useLang());
   const [view, setView] = useState<MegaView | null>(null);
   const [folder, setFolder] = useState<string | null>(null);
   const [name, setName] = useState("");
@@ -296,7 +299,7 @@ export function MegaDisk() {
       setPicked([]);
       setDests(null);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Не удалось переместить");
+      toast.error(localizeKnownUiError(err, readUiLang()) ?? txNow({ ru: "Не удалось переместить", en: "Could not move the files", kk: "Файлдарды жылжыту мүмкін болмады" }));
     } finally {
       setBusy(false);
     }
@@ -340,7 +343,7 @@ export function MegaDisk() {
     try {
       await load(next);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Папка не открылась");
+      toast.error(localizeKnownUiError(err, readUiLang()) ?? txNow({ ru: "Папка не открылась", en: "Could not open the folder", kk: "Қапшықты ашу мүмкін болмады" }));
     }
   }
 
@@ -357,7 +360,7 @@ export function MegaDisk() {
       setName("");
       toast("Папка создана");
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Папка не создалась");
+      toast.error(localizeKnownUiError(err, readUiLang()) ?? txNow({ ru: "Папка не создалась", en: "Could not create the folder", kk: "Қапшық жасау мүмкін болмады" }));
     } finally {
       setBusy(false);
     }
@@ -607,6 +610,7 @@ export function MegaDisk() {
     dir,
   );
 
+  const validUntil = untilLabel(view.until, locale);
   const ratio = view.quota > 0 ? Math.min(1, view.used / view.quota) : 0;
 
   return (
@@ -614,14 +618,14 @@ export function MegaDisk() {
       <section className="rounded-[1.7rem] border border-line bg-elev px-4 py-4">
         <p className="text-xs tracking-[0.22em] text-faint uppercase">{tx({ ru: "Мегадиск", en: "Megadisk", kk: "Мегадиск" })}</p>
         <p className="mt-1 font-serif text-4xl leading-none">
-          {mb(view.used)} <span className="text-2xl text-muted">{tx({ ru: `из ${mb(view.quota)} МБ`, en: `of ${mb(view.quota)} MB`, kk: `${mb(view.quota)} МБ ішінен` })}</span>
+          {mb(view.used, locale)} <span className="text-2xl text-muted">{tx({ ru: `из ${mb(view.quota, locale)} МБ`, en: `of ${mb(view.quota, locale)} MB`, kk: `${mb(view.quota, locale)} МБ ішінен` })}</span>
         </p>
         <div className="mt-3 h-2 overflow-hidden rounded-full bg-subtle">
           <div className="h-full rounded-full bg-accent" style={{ width: `${Math.max(ratio > 0 ? 4 : 0, ratio * 100)}%` }} />
         </div>
         <p className="mt-2 text-xs text-faint">
-          {view.ready ? "Файлы распределяются по свободным серверам" : "Сервер ещё не назначен"}
-          {view.active ? ` · до ${untilLabel(view.until)}` : view.until ? " · срок вышел, файлы ещё можно скачать" : ""}
+          {view.ready ? tx({ ru: "Файлы распределяются по свободным серверам", en: "Files are assigned to available servers", kk: "Файлдар бос серверлерге бөлінеді" }) : tx({ ru: "Сервер ещё не назначен", en: "No server assigned yet", kk: "Сервер әлі тағайындалмады" })}
+          {view.active && validUntil ? tx({ ru: ` · до ${validUntil}`, en: ` · until ${validUntil}`, kk: ` · ${validUntil} күніне дейін` }) : !view.active && view.until ? tx({ ru: " · срок вышел, файлы ещё можно скачать", en: " · expired, files can still be downloaded", kk: " · мерзімі аяқталды, файлдарды әлі жүктеп алуға болады" }) : ""}
         </p>
         <p className="mt-1 text-xs text-muted">{tx({ ru: "Короткий обрыв сети не сбрасывает загрузку и скачивание: оборванный кусок повторяется сам. Файл до 20 МБ можно прислать и боту в Telegram — он ляжет в корень.", en: "A short network dip does not restart an upload or a download: the broken piece is sent again. A file up to 20 MB can also go to the Telegram bot and lands in the root.", kk: "Желі қысқа үзілсе, жүктеу басынан басталмайды: үзілген бөлік қайта кетеді. 20 МБ-қа дейінгі файлды Telegram ботына жіберуге болады — ол түбірге түседі." })}</p>
         {!view.active ? (

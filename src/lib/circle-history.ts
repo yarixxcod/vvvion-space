@@ -1,14 +1,26 @@
 import { useEffect, useRef } from "react";
 import { pushBackLayer } from "@/lib/app-back";
 
-let nests = 0;
+type CircleState = {
+  vvCircle?: 1 | "local";
+  vvNest?: string;
+  vvNestDepth?: number;
+  vvNestPath?: string;
+};
+let nextToken = 0;
 
-/** How many history steps leave the circle, including open sub-screens. */
+function path() { return location.pathname + location.search; }
+function depth(state: CircleState | null): number {
+  return state?.vvNest && state.vvNestPath === path() ? state.vvNestDepth ?? 0 : 0;
+}
+
+/** Derive depth from the actual history entry, not from mounted components. */
 export function circleExitDelta() {
-  const marked = typeof history !== "undefined" && Boolean((history.state as { vvCircle?: number } | null)?.vvCircle);
-  const steps = nests + (marked ? 1 : 0);
-  nests = 0;
-  return steps;
+  if (typeof history === "undefined") return 0;
+  const state = history.state as CircleState | null;
+  // A directly opened service can have no same-app entry underneath it. Its
+  // caller must navigate back to the chat rather than leave the site.
+  return state?.vvCircle === 1 ? depth(state) + 1 : 0;
 }
 
 /** Push one history entry while a circle sub-screen is open. Back closes it. */
@@ -20,23 +32,28 @@ export function useCircleNest(active: boolean, close: () => void) {
     let fromPop = false;
     let pushed = false;
     let token = "";
+    let nestDepth = 0;
+    const openedAt = path();
     let off = () => {};
     const timer = window.setTimeout(() => {
-      const prev = history.state && typeof history.state === "object" ? history.state : {};
-      token = `n${Date.now()}-${nests}`;
-      history.pushState({ ...prev, vvCircle: 1, vvNest: token }, "");
-      nests += 1;
+      if (path() !== openedAt) return;
+      const prev = history.state && typeof history.state === "object" ? history.state as CircleState : {};
+      token = `n${Date.now()}-${++nextToken}`;
+      nestDepth = depth(prev) + 1;
+      history.pushState({ ...prev, vvCircle: prev.vvCircle ?? "local", vvNest: token, vvNestDepth: nestDepth, vvNestPath: openedAt }, "");
       pushed = true;
       off = pushBackLayer(() => {
-        history.back();
+        if ((history.state as CircleState | null)?.vvNest === token && path() === openedAt) history.back();
+        else closeRef.current();
       });
     }, 0);
     const onPop = () => {
-      if (!pushed) return;
-      const state = history.state as { vvNest?: string } | null;
-      if (state?.vvNest === token) return;
+      if (!pushed || fromPop) return;
+      const state = history.state as CircleState | null;
+      // Popping an inner layer returns to this layer, not past it.
+      if (state?.vvNest === token || path() === openedAt && depth(state) > nestDepth) return;
       fromPop = true;
-      nests = Math.max(0, nests - 1);
+      off();
       closeRef.current();
     };
     window.addEventListener("popstate", onPop);
@@ -44,13 +61,9 @@ export function useCircleNest(active: boolean, close: () => void) {
       window.clearTimeout(timer);
       window.removeEventListener("popstate", onPop);
       off();
-      if (pushed && !fromPop) {
-        const state = history.state as { vvNest?: string } | null;
-        if (state?.vvNest === token) {
-          nests = Math.max(0, nests - 1);
-          history.back();
-        }
-      }
+      // If a router transition already left this URL, never chase the old
+      // entry with an extra Back after the new section mounted.
+      if (pushed && !fromPop && path() === openedAt && (history.state as CircleState | null)?.vvNest === token) history.back();
     };
   }, [active]);
 }

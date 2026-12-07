@@ -140,10 +140,30 @@ try {
   const editor = page.getByRole("dialog", { name: "New post" });
   await editor.waitFor();
   await composer.fill("A draft saved for later");
-  await editor.getByRole("button", { name: "Close editor" }).click();
-  await write.click();
-  assert.equal(await composer.inputValue(), "A draft saved for later");
-  await editor.getByRole("button", { name: "Close editor" }).click();
+  await editor.locator('input[type="file"]').setInputFiles({
+    name: "draft.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("private fixture attachment"),
+  });
+  await editor.getByText("draft.txt", { exact: true }).waitFor();
+  const closeEditor = editor.getByRole("button", { name: "Close editor" });
+  const assertDraft = async () => {
+    await write.click();
+    assert.equal(await composer.inputValue(), "A draft saved for later");
+    await editor.getByText("draft.txt", { exact: true }).waitFor();
+    await closeEditor.click();
+  };
+  await closeEditor.click();
+  await assertDraft();
+  await page.locator('[data-tour="place-chat"]:visible').click();
+  await write.waitFor({ state: "detached" });
+  await page.locator('[data-tour="place-feed"]:visible').click();
+  await assertDraft();
+  await page.getByRole("button", { name: "To chat", exact: true }).click();
+  await write.waitFor({ state: "detached" });
+  await page.getByRole("button", { name: "Circle", exact: true }).click();
+  await page.locator('[data-tour="place-feed"]:visible').click();
+  await assertDraft();
 
   await page.getByRole("button", { name: "Replies, 0" }).click();
   await page.getByRole("textbox", { name: "Reply to the discussion" }).waitFor();
@@ -177,7 +197,7 @@ try {
   await popover.waitFor({ state: "hidden" });
   await page.getByText("Disposable browser fixture post", { exact: true }).waitFor();
   console.log(
-    "Circle feed: collapsed editor, draft recovery, valid, retry, and missing thread states at 390px; localized anchored actions at 1280px.",
+    "Circle feed: collapsed editor, draft recovery across tabs and Circle closing, valid, retry, and missing thread states at 390px; localized anchored actions at 1280px.",
   );
 } finally {
   await browser?.close();

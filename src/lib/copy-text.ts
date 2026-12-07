@@ -1,10 +1,11 @@
 import { toast } from "sonner";
+import { txNow } from "@/lib/lang";
 
 export async function copyText(value: string) {
   try {
     if (navigator.clipboard?.writeText) {
       await navigator.clipboard.writeText(value);
-      toast("Скопировано");
+      toast(txNow({ ru: "Скопировано", en: "Copied", kk: "Көшірілді" }));
       return true;
     }
   } catch {
@@ -23,10 +24,10 @@ export async function copyText(value: string) {
     const ok = document.execCommand("copy");
     area.remove();
     if (!ok) throw new Error("copy");
-    toast("Скопировано");
+    toast(txNow({ ru: "Скопировано", en: "Copied", kk: "Көшірілді" }));
     return true;
   } catch {
-    toast.error("Не удалось скопировать");
+    toast.error(txNow({ ru: "Не удалось скопировать", en: "Could not copy", kk: "Көшіру мүмкін болмады" }));
     return false;
   }
 }

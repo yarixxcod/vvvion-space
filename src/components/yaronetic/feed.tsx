@@ -1,10 +1,11 @@
+import { localizeKnownUiError } from "@/lib/public-ui-error";
 import { SectionUnavailable } from "@/components/yaronetic/section-unavailable";
 import { pushBackLayer } from "@/lib/app-back";
 import * as Dialog from "@radix-ui/react-dialog";
 import * as Popover from "@radix-ui/react-popover";
 import { FeedControls } from "./feed-controls";
 import { EMPTY_FEED_QUERY, type FeedQuery } from "@/lib/social/feed-query";
-import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type SetStateAction, type ReactNode } from "react";
 import {
   ArrowLeft,
   Bold,
@@ -60,6 +61,8 @@ import { MessageAction } from "./message-action-menu";
 import { PostBody } from "@/components/yaronetic/post-body";
 import { ui, type Lang } from "@/lib/i18n";
 import { useLang, useTx, txNow } from "@/lib/lang";
+import { useCurrentUserState } from "@/lib/auth/use-current-user";
+import { EMPTY_POST_DRAFT, EMPTY_POST_SNAPSHOT, feedDraft, type PostDraft } from "./feed-draft";
 import { POST_SOURCE_MAX } from "@/lib/social/post-rich";
 
 const MAX_FILES = 4;
@@ -69,6 +72,11 @@ const FEED_COPY = {
     ru: "Не удалось обработать фото",
     en: "Could not process the image",
     kk: "Фотосуретті өңдеу мүмкін болмады",
+  },
+  imageSourceLimit: {
+    ru: "Исходное фото больше 24 МБ",
+    en: "The original image is larger than 24 MB",
+    kk: "Бастапқы фотосурет 24 МБ-тан үлкен",
   },
   imageLimit: {
     ru: "Фото больше 3 МБ",
@@ -143,11 +151,6 @@ const FEED_COPY = {
     en: "Could not open the file",
     kk: "Файлды ашу мүмкін болмады",
   },
-  feedFileLimit: {
-    ru: "Для ленты файл слишком большой",
-    en: "The file is too large for the feed",
-    kk: "Файл таспа үшін тым үлкен",
-  },
   text: { ru: "Текст", en: "Text", kk: "Мәтін" },
   preview: { ru: "Превью", en: "Preview", kk: "Алдын ала қарау" },
   bold: { ru: "Жирный", en: "Bold", kk: "Қалың" },
@@ -207,6 +210,7 @@ const FEED_COPY = {
     kk: "Жазба жойылған немесе қолжетімсіз",
   },
   backToFeed: { ru: "Вернуться в ленту", en: "Back to feed", kk: "Таспаға оралу" },
+  replyingTo: { ru: "Ответ для", en: "Reply to", kk: "Жауап:" },
   limits: {
     ru: "До 4 файлов: фото 3 МБ, видео 12 МБ, другие файлы 8 МБ",
     en: "Up to 4 files: photos 3 MB, videos 12 MB, other files 8 MB",
@@ -278,6 +282,50 @@ async function shrinkImage(file: File): Promise<File> {
   return new File([blob], `${base}.jpg`, { type: "image/jpeg" });
 }
 
+/** Bound raw selections as well as uploads. JPEG/WebP originals can be
+ * larger because the client downscales them before sending. */
+function rawFileLimit(mime: string): { bytes: number; error: keyof typeof FEED_COPY } {
+  if (mime.startsWith("image/")) {
+    return mime === "image/gif"
+      ? { bytes: 3_000_000, error: "imageLimit" }
+      : { bytes: 24_000_000, error: "imageSourceLimit" };
+  }
+  return mime.startsWith("video/")
+    ? { bytes: 12_000_000, error: "videoLimit" }
+    : { bytes: 8_000_000, error: "fileLimit" };
+}
+
+async function boundedFileBlob(response: Response, maxBytes: number): Promise<Blob | null> {
+  if (Number(response.headers.get("Content-Length") || 0) > maxBytes) {
+    await response.body?.cancel().catch(() => {});
+    return null;
+  }
+  // Older engines without a readable stream still honour the disk item's
+  // metadata check and the actual blob length check in the picker.
+  if (!response.body) {
+    const blob = await response.blob();
+    return blob.size <= maxBytes ? blob : null;
+  }
+  const reader = response.body.getReader();
+  const parts: ArrayBuffer[] = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => {});
+        return null;
+      }
+      parts.push(value.slice().buffer);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  return new Blob(parts, { type: response.headers.get("Content-Type") ?? "" });
+}
+
 async function prepareFile(file: File): Promise<File> {
   const mime = guessMime(file);
   if (mime.startsWith("image/") && mime !== "image/gif") return shrinkImage(file);
@@ -331,6 +379,13 @@ function postForm(
 }
 
 export function Feed() {
+  const { user, isPending } = useCurrentUserState();
+  const owner = user?.id ?? null;
+  useEffect(() => { if (!isPending) feedDraft.activate(owner); }, [isPending, owner]);
+  return owner ? <FeedSession key={owner} owner={owner} /> : null;
+}
+
+function FeedSession({ owner }: { owner: string }) {
   const copy = useFeedCopy();
   const lang = useLang();
   const [posts, setPosts] = useState<FeedPost[] | null>(null);
@@ -341,10 +396,7 @@ export function Feed() {
   const [hasMore, setHasMore] = useState(false);
   const nextOffset = useRef(0);
   const epoch = useRef(0);
-  const draftRef = useRef<PostDraft>({ value: "", files: [], clips: [], megas: [] });
-  const saveDraft = useCallback((draft: PostDraft) => {
-    draftRef.current = draft;
-  }, []);
+
 
   const [thread, setThread] = useState<FeedPost[] | null>(null);
   const [threadError, setThreadError] = useState(false);
@@ -352,12 +404,14 @@ export function Feed() {
   const activeThread = useRef<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const draftSnapshot = useSyncExternalStore(feedDraft.subscribe, () => feedDraft.read(owner), () => EMPTY_POST_SNAPSHOT);
+  const posting = busy || draftSnapshot.publishing;
   useEffect(() => {
     if (!composeOpen) return;
     return pushBackLayer(() => {
-      if (!busy) setComposeOpen(false);
+      if (!posting) setComposeOpen(false);
     });
-  }, [composeOpen, busy]);
+  }, [composeOpen, posting]);
 
   const [meter, setMeter] = useState<UploadView | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -471,7 +525,8 @@ export function Feed() {
   }, [open]);
 
   async function publish(body: string, parentId: string, files: File[]) {
-    if (busy) return;
+    if (busy) throw Error();
+    const publishScope = feedDraft.scope(owner);
     if (!body.trim() && files.length === 0) return;
     setBusy(true);
     const started = performance.now();
@@ -490,6 +545,7 @@ export function Feed() {
         });
       }
       const prepared = await Promise.all(files.map((file) => prepareFile(file)));
+      if (publishScope === null || feedDraft.scope(owner) !== publishScope) throw Error();
       const form = new FormData();
       form.set("body", body.trim());
       if (parentId) form.set("parentId", parentId);
@@ -521,7 +577,9 @@ export function Feed() {
         await refresh();
       }
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : copy("publishFailed"));
+      if (publishScope !== null && publishScope === feedDraft.scope(owner)) {
+        toast.error(localizeKnownUiError(err, lang) ?? copy("publishFailed"));
+      }
       throw err;
     } finally {
       setMeter(null);
@@ -562,6 +620,7 @@ export function Feed() {
   if (openId) {
     const root = thread?.find((item) => item.id === openId && !item.parentId) ?? null;
     const replies = thread?.filter((item) => item.parentId) ?? [];
+    const repliesById = new Map(replies.map((reply) => [reply.id, reply]));
     return (
       <div className="flex h-full min-h-0 flex-col" {...edge} style={edge.style}>
         <div className="flex items-center gap-2 border-b border-line px-3 py-2">
@@ -613,6 +672,7 @@ export function Feed() {
                   <PostRow
                     key={post.id}
                     post={post}
+                    replyToAuthor={post.parentId ? repliesById.get(post.parentId)?.author : undefined}
                     onLike={() => like(post, "thread")}
                     onShare={() => void share(post)}
                     onDelete={
@@ -655,16 +715,15 @@ export function Feed() {
         loading={loading}
         onWrite={() => setComposeOpen(true)}
       />
-      <PostEditorDialog open={composeOpen} onOpenChange={setComposeOpen} busy={busy}>
+      <PostEditorDialog open={composeOpen} onOpenChange={setComposeOpen} busy={posting}>
         <Composer
           placeholder={copy("whatsNew")}
-          draft={draftRef.current}
-          onDraftChange={saveDraft}
+          draftOwner={owner}
           onPublished={() => {
             setComposeOpen(false);
             toast.success(copy("published"));
           }}
-          busy={busy}
+          busy={posting}
           meter={meter}
           onSubmit={(body, files) => publish(body, "", files)}
         />
@@ -734,38 +793,43 @@ export function Feed() {
   );
 }
 
-type PostDraft = {
-  value: string;
-  files: File[];
-  clips: { id: string; title: string }[];
-  megas: { id: string; name: string }[];
-};
 export function Composer({
   placeholder,
-  draft,
-  onDraftChange,
+  draftOwner,
   onPublished,
   busy,
   meter,
   onSubmit,
 }: {
   placeholder: string;
-  draft?: PostDraft;
-  onDraftChange?: (draft: PostDraft) => void;
+  draftOwner?: string;
   onPublished?: () => void;
   busy: boolean;
   meter: UploadView | null;
   onSubmit: (body: string, files: File[]) => Promise<void>;
 }) {
   const copy = useFeedCopy();
-  const [value, setValue] = useState(draft?.value || "");
-  const [files, setFiles] = useState<File[]>(draft?.files || []);
+  const snapshot = useSyncExternalStore(feedDraft.subscribe, () => feedDraft.read(draftOwner), () => EMPTY_POST_SNAPSHOT);
+  const [localDraft, setLocalDraft] = useState(EMPTY_POST_DRAFT);
+  const draft = draftOwner ? snapshot.draft : localDraft;
+  const scope = draftOwner ? feedDraft.scope(draftOwner) : null;
+  const { value, files, clips, megas } = draft;
   const [fromCircle, setFromCircle] = useState(false);
-  const [clips, setClips] = useState<{ id: string; title: string }[]>(draft?.clips || []);
-  const [megas, setMegas] = useState<{ id: string; name: string }[]>(draft?.megas || []);
-  useEffect(() => {
-    onDraftChange?.({ value, files, clips, megas });
-  }, [value, files, clips, megas, onDraftChange]);
+  const localSubmit = useRef(false);
+
+  function setField<K extends keyof PostDraft>(key: K, change: SetStateAction<PostDraft[K]>) {
+    const update = (previous: PostDraft) => {
+      const next = typeof change === "function" ? change(previous[key]) : change;
+      return Object.is(next, previous[key]) ? previous : { ...previous, [key]: next };
+    };
+    if (draftOwner) feedDraft.update(draftOwner, scope, update);
+    else setLocalDraft(update);
+  }
+
+  const setValue = (change: SetStateAction<PostDraft["value"]>) => setField("value", change);
+  const setFiles = (change: SetStateAction<PostDraft["files"]>) => setField("files", change);
+  const setClips = (change: SetStateAction<PostDraft["clips"]>) => setField("clips", change);
+  const setMegas = (change: SetStateAction<PostDraft["megas"]>) => setField("megas", change);
   const [preview, setPreview] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const areaRef = useRef<HTMLTextAreaElement>(null);
@@ -790,9 +854,14 @@ export function Composer({
 
   function addFiles(list: FileList | null) {
     if (!list?.length) return;
-    const next = [...files, ...Array.from(list)];
-    if (next.length > MAX_FILES) toast(copy("maxFiles"));
-    setFiles(next.slice(0, MAX_FILES));
+    const valid: File[] = [];
+    for (const file of Array.from(list).slice(0, MAX_FILES)) {
+      const limit = rawFileLimit(guessMime(file));
+      if (file.size > limit.bytes) toast.error(copy(limit.error));
+      else valid.push(file);
+    }
+    if (files.length + list.length > MAX_FILES) toast(copy("maxFiles"));
+    if (valid.length) setFiles((current) => [...current, ...valid].slice(0, MAX_FILES));
   }
 
   async function submit(event: FormEvent) {
@@ -803,17 +872,23 @@ export function Composer({
     ].join("\n");
     const room = Math.max(0, POST_SOURCE_MAX - marks.length - (marks ? 1 : 0));
     const body = [value.trim().slice(0, room), marks].filter(Boolean).join("\n");
-    if (busy || (!body && files.length === 0)) return;
+    if (busy || localSubmit.current || (!body && files.length === 0)) return;
+    const operation = draftOwner ? feedDraft.start(draftOwner, scope, draft) : null;
+    if (draftOwner && !operation) return;
+    localSubmit.current = true;
     try {
       await onSubmit(body, files);
-      setValue("");
-      setFiles([]);
-      setClips([]);
-      setMegas([]);
-      onDraftChange?.({ value: "", files: [], clips: [], megas: [] });
-      onPublished?.();
+      if (draftOwner && operation) {
+        if (feedDraft.finish(draftOwner, operation, true)) onPublished?.();
+      } else {
+        setLocalDraft((current) => current === draft ? EMPTY_POST_DRAFT : current);
+        onPublished?.();
+      }
     } catch {
+      if (draftOwner && operation) feedDraft.finish(draftOwner, operation, false);
       /* the parent already toasted */
+    } finally {
+      localSubmit.current = false;
     }
   }
 
@@ -857,11 +932,14 @@ export function Composer({
         }}
         onDisk={(item) => {
           setFromCircle(false);
+          const limit = rawFileLimit(item.mime);
+          if (item.bytes > limit.bytes) { toast.error(copy(limit.error)); return; }
+          if (files.length >= MAX_FILES) { toast(copy("maxFiles")); return; }
           void fetch(item.url, { credentials: "same-origin" })
             .then(async (response) => {
               if (!response.ok) throw new Error(copy("fileOpenFailed"));
-              const blob = await response.blob();
-              if (blob.size > 12_000_000) throw new Error(copy("feedFileLimit"));
+              const blob = await boundedFileBlob(response, limit.bytes);
+              if (!blob) throw new Error(copy(limit.error));
               const file = new File([blob], item.name, { type: item.mime || blob.type });
               setFiles((current) => [...current, file].slice(0, MAX_FILES));
             })
@@ -1140,12 +1218,14 @@ function FeedMega({ id }: { id: string }) {
 
 export function PostRow({
   post,
+  replyToAuthor,
   onLike,
   onOpen,
   onShare,
   onDelete,
 }: {
   post: FeedPost;
+  replyToAuthor?: string;
   onLike: () => void;
   onOpen?: () => void;
   onShare: () => void;
@@ -1226,6 +1306,12 @@ export function PostRow({
             {when(post.createdAt, lang)}
           </time>
         </div>
+        {replyToAuthor ? (
+          <p className="mb-1 flex items-center gap-1.5 text-xs text-muted">
+            <Quote className="size-3 shrink-0" aria-hidden="true" />
+            <span className="truncate">{copy("replyingTo")} <bdi>{replyToAuthor}</bdi></span>
+          </p>
+        ) : null}
         {post.body ? <PostText body={post.body} /> : null}
         <PostAttachments
           files={post.files ?? []}

@@ -46,3 +46,35 @@ export function reuseThreadRows<T extends { id: string }>(current: T[] | null, i
 export function isSwipeReply(dx: number, dy: number, elapsed: number) {
   return elapsed < 500 && dx <= -56 && Math.abs(dy) < 28 && Math.abs(dx) >= Math.abs(dy) * 2;
 }
+
+type HistoryCursor = { id: string; createdAt: string };
+type HistoryPage<T extends HistoryCursor> = { rows: T[]; hasMore: boolean };
+
+// A search scans 1000 recent visible messages and history comes in pages of 120.
+// Leave one extra request for messages that arrived after the search response.
+export const HISTORY_SEARCH_MAX_PAGES = 9;
+
+export async function loadHistoryMatch<T extends HistoryCursor>(
+  cursor: HistoryCursor,
+  id: string,
+  load: (before: HistoryCursor) => Promise<HistoryPage<T>>,
+  signal: AbortSignal,
+) {
+  const pages: T[][] = [];
+  let hasMore = true;
+  for (let i = 0; i < HISTORY_SEARCH_MAX_PAGES && hasMore; i++) {
+    if (signal.aborted) break;
+    const page = await load({ id: cursor.id, createdAt: cursor.createdAt });
+    if (signal.aborted) break;
+    hasMore = page.hasMore;
+    if (!page.rows.length || !page.rows[0] || page.rows[0].id === cursor.id) break;
+    pages.push(page.rows);
+    if (page.rows.some(row => row.id === id)) return { rows: pages.reverse().flat(), found: true, hasMore };
+    cursor = page.rows[0];
+  }
+  return { rows: pages.reverse().flat(), found: false, hasMore };
+}
+
+export function isVoiceCancelGesture(dx: number, dy: number) {
+  return dx <= -52 || dy <= -52;
+}

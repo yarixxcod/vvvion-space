@@ -50,7 +50,8 @@ import { MusicCard } from "@/components/yaronetic/music-dock";
 import { ScreenClip } from "@/components/yaronetic/screen-clip";
 import { HoldHint } from "@/components/yaronetic/hold-hint";
 import { getBearerToken } from "@/lib/auth/client";
-import { txNow, useLang, useTx } from "@/lib/lang";
+import { readUiLang, txNow, useLang, useTx } from "@/lib/lang";
+import { localizeKnownUiError } from "@/lib/public-ui-error";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { rememberJump } from "@/lib/jump";
 import { isMusicFile } from "@/lib/music/tags";
@@ -60,12 +61,12 @@ import { readPostCard } from "@/lib/social/feed";
 import { readMegaCard } from "@/lib/social/mega";
 import { megaFileUrl } from "@/lib/social/mega-upload";
 import { cn } from "@/lib/utils";
-import { CIRCLE_MAX_BYTES, circleFilePath, fetchCircleBlob, uploadCircleFile } from "@/lib/social/circle-upload";
+import { CIRCLE_MAX_BYTES, circleFilePath, fetchCircleBlob, isCircleUploadCanceled, uploadCircleFile } from "@/lib/social/circle-upload";
 import { mergeCircleRows, sendCircleBatch, shiftedCircleRows, threadedDraftKey, type CircleUploadBatch } from "@/lib/social/circle-outbox";
 import { CircleClearHistory, CircleContacts, CircleGroupActions, CircleMessageActions, type CircleMessageChange } from "./circle-management-ui";
 import { forgetImageBlob, rememberImageBlob } from "@/lib/image-download";
 
-import { isSwipeReply, reuseThreadRows, threadDate, threadDay } from "./circle-thread-view";
+import { isSwipeReply, isVoiceCancelGesture, loadHistoryMatch, reuseThreadRows, threadDate, threadDay } from "./circle-thread-view";
 
 function blobToBase64(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -90,6 +91,12 @@ function b64Url(b64: string, mime: string) {
 }
 
 const fileUrls = new Map<string, string>();
+
+function threadError(error: unknown, fallback: string): string {
+  const lang = readUiLang();
+  return localizeKnownUiError(error, lang)
+    ?? (lang === "ru" && error instanceof Error && error.message ? error.message : fallback);
+}
 
 export { useCircleUnread } from "./use-circle-unread";
 
@@ -151,7 +158,7 @@ function MessengerSession({ owner, openRoom, onThreadOpen }: { owner: string; op
       setRequests(nextRequests);
       setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : txNow({ ru: "Круг недоступен", en: "Circle is unavailable", kk: "Круг қолжетімсіз" }));
+      setError(threadError(err, txNow({ ru: "Круг недоступен", en: "Circle is unavailable", kk: "Круг қолжетімсіз" })));
     }
   }, []);
 
@@ -194,7 +201,7 @@ function MessengerSession({ owner, openRoom, onThreadOpen }: { owner: string; op
         .catch((err) => {
           if (!active) return;
           setFound([]);
-          toast.error(err instanceof Error ? err.message : txNow({ ru: "Поиск не удался", en: "Search failed", kk: "Іздеу сәтсіз аяқталды" }));
+          toast.error(threadError(err, txNow({ ru: "Поиск не удался", en: "Search failed", kk: "Іздеу сәтсіз аяқталды" })));
         });
     }, 250);
     return () => { active = false; window.clearTimeout(timer); };
@@ -211,7 +218,7 @@ function MessengerSession({ owner, openRoom, onThreadOpen }: { owner: string; op
       setRoomId(room.id);
       void refreshLists();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : txNow({ ru: "Не удалось открыть диалог", en: "Could not open the chat", kk: "Чатты ашу мүмкін болмады" }));
+      toast.error(threadError(err, txNow({ ru: "Не удалось открыть диалог", en: "Could not open the chat", kk: "Чатты ашу мүмкін болмады" })));
     } finally {
       openingDm.current = false;
       setOpeningPerson(null);
@@ -272,7 +279,7 @@ function MessengerSession({ owner, openRoom, onThreadOpen }: { owner: string; op
                             );
                             return refreshLists();
                           })
-                          .catch((err) => toast.error(err instanceof Error ? err.message : txNow({ ru: "Не удалось", en: "Could not complete the action", kk: "Әрекет орындалмады" })));
+                          .catch((err) => toast.error(threadError(err, txNow({ ru: "Не удалось", en: "Could not complete the action", kk: "Әрекет орындалмады" }))));
                       } else if (person.relation === "none") {
                         void requestFriend({ data: person.id })
                           .then(() => {
@@ -284,7 +291,7 @@ function MessengerSession({ owner, openRoom, onThreadOpen }: { owner: string; op
                             );
                             void refreshLists();
                           })
-                          .catch((err) => toast.error(err instanceof Error ? err.message : txNow({ ru: "Не удалось", en: "Could not complete the action", kk: "Әрекет орындалмады" })));
+                          .catch((err) => toast.error(threadError(err, txNow({ ru: "Не удалось", en: "Could not complete the action", kk: "Әрекет орындалмады" }))));
                       }
                     }}
                   />
@@ -308,7 +315,7 @@ function MessengerSession({ owner, openRoom, onThreadOpen }: { owner: string; op
                     onClick={() =>
                       void respondFriend({ data: { id: person.id, accept: true } })
                         .then(() => refreshLists())
-                        .catch((err) => toast.error(err instanceof Error ? err.message : txNow({ ru: "Не удалось", en: "Could not complete the action", kk: "Әрекет орындалмады" })))
+                        .catch((err) => toast.error(threadError(err, txNow({ ru: "Не удалось", en: "Could not complete the action", kk: "Әрекет орындалмады" }))))
                     }
                   >
                     <Check className="size-4" />
@@ -320,7 +327,7 @@ function MessengerSession({ owner, openRoom, onThreadOpen }: { owner: string; op
                     onClick={() =>
                       void respondFriend({ data: { id: person.id, accept: false } })
                         .then(() => refreshLists())
-                        .catch((err) => toast.error(err instanceof Error ? err.message : txNow({ ru: "Не удалось", en: "Could not complete the action", kk: "Әрекет орындалмады" })))
+                        .catch((err) => toast.error(threadError(err, txNow({ ru: "Не удалось", en: "Could not complete the action", kk: "Әрекет орындалмады" }))))
                     }
                   >
                     <X className="size-4" />
@@ -513,6 +520,7 @@ export function Thread({ room, owner, onBack, outbox, canWrite, otherRooms, onRo
   const [older, setOlder] = useState<RoomMessage[]>([]);
   const [hasMore, setHasMore] = useState<boolean | null>(null);
   const [loadingOlder, setLoadingOlder] = useState(false);
+  const [searchTarget, setSearchTarget] = useState<string | null>(null);
   const olderBusy = useRef(false);
   const scrollAnchor = useRef<{ height: number; top: number } | null>(null);
   const [draft, setDraftValue] = useState(() => readThreadDraft(draftKey));
@@ -626,7 +634,7 @@ export function Thread({ room, owner, onBack, outbox, canWrite, otherRooms, onRo
       paint(row => ({ ...row, ...next }));
     } catch (error) {
       paint(row => ({ ...row, liked: message.liked, likes: message.likes }));
-      toast.error(error instanceof Error ? error.message : txNow({ ru: "Лайк не сохранился", en: "Could not save the reaction", kk: "Реакция сақталмады" }));
+      toast.error(threadError(error, txNow({ ru: "Лайк не сохранился", en: "Could not save the reaction", kk: "Реакция сақталмады" })));
     } finally {
       liking.current.delete(message.id);
       likeEpoch.current++;
@@ -675,7 +683,7 @@ export function Thread({ room, owner, onBack, outbox, canWrite, otherRooms, onRo
       setOlder(current => mergeCircleRows(rows, current));
       setHasMore(more);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : txNow({ ru: "Не удалось загрузить историю", en: "Could not load message history", kk: "Хабарламалар тарихын жүктеу мүмкін болмады" }));
+      toast.error(threadError(error, txNow({ ru: "Не удалось загрузить историю", en: "Could not load message history", kk: "Хабарламалар тарихын жүктеу мүмкін болмады" })));
     } finally {
       olderBusy.current = false;
       setLoadingOlder(false);
@@ -688,6 +696,47 @@ export function Thread({ room, owner, onBack, outbox, canWrite, otherRooms, onRo
     scrollAnchor.current = null;
     if (anchor && el) el.scrollTop = el.scrollHeight - anchor.height + anchor.top;
   }, [older]);
+
+  async function locateMessage(id: string, signal: AbortSignal) {
+    if (loadedSearchIds.has(id)) {
+      setSearchTarget(id);
+      return true;
+    }
+    const first = (rendered ?? []).find(message => !message.id.startsWith("local-") && !acknowledged.current.has(message.id));
+    if (!first || olderBusy.current || hasMore === false || signal.aborted) return false;
+    olderBusy.current = true;
+    setLoadingOlder(true);
+    try {
+      const result = await loadHistoryMatch(first, id,
+        (before) => listRoomHistory({ data: { roomId: room.id, before } }), signal);
+      if (signal.aborted) return false;
+      if (result.rows.length) {
+        const el = scroller.current;
+        if (!result.found) scrollAnchor.current = el ? { height: el.scrollHeight, top: el.scrollTop } : null;
+        stick.current = false;
+        loadedHistory.current = true;
+        setOlder(current => mergeCircleRows(result.rows, current));
+      }
+      setHasMore(result.hasMore);
+      if (result.found) setSearchTarget(id);
+      return result.found;
+    } finally {
+      olderBusy.current = false;
+      setLoadingOlder(false);
+    }
+  }
+
+  useLayoutEffect(() => {
+    if (!searchTarget) return;
+    const el = scroller.current && Array.from(scroller.current.querySelectorAll<HTMLElement>("[data-circle-message]"))
+      .find(row => row.dataset.circleMessage === searchTarget);
+    if (el) {
+      stick.current = false;
+      el.scrollIntoView({ block: "center" });
+      el.focus({ preventScroll: true });
+    }
+    setSearchTarget(null);
+  }, [searchTarget]);
 
   function settle(optimistic: RoomMessage, id: string, createdAt = optimistic.createdAt) {
     // An acknowledged send is successful even if the next read fails.
@@ -714,7 +763,7 @@ export function Thread({ room, owner, onBack, outbox, canWrite, otherRooms, onRo
     setMessages(null);
     void pull().catch((err) => {
       if (!dead) {
-        setLoadFailure(err instanceof Error ? err.message : txNow({ ru: "Переписка недоступна", en: "Chat unavailable", kk: "Чат қолжетімсіз" }));
+        setLoadFailure(threadError(err, txNow({ ru: "Переписка недоступна", en: "Chat unavailable", kk: "Чат қолжетімсіз" })));
       }
     });
     let source: EventSource | null = null;
@@ -896,7 +945,7 @@ export function Thread({ room, owner, onBack, outbox, canWrite, otherRooms, onRo
       await sendFromPlace({ data: { roomId: room.id, source, id } });
       refreshAfterSend();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : txNow({ ru: "Не отправилось", en: "Could not send", kk: "Жіберу мүмкін болмады" }));
+      toast.error(threadError(err, txNow({ ru: "Не отправилось", en: "Could not send", kk: "Жіберу мүмкін болмады" })));
     } finally {
       busyRef.current = false;
       setBusy(false);
@@ -957,8 +1006,8 @@ export function Thread({ room, owner, onBack, outbox, canWrite, otherRooms, onRo
         forgetPending(optimisticId);
         setRetryUpload(sent.retry);
         if (sent.retry.messageId) refreshAfterSend();
-        const message = sent.error instanceof Error ? sent.error.message : txNow({ ru: "Не удалось отправить", en: "Could not send", kk: "Жіберу мүмкін болмады" });
-        if (message === "Загрузка отменена") toast(message);
+        const message = threadError(sent.error, txNow({ ru: "Не удалось отправить", en: "Could not send", kk: "Жіберу мүмкін болмады" }));
+        if (isCircleUploadCanceled(sent.error)) toast(txNow({ ru: "Загрузка отменена", en: "Upload canceled", kk: "Жүктеп салу тоқтатылды" }));
         else { haptic("error"); toast.error(message); }
       }
     } finally {
@@ -1011,7 +1060,7 @@ export function Thread({ room, owner, onBack, outbox, canWrite, otherRooms, onRo
       }
       if (voice) setRetryVoice({ file: voice, transcript: body });
       haptic("error");
-      toast.error(err instanceof Error ? err.message : txNow({ ru: "Не удалось отправить", en: "Could not send", kk: "Жіберу мүмкін болмады" }));
+      toast.error(threadError(err, txNow({ ru: "Не удалось отправить", en: "Could not send", kk: "Жіберу мүмкін болмады" })));
     } finally {
       busyRef.current = false;
       setBusy(false);
@@ -1045,17 +1094,12 @@ export function Thread({ room, owner, onBack, outbox, canWrite, otherRooms, onRo
           <p className="truncate text-sm font-medium">{room.title}</p>
           <p className="text-xs text-faint">{room.kind === "group" ? tx({ ru: "Группа", en: "Group", kk: "Топ" }) : tx({ ru: "Личный диалог", en: "Direct message", kk: "Жеке чат" })}</p>
         </div>
-        <CircleRoomSearch roomId={room.id} loaded={loadedSearchIds} onMessage={(id) => {
-          const el = scroller.current && Array.from(scroller.current.querySelectorAll<HTMLElement>("[data-circle-message]"))
-            .find((row) => row.dataset.circleMessage === id);
-          if (!el) return;
-          stick.current = false;
-          el.scrollIntoView({ block: "center" });
-          window.requestAnimationFrame(() => el.focus({ preventScroll: true }));
-        }} />
-        <CircleClearHistory roomId={room.id} onCleared={onHistoryCleared} />
-        {room.kind === "group" ? <CircleGroupActions roomId={room.id} onChanged={onRoomsChanged} onLeave={onBack} />
-          : room.peerId ? <CircleContacts peerId={room.peerId} onChanged={onBack} /> : null}
+        <CircleRoomSearch roomId={room.id} loaded={loadedSearchIds} onMessage={locateMessage} />
+        {room.kind === "group" ? <CircleGroupActions roomId={room.id} onChanged={onRoomsChanged} onLeave={onBack}
+          historyAction={<CircleClearHistory roomId={room.id} onCleared={onHistoryCleared} inline />} />
+          : room.peerId ? <CircleContacts peerId={room.peerId} onChanged={onBack}
+            historyAction={<CircleClearHistory roomId={room.id} onCleared={onHistoryCleared} inline />} />
+          : <CircleClearHistory roomId={room.id} onCleared={onHistoryCleared} />}
       </header>
       <div className="relative min-h-0 flex-1">
       <div
@@ -1206,11 +1250,11 @@ export function Thread({ room, owner, onBack, outbox, canWrite, otherRooms, onRo
         onPost={(id) => void place("post", id)}
       />
       {reportId ? <ReportDialog targetType="message" targetId={reportId} onClose={() => setReportId(null)} /> : null}
-      {!canWrite ? <p className="border-t border-line bg-bg p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] text-sm text-muted">{tx({
+      {!canWrite ? <p data-circle-thread-composer className="border-t border-line bg-bg p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] text-sm text-muted">{tx({
         ru: "Отправлять сообщения можно только друзьям. История доступна для чтения.",
         en: "Only friends can send messages here. You can still read the history.",
         kk: "Мұнда тек достар хабарлама жібере алады. Тарихты әлі оқуға болады.",
-      })}</p> : <form className="border-t border-line bg-bg p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]" onSubmit={(event) => void submit(event)}><div className="mx-auto w-full max-w-[46rem]">
+      })}</p> : <form data-circle-thread-composer className="border-t border-line bg-bg p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]" onSubmit={(event) => void submit(event)}><div className="mx-auto w-full max-w-[46rem]">
         {reply ? <div className="mb-2 flex items-center gap-2 rounded-xl border-s-2 border-accent bg-elev px-2 text-sm">
           <p className="min-w-0 flex-1 truncate">{tx({ ru: "Ответ", en: "Reply", kk: "Жауап" })} {reply.name}: {reply.body || tx({ ru: "Вложение", en: "Attachment", kk: "Тіркеме" })}</p>
           <button type="button" className="grid size-11 place-items-center text-muted" aria-label={tx({ ru: "Не отвечать цитатой", en: "Cancel reply", kk: "Жауаптан бас тарту" })} onClick={() => setReply(null)}><X className="size-4" /></button>
@@ -1785,6 +1829,20 @@ function mimeType() {
   return types.find((type) => MediaRecorder.isTypeSupported(type)) ?? "";
 }
 
+type VoiceCapture = { stream?: MediaStream; recorder?: MediaRecorder; timer?: number; chunks: Blob[] };
+
+function releaseVoiceCapture(job: VoiceCapture) {
+  window.clearInterval(job.timer);
+  const rec = job.recorder;
+  if (rec) {
+    rec.onstop = null;
+    rec.onerror = null;
+    rec.ondataavailable = null;
+    if (rec.state !== "inactive") rec.stop();
+  }
+  job.stream?.getTracks().forEach(track => track.stop());
+}
+
 function VoiceHold({
   disabled,
   onSend,
@@ -1792,129 +1850,177 @@ function VoiceHold({
   disabled: boolean;
   onSend: (file: { name: string; mime: string; data: string }, transcript: string) => void;
 }) {
-  const [phase, setPhase] = useState<"idle" | "rec" | "work">("idle");
+  const tx = useTx();
+  const capture = useRef<VoiceCapture | null>(null);
+  const pointer = useRef<{ id: number; x: number; y: number } | null>(null);
+  const sendGeneration = useRef(0);
+  const [phase, setPhase] = useState<"idle" | "permission" | "rec" | "ready" | "work">("idle");
   const [seconds, setSeconds] = useState(0);
-  const recRef = useRef<MediaRecorder | null>(null);
-  const streamRef = useRef<MediaStream | null>(null);
-  const chunksRef = useRef<Blob[]>([]);
-  const tickRef = useRef(0);
-  const want = useRef(false);
+  const [recording, setRecording] = useState<Blob | null>(null);
 
-  useEffect(() => {
-    return () => {
-      window.clearInterval(tickRef.current);
-      streamRef.current?.getTracks().forEach((track) => track.stop());
-      const rec = recRef.current;
-      if (rec && rec.state !== "inactive") {
-        rec.onstop = null;
-        rec.stop();
-      }
-    };
+  useEffect(() => () => {
+    sendGeneration.current++;
+    pointer.current = null;
+    const job = capture.current;
+    capture.current = null;
+    if (job) releaseVoiceCapture(job);
   }, []);
 
-  function release() {
-    streamRef.current?.getTracks().forEach((track) => track.stop());
-    streamRef.current = null;
+  function discard() {
+    sendGeneration.current++;
+    pointer.current = null;
+    const job = capture.current;
+    capture.current = null;
+    if (job) releaseVoiceCapture(job);
+    setRecording(null);
+    setPhase("idle");
+    setSeconds(0);
   }
 
-  async function finish(blob: Blob) {
-    setPhase("work");
-    try {
-      if (blob.size < 400) {
-        toast(txNow({ ru: "Запись слишком короткая", en: "Recording is too short", kk: "Жазба тым қысқа" }));
-        return;
-      }
-      if (blob.size > 1_200_000) {
-        toast.error(txNow({ ru: "Голосовое больше 1,2 МБ", en: "Voice note exceeds 1.2 MB", kk: "Дауыстық хабарлама 1,2 МБ-тан үлкен" }));
-        return;
-      }
-      const raw = (blob.type || "audio/webm").split(";")[0] || "audio/webm";
-      const type = raw === "video/webm" || raw === "audio/webm" ? "audio/webm" : raw.includes("mp4") ? "audio/mp4" : "audio/webm";
-      const ext = type.includes("mp4") ? "m4a" : "webm";
-      const data = await blobToBase64(blob);
-      onSend({ name: `voice.${ext}`, mime: type, data }, "");
-    } finally {
-      setPhase("idle");
-      setSeconds(0);
-    }
+  function stop() {
+    pointer.current = null;
+    const job = capture.current;
+    if (!job) return;
+    if (!job.recorder) { discard(); return; }
+    window.clearInterval(job.timer);
+    if (job.recorder.state !== "inactive") job.recorder.stop();
   }
 
   async function start() {
-    if (disabled || phase !== "idle" || want.current) return;
-    want.current = true;
+    if (disabled || phase !== "idle" || capture.current) return;
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
-      want.current = false;
       toast.error(txNow({ ru: "В этом браузере нет микрофона", en: "Microphone is unavailable in this browser", kk: "Бұл браузерде микрофон қолжетімсіз" }));
       return;
     }
-    const chosen = mimeType();
+    const job: VoiceCapture = { chunks: [] };
+    capture.current = job;
+    setPhase("permission");
     let stream: MediaStream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     } catch {
-      want.current = false;
-      toast.error(txNow({ ru: "Нет доступа к микрофону", en: "Microphone access denied", kk: "Микрофонға кіруге рұқсат жоқ" }));
+      if (capture.current === job) {
+        discard();
+        toast.error(txNow({ ru: "Нет доступа к микрофону", en: "Microphone access denied", kk: "Микрофонға кіруге рұқсат жоқ" }));
+      }
       return;
     }
-    if (!want.current) {
-      stream.getTracks().forEach((track) => track.stop());
+    if (capture.current !== job) {
+      stream.getTracks().forEach(track => track.stop());
       return;
     }
-    streamRef.current = stream;
-    chunksRef.current = [];
-    const rec = new MediaRecorder(stream, chosen ? { mimeType: chosen } : undefined);
-    recRef.current = rec;
-    rec.ondataavailable = (event) => {
-      if (event.data.size) chunksRef.current.push(event.data);
-    };
-    rec.onstop = () => {
-      const blob = new Blob(chunksRef.current, { type: rec.mimeType || "audio/webm" });
-      release();
-      void finish(blob);
-    };
-    rec.start();
-    setPhase("rec");
-    setSeconds(0);
-    tickRef.current = window.setInterval(() => {
-      setSeconds((value) => {
-        if (value >= 59) {
-          rec.stop();
-          window.clearInterval(tickRef.current);
-          return value;
+    job.stream = stream;
+    try {
+      const chosen = mimeType();
+      const rec = new MediaRecorder(stream, chosen ? { mimeType: chosen } : undefined);
+      job.recorder = rec;
+      rec.ondataavailable = (event) => { if (event.data.size) job.chunks.push(event.data); };
+      rec.onerror = () => {
+        if (capture.current !== job) return;
+        discard();
+        toast.error(txNow({ ru: "Запись прервалась", en: "Recording was interrupted", kk: "Жазба үзілді" }));
+      };
+      rec.onstop = () => {
+        if (capture.current !== job) return;
+        capture.current = null;
+        pointer.current = null;
+        releaseVoiceCapture(job);
+        const blob = new Blob(job.chunks, { type: rec.mimeType || "audio/webm" });
+        if (blob.size < 400 || blob.size > 1_200_000) {
+          discard();
+          toast(txNow(blob.size < 400
+            ? { ru: "Запись слишком короткая", en: "Recording is too short", kk: "Жазба тым қысқа" }
+            : { ru: "Голосовое больше 1,2 МБ", en: "Voice note exceeds 1.2 MB", kk: "Дауыстық хабарлама 1,2 МБ-тан үлкен" }));
+          return;
         }
-        return value + 1;
-      });
-    }, 1000);
+        setRecording(blob);
+        setPhase("ready");
+      };
+      rec.start();
+      setPhase("rec");
+      setSeconds(0);
+      const started = performance.now();
+      job.timer = window.setInterval(() => {
+        if (capture.current !== job) return;
+        const elapsed = Math.min(59, Math.floor((performance.now() - started) / 1000));
+        setSeconds(elapsed);
+        if (elapsed >= 59) stop();
+      }, 250);
+    } catch {
+      discard();
+      toast.error(txNow({ ru: "Не удалось начать запись", en: "Could not start recording", kk: "Жазуды бастау мүмкін болмады" }));
+    }
   }
 
-  function stop() {
-    want.current = false;
-    window.clearInterval(tickRef.current);
-    const rec = recRef.current;
-    if (rec && rec.state !== "inactive") rec.stop();
-    else {
-      release();
-      setPhase("idle");
+  async function confirmSend() {
+    if (disabled || !recording || phase !== "ready") return;
+    const generation = ++sendGeneration.current;
+    setPhase("work");
+    try {
+      const type = recording.type.includes("mp4") ? "audio/mp4" : "audio/webm";
+      const ext = type.includes("mp4") ? "m4a" : "webm";
+      const data = await blobToBase64(recording);
+      if (generation === sendGeneration.current) onSend({ name: `voice.${ext}`, mime: type, data }, "");
+    } catch {
+      if (generation === sendGeneration.current) {
+        setPhase("ready");
+        toast.error(txNow({ ru: "Не удалось подготовить запись", en: "Could not prepare the recording", kk: "Жазбаны дайындау мүмкін болмады" }));
+      }
+      return;
     }
+    if (generation === sendGeneration.current) discard();
   }
 
   if (phase === "work") {
-    return <span className="grid size-11 shrink-0 place-items-center text-xs text-faint">…</span>;
+    return <span role="status" className="grid size-11 shrink-0 place-items-center text-xs text-faint">…</span>;
   }
+  if (phase === "ready") {
+    const send = tx({ ru: "Отправить голосовое", en: "Send voice note", kk: "Дауыстық хабарламаны жіберу" });
+    const remove = tx({ ru: "Удалить запись", en: "Discard recording", kk: "Жазбаны жою" });
+    return <div className="flex shrink-0 items-center gap-1" onKeyDown={(event) => {
+      if (event.key === "Escape") { event.stopPropagation(); discard(); }
+    }}>
+      <button type="button" className="press grid size-11 place-items-center rounded-full border border-line text-muted"
+        aria-label={remove} title={remove} onClick={discard}><X className="size-4" aria-hidden /></button>
+      <button type="button" className="press grid size-11 place-items-center rounded-full bg-accent text-accent-fg disabled:opacity-40"
+        aria-label={send} title={send} disabled={disabled} onClick={() => void confirmSend()}><Send className="size-4" aria-hidden /></button>
+    </div>;
+  }
+
+  const hint = phase === "rec"
+    ? tx({ ru: `${seconds} с. Отпустите для подтверждения, смахните вверх или влево для отмены.`, en: `${seconds} s. Release to review, swipe up or left to cancel.`, kk: `${seconds} с. Растау үшін босатыңыз, бас тарту үшін жоғары не солға сырғытыңыз.` })
+    : tx({ ru: "Удержите для голосового", en: "Hold to record", kk: "Дауыс жазу үшін басып тұрыңыз" });
   return (
     <button
       type="button"
       disabled={disabled}
-      className="press inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-accent text-accent-fg disabled:opacity-40"
-      aria-label={phase === "rec" ? txNow({ ru: `Отпустить, чтобы отправить, ${seconds} с`, en: `Release to send, ${seconds} s`, kk: `Жіберу үшін саусағыңызды босатыңыз, ${seconds} с` }) : txNow({ ru: "Удержите для голосового", en: "Hold to record", kk: "Дауыс жазу үшін басып тұрыңыз" })}
+      className="press inline-flex size-11 shrink-0 touch-none items-center justify-center rounded-full bg-accent text-accent-fg disabled:opacity-40"
+      aria-label={hint}
+      title={hint}
       onPointerDown={(event) => {
+        if (!event.isPrimary || event.button !== 0 || phase !== "idle" || capture.current) return;
+        pointer.current = { id: event.pointerId, x: event.clientX, y: event.clientY };
         event.currentTarget.setPointerCapture(event.pointerId);
         void start();
       }}
-      onPointerUp={stop}
-      onPointerCancel={stop}
+      onPointerMove={(event) => {
+        const from = pointer.current;
+        if (from?.id === event.pointerId && isVoiceCancelGesture(event.clientX - from.x, event.clientY - from.y)) discard();
+      }}
+      onPointerUp={(event) => { if (pointer.current?.id === event.pointerId) stop(); }}
+      onPointerCancel={(event) => { if (pointer.current?.id === event.pointerId) discard(); }}
+      onLostPointerCapture={(event) => { if (pointer.current?.id === event.pointerId) discard(); }}
+      onClick={(event) => {
+        if (event.detail !== 0) return;
+        if (phase === "idle") void start();
+        else stop();
+      }}
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && capture.current) { event.stopPropagation(); discard(); }
+      }}
     >
-      {phase === "rec" ? <AudioLines className="size-5" /> : <Mic className="size-4" />}
+      {phase === "rec" ? <span className="text-xs tabular-nums">{seconds}s</span>
+        : phase === "permission" ? <AudioLines className="size-5" aria-hidden /> : <Mic className="size-4" aria-hidden />}
     </button>
   );
 }
@@ -1941,7 +2047,7 @@ function GroupSheet({
       const room = await createGroup({ data: { title, members: picked } });
       onCreated(room.id);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : txNow({ ru: "Не удалось создать группу", en: "Could not create the group", kk: "Топты құру мүмкін болмады" }));
+      toast.error(threadError(err, txNow({ ru: "Не удалось создать группу", en: "Could not create the group", kk: "Топты құру мүмкін болмады" })));
       setBusy(false);
     }
   }

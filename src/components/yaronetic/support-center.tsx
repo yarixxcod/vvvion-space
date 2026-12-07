@@ -1,3 +1,5 @@
+import { localizeKnownUiError } from "@/lib/public-ui-error";
+import { readUiLang, txNow } from "@/lib/lang";
 import { X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
@@ -52,7 +54,7 @@ export function SupportCenter({ onClose }: { onClose: () => void }) {
   const [busy, setBusy] = useState(false);
 
   function load() {
-    void listMyTickets().then(setRows).catch((error: unknown) => toast.error(error instanceof Error ? error.message : "Обращения не открылись"));
+    void listMyTickets().then(setRows).catch((error: unknown) => toast.error(localizeKnownUiError(error, readUiLang()) ?? txNow({ ru: "Обращения не открылись", en: "Could not open your support requests", kk: "Қолдау өтініштерін ашу мүмкін болмады" })));
     void listNotices().then(setNotices).catch(() => undefined);
     void listMySanctions().then(setSanctions).catch(() => undefined);
   }
@@ -95,7 +97,7 @@ export function SupportCenter({ onClose }: { onClose: () => void }) {
                     input.value = "";
                     load();
                   })
-                  .catch((error: unknown) => toast.error(error instanceof Error ? error.message : "Не отправилось"))
+                  .catch((error: unknown) => toast.error(localizeKnownUiError(error, readUiLang()) ?? txNow({ ru: "Не отправилось", en: "Could not send", kk: "Жіберу мүмкін болмады" })))
                   .finally(() => setBusy(false));
               }}
             >
@@ -148,7 +150,7 @@ function SanctionRow({ item, onSent }: { item: Sanction; onSent: () => void }) {
         event.preventDefault();
         void fileAppeal({ data: { actionId: item.id, body: text } })
           .then(() => { toast("Апелляция отправлена"); setText(""); onSent(); })
-          .catch((error: unknown) => toast.error(error instanceof Error ? error.message : "Не отправилось"));
+          .catch((error: unknown) => toast.error(localizeKnownUiError(error, readUiLang()) ?? txNow({ ru: "Не отправилось", en: "Could not send", kk: "Жіберу мүмкін болмады" })));
       }}>
         <input className="field" placeholder="Почему решение стоит пересмотреть" value={text} onChange={(event) => setText(event.target.value)} />
         <button type="submit" className="press h-11 shrink-0 rounded-xl border border-line px-3 text-xs">Обжаловать</button>
@@ -168,7 +170,7 @@ function TicketThread({ id, onBack }: { id: string; onBack: () => void }) {
       .then((next) => {
         if (!dead) setView(next);
       })
-      .catch((error: unknown) => toast.error(error instanceof Error ? error.message : "Не открылось"));
+      .catch((error: unknown) => toast.error(localizeKnownUiError(error, readUiLang()) ?? txNow({ ru: "Не открылось", en: "Could not open this support request", kk: "Қолдау өтінішін ашу мүмкін болмады" })));
     return () => {
       dead = true;
     };
@@ -198,7 +200,7 @@ function TicketThread({ id, onBack }: { id: string; onBack: () => void }) {
             setText("");
             setRev((n) => n + 1);
           })
-          .catch((error: unknown) => toast.error(error instanceof Error ? error.message : "Не отправилось"))
+          .catch((error: unknown) => toast.error(localizeKnownUiError(error, readUiLang()) ?? txNow({ ru: "Не отправилось", en: "Could not send", kk: "Жіберу мүмкін болмады" })))
           .finally(() => setBusy(false));
       }}>
         <textarea className="field min-h-20" value={text} maxLength={4000} onChange={(event) => setText(event.target.value)} placeholder="Ответ" />

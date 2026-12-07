@@ -217,7 +217,7 @@ function Home({
     const order: CircleTab[] = ["chat", "feed", "play", "services", "disk", "bank", "shop", "apps"];
     const jump: Record<string, CircleTab> = { m: "chat", f: "feed", p: "play", s: "services", d: "disk", b: "bank", h: "shop", a: "apps" };
     const onKey = (event: KeyboardEvent) => {
-      if (event.isComposing) return;
+      if (event.isComposing || event.defaultPrevented) return;
       const target = event.target as HTMLElement | null;
       const typing = !!target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable);
       if (event.key === "?" && !typing) {
@@ -319,7 +319,7 @@ function Home({
   const title = ui(lang, titleKey);
   const order: CircleTab[] = ["chat", "feed", "play", "services", "disk", "bank", "shop", "apps"];
   const column =
-    tab === "feed" ? "max-w-[42rem]" : tab === "bank" || tab === "apps" ? "max-w-6xl" : tab === "disk" || tab === "shop" ? "max-w-[45rem]" : tab === "services" ? (calendarWide ? "max-w-[80rem]" : "max-w-[60rem]") : tab === "play" ? "max-w-[60rem]" : "max-w-none";
+    tab === "feed" ? "max-w-3xl" : tab === "bank" || tab === "apps" ? "max-w-6xl" : tab === "disk" || tab === "shop" ? "max-w-[45rem]" : tab === "services" ? (calendarWide ? "max-w-[80rem]" : "max-w-[60rem]") : tab === "play" ? "max-w-[60rem]" : "max-w-none";
   const inService = tab === "services" && (nested || Boolean(serviceView(svc)));
   const moreLabel = tx({ ru: "Ещё", en: "More", kk: "Тағы" });
   const mainTabs: CircleTab[] = ["chat", "feed", "play", "services"];
@@ -341,7 +341,8 @@ function Home({
         <div className="p-3">
           {onClose ? <ToChat onClick={onClose} wide /> : null}
         </div>
-        <div role="tablist" aria-orientation="vertical" aria-label={ui(lang, "circle")} className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-2">
+        <div role="tablist" aria-orientation="vertical" aria-label={ui(lang, "circle")} className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-2"
+          onKeyDown={(event) => onTabKey(event, admin ? [...order, "admin"] : order, tab, (id) => pick(id, true), true)}>
           {order.map((id) => (
             <RailTab key={id} id={id} active={tab === id} label={ui(lang, id === "chat" ? "messages" : id)} unread={id === "chat" ? unread : 0} onClick={() => pick(id, true)} />
           ))}
@@ -375,12 +376,11 @@ function Home({
               {ui(lang, "admin")}
             </button>
           ) : null}
-          {onClose ? <button type="button" className="press min-h-10 rounded-xl border border-line px-3 text-xs lg:hidden" data-site-nav="home" onClick={onClose}>{searchLabel(lang, "ai")}</button> : null}
           <span className="lg:hidden">
             <UserButton compact onTheme={onTheme ? () => onTheme(theme === "dark" ? "light" : "dark") : undefined} theme={theme} />
           </span>
         </header>
-        <div ref={tabsRef} role="tablist" aria-label={ui(lang, "circle")} data-site-nav="sections" className={cn("snap-row hidden shrink-0 gap-1 px-3 py-2 lg:hidden", !inThread && "md:flex")} onKeyDown={(event) => onTabKey(event, order, tab, (id) => pick(id, true))}>
+        <div ref={tabsRef} role="tablist" aria-label={ui(lang, "circle")} data-site-nav="sections" className={cn("snap-row hidden shrink-0 gap-1 px-3 py-2 lg:hidden", !inThread && "md:flex")} onKeyDown={(event) => onTabKey(event, admin ? [...order, "admin"] : order, tab, (id) => pick(id, true))}>
           {order.map((id) => (
             <TabButton key={id} tour={`place-${id}`} active={tab === id} onClick={() => { if (tab === id) scrollTop(); else pick(id, true); }}>
               <TabIcon id={id} />
@@ -493,7 +493,7 @@ function UnreadBadge({ count, className }: { count: number; className?: string }
 
 function RailTab({ id, active, label, unread = 0, onClick }: { id: CircleTab; active: boolean; label: string; unread?: number; onClick: () => void }) {
   return (
-    <button type="button" role="tab" aria-selected={active} aria-controls="circle-panel" data-tour={`place-${id}`} className={cn("circle-tab press flex h-10 items-center gap-2 rounded-xl px-3 text-left text-sm", active ? "bg-subtle text-fg" : "text-muted")} onClick={onClick}>
+    <button type="button" role="tab" tabIndex={active ? 0 : -1} aria-selected={active} aria-controls="circle-panel" data-tour={`place-${id}`} className={cn("circle-tab press flex h-10 items-center gap-2 rounded-xl px-3 text-left text-sm", active ? "bg-subtle text-fg" : "text-muted")} onClick={onClick}>
       <TabIcon id={id} />
       <span className="min-w-0 flex-1 truncate">{label}</span>
       <UnreadBadge count={unread} />
@@ -513,18 +513,25 @@ function ToChat({ onClick, wide = false }: { onClick: () => void; wide?: boolean
 
 function TabButton({ active, onClick, tour, children }: { active: boolean; onClick: () => void; tour?: string; children: ReactNode }) {
   return (
-    <button type="button" role="tab" aria-selected={active} aria-controls="circle-panel" data-tour={tour} onClick={onClick} className={cn("circle-tab press inline-flex h-10 shrink-0 snap-start items-center gap-2 rounded-xl px-3 text-sm whitespace-nowrap", active ? "bg-subtle text-fg" : "text-muted")}>
+    <button type="button" role="tab" tabIndex={active ? 0 : -1} aria-selected={active} aria-controls="circle-panel" data-tour={tour} onClick={onClick} className={cn("circle-tab press inline-flex h-10 shrink-0 snap-start items-center gap-2 rounded-xl px-3 text-sm whitespace-nowrap", active ? "bg-subtle text-fg" : "text-muted")}>
       {children}
     </button>
   );
 }
 
-function onTabKey(event: { key: string; preventDefault: () => void }, order: CircleTab[], tab: CircleTab, pick: (id: CircleTab) => void) {
-  if (event.key !== "ArrowRight" && event.key !== "ArrowLeft" && event.key !== "Home" && event.key !== "End") return;
+function onTabKey(event: React.KeyboardEvent<HTMLDivElement>, order: CircleTab[], tab: CircleTab, pick: (id: CircleTab) => void, vertical = false) {
+  const nextKey = vertical ? "ArrowDown" : "ArrowRight";
+  const previousKey = vertical ? "ArrowUp" : "ArrowLeft";
+  if (event.key !== nextKey && event.key !== previousKey && event.key !== "Home" && event.key !== "End") return;
   event.preventDefault();
   const at = Math.max(0, order.indexOf(tab));
-  const next = event.key === "Home" ? order[0] : event.key === "End" ? order[order.length - 1] : order[at + (event.key === "ArrowRight" ? 1 : -1)];
-  if (next) pick(next);
+  const direction = !vertical && getComputedStyle(event.currentTarget).direction === "rtl" ? -1 : 1;
+  const index = event.key === "Home" ? 0 : event.key === "End" ? order.length - 1
+    : (at + order.length + (event.key === nextKey ? direction : -direction)) % order.length;
+  const next = order[index];
+  if (!next) return;
+  event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]')[index]?.focus();
+  pick(next);
 }
 
 function SectionSwipe({ tabs, active, paused, onChange, children }: { tabs: CircleTab[]; active: CircleTab; paused?: boolean; onChange: (tab: CircleTab) => void; children: ReactNode }) {

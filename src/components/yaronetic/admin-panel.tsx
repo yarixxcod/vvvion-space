@@ -7,7 +7,9 @@ import { Archive, BarChart3, FileText, ShieldCheck, Cpu, Image, Key, LifeBuoy, M
 import { toast } from "sonner";
 import { AdminActionDialog } from "./admin-action-dialog";
 import { adminDate } from "@/lib/admin-date";
-import { useLang } from "@/lib/lang";
+import { readUiLang, useLang } from "@/lib/lang";
+import { localizeKnownUiError } from "@/lib/public-ui-error";
+import { uiLocale } from "@/lib/ui-format";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { type AdminTabId as TabId } from "@/lib/admin-tab";
 import { PageLoader } from "@/components/yaronetic/page-loader";
@@ -98,7 +100,7 @@ type ImageDraft = {
 };
 
 function messageOf(error: unknown, fallback: string) {
-  return error instanceof Error && error.message ? error.message : fallback;
+  return localizeKnownUiError(error, readUiLang()) ?? (error instanceof Error && error.message ? error.message : fallback);
 }
 
 function blankProvider(): DraftProvider {
@@ -431,7 +433,7 @@ function People() {
                 {member.banned ? <span className="ml-2 text-xs text-danger">доступ закрыт</span> : null}
               </p>
               <p className="break-words text-xs text-muted"><MemberMatch text={member.email} query={submittedSearch} /></p>
-              <p className="mt-1 text-xs text-muted">{member.balance.toLocaleString()} Вубли · регистрация {adminDate(member.createdAt, lang)}</p>
+              <p className="mt-1 text-xs text-muted">{member.balance.toLocaleString(uiLocale(lang))} Вубли · регистрация {adminDate(member.createdAt, lang)}</p>
               {member.premiumUntil ? <p className="text-xs text-muted">Premium до {adminDate(member.premiumUntil, lang, true)}</p> : null}
               {pendingId === member.id ? <p role="status" className="mt-1 text-xs text-accent">Сохраняю изменение…</p> : null}
             </div>
@@ -1168,11 +1170,12 @@ function Journal() {
 }
 
 function Stats() {
+  const locale = uiLocale(useLang());
   const load = useCatalogLoad(true, chatStats);
   const row = load.value;
   if (!row) return load.failed ? <SectionUnavailable network={false} retry={load.retry} /> : <PageLoader />;
   const maxTokens = Math.max(1, ...row.days.map((item) => item.tokens), ...row.models.map((item) => item.tokens));
-  const num = (value: number) => value.toLocaleString("ru-RU");
+  const num = (value: number) => value.toLocaleString(locale);
   return (
     <div className="mt-4">
       <p className="text-xs text-faint">Чат с ИИ · последние 14 дней</p>

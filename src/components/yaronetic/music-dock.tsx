@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent } from "react";
 import { Captions, ChevronDown, Music2, Pause, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, X } from "lucide-react";
 import { ArtistNames } from "@/components/yaronetic/artist-card";
 import { useTx } from "@/lib/lang";
@@ -991,14 +991,25 @@ export function MusicDock() {
   }, [deck.mode]);
 
   const miniOpen = booted && deck.track != null && deck.mode === "mini";
-  useEffect(() => {
+  const miniRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
     const root = document.documentElement;
     if (!miniOpen) {
       root.style.removeProperty("--player-dock");
       return;
     }
-    root.style.setProperty("--player-dock", "calc(4rem + max(0.75rem, env(safe-area-inset-bottom)))");
+    const dock = miniRef.current;
+    if (!dock) return;
+    const update = () => {
+      const height = Math.ceil(dock.getBoundingClientRect().height);
+      if (height === 0) root.style.removeProperty("--player-dock");
+      else root.style.setProperty("--player-dock", `calc(${height}px + max(0.75rem, env(safe-area-inset-bottom, 0px)) + 0.375rem)`);
+    };
+    const observer = new ResizeObserver(update);
+    observer.observe(dock);
+    update();
     return () => {
+      observer.disconnect();
       root.style.removeProperty("--player-dock");
     };
   }, [miniOpen]);
@@ -1108,7 +1119,7 @@ export function MusicDock() {
           </div>
         </div>
       ) : (
-        <div role="region" aria-label="Мини-плеер" data-player-mini className="player-mini-position fixed inset-x-2 z-[60] mx-auto flex h-16 max-w-2xl items-center rounded-2xl border border-line bg-elev px-2 shadow-[var(--shadow)] sm:inset-x-3">
+        <div ref={miniRef} role="region" aria-label={tx({ ru: "Мини-плеер", en: "Mini player", kk: "Шағын ойнатқыш" })} data-player-mini className="player-mini-position fixed inset-x-2 z-[60] mx-auto flex h-16 max-w-2xl items-center rounded-2xl border border-line bg-elev px-2 shadow-[var(--shadow)] sm:inset-x-3">
           <div className="flex w-full min-w-0 items-center gap-1">
             <div className="flex min-w-0 flex-1 items-center gap-2">
               <button type="button" className="press shrink-0" onClick={() => setMode("full")} aria-label={current.title}>

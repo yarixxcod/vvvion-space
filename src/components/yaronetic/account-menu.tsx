@@ -1,3 +1,4 @@
+import { localizeKnownUiError } from "@/lib/public-ui-error";
 import { createPortal } from "react-dom";
 import { openPersonCard } from "@/components/yaronetic/person-card";
 import { type AccountPanel } from "@/lib/account-panel";
@@ -26,7 +27,8 @@ import { VerifyMailButton } from "@/components/yaronetic/verify-mail";
 import { fmtRubApprox, fmtVub } from "@/lib/pay/format";
 import { AboutSheet } from "@/components/yaronetic/about-pages";
 import { ui } from "@/lib/i18n";
-import { LangSwitch, useLang, useTx } from "@/lib/lang";
+import { uiLocale } from "@/lib/ui-format";
+import { LangSwitch, readUiLang, txNow, useLang, useTx } from "@/lib/lang";
 import { useReleaseFlag } from "@/lib/release";
 import { HandleCard } from "@/components/yaronetic/handle-card";
 import { getProfileFacts, saveProfileFacts } from "@/lib/social/profile-facts";
@@ -72,13 +74,15 @@ async function fileToJpeg(file: File): Promise<string> {
 
 export function UserButton({ compact = false, onTheme, theme }: { compact?: boolean; onTheme?: () => void; theme?: "dark" | "light" } = {}) {
   const user = useCurrentUser();
+  const lang = useLang();
+  const tx = useTx();
   const release = useReleaseFlag();
   if (!user) return null;
-  const label = user.displayName || user.primaryEmail || "Мой профиль";
-  return <button type="button" aria-label="Мой профиль" aria-haspopup="dialog" className={compact ? "press relative grid size-11 place-items-center rounded-full border border-line bg-elev" : "press relative flex min-h-11 min-w-0 items-center gap-2 rounded-2xl border border-line bg-elev py-1 pr-3 pl-1"} onClick={() => openPersonCard(user.id)}>
+  const label = user.displayName || user.primaryEmail || ui(lang, "menuProfile");
+  return <button type="button" aria-label={ui(lang, "menuProfile")} aria-haspopup="dialog" className={compact ? "press relative grid size-11 place-items-center rounded-full border border-line bg-elev" : "press relative flex min-h-11 min-w-0 items-center gap-2 rounded-2xl border border-line bg-elev py-1 pr-3 pl-1"} onClick={() => openPersonCard(user.id)}>
     <PersonFace name={label} image={user.profileImageUrl} size={36} userId={user.id} pressable={false} />
     {compact ? null : <span className="truncate text-sm">{label}</span>}
-    {release ? <span className="absolute -right-0.5 -top-0.5 size-2 rounded-full bg-accent" aria-label="Есть обновление" /> : null}
+    {release ? <span className="absolute -right-0.5 -top-0.5 size-2 rounded-full bg-accent" aria-label={tx({ ru: "Есть обновление", en: "Update available", kk: "Жаңарту бар" })} /> : null}
   </button>;
 }
 
@@ -402,6 +406,7 @@ function ProfileSheet({
 }
 
 function SessionsCard() {
+  const locale = uiLocale(useLang());
   const [rows, setRows] = useState<OwnSession[] | null>(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
@@ -423,7 +428,7 @@ function SessionsCard() {
       setRows((current) => current?.filter((row) => row.id !== id) ?? []);
       toast("Вход закрыт");
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Не удалось закрыть вход");
+      toast.error(localizeKnownUiError(err, readUiLang()) ?? txNow({ ru: "Не удалось закрыть вход", en: "Could not close this session", kk: "Бұл сеансты жабу мүмкін болмады" }));
     } finally {
       setBusy(false);
     }
@@ -439,7 +444,7 @@ function SessionsCard() {
         window.location.href = "/login";
       });
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Не удалось закрыть входы");
+      toast.error(localizeKnownUiError(err, readUiLang()) ?? txNow({ ru: "Не удалось закрыть входы", en: "Could not close your sessions", kk: "Сеанстарды жабу мүмкін болмады" }));
       setBusy(false);
     }
   }
@@ -454,7 +459,7 @@ function SessionsCard() {
           <li key={row.id} className="flex items-center justify-between gap-2">
             <div className="min-w-0">
               <p className="truncate text-sm">{row.label}{row.current ? " · этот" : ""}</p>
-              <p className="text-xs text-faint">{row.at ? new Date(row.at).toLocaleString("ru-RU", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : ""}</p>
+              <p className="text-xs text-faint">{row.at ? new Date(row.at).toLocaleString(locale, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : ""}</p>
             </div>
             <button type="button" disabled={busy} className="press h-9 shrink-0 rounded-xl border border-line px-2 text-xs disabled:opacity-40" onClick={() => void drop(row.id)}>
               Выйти
@@ -470,6 +475,7 @@ function SessionsCard() {
 }
 
 function PremiumCard({ verified }: { verified: boolean | null }) {
+  const locale = uiLocale(useLang());
   const [state, setState] = useState<PremiumState | null>(null);
   const [balance, setBalance] = useState(0);
   const [open, setOpen] = useState(false);
@@ -485,7 +491,7 @@ function PremiumCard({ verified }: { verified: boolean | null }) {
     reload();
   }, []);
   const until = state?.until ? new Date(state.until) : null;
-  const untilText = until && !Number.isNaN(until.getTime()) ? until.toLocaleDateString("ru-RU", { day: "numeric", month: "long" }) : "";
+  const untilText = until && !Number.isNaN(until.getTime()) ? until.toLocaleDateString(locale, { day: "numeric", month: "long" }) : "";
   return (
     <section className="mt-4 overflow-hidden rounded-3xl border border-line bg-elev">
       <div className="border-b border-line bg-[color-mix(in_oklab,#6e5ad6_18%,var(--elev))] px-4 py-4">

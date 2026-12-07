@@ -5,7 +5,8 @@ import { toast } from "sonner";
 import { pushBackLayer } from "@/lib/app-back";
 import { copyText } from "@/lib/copy-text";
 import { createCircleGroupInvite, revokeCircleGroupInvite } from "@/lib/social/circle-invite";
-import { useTx } from "@/lib/lang";
+import { readUiLang, useTx } from "@/lib/lang";
+import { localizeKnownUiError } from "@/lib/public-ui-error";
 import { splitChat } from "@/lib/screen/mark";
 import {
   changeCircleMessage, clearCircleHistory, forwardCircleMessage, getCircleGroup, listCircleBlocked,
@@ -44,10 +45,12 @@ function Controls({ title, icon, open, onOpen, children }: {
 }
 
 function showError(error: unknown, fallback: string) {
-  toast.error(error instanceof Error && error.message ? error.message : fallback);
+  const lang = readUiLang();
+  toast.error(localizeKnownUiError(error, lang)
+    ?? (lang === "ru" && error instanceof Error && error.message ? error.message : fallback));
 }
 
-export function CircleContacts({ peerId, onChanged }: { peerId?: string; onChanged: Change }) {
+export function CircleContacts({ peerId, onChanged, historyAction }: { peerId?: string; onChanged: Change; historyAction?: ReactNode }) {
   const tx = useTx();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -85,6 +88,7 @@ export function CircleContacts({ peerId, onChanged }: { peerId?: string; onChang
         <div className="grid gap-2">
           <button type="button" className={control} disabled={busy} onClick={() => void change(peerId, "remove")}>{tx({ ru: "Удалить из друзей", en: "Remove friend", kk: "Достар тізімінен өшіру" })}</button>
           <button type="button" className={control + " text-danger"} disabled={busy} onClick={() => void change(peerId, "block")}>{tx({ ru: "Заблокировать", en: "Block", kk: "Бұғаттау" })}</button>
+          {historyAction}
         </div>
       ) : blocked === null ? (
         <p className="text-sm text-muted">{tx({ ru: "Загрузка…", en: "Loading…", kk: "Жүктелуде…" })}</p>
@@ -100,7 +104,7 @@ export function CircleContacts({ peerId, onChanged }: { peerId?: string; onChang
   );
 }
 
-export function CircleClearHistory({ roomId, onCleared }: { roomId: string; onCleared: Change }) {
+export function CircleClearHistory({ roomId, onCleared, inline = false }: { roomId: string; onCleared: Change; inline?: boolean }) {
   const tx = useTx();
   const [busy, setBusy] = useState(false);
   const title = tx({ ru: "Очистить свою историю", en: "Clear my history", kk: "Өз тарихымды тазалау" });
@@ -115,11 +119,11 @@ export function CircleClearHistory({ roomId, onCleared }: { roomId: string; onCl
     catch (error) { showError(error, tx({ ru: "Не удалось очистить историю", en: "Could not clear history", kk: "Тарихты тазалау мүмкін болмады" })); }
     finally { setBusy(false); }
   }
-  return <button type="button" className={iconButton + " disabled:opacity-50"} aria-label={title} title={title} disabled={busy}
-    onClick={() => void clear()}><History className="size-4" aria-hidden /></button>;
+  return <button type="button" className={inline ? control : iconButton + " disabled:opacity-50"} aria-label={title} title={title} disabled={busy}
+    onClick={() => void clear()}><History className="size-4" aria-hidden />{inline ? title : null}</button>;
 }
 
-export function CircleGroupActions({ roomId, onChanged, onLeave }: { roomId: string; onChanged: Change; onLeave: Change }) {
+export function CircleGroupActions({ roomId, onChanged, onLeave, historyAction }: { roomId: string; onChanged: Change; onLeave: Change; historyAction?: ReactNode }) {
   const tx = useTx();
   const [open, setOpen] = useState(false);
   const [group, setGroup] = useState<Awaited<ReturnType<typeof getCircleGroup>> | null>(null);
@@ -231,6 +235,7 @@ export function CircleGroupActions({ roomId, onChanged, onLeave }: { roomId: str
           <button type="button" className={control} onClick={() => void copyText(inviteUrl)}><Copy className="size-4" aria-hidden />{tx({ ru: "Копировать", en: "Copy", kk: "Көшіру" })}</button>
         </div>}
         {owner && <button type="button" className={control} disabled={busy} onClick={() => void revokeLink()}>{tx({ ru: "Отозвать ссылку", en: "Revoke invite link", kk: "Сілтеменің күшін жою" })}</button>}
+        {historyAction}
         <button type="button" className={control + " text-danger"} disabled={busy} onClick={() => void leave()}>{tx({ ru: "Покинуть группу", en: "Leave group", kk: "Топтан шығу" })}</button>
       </div> : <p className="text-sm text-muted">{tx({ ru: "Загрузка…", en: "Loading…", kk: "Жүктелуде…" })}</p>}
     </Controls>

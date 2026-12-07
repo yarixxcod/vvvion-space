@@ -15,7 +15,7 @@ async function pushBytes(
   let index = 0;
   onProgress?.(tick(0, file.size, startedAt));
   while (offset < file.size) {
-    if (signal?.aborted) throw new Error("Загрузка отменена");
+    if (signal?.aborted) throw uploadCanceled();
     const slice = file.slice(offset, offset + CHUNK);
     const raw = new Uint8Array(await slice.arrayBuffer());
     const from = offset;
@@ -32,11 +32,16 @@ async function pushBytes(
 type UploadReply = { message?: string; id?: string; messageId?: string };
 
 class UploadTransportError extends Error {}
+
+const uploadCanceled = () => new DOMException("Upload canceled", "AbortError");
+export function isCircleUploadCanceled(error: unknown): boolean {
+  return error instanceof DOMException && error.name === "AbortError";
+}
 type PendingFinish = { id: string; roomId: string; messageId: string; body: string; replyToId?: string };
 const pendingFinish = new WeakMap<File, PendingFinish>();
 
 async function post(body: unknown, onWire?: (loaded: number, total: number) => void, signal?: AbortSignal): Promise<UploadReply> {
-  if (signal?.aborted) throw new Error("Загрузка отменена");
+  if (signal?.aborted) throw uploadCanceled();
   const payload = JSON.stringify(body);
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
@@ -53,7 +58,7 @@ async function post(body: unknown, onWire?: (loaded: number, total: number) => v
     };
     xhr.onerror = () => reject(new UploadTransportError("Не удалось подтвердить отправку файла"));
     xhr.ontimeout = () => reject(new UploadTransportError("Не удалось подтвердить отправку файла"));
-    xhr.onabort = () => reject(new UploadTransportError("Загрузка отменена"));
+    xhr.onabort = () => reject(uploadCanceled());
     xhr.onloadend = () => signal?.removeEventListener("abort", stop);
     xhr.onload = () => {
       let parsed: UploadReply | null = null;
@@ -138,7 +143,7 @@ export async function uploadCircleFile(options: {
   } catch (error) {
     // Only discard a staged upload on a definitive server rejection.
     // A retry after network failure must retain the same file and upload ID.
-    if (!(error instanceof UploadTransportError) && !options.signal?.aborted) {
+    if (!(error instanceof UploadTransportError) && !isCircleUploadCanceled(error) && !options.signal?.aborted) {
       pendingFinish.delete(options.file);
       await post({ op: "cancel", id: finish.id }).catch(() => undefined);
     }

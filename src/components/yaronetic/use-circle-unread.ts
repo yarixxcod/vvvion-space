@@ -4,36 +4,43 @@ import { appBadge, appNotify, cancelAppNotification, messagePreviewOn, nativeShe
 import { publicNotifyIcon } from "@/lib/social/push-policy";
 import { countUnread, listRooms } from "@/lib/social/messenger";
 
-export function useCircleUnread(enabled: boolean) {
-  const [n, setN] = useState(0);
+export function useCircleUnread(owner: string | null, circleOpen: boolean) {
+  const [result, setResult] = useState<{ owner: string; n: number } | null>(null);
+  const lastOwner = useRef<string | null>(null);
+  const insideCircle = useRef(circleOpen);
+  insideCircle.current = circleOpen;
   const seen = useRef<number | null>(null);
   const badged = useRef<number | null>(null);
   const roomsSeen = useRef<Map<string, number>>(new Map());
   useEffect(() => {
-    if (!enabled) {
-      setN(0);
+    if (lastOwner.current !== owner) {
+      lastOwner.current = owner;
+      setResult(null);
       seen.current = null;
       if (badged.current) appBadge(0);
       badged.current = null;
       roomsSeen.current = new Map();
-      return;
     }
+    if (!owner) return;
     let dead = false;
     let ticks = 0;
     let roomsAt = -1;
     let roomsN = -1;
     let counting = false;
     let listing = false;
+    let nextCheck = 0;
+    let timer = 0;
     const pull = () => {
       if (counting || (document.hidden && !nativeShell())) return;
       counting = true;
+      nextCheck = Date.now() + (nativeShell() || insideCircle.current ? 8000 : 24000);
       const tick = ticks++;
       void countUnread()
         .then((row) => {
           if (dead || !Number.isSafeInteger(row.n) || row.n < 0) return;
           if (!document.hidden && seen.current != null && row.n > seen.current) playSound("message");
           seen.current = row.n;
-          setN(row.n);
+          setResult({ owner, n: row.n });
           if (badged.current !== row.n) {
             badged.current = row.n;
             appBadge(row.n);
@@ -90,15 +97,26 @@ export function useCircleUnread(enabled: boolean) {
     const restore = () => {
       if (!document.hidden) pull();
     };
-    const timer = window.setInterval(pull, 8000);
+    const schedule = () => {
+      timer = window.setTimeout(() => {
+        if (Date.now() >= nextCheck) pull();
+        schedule();
+      }, 8000);
+    };
+    schedule();
     window.addEventListener("online", restore);
+    window.addEventListener("vv-circle-unread-refresh", restore);
     document.addEventListener("visibilitychange", restore);
     return () => {
       dead = true;
-      window.clearInterval(timer);
+      window.clearTimeout(timer);
       window.removeEventListener("online", restore);
+      window.removeEventListener("vv-circle-unread-refresh", restore);
       document.removeEventListener("visibilitychange", restore);
     };
-  }, [enabled]);
-  return n;
+  }, [owner]);
+  useEffect(() => {
+    if (circleOpen) window.dispatchEvent(new Event("vv-circle-unread-refresh"));
+  }, [circleOpen]);
+  return owner && result?.owner === owner ? result.n : 0;
 }

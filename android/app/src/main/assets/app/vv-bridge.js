@@ -457,7 +457,7 @@
     if (r.width <= 0 || r.height <= 0 || r.bottom <= 0 || r.top >= innerHeight || r.right <= 0 || r.left >= innerWidth) return false;
     var s = getComputedStyle(e); return s.visibility !== 'hidden' && s.display !== 'none' && +s.opacity > 0.01;
   }
-  function circlePanel() { return document.querySelector('aside[role="dialog"][aria-label="Круг"]') || document.querySelector('aside[role="dialog"]'); }
+  function circlePanel() { return document.querySelector('aside[data-circle]'); }
   function overlays() {
     var c = circlePanel(), out = [];
     document.querySelectorAll('[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"],[aria-modal="true"]').forEach(function (e) {
