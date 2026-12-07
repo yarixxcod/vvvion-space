@@ -1,11 +1,13 @@
 import { toast } from "sonner";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Check, ChevronDown, Crown, Flame, LockKeyhole } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { haptic } from "@/lib/haptic";
 import { pushBackLayer } from "@/lib/app-back";
 import { useLang } from "@/lib/lang";
+import { benchModelOptions, type ModelOrder, type ModelPlan } from "@/lib/ai/bench-selector";
+import { useAiBenchCatalog } from "@/lib/ai/use-bench-catalog";
 
 export type ModelOption = {
   value: string;
@@ -29,6 +31,7 @@ export function ModelMenu({
   options,
   onChange,
   plain = false,
+  benchmark = false,
   onLocked,
 }: {
   id: string;
@@ -36,6 +39,7 @@ export function ModelMenu({
   options: ModelOption[];
   onChange: (value: string) => void;
   plain?: boolean;
+  benchmark?: boolean;
   onLocked?: () => void;
 }) {
   const lang = useLang();
@@ -44,10 +48,23 @@ export function ModelMenu({
     en: { search: "Find a model", unavailable: "No model available", empty: "No models found", subscription: "subscription required", premium: "Available with VVVion Premium" },
     kk: { search: "Үлгіні іздеу", unavailable: "Үлгі жоқ", empty: "Үлгілер табылмады", subscription: "жазылым қажет", premium: "VVVion Premium жазылымымен қолжетімді" },
   }[lang];
+  const filterText = {
+    ru: { order: "Сортировка", plan: "Доступ", strength: "По силе", context: "По контексту", newest: "По новизне", all: "Все модели", free: "Без Premium", premium: "Только Premium", score: "Рейтинг", source: "Источник", unknown: "Нет данных для сортировки", stale: "сохранённые данные" },
+    en: { order: "Sort by", plan: "Access", strength: "Benchmark rank", context: "Context length", newest: "Release date", all: "All models", free: "No Premium required", premium: "Premium only", score: "Score", source: "Source", unknown: "No ranking data available", stale: "cached data" },
+    kk: { order: "Сұрыптау", plan: "Қолжетімділік", strength: "Рейтинг бойынша", context: "Мәтін көлемі", newest: "Шыққан күні", all: "Барлық модель", free: "Premium қажет емес", premium: "Тек Premium", score: "Рейтинг", source: "Дереккөз", unknown: "Сұрыптау деректері жоқ", stale: "сақталған деректер" },
+  }[lang];
   const popularLabel = { ru: "Топ‑3 за 14 дней", en: "Top 3 over 14 days", kk: "14 күндегі үздік 3" }[lang];
   const [open, setOpen] = useState(false);
   const [narrow, setNarrow] = useState(false);
   const [query, setQuery] = useState("");
+  const [order, setOrder] = useState<ModelOrder>("strength");
+  const [plan, setPlan] = useState<ModelPlan>("all");
+  const { data: catalog, loading, error } = useAiBenchCatalog(open && benchmark);
+  const bench = useMemo(() => new Map(catalog?.models.map(model => [model.id, model])), [catalog]);
+  const numeric = useMemo(() => new Intl.NumberFormat(lang, { maximumFractionDigits: 1 }), [lang]);
+  const shown = useMemo(() => benchModelOptions(options, bench, {
+    order: benchmark ? order : undefined, plan: benchmark ? plan : "all", query,
+  }), [options, bench, benchmark, order, plan, query]);
   const root = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const startY = useRef(0);
@@ -134,23 +151,39 @@ export function ModelMenu({
     setOpen(false);
   }
 
-  const shown = options.filter((item) => {
-    const q = query.trim().toLowerCase();
-    if (!q) return true;
-    return (
-      item.label.toLowerCase().includes(q) ||
-      item.value.toLowerCase().includes(q) ||
-      Boolean(item.premium && "vvvion premium премиум".includes(q))
-    );
-  });
-
+  const settingsClass = cn("min-w-0 w-full rounded-xl border border-line-strong bg-bg px-2 text-xs text-fg",
+    narrow ? "h-11" : "h-9");
   const list = (
-    <div
-      ref={listRef}
-      className={narrow ? "max-h-[70dvh] overflow-y-auto" : ""}
-      role="listbox"
-      aria-labelledby={id}
-    >
+    <div ref={listRef} className="flex min-h-0 flex-col">
+      {benchmark ? (
+        <div className="grid shrink-0 grid-cols-2 gap-2 px-1 pb-1 text-xs">
+          <label className="grid min-w-0 gap-1 text-muted">
+            <span>{filterText.order}</span>
+            <select value={order} className={settingsClass} onChange={event => setOrder(event.target.value as ModelOrder)}>
+              <option value="strength">{filterText.strength}</option>
+              <option value="context">{filterText.context}</option>
+              <option value="newest">{filterText.newest}</option>
+            </select>
+          </label>
+          <label className="grid min-w-0 gap-1 text-muted">
+            <span>{filterText.plan}</span>
+            <select value={plan} className={settingsClass} onChange={event => setPlan(event.target.value as ModelPlan)}>
+              <option value="all">{filterText.all}</option>
+              <option value="free">{filterText.free}</option>
+              <option value="premium">{filterText.premium}</option>
+            </select>
+          </label>
+          <p className="col-span-2 px-1 text-xs text-muted">
+            {filterText.source}: <a href="https://benchgecko.ai" target="_blank" rel="noreferrer"
+              className="text-accent underline underline-offset-2">BenchGecko</a>
+            {!loading && !options.some(item => {
+              const model = bench.get(item.value);
+              return order === "strength" ? model?.score != null
+                : order === "context" ? model?.contextWindow != null : model?.releaseDate;
+            }) ? " · " + filterText.unknown : (error || catalog?.source.stale) ? " · " + filterText.stale : null}
+          </p>
+        </div>
+      ) : null}
       {options.length > 8 ? (
         <input
           value={query}
@@ -167,6 +200,8 @@ export function ModelMenu({
           }}
         />
       ) : null}
+      <div className={cn("min-h-0 overflow-y-auto overscroll-contain", narrow ? "max-h-[54dvh]" : "max-h-[16rem]")}
+        role="listbox" aria-labelledby={id} id={`${id}-options`}>
       {shown.length === 0 ? (
         <p className="px-3 py-4 text-center text-sm text-muted" role="status">
           {labels.empty}
@@ -174,13 +209,17 @@ export function ModelMenu({
       ) : null}
       {shown.map((item) => {
         const selected = item.value === current.value;
+        const data = benchmark ? bench.get(item.value) : undefined;
+        const detail = order === "strength" && typeof data?.score === "number" ? `${filterText.score}: ${numeric.format(data.score)}`
+          : order === "context" && typeof data?.contextWindow === "number" ? `${filterText.context}: ${numeric.format(data.contextWindow)}`
+          : order === "newest" && data?.releaseDate ? data.releaseDate : "";
         return (
           <button
             key={item.value}
             type="button"
             role="option"
             aria-selected={selected}
-            aria-label={`${item.label}${item.popular ? " · " + popularLabel : ""}${item.premium ? " · VVVion Premium" : ""}${item.locked ? " · " + labels.subscription : ""}`}
+            aria-label={`${item.label}${item.popular ? " · " + popularLabel : ""}${item.premium ? " · VVVion Premium" : ""}${item.locked ? " · " + labels.subscription : ""}${detail ? " · " + detail : ""}`}
             data-premium={item.premium || undefined}
             className={cn(
               "press flex w-full items-center gap-2 rounded-xl px-3 text-left text-sm",
@@ -232,8 +271,8 @@ export function ModelMenu({
                   VVVion Premium
                 </span>
               ) : null}
-              {item.hint ? (
-                <span className="block truncate text-xs text-muted">{item.hint}</span>
+              {detail || item.hint ? (
+                <span className="block truncate text-xs text-muted">{detail || item.hint}</span>
               ) : null}
             </span>
             {item.locked ? <LockKeyhole className="size-4 shrink-0 text-accent" /> : null}
@@ -241,6 +280,7 @@ export function ModelMenu({
           </button>
         );
       })}
+      </div>
     </div>
   );
 
@@ -252,6 +292,7 @@ export function ModelMenu({
         title={`${current.label}${current.popular ? " · " + popularLabel : ""}`}
         aria-haspopup="listbox"
         aria-expanded={open}
+        aria-controls={open ? `${id}-options` : undefined}
         className={cn(
           "press inline-flex w-full min-w-0 items-center gap-1.5 text-left text-sm",
           plain
@@ -288,7 +329,8 @@ export function ModelMenu({
       {open && !narrow ? (
         <div
           style={{ background: "var(--elev)" }}
-          className="vv-enter absolute bottom-full left-0 z-30 mb-1 max-h-80 w-max min-w-[16rem] max-w-[80vw] overflow-y-auto rounded-2xl border border-line bg-elev p-1 shadow-[var(--shadow)]"
+          className={cn("vv-enter absolute bottom-full left-0 z-30 mb-1 max-h-[min(26rem,75dvh)] min-w-[16rem] max-w-[80vw] overflow-y-auto rounded-2xl border border-line bg-elev p-1 shadow-[var(--shadow)]",
+            benchmark ? "w-[21rem]" : "w-max")}
         >
           {list}
         </div>
@@ -300,7 +342,7 @@ export function ModelMenu({
               onClick={() => setOpen(false)}
             >
               <div
-                className="vv-sheet vv-enter w-full px-2 pt-2"
+                className="vv-sheet vv-enter max-h-[82dvh] w-full overflow-y-auto px-2 pt-2"
                 onClick={(event) => event.stopPropagation()}
               >
                 <div

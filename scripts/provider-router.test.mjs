@@ -1,20 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import ts from "typescript";
-import { readFileSync } from "node:fs";
-function load(name, deps = {}) {
-  const output = ts.transpileModule(readFileSync(`src/lib/ai/${name}.ts`, "utf8"), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-  }).outputText;
-  const exports = {};
-  new Function("require", "exports", output)((id) => {
-    if (!(id in deps)) throw new Error(`Missing ${id}`);
-    return deps[id];
-  }, exports);
-  return exports;
-}
-const { createProviderRouter } = load("provider-router");
-const { plainAgentReply, parseToolArguments, embeddedToolCalls, toolCallsFromMessage } = load("agent-loop", { "./reply-limit.ts": load("reply-limit") });
+import { createProviderRouter, providerSlotWait, recoverChatStream, rejectsNativeTools, plainToolPayload, parseRetryAfter } from "../src/lib/ai/provider-router.ts";
+import { plainAgentReply, parseToolArguments, embeddedToolCalls, toolCallsFromMessage } from "../src/lib/ai/agent-loop.ts";
 const targets = [0, 1, 2].map((i) => ({
   url: String(i),
   headers: new Headers(),
@@ -231,7 +218,6 @@ test("soft HTTP 503 is retried on the next send; 401 is not, even after a soft r
 });
 
 test("slot wait stays short without tools and splits the long budget across backups", () => {
-  const { providerSlotWait } = load("provider-router");
   assert.equal(providerSlotWait({ timeoutMs: 25_000, long: false, ahead: 3, elapsedMs: 0 }), 25_000);
   assert.equal(providerSlotWait({ timeoutMs: 25_000, long: true, ahead: 3, elapsedMs: 0 }), 45_000);
   assert.equal(providerSlotWait({ timeoutMs: 25_000, long: true, ahead: 1, elapsedMs: 0 }), 110_000);
@@ -261,7 +247,6 @@ test("a stream that dies before visible text still moves to the next slot", asyn
 });
 
 test("visible text is kept and a later provider continues; the error appears only if nobody can", async () => {
-  const { recoverChatStream } = load("provider-router");
   const stream = (parts) =>
     new ReadableStream({
       start(controller) {
@@ -281,7 +266,6 @@ test("visible text is kept and a later provider continues; the error appears onl
 });
 
 test('a provider error after visible text continues once without exposing an intermediate error', async()=>{
-  const {recoverChatStream}=load('provider-router');
   const stream=(parts)=>new ReadableStream({start(controller){for(const part of parts)controller.enqueue(new TextEncoder().encode(part));controller.close();}});
   let resumed=0;
   const result=recoverChatStream(stream(['event: delta\ndata: {"text":"Начало"}\n\n','event: error\ndata: {"message":"provider"}\n\n','event: done\ndata: {}\n\n']),async()=>{resumed++;return stream(['event: delta\ndata: {"text":" продолжение"}\n\n','event: done\ndata: {}\n\n']);},new AbortController().signal);
@@ -295,7 +279,6 @@ test('safe user-facing error text does not hide the native-tools capability sign
 });
 
 test("native tool downgrade is limited to an explicit capability rejection", async () => {
-  const { rejectsNativeTools } = load("provider-router");
   assert.equal(rejectsNativeTools(400, "This model does not support tool calling"), true);
   assert.equal(rejectsNativeTools(422, JSON.stringify({ error: { code: "unsupported_parameter", param: "tools" } })), true);
   assert.equal(rejectsNativeTools(404, "This model does not support tool calling"), false);
@@ -311,7 +294,6 @@ test("native tool downgrade is limited to an explicit capability rejection", asy
 });
 
 test("opted-out or downgraded tool streams use the JSON wire; closeout never invites another call", async () => {
-  const { plainToolPayload } = load("provider-router");
   const parsed = plainToolPayload({ stream: true, stream_options: { include_usage: true }, tools: [], messages: [{ role: "system", content: "x".repeat(40_000) }] });
   assert.equal(parsed.stream, false);
   assert.equal("stream_options" in parsed, false);
@@ -328,7 +310,6 @@ test("opted-out or downgraded tool streams use the JSON wire; closeout never inv
 });
 
 test("Retry-After accepts seconds or an HTTP date and does not hold up a healthy fallback", async () => {
-  const { parseRetryAfter } = load("provider-router");
   assert.equal(parseRetryAfter("2"), 2_000);
   assert.equal(parseRetryAfter("9999999"), 86_400_000);
   const now = Date.UTC(2026, 11, 7);

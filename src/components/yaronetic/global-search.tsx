@@ -1,9 +1,10 @@
 import * as Dialog from "@radix-ui/react-dialog";
-import { ArrowUpRight, Bot, MessageCircle, Search, X, type LucideIcon } from "lucide-react";
+import { ArrowUpRight, Bot, FlaskConical, MessageCircle, Search, X, type LucideIcon } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { pushBackLayer } from "@/lib/app-back";
 import { ui } from "@/lib/i18n";
 import { useLang } from "@/lib/lang";
+import type { ServiceView } from "@/lib/service-view";
 import type { CircleTab } from "@/lib/places";
 import { globalCircleSearch } from "@/lib/social/global-search";
 import type { CircleSearchHit } from "@/lib/social/global-search.server";
@@ -19,7 +20,7 @@ export function searchLabel(lang: keyof typeof strings, key: "title" | "ai" = "t
   return strings[lang][key];
 }
 
-export type SearchDestination = { place?: CircleTab; room?: string; chat?: string };
+export type SearchDestination = { place?: CircleTab; svc?: ServiceView; room?: string; chat?: string };
 type Hit = { key: string; title: string; category: string; icon: LucideIcon; destination: SearchDestination; snippet?: string | null };
 
 const sections = [
@@ -60,7 +61,9 @@ export function GlobalSearch({ accountId, chats, close, onPick }: {
     return () => { current = false; window.clearTimeout(timer); };
   }, [accountId, trimmed]);
 
+  const benchTerms = lang === "ru" ? "ai bench сравнение моделей бенчмарки тесты" : lang === "kk" ? "ai bench үлгілерді салыстыру сынақтар" : "ai bench model comparison benchmarks";
   const hits: Hit[] = [
+    ...(accountId && normalized && benchTerms.includes(normalized) ? [{ key: "service-bench", title: "AI Bench", category: ui(lang, "services"), icon: FlaskConical, destination: { place: "services" as const, svc: "bench" as const } }] : []),
     ...sections.filter(([tab]) => accountId || tab === "apps")
       .map(([place, label]) => ({ key: "section-" + place, title: ui(lang, label), category: s.section, icon: sectionIcons[place], destination: { place } }))
       .filter(({ title }) => title.toLocaleLowerCase().includes(normalized)),

@@ -16,6 +16,7 @@ import { Route as LegalRouteImport } from './routes/legal'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as OutRouteImport } from './routes/out'
 import { Route as UpdatesRouteImport } from './routes/updates'
+import { Route as ApiAiBenchRouteImport } from './routes/api/ai-bench'
 import { Route as ApiAppReleaseRouteImport } from './routes/api/app-release'
 import { Route as ApiBooksRouteImport } from './routes/api/books'
 import { Route as ApiCalendarRouteRouteImport } from './routes/api/calendar/route'
@@ -128,6 +129,11 @@ const OutRoute = OutRouteImport.update({
 const UpdatesRoute = UpdatesRouteImport.update({
   id: '/updates',
   path: '/updates',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAiBenchRoute = ApiAiBenchRouteImport.update({
+  id: '/api/ai-bench',
+  path: '/api/ai-bench',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiAppReleaseRoute = ApiAppReleaseRouteImport.update({
@@ -533,6 +539,7 @@ export interface FileRoutesByFullPath {
   '/out': typeof OutRoute
   '/updates': typeof UpdatesRoute
   '/api/calendar': typeof ApiCalendarRouteRouteWithChildren
+  '/api/ai-bench': typeof ApiAiBenchRoute
   '/api/app-release': typeof ApiAppReleaseRoute
   '/api/books': typeof ApiBooksRouteWithChildren
   '/api/captcha': typeof ApiCaptchaRoute
@@ -620,6 +627,7 @@ export interface FileRoutesByTo {
   '/out': typeof OutRoute
   '/updates': typeof UpdatesRoute
   '/api/calendar': typeof ApiCalendarRouteRouteWithChildren
+  '/api/ai-bench': typeof ApiAiBenchRoute
   '/api/app-release': typeof ApiAppReleaseRoute
   '/api/books': typeof ApiBooksRouteWithChildren
   '/api/captcha': typeof ApiCaptchaRoute
@@ -708,6 +716,7 @@ export interface FileRoutesById {
   '/out': typeof OutRoute
   '/updates': typeof UpdatesRoute
   '/api/calendar': typeof ApiCalendarRouteRouteWithChildren
+  '/api/ai-bench': typeof ApiAiBenchRoute
   '/api/app-release': typeof ApiAppReleaseRoute
   '/api/books': typeof ApiBooksRouteWithChildren
   '/api/captcha': typeof ApiCaptchaRoute
@@ -797,6 +806,7 @@ export interface FileRouteTypes {
     | '/out'
     | '/updates'
     | '/api/calendar'
+    | '/api/ai-bench'
     | '/api/app-release'
     | '/api/books'
     | '/api/captcha'
@@ -884,6 +894,7 @@ export interface FileRouteTypes {
     | '/out'
     | '/updates'
     | '/api/calendar'
+    | '/api/ai-bench'
     | '/api/app-release'
     | '/api/books'
     | '/api/captcha'
@@ -971,6 +982,7 @@ export interface FileRouteTypes {
     | '/out'
     | '/updates'
     | '/api/calendar'
+    | '/api/ai-bench'
     | '/api/app-release'
     | '/api/books'
     | '/api/captcha'
@@ -1059,6 +1071,7 @@ export interface RootRouteChildren {
   OutRoute: typeof OutRoute
   UpdatesRoute: typeof UpdatesRoute
   ApiCalendarRouteRoute: typeof ApiCalendarRouteRouteWithChildren
+  ApiAiBenchRoute: typeof ApiAiBenchRoute
   ApiAppReleaseRoute: typeof ApiAppReleaseRoute
   ApiBooksRoute: typeof ApiBooksRouteWithChildren
   ApiCaptchaRoute: typeof ApiCaptchaRoute
@@ -1167,6 +1180,13 @@ declare module '@tanstack/react-router' {
       path: '/updates'
       fullPath: '/updates'
       preLoaderRoute: typeof UpdatesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/ai-bench': {
+      id: '/api/ai-bench'
+      path: '/api/ai-bench'
+      fullPath: '/api/ai-bench'
+      preLoaderRoute: typeof ApiAiBenchRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/app-release': {
@@ -1876,6 +1896,7 @@ const rootRouteChildren: RootRouteChildren = {
   OutRoute: OutRoute,
   UpdatesRoute: UpdatesRoute,
   ApiCalendarRouteRoute: ApiCalendarRouteRouteWithChildren,
+  ApiAiBenchRoute: ApiAiBenchRoute,
   ApiAppReleaseRoute: ApiAppReleaseRoute,
   ApiBooksRoute: ApiBooksRouteWithChildren,
   ApiCaptchaRoute: ApiCaptchaRoute,

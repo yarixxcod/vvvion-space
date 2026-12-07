@@ -9,6 +9,7 @@ import { tagProvider, measuredProviderFetch } from "@/lib/ai/provider-usage.serv
 import {stickerReplyGuide, stickerReplyPolicy, normalizeStickerReply, StickerTextGate, stickersAllowed, type StickerReplyPolicy} from "@/lib/stickers";
 import { createProviderRouter, parseRetryAfter, recoverChatStream, rejectsNativeTools } from "@/lib/ai/provider-router";
 import { closeoutChatPayload } from "@/lib/ai/chat-wire";
+import { agentTaskIndex, fitAgentRequest, type AgentWire } from "@/lib/ai/agent-context";
 import { AGENT_CORE, AGENT_CORE_LITE, buildSystemPrompt } from "@/lib/ai/agent-prompt";
 import { runAgentLoop, toolCallsFromMessage } from "@/lib/ai/agent-loop";
 import { createWebTools } from "@/lib/ai/agent-web";
@@ -22,7 +23,8 @@ import { invokeCalendarTool } from "@/lib/calendar/http.server";
 import { prepareMcp } from "@/lib/ai/mcp.server";
 import { loadAccountMcp } from "@/lib/ai/mcp-settings.server";
 import { chatIntent, chooseChatMcp, isLookupRequest, matchesMcpIntent, requestedImageModel } from "@/lib/ai/chat-intent";
-import { chatContextWindow, fitChatContext } from "@/lib/ai/chat-context";
+import { fitChatContext, rejectsContextLength, resolveChatTokenBudget, verifiedRouteCaps } from "@/lib/ai/chat-context";
+import { peekBenchContext } from "@/lib/ai/bench.server";
 import { CHAT_CARD_GUIDE, CHAT_MATH_GUIDE } from "@/lib/ai/chat-format-guide";
 import { checkChatRate } from "@/lib/ai/chat-rate.server";
 import { isBlockedHost, publicFetch } from "@/lib/security/net-guard";
@@ -91,6 +93,11 @@ function readAgent(body: ChatBody): AgentChoice {
 }
 type ModelsBody = { kind?: unknown; baseUrl?: unknown; apiKey?: unknown; extraHeaders?: unknown };
 type CatalogProvider = { id?: string; slot?: number; baseUrl: string; apiKey: string; model: string };
+// Optional server-side caps for verified exact upstream deployments.
+const CHAT_ROUTE_LIMIT_CONFIG: unknown = (() => {
+  try { return JSON.parse(process.env.VVVION_CHAT_ROUTE_LIMITS || "{}"); }
+  catch { return {}; }
+})();
 type CatalogChat = { name?: string; premiumOnly?: boolean; prompt: string; providers: CatalogProvider[] };
 
 const BUILTIN_BASE = "https://api.x.ai/v1";
@@ -1166,10 +1173,11 @@ async function handleChatRequest(request: Request): Promise<Response> {
 		const userAsk = intentText(lastUser?.content).slice(0, 4_000);
 		const userTurns = messages.filter(item => item.role === "user");
 		const intent = chatIntent(userAsk, intentText(userTurns.at(-2)?.content));
-		const profile = modelProfile(model, kind, kind === "custom" && typeof body.nativeTools === "boolean" ? body.nativeTools : undefined);
-		const contextWindow = Math.min(chatContextWindow(model, kind === "custom"), ...targets.map(target => chatContextWindow(target.model || model, kind === "custom")));
-		const outputTokens = Math.min(profile.maxOutputTokens, Math.floor(contextWindow / 4),
-          typeof body.maxTokens === "number" && Number.isFinite(body.maxTokens) ? Math.max(256, Math.floor(body.maxTokens)) : 4_096);
+		const customNativeTools = kind === "custom" && typeof body.nativeTools === "boolean" ? body.nativeTools : undefined;
+		const profile = modelProfile(model, kind, customNativeTools);
+		const { contextWindow, outputTokens } = resolveChatTokenBudget(model, targets, kind === "custom", body.maxTokens,
+            id => modelProfile(id, kind, customNativeTools).maxOutputTokens,
+            (url, id) => verifiedRouteCaps(CHAT_ROUTE_LIMIT_CONFIG, url, id), peekBenchContext);
 		payload.max_tokens = outputTokens;
 		const memoryOn = Boolean(actorUser) && body.memoryOn === true;
 		track = actorUser ? readTrack(body) : null;
@@ -1355,7 +1363,12 @@ ${CHAT_CARD_GUIDE}`,
 						guestSeal = spent.seal;
 						if (spent.blocked) return seal(spent.blocked);
 					}
-					const wire = messages as Array<{ role: string; content: string | ChatPart[] | null; tool_calls?: unknown; tool_call_id?: string }>;
+					const wire: AgentWire[] = messages;
+                    const task = wire[agentTaskIndex(wire)];
+                    const fitCloseout = (history: AgentWire[]) => {
+                      const fit = fitAgentRequest(history, pack.tools, contextWindow, Infinity, outputTokens, history.indexOf(task));
+                      return fit.output < 256 ? null : closeoutChatPayload({ ...payload, max_tokens: fit.output }, fit.messages, pack.tools);
+                    };
                     const withGeneratedImages = (text: string) => {
                       const missing = generatedImages.filter(url => !text.includes(`](${url})`));
                       return [text, ...missing.map(url => `![картинка](${url})`)].filter(Boolean).join("\n\n");
@@ -1480,7 +1493,12 @@ ${CHAT_CARD_GUIDE}`,
                             else wire.unshift({ role: "system", content: note });
                           }
                           providerRouter.clearSoftFailures();
-                          const upstreamNow = await providerRouter.send(closeoutChatPayload(payload, wire, pack.tools));
+                          const finalPayload = fitCloseout(wire);
+                          if (!finalPayload) {
+                            push("error", { message: "Контекст действий не помещается в выбранную модель. Попробуйте разделить задачу на части." });
+                            return;
+                          }
+                          const upstreamNow = await providerRouter.send(finalPayload);
                           secret = upstreamNow.secret ?? secret;
                           if (upstreamNow.failed || !upstreamNow.response.body) {
                             let message = "Ни один из провайдеров не ответил";
@@ -1505,7 +1523,9 @@ ${CHAT_CARD_GUIDE}`,
                               sink.reactionInterrupted = true;
                               providerRouter.failCurrent();
                               const context = sink.text ? [...wire, { role: "assistant", content: sink.text }, { role: "user", content: "Предыдущий ответ оборвался. Продолжи его с места остановки без повторения уже написанного, без вступления и без повторного выполнения действий с файлами." }] : wire;
-                              const next = await providerRouter.send(closeoutChatPayload(payload, context, pack.tools));
+                              const nextPayload = fitCloseout(context);
+                              if (!nextPayload) return null;
+                              const next = await providerRouter.send(nextPayload);
                               if (next.failed || !next.response.body) return null;
                               secret = next.secret ?? secret;
                               sink.error = "";
@@ -1888,7 +1908,8 @@ async function callChat(url: string, headers: Headers, payload: Record<string, u
 	if (res.ok) return { failed: false, response: res };
 	const errText = await res.text();
 	logUpstream(res.status, url);
-    if (res.status !== 400 && res.status !== 422) return failedUpstream(res, errText);
+    if ((res.status !== 400 && res.status !== 422) || rejectsContextLength(res.status, errText))
+      return failedUpstream(res, errText);
 	const lower = errText.toLowerCase();
 	const retry = { ...payload };
 	let changed = false;

@@ -9,6 +9,7 @@ test("notification paths map onto the real home search", () => {
   assert.deepEqual(destinationFor("/disk"), { to: "/", search: { place: "disk" } });
   assert.deepEqual(destinationFor("/c/shop"), { to: "/", search: { place: "shop" } });
   assert.deepEqual(destinationFor("/?place=services&svc=weather"), { to: "/", search: { place: "services", svc: "weather" } });
+  assert.deepEqual(destinationFor("/?place=services&svc=bench"), { to: "/", search: { place: "services", svc: "bench" } });
   assert.deepEqual(destinationFor("/c/services?svc=api"), { to: "/", search: { place: "services", svc: "api" } });
 });
 

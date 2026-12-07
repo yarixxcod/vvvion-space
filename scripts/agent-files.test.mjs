@@ -5,6 +5,8 @@ import { createHash, randomUUID } from "node:crypto";
 import ts from "typescript";
 import { verifySavedArtifacts } from "../src/lib/ai/artifact-verification.ts";
 import { PGlite } from "@electric-sql/pglite";
+import { createProviderRouter } from "../src/lib/ai/provider-router.ts";
+import { runAgentLoop, filesFromAnswer } from "../src/lib/ai/agent-loop.ts";
 function load(path, deps = {}) {
   const js = ts.transpileModule(readFileSync(`src/lib/ai/${path}.ts`, "utf8"), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
@@ -16,8 +18,7 @@ function load(path, deps = {}) {
   }, exports);
   return exports;
 }
-const { createProviderRouter } = load("provider-router");
-const { runAgentLoop, filesFromAnswer } = load("agent-loop", { "./reply-limit.ts": load("reply-limit") });
+
 
 test("a weak model creates a folder, saves, reads and versions a disk file across provider failure", async () => {
   const db = new PGlite();

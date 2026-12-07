@@ -74,3 +74,64 @@ export function fitChatContext(turns: Turn[], window: number, output: number, to
   turns.splice(start, turns.length - start, ...kept.reverse());
   return true;
 }
+
+export type RouteTokenCaps = { context?: number; maxOutput?: number };
+type ChatRoute = { url: string; model?: string };
+const validContext = (value: unknown): value is number =>
+  typeof value === "number" && Number.isSafeInteger(value) && value >= 2_048 && value <= 20_000_000;
+const validOutput = (value: unknown): value is number =>
+  typeof value === "number" && Number.isSafeInteger(value) && value >= 256 && value <= 1_000_000;
+
+/** Both keys are absolute upstream identifiers, not UI aliases; request data cannot
+ * override these deployment-controlled limits. Bad config fails closed to defaults. */
+export function verifiedRouteCaps(config: unknown, url: string, upstreamId: string): RouteTokenCaps {
+  if (!config || typeof config !== "object" || !Object.hasOwn(config, url)) return {};
+  const row = (config as Record<string, unknown>)[url];
+  if (!row || typeof row !== "object" || !Object.hasOwn(row, upstreamId)) return {};
+  const value = (row as Record<string, unknown>)[upstreamId];
+  if (!value || typeof value !== "object") return {};
+  const { context, maxOutput } = value as Record<string, unknown>;
+  return {
+    ...(validContext(context) ? { context } : {}),
+    ...(validOutput(maxOutput) ? { maxOutput } : {}),
+  };
+}
+
+/** Pick an envelope safe for the busiest route and its failovers. External public
+ * specs may lower the fallback for an exact ID, but never enlarge it, change a
+ * deployment-configured limit or decide runtime tool/reasoning support. */
+export function resolveChatTokenBudget(
+  model: string, routes: ChatRoute[], custom: boolean, requested: unknown,
+  profileOutput: (upstreamId: string) => number,
+  verified: (url: string, upstreamId: string) => RouteTokenCaps = () => ({}),
+  cachedContext: (upstreamId: string) => number | undefined = () => undefined,
+) {
+  let contextWindow = Infinity;
+  let maxOutput = Infinity;
+  for (const route of routes.length ? routes : [{ url: "", model }]) {
+    const upstreamId = route.model || model;
+    const caps = verified(route.url, upstreamId);
+    const cached = validContext(caps.context) ? undefined : cachedContext(upstreamId);
+    const fallback = chatContextWindow(upstreamId, custom);
+    const window = validContext(caps.context) ? caps.context
+      : validContext(cached) ? Math.min(fallback, cached) : fallback;
+    contextWindow = Math.min(contextWindow, window);
+    maxOutput = Math.min(maxOutput, validOutput(caps.maxOutput) ? caps.maxOutput : profileOutput(upstreamId));
+  }
+  const wanted = typeof requested === "number" && Number.isFinite(requested) ? Math.max(256, Math.floor(requested)) : 4_096;
+  return { contextWindow, outputTokens: Math.min(maxOutput, Math.floor(contextWindow / 4), wanted) };
+}
+
+/** A real context rejection is not permission to retry with an uncapped output
+ * or different reasoning mode. The configured envelope remains intact. */
+export function rejectsContextLength(status: number, raw: string): boolean {
+  if (status !== 400 && status !== 422) return false;
+  let message = raw.slice(0, 8_000);
+  try {
+    const parsed = JSON.parse(message) as { error?: { code?: unknown; message?: unknown }; code?: unknown; message?: unknown };
+    if (parsed.error?.code === "context_length_exceeded" || parsed.code === "context_length_exceeded") return true;
+    if (typeof parsed.error?.message === "string") message = parsed.error.message;
+    else if (typeof parsed.message === "string") message = parsed.message;
+  } catch { /* Gateway can return plain text. */ }
+  return /\bcontext[_ ]length[_ ]exceeded\b|\b(?:maximum|max) context (?:length|window|size)\b|\b(?:context(?: length| window| size)?|token limit)\b.{0,60}\b(?:exceed(?:ed|s)?|too (?:long|large))\b|\b(?:prompt|input(?: tokens?)?)\b.{0,45}\b(?:is too long|exceeds? (?:the |model )?(?:max|context|token))\b/i.test(message);
+}

@@ -1,0 +1,195 @@
+import { useMemo, useState } from "react";
+import { Activity, ArrowUpRight, ChartNoAxesColumnIncreasing, Check, ChevronLeft, FlaskConical, Layers3, Search, X } from "lucide-react";
+import { useLang } from "@/lib/lang";
+import type { AiBenchModel, AiBenchScore } from "@/lib/ai/bench-types";
+import { useAiBenchCatalog } from "@/lib/ai/use-bench-catalog";
+import { PageLoader } from "./page-loader";
+
+const copy = {
+  ru: { back: "Сервисы", heading: "Модели под микроскопом", intro: "Сравнивайте возможности, контекст и результаты тестов моделей, доступных в VVVion.", models: "В каталоге", matched: "Есть данные", tests: "Разных тестов", loading: "Загружаю каталог моделей", error: "Каталог сейчас недоступен.", retry: "Повторить", stale: "Показаны последние доступные данные.", updated: "Получены", free: "Без Premium", premium: "Премиум", search: "Поиск модели или разработчика", empty: "Ничего не найдено.", more: "Показать ещё", compare: "Сравнение", compareHint: "Выберите до трёх моделей, чтобы сравнить результаты одного и того же теста.", limit: "Выбраны три модели. Уберите одну, чтобы добавить другую.", compareAdd: "Сравнить", remove: "Убрать", score: "Рейтинг BenchGecko", context: "Контекст", release: "Дата выхода", prices: "Вход / выход, USD за 1 млн токенов", coverage: "Покрытие тестов", testsList: "Результаты тестов", noData: "Точного совпадения с BenchGecko нет.", noTests: "Результаты тестов не опубликованы.", metric: "Показатель", source: "Источник", sourceNote: "Рейтинг рассчитан BenchGecko. Оценивайте отдельные тесты по их шкалам; пропуск не означает ноль. Контекст и цена в источнике не гарантируют лимит или стоимость конкретного подключения VVVion.", unknown: "Нет данных", modelType: "Тип", license: "Открытая модель", yes: "Да", no: "Нет", sourceDown: "Источник временно недоступен. Пока показан только каталог VVVion.", text: "Текст", vision: "Зрение", image: "Изображения", video: "Видео", audio: "Аудио", emb: "Эмбеддинги" },
+  en: { back: "Services", heading: "Models under the microscope", intro: "Compare capabilities, context windows and benchmark results for the models available in VVVion.", models: "In catalog", matched: "With data", tests: "Distinct benchmarks", loading: "Loading model catalog", error: "The catalog is currently unavailable.", retry: "Retry", stale: "Showing the latest available data.", updated: "Fetched", free: "No Premium", premium: "Premium", search: "Search models or developers", empty: "Nothing found.", more: "Show more", compare: "Compare models", compareHint: "Select up to three models to compare results on the same tests.", limit: "Three models selected. Remove one to add another.", compareAdd: "Compare", remove: "Remove", score: "BenchGecko rating", context: "Context", release: "Release date", prices: "Input / output, USD per 1M tokens", coverage: "Benchmark coverage", testsList: "Benchmark results", noData: "No exact BenchGecko match.", noTests: "No published benchmark results.", metric: "Metric", source: "Source", sourceNote: "BenchGecko calculates the rating. Compare individual tests on their own scales; missing scores are not zero. Published context and price are not guarantees for your VVVion connection.", unknown: "No data", modelType: "Type", license: "Open model", yes: "Yes", no: "No", sourceDown: "The source is temporarily unavailable. Only the VVVion catalog is shown.", text: "Text", vision: "Vision", image: "Images", video: "Video", audio: "Audio", emb: "Embeddings" },
+  kk: { back: "Сервистер", heading: "Үлгілерді жақыннан қарау", intro: "VVVion-дағы үлгілердің мүмкіндіктерін, контекстін және сынақ нәтижелерін салыстырыңыз.", models: "Каталогта", matched: "Дерегі бар", tests: "Әртүрлі сынақ", loading: "Үлгілер каталогы жүктелуде", error: "Каталог қазір қолжетімсіз.", retry: "Қайталау", stale: "Соңғы қолжетімді деректер көрсетілді.", updated: "Алынған күні", free: "Premium қажет емес", premium: "Премиум", search: "Үлгі немесе әзірлеуші бойынша іздеу", empty: "Ештеңе табылмады.", more: "Тағы көрсету", compare: "Үлгілерді салыстыру", compareHint: "Бірдей сынақтардың нәтижесін салыстыру үшін үш үлгіге дейін таңдаңыз.", limit: "Үш үлгі таңдалған. Басқасын қосу үшін біреуін алып тастаңыз.", compareAdd: "Салыстыру", remove: "Алып тастау", score: "BenchGecko рейтингі", context: "Контекст", release: "Шыққан күні", prices: "Кіріс / шығыс, 1 млн токенге USD", coverage: "Сынақтар саны", testsList: "Сынақ нәтижелері", noData: "BenchGecko-да дәл сәйкестік жоқ.", noTests: "Сынақ нәтижелері жарияланбаған.", metric: "Көрсеткіш", source: "Дереккөз", sourceNote: "Рейтингті BenchGecko есептейді. Әр сынақты өз шкаласымен салыстырыңыз; бос мән нөл емес. Жарияланған контекст пен баға VVVion қосылымының лимитіне не бағасына кепілдік бермейді.", unknown: "Дерек жоқ", modelType: "Түрі", license: "Ашық үлгі", yes: "Иә", no: "Жоқ", sourceDown: "Дереккөз уақытша қолжетімсіз. Тек VVVion каталогы көрсетілді.", text: "Мәтін", vision: "Көру", image: "Сурет", video: "Бейне", audio: "Аудио", emb: "Эмбеддингтер" },
+} as const;
+
+type BenchCopy = (typeof copy)[keyof typeof copy];
+const dash = "—";
+const pageSize = 18;
+const badgeClass = "rounded-full border border-line bg-bg px-2.5 py-1 text-xs font-semibold";
+
+function dateLabel(raw: string | undefined, lang: string) {
+  if (!raw) return dash;
+  const date = new Date(/^\d{4}-\d{2}-\d{2}$/.test(raw) ? raw + "T00:00:00Z" : raw);
+  return Number.isFinite(date.valueOf()) ? new Intl.DateTimeFormat(lang, { dateStyle: "medium", timeZone: "UTC" }).format(date) : dash;
+}
+
+function sourceHref(raw: string | undefined) {
+  if (!raw) return undefined;
+  try { const link = new URL(raw); return link.protocol === "https:" && !link.username && !link.password ? link.href : undefined; }
+  catch { return undefined; }
+}
+
+function benchmarkValue(score: AiBenchScore | undefined, number: Intl.NumberFormat) {
+  if (!score) return dash;
+  return number.format(score.value) + (score.unit === "%" ? "%" : score.unit ? " " + score.unit : score.maxScore ? " / " + number.format(score.maxScore) : "");
+}
+
+function kind(model: AiBenchModel, s: BenchCopy) {
+  switch (model.benchmarkType || model.kind) {
+    case "llm": case "chat": case "text": return s.text;
+    case "vision": case "multimodal": return s.vision;
+    case "image": return s.image;
+    case "video": return s.video;
+    case "audio": case "tts": return s.audio;
+    case "embedding": return s.emb;
+    default: return model.kind;
+  }
+}
+
+function BenchmarkName({ item, label }: { item: AiBenchScore; label: string }) {
+  const href = sourceHref(item.sourceUrl);
+  return <span className="break-words">
+    <span>{item.name}</span>
+    {href ? <a href={href} target="_blank" rel="noopener noreferrer" aria-label={`${label}: ${item.name}`} className="ms-1 inline-flex align-middle text-accent hover:underline"><ArrowUpRight className="size-3.5" aria-hidden="true" /></a> : null}
+    {item.category ? <span className="block text-xs font-normal text-muted">{item.category}</span> : null}
+  </span>;
+}
+
+export function BenchService({ onBack }: { onBack: () => void }) {
+  const lang = useLang();
+  const s = copy[lang];
+  const { data, loading, error, retry } = useAiBenchCatalog();
+  const [query, setQuery] = useState("");
+  const [count, setCount] = useState(pageSize);
+  const [selectedIds, setSelected] = useState<string[]>([]);
+  const number = useMemo(() => new Intl.NumberFormat(lang, { maximumFractionDigits: 3 }), [lang]);
+  const models = data?.models;
+  const queryLower = query.trim().normalize("NFKC").toLocaleLowerCase(lang);
+  const visible = useMemo(() => (models ?? []).filter(m => [m.name, m.id, m.provider].some(v => v?.normalize("NFKC").toLocaleLowerCase(lang).includes(queryLower)))
+    .sort((a, b) => (b.score ?? -Infinity) - (a.score ?? -Infinity) || a.name.localeCompare(b.name, lang)), [lang, models, queryLower]);
+  const selected = selectedIds.flatMap(id => { const value = models?.find(m => m.id === id); return value ? [value] : []; });
+  const availableTests = useMemo(() => new Set(models?.flatMap(m => m.benchmarks.map(b => b.id))).size, [models]);
+  const sourceDown = Boolean(data?.source.stale && !data.source.fetchedAt);
+  const matchCount = models?.filter(m => m.benchSlug).length ?? 0;
+  const toggle = (id: string) => setSelected(current => current.includes(id) ? current.filter(x => x !== id) : current.length < 3 ? [...current, id] : current);
+  return <div className="h-full min-w-0 overflow-y-auto overscroll-contain text-fg" data-ai-bench>
+    <div className="mx-auto max-w-6xl space-y-5 px-3 pb-8 pt-3 sm:px-6 sm:pt-5">
+      <button type="button" className="press inline-flex min-h-11 items-center gap-2 rounded-xl px-2.5 text-sm font-medium text-muted hover:bg-subtle hover:text-fg" onClick={onBack}>
+        <ChevronLeft className="size-4 rtl:rotate-180" aria-hidden="true" />{s.back}
+      </button>
+      <header className="relative isolate overflow-hidden rounded-[1.7rem] border border-[#627ac2]/40 bg-[#101c36] px-4 py-6 text-[#edf3ff] sm:p-9">
+        <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 -z-10 w-72 opacity-45 [mask-image:linear-gradient(to_right,transparent,#000_42%)] sm:w-[56%] sm:opacity-75">
+          <img src="/services/bench-v2.svg" alt="" className="size-full object-cover object-center" />
+        </div>
+        <div className="inline-flex items-center gap-2 rounded-full border border-white/25 bg-[#1d2a47]/90 px-3 py-1.5 text-xs font-semibold tracking-wide text-[#d0defa]">
+          <FlaskConical className="size-4" aria-hidden="true" /> AI Bench
+        </div>
+        <h1 className="mt-3 max-w-[21ch] text-balance font-serif text-3xl leading-tight tracking-tight sm:text-5xl">{s.heading}</h1>
+        <p className="mt-2 max-w-[38ch] text-sm leading-relaxed text-[#d1dbef] sm:text-base">{s.intro}</p>
+        <dl className="mt-5 grid max-w-lg grid-cols-3 gap-1.5 sm:gap-3">
+          {([{ title: s.models, value: models?.length }, { title: s.matched, value: models ? matchCount : undefined }, { title: s.tests, value: models ? availableTests : undefined }]).map(item =>
+            <div key={item.title} className="min-w-0 rounded-xl border border-white/20 bg-[#0d172c]/85 px-2 py-2 sm:p-3">
+              <dt className="break-words text-[11px] leading-tight text-[#c2cde3] sm:text-xs">{item.title}</dt>
+              <dd className="mt-1 text-xl font-semibold tabular-nums">{item.value == null ? dash : number.format(item.value)}</dd>
+            </div>)}
+        </dl>
+      </header>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
+        <a href="https://benchgecko.ai/models" className="inline-flex min-h-10 items-center gap-1 rounded-md font-semibold text-accent underline-offset-4 hover:underline" target="_blank" rel="noopener noreferrer">{s.source}: BenchGecko <ArrowUpRight className="size-3" aria-hidden="true" /></a>
+        {data?.source.fetchedAt ? <span>{s.updated}: {dateLabel(data.source.fetchedAt, lang)}</span> : null}
+        {data?.source.stale || (error && models) ? <span role="status">{sourceDown ? s.sourceDown : s.stale}</span> : null}
+      </div>
+      {!models && loading ? <div className="grid min-h-28 place-items-center" aria-label={s.loading}><PageLoader label={s.loading} /></div> : null}
+      {!models && error ? <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-elev p-4"><p role="status">{s.error}</p><button type="button" className="press min-h-11 rounded-xl bg-subtle px-4 text-sm" onClick={retry}>{s.retry}</button></div> : null}
+      {models ? <>
+        <section className="space-y-3 rounded-2xl border border-line bg-elev p-3 sm:p-4" aria-label={s.compare}>
+          <h2 className="flex items-center gap-2 text-base font-semibold"><Layers3 className="size-4 text-accent" aria-hidden="true" />{s.compare}</h2>
+          <p className="text-sm text-muted" aria-live="polite">{selected.length >= 3 ? s.limit : s.compareHint}</p>
+          {selected.length ? <div className="flex flex-wrap gap-2">
+            {selected.map(m => <button key={m.id} type="button" className="press inline-flex min-h-11 max-w-full items-center gap-1.5 rounded-xl border border-line bg-subtle px-3 text-sm" onClick={() => toggle(m.id)} aria-label={s.remove + ": " + m.name}><span className="truncate">{m.name}</span><X className="size-3.5 shrink-0" aria-hidden="true" /></button>)}
+          </div> : null}
+          {selected.length ? <CompareTable models={selected} s={s} lang={lang} number={number} /> : null}
+        </section>
+        <label className="flex min-h-11 items-center gap-2 rounded-xl border border-line bg-elev px-3 focus-within:border-accent">
+          <Search className="size-4 shrink-0 text-muted" aria-hidden="true" />
+          <input type="search" className="min-h-11 w-full min-w-0 bg-transparent text-base outline-none placeholder:text-muted" aria-label={s.search} placeholder={s.search} maxLength={100} value={query} onChange={e => { setCount(pageSize); setQuery(e.target.value); }} />
+        </label>
+        <ul className="grid min-w-0 gap-3 min-[620px]:grid-cols-2 lg:grid-cols-3">
+          {visible.slice(0, count).map(m => <li key={m.id} className="min-w-0">
+            <ModelCard model={m} s={s} lang={lang} number={number} selected={selectedIds.includes(m.id)} limited={selectedIds.length >= 3} sourceDown={sourceDown} toggle={() => toggle(m.id)} />
+          </li>)}
+        </ul>
+        {!visible.length ? <p role="status" className="py-4 text-center text-sm text-muted">{s.empty}</p> : null}
+        {visible.length > count ? <button type="button" className="press mx-auto block min-h-11 rounded-xl border border-line bg-elev px-4 text-sm" onClick={() => setCount(c => c + pageSize)}>{s.more}</button> : null}
+      </> : null}
+      <p className="max-w-prose border-t border-line pt-4 text-xs leading-relaxed text-muted">{s.sourceNote}</p>
+    </div>
+  </div>;
+}
+
+function ModelCard({ model, s, lang, number, selected, limited, sourceDown, toggle }: {
+  model: AiBenchModel; s: BenchCopy; lang: string; number: Intl.NumberFormat; selected: boolean; limited: boolean; sourceDown: boolean; toggle: () => void;
+}) {
+  return <article className="space-y-3 rounded-2xl border border-line bg-elev p-4">
+    <div className="flex items-start gap-2">
+      <span aria-hidden="true" className="grid size-9 shrink-0 items-center justify-center rounded-xl bg-accent/10 text-accent"><Activity className="size-4" /></span>
+      <div className="min-w-0 flex-1">
+        <h3 className="break-words font-semibold leading-tight">{model.name}</h3>
+        <p className="mt-1 break-words text-xs text-muted">{[model.provider, kind(model, s)].filter(Boolean).join(" · ")}</p>
+      </div>
+      <span className={badgeClass + (model.premium ? " text-accent" : " text-muted")}>{model.premium ? s.premium : s.free}</span>
+    </div>
+    <dl className="grid grid-cols-2 gap-2 text-sm">
+      <Fact label={s.score} value={model.score == null ? dash : number.format(model.score)} />
+      <Fact label={s.context} value={model.contextWindow == null ? dash : number.format(model.contextWindow)} />
+      <Fact label={s.release} value={dateLabel(model.releaseDate, lang)} />
+      <Fact label={s.coverage} value={model.benchSlug ? number.format(model.benchmarks.length) : dash} />
+    </dl>
+    {!sourceDown && !model.benchSlug ? <p className="text-xs text-muted">{s.noData}</p> : null}
+    <details className="group rounded-xl border border-line bg-bg">
+      <summary className="min-h-11 cursor-pointer break-words px-3 py-2.5 text-sm font-medium">{s.testsList}</summary>
+      {model.benchmarks.length ? <ul className="space-y-2 px-3 pb-3 text-sm">
+        {model.benchmarks.map(b => <li key={b.id} className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 border-t border-line pt-2"><BenchmarkName item={b} label={s.source} /><span className="text-right tabular-nums">{benchmarkValue(b, number)}</span></li>)}
+      </ul> : <p className="px-3 pb-3 text-sm text-muted">{s.noTests}</p>}
+    </details>
+    <button type="button" className="press inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-line bg-subtle px-3 text-sm font-medium data-[on=true]:border-accent data-[on=true]:text-accent disabled:opacity-50" data-on={selected} disabled={!selected && limited} onClick={toggle} aria-pressed={selected} aria-label={s.compareAdd + ": " + model.name}>
+      {selected ? <Check className="size-4" aria-hidden="true" /> : <ChartNoAxesColumnIncreasing className="size-4" aria-hidden="true" />}{selected ? s.remove : s.compareAdd}
+    </button>
+  </article>;
+}
+
+function Fact({ label, value }: { label: string; value: string }) {
+  return <div className="min-w-0 rounded-xl bg-bg px-2.5 py-2">
+    <dt className="break-words text-xs text-muted">{label}</dt><dd className="mt-0.5 break-words font-semibold tabular-nums" title={value}>{value}</dd>
+  </div>;
+}
+
+function CompareTable({ models, s, lang, number }: { models: AiBenchModel[]; s: BenchCopy; lang: string; number: Intl.NumberFormat }) {
+  const byModel = models.map(m => new Map(m.benchmarks.map(b => [b.id, b])));
+  const scores = [...new Map(models.flatMap(m => m.benchmarks.map(b => [b.id, b] as const))).values()]
+    .sort((a, b) => (a.category ?? "").localeCompare(b.category ?? "", lang) || a.name.localeCompare(b.name, lang));
+  const n = (v: number | undefined) => v == null ? dash : number.format(v);
+  const facts: [string, (m: AiBenchModel) => string][] = [
+    [s.modelType, m => kind(m, s)],
+    [s.score, m => n(m.score)],
+    [s.context, m => n(m.contextWindow)],
+    [s.release, m => dateLabel(m.releaseDate, lang)],
+    [s.license, m => m.openSource == null ? dash : m.openSource ? s.yes : s.no],
+    [s.prices, m => m.priceInput == null && m.priceOutput == null ? dash : n(m.priceInput) + " / " + n(m.priceOutput)],
+  ];
+  const cell = "min-w-28 max-w-48 border-b border-line px-3 py-2 text-start align-top break-words";
+  return <div className="overflow-x-auto rounded-xl border border-line focus-visible:outline-2 focus-visible:outline-accent" tabIndex={0} role="region" aria-label={s.compare}>
+    <table className="w-full border-separate border-spacing-0 bg-bg text-sm">
+      <thead><tr><th scope="col" className={cell}>{s.metric}</th>
+        {models.map(m => <th scope="col" className={cell} key={m.id}>{m.name}</th>)}
+      </tr></thead>
+      <tbody>
+        {facts.map(([label, value]) => <tr key={label}><th scope="row" className={cell + " font-medium text-muted"}>{label}</th>
+          {models.map(m => <td className={cell + " tabular-nums"} key={m.id}>{value(m)}</td>)}
+        </tr>)}
+        {scores.map(b => <tr key={b.id}><th scope="row" className={cell + " font-medium"}><BenchmarkName item={b} label={s.source} /></th>
+          {models.map((m, i) => <td className={cell + " tabular-nums"} key={m.id}>{benchmarkValue(byModel[i]?.get(b.id), number)}</td>)}
+        </tr>)}
+      </tbody>
+    </table>
+  </div>;
+}

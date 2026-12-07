@@ -1,5 +1,5 @@
 import { FriendlyErrorText } from "@/components/yaronetic/section-unavailable";
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { ArrowUpRight, ChevronLeft, ExternalLink, Plus, RefreshCw, X } from "lucide-react";
 import { toast } from "sonner";
@@ -20,6 +20,8 @@ import { CalendarDesk } from "@/components/yaronetic/calendar";
 import { useTx } from "@/lib/lang";
 import { loadError } from "@/lib/load-error";
 import { type ServiceView } from "@/lib/service-view";
+
+const BenchService = lazy(() => import("./bench-service").then((module) => ({ default: module.BenchService })));
 
 const COUNTRY_NAME: Record<NewsCode, string> = {
   KZ: "Казахстан",
@@ -104,7 +106,7 @@ export function Services({
     setView(initial ?? null);
   }, [initial]);
   useEffect(() => {
-    onWide?.(view === "calendar");
+    onWide?.(view === "calendar" || view === "bench");
     return () => onWide?.(false);
   }, [onWide, view]);
   useEffect(() => {
@@ -128,6 +130,7 @@ export function Services({
   if (view === "speed") return <SpeedTest onBack={back} />;
   if (view === "grab") return <Grabber onBack={back} />;
   if (view === "api") return <ApiService onBack={back} />;
+  if (view === "bench") return <Suspense fallback={<PageLoader />}><BenchService onBack={back} /></Suspense>;
   if (view === "calendar") return <CalendarDesk eventId={eventId} onBack={back} />;
   const tiles = [
     {
@@ -149,6 +152,11 @@ export function Services({
       id: "fx",
       title: tx({ ru: "Курсы валют", en: "Exchange rates", kk: "Валюта бағамы" }),
       desc: tx({ ru: "Курсы и конвертер", en: "Rates & converter", kk: "Бағам мен айырбастау" }),
+    },
+    {
+      id: "bench",
+      title: "AI Bench",
+      desc: tx({ ru: "Сравнение ИИ-моделей", en: "Compare AI models", kk: "ЖИ үлгілерін салыстыру" }),
     },
     {
       id: "vpn",
@@ -210,7 +218,7 @@ export function Services({
             aria-label={tile.title}
           >
             <img
-              src={`/services/${tile.id}-${tile.id === "api" ? "v3" : "v2"}.webp`}
+              src={tile.id === "bench" ? "/services/bench-v2.svg" : `/services/${tile.id}-${tile.id === "api" ? "v3" : "v2"}.webp`}
               alt=""
               width="512"
               height="512"
@@ -218,7 +226,7 @@ export function Services({
               draggable={false}
             />
             <span className="service-tile-shade absolute inset-0" />
-            {tile.id === "speed" || tile.id === "calendar" ? (
+            {tile.id === "speed" || tile.id === "calendar" || tile.id === "bench" ? (
               <span className="absolute top-2.5 left-2.5 rounded-full bg-[#d6f4e9] px-2 py-0.5 text-[10px] font-semibold text-[#153b2e]">
                 {tx({ ru: "НОВОЕ", en: "NEW", kk: "ЖАҢА" })}
               </span>

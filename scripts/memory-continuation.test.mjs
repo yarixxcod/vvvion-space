@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
+import { runAgentLoop } from "../src/lib/ai/agent-loop.ts";
 function load(path, deps = {}) {
   const js = ts.transpileModule(readFileSync(path, "utf8"), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
@@ -13,7 +14,6 @@ function load(path, deps = {}) {
   }, exports);
   return exports;
 }
-const { runAgentLoop } = load("src/lib/ai/agent-loop.ts", { "./reply-limit.ts": load("src/lib/ai/reply-limit.ts") });
 const tool = (id, name = "memory_save") => ({
   id,
   name,

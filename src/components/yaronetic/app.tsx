@@ -994,6 +994,7 @@ function MobileModel({ studio, fieldId = "model-mobile", plain = false }: { stud
       id={fieldId}
       plain={plain}
       value={studio.activeProvider.model}
+      benchmark={studio.activeProvider.kind === "builtin"}
       options={studio.activeProvider.models.map((model) => ({
         value: model,
         label: studio.modelLabels[model] && studio.modelLabels[model] !== model ? studio.modelLabels[model] : model,

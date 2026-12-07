@@ -1,4 +1,6 @@
 import { acceptedReplyFinish, replyHitLimit } from "./reply-limit.ts";
+import { approxTextTokens as tokenEstimate } from "./chat-context.ts";
+import { agentTaskIndex, fitAgentRequest, type AgentWire } from "./agent-context.ts";
 
 export const AGENT_GUIDE = `Режим файлового агента включён пользователем. Сайт, лендинг и веб-проект сохраняй одним вызовом save_files: папка и все файлы сразу. Скрипт, Python, JSON, YAML, конфиг и код для копипаста пиши в ответ целиком и на Диск не клади, пока человек прямо не попросил сохранить. Не останавливайся после папки и не пиши код сайта вместо вызова. Оригиналы не удаляй и не перезаписывай. Если не хватает одного факта, задай один короткий вопрос.`;
 
@@ -358,26 +360,6 @@ function stableArgs(value: unknown): string {
   return JSON.stringify(value) ?? "null";
 }
 
-type AgentWire = {
-  role: string;
-  content: string | import("./types").ChatPart[] | null;
-  tool_calls?: unknown;
-  reasoning_content?: string;
-  tool_call_id?: string;
-};
-const tokenEncoder = new TextEncoder();
-function tokenEstimate(text: string) {
-  const size = tokenEncoder.encode(text).length;
-  return Math.ceil(size / (size === text.length ? 3 : 2));
-}
-function agentMessageTokens(turn: AgentWire) {
-  const input = typeof turn.content === "string" ? tokenEstimate(turn.content) :
-    (turn.content ?? []).reduce((sum, part) => sum + 8 +
-      (part.type === "text" ? tokenEstimate(part.text) : 1_600), 0);
-  return input + 12 + (turn.reasoning_content ? tokenEstimate(turn.reasoning_content) : 0) +
-    (turn.tool_calls ? tokenEstimate(JSON.stringify(turn.tool_calls)) : 0);
-}
-
 type AgentUsage = import("./types").Usage;
 type AgentResult = { text: string; reason: string; usage?: AgentUsage; truncated?: boolean; streamedTextLength?: number; reactionReady?: true };
 
@@ -425,7 +407,7 @@ export async function runAgentLoop(options: {
   const contextWindow = options.contextWindowTokens && options.contextWindowTokens > 0
     ? options.contextWindowTokens : Infinity;
   const measureTokens = Number.isFinite(budget) || Number.isFinite(contextWindow);
-  const schemaTokens = measureTokens ? tokenEstimate(JSON.stringify(options.payload.tools ?? [])) : 0;
+  const task = agentTaskIndex(wire);
   const output = (parts: AgentResult): AgentResult => {
     const text = emittedPrefix
       ? (parts.text.startsWith(emittedPrefix) ? parts.text : emittedPrefix + (parts.text ? "\n\n" + parts.text : ""))
@@ -533,48 +515,20 @@ export async function runAgentLoop(options: {
           : "Продолжаю",
       "running",
     );
-    // Keep identifiers and receipts while limiting repeated document text in smaller contexts.
-    const oldTools = wire
-      .map((item, index) => (item.role === "tool" ? index : -1))
-      .filter((index) => index >= 0)
-      .slice(0, -2);
-    const retain = Math.max(800, Math.min(4_000, Math.floor((options.contextWindowTokens ?? 26_000) / 32)));
-    for (const index of oldTools) {
-      const item = wire[index];
-      if (typeof item.content !== "string" || item.content.length <= retain * 2) continue;
-      try {
-        const result = JSON.parse(item.content);
-        if (typeof result.text === "string" && result.text.length > retain) {
-          result.text = result.text.slice(0, retain);
-          result.context_compacted = true;
-          result.note =
-            "Старая часть текста сокращена для контекста. При необходимости перечитай её по id и offset.";
-          item.content = JSON.stringify(result);
-        }
-      } catch {
-        /* External tool result formats remain unchanged. */
-      }
-    }
-    const estimatedInput = measureTokens
-      ? wire.reduce((sum, item) => sum + agentMessageTokens(item), schemaTokens)
-      : 0;
-    // Keep exact active assistant/tool pairs (notably DeepSeek's reasoning_content), rather
-    // than silently chopping a pair or passing a predictably oversized request upstream.
-    const contextAllowance = contextWindow - estimatedInput - 256;
-    const budgetAllowance = budget - billed - estimatedInput;
-    const allowance = Math.min(contextAllowance, budgetAllowance);
-    if (allowance < 256) {
-      contextHit = contextAllowance < 256;
+    const maxOutput = typeof options.payload.max_tokens === "number" ? options.payload.max_tokens : 16_384;
+    const fitted = fitAgentRequest(wire, options.payload.tools, contextWindow, budget - billed, maxOutput, task);
+    const estimatedInput = fitted.estimatedInput;
+    if (fitted.output < 256) {
+      contextHit = fitted.context;
       budgetHit = true;
       break;
     }
     const preferStream = round === 0 && options.streamFirstRound === true;
-    const maxOutput = typeof options.payload.max_tokens === "number" ? options.payload.max_tokens : 16_384;
     const sent: Record<string, unknown> = {
       ...options.payload,
-      ...(measureTokens ? { max_tokens: Math.min(maxOutput, allowance) } : {}),
+      ...(measureTokens ? { max_tokens: fitted.output } : {}),
       ...(preferStream ? { stream: true, stream_options: { include_usage: true } } : {}),
-      messages: wire,
+      messages: fitted.messages,
       // A forced tool call cannot be the final answer. Once the files exist, or the tool says to stop, let the model speak or ask.
       ...(options.payload.tool_choice === "required" &&
       (releaseAnswer || (options.hasChanges() && (!options.filesRequested || options.hasFiles?.())))
@@ -934,7 +888,7 @@ export async function runAgentLoop(options: {
       text: contextHit
         ? "Контекст действий не помещается в выбранную модель. Попробуйте разделить задачу на части."
         : "Достигнут лимит токенов на этот ответ. Попробуйте разделить задачу на части.",
-      reason: "", usage, truncated: true,
+      reason: "", usage, ...(!contextHit || emittedPrefix ? { truncated: true } : {}),
     });
   return emittedPrefix ? output({ text: "", reason: "", usage, truncated: true }) : null;
 }

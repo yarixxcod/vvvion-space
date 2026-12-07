@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
+import * as agentLoop from "../src/lib/ai/agent-loop.ts";
 function load(path, replacement = "") {
   const source = readFileSync(path, "utf8").replace(/import[\s\S]*?from ["'][^"']+["'];\n/g, "");
   const js = ts.transpileModule(replacement + source, {
@@ -10,7 +11,6 @@ function load(path, replacement = "") {
   return import(`data:text/javascript;base64,${Buffer.from(js).toString("base64")}`);
 }
 const memory = await load("src/lib/ai/memory.ts");
-const agentLoop = await load("src/lib/ai/agent-loop.ts", readFileSync("src/lib/ai/reply-limit.ts", "utf8"));
 const drafts = await load("src/lib/ai/drafts.ts");
 const stream = await load("src/lib/ai/stream-client.ts", "const getBearerToken = () => null;\n");
 const storage = () => {
