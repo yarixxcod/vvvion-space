@@ -56,6 +56,14 @@ try {
     const request = globalThis.fetch;
     globalThis.fetch = (input, init) => {
       const url = new URL(typeof input === "string" || input instanceof URL ? input : input.url);
+      if (url.origin === "https://epoch.ai") {
+        const entries = {
+          "/data/all_ai_models.csv": "Model,Organization,Publication date,Parameters\\nFixture New,Fixture Lab,2026-09-18,2000000",
+          "/data/eci_scores.csv": "Model,Display name,model_versions,eci,eci_ci_low,eci_ci_high\\nFixture New,Fixture New,,155,152,158",
+        };
+        if (!Object.hasOwn(entries, url.pathname)) throw new Error("Unexpected Epoch fixture request");
+        return Promise.resolve(new Response(entries[url.pathname], { headers: { "Content-Type": "text/csv" } }));
+      }
       if (url.origin !== "https://benchgecko.ai") return request(input, init);
       if (url.pathname === "/api/v1/models") return Promise.resolve(Response.json(${JSON.stringify(feed)}));
       if (url.pathname === "/api/v1/benchmarks") return Promise.resolve(Response.json({ data: [
@@ -82,6 +90,10 @@ try {
   const found = publicCatalog.models.find(row => row.id === "fixture-new");
   assert.equal(found?.score, 92);
   assert.equal(found?.premium, true);
+  assert.equal(found?.epoch?.organization, "Fixture Lab");
+  assert.equal(found?.epoch?.eci, 155);
+  assert.equal(found?.releaseDate, "2026-09-17");
+  assert.equal(found?.epoch?.publicationDate, "2026-09-18");
   assert.equal(found?.benchmarks[0]?.sourceUrl, "https://benchgecko.ai/benchmark/gsm8k");
   assert.equal(publicCatalog.models.find(row => row.id === "fixture-unknown")?.score, undefined);
   assert.doesNotMatch(JSON.stringify(publicCatalog), /fixture-key|example.invalid/);
@@ -114,6 +126,8 @@ try {
       assert.equal(new URL(page.url()).searchParams.get("svc"), "bench");
       await service.getByText("Fixture New", { exact: true }).waitFor();
       assert.equal(await service.locator('a[href="https://benchgecko.ai/models"]').count(), 1);
+      assert.ok(await service.locator('a[href="https://epoch.ai/data/pcd/documentation"]').count() > 1);
+      assert.equal(await service.locator('a[href="https://epoch.ai/eci"]').count(), 1);
       for (const name of ["Fixture New", "Fixture Long", "Fixture Old"]) {
         await service.getByRole("article").filter({ has: page.getByRole("heading", { name, exact: true }) }).locator("button").click();
       }

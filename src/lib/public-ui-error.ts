@@ -46,6 +46,21 @@ const translations = new Map<string, readonly [en: string, kk: string]>([
   ["Такое имя уже есть", ["This name is already in use", "Мұндай атау бұрыннан бар"]],
   ["В этой папке уже есть такое имя", ["This folder already has an item with that name", "Бұл қапшықта осындай атауы бар элемент бұрыннан бар"]],
   ["Подписка на мегадиск не действует", ["The Megadisk subscription is inactive", "Мегадиск жазылымы белсенді емес"]],
+  ["Юзернейм: от 3 до 20 знаков, латиница, цифры и _, с буквы", ["Use 3–20 Latin letters, digits or underscores and start with a letter.", "3–20 латын әрпін, цифрды не астыңғы сызықты қолданыңыз. Әріптен бастаңыз."]],
+  ["Этот юзернейм уже занят", ["This username is already taken", "Бұл пайдаланушы аты бос емес"]],
+  ["Подтвердите, что вы не робот.", ["Confirm you are not a robot.", "Робот емес екеніңізді растаңыз."]],
+  ["Это не похоже на почту.", ["Enter a valid email address.", "Жарамды пошта мекенжайын енгізіңіз."]],
+  ["Код — это шесть цифр из письма.", ["Enter the six-digit code from your email.", "Хаттағы алты таңбалы кодты енгізіңіз."]],
+  ["Код не найден или уже истёк. Запросите новый.", ["The code was not found or has expired. Request a new one.", "Код табылмады немесе мерзімі өтті. Жаңасын сұраңыз."]],
+  ["Слишком много попыток. Запросите новый код.", ["Too many attempts. Request a new code.", "Тым көп әрекет жасалды. Жаңа код сұраңыз."]],
+  ["Код не совпал.", ["The code did not match.", "Код сәйкес келмейді."]],
+  ["Неверный пароль.", ["Incorrect password.", "Құпиясөз қате."]],
+  ["Это и есть текущая почта.", ["This is your current email address.", "Бұл қазіргі пошта мекенжайыңыз."]],
+  ["Этот адрес уже занят.", ["This email address is already in use.", "Бұл пошта мекенжайы бос емес."]],
+  ["Новый пароль совпадает с текущим.", ["Choose a password different from your current one.", "Ағымдағы құпиясөзден өзгеше құпиясөз таңдаңыз."]],
+  ["Такой даты нет", ["Enter a valid date", "Жарамды күнді енгізіңіз"]],
+  ["Дата рождения не может быть в будущем", ["Date of birth cannot be in the future", "Туған күн болашақта бола алмайды"]],
+  ["Страна и город: буквы, цифры и пробел", ["Use a valid country and city name", "Ел мен қаланың жарамды атауын енгізіңіз"]],
 ]);
 
 export function localizeKnownUiError(error: unknown, lang: Lang): string | undefined {

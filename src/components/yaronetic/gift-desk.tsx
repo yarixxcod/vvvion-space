@@ -6,7 +6,7 @@ import { fmtRubApprox } from "@/lib/pay/format";
 import { getGiftDesk, sellReceivedGift, sendGift, type GiftInboxItem, type GiftItem } from "@/lib/social/gifts";
 import { lookupHandle } from "@/lib/social/handles";
 import { haptic } from "@/lib/haptic";
-import { readUiLang, txNow, useLang } from "@/lib/lang";
+import { readUiLang, txNow, useLang, useTx } from "@/lib/lang";
 import { uiLocale } from "@/lib/ui-format";
 
 import { CatalogArt, giftRarity } from "@/components/yaronetic/catalog-art";
@@ -207,22 +207,23 @@ export function GiftDesk({ balance, verified, onDone, onNeed }: { balance: numbe
 
 /** Inventory displayed in the actual profile sheet, not in settings. */
 export function GiftCollectionCard() {
+  const tx = useTx();
   const locale = uiLocale(useLang());
   const [items, setItems] = useState<GiftInboxItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
   const refresh = () => getGiftDesk().then((desk) => setItems(desk.inbox));
   useEffect(() => {
-    void refresh().catch(() => toast.error("Не удалось загрузить подарки")).finally(() => setLoading(false));
+    void refresh().catch(() => toast.error(txNow({ ru: "Не удалось загрузить подарки", en: "Could not load gifts", kk: "Сыйлықтарды жүктеу мүмкін болмады" }))).finally(() => setLoading(false));
   }, []);
   return (
     <section className="mt-4 rounded-3xl border border-line bg-elev p-4">
       <div className="flex items-center justify-between gap-3">
-        <h3 className="font-serif text-xl">Мои подарки</h3>
+        <h3 className="font-serif text-xl">{tx({ ru: "Мои подарки", en: "My gifts", kk: "Сыйлықтарым" })}</h3>
         <span className="rounded-full bg-subtle px-3 py-1 text-xs text-muted">{items.length}</span>
       </div>
-      <p className="mt-1 text-xs text-muted">Подарки, которые вы получили или купили себе. Можно оставить на память или продать за вубли.</p>
-      {loading ? <p className="mt-3 text-sm text-muted">Загружаем коллекцию…</p> : items.length === 0 ? <p className="mt-3 text-sm text-faint">Пока подарков нет.</p> : (
+      <p className="mt-1 text-xs text-muted">{tx({ ru: "Подарки, которые вы получили или купили себе. Можно оставить на память или продать за вубли.", en: "Keep gifts you've received or bought for yourself, or sell them for Vubli.", kk: "Алынған немесе өзіңізге сатып алған сыйлықтарды сақтауға не Вублиге сатуға болады." })}</p>
+      {loading ? <p className="mt-3 text-sm text-muted">{tx({ ru: "Загружаем коллекцию…", en: "Loading collection…", kk: "Жинақ жүктелуде…" })}</p> : items.length === 0 ? <p className="mt-3 text-sm text-faint">{tx({ ru: "Пока подарков нет.", en: "No gifts yet.", kk: "Сыйлықтар әлі жоқ." })}</p> : (
         <ul className="mt-3 grid grid-cols-2 gap-2">
           {items.map((item) => (
             <li key={item.id} className="flex min-w-0 flex-col items-center rounded-2xl border border-line bg-bg p-3 text-center">
@@ -232,14 +233,14 @@ export function GiftCollectionCard() {
               <time dateTime={item.createdAt} className="mt-1 text-[11px] text-faint">{new Date(item.createdAt).toLocaleDateString(locale)}</time>
               <button type="button" disabled={busyId !== null} className="press mt-3 min-h-9 w-full rounded-xl border border-line px-2 text-xs disabled:opacity-40"
                 onClick={() => {
-                  if (!window.confirm(`Продать «${item.title}» за ${item.resaleValue} вублей? Отменить нельзя.`)) return;
+                  if (!window.confirm(tx({ ru: `Продать «${item.title}» за ${item.resaleValue} вублей? Отменить нельзя.`, en: `Sell “${item.title}” for ${item.resaleValue} Vubli? This cannot be undone.`, kk: `«${item.title}» сыйлығын ${item.resaleValue} Вублиге сатасыз ба? Бұл әрекетті қайтару мүмкін емес.` }))) return;
                   setBusyId(item.id);
                   void sellReceivedGift({ data: { id: item.id } })
-                    .then(({ amount }) => { toast.success(`Продано за ${amount} вублей`); window.dispatchEvent(new Event("vv-wallet-refresh")); return refresh(); })
+                    .then(({ amount }) => { toast.success(tx({ ru: `Продано за ${amount} вублей`, en: `Sold for ${amount} Vubli`, kk: `${amount} Вублиге сатылды` })); window.dispatchEvent(new Event("vv-wallet-refresh")); return refresh(); })
                     .catch((err: unknown) => toast.error(localizeKnownUiError(err, readUiLang()) ?? txNow({ ru: "Продажа не удалась", en: "Could not sell the gift", kk: "Сыйлықты сату мүмкін болмады" })))
                     .finally(() => setBusyId(null));
                 }}>
-                {busyId === item.id ? "Продаём…" : `Продать · ${item.resaleValue} вуб.`}
+                {busyId === item.id ? tx({ ru: "Продаём…", en: "Selling…", kk: "Сатылуда…" }) : tx({ ru: `Продать · ${item.resaleValue} вуб.`, en: `Sell · ${item.resaleValue} Vubli`, kk: `Сату · ${item.resaleValue} Вубли` })}
               </button>
             </li>
           ))}

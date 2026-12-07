@@ -1,8 +1,11 @@
+import { localizeKnownUiError } from "@/lib/public-ui-error";
+import { readUiLang, useTx } from "@/lib/lang";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { getMyHandle, setMyHandle } from "@/lib/social/handles";
 
 export function HandleCard() {
+  const tx = useTx();
   const [handle, setHandle] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -21,14 +24,14 @@ export function HandleCard() {
         void setMyHandle({ data: { handle } })
           .then((card) => {
             setHandle(card.handle ?? "");
-            toast(card.handle ? `Теперь вы @${card.handle}` : "Юзернейм снят");
+            toast(card.handle ? tx({ ru: `Теперь вы @${card.handle}`, en: `Your username is now @${card.handle}`, kk: `Жаңа пайдаланушы атыңыз: @${card.handle}` }) : tx({ ru: "Юзернейм снят", en: "Username removed", kk: "Пайдаланушы аты өшірілді" }));
           })
-          .catch((err: unknown) => toast.error(err instanceof Error ? err.message : "Не сохранилось"))
+          .catch((err: unknown) => toast.error(localizeKnownUiError(err, readUiLang()) ?? tx({ ru: "Не сохранилось", en: "Could not save the username", kk: "Пайдаланушы атын сақтау мүмкін болмады" })))
           .finally(() => setBusy(false));
       }}
     >
-      <p className="text-sm font-medium">Юзернейм</p>
-      <p className="text-xs text-faint">По нему присылают подарки. Латиница, от 3 знаков, с буквы.</p>
+      <p className="text-sm font-medium">{tx({ ru: "Юзернейм", en: "Username", kk: "Пайдаланушы аты" })}</p>
+      <p className="text-xs text-faint">{tx({ ru: "По нему присылают подарки. Латиница, от 3 знаков, с буквы.", en: "People use this to send you gifts. Use at least 3 characters and start with a Latin letter.", kk: "Бұл ат арқылы сыйлық жібереді. Кемінде 3 таңба, латын әрпінен басталады." })}</p>
       <label className="block text-xs text-faint">
         @username
         <input
@@ -40,7 +43,7 @@ export function HandleCard() {
         />
       </label>
       <button type="submit" disabled={busy} className="press h-11 w-full rounded-2xl border border-line px-3 text-sm disabled:opacity-40">
-        Сохранить юзернейм
+        {tx({ ru: "Сохранить юзернейм", en: "Save username", kk: "Пайдаланушы атын сақтау" })}
       </button>
     </form>
   );

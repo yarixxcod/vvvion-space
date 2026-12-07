@@ -1,5 +1,6 @@
 import { toast } from "sonner";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Link } from "@tanstack/react-router";
 import { createPortal } from "react-dom";
 import { Check, ChevronDown, Crown, Flame, LockKeyhole } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -32,6 +33,7 @@ export function ModelMenu({
   onChange,
   plain = false,
   benchmark = false,
+  onBenchmarkOpen,
   onLocked,
 }: {
   id: string;
@@ -40,6 +42,7 @@ export function ModelMenu({
   onChange: (value: string) => void;
   plain?: boolean;
   benchmark?: boolean;
+  onBenchmarkOpen?: () => void;
   onLocked?: () => void;
 }) {
   const lang = useLang();
@@ -49,9 +52,9 @@ export function ModelMenu({
     kk: { search: "Үлгіні іздеу", unavailable: "Үлгі жоқ", empty: "Үлгілер табылмады", subscription: "жазылым қажет", premium: "VVVion Premium жазылымымен қолжетімді" },
   }[lang];
   const filterText = {
-    ru: { order: "Сортировка", plan: "Доступ", strength: "По силе", context: "По контексту", newest: "По новизне", all: "Все модели", free: "Без Premium", premium: "Только Premium", score: "Рейтинг", source: "Источник", unknown: "Нет данных для сортировки", stale: "сохранённые данные" },
-    en: { order: "Sort by", plan: "Access", strength: "Benchmark rank", context: "Context length", newest: "Release date", all: "All models", free: "No Premium required", premium: "Premium only", score: "Score", source: "Source", unknown: "No ranking data available", stale: "cached data" },
-    kk: { order: "Сұрыптау", plan: "Қолжетімділік", strength: "Рейтинг бойынша", context: "Мәтін көлемі", newest: "Шыққан күні", all: "Барлық модель", free: "Premium қажет емес", premium: "Тек Premium", score: "Рейтинг", source: "Дереккөз", unknown: "Сұрыптау деректері жоқ", stale: "сақталған деректер" },
+    ru: { order: "Сортировка", plan: "Доступ", strength: "По силе", context: "По контексту", newest: "По новизне", all: "Все модели", free: "Без Premium", premium: "Только Premium", score: "Рейтинг", source: "Данные", unknown: "Нет данных для сортировки", stale: "сохранённые данные" },
+    en: { order: "Sort by", plan: "Access", strength: "Benchmark rank", context: "Context length", newest: "Release date", all: "All models", free: "No Premium required", premium: "Premium only", score: "Score", source: "Model data", unknown: "No ranking data available", stale: "cached data" },
+    kk: { order: "Сұрыптау", plan: "Қолжетімділік", strength: "Рейтинг бойынша", context: "Мәтін көлемі", newest: "Шыққан күні", all: "Барлық модель", free: "Premium қажет емес", premium: "Тек Premium", score: "Рейтинг", source: "Үлгі деректері", unknown: "Сұрыптау деректері жоқ", stale: "сақталған деректер" },
   }[lang];
   const popularLabel = { ru: "Топ‑3 за 14 дней", en: "Top 3 over 14 days", kk: "14 күндегі үздік 3" }[lang];
   const [open, setOpen] = useState(false);
@@ -174,8 +177,13 @@ export function ModelMenu({
             </select>
           </label>
           <p className="col-span-2 px-1 text-xs text-muted">
-            {filterText.source}: <a href="https://benchgecko.ai" target="_blank" rel="noreferrer"
-              className="text-accent underline underline-offset-2">BenchGecko</a>
+            {filterText.source}: <Link to="/" search={{ place: "services", svc: "bench", lang }} onClick={(event) => {
+              if (!event.defaultPrevented && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+                setOpen(false);
+                onBenchmarkOpen?.();
+              }
+            }}
+              className="text-accent underline underline-offset-2">VVVion AI Bench</Link>
             {!loading && !options.some(item => {
               const model = bench.get(item.value);
               return order === "strength" ? model?.score != null

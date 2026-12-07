@@ -624,10 +624,12 @@ async function sendToFriend(userId: string, arg: string): Promise<string> {
 }
 
 async function textRelease(): Promise<string> {
-  const { RELEASE, NOTES: notes } = await import("@/lib/release");
-  const latest = notes[0];
-  if (!latest) return `Сейчас ${RELEASE}. Журнал: https://vvvion.space/updates`;
-  return `${latest.version}. ${latest.title}.\n${latest.lead}\nhttps://vvvion.space/updates`;
+  const [{ RELEASE }, { readReleaseCommits }] = await Promise.all([
+    import("@/lib/release"), import("@/lib/release-commits.server"),
+  ]);
+  const latest = (await readReleaseCommits()).commits[0];
+  const note = latest ? `\n${latest.subject} (${latest.sha.slice(0, 7)})` : "";
+  return `Сейчас ${RELEASE}.${note}\nЖурнал: https://vvvion.space/updates`;
 }
 
 async function runAction(token: string, chatId: string, userId: string, action: string) {

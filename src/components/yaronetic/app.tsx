@@ -704,7 +704,7 @@ export function App({
                 onReasoning={studio.setReasoning}
                 ask={studio.askMode}
                 onAsk={studio.setAskMode}
-                modelSlot={<MobileModel studio={studio} plain />}
+                modelSlot={(close) => <MobileModel studio={studio} plain onBenchmarkOpen={close} />}
                 roleLabel={personaShop?.items.find(item=>item.id===personaShop.activeId)?.name}
                 roleSlot={(close, roomy) => <RolePicker roomy={roomy} items={personaShop?.items ?? []} activeId={personaShop?.activeId ?? null} onShop={() => { close(); openPlace("shop"); }} onSelect={user ? async (id) => { try { const shop = await setActivePersona({ data: id ?? "" }); setPersonaShop(shop); writeLivePersona(shop.activeId); close(); } catch (err) { toast.error(err instanceof Error ? err.message : ui(lang, "personaFailed")); } } : undefined} />}
 
@@ -959,7 +959,7 @@ function SoundBridge() {
   return null;
 }
 
-function MobileModel({ studio, fieldId = "model-mobile", plain = false }: { studio: ReturnType<typeof useStudio>; fieldId?: string; plain?: boolean }) {
+function MobileModel({ studio, fieldId = "model-mobile", plain = false, onBenchmarkOpen }: { studio: ReturnType<typeof useStudio>; fieldId?: string; plain?: boolean; onBenchmarkOpen?: () => void }) {
   const navigate = useNavigate();
   if (studio.imageMode && studio.activeProvider.kind === "custom") {
     return (
@@ -995,6 +995,7 @@ function MobileModel({ studio, fieldId = "model-mobile", plain = false }: { stud
       plain={plain}
       value={studio.activeProvider.model}
       benchmark={studio.activeProvider.kind === "builtin"}
+      onBenchmarkOpen={onBenchmarkOpen}
       options={studio.activeProvider.models.map((model) => ({
         value: model,
         label: studio.modelLabels[model] && studio.modelLabels[model] !== model ? studio.modelLabels[model] : model,

@@ -1,3 +1,5 @@
+import { localizeKnownUiError } from "@/lib/public-ui-error";
+import { readUiLang, useTx } from "@/lib/lang";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { PageLoader } from "@/components/yaronetic/page-loader";
@@ -23,6 +25,7 @@ export function MailAccount({
   onStatus: (verified: boolean) => void;
   onEmail: (email: string) => void;
 }) {
+  const tx = useTx();
   const [status, setStatus] = useState<MailStatus | null>(null);
   const [code, setCode] = useState("");
   const [nextEmail, setNextEmail] = useState("");
@@ -57,9 +60,9 @@ export function MailAccount({
     setBusy(true);
     try {
       await sendConfirmCode();
-      toast("Код отправлен на почту");
+      toast(tx({ ru: "Код отправлен на почту", en: "Code sent to your email", kk: "Код поштаңызға жіберілді" }));
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Не удалось отправить код");
+      toast.error(localizeKnownUiError(err, readUiLang()) ?? tx({ ru: "Не удалось отправить код", en: "Could not send the code", kk: "Кодты жіберу мүмкін болмады" }));
     } finally {
       setBusy(false);
     }
@@ -73,9 +76,9 @@ export function MailAccount({
       onStatus(true);
       setCode("");
       await refreshSession();
-      toast("Почта подтверждена");
+      toast(tx({ ru: "Почта подтверждена", en: "Email verified", kk: "Пошта расталды" }));
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Код не подошёл");
+      toast.error(localizeKnownUiError(err, readUiLang()) ?? tx({ ru: "Код не подошёл", en: "Invalid code", kk: "Код жарамсыз" }));
     } finally {
       setBusy(false);
     }
@@ -83,7 +86,7 @@ export function MailAccount({
 
   async function sendChange() {
     if (!proof) {
-      toast.error("Подтвердите, что вы не робот.");
+      toast.error(tx({ ru: "Подтвердите, что вы не робот.", en: "Confirm you are not a robot.", kk: "Робот емес екеніңізді растаңыз." }));
       return;
     }
     setBusy(true);
@@ -92,11 +95,11 @@ export function MailAccount({
       setSentChange(true);
       setProof("");
       setResetKey((value) => value + 1);
-      toast("Код отправлен на новую почту");
+      toast(tx({ ru: "Код отправлен на новую почту", en: "Code sent to the new address", kk: "Код жаңа поштаға жіберілді" }));
     } catch (err) {
       setProof("");
       setResetKey((value) => value + 1);
-      toast.error(err instanceof Error ? err.message : "Не удалось отправить код");
+      toast.error(localizeKnownUiError(err, readUiLang()) ?? tx({ ru: "Не удалось отправить код", en: "Could not send the code", kk: "Кодты жіберу мүмкін болмады" }));
     } finally {
       setBusy(false);
     }
@@ -114,9 +117,9 @@ export function MailAccount({
       setChangeCode("");
       setSentChange(false);
       await refreshSession();
-      toast("Почта изменена");
+      toast(tx({ ru: "Почта изменена", en: "Email updated", kk: "Пошта өзгертілді" }));
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Код не подошёл");
+      toast.error(localizeKnownUiError(err, readUiLang()) ?? tx({ ru: "Код не подошёл", en: "Invalid code", kk: "Код жарамсыз" }));
     } finally {
       setBusy(false);
     }
@@ -124,46 +127,46 @@ export function MailAccount({
 
   return (
     <section className="mt-4 space-y-3 rounded-3xl border border-line bg-elev p-4">
-      <p className="text-sm font-medium">Почта</p>
+      <p className="text-sm font-medium">{tx({ ru: "Почта", en: "Email", kk: "Электрондық пошта" })}</p>
       {status === null ? <PageLoader compact /> : null}
       {status && !status.verified ? (
         <div className="rounded-2xl border border-danger/40 bg-danger/10 p-3">
           <p className="text-sm leading-relaxed">
-            Почта не подтверждена. Пока адрес не подтверждён, пароль сменить нельзя, а подписку VVVION PREMIUM не купить.
+            {tx({ ru: "Почта не подтверждена. Пока адрес не подтверждён, пароль сменить нельзя, а подписку VVVION PREMIUM не купить.", en: "Verify your email before changing your password or buying VVVion Premium.", kk: "Құпиясөзді өзгерту немесе VVVion Premium сатып алу үшін поштаңызды растаңыз." })}
           </p>
           <button type="button" disabled={busy} className="press mt-3 h-10 rounded-xl bg-accent px-3 text-sm font-medium text-accent-fg disabled:opacity-40" onClick={() => void sendConfirm()}>
-            Выслать код
+            {tx({ ru: "Выслать код", en: "Send code", kk: "Кодты жіберу" })}
           </button>
           <label className="mt-3 block text-xs text-faint">
-            Код из письма
+            {tx({ ru: "Код из письма", en: "Code from the email", kk: "Хаттағы код" })}
             <input className="field mt-1 font-mono tracking-[0.2em]" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={(event) => setCode(event.target.value)} />
           </label>
           <button type="button" disabled={busy || code.trim().length < 6} className="press mt-2 h-10 w-full rounded-xl border border-line text-sm disabled:opacity-40" onClick={() => void confirm()}>
-            Подтвердить почту
+            {tx({ ru: "Подтвердить почту", en: "Verify email", kk: "Поштаны растау" })}
           </button>
         </div>
       ) : null}
-      {status?.verified ? <p className="text-xs text-faint">Адрес подтверждён. Сменить его можно кодом на новую почту.</p> : null}
+      {status?.verified ? <p className="text-xs text-faint">{tx({ ru: "Адрес подтверждён. Сменить его можно кодом на новую почту.", en: "Your address is verified. A code sent to your new email lets you change it.", kk: "Мекенжай расталды. Оны жаңа поштаға жіберілген кодпен өзгертуге болады." })}</p> : null}
       <label className="block text-xs text-faint">
-        Новая почта
+        {tx({ ru: "Новая почта", en: "New email address", kk: "Жаңа пошта мекенжайы" })}
         <input className="field mt-1" type="email" autoComplete="email" value={nextEmail} placeholder="name@mail.com" onChange={(event) => setNextEmail(event.target.value)} />
       </label>
       <label className="block text-xs text-faint">
-        Текущий пароль
+        {tx({ ru: "Текущий пароль", en: "Current password", kk: "Ағымдағы құпиясөз" })}
         <input className="field mt-1" type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} />
       </label>
       <HumanCheck resetKey={resetKey} onPayload={setProof} />
       <button type="button" disabled={busy} className="press h-10 w-full rounded-xl border border-line text-sm disabled:opacity-40" onClick={() => void sendChange()}>
-        Выслать код на новую почту
+        {tx({ ru: "Выслать код на новую почту", en: "Send code to new email", kk: "Кодты жаңа поштаға жіберу" })}
       </button>
       {sentChange ? (
         <>
           <label className="block text-xs text-faint">
-            Код с новой почты
+            {tx({ ru: "Код с новой почты", en: "Code from the new address", kk: "Жаңа поштадағы код" })}
             <input className="field mt-1 font-mono tracking-[0.2em]" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={changeCode} onChange={(event) => setChangeCode(event.target.value)} />
           </label>
           <button type="button" disabled={busy || changeCode.trim().length < 6} className="press h-10 w-full rounded-xl bg-accent text-sm font-medium text-accent-fg disabled:opacity-40" onClick={() => void confirmChange()}>
-            Сменить почту
+            {tx({ ru: "Сменить почту", en: "Change email", kk: "Поштаны өзгерту" })}
           </button>
         </>
       ) : null}

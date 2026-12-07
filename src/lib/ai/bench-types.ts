@@ -8,6 +8,15 @@ export type AiBenchScore = {
   sourceUrl?: string;
 };
 
+export type EpochModelFacts = {
+  organization?: string;
+  publicationDate?: string;
+  parameters?: number;
+  eci?: number;
+  eciLow?: number;
+  eciHigh?: number;
+};
+
 export type AiBenchModel = {
   id: string;
   name: string;
@@ -25,6 +34,7 @@ export type AiBenchModel = {
   openSource?: boolean;
   benchmarkType?: string;
   benchmarks: AiBenchScore[];
+  epoch?: EpochModelFacts;
 };
 
 export type AiBenchCatalog = {

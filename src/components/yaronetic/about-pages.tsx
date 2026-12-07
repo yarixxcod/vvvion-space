@@ -1,34 +1,28 @@
+import { AboutGuide } from "./about-guide";
 import { useEffect, useState, type ReactNode } from "react";
 import { BackButton } from "@/components/yaronetic/back-button";
-import { NOTES, RELEASE, markReleaseRead, updatesUnread, type NoteKind } from "@/lib/release";
+import { markReleaseRead } from "@/lib/release";
+import { RELEASE_HISTORY_URL, releaseCommitUrl, type ReleaseCommit, type ReleaseFeed } from "@/lib/release-commits";
+import { fetchReleaseCommits } from "@/lib/release-remote";
+import { PageLoader } from "@/components/yaronetic/page-loader";
 import { PLACES, absoluteUrl, placePath } from "@/lib/places";
 import { ShareLink } from "@/components/yaronetic/public-page";
-import { aboutCopy, fill, placeCopy, ui, type Lang, type UiKey } from "@/lib/i18n";
+import { aboutCopy, fill, placeCopy, ui, type Lang } from "@/lib/i18n";
 import { isApp, isDesktop } from "@/lib/app-bridge";
 import { useLang } from "@/lib/lang";
 import { faqJsonLd } from "@/lib/seo";
-
-const KIND: Record<NoteKind, UiKey> = {
-  added: "kindAdded",
-  fixed: "kindFixed",
-  fresh: "kindFresh",
-  better: "kindBetter",
-  tuned: "kindTuned",
-  opened: "kindOpened",
-};
 
 export function AboutBody() {
   const lang = useLang();
   const copy = aboutCopy(lang);
   useEffect(() => {
-    const unread = updatesUnread();
-    markReleaseRead();
-    if (!unread && window.location.hash !== "#journal") return;
+    if (window.location.hash !== "#journal") return;
     const target = document.getElementById("journal");
     target?.scrollIntoView({ block: "start" });
   }, []);
   return (
     <>
+      <AboutGuide />
       {copy.blocks.map((block) => (
         <Block key={block.title} title={block.title}>
           {block.paragraphs.map((paragraph) => (
@@ -91,29 +85,84 @@ export function AboutSheet({ onClose }: { onClose: () => void }) {
   );
 }
 
+const journalCopy = {
+  ru: { title: "Что изменилось", lead: "Последние изменения из основного репозитория VVVion. Не все из них уже доступны на сайте.", original: "Названия коммитов показаны на языке оригинала.", source: "Все коммиты на GitHub", loading: "Загружаем изменения", stale: "Показана последняя сохранённая история.", error: "Не удалось загрузить изменения. Историю можно открыть на GitHub.", retry: "Повторить" },
+  en: { title: "What changed", lead: "Recent commits from the main VVVion repository. Some changes may not yet be live.", original: "Commit titles are shown in their original language.", source: "All commits on GitHub", loading: "Loading changes", stale: "Showing the most recent saved history.", error: "Changes could not be loaded. You can open the history on GitHub.", retry: "Retry" },
+  kk: { title: "Не өзгерді", lead: "VVVion негізгі репозиторийіндегі соңғы өзгерістер. Кейбірі сайтқа әлі шықпаған болуы мүмкін.", original: "Коммит атаулары түпнұсқа тілінде көрсетіледі.", source: "GitHub-тағы барлық коммиттер", loading: "Өзгерістер жүктелуде", stale: "Соңғы сақталған тарих көрсетілді.", error: "Өзгерістер жүктелмеді. Тарихты GitHub-та ашуға болады.", retry: "Қайталау" },
+} as const;
+
 function Journal({ lang }: { lang: Lang }) {
+  const [active, setActive] = useState(false);
+  const [retry, setRetry] = useState(0);
+  const [result, setResult] = useState<ReleaseFeed>();
+  const s = journalCopy[lang];
+  useEffect(() => {
+    if (window.location.hash === "#journal" || typeof IntersectionObserver === "undefined") {
+      setActive(true);
+      return;
+    }
+    const section = document.getElementById("journal");
+    if (!section) return;
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) {
+        setActive(true);
+        observer.disconnect();
+      }
+    }, { rootMargin: "100px" });
+    observer.observe(section);
+    return () => observer.disconnect();
+  }, []);
+  useEffect(() => {
+    if (!active) return;
+    markReleaseRead();
+    let current = true;
+    void fetchReleaseCommits().then(
+      value => { if (current) setResult(value); },
+      () => { if (current) setResult({ commits: [], status: "unavailable" }); },
+    );
+    return () => { current = false; };
+  }, [active, retry]);
+
+  const groups = new Map<string, ReleaseCommit[]>();
+  for (const commit of result?.commits ?? []) {
+    const day = commit.date.slice(0, 10);
+    const group = groups.get(day);
+    if (group) group.push(commit);
+    else groups.set(day, [commit]);
+  }
+  const dates = new Intl.DateTimeFormat(lang, { dateStyle: "long", timeZone: "UTC" });
   return (
-    <section className="mt-4 scroll-mt-4" id="journal">
-      <h2 className="font-serif text-2xl tracking-tight">{ui(lang, "updatesTitle")}</h2>
-      <p className="mt-2 text-base leading-relaxed text-muted">{fill(ui(lang, "updatesLead"), { version: RELEASE })}</p>
-      <p className="mt-2 text-base leading-relaxed text-faint">{ui(lang, "updatesNote")}</p>
-      <ol className="mt-4 space-y-3">
-        {NOTES.map((note) => (
-          <li key={note.version} className="rounded-3xl border border-line bg-elev p-4">
-            <p className="font-mono text-xs tracking-wide text-faint">{note.version}</p>
-            <h3 className="mt-1 font-serif text-2xl tracking-tight">{note.title}</h3>
-            <p className="mt-2 text-base leading-relaxed text-fg">{note.lead}</p>
-            <ul className="mt-4 space-y-3">
-              {note.lines.map((line) => (
-                <li key={line.text} className="grid gap-1 border-t border-line pt-3 sm:grid-cols-[9.5rem_1fr] sm:gap-3">
-                  <span className="text-xs font-medium tracking-wide text-accent">{ui(lang, KIND[line.kind])}</span>
-                  <span className="text-base leading-relaxed text-muted">{line.text}</span>
-                </li>
-              ))}
-            </ul>
-          </li>
-        ))}
-      </ol>
+    <section className="mt-4 scroll-mt-4 rounded-3xl border border-line bg-elev p-4 sm:p-5" id="journal">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="font-serif text-2xl tracking-tight">{s.title}</h2>
+        {result?.commits[0] ? <span className="rounded-full border border-line bg-bg px-2.5 py-1 font-mono text-xs text-muted">{result.commits[0].sha.slice(0, 7)}</span> : null}
+      </div>
+      <p className="mt-2 text-base leading-relaxed text-muted">{s.lead}</p>
+      <a className="inline-flex min-h-11 items-center text-sm font-medium text-accent underline-offset-4 hover:underline" href={RELEASE_HISTORY_URL} target="_blank" rel="noopener noreferrer">{s.source} <span aria-hidden="true" className="ml-1">↗</span></a>
+      {!result && active ? <PageLoader compact label={s.loading} /> : null}
+      {result?.status === "unavailable" ? (
+        <div className="rounded-xl border border-line bg-bg p-3">
+          <p role="status" className="text-sm text-muted">{s.error}</p>
+          <button type="button" className="press mt-2 min-h-11 rounded-xl bg-subtle px-3 text-sm" onClick={() => { setResult(undefined); setRetry(value => value + 1); }}>{s.retry}</button>
+        </div>
+      ) : null}
+      {result?.status === "stale" ? <p role="status" className="text-xs text-muted">{s.stale}</p> : null}
+      {groups.size ? <p className="text-xs text-muted">{s.original}</p> : null}
+      {[...groups].map(([day, commits]) => (
+        <div key={day} className="mt-4">
+          <h3 className="mb-2 text-sm font-semibold text-fg"><time dateTime={day}>{dates.format(new Date(day + "T00:00:00Z"))}</time></h3>
+          <ol className="overflow-hidden rounded-2xl border border-line bg-bg">
+            {commits.map(commit => (
+              <li key={commit.sha} className="border-b border-line last:border-b-0">
+                <a className="grid min-h-11 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 px-3 py-2.5 hover:bg-subtle focus-visible:outline-2 focus-visible:outline-accent" href={releaseCommitUrl(commit.sha)} target="_blank" rel="noopener noreferrer">
+                  <span className="break-words text-sm leading-relaxed text-fg" dir="auto">{commit.subject}</span>
+                  <code className="font-mono text-xs text-muted">{commit.sha.slice(0, 7)}</code>
+                </a>
+              </li>
+            ))}
+          </ol>
+        </div>
+      ))}
     </section>
   );
 }

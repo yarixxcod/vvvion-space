@@ -1,9 +1,11 @@
 import { listImageModels, listModels } from "@/lib/social/admin";
 import { createBenchCache, BENCH_ORIGIN } from "./bench-cache";
 import { joinBenchModels, readExactBenchContext } from "./bench-data";
+import { createEpochCache, joinEpoch } from "./epoch-data";
 import type { AiBenchCatalog, AiBenchModel } from "./bench-types";
 
 const readSnapshot = createBenchCache();
+const readEpoch = createEpochCache();
 
 /** Use only as a lower cap for an otherwise unverified provider route. */
 export function peekBenchContext(upstreamId: string): number | undefined {
@@ -20,12 +22,15 @@ export async function readAiBench(): Promise<AiBenchCatalog> {
     if (model.name.toLowerCase().startsWith("service:") || listed.has(model.name)) continue;
     listed.set(model.name, { id: model.name, name: model.displayName, kind: "image", premium: false });
   }
-  const { result, stale } = listed.size ? await readSnapshot() : { result: undefined, stale: false };
+  const [{ result, stale }, epoch] = await Promise.all([
+    listed.size ? readSnapshot() : { result: undefined, stale: false },
+    listed.size ? readEpoch() : { facts: undefined, scores: undefined },
+  ]);
   return {
     source: {
       name: "BenchGecko", url: BENCH_ORIGIN, stale,
       asOf: result?.snapshot.asOf, fetchedAt: result ? new Date(result.fetchedAt).toISOString() : undefined,
     },
-    models: joinBenchModels([...listed.values()], result?.snapshot.models ?? []),
+    models: joinBenchModels([...listed.values()], result?.snapshot.models ?? []).map(model => joinEpoch(model, epoch.facts, epoch.scores)),
   };
 }

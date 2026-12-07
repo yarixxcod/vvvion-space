@@ -6,10 +6,38 @@ import { useAiBenchCatalog } from "@/lib/ai/use-bench-catalog";
 import { PageLoader } from "./page-loader";
 
 const copy = {
-  ru: { back: "Сервисы", heading: "Модели под микроскопом", intro: "Сравнивайте возможности, контекст и результаты тестов моделей, доступных в VVVion.", models: "В каталоге", matched: "Есть данные", tests: "Разных тестов", loading: "Загружаю каталог моделей", error: "Каталог сейчас недоступен.", retry: "Повторить", stale: "Показаны последние доступные данные.", updated: "Получены", free: "Без Premium", premium: "Премиум", search: "Поиск модели или разработчика", empty: "Ничего не найдено.", more: "Показать ещё", compare: "Сравнение", compareHint: "Выберите до трёх моделей, чтобы сравнить результаты одного и того же теста.", limit: "Выбраны три модели. Уберите одну, чтобы добавить другую.", compareAdd: "Сравнить", remove: "Убрать", score: "Рейтинг BenchGecko", context: "Контекст", release: "Дата выхода", prices: "Вход / выход, USD за 1 млн токенов", coverage: "Покрытие тестов", testsList: "Результаты тестов", noData: "Точного совпадения с BenchGecko нет.", noTests: "Результаты тестов не опубликованы.", metric: "Показатель", source: "Источник", sourceNote: "Рейтинг рассчитан BenchGecko. Оценивайте отдельные тесты по их шкалам; пропуск не означает ноль. Контекст и цена в источнике не гарантируют лимит или стоимость конкретного подключения VVVion.", unknown: "Нет данных", modelType: "Тип", license: "Открытая модель", yes: "Да", no: "Нет", sourceDown: "Источник временно недоступен. Пока показан только каталог VVVion.", text: "Текст", vision: "Зрение", image: "Изображения", video: "Видео", audio: "Аудио", emb: "Эмбеддинги" },
-  en: { back: "Services", heading: "Models under the microscope", intro: "Compare capabilities, context windows and benchmark results for the models available in VVVion.", models: "In catalog", matched: "With data", tests: "Distinct benchmarks", loading: "Loading model catalog", error: "The catalog is currently unavailable.", retry: "Retry", stale: "Showing the latest available data.", updated: "Fetched", free: "No Premium", premium: "Premium", search: "Search models or developers", empty: "Nothing found.", more: "Show more", compare: "Compare models", compareHint: "Select up to three models to compare results on the same tests.", limit: "Three models selected. Remove one to add another.", compareAdd: "Compare", remove: "Remove", score: "BenchGecko rating", context: "Context", release: "Release date", prices: "Input / output, USD per 1M tokens", coverage: "Benchmark coverage", testsList: "Benchmark results", noData: "No exact BenchGecko match.", noTests: "No published benchmark results.", metric: "Metric", source: "Source", sourceNote: "BenchGecko calculates the rating. Compare individual tests on their own scales; missing scores are not zero. Published context and price are not guarantees for your VVVion connection.", unknown: "No data", modelType: "Type", license: "Open model", yes: "Yes", no: "No", sourceDown: "The source is temporarily unavailable. Only the VVVion catalog is shown.", text: "Text", vision: "Vision", image: "Images", video: "Video", audio: "Audio", emb: "Embeddings" },
-  kk: { back: "Сервистер", heading: "Үлгілерді жақыннан қарау", intro: "VVVion-дағы үлгілердің мүмкіндіктерін, контекстін және сынақ нәтижелерін салыстырыңыз.", models: "Каталогта", matched: "Дерегі бар", tests: "Әртүрлі сынақ", loading: "Үлгілер каталогы жүктелуде", error: "Каталог қазір қолжетімсіз.", retry: "Қайталау", stale: "Соңғы қолжетімді деректер көрсетілді.", updated: "Алынған күні", free: "Premium қажет емес", premium: "Премиум", search: "Үлгі немесе әзірлеуші бойынша іздеу", empty: "Ештеңе табылмады.", more: "Тағы көрсету", compare: "Үлгілерді салыстыру", compareHint: "Бірдей сынақтардың нәтижесін салыстыру үшін үш үлгіге дейін таңдаңыз.", limit: "Үш үлгі таңдалған. Басқасын қосу үшін біреуін алып тастаңыз.", compareAdd: "Салыстыру", remove: "Алып тастау", score: "BenchGecko рейтингі", context: "Контекст", release: "Шыққан күні", prices: "Кіріс / шығыс, 1 млн токенге USD", coverage: "Сынақтар саны", testsList: "Сынақ нәтижелері", noData: "BenchGecko-да дәл сәйкестік жоқ.", noTests: "Сынақ нәтижелері жарияланбаған.", metric: "Көрсеткіш", source: "Дереккөз", sourceNote: "Рейтингті BenchGecko есептейді. Әр сынақты өз шкаласымен салыстырыңыз; бос мән нөл емес. Жарияланған контекст пен баға VVVion қосылымының лимитіне не бағасына кепілдік бермейді.", unknown: "Дерек жоқ", modelType: "Түрі", license: "Ашық үлгі", yes: "Иә", no: "Жоқ", sourceDown: "Дереккөз уақытша қолжетімсіз. Тек VVVion каталогы көрсетілді.", text: "Мәтін", vision: "Көру", image: "Сурет", video: "Бейне", audio: "Аудио", emb: "Эмбеддингтер" },
+  ru: { back: "Сервисы", heading: "Модели под микроскопом", intro: "Сравнивайте возможности, контекст и результаты тестов моделей, доступных в VVVion.", models: "В каталоге", matched: "Есть данные", tests: "Разных тестов", loading: "Загружаю каталог моделей", error: "Каталог сейчас недоступен.", retry: "Повторить", stale: "Показаны последние доступные данные.", updated: "Получены", free: "Без Premium", premium: "Премиум", search: "Поиск модели или разработчика", empty: "Ничего не найдено.", more: "Показать ещё", compare: "Сравнение", compareHint: "Выберите до трёх моделей, чтобы сравнить результаты одного и того же теста.", limit: "Выбраны три модели. Уберите одну, чтобы добавить другую.", compareAdd: "Сравнить", remove: "Убрать", score: "Рейтинг BenchGecko", context: "Контекст", release: "Дата выхода", prices: "Вход / выход, USD за 1 млн токенов", coverage: "Покрытие тестов", testsList: "Результаты тестов", noData: "Точного совпадения с BenchGecko нет.", noTests: "Результаты тестов не опубликованы.", metric: "Показатель", source: "Источник", sourceNote: "Рейтинг рассчитан BenchGecko. Оценивайте отдельные тесты по их шкалам; пропуск не означает ноль. Контекст и цена в источнике не гарантируют лимит или стоимость конкретного подключения VVVion.", unknown: "Нет данных", modelType: "Тип", license: "Открытая модель", yes: "Да", no: "Нет", sourceDown: "BenchGecko временно недоступен.", text: "Текст", vision: "Зрение", image: "Изображения", video: "Видео", audio: "Аудио", emb: "Эмбеддинги" },
+  en: { back: "Services", heading: "Models under the microscope", intro: "Compare capabilities, context windows and benchmark results for the models available in VVVion.", models: "In catalog", matched: "With data", tests: "Distinct benchmarks", loading: "Loading model catalog", error: "The catalog is currently unavailable.", retry: "Retry", stale: "Showing the latest available data.", updated: "Fetched", free: "No Premium", premium: "Premium", search: "Search models or developers", empty: "Nothing found.", more: "Show more", compare: "Compare models", compareHint: "Select up to three models to compare results on the same tests.", limit: "Three models selected. Remove one to add another.", compareAdd: "Compare", remove: "Remove", score: "BenchGecko rating", context: "Context", release: "Release date", prices: "Input / output, USD per 1M tokens", coverage: "Benchmark coverage", testsList: "Benchmark results", noData: "No exact BenchGecko match.", noTests: "No published benchmark results.", metric: "Metric", source: "Source", sourceNote: "BenchGecko calculates the rating. Compare individual tests on their own scales; missing scores are not zero. Published context and price are not guarantees for your VVVion connection.", unknown: "No data", modelType: "Type", license: "Open model", yes: "Yes", no: "No", sourceDown: "BenchGecko is temporarily unavailable.", text: "Text", vision: "Vision", image: "Images", video: "Video", audio: "Audio", emb: "Embeddings" },
+  kk: { back: "Сервистер", heading: "Үлгілерді жақыннан қарау", intro: "VVVion-дағы үлгілердің мүмкіндіктерін, контекстін және сынақ нәтижелерін салыстырыңыз.", models: "Каталогта", matched: "Дерегі бар", tests: "Әртүрлі сынақ", loading: "Үлгілер каталогы жүктелуде", error: "Каталог қазір қолжетімсіз.", retry: "Қайталау", stale: "Соңғы қолжетімді деректер көрсетілді.", updated: "Алынған күні", free: "Premium қажет емес", premium: "Премиум", search: "Үлгі немесе әзірлеуші бойынша іздеу", empty: "Ештеңе табылмады.", more: "Тағы көрсету", compare: "Үлгілерді салыстыру", compareHint: "Бірдей сынақтардың нәтижесін салыстыру үшін үш үлгіге дейін таңдаңыз.", limit: "Үш үлгі таңдалған. Басқасын қосу үшін біреуін алып тастаңыз.", compareAdd: "Салыстыру", remove: "Алып тастау", score: "BenchGecko рейтингі", context: "Контекст", release: "Шыққан күні", prices: "Кіріс / шығыс, 1 млн токенге USD", coverage: "Сынақтар саны", testsList: "Сынақ нәтижелері", noData: "BenchGecko-да дәл сәйкестік жоқ.", noTests: "Сынақ нәтижелері жарияланбаған.", metric: "Көрсеткіш", source: "Дереккөз", sourceNote: "Рейтингті BenchGecko есептейді. Әр сынақты өз шкаласымен салыстырыңыз; бос мән нөл емес. Жарияланған контекст пен баға VVVion қосылымының лимитіне не бағасына кепілдік бермейді.", unknown: "Дерек жоқ", modelType: "Түрі", license: "Ашық үлгі", yes: "Иә", no: "Жоқ", sourceDown: "BenchGecko уақытша қолжетімсіз.", text: "Мәтін", vision: "Көру", image: "Сурет", video: "Бейне", audio: "Аудио", emb: "Эмбеддингтер" },
 } as const;
+
+const epochCopy = {
+  ru: { organization: "Разработчик", publication: "Дата публикации", parameters: "Параметры", interval: "Доверительный интервал по оценке Epoch AI", comparisons: "У индексов BenchGecko и Epoch AI разные шкалы." },
+  en: { organization: "Developer", publication: "Publication date", parameters: "Parameters", interval: "Epoch AI credible interval", comparisons: "BenchGecko and Epoch AI indexes use different scales." },
+  kk: { organization: "Әзірлеуші", publication: "Жарияланған күні", parameters: "Параметрлер", interval: "Epoch AI сенімділік аралығы", comparisons: "BenchGecko және Epoch AI индекстерінің шкалалары әртүрлі." },
+};
+
+const epochModelsHref = "https://epoch.ai/data/pcd/documentation";
+const epochBenchHref = "https://epoch.ai/data/benchmarking";
+const epochEciHref = "https://epoch.ai/eci";
+
+function EpochLink({ href = epochModelsHref }: { href?: string }) {
+  return <a href={href} target="_blank" rel="noopener noreferrer" className="whitespace-nowrap text-xs font-normal text-accent underline-offset-4 hover:underline">Epoch AI</a>;
+}
+
+function epochDisplay(model: AiBenchModel, lang: keyof typeof epochCopy, number: Intl.NumberFormat) {
+  const epoch = model.epoch;
+  const s = epochCopy[lang];
+  return [
+    { label: s.organization, value: epoch?.organization ?? dash, href: epochModelsHref },
+    { label: s.publication, value: dateLabel(epoch?.publicationDate, lang), href: epochModelsHref },
+    { label: s.parameters, value: epoch?.parameters == null ? dash : number.format(epoch.parameters), href: epochModelsHref },
+    {
+      label: "ECI", value: epoch?.eci == null ? dash : number.format(epoch.eci), href: epochEciHref,
+      interval: epoch?.eciLow != null && epoch?.eciHigh != null ? `${s.interval}: ${number.format(epoch.eciLow)}–${number.format(epoch.eciHigh)}` : undefined,
+    },
+  ];
+}
 
 type BenchCopy = (typeof copy)[keyof typeof copy];
 const dash = "—";
@@ -64,12 +92,12 @@ export function BenchService({ onBack }: { onBack: () => void }) {
   const number = useMemo(() => new Intl.NumberFormat(lang, { maximumFractionDigits: 3 }), [lang]);
   const models = data?.models;
   const queryLower = query.trim().normalize("NFKC").toLocaleLowerCase(lang);
-  const visible = useMemo(() => (models ?? []).filter(m => [m.name, m.id, m.provider].some(v => v?.normalize("NFKC").toLocaleLowerCase(lang).includes(queryLower)))
+  const visible = useMemo(() => (models ?? []).filter(m => [m.name, m.id, m.provider, m.epoch?.organization].some(v => v?.normalize("NFKC").toLocaleLowerCase(lang).includes(queryLower)))
     .sort((a, b) => (b.score ?? -Infinity) - (a.score ?? -Infinity) || a.name.localeCompare(b.name, lang)), [lang, models, queryLower]);
   const selected = selectedIds.flatMap(id => { const value = models?.find(m => m.id === id); return value ? [value] : []; });
   const availableTests = useMemo(() => new Set(models?.flatMap(m => m.benchmarks.map(b => b.id))).size, [models]);
   const sourceDown = Boolean(data?.source.stale && !data.source.fetchedAt);
-  const matchCount = models?.filter(m => m.benchSlug).length ?? 0;
+  const matchCount = models?.filter(m => m.benchSlug || m.epoch).length ?? 0;
   const toggle = (id: string) => setSelected(current => current.includes(id) ? current.filter(x => x !== id) : current.length < 3 ? [...current, id] : current);
   return <div className="h-full min-w-0 overflow-y-auto overscroll-contain text-fg" data-ai-bench>
     <div className="mx-auto max-w-6xl space-y-5 px-3 pb-8 pt-3 sm:px-6 sm:pt-5">
@@ -95,7 +123,8 @@ export function BenchService({ onBack }: { onBack: () => void }) {
       </header>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
         <a href="https://benchgecko.ai/models" className="inline-flex min-h-10 items-center gap-1 rounded-md font-semibold text-accent underline-offset-4 hover:underline" target="_blank" rel="noopener noreferrer">{s.source}: BenchGecko <ArrowUpRight className="size-3" aria-hidden="true" /></a>
-        {data?.source.fetchedAt ? <span>{s.updated}: {dateLabel(data.source.fetchedAt, lang)}</span> : null}
+        <span>{s.source}: <EpochLink /> · <a href={epochBenchHref} target="_blank" rel="noopener noreferrer" className="text-accent hover:underline">{s.testsList}</a></span>
+        {data?.source.fetchedAt ? <span>BenchGecko · {s.updated}: {dateLabel(data.source.fetchedAt, lang)}</span> : null}
         {data?.source.stale || (error && models) ? <span role="status">{sourceDown ? s.sourceDown : s.stale}</span> : null}
       </div>
       {!models && loading ? <div className="grid min-h-28 place-items-center" aria-label={s.loading}><PageLoader label={s.loading} /></div> : null}
@@ -121,13 +150,13 @@ export function BenchService({ onBack }: { onBack: () => void }) {
         {!visible.length ? <p role="status" className="py-4 text-center text-sm text-muted">{s.empty}</p> : null}
         {visible.length > count ? <button type="button" className="press mx-auto block min-h-11 rounded-xl border border-line bg-elev px-4 text-sm" onClick={() => setCount(c => c + pageSize)}>{s.more}</button> : null}
       </> : null}
-      <p className="max-w-prose border-t border-line pt-4 text-xs leading-relaxed text-muted">{s.sourceNote}</p>
+      <p className="max-w-prose border-t border-line pt-4 text-xs leading-relaxed text-muted">{s.sourceNote} {epochCopy[lang].comparisons}</p>
     </div>
   </div>;
 }
 
 function ModelCard({ model, s, lang, number, selected, limited, sourceDown, toggle }: {
-  model: AiBenchModel; s: BenchCopy; lang: string; number: Intl.NumberFormat; selected: boolean; limited: boolean; sourceDown: boolean; toggle: () => void;
+  model: AiBenchModel; s: BenchCopy; lang: keyof typeof epochCopy; number: Intl.NumberFormat; selected: boolean; limited: boolean; sourceDown: boolean; toggle: () => void;
 }) {
   return <article className="space-y-3 rounded-2xl border border-line bg-elev p-4">
     <div className="flex items-start gap-2">
@@ -140,13 +169,19 @@ function ModelCard({ model, s, lang, number, selected, limited, sourceDown, togg
     </div>
     <dl className="grid grid-cols-2 gap-2 text-sm">
       <Fact label={s.score} value={model.score == null ? dash : number.format(model.score)} />
-      <Fact label={s.context} value={model.contextWindow == null ? dash : number.format(model.contextWindow)} />
-      <Fact label={s.release} value={dateLabel(model.releaseDate, lang)} />
-      <Fact label={s.coverage} value={model.benchSlug ? number.format(model.benchmarks.length) : dash} />
+      <Fact label={s.context + (model.contextWindow == null ? "" : " · BenchGecko")} value={model.contextWindow == null ? dash : number.format(model.contextWindow)} />
+      <Fact label={s.release + (model.releaseDate ? " · BenchGecko" : "")} value={dateLabel(model.releaseDate, lang)} />
+      <Fact label={s.coverage + (model.benchSlug ? " · BenchGecko" : "")} value={model.benchSlug ? number.format(model.benchmarks.length) : dash} />
     </dl>
-    {!sourceDown && !model.benchSlug ? <p className="text-xs text-muted">{s.noData}</p> : null}
+    {model.epoch ? <dl className="space-y-1 border-t border-line pt-2 text-xs text-muted">
+      {epochDisplay(model, lang, number).filter(field => field.value !== dash).map(field =>
+        <div key={field.label} className="flex flex-wrap items-baseline gap-x-1.5">
+          <dt>{field.label}:</dt><dd className="break-words font-semibold text-fg" title={field.interval}>{field.value}</dd><dd><EpochLink href={field.href} /></dd>
+        </div>)}
+    </dl> : null}
+    {!sourceDown && !model.benchSlug && !model.epoch ? <p className="text-xs text-muted">{s.noData}</p> : null}
     <details className="group rounded-xl border border-line bg-bg">
-      <summary className="min-h-11 cursor-pointer break-words px-3 py-2.5 text-sm font-medium">{s.testsList}</summary>
+      <summary className="min-h-11 cursor-pointer break-words px-3 py-2.5 text-sm font-medium">{s.testsList}{model.benchmarks.length ? <span className="text-xs font-normal text-muted"> · BenchGecko</span> : null}</summary>
       {model.benchmarks.length ? <ul className="space-y-2 px-3 pb-3 text-sm">
         {model.benchmarks.map(b => <li key={b.id} className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 border-t border-line pt-2"><BenchmarkName item={b} label={s.source} /><span className="text-right tabular-nums">{benchmarkValue(b, number)}</span></li>)}
       </ul> : <p className="px-3 pb-3 text-sm text-muted">{s.noTests}</p>}
@@ -163,7 +198,7 @@ function Fact({ label, value }: { label: string; value: string }) {
   </div>;
 }
 
-function CompareTable({ models, s, lang, number }: { models: AiBenchModel[]; s: BenchCopy; lang: string; number: Intl.NumberFormat }) {
+function CompareTable({ models, s, lang, number }: { models: AiBenchModel[]; s: BenchCopy; lang: keyof typeof epochCopy; number: Intl.NumberFormat }) {
   const byModel = models.map(m => new Map(m.benchmarks.map(b => [b.id, b])));
   const scores = [...new Map(models.flatMap(m => m.benchmarks.map(b => [b.id, b] as const))).values()]
     .sort((a, b) => (a.category ?? "").localeCompare(b.category ?? "", lang) || a.name.localeCompare(b.name, lang));
@@ -183,9 +218,16 @@ function CompareTable({ models, s, lang, number }: { models: AiBenchModel[]; s: 
         {models.map(m => <th scope="col" className={cell} key={m.id}>{m.name}</th>)}
       </tr></thead>
       <tbody>
-        {facts.map(([label, value]) => <tr key={label}><th scope="row" className={cell + " font-medium text-muted"}>{label}</th>
+        {facts.map(([label, value]) => <tr key={label}><th scope="row" className={cell + " font-medium text-muted"}>{label}{label !== s.score && label !== s.modelType ? <span className="block text-xs font-normal">BenchGecko</span> : null}</th>
           {models.map(m => <td className={cell + " tabular-nums"} key={m.id}>{value(m)}</td>)}
         </tr>)}
+        {models.some(m => m.epoch) ? epochDisplay(models[0], lang, number).map((field, index) => {
+          const values = models.map(m => epochDisplay(m, lang, number)[index]);
+          return values.some(v => v.value !== dash) ? <tr key={field.label}>
+            <th scope="row" className={cell + " font-medium text-muted"}>{field.label}<span className="block"><EpochLink href={field.href} /></span></th>
+            {values.map((v, i) => <td className={cell + " tabular-nums"} key={models[i].id} title={v.interval}>{v.value}</td>)}
+          </tr> : null;
+        }) : null}
         {scores.map(b => <tr key={b.id}><th scope="row" className={cell + " font-medium"}><BenchmarkName item={b} label={s.source} /></th>
           {models.map((m, i) => <td className={cell + " tabular-nums"} key={m.id}>{benchmarkValue(byModel[i]?.get(b.id), number)}</td>)}
         </tr>)}

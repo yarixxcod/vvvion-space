@@ -1,15 +1,18 @@
+import { useLang, useTx } from "@/lib/lang";
+import { localizeKnownUiError } from "@/lib/public-ui-error";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { toast } from "sonner";
 import { pushBackLayer } from "@/lib/app-back";
 import { confirmMailCode, sendConfirmCode } from "@/lib/mail/codes";
 
-export function VerifyMailButton({ onVerified, label = "Подтвердить почту" }: { onVerified?: () => void; label?: string }) {
+export function VerifyMailButton({ onVerified, label }: { onVerified?: () => void; label?: string }) {
+  const tx = useTx();
   const [open, setOpen] = useState(false);
   return (
     <>
       <button type="button" className="press min-h-11 rounded-xl border border-line-strong bg-transparent px-3 text-sm" onClick={() => setOpen(true)}>
-        {label}
+        {label ?? tx({ ru: "Подтвердить почту", en: "Verify email", kk: "Поштаны растау" })}
       </button>
       {open ? (
         <VerifyMailSheet
@@ -25,6 +28,8 @@ export function VerifyMailButton({ onVerified, label = "Подтвердить �
 }
 
 export function VerifyMailSheet({ onClose, onVerified }: { onClose: () => void; onVerified: () => void }) {
+  const tx = useTx();
+  const lang = useLang();
   const [node, setNode] = useState<HTMLElement | null>(null);
   const [code, setCode] = useState("");
   const [sent, setSent] = useState(false);
@@ -47,9 +52,9 @@ export function VerifyMailSheet({ onClose, onVerified }: { onClose: () => void; 
     try {
       await sendConfirmCode();
       setSent(true);
-      toast("Код отправлен на почту");
+      toast(tx({ ru: "Код отправлен на почту", en: "Code sent to your email", kk: "Код поштаңызға жіберілді" }));
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Не удалось отправить код");
+      toast.error(localizeKnownUiError(err, lang) ?? tx({ ru: "Не удалось отправить код", en: "Could not send the code", kk: "Кодты жіберу мүмкін болмады" }));
     } finally {
       setBusy(false);
     }
@@ -60,10 +65,10 @@ export function VerifyMailSheet({ onClose, onVerified }: { onClose: () => void; 
     setBusy(true);
     try {
       await confirmMailCode({ data: { code: code.trim() } });
-      toast("Почта подтверждена");
+      toast(tx({ ru: "Почта подтверждена", en: "Email verified", kk: "Пошта расталды" }));
       onVerified();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Код не подошёл");
+      toast.error(localizeKnownUiError(err, lang) ?? tx({ ru: "Код не подошёл", en: "Invalid code", kk: "Код жарамсыз" }));
     } finally {
       setBusy(false);
     }
@@ -79,13 +84,13 @@ export function VerifyMailSheet({ onClose, onVerified }: { onClose: () => void; 
         className="vv-sheet w-full px-4 pt-4 sm:max-w-md"
         onClick={(event) => event.stopPropagation()}
       >
-        <h2 id="verify-mail-title" className="font-serif text-2xl tracking-tight">Подтвердить почту</h2>
-        <p className="mt-2 text-sm text-muted">Без подтверждённой почты подписку и пополнение не открыть. Цена товара при этом видна.</p>
+        <h2 id="verify-mail-title" className="font-serif text-2xl tracking-tight">{tx({ ru: "Подтвердить почту", en: "Verify email", kk: "Поштаны растау" })}</h2>
+        <p className="mt-2 text-sm text-muted">{tx({ ru: "Без подтверждённой почты подписку и пополнение не открыть. Цена товара при этом видна.", en: "Verify your email before subscribing or topping up. You can still see prices.", kk: "Жазылу немесе балансты толтыру үшін поштаңызды растаңыз. Бағаларды көре аласыз." })}</p>
         <div className="mt-4 flex flex-col gap-2">
           <button type="button" disabled={busy} className="press min-h-11 rounded-2xl bg-accent text-sm font-medium text-accent-fg disabled:opacity-40" onClick={() => void send()}>
-            {sent ? "Отправить код ещё раз" : "Отправить код"}
+            {sent ? tx({ ru: "Отправить код ещё раз", en: "Resend code", kk: "Кодты қайта жіберу" }) : tx({ ru: "Отправить код", en: "Send code", kk: "Кодты жіберу" })}
           </button>
-          <label className="text-xs text-faint" htmlFor="verify-mail-code">Код из письма</label>
+          <label className="text-xs text-faint" htmlFor="verify-mail-code">{tx({ ru: "Код из письма", en: "Code from the email", kk: "Хаттағы код" })}</label>
           <input
             id="verify-mail-code"
             inputMode="numeric"
@@ -95,10 +100,10 @@ export function VerifyMailSheet({ onClose, onVerified }: { onClose: () => void; 
             className="min-h-11 rounded-2xl border border-line bg-bg px-3 text-base"
           />
           <button type="button" disabled={busy || code.trim().length < 4} className="press min-h-11 rounded-2xl border border-line-strong text-sm disabled:opacity-40" onClick={() => void confirm()}>
-            Подтвердить
+            {tx({ ru: "Подтвердить", en: "Verify", kk: "Растау" })}
           </button>
           <button type="button" className="press min-h-11 rounded-2xl text-sm text-muted" onClick={onClose}>
-            Закрыть
+            {tx({ ru: "Закрыть", en: "Close", kk: "Жабу" })}
           </button>
         </div>
       </div>

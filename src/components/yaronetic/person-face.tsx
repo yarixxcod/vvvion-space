@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { openPersonCard } from "@/components/yaronetic/person-card";
+import { useTx } from "@/lib/lang";
 import { listFaceMarks } from "@/lib/social/premium";
 
 type Marks = { admins: Set<string>; premiums: Set<string> };
@@ -59,6 +60,7 @@ export function PersonFace({
   userId?: string | null;
   pressable?: boolean;
 }) {
+  const tx = useTx();
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const { admin, premium } = useFaceMarks(userId);
   const letter = (name.trim()[0] || "?").toUpperCase();
@@ -70,14 +72,14 @@ export function PersonFace({
     ) : (
       <img src={image} alt="" className="person-photo" style={{ width: size, height: size }} onError={() => setFailedSrc(image)} />
     );
-  const body = mark(face, admin, premium, size);
+  const body = mark(face, admin, premium, size, tx({ ru: "Администратор", en: "Administrator", kk: "Әкімші" }));
   if (!pressable || !userId) return body;
   return (
     <span
       role="button"
       tabIndex={0}
       className="inline-flex cursor-pointer rounded-full"
-      aria-label={`Профиль ${name}`}
+      aria-label={tx({ ru: `Профиль ${name}`, en: `Profile: ${name}`, kk: `Профиль: ${name}` })}
       onPointerDown={(event) => event.stopPropagation()}
       onClick={(event) => {
         event.stopPropagation();
@@ -96,11 +98,11 @@ export function PersonFace({
   );
 }
 
-function mark(face: ReactNode, admin: boolean, premium: boolean, size: number) {
+function mark(face: ReactNode, admin: boolean, premium: boolean, size: number, adminLabel: string) {
   if (!admin && !premium) return face;
   const tiny = size < 26;
   const badge = Math.max(11, Math.round(size * 0.42));
-  const title = admin && premium ? "Администратор, Premium" : admin ? "Администратор" : "Premium";
+  const title = admin && premium ? `${adminLabel}, Premium` : admin ? adminLabel : "Premium";
   return (
     <span
       className={admin ? (premium ? "person-admin person-premium" : "person-admin") : "person-premium"}
@@ -113,7 +115,7 @@ function mark(face: ReactNode, admin: boolean, premium: boolean, size: number) {
     >
       {face}
       {admin && !tiny ? (
-        <span className="person-admin-check" style={{ width: badge, height: badge }} aria-label="Администратор">
+        <span className="person-admin-check" style={{ width: badge, height: badge }} aria-label={adminLabel}>
           <svg viewBox="0 0 16 16" width={Math.max(8, badge - 6)} height={Math.max(8, badge - 6)} aria-hidden="true">
             <path d="M3.2 8.2 6.3 11.2 12.8 4.6" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
