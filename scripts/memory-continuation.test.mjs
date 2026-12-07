@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
 import { runAgentLoop } from "../src/lib/ai/agent-loop.ts";
+import { cleanSearchSummary } from "../src/lib/ai/search-types.ts";
 function load(path, deps = {}) {
   const js = ts.transpileModule(readFileSync(path, "utf8"), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
@@ -157,7 +158,6 @@ const builder = () => ({
     return ({ data } = {}) => fn({ data: validate(data), context: { userId: "owner" } });
   },
 });
-const { cleanSearchSummary } = load("src/lib/ai/search-types.ts");
 let stored;
 const sql = async (strings, ...values) => {
   const q = strings.join("?");
