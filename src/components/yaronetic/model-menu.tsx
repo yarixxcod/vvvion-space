@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 import { haptic } from "@/lib/haptic";
 import { pushBackLayer } from "@/lib/app-back";
 import { useLang } from "@/lib/lang";
+import { benchContext, benchRating, benchRelease, ratingSourceLabel } from "@/lib/ai/bench-rating";
 import { benchModelOptions, type ModelOrder, type ModelPlan } from "@/lib/ai/bench-selector";
 import { useAiBenchCatalog } from "@/lib/ai/use-bench-catalog";
 
@@ -175,7 +176,7 @@ export function ModelMenu({
             </select>
           </label>
           <p className="col-span-2 px-1 text-xs text-muted">
-            {filterText.source}: <Link to="/" search={{ place: "services", svc: "bench", lang }} onClick={(event) => {
+            {filterText.source}: <Link to="/ai-bench" search={{ lang }} onClick={(event) => {
               if (!event.defaultPrevented && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
                 setOpen(false);
               }
@@ -183,8 +184,8 @@ export function ModelMenu({
               className="text-accent underline underline-offset-2">VVVion AI Bench</Link>
             {!loading && !options.some(item => {
               const model = bench.get(item.value);
-              return order === "strength" ? model?.score != null
-                : order === "context" ? model?.contextWindow != null : model?.releaseDate;
+              return order === "strength" ? benchRating(model) != null
+                : order === "context" ? benchContext(model) != null : benchRelease(model);
             }) ? " · " + filterText.unknown : (error || catalog?.source.stale) ? " · " + filterText.stale : null}
           </p>
         </div>
@@ -215,9 +216,12 @@ export function ModelMenu({
       {shown.map((item) => {
         const selected = item.value === current.value;
         const data = benchmark ? bench.get(item.value) : undefined;
-        const detail = order === "strength" && typeof data?.score === "number" ? `${filterText.score}: ${numeric.format(data.score)}`
-          : order === "context" && typeof data?.contextWindow === "number" ? `${filterText.context}: ${numeric.format(data.contextWindow)}`
-          : order === "newest" && data?.releaseDate ? data.releaseDate : "";
+        const rating = benchRating(data);
+        const context = benchContext(data);
+        const releaseDate = benchRelease(data);
+        const detail = order === "strength" && rating ? `${filterText.score}: ${numeric.format(rating.value)} · ${ratingSourceLabel(rating.source)}`
+          : order === "context" && context != null ? `${filterText.context}: ${numeric.format(context)}`
+          : order === "newest" && releaseDate ? releaseDate : "";
         return (
           <button
             key={item.value}

@@ -79,7 +79,7 @@ export function parseBenchPage(value: unknown, definitions: Map<string, BenchMet
 
 const normalized = (name: string) => name.normalize("NFKD").toLowerCase().replace(/\p{M}+/gu, "")
   .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
-const variantEquivalent = (key: string) => key.replace(/^(deepseek)-v(?=\d)/, "$1-");
+export const variantEquivalent = (key: string) => key.replace(/^(deepseek)-v(?=\d)/, "$1-");
 const namespaces = new Set(["anthropic", "openai", "google", "meta-llama", "deepseek", "deepseek-ai", "qwen", "z-ai", "mistralai", "x-ai", "moonshotai", "minimax", "cohere", "nvidia"]);
 
 function possibleKeys(value: string) {
@@ -87,6 +87,16 @@ function possibleKeys(value: string) {
   if (parts.length === 2 && namespaces.has(parts[0].toLowerCase())) return [normalized(parts[1])];
   return parts.length === 1 ? [normalized(parts[0])] : [];
 }
+/**
+ * The public label tells customers which model they are selecting. IDs used by
+ * the chat runtime can be historical/pinned slots (e.g. grok-4.5 for DeepSeek).
+ * Never attach facts to a different label simply because the old slot matches.
+ */
+export function publicBenchKeys(name: string) {
+  return [...new Set(possibleKeys(name.replace(/^baidu\//i, "")).flatMap(key => [key, variantEquivalent(key)]))]
+    .filter(key => key.length >= 3);
+}
+
 const excludedChatType = /(?:^|[-_\s])(?:image|audio|video|embedding|rerank|speech)(?:$|[-_\s])/i;
 type LocalRef = Pick<AiBenchModel, "id" | "name" | "kind" | "premium">;
 
@@ -108,7 +118,7 @@ export function joinBenchModels(local: LocalRef[], records: BenchSnapshot["model
   return local.map(row => {
     const matches = new Set<Entry>();
     let ambiguous = false;
-    for (const key of [...possibleKeys(row.id), ...possibleKeys(row.name)]) {
+    for (const key of publicBenchKeys(row.name)) {
       if (!key) continue;
       const exact = bySlug.get(key);
       if (exact) { matches.add(exact); continue; }

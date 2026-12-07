@@ -126,3 +126,21 @@ test("chat can only peek a fresh exact upstream identity; no variant or fuzzy ma
   assert.equal(cached.peekFresh(), undefined);
   assert.equal(calls, 1);
 });
+
+test("renamed Grok slots never borrow xAI catalog facts for ERNIE or DeepSeek", () => {
+  const { models } = parseBenchPage(makePage([
+    makeRow("grok-4-5", { name: "Grok 4.5", provider: "xAI" }),
+    makeRow("grok-4-7", { name: "Grok 4.7", provider: "xAI" }),
+    makeRow(),
+  ]), definitions, 1);
+  const [deepseek, ernie, grok] = joinBenchModels([
+    { id: "grok-4.5", name: "DeepSeek-4.1 Flash", kind: "chat", premium: false },
+    { id: "grok-4.7", name: "Ernie-5.5-flash", kind: "chat", premium: false },
+    { id: "grok-4.7", name: "Grok 4.7", kind: "chat", premium: false },
+  ], models);
+  assert.equal(deepseek.benchSlug, "deepseek-v4-1-flash");
+  assert.equal(deepseek.provider, "DeepSeek");
+  assert.equal(ernie.provider, undefined);
+  assert.equal(ernie.score, undefined);
+  assert.equal(grok.provider, "xAI");
+});

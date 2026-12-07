@@ -1,7 +1,7 @@
 import { localizeKnownUiError } from "@/lib/public-ui-error";
-import { readUiLang, txNow } from "@/lib/lang";
+import { readUiLang, txNow, useTx } from "@/lib/lang";
 import { X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { toast } from "sonner";
 import { PageLoader } from "@/components/yaronetic/page-loader";
@@ -44,6 +44,10 @@ async function filesOf(list: FileList | null) {
 }
 
 export function SupportCenter({ onClose }: { onClose: () => void }) {
+  const tx = useTx();
+  const closeButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => { closeButton.current?.focus({ preventScroll: true }); }, []);
+  const title = tx({ ru: "Поддержка", en: "Support", kk: "Қолдау" });
   const [rows, setRows] = useState<Ticket[] | null>(null);
   const [notices, setNotices] = useState<Notice[]>([]);
   const [sanctions, setSanctions] = useState<Sanction[]>([]);
@@ -62,10 +66,10 @@ export function SupportCenter({ onClose }: { onClose: () => void }) {
 
   return createPortal(
     <div className="vv-sheet-scrim fixed inset-0 z-[230] flex items-end justify-center sm:items-center" onClick={onClose}>
-      <section className="vv-sheet max-h-[92dvh] w-full max-w-lg overflow-y-auto p-4" role="dialog" aria-modal="true" aria-label="Поддержка" onClick={(event) => event.stopPropagation()}>
+      <section className="vv-sheet max-h-[92dvh] w-full max-w-lg overflow-y-auto p-4" role="dialog" aria-modal="true" aria-label={title} onClick={(event) => event.stopPropagation()} onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); onClose(); } }}>
         <div className="flex items-center justify-between">
-          <h2 className="font-serif text-2xl">Поддержка</h2>
-          <button type="button" className="press size-11 rounded-xl border border-line" aria-label="Закрыть поддержку" onClick={onClose}><X aria-hidden="true" /></button>
+          <h2 className="font-serif text-2xl">{title}</h2>
+          <button ref={closeButton} type="button" className="press size-11 rounded-xl border border-line" aria-label={tx({ ru: "Закрыть поддержку", en: "Close support", kk: "Қолдауды жабу" })} onClick={onClose}><X aria-hidden="true" /></button>
         </div>
         {notices.length ? (
           <ul className="mt-3 space-y-2">

@@ -7,7 +7,7 @@ import { readAgentPrefs, writeAgentPrefs, type AgentPrefs } from "@/lib/ai/agent
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import * as AlertDialog from "@radix-ui/react-alert-dialog";
 import * as Dialog from "@radix-ui/react-dialog";
-import { Check, X } from "lucide-react";
+import { Check, Moon, Plug, Search, Smile, Sun, Wallpaper, X } from "lucide-react";
 import { toast } from "sonner";
 import { BackButton } from "@/components/yaronetic/back-button";
 import { pushBackLayer } from "@/lib/app-back";
@@ -91,8 +91,8 @@ export function SettingsDialog({
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
         <Dialog.Overlay className="vv-sheet-scrim fixed inset-0 z-[80]" />
-        <Dialog.Content className="vv-sheet vv-sheet--layout vv-sheet--full fixed inset-x-0 bottom-0 z-[90] flex h-[100dvh] max-h-[100dvh] flex-col overflow-hidden sm:inset-auto sm:top-1/2 sm:left-1/2 sm:h-auto sm:max-h-[min(720px,calc(100dvh-3rem))] sm:w-[min(32rem,calc(100vw-3rem))] sm:-translate-x-1/2 sm:-translate-y-1/2">
-          <header className="flex shrink-0 items-center justify-between border-b border-line px-4 py-3 sm:px-5">
+        <Dialog.Content className="vv-sheet vv-sheet--layout vv-sheet--full fixed inset-x-0 bottom-0 z-[90] flex h-[100dvh] max-h-[100dvh] flex-col overflow-hidden sm:inset-auto sm:top-1/2 sm:left-1/2 sm:h-auto sm:max-h-[min(720px,calc(100dvh-3rem))] sm:w-[min(36rem,calc(100vw-3rem))] sm:-translate-x-1/2 sm:-translate-y-1/2">
+          <header className="flex shrink-0 items-center justify-between gap-3 border-b border-line bg-[linear-gradient(115deg,var(--subtle),var(--elev)_72%)] px-4 py-3 sm:px-5">
             <div className="flex min-w-0 items-start gap-1">
               <BackButton onClick={() => onOpenChange(false)} label={ui(lang, "close")} />
               <div>
@@ -116,9 +116,10 @@ export function SettingsDialog({
                   key={mode}
                   type="button"
                   aria-pressed={theme === mode}
-                  className={cn("press h-11 flex-1 rounded-xl text-sm", theme === mode ? "bg-subtle text-fg" : "text-muted")}
+                  className={cn("press flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl px-2 text-sm", theme === mode ? "bg-subtle text-fg" : "text-muted")}
                   onClick={() => onTheme(mode)}
                 >
+                  {mode === "dark" ? <Moon aria-hidden="true" /> : <Sun aria-hidden="true" />}
                   {mode === "dark" ? tx({ ru: "Тёмная", en: "Dark", kk: "Қараңғы" }) : tx({ ru: "Светлая", en: "Light", kk: "Жарық" })}
                 </button>
               ))}
@@ -127,7 +128,7 @@ export function SettingsDialog({
               <LangSwitch />
             </div>
             <div className="mt-4">
-              <h3 className="px-1 text-sm font-medium text-fg">{tx({ ru: "Фон чата", en: "Chat background", kk: "Чат фоны" })}</h3>
+              <h3 className="flex items-center gap-2 px-1 text-sm font-semibold text-fg"><Wallpaper className="size-[1.125rem] text-accent" aria-hidden="true" />{tx({ ru: "Фон чата", en: "Chat background", kk: "Чат фоны" })}</h3>
               <div className="mt-2 grid grid-cols-2 gap-2">
                 {PAPERS.map((item) => (
                   <button
@@ -151,7 +152,7 @@ export function SettingsDialog({
               <p className="mt-1.5 px-1 text-[13px] text-muted">{tx({ ru: "Рисунок виден в чате с ИИ и в переписке круга. Светлая и тёмная тема его не ломают.", en: "The pattern shows in the AI chat and in circle messages. Light and dark themes leave it alone.", kk: "Сурет ЖИ чатында және шеңбер хатында көрінеді. Жарық пен қараңғы тақырып оны бұзбайды." })}</p>
             </div>
             <div className="mt-4">
-              <h3 className="px-1 text-sm font-medium text-fg">{tx({ ru: "Лицо", en: "Face", kk: "Бет" })}</h3>
+              <h3 className="flex items-center gap-2 px-1 text-sm font-semibold text-fg"><Smile className="size-[1.125rem] text-accent" aria-hidden="true" />{tx({ ru: "Лицо", en: "Face", kk: "Бет" })}</h3>
               <div className="mt-2 grid grid-cols-3 gap-1.5">
                 {FACE_VARIANTS.map((item) => (
                   <button
@@ -173,7 +174,7 @@ export function SettingsDialog({
             </div>
             <FaceEmotionPreview variant={face} />
             <div className="mt-4">
-              <h3 className="px-1 text-sm font-medium text-fg">{tx({ ru: "Поиск", en: "Search", kk: "Іздеу" })}</h3>
+              <h3 className="flex items-center gap-2 px-1 text-sm font-semibold text-fg"><Search className="size-[1.125rem] text-accent" aria-hidden="true" />{tx({ ru: "Поиск", en: "Search", kk: "Іздеу" })}</h3>
               <div className="mt-2 flex flex-wrap gap-1.5">
                 {SEARCH_ENGINES.map((item) => (
                   <button
@@ -181,7 +182,7 @@ export function SettingsDialog({
                     type="button"
                     aria-pressed={searchEngine === item.id}
                     className={cn(
-                      "press h-10 min-w-[7.5rem] flex-1 rounded-xl border px-2 text-sm",
+                      "press min-h-11 min-w-[7.5rem] flex-1 rounded-xl border px-2 text-sm",
                       searchEngine === item.id ? "border-accent bg-subtle text-fg" : "border-line text-muted",
                     )}
                     onClick={() => onSearchEngine(item.id)}
@@ -193,7 +194,7 @@ export function SettingsDialog({
               <p className="mt-1.5 px-1 text-[13px] text-muted">{tx({ ru: "Глобус в поле сообщения ищет выбранным движком.", en: "The globe in the message field searches with the engine you pick.", kk: "Хабарлама жолындағы глобус таңдалған іздеуішпен іздейді." })}</p>
             </div>
             <div className="mt-4">
-              <h3 className="px-1 text-sm font-medium text-fg">MCP</h3>
+              <h3 className="flex items-center gap-2 px-1 text-sm font-semibold text-fg"><Plug className="size-[1.125rem] text-accent" aria-hidden="true" />MCP</h3>
               <button type="button" className="press mt-2 flex h-11 w-full items-center justify-between rounded-2xl border border-line px-3 text-sm" onClick={onOpenMcp}>
                 <span>{tx({ ru: "Подключения по ссылке", en: "Connections by link", kk: "Сілтеме арқылы қосу" })}</span>
                 <span className="text-muted">{tx({ ru: "Настроить", en: "Set up", kk: "Баптау" })}</span>

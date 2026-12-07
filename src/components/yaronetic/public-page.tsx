@@ -52,12 +52,14 @@ export function PublicPage({
   path,
   description,
   crumbs,
+  wide = false,
   children,
 }: {
   title: string;
   path: string;
   description: string;
   crumbs?: { name: string; path: string }[];
+  wide?: boolean;
   children: ReactNode;
 }) {
   const lang = useLang();
@@ -120,7 +122,7 @@ export function PublicPage({
           </Link>
         </div>
       </header>
-      <main className={`relative z-10 mx-auto w-full px-4 py-8 ${path === "/about" ? "max-w-3xl" : "max-w-2xl"}`}>
+      <main className={`relative z-10 mx-auto w-full px-4 py-8 ${wide ? "max-w-6xl" : path === "/about" ? "max-w-3xl" : "max-w-2xl"}`}>
         <h1 className="font-serif text-4xl tracking-tight">{title}</h1>
         <p className={`mt-3 leading-relaxed text-muted ${path === "/about" ? "text-base" : "text-sm"}`}>{description}</p>
         <div className="mt-4">{children}</div>

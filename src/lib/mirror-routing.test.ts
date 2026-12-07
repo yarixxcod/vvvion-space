@@ -71,7 +71,8 @@ test("country selection and browser-only routing exclusions", () => {
   assert.equal(mirrorRedirect({ enabled: true, country: "KZ", host: url.host, countries: "DE,RU" }), null);
   assert.equal(regionalDocument("GET", browser, url), true);
   assert.equal(regionalDocument("GET", browser, new URL("/c/services?svc=music&lang=en", url)), true);
-  for (const path of ["/api/captcha", "/auth/popup", "/v1/models", "/api/auth/callback/grok",
+  assert.equal(regionalDocument("GET", browser, new URL("/ai-bench?lang=kk", url)), true);
+  for (const path of ["/api/captcha", "/api/ai-bench", "/auth/popup", "/v1/models", "/api/auth/callback/grok",
     "/api/webhooks/cryptopay/key", "/api/mirror/ready", "/service-worker.js", "/app/a.apk",
     "/app/a.exe", "/app/a.sig", "/?topup=abc", "/?token=abc", "/?install=1&platform=ios"]) {
     assert.equal(regionalDocument("GET", browser, new URL(path, url)), false, path);

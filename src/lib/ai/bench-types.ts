@@ -35,6 +35,7 @@ export type AiBenchModel = {
   benchmarkType?: string;
   benchmarks: AiBenchScore[];
   epoch?: EpochModelFacts;
+  official?: { developer: string; contextWindow?: number; sourceUrl: string };
 };
 
 export type AiBenchCatalog = {

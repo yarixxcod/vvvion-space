@@ -56,14 +56,14 @@ try {
     await delay(500);
   }
   for (const row of [
-    { lang: "ru", profile: "Мой профиль", title: "Настройки аккаунта", settings: "Настройки", edit: "Редактировать профиль и аккаунт", display: "Сохранить логин", gifts: "Мои подарки", sessions: "Входы" },
-    { lang: "en", profile: "My profile", title: "Account settings", settings: "Settings", edit: "Edit profile and account", display: "Save display name", gifts: "My gifts", sessions: "Sessions" },
-    { lang: "kk", profile: "Менің профилім", title: "Аккаунт баптаулары", settings: "Баптаулар", edit: "Профиль мен аккаунтты өңдеу", display: "Атты сақтау", gifts: "Сыйлықтарым", sessions: "Сеанстар" },
+    { lang: "ru", width: 390, profile: "Мой профиль", title: "Настройки аккаунта", settings: "Настройки", edit: "Редактировать профиль и аккаунт", display: "Сохранить логин", gifts: "Мои подарки", sessions: "Входы", more: "Ещё", studio: "Настройки", light: "Светлая", done: "Готово" },
+    { lang: "en", width: 820, profile: "My profile", title: "Account settings", settings: "Settings", edit: "Edit profile and account", display: "Save display name", gifts: "My gifts", sessions: "Sessions", more: "More", studio: "Settings", light: "Light", done: "Done" },
+    { lang: "kk", width: 1440, profile: "Менің профилім", title: "Аккаунт баптаулары", settings: "Баптаулар", edit: "Профиль мен аккаунтты өңдеу", display: "Атты сақтау", gifts: "Сыйлықтарым", sessions: "Сеанстар", more: "Тағы", studio: "Баптау", light: "Жарық", done: "Дайын" },
   ]) {
     browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined,
       args: ["--no-sandbox", "--disable-dev-shm-usage", ...(process.env.CHROMIUM_SINGLE_PROCESS === "1" ? ["--no-zygote", "--single-process", "--disable-gpu"] : [])] });
     try {
-      const context = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: "block" });
+      const context = await browser.newContext({ viewport: { width: row.width, height: 844 }, reducedMotion: "reduce", serviceWorkers: "block" });
       const [account] = accounts;
       const signed = await serializeSignedCookie(cookieName, account.session, secret);
       await context.addCookies([{ name: cookieName, value: signed.split(";")[0].slice(cookieName.length + 1),
@@ -74,12 +74,20 @@ try {
       const page = await context.newPage();
       page.setDefaultTimeout(20_000);
       await page.goto(base + "/?place=services&lang=" + row.lang);
-      await page.locator("header").getByRole("button", { name: row.profile, exact: true }).filter({ visible: true }).last().click();
+      await page.getByRole("button", { name: row.profile, exact: true }).filter({ visible: true }).last().click();
       const profile = page.getByRole("dialog", { name: "Fixture", exact: true });
       await profile.getByRole("heading", { name: "Fixture", exact: true }).waitFor();
       await profile.getByRole("button", { name: row.settings, exact: true }).click();
       const settings = page.getByRole("dialog", { name: row.title, exact: true });
       await settings.getByRole("heading", { name: row.settings, exact: true }).waitFor();
+      const bounds = await settings.boundingBox();
+      assert.ok(bounds && bounds.width > 0 && bounds.height > 0, "settings panel has a visible frame");
+      assert.ok(bounds.x >= -1 && bounds.y >= -1 && bounds.x + bounds.width <= row.width + 1 && bounds.y + bounds.height <= 845,
+        `settings panel fits ${row.width}×844 viewport: ${JSON.stringify(bounds)}`);
+      assert.equal(await settings.evaluate(el => el.scrollWidth <= el.clientWidth + 1), true, "no horizontal overflow in settings");
+      if (process.env.CIRCLE_PROFILE_SMOKE_SCREENSHOT === "1" && row.width >= 800) {
+        await page.screenshot({ path: "/tmp/vvvion-account-settings-" + row.width + ".png" });
+      }
       if (row.lang === "en") {
         // Changing locale from the same open sheet must immediately relabel it.
         await settings.getByRole("button", { name: "Қазақша", exact: true }).click();
@@ -93,12 +101,32 @@ try {
       await page.getByRole("heading", { name: row.gifts, exact: true }).waitFor();
       await page.getByText(row.sessions, { exact: true }).waitFor();
       assert.equal(await page.getByRole("button", { name: "Сохранить логин", exact: true }).count(), row.lang === "ru" ? 1 : 0);
+      await page.goto(base + "/?lang=" + row.lang);
+      const more = page.locator(".app-root header").getByRole("button", { name: row.more, exact: true });
+      const studioMenu = page.getByRole("button", { name: row.studio, exact: true });
+      // A direct landing on chat may render the button before hydration.
+      for (let i = 0; i < 4; i += 1) {
+        await more.click();
+        if (await studioMenu.waitFor({ timeout: 2_000 }).then(() => true, () => false)) break;
+      }
+      await studioMenu.click();
+      const studio = page.getByRole("dialog", { name: row.studio, exact: true });
+      await studio.waitFor();
+      const studioBounds = await studio.boundingBox();
+      assert.ok(studioBounds && studioBounds.x >= -1 && studioBounds.x + studioBounds.width <= row.width + 1,
+        "studio preferences fit the viewport");
+      const light = studio.getByRole("button", { name: row.light, exact: true });
+      await light.click();
+      assert.equal(await light.getAttribute("aria-pressed"), "true", "theme control remains active");
+      await studio.getByRole("button", { name: row.done, exact: true }).click();
+      await studio.waitFor({ state: "hidden" });
+
     } finally {
       await browser.close();
       browser = null;
     }
   }
-  console.log("Circle profile localization: real mobile Circle profile, settings and editor in RU/EN/KK; switching language in open settings relabels immediately.");
+  console.log("Circle profile localization: Circle profile, settings and editor and Studio preferences on mobile/tablet/desktop in RU/EN/KK; switching language in open settings relabels immediately.");
 } finally {
   await browser?.close();
   if (server?.exitCode === null) {

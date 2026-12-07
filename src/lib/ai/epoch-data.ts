@@ -1,4 +1,4 @@
-import { date } from "./bench-data.ts";
+import { date, publicBenchKeys, variantEquivalent } from "./bench-data.ts";
 import type { AiBenchModel, EpochModelFacts } from "./bench-types.ts";
 
 export const EPOCH_MODELS = "https://epoch.ai/data/pcd/documentation";
@@ -21,7 +21,7 @@ function key(value: string) {
 }
 
 function remember<T>(map: KeyMap<T>, name: string, data: T) {
-  const k = key(name);
+  const k = variantEquivalent(key(name));
   if (!k) return;
   if (!map.has(k)) map.set(k, data);
   else if (map.get(k) !== data) map.set(k, null);
@@ -107,16 +107,19 @@ export function parseEpochEci(csv: string) {
 }
 
 function exact<T>(items: KeyMap<T> | undefined, model: AiBenchModel) {
-  // The configured public name, display label and already verified BenchGecko
-  // slug can agree by exact formatting, not by family, prefix or similarity.
-  const keys = new Set([model.id, model.name, model.benchSlug ?? ""].map(key).filter(Boolean));
+  // Match the public model name, never an old internal runtime slot.
+  const keys = new Set(publicBenchKeys(model.name).map(variantEquivalent));
   const found = new Set<T>();
   for (const k of keys) {
     const data = items?.get(k);
     if (data === null) return undefined;
     if (data !== undefined) found.add(data);
   }
-  return found.size === 1 ? [...found][0] : undefined;
+  if (found.size !== 1) return undefined;
+  const match = [...found][0];
+  // Another source's slug may only veto a conflict; never supply a fallback match.
+  const corroboration = model.benchSlug ? items?.get(variantEquivalent(key(model.benchSlug))) : undefined;
+  return corroboration === null || (corroboration !== undefined && corroboration !== match) ? undefined : match;
 }
 
 export function joinEpoch(model: AiBenchModel, meta?: KeyMap<EpochFacts>, scores?: KeyMap<EpochScore>): AiBenchModel {

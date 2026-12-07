@@ -24,6 +24,24 @@ const models = [
   { id: "fixture-unknown", name: "Fixture Unknown", kind: "chat", premium: false, benchmarks: [] },
 ];
 
+async function assertGuestCanBrowse(page, lang) {
+  const auth = await page.request.get(base + "/api/auth/get-session");
+  assert.ok(!(await auth.json())?.user, "public benchmark visitor has no session");
+  const response = await page.goto(`${base}/ai-bench?lang=${lang}`);
+  assert.equal(response?.status(), 200);
+  assert.equal(new URL(page.url()).pathname, "/ai-bench");
+  assert.equal(new URL(page.url()).searchParams.get("lang"), lang);
+  assert.equal(await page.locator("html").getAttribute("lang"), lang);
+  assert.equal(await page.locator('link[rel="canonical"]').getAttribute("href"), `https://vvvion.space/ai-bench?lang=${lang}`);
+  await page.getByRole("heading", { name: "AI Bench", level: 1 }).waitFor();
+  const service = page.locator("[data-ai-bench]");
+  const model = service.getByRole("article").filter({ has: page.getByRole("heading", { name: "Fixture New", exact: true }) });
+  await model.locator("button").click();
+  await service.locator("table").waitFor();
+  assert.equal(await service.locator("table thead th").count(), 2);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true);
+}
+
 let server;
 try {
   const pg = new PGlite(data);
@@ -107,6 +125,8 @@ try {
       const errors = [];
       page.on("pageerror", e => errors.push({ message: e.message, url: page.url() }));
       await page.route("**/*", route => new URL(route.request().url()).origin === base ? route.continue() : route.abort());
+      await assertGuestCanBrowse(page, lang);
+      errors.length = 0;
       const signed = await serializeSignedCookie(cookieName, token, secret);
       await page.context().addCookies([{ name: cookieName, value: signed.split(";")[0].slice(cookieName.length + 1),
         domain: "127.0.0.1", path: "/", secure: true, httpOnly: true, sameSite: "Lax" }]);
@@ -124,6 +144,9 @@ try {
       const service = page.locator("[data-ai-bench]");
       await service.locator("h1").waitFor();
       assert.equal(new URL(page.url()).searchParams.get("svc"), "bench");
+      const publicLink = new URL(await service.locator('a[href^="/ai-bench"]').getAttribute("href"), base);
+      assert.equal(publicLink.pathname, "/ai-bench");
+      assert.equal(publicLink.searchParams.get("lang"), lang);
       await service.getByText("Fixture New", { exact: true }).waitFor();
       assert.equal(await service.locator('a[href="https://benchgecko.ai/models"]').count(), 1);
       assert.ok(await service.locator('a[href="https://epoch.ai/data/pcd/documentation"]').count() > 1);
@@ -142,7 +165,7 @@ try {
       assert.ok(errors.slice(0, initialErrors).every(entry => /React error #418.*HTML/.test(entry.message)), JSON.stringify(errors));
     } finally { await browser.close(); }
   }
-  console.log("AI Bench browser: service tile/art, RU/EN/KK, 390px/desktop, source, real comparison table, bounded selection and filtering.");
+  console.log("AI Bench browser: public guest route and signed-in service tile/art, RU/EN/KK, 390px/desktop, source, real comparison table, bounded selection and filtering.");
 } finally {
   if (server && server.exitCode === null) {
     const ended = new Promise(resolve => server.once("exit", resolve));

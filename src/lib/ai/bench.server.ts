@@ -2,6 +2,7 @@ import { listImageModels, listModels } from "@/lib/social/admin";
 import { createBenchCache, BENCH_ORIGIN } from "./bench-cache";
 import { joinBenchModels, readExactBenchContext } from "./bench-data";
 import { createEpochCache, joinEpoch } from "./epoch-data";
+import { addOfficialModelFacts } from "./model-official";
 import type { AiBenchCatalog, AiBenchModel } from "./bench-types";
 
 const readSnapshot = createBenchCache();
@@ -31,6 +32,6 @@ export async function readAiBench(): Promise<AiBenchCatalog> {
       name: "BenchGecko", url: BENCH_ORIGIN, stale,
       asOf: result?.snapshot.asOf, fetchedAt: result ? new Date(result.fetchedAt).toISOString() : undefined,
     },
-    models: joinBenchModels([...listed.values()], result?.snapshot.models ?? []).map(model => joinEpoch(model, epoch.facts, epoch.scores)),
+    models: joinBenchModels([...listed.values()], result?.snapshot.models ?? []).map(model => joinEpoch(addOfficialModelFacts(model), epoch.facts, epoch.scores)),
   };
 }

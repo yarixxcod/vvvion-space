@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AboutRouteImport } from './routes/about'
+import { Route as AiBenchRouteImport } from './routes/ai-bench'
 import { Route as DiskRouteImport } from './routes/disk'
 import { Route as LegalRouteImport } from './routes/legal'
 import { Route as LoginRouteImport } from './routes/login'
@@ -104,6 +105,11 @@ const IndexRoute = IndexRouteImport.update({
 const AboutRoute = AboutRouteImport.update({
   id: '/about',
   path: '/about',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AiBenchRoute = AiBenchRouteImport.update({
+  id: '/ai-bench',
+  path: '/ai-bench',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DiskRoute = DiskRouteImport.update({
@@ -533,6 +539,7 @@ const ApiAppDesktopUpdateTargetArchVersionRoute =
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
+  '/ai-bench': typeof AiBenchRoute
   '/disk': typeof DiskRoute
   '/legal': typeof LegalRoute
   '/login': typeof LoginRoute
@@ -621,6 +628,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
+  '/ai-bench': typeof AiBenchRoute
   '/disk': typeof DiskRoute
   '/legal': typeof LegalRoute
   '/login': typeof LoginRoute
@@ -710,6 +718,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
+  '/ai-bench': typeof AiBenchRoute
   '/disk': typeof DiskRoute
   '/legal': typeof LegalRoute
   '/login': typeof LoginRoute
@@ -800,6 +809,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/about'
+    | '/ai-bench'
     | '/disk'
     | '/legal'
     | '/login'
@@ -888,6 +898,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/about'
+    | '/ai-bench'
     | '/disk'
     | '/legal'
     | '/login'
@@ -976,6 +987,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/about'
+    | '/ai-bench'
     | '/disk'
     | '/legal'
     | '/login'
@@ -1065,6 +1077,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AboutRoute: typeof AboutRoute
+  AiBenchRoute: typeof AiBenchRoute
   DiskRoute: typeof DiskRoute
   LegalRoute: typeof LegalRoute
   LoginRoute: typeof LoginRoute
@@ -1145,6 +1158,13 @@ declare module '@tanstack/react-router' {
       path: '/about'
       fullPath: '/about'
       preLoaderRoute: typeof AboutRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/ai-bench': {
+      id: '/ai-bench'
+      path: '/ai-bench'
+      fullPath: '/ai-bench'
+      preLoaderRoute: typeof AiBenchRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/disk': {
@@ -1890,6 +1910,7 @@ const ApiVubliTopupRouteWithChildren = ApiVubliTopupRoute._addFileChildren(
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AboutRoute: AboutRoute,
+  AiBenchRoute: AiBenchRoute,
   DiskRoute: DiskRoute,
   LegalRoute: LegalRoute,
   LoginRoute: LoginRoute,

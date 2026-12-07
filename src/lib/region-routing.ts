@@ -15,7 +15,7 @@ export function cookieValue(cookie: string | null, name: string): string | undef
 
 export function regionalPage(pathname: string): boolean {
   // Reset, payment returns, callbacks, shared capability links and files stay on their host.
-  return /^\/(?:|(?:about|login|updates|disk|legal)\/?|(?:c|chat|messages)\/[A-Za-z0-9_-]+\/?)$/.test(pathname);
+  return /^\/(?:|(?:about|ai-bench|login|updates|disk|legal)\/?|(?:c|chat|messages)\/[A-Za-z0-9_-]+\/?)$/.test(pathname);
 }
 
 export function regionalDocument(method: string, headers: Headers, url: URL): boolean {
