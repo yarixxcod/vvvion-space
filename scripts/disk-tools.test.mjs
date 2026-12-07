@@ -393,3 +393,15 @@ test("save_files and save_my_text expose static warnings separately from success
   assert.equal(file.saved, true);
   assert.equal(file.verification.status, "passed");
 });
+
+test("validated semantic authorization can save without a magic word, but chat-only stays read-only", async () => {
+  reset();
+  const request = "Ту заметку теперь в Markdown, как договорились.";
+  const args = { name: "note.md", text: "hello" };
+  assert.ok(JSON.parse(await (await pack(request, { autonomy:"ask" })).invoke("save_my_text", args)).error);
+  const planned = await pack(request, { autonomy:"ask", plannedWrite:true });
+  assert.equal(planned.writeRequested, true);
+  assert.equal(JSON.parse(await planned.invoke("save_my_text", args)).saved, true);
+  const chatOnly = await pack("Только покажи в чат этот скрипт, не сохраняй.", { autonomy:"auto", plannedWrite:true });
+  assert.ok(JSON.parse(await chatOnly.invoke("save_my_text", args)).error);
+});

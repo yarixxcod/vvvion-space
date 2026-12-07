@@ -79,6 +79,7 @@ function Popup({ item, closeLabel }: { item: Notice; closeLabel: string }) {
     <li
       className="vv-notice"
       data-kind={item.type || "info"}
+      data-position={item.position}
       data-testid={item.testId}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}

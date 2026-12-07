@@ -11,13 +11,9 @@ import {
 import type { Source } from "@/lib/ai/types";
 import type { SearchSummary } from "@/lib/ai/search-types";
 import { httpUrl } from "@/lib/ai/search-rank";
+import { searchEngineLabel } from "@/lib/ai/search-engine";
+import { useTx } from "@/lib/lang";
 
-const labels = {
-  duck: "DuckDuckGo",
-  tinyfish: "TinyFish",
-  freeserp: "FreeSERP",
-  wikipedia: "Wikipedia",
-};
 export function SearchEvidence({
   sources = [],
   summary,
@@ -29,6 +25,7 @@ export function SearchEvidence({
   pending: boolean;
   failed?: boolean;
 }) {
+  const tx = useTx();
   const [open, setOpen] = useState(false);
   const [seconds, setSeconds] = useState(0);
   const loading = pending && !summary && !sources.length;
@@ -43,13 +40,14 @@ export function SearchEvidence({
     const url = httpUrl(source.url);
     return url ? [{ ...source, url }] : [];
   });
-  const fallback = summary && safe.length > 0 && !summary.used.includes(summary.requested);
+  const selectedLabel = summary ? searchEngineLabel(summary.requested) : "";
+  const unavailable = summary?.status === "unavailable";
   const title = loading
     ? "Поиск и подготовка ответа…"
     : safe.length
       ? `Источники · ${safe.length}`
       : summary?.status === "unavailable"
-        ? "Поиск временно недоступен"
+        ? tx({ ru: `${selectedLabel}: поиск временно недоступен`, en: `${selectedLabel}: search unavailable`, kk: `${selectedLabel}: іздеу уақытша қолжетімсіз` })
         : summary
           ? "Подходящих источников не найдено"
           : failed
@@ -84,8 +82,7 @@ export function SearchEvidence({
             {loading
               ? "Источники появятся здесь"
               : summary?.used.length
-                ? summary.used.map((engine) => labels[engine]).join(" · ") +
-                  (fallback ? " · резерв" : "")
+                ? summary.used.map((engine) => engine === "wikipedia" ? "Wikipedia" : searchEngineLabel(engine)).join(" · ")
                 : safe.length
                 ? "Источники в ответе"
                 : "Ответ не подтверждён веб-источниками"}
@@ -131,13 +128,12 @@ export function SearchEvidence({
               <span className="min-w-0">{summary.query}</span>
             </p>
           ) : null}
-          {summary?.requested === "tinyfish" &&
-          summary.attempts.some(
-            (attempt) => attempt.engine === "tinyfish" && attempt.status === "unavailable",
-          ) ? (
-            <p className="mb-3 text-xs text-muted">
-              TinyFish не подключён. Поиск использует доступные резервные движки.
-            </p>
+          {unavailable ? (
+            <p className="mb-3 text-xs text-muted">{tx({
+              ru: "Автоматически движок не переключается. Повторите запрос или выберите другой движок в настройках ИИ-чата.",
+              en: "The engine does not switch automatically. Try again or choose a different engine in AI chat settings.",
+              kk: "Іздеу жүйесі автоматты ауыспайды. Қайталаңыз немесе ЖИ чат баптауларында басқа жүйені таңдаңыз.",
+            })}</p>
           ) : null}
           <div className="grid min-w-0 gap-2 sm:grid-cols-2">
             {safe.map((source, index) => (

@@ -55,7 +55,7 @@ export async function prepareDiskTools(
   requestText: string,
   onImage: (part: ChatPart) => void,
   signal?: AbortSignal,
-  mode?: { autonomy?: "auto" | "ask" },
+  mode?: { autonomy?: "auto" | "ask"; plannedWrite?: boolean },
 ) {
   await assertActive(userId);
   let mutations = 0;
@@ -72,7 +72,7 @@ export async function prepareDiskTools(
       throw new Error(
         "Человек просит код, скрипт или конфиг в чат, а не файл на Диске. Не вызывай сохранение. Ответь полным блоком кода.",
       );
-    if (mode?.autonomy !== "auto" && !diskWriteIntent(requestText))
+    if (mode?.autonomy !== "auto" && mode?.plannedWrite !== true && !diskWriteIntent(requestText))
       throw new Error("Для записи нужна прямая просьба пользователя в текущем сообщении");
     if (mutations >= 8)
       throw new Error(
@@ -466,7 +466,7 @@ export async function prepareDiskTools(
   };
   return {
     tools,
-    writeRequested: diskWriteIntent(requestText),
+    writeRequested: !chatOnlyArtifact(requestText) && (mode?.plannedWrite === true || diskWriteIntent(requestText)),
     filesRequested:
       !chatOnlyArtifact(requestText) &&
       diskWriteIntent(requestText) &&

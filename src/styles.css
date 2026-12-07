@@ -778,6 +778,16 @@ html.light .image-plate{background:#e7e1d8}
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
+  /* Clipboard feedback belongs above the chat, not over the composer or keyboard. */
+  .vv-notice[data-position="top-center"] {
+    position: fixed;
+    inset-block-start: max(4.25rem, calc(env(safe-area-inset-top, 0px) + 3.75rem));
+    inset-inline: max(.5rem, env(safe-area-inset-left), env(safe-area-inset-right));
+    width: auto;
+    max-width: 22rem;
+    margin-inline: auto;
+    animation-name: vv-notice-in;
+  }
   .vv-notice-icon {
     inline-size: 1.75rem;
     block-size: 1.75rem;

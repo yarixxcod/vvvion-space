@@ -32,8 +32,9 @@ export async function copyText(value: string, { notify = true }: { notify?: bool
     }
   }
   if (notify) {
-    if (copied) toast(txNow({ ru: "Скопировано", en: "Copied", kk: "Көшірілді" }));
-    else toast.error(txNow({ ru: "Не удалось скопировать", en: "Could not copy", kk: "Көшіру мүмкін болмады" }));
+    const options = { id: "vvvion:clipboard", position: "top-center" as const, duration: 1800 };
+    if (copied) toast.success(txNow({ ru: "Скопировано", en: "Copied", kk: "Көшірілді" }), options);
+    else toast.error(txNow({ ru: "Не удалось скопировать", en: "Could not copy", kk: "Көшіру мүмкін болмады" }), options);
   }
   return copied;
 }

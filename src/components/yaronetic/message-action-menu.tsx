@@ -2,6 +2,7 @@ import * as Popover from "@radix-ui/react-popover";
 import { Ellipsis } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
 import { useTx } from "@/lib/lang";
+import { isApp } from "@/lib/app-bridge";
 import { pushBackLayer } from "@/lib/app-back";
 import { useLongPress } from "@/lib/gestures/use-long-press";
 import { cn } from "@/lib/utils";
@@ -29,6 +30,7 @@ export function MessageActionMenu({ body, bodyClassName, footer, align = "start"
   const [point, setPoint] = useState<{ x: number; y: number } | null>(null);
   const down = useRef<{ x: number; y: number } | null>(null);
   const eatHeldClick = useRef(false);
+  const touchPointer = useRef(false);
   const pointAnchor = useMemo(() => point
     ? { current: { getBoundingClientRect: () => new DOMRect(point.x, point.y, 1, 1) } }
     : null, [point]);
@@ -60,7 +62,10 @@ export function MessageActionMenu({ body, bodyClassName, footer, align = "start"
     <div className={cn("flex max-w-full min-w-0 flex-col", align === "end" ? "items-end" : "items-start")}>
       <div className={cn("max-w-full min-w-0", bodyClassName)}
           onPointerDown={event => {
-            if (event.isPrimary) eatHeldClick.current = false;
+            if (event.isPrimary) {
+              eatHeldClick.current = false;
+              touchPointer.current = event.pointerType === "touch" || event.pointerType === "pen";
+            }
             if (disabled || !event.isPrimary || interactive(event.target)) return;
             down.current = { x: event.clientX, y: event.clientY };
             hold.onPointerDown(event);
@@ -75,6 +80,10 @@ export function MessageActionMenu({ body, bodyClassName, footer, align = "start"
           onPointerMove={hold.onPointerMove} onPointerUp={hold.onPointerUp} onPointerCancel={hold.onPointerCancel} onPointerLeave={hold.onPointerCancel}
           onContextMenu={event => {
             if (disabled || interactive(event.target) || window.getSelection()?.toString()) return;
+            // Mobile browsers own the selection menu. Keep the app's hold and desktop mouse menu.
+            const pointerType = (event.nativeEvent as PointerEvent).pointerType;
+            if (!isApp() && (touchPointer.current || pointerType === "touch" || pointerType === "pen" ||
+                window.matchMedia("(hover: none) and (pointer: coarse)").matches)) return;
             event.preventDefault();
             hold.onPointerCancel();
             if (!open) {

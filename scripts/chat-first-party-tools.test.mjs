@@ -1,38 +1,36 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { chatIntent, defaultRequestedImageModel, firstPartyAction } from "../src/lib/ai/chat-intent.ts";
+import { defaultRequestedImageModel } from "../src/lib/ai/chat-intent.ts";
+import { plannerMessages, readSemanticPlan, selectPlannedConnections } from "../src/lib/ai/semantic-plan.ts";
 
 const photo = "Привет найди мне фотку самого уродливого животного";
 
-test("the two shared GLM requests route to different tools without model markup", () => {
-  assert.deepEqual(firstPartyAction(photo), { tool: "send_web_image", query: "самого уродливого животного" });
-  assert.deepEqual(firstPartyAction("Давай сгеним фотку", photo), {
-    tool: "generate_image", prompt: "фотку: самого уродливого животного",
-  });
-  const next = chatIntent("Давай сгеним фотку", photo);
-  assert.equal(next.webImage, false);
-  assert.equal(next.web, false);
-  assert.equal(next.image, true);
+test("plans are validated semantically, not by trigger words", () => {
+  const user = "Как сейчас с доступностью этих SSD?";
+  assert.deepEqual(readSemanticPlan(JSON.stringify({ lane:"web", brief:"актуальное наличие SSD" }), user),
+    {lane:"web",brief:"актуальное наличие SSD",target:""});
+  assert.equal(readSemanticPlan('{"lane":"reply"}', "Как в Python написать функцию найди()").lane, "reply");
+  assert.equal(readSemanticPlan('{"lane":"send_money"}', user).lane, "reply");
+  assert.equal(readSemanticPlan('{"lane":"web","brief":"unsafe"}', user, {privateInput:true}).lane, "reply");
+  const sourced = "Давай сгеним фотку";
+  assert.equal(readSemanticPlan('{"lane":"image","brief":"рыба-капля","authorization":"вымышленное разрешение"}', sourced).lane, "reply");
+  assert.equal(readSemanticPlan('{"lane":"image","brief":"рыба-капля","authorization":"Давай сгеним фотку"}', sourced).lane, "image");
+  assert.equal(readSemanticPlan('{"lane":"image","brief":"кот","authorization":"Не рисуй кота"}', "Не рисуй кота.").lane, "reply");
+  assert.equal(readSemanticPlan('{"lane":"disk_write","brief":"план","authorization":"Покажи"}', "Покажи, не меняй документ.").lane, "reply");
+  assert.equal(readSemanticPlan('{"lane":"disk_write","brief":"план в MD","authorization":"Подправь тот документ, пожалуйста."}', "Подправь тот документ, пожалуйста.").lane, "disk_write");
 });
-
-test("an explicit public lookup is bounded and distinguishes local work", () => {
-  assert.deepEqual(firstPartyAction("Привет, найди мне актуальные цены на SSD"), { tool: "web_search", query: "актуальные цены на SSD" });
-  assert.deepEqual(firstPartyAction("Please search the web for current SSD prices"), { tool: "web_search", query: "current SSD prices" });
-  assert.equal(firstPartyAction("Найди ошибку в коде"), null);
-  assert.equal(firstPartyAction("Найди в моих файлах отчёт"), null);
-  assert.equal(firstPartyAction("Напиши скрипт, который найдёт фото"), null);
-  assert.equal(firstPartyAction("Нарисуй диаграмму в Mermaid"), null);
-  assert.equal(firstPartyAction("Давай", photo), null);
-  assert.equal(firstPartyAction("Как сгенерировать фотку?"), null);
-  assert.equal(firstPartyAction("Привет, не генерируй картинку"), null);
+test("routing payload excludes private inputs and MCP follows account consent", () => {
+  const history = [{ role: "user", content: "API-key: private-password" }, { role:"assistant",content:"https://example.test/source" },
+    { role:"user",content:photo }];
+  const payload = plannerMessages(history, photo, ["Fixture Calendar"]);
+  assert.doesNotMatch(payload[1].content, /private-password|example\.test/);
+  assert.equal(readSemanticPlan('{"lane":"web","brief":"fixture","url":"https://example.test/guessed"}', photo).url, undefined);
+  assert.equal(readSemanticPlan('{"lane":"image","brief":"token: secret","authorization":"фотку"}', photo).lane, "reply");
+  const mcp = [{label:"Fixture Calendar",mode:"auto"},{label:"Another",mode:"always"}];
+  const plan = readSemanticPlan('{"lane":"mcp","target":"Fixture Calendar"}', photo);
+  assert.deepEqual(selectPlannedConnections(mcp, plan, photo), []);
+  assert.equal(selectPlannedConnections(mcp, plan, "Fixture Calendar покажи события").length, 1);
 });
-
-test("follow-up never sends previous credentials or URLs to an image generator", () => {
-  assert.deepEqual(firstPartyAction("Сгеним фотку", "Найди фото https://host.test/thumb?token=secret"), { tool: "generate_image", prompt: "" });
-  assert.deepEqual(firstPartyAction("Сгенерируй картинку", "Найди фото с API-ключом"), { tool: "generate_image", prompt: "" });
-  assert.equal(firstPartyAction("Найди токен для проекта"), null);
-});
-
 test("use configured or first published image model, never silently substitute unknown explicit choice", () => {
   const models = [{ name: "one", displayName: "Image One" }, { name: "two", displayName: "Image Two" }];
   assert.equal(defaultRequestedImageModel("Нарисуй картинку кота", models, "two"), "two");
@@ -54,7 +52,7 @@ function loadFixture(path, mocks = {}) {
   return mod.exports;
 }
 
-test("real chat handler uses photo and generator without asking a weak text provider", async () => {
+test("real chat handler routes contextual photo, generation and web through bounded planner", async () => {
   const calls = [];
   const publicResult = { title: "Fixture", url: "https://example.test/photo", snippet: "fixture" };
   let diskIndex = 0;
@@ -62,9 +60,13 @@ test("real chat handler uses photo and generator without asking a weak text prov
     ? [{ name: "fixture-image", api_key: "local-fixture-not-a-real-key", base_url: "https://image.example.test/v1" }] : [];
   const chat = loadFixture("src/lib/ai/proxy.server.ts", {
     "@/lib/ai/chat-intent": loadFixture("src/lib/ai/chat-intent.ts"),
+    "@/lib/ai/semantic-plan": loadFixture("src/lib/ai/semantic-plan.ts"),
+    "@/lib/ai/provider-usage": { parseProviderUsage: () => undefined },
+    "@/lib/ai/provider-usage.server": { measuredProviderFetch: (_headers, send) => send() },
     "@/lib/stickers": loadFixture("src/lib/stickers.ts"),
     "@/lib/ai/question-like": loadFixture("src/lib/ai/question-like.ts"),
     "@/lib/ai/reasoning": loadFixture("src/lib/ai/reasoning.ts"),
+    "@/lib/ai/reply-limit": loadFixture("src/lib/ai/reply-limit.ts"),
     "@/lib/ai/model-reaction-stream": { modelReactionStream: stream => stream },
     "@/lib/ai/model-profile": { modelProfile: () => ({ tools: "plain", core: "lite" }) },
     "@/lib/ai/agent-prompt": { buildSystemPrompt: () => ({ text: "fixture prompt" }) },
@@ -88,7 +90,7 @@ test("real chat handler uses photo and generator without asking a weak text prov
       },
       formatSearch: () => "fixture",
     },
-    "@/lib/ai/provider-router": { createProviderRouter: () => ({ send: () => assert.fail("no text-provider call") }) },
+    "@/lib/ai/provider-router": { createProviderRouter: () => ({ send: async () => { calls.push(["answer"]); return { failed:false, response:Response.json({ choices:[{ message:{ content:"Обычный ответ" }, finish_reason:"stop" }] }) }; } }) },
     "@/lib/ai/chat-rate.server": { checkChatRate: async () => 200 },
     "@/lib/ai/scenario-prompt.server": { readScenarioFlag: () => false },
     "@/lib/ai/memory": { isAboutUser: () => false, memoryNote: () => "" },
@@ -107,6 +109,20 @@ test("real chat handler uses photo and generator without asking a weak text prov
     "@/lib/security/net-guard": {
       isBlockedHost: () => false,
       publicFetch: async (url, init) => {
+        if (url === "https://text.example.test/v1/chat/completions") {
+          const body = JSON.parse(init.body);
+          assert.equal(body.stream, false);
+          assert.equal(body.tools, undefined);
+          const { current, conversation } = JSON.parse(body.messages[1].content);
+          const plan = current === photo ? { lane:"photo",brief:"самого уродливого животного" }
+            : current === "Давай сгеним фотку" ? {
+              lane:"image",brief:conversation.some(turn => turn.text === photo) ? "фотку: самого уродливого животного" : "",
+              authorization:"Давай сгеним фотку",
+            }
+            : current.includes("SSD") ? {lane:"web",brief:"актуальные цены на SSD"}
+            : {lane:"reply"};
+          return Response.json({ choices:[{ message:{ content:JSON.stringify(plan) } }] });
+        }
         assert.equal(url, "https://image.example.test/v1/images/generations");
         calls.push(["draw", JSON.parse(init.body).prompt]);
         return Response.json({ data: [{ b64_json: "a".repeat(160) }] });
@@ -140,9 +156,11 @@ test("real chat handler uses photo and generator without asking a weak text prov
   assert.match(await run([photo], { ...enabled, web: false }), /Поиск в интернете/);
   assert.match(await run([photo, "Давай сгеним фотку"], { ...enabled, image: false }), /Рисовать картинки/);
   assert.equal(calls.length, 2, "settings-off replies never call an external provider");
-  const searched = await run(["Привет, найди актуальные цены на SSD"], enabled);
+  const searched = await run(["А сколько вообще сейчас стоят эти SSD?"], enabled);
   assert.match(searched, /event: sources/);
   assert.match(searched, /Поиск выполнен/);
   assert.doesNotMatch(searched, /нет доступа/);
   assert.deepEqual(calls.slice(-2), [["search", "актуальные цены на SSD"], ["text"]]);
+  assert.match(await run(["Объясни алгоритм найди() без доступа к сети"], enabled), /Обычный ответ/);
+  assert.deepEqual(calls.at(-1), ["answer"], "a reserved word does not force a tool");
 });

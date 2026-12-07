@@ -1,7 +1,7 @@
 import { tinyfishKey } from "@/lib/ai/tinyfish.server";
 import { createSearchService, SearchFailure } from "@/lib/ai/search-service";
 import { formatSearch, parseDuckHtml, sourceRow, type WebSource } from "@/lib/ai/search-rank";
-import type { SearchProvider } from "@/lib/ai/search-types";
+import type { SearchEngine } from "@/lib/ai/search-engine";
 export type { WebSource };
 export { formatSearch };
 export { searchQuery } from "@/lib/ai/search-rank";
@@ -9,7 +9,7 @@ const AGENT = "VVVionSpace/3.0 (web search)";
 
 async function bodyText(response: Response): Promise<string> {
   if (!response.ok && response.status !== 202)
-    throw new SearchFailure(response.status === 429 ? "timeout" : "error");
+    throw new SearchFailure(response.status === 403 || response.status === 429 ? "blocked" : "error");
   const reader = response.body?.getReader();
   if (!reader) throw new SearchFailure("error");
   const chunks: Uint8Array[] = [];
@@ -40,72 +40,28 @@ export function searchRegion(query: string): { language: "ru" | "en"; location?:
   if (/росси|москв|петербург|russia|moscow/i.test(query)) return { language, location: "RU" };
   return { language };
 }
-async function fetchEngine(
-  engine: SearchProvider,
-  query: string,
-  signal: AbortSignal,
-): Promise<WebSource[]> {
+type SearchAdapter = (query: string, signal: AbortSignal) => Promise<WebSource[]>;
+
+async function fetchDuck(query: string, signal: AbortSignal): Promise<WebSource[]> {
   const region = searchRegion(query);
-  if (engine === "duck") {
-    const url = new URL("https://html.duckduckgo.com/html/");
-    url.searchParams.set("q", query);
-    url.searchParams.set("kl", region.location === "RU" ? "ru-ru" : "wt-wt");
-    const response = await fetch(url, {
-      headers: { accept: "text/html", "user-agent": AGENT },
-      signal,
-      redirect: "error",
-    });
-    const html = await bodyText(response);
-    if (
-      response.status === 202 ||
-      /anomaly\.js|anomaly-modal|bots use DuckDuckGo|challenge-form/i.test(html)
-    )
-      throw new SearchFailure("blocked");
-    return parseDuckHtml(html);
-  }
-  if (engine === "wikipedia") {
-    const url = new URL(`https://${region.language}.wikipedia.org/w/api.php`);
-    for (const [key, value] of Object.entries({
-      action: "query",
-      generator: "search",
-      gsrsearch: query,
-      gsrlimit: "4",
-      prop: "extracts|info",
-      inprop: "url",
-      exintro: "1",
-      explaintext: "1",
-      exchars: "600",
-      format: "json",
-    }))
-      url.searchParams.set(key, value);
-    const response = await fetch(url, {
-      headers: { accept: "application/json", "user-agent": AGENT },
-      signal,
-      redirect: "error",
-    });
-    const json = JSON.parse(await bodyText(response));
-    return Object.values(json.query?.pages ?? {}).flatMap((page: unknown) => {
-      const row = page as Record<string, unknown>;
-      const hit = sourceRow(row.title, row.fullurl, row.extract);
-      return hit ? [hit] : [];
-    });
-  }
-  const url = new URL(
-    engine === "tinyfish" ? "https://api.search.tinyfish.ai" : "https://freeserp.ai/api.php",
-  );
-  const headers: Record<string, string> = { accept: "application/json", "user-agent": AGENT };
-  if (engine === "tinyfish") {
-    const key = tinyfishKey();
-    if (!key) throw new SearchFailure("unavailable");
-    headers["x-api-key"] = key;
-    url.searchParams.set("query", query);
-    url.searchParams.set("language", region.language);
-    if (region.location) url.searchParams.set("location", region.location);
-  } else {
-    url.searchParams.set("index", "web");
-    url.searchParams.set("q", query);
-    url.searchParams.set("size", "10");
-  }
+  const url = new URL("https://html.duckduckgo.com/html/");
+  url.searchParams.set("q", query);
+  url.searchParams.set("kl", region.location === "RU" ? "ru-ru" : "wt-wt");
+  const response = await fetch(url, {
+    headers: { accept: "text/html", "user-agent": AGENT },
+    signal,
+    redirect: "error",
+  });
+  const html = await bodyText(response);
+  if (
+    response.status === 202 ||
+    /anomaly\.js|anomaly-modal|bots use DuckDuckGo|challenge-form/i.test(html)
+  )
+    throw new SearchFailure("blocked");
+  return parseDuckHtml(html);
+}
+
+async function fetchResults(url: URL, headers: Record<string, string>, signal: AbortSignal): Promise<WebSource[]> {
   const response = await fetch(url, { headers, signal, redirect: "error" });
   const json = JSON.parse(await bodyText(response));
   if (json.ok === false || !Array.isArray(json.results)) throw new SearchFailure("error");
@@ -116,6 +72,26 @@ async function fetchEngine(
     return hit ? [{ ...hit, publishedAt: dateOf(row.published_at ?? row.publishedAt ?? row.publicationdate) }] : [];
   });
 }
-export const searchWeb = createSearchService(fetchEngine, {
-  tinyfishReady: () => Boolean(tinyfishKey()),
-});
+
+const adapters = {
+  duck: fetchDuck,
+  tinyfish: async (query, signal) => {
+    const key = tinyfishKey();
+    if (!key) throw new SearchFailure("unavailable");
+    const region = searchRegion(query);
+    const url = new URL("https://api.search.tinyfish.ai");
+    url.searchParams.set("query", query);
+    url.searchParams.set("language", region.language);
+    if (region.location) url.searchParams.set("location", region.location);
+    return fetchResults(url, { accept: "application/json", "user-agent": AGENT, "x-api-key": key }, signal);
+  },
+  freeserp: async (query, signal) => {
+    const url = new URL("https://freeserp.ai/api.php");
+    url.searchParams.set("index", "web");
+    url.searchParams.set("q", query);
+    url.searchParams.set("size", "10");
+    return fetchResults(url, { accept: "application/json", "user-agent": AGENT }, signal);
+  },
+} satisfies Record<SearchEngine, SearchAdapter>;
+
+export const searchWeb = createSearchService((engine, query, signal) => adapters[engine](query, signal));

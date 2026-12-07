@@ -1,4 +1,5 @@
 import { useRef } from "react";
+import { isApp } from "@/lib/app-bridge";
 import { haptic } from "@/lib/haptic";
 
 export function useLongPress(onFire: () => void, ms = 450) {
@@ -13,8 +14,9 @@ export function useLongPress(onFire: () => void, ms = 450) {
   return {
     fired,
     onPointerDown(event: React.PointerEvent) {
-      if (event.pointerType === "mouse") return;
+      clear();
       fired.current = false;
+      if (!isApp() || event.pointerType === "mouse" || !event.isPrimary) return;
       x.current = event.clientX;
       y.current = event.clientY;
       clear();
@@ -34,7 +36,7 @@ export function useLongPress(onFire: () => void, ms = 450) {
       clear();
     },
     onContextMenu(event: React.MouseEvent) {
-      if (fired.current) event.preventDefault();
+      if (isApp() && fired.current) event.preventDefault();
     },
   };
 }

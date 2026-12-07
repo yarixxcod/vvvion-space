@@ -6,8 +6,8 @@ export const SEARCH_ENGINES = [
 
 export type SearchEngine = (typeof SEARCH_ENGINES)[number]["id"];
 
-export function isSearchEngine(value: string | null | undefined): value is SearchEngine {
-  return value === "duck" || value === "tinyfish" || value === "freeserp";
+export function isSearchEngine(value: unknown): value is SearchEngine {
+  return SEARCH_ENGINES.some(({ id }) => id === value);
 }
 
 export function searchEngineLabel(engine: SearchEngine): string {

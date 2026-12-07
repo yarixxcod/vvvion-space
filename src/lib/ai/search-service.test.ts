@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createSearchService } from "./search-service.ts";
+import { createSearchService, SearchFailure } from "./search-service.ts";
+import { cleanSearchSummary } from "./search-types.ts";
 import {
   httpUrl,
   rankSources,
@@ -16,57 +17,91 @@ const rows = (host: string, count = 2) =>
     snippet:
       "Vite documentation describes configuration, build tools and practical setup examples in detail.",
   }));
-test("a short weak result triggers backups; unavailable TinyFish makes no HTTP call", async () => {
-  const calls: string[] = [];
-  const search = createSearchService(
-    async (engine) => {
-      calls.push(engine);
-      return rows(engine === "duck" ? "vite.dev" : "example.com");
-    },
-    { hedgeMs: 5, budgetMs: 200 },
-  );
-  const result = await search("Vite documentation");
-  assert.deepEqual(calls, ["duck", "freeserp"]);
-  assert.equal(result.sources.length, 4);
-  assert.equal(result.summary.attempts.find((x) => x.engine === "tinyfish")?.status, "unavailable");
-  assert.equal((await search("Vite documentation")).summary.cached, true);
-  assert.equal(calls.length, 2);
-});
-test("strong primary avoids unnecessary fallback requests", async () => {
+test("even a short weak result only calls the selected engine", async () => {
   const calls: string[] = [];
   const search = createSearchService(async (engine) => {
     calls.push(engine);
-    return [...rows("vite.dev"), ...rows("docs.example.com")];
+    return rows("vite.dev", 1);
   });
-  assert.equal((await search("Vite documentation")).sources.length, 4);
-  assert.deepEqual(calls, ["duck"]);
+  const result = await search("Vite documentation", "freeserp");
+  assert.deepEqual(calls, ["freeserp"]);
+  assert.deepEqual(result.summary.used, ["freeserp"]);
+  assert.deepEqual(result.summary.attempts.map(x => [x.engine, x.status]), [["freeserp", "ok"]]);
+  assert.deepEqual(result.sources.map(x => x.engine), ["freeserp"]);
 });
-test("total timeout aborts all engines and reports unavailable", async () => {
-  const search = createSearchService(
-    async (_engine, _query, signal) =>
-      new Promise((_, reject) =>
-        signal.addEventListener("abort", () => reject(signal.reason), { once: true }),
-      ),
-    { budgetMs: 25, hedgeMs: 2, tinyfishReady: () => true },
-  );
-  const result = await search("Vite documentation");
-  assert.equal(result.summary.status, "unavailable");
-  assert.ok(result.summary.attempts.every((x) => x.status === "timeout"));
-});
-test("no encyclopedic substitution for current prices", async () => {
+
+test("cache is isolated by provider and immutable to callers", async () => {
   const calls: string[] = [];
-  const search = createSearchService(async (engine) => {
+  const search = createSearchService(async engine => {
+    calls.push(engine);
+    return rows(engine + ".example");
+  });
+  const first = await search("Vite documentation", "duck");
+  first.summary.used.push("wikipedia");
+  first.sources[0].url = "https://wrong.example";
+  const second = await search("Vite documentation", "tinyfish");
+  assert.equal(second.summary.cached, false);
+  assert.deepEqual(second.summary.used, ["tinyfish"]);
+  const cached = await search("Vite documentation", "duck");
+  assert.equal(cached.summary.cached, true);
+  assert.deepEqual(cached.summary.used, ["duck"]);
+  assert.match(cached.sources[0].url, /duck\.example/);
+  assert.deepEqual(calls, ["duck", "tinyfish"]);
+});
+
+test("timeout is bounded and never switches to another provider", async () => {
+  const calls: string[] = [];
+  const search = createSearchService(
+    async engine => { calls.push(engine); return new Promise(() => {}); },
+    { budgetMs: 15 },
+  );
+  const result = await search("Vite documentation", "tinyfish");
+  assert.equal(result.summary.status, "unavailable");
+  assert.deepEqual(calls, ["tinyfish"]);
+  assert.deepEqual(result.summary.attempts.map(x => [x.engine, x.status]), [["tinyfish", "timeout"]]);
+});
+
+test("no provider substitution for empty, blocked, or unconfigured searches", async () => {
+  const calls: string[] = [];
+  const empty = createSearchService(async (engine) => {
     calls.push(engine);
     return [];
   });
-  assert.equal((await search("Какая цена Vite сегодня?")).summary.status, "empty");
-  assert.ok(!calls.includes("wikipedia"));
+  assert.equal((await empty("Что такое Vite?", "freeserp")).summary.status, "empty");
+  const blocked = createSearchService(async (engine) => {
+    calls.push(engine);
+    throw new SearchFailure(engine === "tinyfish" ? "unavailable" : "blocked");
+  });
+  assert.equal((await blocked("Vite docs", "duck")).summary.attempts[0].status, "blocked");
+  assert.equal((await blocked("Vite docs", "tinyfish")).summary.attempts[0].status, "unavailable");
+  assert.deepEqual(calls, ["freeserp", "duck", "tinyfish"]);
+});
+
+test("historical combined evidence stays labelled as originally recorded", () => {
+  const old = cleanSearchSummary({
+    requested: "duck", used: ["freeserp", "duck", "wikipedia"], status: "found",
+    attempts: [{ engine: "wikipedia", status: "ok", count: 1, ms: 30 }],
+  });
+  assert.deepEqual(old?.used, ["freeserp", "duck", "wikipedia"]);
+  assert.equal(old?.attempts[0].engine, "wikipedia");
 });
 test("parent cancellation is propagated", async () => {
   const controller = new AbortController();
   controller.abort();
   const search = createSearchService(async () => []);
   await assert.rejects(search("Vite", "duck", controller.signal));
+});
+test("cancelling in flight aborts selected provider and is not converted to a fallback", async () => {
+  const controller = new AbortController();
+  const calls: string[] = [];
+  const search = createSearchService(async (engine, _query, signal) => {
+    calls.push(engine);
+    controller.abort(new Error("stop here"));
+    assert.equal(signal.aborted, true);
+    return [];
+  });
+  await assert.rejects(search("Vite", "freeserp", controller.signal), /stop here/);
+  assert.deepEqual(calls, ["freeserp"]);
 });
 test("query retains comparison and short technical names", () => {
   assert.equal(
@@ -97,17 +132,15 @@ test("empty search does not encourage fabricated current facts", () => {
   );
 });
 
-test("subdomains do not crowd out independent sources", async () => {
-  const search = createSearchService(async (engine) =>
-    engine === "duck"
-      ? [...rows("www.vite.dev"), ...rows("v3.vite.dev"), ...rows("docs.vite.dev")]
-      : rows("independent.example"),
+test("ranked results from a single engine still preserve source diversity", async () => {
+  const search = createSearchService(async () =>
+    [...rows("www.vite.dev"), ...rows("v3.vite.dev"), ...rows("docs.vite.dev"), ...rows("independent.example")],
   );
-  const result = await search("Vite documentation");
-  assert.equal(result.sources.filter((source) => source.url.includes("vite.dev")).length, 2);
-  assert.ok(result.sources.some((source) => source.engine === "freeserp"));
+  const result = await search("Vite documentation", "duck");
+  assert.equal(result.sources.filter(source => source.url.includes("vite.dev")).length, 2);
+  assert.ok(result.sources.some(source => source.url.includes("independent.example")));
+  assert.ok(result.sources.every(source => source.engine === "duck"));
 });
-
 test("response formatting does not pollute a technical documentation query", () => {
   assert.equal(
     searchQuery(
@@ -135,23 +168,6 @@ test("React does not match Preact by substring or URL", () => {
   );
 });
 
-test("fast reserve does not cancel a slower selected primary", async () => {
-  let primaryFinished = false;
-  const search = createSearchService(
-    async (engine) => {
-      if (engine === "duck") {
-        await new Promise((resolve) => setTimeout(resolve, 20));
-        primaryFinished = true;
-        return rows("vite.dev");
-      }
-      return [...rows("one.example"), ...rows("two.example")];
-    },
-    { budgetMs: 150, hedgeMs: 1 },
-  );
-  const result = await search("Vite documentation");
-  assert.equal(primaryFinished, true);
-  assert.ok(result.summary.used.includes("duck"));
-});
 test("technical query normalization preserves versions and specialized constraints", () => {
   assert.equal(
     searchQuery("Найди документацию Vite 5 для сборки React 18 приложения. Ответь кратко."),

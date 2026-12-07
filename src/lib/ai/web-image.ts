@@ -4,16 +4,13 @@ import { publicFetch } from "@/lib/security/net-guard";
 
 const MAX_IMAGE_BYTES = 4_000_000;
 const MAX_SEARCH_BYTES = 220_000;
-const COMMONS = "https://commons.wikimedia.org/w/api.php";
-const MEME_IMAGES = new Set(["imgflip.com", "i.imgflip.com"]);
-const COMMONS_IMAGES = new Set(["upload.wikimedia.org", "thumb.wikimedia.org"]);
 const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
 
 export const webImageTool = {
   type: "function" as const,
   function: {
     name: "send_web_image",
-    description: "Find an existing photo on Wikimedia Commons, a reaction meme on Imgflip, or use a public HTTPS image or source page URL. Attach the image and its source to the chat. Choose a precise query or a direct image URL.",
+    description: "Find and attach an existing image with its source. Supply a concise search query for the selected search engine or a public HTTPS image/page URL. Do not use this to generate an image.",
     parameters: {
       type: "object",
       properties: { query: { type: "string" }, url: { type: "string" } },
@@ -22,19 +19,25 @@ export const webImageTool = {
   },
 };
 
-async function readBytes(response: Response, limit: number) {
+async function readBytes(response: Response, limit: number, prefix = false) {
   const reader = response.body?.getReader();
   if (!reader) throw new Error("Пустой ответ");
   const chunks: Uint8Array[] = [];
   let size = 0;
   try {
-    if (!response.ok || Number(response.headers.get("content-length")) > limit) throw new Error("Не удалось загрузить файл");
+    if (!response.ok || (!prefix && Number(response.headers.get("content-length")) > limit)) throw new Error("Не удалось загрузить файл");
     for (;;) {
       const { value, done } = await reader.read();
       if (done) break;
+      if (value.byteLength > limit - size) {
+        if (!prefix) throw new Error("Файл слишком большой");
+        chunks.push(value.subarray(0, limit - size));
+        size = limit;
+        break;
+      }
       size += value.byteLength;
-      if (size > limit) throw new Error("Файл слишком большой");
       chunks.push(value);
+      if (prefix && size === limit) break;
     }
     return Buffer.concat(chunks, size);
   } finally {
@@ -64,120 +67,85 @@ function publicUrl(raw: unknown): URL | null {
 }
 
 type FoundImage = { dataUrl: string; source: Source };
-type ImageCandidate = { url: URL; source: Source; imageHosts?: ReadonlySet<string> };
+type ImageCandidate = { url: URL; source: Source };
+type ImageSearch = (query: string, signal: AbortSignal) => Promise<Source[]>;
 
-const MEME_WORD = /\b(?:memes?|reaction|facepalm)\b|(?:^|[^\p{L}])(?:мем[а-яё]*|реакци[а-яё]+)(?!\p{L})/iu;
-const COMPUTER_WORD = /\b(?:monitor|computer|pc|screen|display|hdmi)\b|(?:^|[^\p{L}])(?:монитор|компьютер|экран|дисплей)[а-яё]*/iu;
-const MEME_STOP = new Set(["meme", "memes", "reaction", "template", "funny", "the", "and", "for", "about", "with"]);
-
-function memeWords(value: string) {
-  return value.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(word => word.length >= 3 && !MEME_STOP.has(word));
-}
-
-async function searchMemes(query: string, signal: AbortSignal): Promise<ImageCandidate[]> {
-  if (COMPUTER_WORD.test(query)) {
-    return [{
-      url: new URL("https://imgflip.com/s/meme/Computer-Guy-Facepalm.jpg"),
-      source: { title: "Computer Guy Facepalm · Imgflip", url: "https://imgflip.com/memetemplate/Computer-Guy-Facepalm", snippet: "" },
-      imageHosts: MEME_IMAGES,
-    }];
-  }
-
-  if (/\bsuccess (?:kid|baby)\b|\b(?:victory|winner|winning|win)\b|(?:^|[^\p{L}])(?:побед[а-яё]*|выигр[а-яё]*)(?!\p{L})/iu.test(query)) {
-    return [{
-      url: new URL("https://i.imgflip.com/1bhk.jpg"),
-      source: { title: "Success Kid · Imgflip", url: "https://imgflip.com/memetemplate/Success-Kid", snippet: "" },
-      imageHosts: MEME_IMAGES,
-    }];
-  }
-
-  const terms = new Set(memeWords(query));
-  if (!terms.size) return [];
-  const response = await fetch("https://api.imgflip.com/get_memes", { signal, redirect: "error" });
-  const body = JSON.parse((await readBytes(response, MAX_SEARCH_BYTES)).toString()) as {
-    data?: { memes?: Array<{ id?: string; name?: string; url?: string }> };
+function pageImages(html: string, source: URL) {
+  // Only metadata and editorial images; never run page scripts or load icons,
+  // image grids, tracking pixels or backgrounds as a substitute for a photo.
+  const safeHtml = html.replace(/<!--[\s\S]*?(?:-->|$)|<(script|style|template)\b[^>]*>[\s\S]*?(?:<\/\1\s*>|$)/gi, "");
+  const metadata = previewMetadata(safeHtml, source.href);
+  const candidates = new Set<string>();
+  const add = (raw: string | undefined) => {
+    if (!raw || candidates.size >= 3) return;
+    try {
+      const url = publicUrl(new URL(raw.replace(/&amp;/gi, "&"), source).href);
+      if (!url || url.href === source.href || /(?:^|[\/_\-.])(?:logo|favicon|placeholder|avatar|pixel|spacer|sprite)(?:[\/_\-.]|$)/i.test(url.pathname)) return;
+      candidates.add(url.href);
+    } catch { /* malformed attribute */ }
   };
-  return (body.data?.memes ?? []).flatMap((meme) => {
-    const url = publicUrl(meme.url);
-    if (!url || !MEME_IMAGES.has(url.hostname) || !meme.name || !/^\d+$/.test(meme.id ?? "")) return [];
-    const words = memeWords(meme.name);
-    const score = words.filter(word => terms.has(word)).length;
-    if (score < 2 && !(terms.size === 1 && words.length === 1 && score === 1)) return [];
-    return [{
-      score, url, imageHosts: MEME_IMAGES,
-      source: { title: meme.name.slice(0, 130) + " · Imgflip", url: `https://imgflip.com/memetemplate/${meme.id}`, snippet: "" },
-    }];
-  }).sort((a, b) => b.score - a.score).slice(0, 2);
+  add(metadata.image);
+  const article = /<article\b[^>]*>([\s\S]*?)(?:<\/article\s*>|$)/i.exec(safeHtml)?.[1] ?? "";
+  for (const figure of article.matchAll(/<figure\b[^>]*>([\s\S]*?)(?:<\/figure\s*>|$)/gi)) {
+    const tag = /<img\b[^>]{1,3000}>/i.exec(figure[1])?.[0];
+    if (!tag) continue;
+    const attrs = new Map<string, string>();
+    for (const a of tag.matchAll(/([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/g)) {
+      const key = a[1].toLowerCase();
+      if (!attrs.has(key)) attrs.set(key, a[2] ?? a[3] ?? a[4]);
+    }
+    if (["width", "height"].some(key => {
+      const dimension = attrs.get(key);
+      return dimension && /^\d+$/.test(dimension) && Number(dimension) < 160;
+    })) continue;
+    add(attrs.get("data-src") || attrs.get("data-lazy-src") || attrs.get("src"));
+    if (candidates.size >= 3) break;
+  }
+  return { title: metadata.title, urls: [...candidates] };
 }
 
-async function searchImages(query: string, signal: AbortSignal): Promise<ImageCandidate[]> {
-  const endpoint = new URL(COMMONS);
-  endpoint.search = new URLSearchParams({
-    action: "query", format: "json", formatversion: "2", generator: "search",
-    gsrsearch: query, gsrnamespace: "6", gsrlimit: "5", prop: "imageinfo",
-    iiprop: "url|mime", iiurlwidth: "960",
-  }).toString();
-  const response = await fetch(endpoint, {
-    signal, redirect: "error",
-    headers: { accept: "application/json", "user-agent": "VVVionSpace/3.0 (https://vvvion.space/about)" },
-  });
-  const body = JSON.parse((await readBytes(response, MAX_SEARCH_BYTES)).toString()) as {
-    query?: { pages?: Array<{ index?: number; title?: string; imageinfo?: Array<{
-      url?: string; thumburl?: string; descriptionurl?: string; mime?: string;
-    }> }> };
-  };
-  return (body.query?.pages ?? []).sort((a, b) => (a.index ?? 0) - (b.index ?? 0)).flatMap((page) => {
-    const info = page.imageinfo?.[0];
-    if (!info || !IMAGE_TYPES.includes(info.mime ?? "")) return [];
-    const source = publicUrl(info.descriptionurl);
-    if (source?.hostname !== "commons.wikimedia.org") return [];
-    const urls = [...new Set([info.thumburl, info.url])];
-    return urls.flatMap((raw) => {
-      const url = publicUrl(raw);
-      if (!url || !COMMONS_IMAGES.has(url.hostname)) return [];
-      return [{ url, source: { title: page.title?.replace(/^File:/, "").slice(0, 140) || "Wikimedia Commons", url: source.href, snippet: "" }, imageHosts: COMMONS_IMAGES }];
-    });
-  }).slice(0, 3);
-}
-
-async function download({ url, source, imageHosts }: ImageCandidate, signal: AbortSignal, inspectPage = !imageHosts): Promise<FoundImage> {
+async function download({ url, source }: ImageCandidate, signal: AbortSignal, inspectPage = true): Promise<FoundImage> {
   for (let i = 0; i <= 2; i++) {
     signal.throwIfAborted();
     const init = {
       signal, redirect: "manual" as const,
       headers: { accept: [...IMAGE_TYPES, ...(inspectPage ? ["text/html;q=0.6"] : [])].join(", "), "user-agent": "VVVionSpace/3.0 (https://vvvion.space/about)" },
     };
-    const response = imageHosts
-      ? await fetch(url, init)
-      : await publicFetch(url.href, init, { hops: 0, timeoutMs: 5_000, ipv4Only: true });
+    const response = await publicFetch(url.href, init, { hops: 0, timeoutMs: 5_000, ipv4Only: true });
     if (response.status >= 300 && response.status < 400) {
       await response.body?.cancel().catch(() => undefined);
       const location = response.headers.get("location");
       const next = location && publicUrl(new URL(location, url).href);
-      if (!next || (imageHosts && !imageHosts.has(next.hostname))) break;
+      if (!next) break;
       url = next;
       continue;
     }
     const mime = response.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase() ?? "";
     if (inspectPage && mime === "text/html") {
-      const metadata = previewMetadata((await readBytes(response, MAX_SEARCH_BYTES)).toString(), url.href);
-      const image = publicUrl(metadata.image);
-      if (!image) break;
-      return download({ url: image, source: { title: metadata.title, url: url.href, snippet: "" } }, signal, false);
+      const page = pageImages((await readBytes(response, MAX_SEARCH_BYTES, true)).toString(), url);
+      const cited = { ...source, title: source.title || page.title, url: url.href };
+      for (const raw of page.urls) {
+        const image = publicUrl(raw);
+        if (!image || signal.aborted) continue;
+        try {
+          return await download({ url: image, source: cited }, signal, false);
+        } catch { /* try the next editorial candidate from this same page */ }
+      }
+      break;
     }
     if (!IMAGE_TYPES.includes(mime)) {
       await response.body?.cancel().catch(() => undefined);
       break;
     }
     const bytes = await readBytes(response, MAX_IMAGE_BYTES);
-    if (matchesImage(mime, bytes)) return { dataUrl: `data:${mime};base64,${bytes.toString("base64")}`, source };
+    if (matchesImage(mime, bytes)) return { dataUrl: `data:${mime};base64,${bytes.toString("base64")}`, source: { ...source, title: source.title || url.hostname } };
     break;
   }
   throw new Error("Изображение недоступно");
 }
 
-export async function findWebImage(input: Record<string, unknown>, parent: AbortSignal) {
-  const signal = AbortSignal.any([parent, AbortSignal.timeout(12_000)]);
+export async function findWebImage(input: Record<string, unknown>, parent: AbortSignal, search?: ImageSearch) {
+  const signal = AbortSignal.any([parent, AbortSignal.timeout(22_000)]);
   const url = publicUrl(input.url);
   const query = typeof input.query === "string" ? input.query.trim().slice(0, 150) : "";
   if (!url && query.length < 2) return null;
@@ -195,21 +163,27 @@ export async function findWebImage(input: Record<string, unknown>, parent: Abort
   }
 
   if (url) {
-    const found = await firstImage([{ url, source: { title: url.hostname, url: url.href, snippet: "" } }]);
+    const found = await firstImage([{ url, source: { title: "", url: url.href, snippet: "" } }]);
     if (found || signal.aborted || query.length < 2) return found;
   }
-  if (MEME_WORD.test(query)) {
-    const sourceSignal = AbortSignal.any([signal, AbortSignal.timeout(5_000)]);
-    const found = await firstImage(await searchMemes(query, sourceSignal).catch(() => []));
-    if (found || signal.aborted) return found;
+  if (!search || signal.aborted || query.length < 2) return null;
+  const sources = await search(query, signal);
+  const seen = new Set<string>(url ? [url.href] : []);
+  const candidates: ImageCandidate[] = [];
+  for (const source of sources) {
+    const page = publicUrl(source.url);
+    if (!page || seen.has(page.href)) continue;
+    seen.add(page.href);
+    candidates.push({ url: page, source });
+    if (candidates.length === 4) break;
   }
-  if (signal.aborted) return null;
-  return firstImage(await searchImages(query, signal).catch(() => []));
+  return firstImage(candidates);
 }
 
 
-export function createWebImageAttachment({ signal, attached, attach }: {
+export function createWebImageAttachment({ signal, attached, attach, search }: {
   signal: AbortSignal;
+  search?: ImageSearch;
   attached: () => boolean;
   attach: (image: FoundImage) => Promise<string | void>;
 }): (_name: string, args: unknown) => Promise<string> {
@@ -228,7 +202,7 @@ export function createWebImageAttachment({ signal, attached, attach }: {
     attempted.add(key);
     pending = true;
     try {
-      const found = await findWebImage({ query, url }, signal);
+      const found = await findWebImage({ query, url }, signal, search);
       if (!found || signal.aborted) return JSON.stringify({ error: "Не удалось найти или скачать подходящее изображение" });
       const error = await attach(found);
       return JSON.stringify(error ? { error } : { attached: true, source: found.source });

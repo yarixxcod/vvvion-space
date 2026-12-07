@@ -98,7 +98,39 @@ try {
       });
       page.setDefaultTimeout(15_000);
       await page.goto(base + "/?chat=share-browser-fixture&lang=ru");
-      await page.getByText("Только локальный диалог", { exact: true }).waitFor();
+      const message = page.getByText("Только локальный диалог", { exact: true });
+      await message.waitFor();
+      if (width === 390) {
+        const menu = page.locator("[data-message-actions]");
+        const held = () => message.dispatchEvent("pointerdown", {
+          pointerType: "touch", isPrimary: true, clientX: 90, clientY: 180, pointerId: 31,
+        });
+        await held();
+        const browserOwnsHold = await message.evaluate((node) => node.dispatchEvent(new PointerEvent("contextmenu", {
+          bubbles: true, cancelable: true, pointerType: "touch", clientX: 90, clientY: 180,
+        })));
+        assert.equal(browserOwnsHold, true, "the web handler does not cancel the browser's selection menu");
+        await delay(525);
+        assert.equal(await menu.count(), 0, "browser touch hold does not open VVVion actions");
+        await message.dispatchEvent("pointerup", { pointerType: "touch", isPrimary: true, pointerId: 31 });
+        await page.getByRole("button", { name: "Действия с сообщением", exact: true }).click();
+        await menu.getByRole("button", { name: "Скопировать", exact: true }).click();
+        const copied = page.locator('.vv-notice[data-position="top-center"]');
+        await copied.getByText("Скопировано", { exact: true }).waitFor();
+        const box = await copied.boundingBox();
+        assert.ok(box && box.y >= 0 && box.y + box.height < 200, "copy notice stays clear of the composer");
+        await copied.getByRole("button", { name: "Закрыть уведомление" }).click();
+        assert.deepEqual(await page.evaluate(() => window.fixtureClipboard.splice(0)), ["Только локальный диалог"]);
+        await page.evaluate(() => Object.defineProperty(navigator, "userAgent", {
+          configurable: true, value: navigator.userAgent + " vvvionApp/4.0.2",
+        }));
+        await held();
+        await menu.waitFor();
+        await message.dispatchEvent("pointerup", { pointerType: "touch", isPrimary: true, pointerId: 31 });
+        await page.keyboard.press("Escape");
+        await menu.waitFor({ state: "hidden" });
+        await page.evaluate(() => { delete navigator.userAgent; });
+      }
       await page.locator("[data-chat-header]").getByRole("button", { name: "Ещё", exact: true }).click();
       await page.getByRole("button", { name: "Поделиться диалогом", exact: true }).click();
       const dialog = page.getByRole("dialog", { name: "Ссылка на диалог" });
@@ -133,7 +165,7 @@ try {
       browser = null;
     }
   }
-  console.log("Share sheet: real publication, automatic/manual copy and denial stay inline at 320/390/820/1440px.");
+  console.log("Chat share: no browser long-press menu; preserved app hold, top copy feedback, real publication at 320/390/820/1440px.");
 } finally {
   await browser?.close();
   if (server?.exitCode === null) {

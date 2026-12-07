@@ -1,4 +1,4 @@
-import type { SearchEngine } from "./search-engine";
+import { isSearchEngine, type SearchEngine } from "./search-engine.ts";
 export type SearchProvider = SearchEngine | "wikipedia";
 export type SearchAttempt = {
   engine: SearchProvider;
@@ -21,16 +21,17 @@ export type SearchSummary = {
 export function cleanSearchSummary(value: unknown): SearchSummary | undefined {
   if (!value || typeof value !== "object") return;
   const row = value as Partial<SearchSummary>;
-  const engines = ["duck", "tinyfish", "freeserp", "wikipedia"];
+  // Keep truthful evidence in transcripts made before strict provider selection.
+  const isHistoricalProvider = (id: unknown): id is SearchProvider => id === "wikipedia" || isSearchEngine(id);
   if (
-    !engines.slice(0, 3).includes(row.requested ?? "") ||
+    !isSearchEngine(row.requested) ||
     !["found", "empty", "unavailable"].includes(row.status ?? "")
   )
     return;
   return {
     query: typeof row.query === "string" ? row.query.slice(0, 260) : "",
     requested: row.requested!,
-    used: Array.isArray(row.used) ? row.used.filter((x) => engines.includes(x)).slice(0, 4) : [],
+    used: Array.isArray(row.used) ? row.used.filter(isHistoricalProvider).slice(0, 4) : [],
     status: row.status!,
     durationMs:
       typeof row.durationMs === "number" && Number.isFinite(row.durationMs)
@@ -45,7 +46,7 @@ export function cleanSearchSummary(value: unknown): SearchSummary | undefined {
       ? row.attempts.slice(0, 4).flatMap((attempt) => {
           if (
             !attempt ||
-            !engines.includes(attempt.engine) ||
+            !isHistoricalProvider(attempt.engine) ||
             !["ok", "empty", "unavailable", "blocked", "timeout", "error", "skipped"].includes(
               attempt.status,
             )

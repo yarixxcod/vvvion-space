@@ -1,27 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { chatIntent, matchesMcpIntent } from "../src/lib/ai/chat-intent.ts";
+import { readSemanticPlan, selectPlannedConnections } from "../src/lib/ai/semantic-plan.ts";
 import { approxTextTokens, chatContextWindow, fitChatContext, rejectsContextLength, resolveChatTokenBudget, verifiedRouteCaps } from "../src/lib/ai/chat-context.ts";
 
-test("small talk doesn't load calendar, memory, web or image tool packages", () => {
-  for (const text of ["Привет, как дела?", "Меня зовут Алекс? What is the weather?", "Qwen модели"]) {
-    if (text.startsWith("Меня")) {
-      assert.equal(chatIntent(text).memory, true);
-      assert.equal(chatIntent(text).web, true);
-    } else {
-      assert.deepEqual(chatIntent(text), { calendar: false, web: false, webImage: false, image: false, files: false, memory: false });
-    }
-  }
-});
-test("explicit intent and short follow-on requests enable just the relevant packages", () => {
-  assert.equal(chatIntent("кездесу қос").calendar, true);
-  assert.equal(chatIntent("Подтверждаю", "перенеси встречу").calendar, true);
-  assert.equal(chatIntent("Спасибо", "перенеси встречу").calendar, false);
-  assert.equal(chatIntent("Найди фото кота").webImage, true);
-  assert.equal(chatIntent("Найди фото кота").image, false);
-  assert.equal(chatIntent("Выбираю вторую", "нарисуй кота").image, true);
-  assert.equal(matchesMcpIntent("Открой GitHub Projects", ["GitHub Projects"]), true);
-  assert.equal(matchesMcpIntent("Скажи что такое GitHub", ["Hub"]), false);
+test("the action validator fails closed on malformed responses and leaves plain answers alone", () => {
+  assert.equal(readSemanticPlan("Я уже всё сделал!", "Объясни, что такое искусство").lane, "reply");
+  assert.equal(readSemanticPlan(JSON.stringify({ lane: "reply" }), "Как дела?").lane, "reply");
+  assert.equal(readSemanticPlan(JSON.stringify({ lane: "arbitrary_tool" }), "План").lane, "reply");
 });
 test("context retains system and latest question and prunes whole old turns", () => {
   const sys = { role: "system", content: "Safe defaults." };
@@ -51,33 +36,15 @@ test("image defaults require a catalog model and do not override an explicit amb
   assert.equal(requestedImageModel("Нарисуй кота", catalog, "not-in-catalog"), null);
 });
 
-test("everyday web, existing-image and image-generation requests route without a manual search toggle", () => {
-  for (const prompt of [
-    "Поищи мне таблетки в Алматы", "Можешь, пожалуйста, найти где купить этот препарат?",
-    "Can you find me pharmacies in Warsaw?", "Қайдан сатып аламын?", "Где купить этот адаптер?",
-  ]) {
-    assert.equal(chatIntent(prompt).web, true, prompt);
-    assert.equal(chatIntent(prompt).image, false, prompt);
-  }
-  for (const prompt of ["Найди ошибку в коде", "Найди мне максимум функции", "Найди мой файл на Диске"]) {
-    assert.equal(chatIntent(prompt).web, false, prompt);
-  }
-  assert.equal(chatIntent("Найди и прикрепи мем про сон").webImage, true);
-  assert.equal(chatIntent("Скачай фото кота и кинь сюда").webImage, true);
-  assert.equal(chatIntent("Сгенерируй обложку альбома").image, true);
-  assert.equal(chatIntent("Create a banner for a photo exhibition").image, true);
+test("MCP capability is narrowed to the plan and existing account approval", () => {
+  const docs = { mode: "auto", label: "Example Docs" };
+  const weather = { mode: "always", label: "Weather MCP" };
+  const decode = (lane, target, user) => readSemanticPlan(JSON.stringify({ lane, brief: "local task", target }), user);
+  assert.deepEqual(selectPlannedConnections([docs, weather], decode("web", "Example Docs", "Погода в Алматы"), "Погода в Алматы"), []);
+  assert.deepEqual(selectPlannedConnections([docs, weather], decode("mcp", "Example Docs", "Открой каталог"), "Открой каталог"), []);
+  assert.deepEqual(selectPlannedConnections([docs, weather], decode("mcp", "Example Docs", "Открой Example Docs"), "Открой Example Docs"), [docs]);
+  assert.deepEqual(selectPlannedConnections([docs, weather], decode("mcp", "Weather MCP", "Сколько градусов в Алматы?"), "Сколько градусов в Алматы?"), [weather]);
 });
-
-test("approved MCP remains selectable without suppressing unrelated public search", async () => {
-  const { chooseChatMcp } = await import("../src/lib/ai/chat-intent.ts");
-  const docs = { mode: "auto", url: "https://docs.example.com/mcp", label: "Example Docs", enabledTools: ["find_document"] };
-  const weather = { mode: "always", url: "https://weather.example.com/mcp", label: "Weather MCP", enabledTools: ["conditions"] };
-  assert.deepEqual(chooseChatMcp([docs, weather], "Поищи мне таблетки", true), []);
-  assert.deepEqual(chooseChatMcp([docs, weather], "Найди тему в Example Docs", true), [docs]);
-  assert.deepEqual(chooseChatMcp([docs, weather], "Вызови find_document для статьи", false), [docs]);
-  assert.deepEqual(chooseChatMcp([docs, weather], "Сколько градусов в Алматы?", false), [weather]);
-});
-
 test("verified endpoint/model limits win and cached exact specs may only lower conservative fallbacks", () => {
   const routeA = { url: "https://first.example/v1/chat/completions", model: "vendor/model-1" };
   const routeB = { url: "https://second.example/v1/chat/completions", model: "vendor/model-2" };
