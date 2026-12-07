@@ -174,3 +174,15 @@ test("a growing tool receipt reserves model context even without an aggregate ca
   assert.equal(result.truncated, true);
   assert.match(result.text, /Контекст/);
 });
+
+test("only a final native model answer is eligible for a reaction", async () => {
+  for (const finish_reason of ["stop", "content_filter", "length"]) {
+    const result = await runAgentLoop({
+      ...base, signal: AbortSignal.timeout(1000), wire: [...base.wire],
+      send: async () => ({ failed: false, response: streaming(packet({ content: "Answer\n[[reaction:thumbs]]" }), packet({}, finish_reason), "[DONE]") }),
+      invoke: async () => { assert.fail("plain answer must not call a tool"); },
+    });
+    assert.equal(result.reactionReady, finish_reason === "stop" ? true : undefined);
+    assert.equal(Boolean(result.truncated), finish_reason === "length");
+  }
+});

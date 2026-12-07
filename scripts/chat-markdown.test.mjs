@@ -76,3 +76,11 @@ test("real streaming renderer keeps completed prose and closes partial code fenc
   const table=renderLive('| A | B |\n| --- | --- |\n| 1 | 2 |');
   assert.match(table,/<table/);
 });
+
+test("chat math is recognized in paragraphs and GFM cells, but never in code", () => {
+  const rendered = render(["Считаем $Z/A$.", "", "| Величина |", "| --- |", "| $Z/A$ |", "", "`$Z/A$`"].join("\n"));
+  assert.equal((rendered.match(/data-math-fallback=/g) ?? []).length, 2);
+  assert.match(rendered, /<td><span data-math-fallback/);
+  assert.match(rendered, /<code>\$Z\/A\$<\/code>/);
+  assert.doesNotMatch(rendered, /katex-error|@@MATH/);
+});

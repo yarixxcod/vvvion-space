@@ -3,7 +3,7 @@ import { effectiveReasoning, parseReasoningChoice, reasoningCapability, type Rea
 import { getPremium } from "@/lib/social/premium";
 import { VOICE_PROMPT } from "@/lib/ai/voice-turn";
 import {stickerMeaning} from "@/lib/stickers";
-import { CHAT_REACTION_PROMPT, chatReactions, isChatReaction, peelModelReaction, peelQuestionLike, type ChatReaction } from "@/lib/ai/question-like";
+import { chatReactions, isChatReaction, peelModelReaction, peelQuestionLike, type ChatReaction } from "@/lib/ai/question-like";
 import { readDraft, writeDraft } from "@/lib/ai/drafts";
 import { editUserTurn, finishUnstartedReply, waitForChatPreparation } from "@/lib/ai/chat-preparation";
 import { factsFromUserText, forgetNeedle, isAboutUser, memoryActive, memoryForChat, moveNewChatMemory, readMemory, upsertMemoryFacts, writeMemory } from "@/lib/ai/memory";
@@ -978,6 +978,7 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
       if (opts?.voice && stopRef.current) controller.abort();
       let acc = "";
       let reason = "";
+      let reaction: ChatReaction | undefined;
       let usage: Usage | undefined;
       let error: string | undefined;
       let stopped = false;
@@ -1001,7 +1002,7 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
             return {
                 ...item,
                 content: peeled.text,
-                modelReaction: forceSave && !error && !stopped && !truncated && peeled.text ? peeled.reaction : undefined,
+                modelReaction: forceSave && !error && !stopped && !truncated && peeled.text ? reaction ?? peeled.reaction : undefined,
                 reasoning: reason || undefined,
                 usage,
                 error,
@@ -1062,7 +1063,6 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
               opts?.voice ? VOICE_PROMPT : "",
               pluginNote({ calc: false, clock: false, brief: false, translate: false, ask: wantAsk }, trimmed),
               shownName.toLowerCase() === DEFAULT_NAME ? "" : `Тебя зовут «${shownName}». Если спрашивают, как тебя зовут, отвечай этим именем.`,
-              wantImage ? "" : CHAT_REACTION_PROMPT,
             ].filter(Boolean).join("\n\n"),
             personaId: readLivePersona() || undefined,
             temperature: provider.temperature,
@@ -1090,6 +1090,7 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
               acc += chunk;
               schedule();
             },
+            onReaction(value) { reaction = value; },
             onReason(chunk) {
               if (reason.length < 20_000) reason = (reason + chunk).slice(0, 20_000);
               schedule();

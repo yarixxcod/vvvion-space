@@ -29,3 +29,11 @@ test("a table grows only after its divider and each new row are complete", () =>
   assert.equal(stable(table + "\n| pending"), table);
   assert.equal(stable(table + "\n| one | two |\n| pending"), table + "\n| one | two |");
 });
+
+test("blank lines inside multiline display math do not split the formula", () => {
+  const math = ["$$", "a+b=c", "", "d+e=f", "$$"].join("\n");
+  assert.deepEqual(markdownChunks("Text\n\n" + math + "\n\nNext"), ["Text", math, "Next"]);
+  const bracket = String.raw`\[` + "\na+b=c\n\nd+e=f\n" + String.raw`\]`;
+  assert.deepEqual(markdownChunks("Text\n\n" + bracket + "\n\nNext"), ["Text", bracket, "Next"]);
+  assert.deepEqual(markdownChunks("Example `$$`\n\nNext"), ["Example `$$`", "Next"]);
+});

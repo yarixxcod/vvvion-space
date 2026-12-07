@@ -192,6 +192,41 @@ html.vv-lowend, html.vv-lowend *, html.vv-lowend *::before, html.vv-lowend *::af
 .msg-row:nth-last-child(-n+3),
 .msg-row.msg-live { content-visibility: visible; contain: none; }
 .msg-row.msg-live * { content-visibility: visible; }
+
+.vv-chat-thinking {
+  display: flex;
+  align-items: center;
+  gap: .6rem;
+  min-height: 2rem;
+  margin: .2rem 0 .45rem;
+  color: var(--muted);
+  font-size: 1.0625rem;
+  line-height: 1.4;
+  font-weight: 500;
+}
+.vv-chat-thinking-mark {
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
+  color: var(--fg);
+}
+.vv-chat-thinking-star {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.vv-chat-thinking-star-small { color: var(--accent); }
+@media (prefers-reduced-motion: no-preference) {
+  html:not(.vv-reduce-motion):not(.vv-lowend) .vv-chat-thinking-star {
+    animation: vv-chat-star-twinkle 2.2s ease-in-out infinite;
+  }
+  html:not(.vv-reduce-motion):not(.vv-lowend) .vv-chat-thinking-star-small {
+    animation-delay: -.8s;
+  }
+}
+@keyframes vv-chat-star-twinkle {
+  0%, 100% { opacity: .72; transform: scale(.88); }
+  45% { opacity: 1; transform: scale(1.06) rotate(7deg); }
+}
 .msg-row .prose-y,
 .msg-row .prose-y :is(h1, h2, h3, h4) { text-wrap: wrap; }
 @media (prefers-reduced-motion: no-preference) {

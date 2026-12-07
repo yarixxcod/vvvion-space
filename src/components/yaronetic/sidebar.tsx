@@ -8,7 +8,8 @@ import { replaceStickerTokens } from "@/lib/stickers";
 import { pushBackLayer, useGestureSurface } from "@/lib/app-back";
 import { useSwipe } from "@/lib/gestures/use-swipe";
 import { fill, ui, type Lang } from "@/lib/i18n";
-import { txNow, useLang } from "@/lib/lang";
+import { useLang } from "@/lib/lang";
+import { chatExportStem, chatMarkdown, downloadChatFile } from "@/lib/ai/chat-markdown-export";
 import { cn } from "@/lib/utils";
 import { haptic } from "@/lib/haptic";
 
@@ -22,41 +23,15 @@ function groupOf(ts: number, lang: Lang): string {
   return new Date(ts).toLocaleDateString(locale, { month: "long", year: "numeric" });
 }
 
-function download(filename: string, content: string, type: string) {
-  const blob = new Blob([content], { type });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = filename;
-  link.click();
-  URL.revokeObjectURL(url);
-}
-
-function slug(title: string) {
-  return (
-    title
-      .toLowerCase()
-      .replace(/[^\p{L}\p{N}]+/gu, "-")
-      .replace(/^-|-$/g, "")
-      .slice(0, 40) || "dialog"
-  );
-}
-
-export function exportChat(chat: Chat, format: "md" | "json") {
+export function exportChat(chat: Chat, format: "md" | "json", lang: Lang) {
   const title = showChatTitle(chat.title);
-  const name = slug(title);
   if (format === "json") {
-    download(`${name}.json`, JSON.stringify(chat, null, 2), "application/json");
-    toast(txNow({ ru: "Диалог экспортирован", en: "Chat exported", kk: "Диалог экспортталды" }));
-    return;
+    downloadChatFile(`${chatExportStem(title)}.json`, JSON.stringify(chat, null, 2), "application/json");
+  } else {
+    const file = chatMarkdown({ title, messages: chat.messages }, lang);
+    downloadChatFile(file.filename, file.content, "text/markdown");
   }
-  const lines = [`# ${title}`, ""];
-  for (const message of chat.messages) {
-    const who = message.role === "user" ? txNow({ ru: "Вы", en: "You", kk: "Сіз" }) : message.providerName || "vvvion.space";
-    lines.push(`## ${who}`, "", replaceStickerTokens(message.content || message.error || ""), "");
-  }
-  download(`${name}.md`, lines.join("\n"), "text/markdown");
-  toast(txNow({ ru: "Диалог экспортирован", en: "Chat exported", kk: "Диалог экспортталды" }));
+  toast(ui(lang, "exported"));
 }
 
 function readPins(): string[] {
@@ -576,10 +551,10 @@ function HistoryItem({
               <button type="button" className="press flex min-h-10 w-full items-center gap-2 rounded-xl px-2 text-left text-sm" onClick={() => { setMenu(false); onStartEdit(); }}>
                 <Pencil className="size-3.5" /> {ui(lang, "rename")}
               </button>
-              <button type="button" className="press flex min-h-10 w-full items-center gap-2 rounded-xl px-2 text-left text-sm" onClick={() => { setMenu(false); exportChat(chat, "md"); }}>
+              <button type="button" className="press flex min-h-10 w-full items-center gap-2 rounded-xl px-2 text-left text-sm" onClick={() => { setMenu(false); exportChat(chat, "md", lang); }}>
                 <Download className="size-3.5" /> {ui(lang, "downloadMd")}
               </button>
-              <button type="button" className="press flex min-h-10 w-full items-center gap-2 rounded-xl px-2 text-left text-sm" onClick={() => { setMenu(false); exportChat(chat, "json"); }}>
+              <button type="button" className="press flex min-h-10 w-full items-center gap-2 rounded-xl px-2 text-left text-sm" onClick={() => { setMenu(false); exportChat(chat, "json", lang); }}>
                 <FileJson className="size-3.5" /> {ui(lang, "downloadJson")}
               </button>
               <button type="button" className="press flex min-h-10 w-full items-center gap-2 rounded-xl px-2 text-left text-sm" onClick={() => { setMenu(false); onPin(); }}>

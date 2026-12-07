@@ -162,7 +162,8 @@ test("real outgoing attempts, retries and failures are counted without credentia
 test("reports actual cached token coverage and latency buckets in admin only", async (t) => {
   const { measured, db, flushAnalytics, admin } = await fixture(t);
   const headers = new Headers();
-  measured.tagProvider(headers, { model: "Existing", id: "approved", slot: 0, host: "example.com", upstream: "test", source: "chat" });
+  const [current] = (await db.query("select provider_id from catalog_providers where model_name='Existing'")).rows;
+  measured.tagProvider(headers, { model: "Existing", id: current.provider_id, slot: 0, host: "keep.example", upstream: "old", source: "chat" });
   const res = await measured.measuredProviderFetch(headers, async () => Response.json({
     choices: [{ message: { content: "not retained" } }],
     usage: { prompt_tokens: 20, completion_tokens: 10, prompt_tokens_details: { cached_tokens: 0 } },
@@ -181,6 +182,64 @@ test("reports actual cached token coverage and latency buckets in admin only", a
   assert.equal(row.p50HeadersMs, 250);
   assert.equal(row.p95FailureMs, null);
   assert.equal(JSON.stringify((await db.query("select * from provider_usage_hourly")).rows[0]).includes("not retained"), false);
+});
+
+test("retiring or editing a provider only changes the cards, never historical totals", async (t) => {
+  const { db, admin } = await fixture(t);
+  const [current] = (await db.query("select provider_id from catalog_providers where model_name='Existing'")).rows;
+  await db.exec(`
+    insert into catalog_models (name,display_name,base_url,api_key) values
+      ('Retired', 'Removed model', 'https://removed.example', 'fixture-key'),
+      ('Legacy', 'Legacy still configured', 'https://legacy.example', 'legacy-key'),
+      ('No key', 'Unusable model', 'https://unusable.example', '');
+    insert into catalog_providers (model_name,slot,provider_id,base_url,api_key,model_id)
+      values ('Retired',0,'retired-id','https://removed.example','fixture-key','retired'),
+             ('No key',0,'no-key-id','https://unusable.example','','unusable');
+    insert into chat_attempts (id,model,kind,mode,ok,total_tokens) values
+      ('a','old','builtin','chat',true,30),
+      ('b','Retired','builtin','chat',true,90),
+      ('c','Existing','builtin','chat',true,20),
+      ('d','Legacy','builtin','chat',true,30);
+  `);
+  const usage = async (model, id, host, upstream, n, estimatedCostUsd, daysAgo = 0) => {
+    await db.query(`insert into provider_usage_hourly
+      (bucket,model_name,provider_id,slot,provider_host,upstream_model,source,
+       requests,accepted,errors,elapsed_ms,headers_measured,headers_le_1000,headers_le_3000,
+       headers_le_10000,headers_le_30000,reported_usage,prompt_tokens,completion_tokens,cache_reported,cached_prompt_tokens,priced_usage,estimated_cost_usd)
+      values (now()-($7::int*interval '1 day'),$1,$2,0,$3,$4,'chat',
+        2,1,1,1800,1,1,1,1,1,1,$5,10,1,2,1,$6)`, [model,id,host,upstream,n,estimatedCostUsd,daysAgo]);
+  };
+  await usage("Existing", current.provider_id, "keep.example", "old", 20, "0.15");
+  await usage("Existing", current.provider_id, "inactive.example", "old", 10, "0.10");
+  await usage("Existing", current.provider_id, "keep.example", "obsolete-model-id", 10, "0.10");
+  await usage("Retired", "retired-id", "removed.example", "retired", 80, "0.3");
+  await usage("Legacy", "legacy:Legacy:0", "legacy.example", "Legacy", 20, "0.20");
+  await usage("No key", "no-key-id", "unusable.example", "unusable", 15, "0.25");
+  await usage("Existing", current.provider_id, "keep.example", "old", 400, "4.00", 15);
+  const before = await admin.chatStats();
+  assert.equal(before.tokens, 170);
+  assert.deepEqual(before.providers.map(x => x.id).sort(), [current.provider_id, "retired-id", "legacy:Legacy:0"].sort());
+  await db.exec(`delete from catalog_models where name='Retired';
+    update catalog_models set name='New alias',display_name='Renamed model' where name='Existing';
+    update catalog_providers set api_key='new-secret',slot=5 where model_name='New alias';`);
+  const result = await admin.chatStats();
+  assert.equal(result.tokens, before.tokens);
+  assert.equal(result.requests, before.requests);
+  assert.deepEqual(result.days, before.days);
+  assert.equal(result.models.reduce((n,m) => n+m.tokens,0), before.tokens);
+  assert.deepEqual(result.providerTotals, before.providerTotals);
+  assert.equal(result.providerTotals.requests, 12);
+  assert.equal(result.providerTotals.promptTokens, 155);
+  assert.equal(result.providerTotals.completionTokens, 60);
+  assert.equal(result.providerTotals.estimatedCostUsd, 1.1);
+  assert.deepEqual(result.providers.map(x => x.id).sort(), [current.provider_id, "legacy:Legacy:0"].sort());
+  const active = result.providers.find(x => x.id === current.provider_id);
+  assert.equal(active.model, "Renamed model");
+  assert.equal(active.slot, 5);
+  assert.equal(active.upstream, "old");
+  assert.equal(active.p50HeadersMs, 1000);
+  assert.equal(active.estimatedCostUsd, 0.15);
+  assert.equal((await db.query("select count(*)::int as n from provider_usage_hourly")).rows[0].n, 7);
 });
 
 test("the tenth provider is reached, in priority order, and each attempt is attributed", async (t) => {

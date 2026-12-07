@@ -17,12 +17,13 @@ import { loadableImageUrl } from "@/lib/social/disk-path";
 import type { ChatMessage, Usage } from "@/lib/ai/types";
 import { Markdown } from "@/components/yaronetic/markdown";
 import { copyText } from "@/lib/copy-text";
+import { stripChatCards } from "@/lib/ai/chat-card-fences";
 import { SelectText } from "@/components/yaronetic/select-text";
 import { looksLikeAscii } from "@/lib/ascii";
 import { replaceStickerTokens } from "@/lib/stickers";
 import { chatReactionIds, chatReactions, peelModelReaction, type ChatReaction } from "@/lib/ai/question-like";
 import { ModelFace, usePassingMood, type FaceVariant } from "@/components/yaronetic/model-face";
-import { LiveLine } from "@/components/yaronetic/live-status";
+import { ThinkingStatus } from "@/components/yaronetic/live-status";
 import { formatTime } from "@/lib/format-time";
 import { useGestureSurface } from "@/lib/app-back";
 import { useSwipe } from "@/lib/gestures/use-swipe";
@@ -596,11 +597,13 @@ function AssistantBubble({
   onReact?: (reaction: ChatReaction) => void;
 }) {
   const lang = useLang();
+  const copyableContent = stripChatCards(message.content).trim();
   const busyNotice = Boolean(message.error && isProviderNotice(message.error) && !diagnostics);
   const tokens = usageLine(message.usage);
   const wasStreaming = useRef(pending);
   if (pending) wasStreaming.current = true;
-  const waiting = pending && !message.content && !message.error && !message.imageUrl;
+  const waiting = pending && !message.content.trim() && !message.error && !message.stopped && !message.imageUrl && !stickers.length;
+  const showThinking = waiting && !message.web && !message.image && !message.steps?.some((step) => step.tool !== "plan");
   const mood = usePassingMood(
     message.error ? "oops" : waiting && message.image ? "draw" : waiting && message.web ? "seek" : waiting ? "think" : pending ? "talk" : message.content || message.imageUrl ? "happy" : "idle",
   );
@@ -671,21 +674,17 @@ function AssistantBubble({
           </span>
         </div>
         {usageOpen && tokens ? <p className="mb-1 text-xs text-faint tabular-nums">{tokens}</p> : null}
-        {waiting && !message.web && !message.image && !message.steps?.length ? (
-          <p className="mt-0.5 text-xs text-muted">
-            <LiveLine />
-          </p>
-        ) : null}
-        {message.steps?.length ? <AgentTrace steps={message.steps} pending={pending} /> : null}
+        {showThinking ? <ThinkingStatus /> : null}
+        {!showThinking && message.steps?.length ? <AgentTrace steps={message.steps} pending={pending} /> : null}
         {message.reasoning ? <Thought text={message.reasoning} /> : null}
         {continuing ? <p className="mb-2 text-sm text-muted">Ответ дописывается сам. Экран можно выключить.</p> : null}
         {pending && message.image && !src ? <ImagePlate /> : null}
-        {src ? <ChatPicture url={src} alt={message.content || "Сгенерированная картинка"} /> : null}
+        {src ? <ChatPicture url={src} alt={copyableContent || "Сгенерированная картинка"} /> : null}
         {message.web || message.sources?.length ? <SearchEvidence sources={message.sources} summary={message.search} pending={pending} failed={Boolean(message.error || message.stopped)} /> : null}
         {message.content ? (
           <div className={wasStreaming.current ? "vv-stream-answer" : undefined}>
-            <Markdown sources={message.sources} text={message.content} live={pending} askable={askable} askNote={askNote} onAsk={onAsk} />
-            {!pending?<LinkPreviews text={message.content}/>:null}
+            <Markdown allowCards sources={message.sources} text={message.content} live={pending} askable={askable} askNote={askNote} onAsk={onAsk} />
+            {!pending?<LinkPreviews text={copyableContent}/>:null}
           </div>
         ) : null}
         {message.error ? (
@@ -702,15 +701,15 @@ function AssistantBubble({
           {stickers.length ? <div className="mt-2 flex flex-wrap gap-2">{stickers.map((code, i) => <StickerImage key={code + "-" + i} code={code} className="size-36 max-w-full" />)}</div> : null}
           </div>}>
           {(close) => <>
-            {message.content ? <SpeakButton text={message.content} close={close} /> : null}
-            {message.content ? <MessageAction onClick={() => { close(); setPick(true); }}><TextSelect aria-hidden />{tx({ ru: "Выделить", en: "Select text", kk: "Мәтінді таңдау" })}</MessageAction> : null}
-            {message.content ? <MessageAction onClick={() => { close(); void copyText(markdownPlainText(replaceStickerTokens(message.content))); }}><Copy aria-hidden />{tx({ ru: "Скопировать", en: "Copy", kk: "Көшіру" })}</MessageAction> : null}
-            {onQuote && message.content ? <MessageAction onClick={() => { close(); onQuote(replaceStickerTokens(message.content).replace(/\s+/g, " ").trim().slice(0, 240)); }}><Reply aria-hidden />{tx({ ru: "Ответить", en: "Reply", kk: "Жауап беру" })}</MessageAction> : null}
+            {copyableContent ? <SpeakButton text={copyableContent} close={close} /> : null}
+            {copyableContent ? <MessageAction onClick={() => { close(); setPick(true); }}><TextSelect aria-hidden />{tx({ ru: "Выделить", en: "Select text", kk: "Мәтінді таңдау" })}</MessageAction> : null}
+            {copyableContent ? <MessageAction onClick={() => { close(); void copyText(markdownPlainText(replaceStickerTokens(copyableContent))); }}><Copy aria-hidden />{tx({ ru: "Скопировать", en: "Copy", kk: "Көшіру" })}</MessageAction> : null}
+            {onQuote && copyableContent ? <MessageAction onClick={() => { close(); onQuote(replaceStickerTokens(copyableContent).replace(/\s+/g, " ").trim().slice(0, 240)); }}><Reply aria-hidden />{tx({ ru: "Ответить", en: "Reply", kk: "Жауап беру" })}</MessageAction> : null}
             {canRegenerate ? <MessageAction onClick={() => { close(); onRegenerate(); }}><RefreshCw aria-hidden />{tx({ ru: "Ответить заново", en: "Regenerate reply", kk: "Жауапты қайта жазу" })}</MessageAction> : null}
             {onDelete ? <MessageAction danger onClick={() => { close(); onDelete(); }}><Trash2 aria-hidden />{tx({ ru: "Удалить", en: "Delete", kk: "Жою" })}</MessageAction> : null}
           </>}
         </MessageActionMenu>
-        {pick ? <SelectText text={replaceStickerTokens(message.content)} onClose={() => setPick(false)} /> : null}
+        {pick ? <SelectText text={replaceStickerTokens(copyableContent)} onClose={() => setPick(false)} /> : null}
       </div>
     </div>
   );
@@ -732,6 +731,7 @@ function ChatPicture({ url, alt }: { url: string; alt: string }) {
 }
 
 function Thought({ text }: { text: string }) {
+  const tx = useTx();
   const [open, setOpen] = useState(false);
   return (
     <div className="mb-2">
@@ -742,7 +742,7 @@ function Thought({ text }: { text: string }) {
         onClick={() => setOpen((value) => !value)}
       >
         <ChevronDown className={open ? "size-3.5 transition-transform" : "size-3.5 -rotate-90 transition-transform"} />
-        Ход мысли
+        {tx({ ru: "Ход мысли", en: "Reasoning", kk: "Ой барысы" })}
       </button>
       {open && text ? (
         <div className="mt-1 max-h-48 overflow-y-auto rounded-2xl border border-line bg-subtle px-3 py-2 text-xs leading-relaxed whitespace-pre-wrap text-muted">

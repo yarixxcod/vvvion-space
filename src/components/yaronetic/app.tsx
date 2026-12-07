@@ -7,7 +7,7 @@ import { RolePicker } from "./role-picker";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "@tanstack/react-router";
-import { Circle as CircleIcon, Languages, Moon, MoreHorizontal, Newspaper, PanelLeft, Search, Settings, Share2, Sun, X } from "lucide-react";
+import { Circle as CircleIcon, Download, Languages, Moon, MoreHorizontal, Newspaper, PanelLeft, Search, Settings, Share2, Sun, X } from "lucide-react";
 import { BackButton } from "@/components/yaronetic/back-button";
 import { toast, Toaster } from "sonner";
 import { DesktopQrSignIn } from "@/components/yaronetic/desktop-qr-sign-in";
@@ -20,8 +20,10 @@ import { InterestSurvey } from "@/components/yaronetic/interests";
 import { Mark } from "@/components/yaronetic/mark";
 import { ModelMenu } from "@/components/yaronetic/model-menu";
 import { MusicDock } from "@/components/yaronetic/music-dock";
-import { Sidebar } from "@/components/yaronetic/sidebar";
+import { exportChat, Sidebar } from "@/components/yaronetic/sidebar";
 import { copyText } from "@/lib/copy-text";
+import { stripChatCards } from "@/lib/ai/chat-card-fences";
+import { peelModelReaction } from "@/lib/ai/question-like";
 import { useStudio } from "@/components/yaronetic/use-studio";
 import { Wordmark } from "@/components/yaronetic/wordmark";
 import { artSrcSet } from "@/lib/art-srcset";
@@ -408,7 +410,8 @@ export function App({
 
   const copyLast = useCallback(() => {
     const last = [...studio.messages].reverse().find((item) => item.role === "assistant" && item.content);
-    if (last?.content) void copyText(last.content);
+    const content = last?.content ? stripChatCards(peelModelReaction(last.content, true).text).trim() : "";
+    if (content) void copyText(content);
   }, [studio.messages]);
 
   const shortcutApi = useMemo(
@@ -857,7 +860,21 @@ export function App({
       <MusicDock />
       <SoundBridge />
       {shareUrl ? <ShareSheet url={shareUrl} onClose={() => setShareUrl(null)} /> : null}
-      {headerMenu ? <HeaderMenu release={release} onClose={() => setHeaderMenu(false)} onShare={() => void shareDialog()} onTheme={() => studio.setTheme(studio.theme === "dark" ? "light" : "dark")} theme={studio.theme} onSettings={() => { setHeaderMenu(false); setSettings(true); }} shareDisabled={studio.messages.length === 0 || streamingHere || sharing} /> : null}
+      {headerMenu ? (
+        <HeaderMenu
+          release={release}
+          onClose={() => setHeaderMenu(false)}
+          onShare={() => void shareDialog()}
+          onDownload={() => {
+            if (activeChat && studio.searchHistoryReady && !streamingHere) exportChat(activeChat, "md", lang);
+          }}
+          downloadDisabled={!activeChat?.messages.length || !studio.searchHistoryReady || streamingHere}
+          onTheme={() => studio.setTheme(studio.theme === "dark" ? "light" : "dark")}
+          theme={studio.theme}
+          onSettings={() => { setHeaderMenu(false); setSettings(true); }}
+          shareDisabled={studio.messages.length === 0 || streamingHere || sharing}
+        />
+      ) : null}
       {keysOpen ? <KeysSheet onClose={() => setKeysOpen(false)} /> : null}
       {signIn && !studio.needAccount ? <SignInSheet onClose={() => setSignIn(false)} /> : null}
       {tour != null ? (
@@ -1209,6 +1226,8 @@ function HeaderMenu({
   release,
   onClose,
   onShare,
+  onDownload,
+  downloadDisabled,
   onTheme,
   theme,
   onSettings,
@@ -1217,6 +1236,8 @@ function HeaderMenu({
   release: boolean;
   onClose: () => void;
   onShare: () => void;
+  onDownload: () => void;
+  downloadDisabled: boolean;
   onTheme: () => void;
   theme: string;
   onSettings: () => void;
@@ -1232,6 +1253,7 @@ function HeaderMenu({
         </button>
       </div>
       <MenuRow icon={<Share2 className="size-4" />} label={ui(lang, "shareDialog")} disabled={shareDisabled} onClick={() => { onClose(); onShare(); }} />
+      <MenuRow icon={<Download className="size-4" />} label={ui(lang, "downloadMd")} disabled={downloadDisabled} onClick={() => { onClose(); onDownload(); }} />
       <MenuRow icon={theme === "dark" ? <Sun className="size-4" /> : <Moon className="size-4" />} label={theme === "dark" ? ui(lang, "lightTheme") : ui(lang, "darkTheme")} onClick={() => { onTheme(); onClose(); }} />
       <div className="flex min-h-12 items-center gap-3 rounded-2xl px-1.5">
         <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-subtle text-muted">

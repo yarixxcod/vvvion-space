@@ -633,6 +633,10 @@ export type ChatStats = {
   tokens: number;
   days: { day: string; requests: number; tokens: number }[];
   models: { model: string; requests: number; tokens: number; icon: string }[];
+  providerTotals: {
+    requests: number; reportedUsage: number; promptTokens: number; completionTokens: number;
+    cacheReported: number; cachedPromptTokens: number; pricedUsage: number; estimatedCostUsd: number;
+  };
   providers: {
     model: string; id: string; slot: number; host: string; upstream: string; source: string;
     requests: number; accepted: number; errors: number; avgMs: number;
@@ -687,6 +691,50 @@ export const chatStats = createServerFn({ method: "GET" })
       order by coalesce(sum(a.total_tokens), 0) desc, count(*) desc
       limit 8
     `;
+    // This summary is independent of the current catalogue. Retiring or editing
+    // a provider must not rewrite history or change the 14-day accounting.
+    const [providerTotals] = await sql<{
+      requests: number; reported_usage: number; prompt_tokens: number; completion_tokens: number;
+      cache_reported: number; cached_prompt_tokens: number;
+      priced_usage: number; estimated_cost_usd: number | string;
+    }>`
+      select coalesce(sum(requests),0)::bigint as requests,
+        coalesce(sum(reported_usage),0)::bigint as reported_usage,
+        coalesce(sum(prompt_tokens),0)::bigint as prompt_tokens,
+        coalesce(sum(completion_tokens),0)::bigint as completion_tokens,
+        coalesce(sum(cache_reported),0)::bigint as cache_reported,
+        coalesce(sum(cached_prompt_tokens),0)::bigint as cached_prompt_tokens,
+        coalesce(sum(priced_usage),0)::bigint as priced_usage,
+        coalesce(sum(estimated_cost_usd),0) as estimated_cost_usd
+      from provider_usage_hourly where bucket >= now()-interval '14 days'
+    `;
+    // Match the catalogue target identity, not its editable slot/label or its
+    // credential value. A key rotation keeps the card; changing host or
+    // upstream hides the previous route but still includes it in the summary.
+    const catalogue = await sql<{
+      model_name: string; display_name: string; provider_id: string; slot: number;
+      base_url: string | null; model_id: string | null; has_key: boolean;
+    }>`
+      select c.name as model_name, coalesce(nullif(c.display_name,''),c.name) as display_name,
+        coalesce(cp.provider_id, 'legacy:' || c.name || ':0') as provider_id,
+        coalesce(cp.slot,0)::int as slot,
+        case when cp.provider_id is not null then cp.base_url else c.base_url end as base_url,
+        cp.model_id,
+        btrim(coalesce(case when cp.provider_id is not null then cp.api_key else c.api_key end,'')) <> '' as has_key
+      from catalog_models c left join catalog_providers cp on cp.model_name = c.name
+      where lower(c.name) not like 'service:%'
+    `;
+    const active = catalogue.flatMap((entry) => {
+      let host: string;
+      try { host = new URL(entry.base_url?.trim() || "https://api.x.ai/v1").hostname; }
+      catch { return []; }
+      const usesXaiFallback = (host === "api.x.ai" || host.endsWith(".x.ai")) && Boolean(process.env.XAI_API_KEY);
+      if (!entry.has_key && !usesXaiFallback) return [];
+      return [{
+        model_name: entry.model_name, model: entry.display_name, id: entry.provider_id,
+        slot: entry.slot, host, upstream: entry.model_id?.trim() || entry.model_name,
+      }];
+    });
     const providers = await sql<{
       model: string; id: string; slot: number; host: string; upstream: string; source: string;
       requests: number; accepted: number; errors: number; avg_ms: number;
@@ -696,7 +744,11 @@ export const chatStats = createServerFn({ method: "GET" })
       reported_usage: number; prompt_tokens: number; completion_tokens: number;
       cache_reported: number; cached_prompt_tokens: number;
     }>`
-      select coalesce(nullif(c.display_name,''),p.model_name) as model,p.provider_id as id,coalesce(max(cp.slot),max(p.slot))::int as slot,p.provider_host as host,p.upstream_model as upstream,p.source,
+      with active as (
+        select * from jsonb_to_recordset(${JSON.stringify(active)}::jsonb)
+          as t(model_name text, model text, id text, slot int, host text, upstream text)
+      )
+      select cp.model,p.provider_id as id,cp.slot,p.provider_host as host,p.upstream_model as upstream,p.source,
         sum(p.requests)::bigint as requests,sum(p.accepted)::bigint as accepted,sum(p.errors)::bigint as errors,
         (sum(p.elapsed_ms)/greatest(sum(p.requests),1))::int as avg_ms,
         sum(p.headers_measured)::bigint as sampled,sum(p.headers_le_250)::bigint as h250,
@@ -709,12 +761,27 @@ export const chatStats = createServerFn({ method: "GET" })
         sum(p.reported_usage)::bigint as reported_usage,sum(p.prompt_tokens)::bigint as prompt_tokens,
         sum(p.completion_tokens)::bigint as completion_tokens,sum(p.cache_reported)::bigint as cache_reported,
         sum(p.cached_prompt_tokens)::bigint as cached_prompt_tokens
-      from provider_usage_hourly p left join catalog_models c on c.name=p.model_name
-      left join catalog_providers cp on cp.provider_id=p.provider_id and cp.model_name=p.model_name
+      from provider_usage_hourly p
+      join lateral (
+        select a.model_name,a.model,a.slot from active a
+        where a.id=p.provider_id and a.host=p.provider_host and a.upstream=p.upstream_model
+        order by (a.model_name=p.model_name) desc,a.model_name,a.slot limit 1
+      ) cp on true
       where p.bucket >= now()-interval '14 days'
-      group by 1,p.provider_id,p.provider_host,p.upstream_model,p.source order by sum(p.estimated_cost_usd) desc,sum(p.requests) desc limit 100`;
+      group by cp.model_name,cp.model,cp.slot,p.provider_id,p.provider_host,p.upstream_model,p.source
+      order by sum(p.estimated_cost_usd) desc,sum(p.requests) desc limit 100`;
     const row = totals[0];
     return {
+      providerTotals: {
+        requests: Number(providerTotals?.requests ?? 0),
+        reportedUsage: Number(providerTotals?.reported_usage ?? 0),
+        promptTokens: Number(providerTotals?.prompt_tokens ?? 0),
+        completionTokens: Number(providerTotals?.completion_tokens ?? 0),
+        cacheReported: Number(providerTotals?.cache_reported ?? 0),
+        cachedPromptTokens: Number(providerTotals?.cached_prompt_tokens ?? 0),
+        pricedUsage: Number(providerTotals?.priced_usage ?? 0),
+        estimatedCostUsd: Number(providerTotals?.estimated_cost_usd ?? 0),
+      },
       providers: providers.map(p => {
         const samples = [p.h250,p.h1000,p.h3000,p.h10000,p.h30000].map(Number);
         const failures = [p.f250,p.f1000,p.f3000,p.f10000,p.f30000].map(Number);

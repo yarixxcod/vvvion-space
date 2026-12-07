@@ -1,0 +1,79 @@
+.vv-inline-card {
+  min-width: 0;
+  max-width: 100%;
+  margin-block: .8rem;
+  padding: clamp(.75rem, 3vw, 1.15rem);
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: var(--elev);
+  color: var(--fg);
+  overflow-wrap: anywhere;
+  -webkit-user-select: none;
+  user-select: none;
+  font-size: .94rem;
+  line-height: 1.5;
+}
+
+.vv-inline-card-status {
+  color: var(--muted);
+  font-size: .875rem;
+}
+
+.vv-inline-card :is(h3, h4, p, ul, ol, dl, table) { margin-block: .6rem; }
+.vv-inline-card :first-child { margin-block-start: 0; }
+.vv-inline-card :last-child { margin-block-end: 0; }
+
+.vv-inline-card .vv-card-summary {
+  padding-inline-start: .8rem;
+  border-inline-start: 2px solid var(--accent);
+}
+
+.vv-inline-card .vv-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  gap: .55rem;
+}
+
+.vv-inline-card .vv-card-metric {
+  min-width: 0;
+  padding: .6rem .75rem;
+  border: 1px solid var(--line);
+  border-radius: .7rem;
+  background: var(--bg);
+}
+
+.vv-inline-card .vv-card-label { display: block; color: var(--muted); font-size: .81rem; }
+.vv-inline-card .vv-card-value { display: block; font-size: 1.17rem; font-weight: 650; font-variant-numeric: tabular-nums; }
+.vv-inline-card .vv-card-badge {
+  display: inline-block;
+  padding: .13em .56em;
+  border-radius: .55em;
+  background: var(--subtle);
+  font-size: .8em;
+}
+
+.vv-inline-card .vv-card-accent { color: var(--accent); }
+.vv-inline-card .vv-card-muted { color: var(--muted); }
+.vv-inline-card .vv-card-positive { color: var(--ok); }
+.vv-inline-card .vv-card-warning { color: var(--danger); }
+
+.vv-inline-card .vv-card-table-scroll {
+  max-width: 100%;
+  margin-block: .6rem;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: .72rem;
+}
+
+.vv-inline-card table {
+  width: max-content;
+  min-width: 100%;
+  max-width: 46rem;
+  margin: 0;
+  border-collapse: collapse;
+  text-align: start;
+}
+
+.vv-inline-card :is(th, td) { min-width: 4rem; max-width: 20rem; }
+.vv-inline-card th { background: var(--subtle); }
+.vv-inline-card caption { padding: .5rem .6rem; color: var(--muted); text-align: start; }

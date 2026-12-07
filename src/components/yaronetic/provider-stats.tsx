@@ -1,18 +1,30 @@
 import type { ChatStats } from "@/lib/social/admin";
-export function ProviderStats({ rows }: { rows: ChatStats["providers"] }) {
+export function ProviderStats({ rows, totals }: { rows: ChatStats["providers"]; totals: ChatStats["providerTotals"] }) {
   const max = Math.max(1, ...rows.map((row) => row.requests));
   const num = (n: number) => n.toLocaleString("ru-RU");
+  const usd = (value: number) => value.toLocaleString("ru-RU", {
+    style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 8,
+  });
   const ms = (value: ChatStats["providers"][number]["p50HeadersMs"]) =>
     typeof value === "number" ? `≤${num(value)} мс` : value ? ">30 000 мс" : "—";
   return (
     <section className="mt-4 rounded-3xl border border-line bg-elev p-4">
       <h4 className="text-sm font-semibold">Куда уходят запросы</h4>
       <p className="mt-1 text-xs leading-relaxed text-muted">
-        Реальные HTTP-попытки за 14 дней. Повторы и обращения инструментов считаются отдельно.
+        Карточки только действующих провайдеров с обращениями за 14 дней. В общей сумме учитываются и удалённые. Повторы и обращения инструментов считаются отдельно.
         «Принято» — HTTP 2xx, а не гарантия полного ответа. Токены считаются только по данным провайдера. p50/p95 — границы интервалов до HTTP-заголовков или завершения неудачной попытки. Это не время до первого токена. Строки с учтёнными расходами идут первыми.
       </p>
+      {totals && <div className="mt-3 space-y-1 rounded-2xl border border-line bg-bg p-3 text-xs text-muted">
+        <p className="text-sm font-medium">Все провайдеры за 14 дней</p>
+        <p>HTTP-попытки: {num(totals.requests)}</p>
+        {totals.reportedUsage > 0 && <p>
+          Токены: {num(totals.promptTokens)} вход · {num(totals.completionTokens)} выход
+          {totals.cacheReported > 0 && ` · Из кэша: ${num(totals.cachedPromptTokens)}`}
+        </p>}
+        {totals.pricedUsage > 0 && <p>Оценка расходов: {usd(totals.estimatedCostUsd)} ({num(totals.pricedUsage)} ответов с настроенной ценой и полными данными)</p>}
+      </div>}
       {!rows.length ? (
-        <p className="mt-4 text-sm text-muted">Пока обращений к провайдерам нет.</p>
+        <p className="mt-4 text-sm text-muted">За этот период к действующим провайдерам обращений нет.</p>
       ) : (
         <ul className="mt-4 space-y-3">
           {rows.map((p) => (
@@ -56,7 +68,7 @@ export function ProviderStats({ rows }: { rows: ChatStats["providers"] }) {
                 {p.cacheReported > 0 ? ` · Из кэша: ${num(p.cachedPromptTokens)} (${num(p.cacheReported)} ответов с данными о кэше)` : " · Провайдер не сообщил о кэше"}
               </p>}
               {p.pricedUsage > 0 && <p className="mt-1 text-xs text-muted">
-                Оценка расходов: {p.estimatedCostUsd.toLocaleString("ru-RU", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 8 })} ({num(p.pricedUsage)} ответов с настроенной ценой и полными данными)
+                Оценка расходов: {usd(p.estimatedCostUsd)} ({num(p.pricedUsage)} ответов с настроенной ценой и полными данными)
               </p>}
             </li>
           ))}

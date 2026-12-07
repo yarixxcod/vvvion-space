@@ -1,3 +1,4 @@
+import { isChatReaction, type ChatReaction } from "./question-like";
 import type { ReasoningChoice } from "@/lib/ai/reasoning";
 import { cleanSearchSummary, type SearchSummary } from "./search-types";
 import type { ChatTurn, Source, Usage } from "@/lib/ai/types";
@@ -37,6 +38,7 @@ export type StreamPayload = {
 type Handlers = {
   signal: AbortSignal;
   onDelta: (text: string) => void;
+  onReaction?: (reaction: ChatReaction) => void;
   onReason?: (text: string) => void;
   onUsage: (usage: Usage) => void;
   onLimit?: (remainingPct: number) => void;
@@ -124,13 +126,14 @@ function parseEvent(raw: string, handlers: Handlers) {
     else if (line.startsWith("data:")) data += line.slice(5).trim();
   }
   if (!data) return;
-  let json: { text?: string; message?: string; detail?: string; usage?: Usage; truncated?: boolean; url?: string; sources?: Source[]; search?: SearchSummary; remainingPct?: number; id?: string; tool?: string; label?: string; status?: "running" | "done" | "error"; entries?: string[]; revision?: number };
+  let json: { reaction?: unknown; text?: string; message?: string; detail?: string; usage?: Usage; truncated?: boolean; url?: string; sources?: Source[]; search?: SearchSummary; remainingPct?: number; id?: string; tool?: string; label?: string; status?: "running" | "done" | "error"; entries?: string[]; revision?: number };
   try {
     json = JSON.parse(data) as typeof json;
   } catch {
     return;
   }
   if (event === "delta" && json.text) handlers.onDelta(json.text);
+  else if (event === "reaction" && isChatReaction(json.reaction)) handlers.onReaction?.(json.reaction);
   else if (event === "reason" && json.text) handlers.onReason?.(json.text);
   else if (event === "usage" && json.usage) handlers.onUsage(json.usage);
   else if (event === "limit" && typeof json.remainingPct === "number") handlers.onLimit?.(json.remainingPct);

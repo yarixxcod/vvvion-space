@@ -56,3 +56,38 @@ test("html with dense css stays a code fence", () => {
   assert.equal(fenceAscii(closed).includes("```ascii"), false);
   assert.match(fenceAscii(closed), /```html/);
 });
+
+test("fraction expressions in text and table cells are inline math", () => {
+  const source = "Считаем $Z/A$ аддитивно и $β \u2248 0.88$.\n\n| Материал | $Z/A$ |\n| --- | --- |\n| Бетон | 0,5 |";
+  const prepared = prepareMath(source);
+  assert.deepEqual(prepared.slots.map(({tex, display, raw}) => ({tex, display, raw})), [
+    { tex: "Z/A", display: false, raw: "$Z/A$" },
+    { tex: "β ≈ 0.88", display: false, raw: "$β ≈ 0.88$" },
+    { tex: "Z/A", display: false, raw: "$Z/A$" },
+  ]);
+  assert.match(prepared.text, /\| Материал \| @@MATH2@@ \|/);
+  for (const {tex} of prepared.slots) assert.match(katex.renderToString(tex, {throwOnError:true,strict:"ignore"}), /katex/);
+});
+
+test("the concrete composition from the mobile report renders, even with an ungrouped text and double subscript", () => {
+  const source = String.raw`$$\left(\frac{Z}{A}\right)_\text{бетон} \approx 0{,}50 \qquad \left(\frac{Z}{A}\right)_\text{Al} = 0{,}482 \qquad \left(\frac{Z}{A}\right)_\text{CH}_2 = 0{,}571$$`;
+  const prepared = prepareMath(source);
+  assert.equal(prepared.slots.length, 1);
+  assert.match(prepared.slots[0]!.tex, /_\{\\text\{CH\}_2\}/);
+  assert.equal(prepared.slots[0]!.raw, source);
+  const html = katex.renderToString(prepared.slots[0]!.tex, { displayMode: true, throwOnError: true, strict: "ignore" });
+  assert.match(html, /katex-display/);
+  assert.doesNotMatch(html, /katex-error/);
+});
+
+test("works around escaped currency, multi-backtick examples and open or long Markdown fences", () => {
+  const code = ["~~~~md", "$x$", "~~~", "$y$", "~~~~", "$a$", "`` `$f$` `` $b$", "````md", "$c$", "```", "$d$"].join("\n");
+  const fenced = prepareMath(code);
+  assert.deepEqual(fenced.slots.map(slot => slot.tex), ["a", "b"]);
+  assert.match(fenced.text, /~~~~md\n\$x\$\n~~~\n\$y\$\n~~~~/);
+  assert.match(fenced.text, /````md\n\$c\$\n```\n\$d\$/);
+  const money = prepareMath(String.raw`Budget: $18 and $24. Range: $10–$20. Price \$50. Formula: $x + y$.`);
+  assert.deepEqual(money.slots.map(slot => slot.tex), ["x + y"]);
+  assert.match(money.text, /\$18 and \$24/);
+  assert.match(money.text, /\\\$50/);
+});

@@ -336,7 +336,8 @@ export async function finishCloudReply(
     else delete next.stopped;
     const imageUrl = keepImageUrl(patch.imageUrl);
     if (imageUrl) next.imageUrl = imageUrl;
-    if (isChatReaction(patch.modelReaction)) next.modelReaction = patch.modelReaction;
+    if (!next.live && !next.stopped && !next.error && !next.truncated && next.content.trim() && isChatReaction(patch.modelReaction))
+      next.modelReaction = patch.modelReaction;
     else delete next.modelReaction;
     messages[index] = next;
     const serialized = JSON.stringify(messages);

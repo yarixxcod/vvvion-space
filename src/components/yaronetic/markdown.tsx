@@ -2,7 +2,7 @@ import {ChatLink} from "./chat-link";
 import {markdownChunks,stabilizeMarkdown} from "@/lib/ai/stream-markdown";
 import type { Source } from "@/lib/ai/types";
 import { httpUrl, sourceKey } from "@/lib/ai/search-rank";
-import { createContext, useContext, memo, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useContext, memo, useEffect, useMemo, useState, lazy, Suspense, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -16,6 +16,9 @@ import { parseQuestionBlock, splitQuestionText } from "@/lib/ai/question";
 import { splitRich, type StepCard } from "@/lib/ai/steps";
 import { fenceAscii, isAsciiLang, looksLikeAscii } from "@/lib/ascii";
 import { pushBackLayer } from "@/lib/app-back";
+import { splitChatCards, type ChatCardPart } from "@/lib/ai/chat-card-fences";
+
+const InlineChatCard = lazy(() => import("./inline-chat-card"));
 
 const EMPTY_SOURCES: Source[] = [];
 const CitationSources = createContext<Source[]>(EMPTY_SOURCES);
@@ -366,25 +369,32 @@ function walkMath(node: unknown) {
 }
 
 function MathView({ tex, display, raw }: { tex: string; display: boolean; raw: string }) {
-  const [html, setHtml] = useState("");
+  const [rendered, setRendered] = useState<{ tex: string; display: boolean; html: string }>();
   useEffect(() => {
-    if (!/[A-Za-z0-9\\]/.test(tex)) return;
     let live = true;
-    void import("katex/dist/katex.min.css");
-    void import("katex").then((mod) => {
+    void Promise.all([import("katex/dist/katex.min.css"), import("katex")]).then(([, mod]) => {
       if (!live) return;
       try {
-        setHtml(mod.default.renderToString(tex, { displayMode: display, throwOnError: false, strict: "ignore", output: "html" }));
+        const html = mod.default.renderToString(tex, {
+          displayMode: display, throwOnError: true, strict: "ignore",
+          trust: false, maxExpand: 300, maxSize: 20, output: "htmlAndMathml",
+        });
+        setRendered({ tex, display, html });
       } catch {
-        setHtml("");
+        setRendered(undefined);
       }
-    });
-    return () => {
-      live = false;
-    };
+    }).catch(() => { if (live) setRendered(undefined); });
+    return () => { live = false; };
   }, [tex, display]);
-  if (!/[A-Za-z0-9\\]/.test(tex) || !html) return <span>{raw}</span>;
-  return <span className={display ? "math-display" : "math-inline"} dangerouslySetInnerHTML={{ __html: html }} />;
+  if (!rendered || rendered.tex !== tex || rendered.display !== display) {
+    // Unsupported KaTeX syntax is readable source, not a red error paragraph.
+    return <span data-math-fallback="" className={`max-w-full whitespace-pre-wrap [overflow-wrap:anywhere] text-current ${display ? "my-2 block" : ""}`}>{raw}</span>;
+  }
+  return <span
+    className={display ? "math-display [direction:ltr] [&>.katex-display]:w-max [&>.katex-display]:min-w-full" : "math-inline"}
+    data-no-swipe=""
+    dangerouslySetInnerHTML={{ __html: rendered.html }}
+  />;
 }
 
 function AskView({
@@ -433,6 +443,7 @@ export function Markdown({
   text,
   live = false,
   askable = false,
+  allowCards = false,
   askNote,
   onAsk,
 }: {
@@ -440,14 +451,26 @@ export function Markdown({
   sources?: Source[];
   live?: boolean;
   askable?: boolean;
+  allowCards?: boolean;
   askNote?: string;
   onAsk?: (text: string) => void;
 }) {
-  const parts = useMemo(() => splitQuestionText(text), [text]);
+  const parts = useMemo(() => {
+    const chunks = allowCards ? splitChatCards(text) : [{ kind: "markdown" as const, text }];
+    return chunks.flatMap<Extract<ChatCardPart, { kind: "card" }> | ReturnType<typeof splitQuestionText>[number]>(part =>
+      part.kind === "card" ? [part] : splitQuestionText(part.text));
+  }, [text, allowCards]);
   let askSeen = false;
   return (
     <CitationSources.Provider value={sources}><div className="prose-y">
       {parts.map((part, index) => {
+        if (part.kind === "card") {
+          return (
+            <Suspense key={`card-${index}`} fallback={<div aria-hidden="true" className="my-3 h-10 rounded-xl border border-line bg-elev" />}>
+              <InlineChatCard html={part.html} closed={part.closed} overflow={part.overflow} live={live} />
+            </Suspense>
+          );
+        }
         if (part.kind === "ask") {
           const first = !askSeen;
           askSeen = true;

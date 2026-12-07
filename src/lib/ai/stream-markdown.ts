@@ -6,11 +6,12 @@ export function markdownChunks(text: string): string[] {
   const chunks: string[] = [];
   let buffer = "",
     fence = "",
+    math: "$$" | "\\]" | "" = "",
     count = 0;
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
     if (!line) continue;
-    const marker = /^ {0,3}(`{3,}|~{3,})(.*?)(?:\n)?$/.exec(line);
+    const marker = !math ? /^ {0,3}(`{3,}|~{3,})(.*?)(?:\n)?$/.exec(line) : null;
     if (marker) {
       if (!fence) {
         fence = marker[1][0];
@@ -18,7 +19,26 @@ export function markdownChunks(text: string): string[] {
       } else if (marker[1][0] === fence && marker[1].length >= count && !marker[2].trim())
         fence = "";
     }
-    if (!fence && !line.trim() && buffer.trim()) {
+    if (!fence && !marker) {
+      let inlineCode = 0;
+      // Display TeX may contain blank lines. Keep its source in one chunk
+      // without mistaking fenced code, escaped delimiters or inline examples for TeX.
+      for (const match of line.matchAll(/`+|\\\\|\\\$|\$\$|\\(?:\[|\])/gu)) {
+        const token = match[0];
+        if (token[0] === "`") {
+          if (!inlineCode) inlineCode = token.length;
+          else if (inlineCode === token.length) inlineCode = 0;
+          continue;
+        }
+        if (inlineCode) continue;
+        if (math) {
+          if (token === math) math = "";
+        } else if (token === "$$" || token === "\\[") {
+          math = token === "$$" ? "$$" : "\\]";
+        }
+      }
+    }
+    if (!fence && !math && !line.trim() && buffer.trim()) {
       const next = lines.slice(i + 1).find((l) => l.trim()) || "";
       const list = /(?:^|\n) {0,3}(?:[-+*]|\d+[.)])\s/.test(buffer);
       const continues =

@@ -50,7 +50,6 @@ import {
   type AdminProvider,
   type AdminTtsModel,
   type AttemptRow,
-  type ChatStats,
   type MemberPage,
   type MemberRow,
 } from "@/lib/social/admin";
@@ -1230,7 +1229,7 @@ function Stats() {
           ))}
         </ul>
       </section>
-      <ProviderStats rows={row.providers || []} />
+      <ProviderStats rows={row.providers || []} totals={row.providerTotals} />
     </div>
   );
 }

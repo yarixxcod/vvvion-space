@@ -1,0 +1,4 @@
+/** Server-owned presentation guidance for the ordinary and agent chat paths. */
+export const CHAT_MATH_GUIDE = String.raw`Для формул используй KaTeX: \(...\) в тексте, \[...\] для отдельного блока. Для текстового индекса используй фигурные скобки: X_{\text{индекс}}.`;
+
+export const CHAT_CARD_GUIDE = `Если ответу действительно поможет отдельная наглядная таблица, сравнение или карточка с показателями, вставь один отдельный блок с ограждением \`\`\`vvvion-card и закрой его. Внутри только короткий HTML-фрагмент, не сайт: div/section/h3/p, списки, dl и таблицы. Для оформления допустимы классы summary, grid, metric, label, value, badge, accent, muted, positive, warning. Без style, CSS-кода, скриптов, ссылок, внешних ресурсов и форм. Обычный пример кода по-прежнему пиши как обычный блок html. Не дублируй таблицу текстом.`;

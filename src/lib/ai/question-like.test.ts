@@ -41,3 +41,32 @@ test("legacy inline suffix is removed without turning literal code into a vote",
   assert.deepEqual(peelModelReaction("Example \x60literal [[like]]"), { text: "Example \x60literal [[like]]" });
   assert.deepEqual(peelModelReaction("~~~md\nExample [[like]]"), { text: "~~~md\nExample [[like]]" });
 });
+
+test("streams ordinary text immediately without leaking fragmented reaction metadata", async () => {
+  const { ModelReactionGate } = await import("./question-like.ts");
+  const gate = new ModelReactionGate();
+  assert.equal(gate.push("Первая фраза."), "Первая фраза.");
+  let tail = "";
+  for (const char of "\n\n[[reaction:sparkles]]\n") tail += gate.push(char);
+  assert.equal(tail, "\n\n");
+  assert.deepEqual(gate.finish(), { text: "", reaction: "sparkles" });
+});
+
+test("keeps literal fenced examples; hides premature, incomplete, unknown and duplicate markers", async () => {
+  const { ModelReactionGate } = await import("./question-like.ts");
+  const cases = [
+    ["~~~md\n[[reaction:heart]]\n~~~\n", "~~~md\n[[reaction:heart]]\n~~~\n"],
+    ["Content\n[[reaction:wow]]\nMore.", "Content\nMore."],
+    ["Content\n[[reaction:spa", "Content\n"],
+    ["Content\n[[reaction:heart]]\n[[reaction:wow]]", "Content\n"],
+    ["Content\n[[reaction:invalid]]", "Content\n"],
+    ["ordinary [link](#here)\n[[reference]]", "ordinary [link](#here)\n[[reference]]"],
+  ];
+  for (const [input, expected] of cases) {
+    const gate = new ModelReactionGate();
+    const text = [...input].map(char => gate.push(char)).join("");
+    const end = gate.finish();
+    assert.equal(text + end.text, expected);
+    assert.equal(end.reaction, undefined);
+  }
+});

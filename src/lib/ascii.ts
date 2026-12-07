@@ -84,7 +84,20 @@ function fenceLoose(chunk: string): string {
     }
     buf = [];
   };
-  for (const line of lines) {
+  let table = false;
+  for (let index = 0; index < lines.length; index++) {
+    const line = lines[index]!;
+    const next = lines[index + 1] ?? "";
+    // A genuine GFM table (including a single-column table) can look like
+    // ASCII art, especially after the math tokenizer adds punctuation.
+    const divider = /^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$/u.test(next);
+    if (line.includes("|") && (table || divider)) {
+      flush();
+      out.push(line);
+      table = true;
+      continue;
+    }
+    table = false;
     const blank = line.trim() === "";
     if (artScore(line) || (buf.length > 0 && blank && buf.filter((item) => item.trim()).length < 40)) {
       if (blank && buf.length > 0 && buf[buf.length - 1]?.trim() === "") {
