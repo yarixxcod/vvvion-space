@@ -354,72 +354,74 @@ function Shelf({
           maxLength={80}
         />
       </label>
-      <div
-        className="min-h-0 flex-1 overflow-y-auto px-4 pt-3 pb-10"
-        style={{
-          maskImage: "linear-gradient(to bottom, transparent 0, #000 0.7rem, #000 calc(100% - 2.4rem), transparent 100%)",
-          WebkitMaskImage: "linear-gradient(to bottom, transparent 0, #000 0.7rem, #000 calc(100% - 2.4rem), transparent 100%)",
-        }}
-      >
-        {error ? (
-          <div>
-            <p className="text-sm text-danger"><FriendlyErrorText error={error} /></p>
-            <button type="button" className="press mt-3 h-10 rounded-xl border border-line px-3 text-sm" onClick={onRetry}>
-              {tx({ ru: "Повторить", en: "Retry", kk: "Қайталау" })}
-            </button>
-          </div>
-        ) : books === null ? (
-          <PageLoader compact />
-        ) : books.length === 0 ? (
-          <div className="mx-auto mt-8 max-w-sm rounded-3xl border border-dashed border-line px-5 py-10 text-center">
-            <BookOpen className="mx-auto size-6 text-muted" />
-            <p className="mt-3 font-serif text-xl">{query.trim() ? tx({ ru: "Такого названия нет", en: "No matching titles", kk: "Мұндай атау табылмады" }) : tx({ ru: "Полка пуста", en: "The shelf is empty", kk: "Сөре бос" })}</p>
-            <p className="mt-2 text-sm text-muted">
-              {query.trim() ? tx({ ru: "Попробуйте другое слово из названия.", en: "Try another word from the title.", kk: "Атаудағы басқа сөзді қолданып көріңіз." }) : tx({ ru: "Положите книгу сюда или нажмите «На полку». Её увидят все.", en: "Drop a book here or choose “Add to shelf”. Everyone can see it.", kk: "Кітапты осында сүйреңіз немесе «Сөреге қосу» түймесін басыңыз. Оны бәрі көреді." })}
-            </p>
-          </div>
-        ) : (
-          <ul className="grid grid-cols-2 gap-x-3 gap-y-4 sm:grid-cols-[repeat(auto-fill,minmax(140px,180px))] sm:justify-center">
-            {books.map((book) => (
-              <li key={book.id} className="relative">
-                <button type="button" className="press group w-full text-left" onClick={() => onOpen(book)}>
-                  <Cover book={book} />
-                  <p className="mt-2 line-clamp-2 text-sm font-medium">{book.title}</p>
-                  <p className="truncate text-xs text-faint">{book.author || tx({ ru: "Автор не указан", en: "Author not listed", kk: "Авторы көрсетілмеген" })}</p>
-                  <p className="mt-0.5 flex min-w-0 items-center gap-2 text-xs text-muted">
-                    {book.ownerName ? (
-                      <>
-                        <PersonFace name={book.ownerName} image={book.ownerImage} size={16} userId={book.ownerId} />
-                        <span className="truncate">{tx({ ru: `От ${book.ownerName}`, en: `From ${book.ownerName}`, kk: `${book.ownerName} ұсынды` })}</span>
-                      </>
-                    ) : (
-                      tx({ ru: "Общая полка", en: "Shared shelf", kk: "Ортақ сөре" })
-                    )}
-                  </p>
-                </button>
-                <button
-                  type="button"
-                  className="press absolute top-2 right-2 inline-flex size-11 items-center justify-center rounded-2xl border border-line bg-bg/85 text-fg"
-                  aria-label={tx({ ru: `Поделиться «${book.title}»`, en: `Share “${book.title}”`, kk: `«${book.title}» кітабымен бөлісу` })}
-                  onClick={() => onShare(book)}
-                >
-                  <Share2 className="size-4" />
-                </button>
-                {canRemove(book) ? (
+      {books === null && !error ? (
+        <PageLoader fill />
+      ) : (
+        <div
+          className="min-h-0 flex-1 overflow-y-auto px-4 pt-3 pb-10"
+          style={{
+            maskImage: "linear-gradient(to bottom, transparent 0, #000 0.7rem, #000 calc(100% - 2.4rem), transparent 100%)",
+            WebkitMaskImage: "linear-gradient(to bottom, transparent 0, #000 0.7rem, #000 calc(100% - 2.4rem), transparent 100%)",
+          }}
+        >
+          {error ? (
+            <div>
+              <p className="text-sm text-danger"><FriendlyErrorText error={error} /></p>
+              <button type="button" className="press mt-3 h-10 rounded-xl border border-line px-3 text-sm" onClick={onRetry}>
+                {tx({ ru: "Повторить", en: "Retry", kk: "Қайталау" })}
+              </button>
+            </div>
+          ) : !books?.length ? (
+            <div className="mx-auto mt-8 max-w-sm rounded-3xl border border-dashed border-line px-5 py-10 text-center">
+              <BookOpen className="mx-auto size-6 text-muted" />
+              <p className="mt-3 font-serif text-xl">{query.trim() ? tx({ ru: "Такого названия нет", en: "No matching titles", kk: "Мұндай атау табылмады" }) : tx({ ru: "Полка пуста", en: "The shelf is empty", kk: "Сөре бос" })}</p>
+              <p className="mt-2 text-sm text-muted">
+                {query.trim() ? tx({ ru: "Попробуйте другое слово из названия.", en: "Try another word from the title.", kk: "Атаудағы басқа сөзді қолданып көріңіз." }) : tx({ ru: "Положите книгу сюда или нажмите «На полку». Её увидят все.", en: "Drop a book here or choose “Add to shelf”. Everyone can see it.", kk: "Кітапты осында сүйреңіз немесе «Сөреге қосу» түймесін басыңыз. Оны бәрі көреді." })}
+              </p>
+            </div>
+          ) : (
+            <ul className="grid grid-cols-2 gap-x-3 gap-y-4 sm:grid-cols-[repeat(auto-fill,minmax(140px,180px))] sm:justify-center">
+              {books.map((book) => (
+                <li key={book.id} className="relative">
+                  <button type="button" className="press group w-full text-left" onClick={() => onOpen(book)}>
+                    <Cover book={book} />
+                    <p className="mt-2 line-clamp-2 text-sm font-medium">{book.title}</p>
+                    <p className="truncate text-xs text-faint">{book.author || tx({ ru: "Автор не указан", en: "Author not listed", kk: "Авторы көрсетілмеген" })}</p>
+                    <p className="mt-0.5 flex min-w-0 items-center gap-2 text-xs text-muted">
+                      {book.ownerName ? (
+                        <>
+                          <PersonFace name={book.ownerName} image={book.ownerImage} size={16} userId={book.ownerId} />
+                          <span className="truncate">{tx({ ru: `От ${book.ownerName}`, en: `From ${book.ownerName}`, kk: `${book.ownerName} ұсынды` })}</span>
+                        </>
+                      ) : (
+                        tx({ ru: "Общая полка", en: "Shared shelf", kk: "Ортақ сөре" })
+                      )}
+                    </p>
+                  </button>
                   <button
                     type="button"
-                    className="press absolute top-2 left-2 inline-flex size-11 items-center justify-center rounded-2xl border border-line bg-bg/85 text-fg"
-                    aria-label={tx({ ru: `Убрать «${book.title}» с полки`, en: `Remove “${book.title}” from the shelf`, kk: `«${book.title}» кітабын сөреден алып тастау` })}
-                    onClick={() => onRemove(book)}
+                    className="press absolute top-2 right-2 inline-flex size-11 items-center justify-center rounded-2xl border border-line bg-bg/85 text-fg"
+                    aria-label={tx({ ru: `Поделиться «${book.title}»`, en: `Share “${book.title}”`, kk: `«${book.title}» кітабымен бөлісу` })}
+                    onClick={() => onShare(book)}
                   >
-                    <Trash2 className="size-4" />
+                    <Share2 className="size-4" />
                   </button>
-                ) : null}
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
+                  {canRemove(book) ? (
+                    <button
+                      type="button"
+                      className="press absolute top-2 left-2 inline-flex size-11 items-center justify-center rounded-2xl border border-line bg-bg/85 text-fg"
+                      aria-label={tx({ ru: `Убрать «${book.title}» с полки`, en: `Remove “${book.title}” from the shelf`, kk: `«${book.title}» кітабын сөреден алып тастау` })}
+                      onClick={() => onRemove(book)}
+                    >
+                      <Trash2 className="size-4" />
+                    </button>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
     </div>
   );
 }

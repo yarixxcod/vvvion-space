@@ -130,30 +130,34 @@ export function Screen() {
           </form>
         ) : null}
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-3 pb-10">
-        {listError ? (
-          <SectionUnavailable retry={() => { setListError(false); setRetry((n) => n + 1); }} />
-        ) : rows === null ? <PageLoader compact /> : null}
-        {rows && rows.length === 0 ? <p className="text-sm text-faint">Пока нет роликов.</p> : null}
-        <ul className="grid gap-3 sm:grid-cols-2">
-          {(rows ?? []).map((video) => (
-            <Thumb key={video.id} video={video} admin={admin} busy={busy} onOpen={() => setWatch(video)} onRemove={() => setConfirmRemove(video)} />
-          ))}
-        </ul>
-        {admin && cursor ? (
-          <div className="mt-4 text-center">
-            {moreError ? <p className="mb-2 text-sm text-muted" role="alert">
-              {tx({ ru: "Старые ролики не загрузились.", en: "Could not load older videos.", kk: "Ескі бейнелер жүктелмеді." })}
-            </p> : null}
-            <button type="button" disabled={busy} onClick={() => void loadOlder()}
-              className="press min-h-11 rounded-xl border border-line px-4 text-sm disabled:opacity-50">
-              {moreError
-                ? tx({ ru: "Повторить", en: "Retry", kk: "Қайталау" })
-                : tx({ ru: "Показать более ранние ролики", en: "Show older videos", kk: "Бұрынғы бейнелерді көрсету" })}
-            </button>
-          </div>
-        ) : null}
-      </div>
+      {rows === null && !listError ? (
+        <PageLoader fill />
+      ) : (
+        <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-3 pb-10">
+          {listError ? (
+            <SectionUnavailable retry={() => { setListError(false); setRetry((n) => n + 1); }} />
+          ) : null}
+          {rows && rows.length === 0 ? <p className="text-sm text-faint">Пока нет роликов.</p> : null}
+          <ul className="grid gap-3 sm:grid-cols-2">
+            {(rows ?? []).map((video) => (
+              <Thumb key={video.id} video={video} admin={admin} busy={busy} onOpen={() => setWatch(video)} onRemove={() => setConfirmRemove(video)} />
+            ))}
+          </ul>
+          {admin && cursor ? (
+            <div className="mt-4 text-center">
+              {moreError ? <p className="mb-2 text-sm text-muted" role="alert">
+                {tx({ ru: "Старые ролики не загрузились.", en: "Could not load older videos.", kk: "Ескі бейнелер жүктелмеді." })}
+              </p> : null}
+              <button type="button" disabled={busy} onClick={() => void loadOlder()}
+                className="press min-h-11 rounded-xl border border-line px-4 text-sm disabled:opacity-50">
+                {moreError
+                  ? tx({ ru: "Повторить", en: "Retry", kk: "Қайталау" })
+                  : tx({ ru: "Показать более ранние ролики", en: "Show older videos", kk: "Бұрынғы бейнелерді көрсету" })}
+              </button>
+            </div>
+          ) : null}
+        </div>
+      )}
       {confirmRemove ? (
         <AdminActionDialog danger title={tx({ ru: "Убрать ролик с полки?", en: "Remove this video?", kk: "Бейнені сөресінен алып тастау керек пе?" })}
           confirmLabel={tx({ ru: "Убрать", en: "Remove", kk: "Алып тастау" })}
