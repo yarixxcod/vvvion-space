@@ -23,7 +23,7 @@ import { invokeCalendarTool } from "@/lib/calendar/http.server";
 import { prepareMcp } from "@/lib/ai/mcp.server";
 import { loadAccountMcp } from "@/lib/ai/mcp-settings.server";
 import { defaultRequestedImageModel, requestedImageModel } from "@/lib/ai/chat-intent";
-import { plannerMessages, readSemanticPlan, selectPlannedConnections, type SemanticPlan } from "@/lib/ai/semantic-plan";
+import { plannerMessages, runSemanticPlanner, selectPlannedConnections, type SemanticPlan } from "@/lib/ai/semantic-plan";
 import { fitChatContext, rejectsContextLength, resolveChatTokenBudget, verifiedRouteCaps } from "@/lib/ai/chat-context";
 import { peekBenchContext } from "@/lib/ai/bench.server";
 import { CHAT_CARD_GUIDE, CHAT_MATH_GUIDE } from "@/lib/ai/chat-format-guide";
@@ -1171,7 +1171,8 @@ async function handleChatRequest(request: Request): Promise<Response> {
 		if (temperature != null) payload.temperature = temperature;
 		const lastUser = [...messages].reverse().find((item) => item.role === "user");
 		const intentText = (content: unknown) => contentToText(content).split(/(?:^|\n\n)(?:Файл «|Приложен файл «)/u, 1)[0] ?? "";
-		const userAsk = intentText(lastUser?.content).slice(0, 4_000);
+		const fullAsk = intentText(lastUser?.content).trim();
+		const userAsk = fullAsk.slice(0, 4_000);
 		const langHeader = request.headers.get("x-vvvion-lang");
 		const lang = langHeader === "en" || langHeader === "kk" ? langHeader : "ru";
 		const tx = (ru: string, en: string, kk: string) => ({ ru, en, kk })[lang];
@@ -1189,35 +1190,42 @@ async function handleChatRequest(request: Request): Promise<Response> {
 		}), request);
 		try {
 		const signal = armRun(actorUser, track, request, 24e4);
-        const providerRouter = createProviderRouter(targets, (url, headers, body, signal, secret) => callChat(url, headers, applyChatReasoning(body, typeof body.model === "string" ? body.model : "", model, { choice: reasoningChoice, userText: userAsk, endpoint: url }), signal, secret), signal, undefined, { reasoning: reasoningOn && targets.some(target => reasoningCapability(target.model || model, model, target.url).kind !== "never"), nativeTools: kind === "custom" && typeof body.nativeTools === "boolean" ? body.nativeTools : undefined });
         const agent = readAgent(body);
         // Account preferences are policy gates; a bounded, no-tool model call
         // decides which single capability lane applies to the current task.
-        const privateInput = typeof lastUser?.content !== "string" || userAsk !== contentToText(lastUser?.content).trim();
+        const privateInput = typeof lastUser?.content !== "string" || fullAsk !== contentToText(lastUser?.content).trim() || fullAsk.length > 4_000;
         const scenario = readScenarioFlag(body);
         const registeredMcp = actorUser && !privateInput && !scenario ? await loadAccountMcp(actorUser).catch(() => []) : [];
         let plan: SemanticPlan = { lane: "reply", brief: "", target: "" };
         const shouldPlan = Boolean(userAsk && (body.agent || body.webSearch === true || memoryOn || scenario || registeredMcp.length));
         if (shouldPlan && !scenario) {
-          try {
-            const target = targets[0];
-            if (target) {
-              const routeSignal = AbortSignal.any([signal, AbortSignal.timeout(8_000)]);
-              const reply = await measuredProviderFetch(target.headers, () => publicFetch(target.url, {
-                method: "POST", headers: target.headers, signal: routeSignal,
-                body: JSON.stringify(applyChatReasoning({
-                  model: target.model || model, stream: false, max_tokens: 480,
-                  messages: plannerMessages(messages, userAsk, registeredMcp.map(item => item.label || "")),
-                }, target.model || model, model, { choice: "off", userText: userAsk, endpoint: target.url })),
-              }, { hops: 0, timeoutMs: 8_000 }));
-              if (reply.ok) {
-                const data = await reply.json() as Record<string, unknown>;
-                plan = readSemanticPlan(splitAnswer(data).text, userAsk, { privateInput });
-              } else await reply.body?.cancel().catch(() => undefined);
+          const started = Date.now();
+          const routingMessages = plannerMessages(messages, userAsk, registeredMcp.map(item => item.label || ""));
+          const routing = await runSemanticPlanner(targets, signal, async (target, routeSignal) => {
+            const attempt = await callChat(target.url, target.headers, applyChatReasoning({
+              model: target.model || model, stream: false, max_tokens: 768, messages: routingMessages,
+            }, target.model || model, model, { choice: "off", userText: userAsk, endpoint: target.url }), routeSignal, target.secret);
+            if (attempt.failed) {
+              await attempt.response.body?.cancel().catch(() => undefined);
+              return "";
             }
-          } catch {
-            // Text answers still work if the provider cannot classify this turn.
-            signal.throwIfAborted();
+            const data = await attempt.response.json() as Record<string, unknown>;
+            return splitAnswer(data).text;
+          }, userAsk, privateInput);
+          console.info("[chat-plan]", { status: routing.status, ms: Date.now() - started });
+          if (routing.status === "ready") plan = routing.plan;
+          else if ((agent.web || agent.image || agent.files || memoryOn || registeredMcp.length) && body.webSearch !== true) {
+            const hint = tx(
+              "Модель не успела выбрать действие или вернула некорректный ответ. Поиск и другие инструменты не запускались. Повтори запрос; для веб-поиска можно включить кнопку поиска в чате.",
+              "The model could not choose an action in time or returned an invalid response. No tools were run. Retry or turn on the search button for a web lookup.",
+              "Модель әрекетті таңдап үлгермеді немесе қате жауап қайтарды. Құралдар іске қосылмады. Сұрауды қайталаңыз немесе веб-іздеу үшін іздеу түймесін қосыңыз.",
+            );
+            if (guest) {
+              const spent = await commitBuiltinGuest(request, guestSeal);
+              guestSeal = spent.seal;
+              if (spent.blocked) { disarmRun(actorUser, track); return seal(spent.blocked); }
+            }
+            return seal(sseResponse(holdStream(streamFromText(hint, undefined, "", sink, false, false), request, actorUser, track, sink, { model })));
           }
         }
         const requestedWeb = plan.lane === "web";
@@ -1263,6 +1271,7 @@ async function handleChatRequest(request: Request): Promise<Response> {
           if (note) searchNote = `${note}\n\nПоиск выполнен сервером. Используй эти результаты; не утверждай, что поиска не было. При необходимости можно искать дальше через web_search.`;
           console.info("[search]", { requested: engine, status: result.summary.status, engines: result.summary.used, count: sources.length, ms: result.summary.durationMs, cached: Boolean(result.summary.cached), attempts: result.summary.attempts.map(({engine,status,ms}) => ({engine,status,ms})) });
         }
+        const providerRouter = createProviderRouter(targets, (url, headers, body, signal, secret) => callChat(url, headers, applyChatReasoning(body, typeof body.model === "string" ? body.model : "", model, { choice: reasoningChoice, userText: userAsk, endpoint: url }), signal, secret), signal, undefined, { reasoning: reasoningOn && targets.some(target => reasoningCapability(target.model || model, model, target.url).kind !== "never"), nativeTools: kind === "custom" && typeof body.nativeTools === "boolean" ? body.nativeTools : undefined });
         const diskMutation = plan.lane === "disk_write" || scenario;
         const wantDisk = Boolean(actorUser && agent.files && (plan.lane === "disk_read" || diskMutation));
         const wantWebTools = (agent.web || webOverride) && !privateInput &&

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { defaultRequestedImageModel } from "../src/lib/ai/chat-intent.ts";
-import { plannerMessages, readSemanticPlan, selectPlannedConnections } from "../src/lib/ai/semantic-plan.ts";
+import { plannerMessages, readSemanticPlan, runSemanticPlanner, selectPlannedConnections } from "../src/lib/ai/semantic-plan.ts";
 
 const photo = "Привет найди мне фотку самого уродливого животного";
 
@@ -31,6 +31,45 @@ test("routing payload excludes private inputs and MCP follows account consent", 
   assert.deepEqual(selectPlannedConnections(mcp, plan, photo), []);
   assert.equal(selectPlannedConnections(mcp, plan, "Fixture Calendar покажи события").length, 1);
 });
+test("routing retries another provider of the selected model, but respects a valid reply", async () => {
+  const observed = [];
+  const plan = await runSemanticPlanner(["overloaded", "bad-json", "ready", "unused"], new AbortController().signal, async provider => {
+    observed.push(provider);
+    if (provider === "overloaded") throw new Error("test timeout");
+    return provider === "bad-json" ? "{bad" : '{"lane":"photo","brief":"ай-ай, мадагаскарская руконожка"}';
+  }, "Давай теперь ай-ай", false);
+  assert.deepEqual(observed, ["overloaded", "bad-json", "ready"]);
+  assert.equal(plan.plan.lane, "photo");
+  observed.length = 0;
+  const ordinary = await runSemanticPlanner(["first", "unused"], new AbortController().signal, async provider => {
+    observed.push(provider);
+    return '{"lane":"reply"}';
+  }, "Привет!", false);
+  assert.equal(ordinary.plan.lane, "reply");
+  assert.deepEqual(observed, ["first"]);
+});
+test("slow provider can take longer than the first slot's deadline; cancellation never starts another slot", async () => {
+  const observed = [];
+  const plan = await runSemanticPlanner(["first", "second"], new AbortController().signal, async (provider, signal) => {
+    observed.push(provider);
+    await new Promise((resolve, reject) => {
+      const timer = setTimeout(resolve, provider === "first" ? 60 : 15);
+      signal.addEventListener("abort", () => { clearTimeout(timer); reject(signal.reason); }, { once: true });
+    });
+    return '{"lane":"web","brief":"наличие в Алматы"}';
+  }, "А какие есть в Алматы?", false, [5, 1000]);
+  assert.deepEqual(observed, ["first", "second"]);
+  assert.equal(plan.plan.lane, "web");
+  const controller = new AbortController();
+  observed.length = 0;
+  await assert.rejects(runSemanticPlanner(["first", "unused"], controller.signal, async provider => {
+    observed.push(provider);
+    controller.abort();
+    return '{"lane":"web","brief":"fixture"}';
+  }, "А какие есть в Алматы?", false), { name: "AbortError" });
+  assert.deepEqual(observed, ["first"]);
+});
+
 test("use configured or first published image model, never silently substitute unknown explicit choice", () => {
   const models = [{ name: "one", displayName: "Image One" }, { name: "two", displayName: "Image Two" }];
   assert.equal(defaultRequestedImageModel("Нарисуй картинку кота", models, "two"), "two");
@@ -114,7 +153,10 @@ test("real chat handler routes contextual photo, generation and web through boun
           assert.equal(body.stream, false);
           assert.equal(body.tools, undefined);
           const { current, conversation } = JSON.parse(body.messages[1].content);
-          const plan = current === photo ? { lane:"photo",brief:"самого уродливого животного" }
+          if (current === "fixture planner failed") return Response.json({ choices:[{ message:{ content:"invalid plan" } }] });
+          const plan = current === "Давай теперь ай-ай" && conversation.some(turn => turn.text === photo)
+            ? { lane:"photo",brief:"ай-ай" }
+            : current === photo ? { lane:"photo",brief:"самого уродливого животного" }
             : current === "Давай сгеним фотку" ? {
               lane:"image",brief:conversation.some(turn => turn.text === photo) ? "фотку: самого уродливого животного" : "",
               authorization:"Давай сгеним фотку",
@@ -163,4 +205,10 @@ test("real chat handler routes contextual photo, generation and web through boun
   assert.deepEqual(calls.slice(-2), [["search", "актуальные цены на SSD"], ["text"]]);
   assert.match(await run(["Объясни алгоритм найди() без доступа к сети"], enabled), /Обычный ответ/);
   assert.deepEqual(calls.at(-1), ["answer"], "a reserved word does not force a tool");
+  const followed = await run([photo, "Давай теперь ай-ай"], enabled);
+  assert.match(followed, /event: image/);
+  assert.deepEqual(calls.at(-1), ["photo", "ай-ай"]);
+  const count = calls.length;
+  assert.match(await run(["fixture planner failed"], enabled), /Поиск и другие инструменты не запускались/);
+  assert.equal(calls.length, count, "an unavailable planner must not invoke downstream tools or an ungrounded text answer");
 });
