@@ -316,3 +316,34 @@ test("context fitter drops only complete old turns and never clips active files 
   assert.equal(wire[1], old);
   assert.equal(fitAgentRequest(wire, [], 32_768, Infinity, 1024, fixed).messages, wire);
 });
+
+for (const name of ["web_search", "m0_example"]) {
+  test(`${name}: a length-limited answer continues once without tools`, async () => {
+    const invoked = [];
+    let stage = 0, continuations = 0;
+    const result = await runAgentLoop({
+      ...base, signal: AbortSignal.timeout(1_000), streamFirstRound: false,
+      wire: [{ role: "user", content: "Назови подтверждённые данные" }],
+      maxTurnTokens: 16_000, contextWindowTokens: 16_000,
+      payload: { model: "chosen", max_tokens: 2_048, tools: [{ function: { name } }], tool_choice: "required" },
+      send: async () => ({ failed: false, response: stage++ === 0 ? Response.json({ choices: [{
+        finish_reason: "tool_calls", message: { tool_calls: [{ id: "one", function: { name, arguments: "{}" } }] },
+      }], usage: { total_tokens: 600 } }) : Response.json({ choices: [{ finish_reason: "length", message: { content: "Есть подтверждённый факт." } }], usage: { total_tokens: 900 } }) }),
+      sendCloseout: async (payload) => {
+        continuations++;
+        assert.equal(payload.model, "chosen");
+        assert.equal(payload.tools, undefined);
+        assert.equal(payload.tool_choice, undefined);
+        assert.ok(!payload.messages.some(row => row.role === "tool" || row.tool_calls));
+        assert.match(JSON.stringify(payload.messages), /fixture-source/);
+        return { failed: false, response: json("О других сведениях подтверждения нет.", { total_tokens: 500 }) };
+      },
+      invoke: async (tool) => { invoked.push(tool); return '{"url":"https://example.test/fixture-source"}'; },
+    });
+    assert.deepEqual(invoked, [name]);
+    assert.equal(continuations, 1);
+    assert.equal(result.text, "Есть подтверждённый факт.\n\nО других сведениях подтверждения нет.");
+    assert.equal(result.usage.total_tokens, 2000);
+    assert.equal(result.truncated, undefined);
+  });
+}

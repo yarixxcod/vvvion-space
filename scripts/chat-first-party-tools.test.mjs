@@ -150,10 +150,16 @@ test("real chat handler routes contextual photo, generation and web through boun
       publicFetch: async (url, init) => {
         if (url === "https://text.example.test/v1/chat/completions") {
           const body = JSON.parse(init.body);
-          assert.equal(body.stream, false);
+          assert.equal(typeof body.stream, "boolean");
           assert.equal(body.tools, undefined);
           const { current, conversation } = JSON.parse(body.messages[1].content);
           if (current === "fixture planner failed") return Response.json({ choices:[{ message:{ content:"invalid plan" } }] });
+          if (current === "Какие из них есть в Алматы?") {
+            if (!body.stream) return Response.json({ choices: [{ message: { content: "", reasoning_content: "Too long" }, finish_reason: "length" }] });
+            const events = ["WEB | наличие ", "у поставщиков Алматы"].map(content =>
+              "data: " + JSON.stringify({ choices: [{ delta: { content } }] }) + "\n\n").join("");
+            return new Response(events + "data: [DONE]\n\n", { headers: { "content-type": "text/event-stream" } });
+          }
           const plan = current === "Давай теперь ай-ай" && conversation.some(turn => turn.text === photo)
             ? { lane:"photo",brief:"ай-ай" }
             : current === photo ? { lane:"photo",brief:"самого уродливого животного" }
@@ -209,6 +215,10 @@ test("real chat handler routes contextual photo, generation and web through boun
   assert.match(followed, /event: image/);
   assert.deepEqual(calls.at(-1), ["photo", "ай-ай"]);
   const count = calls.length;
-  assert.match(await run(["fixture planner failed"], enabled), /Поиск и другие инструменты не запускались/);
-  assert.equal(calls.length, count, "an unavailable planner must not invoke downstream tools or an ungrounded text answer");
+  assert.match(await run(["fixture planner failed"], enabled), /Обычный ответ/);
+  assert.deepEqual(calls.slice(count), [["answer"]], "unavailable routing degrades to an answer without tools");
+  const retry = await run(["Нашли варианты", "Какие из них есть в Алматы?"], enabled);
+  assert.match(retry, /event: sources/);
+  assert.deepEqual(calls.at(-2), ["search", "наличие у поставщиков Алматы"]);
+
 });

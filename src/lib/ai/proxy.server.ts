@@ -417,6 +417,26 @@ function contentToText(value: unknown) {
 		return "";
 	}).join("");
 }
+async function boundedPlannerBody(response: Response, signal: AbortSignal) {
+  const reader = response.body?.getReader();
+  if (!reader) return "";
+  let bytes = 0;
+  let text = "";
+  const decoder = new TextDecoder();
+  try {
+    for (;;) {
+      signal.throwIfAborted();
+      const step = await reader.read();
+      if (step.done) return text + decoder.decode();
+      bytes += step.value.byteLength;
+      if (bytes > 128_000) return "";
+      text += decoder.decode(step.value, { stream: true });
+    }
+  } finally {
+    await reader.cancel().catch(() => undefined);
+    reader.releaseLock();
+  }
+}
 function splitAnswer(payload: Record<string, unknown>) {
 	const pieces = extractPieces(payload);
 	const gate = new ThinkGate();
@@ -1197,36 +1217,44 @@ async function handleChatRequest(request: Request): Promise<Response> {
         const scenario = readScenarioFlag(body);
         const registeredMcp = actorUser && !privateInput && !scenario ? await loadAccountMcp(actorUser).catch(() => []) : [];
         let plan: SemanticPlan = { lane: "reply", brief: "", target: "" };
+        let plannerUnavailable = false;
         const shouldPlan = Boolean(userAsk && (body.agent || body.webSearch === true || memoryOn || scenario || registeredMcp.length));
         if (shouldPlan && !scenario) {
           const started = Date.now();
-          const routingMessages = plannerMessages(messages, userAsk, registeredMcp.map(item => item.label || ""));
-          const routing = await runSemanticPlanner(targets, signal, async (target, routeSignal) => {
+          const availableMcp = registeredMcp.map(item => item.label || "");
+          const routing = await runSemanticPlanner(targets, signal, async (target, routeSignal, recovery) => {
             const attempt = await callChat(target.url, target.headers, applyChatReasoning({
-              model: target.model || model, stream: false, max_tokens: 768, messages: routingMessages,
+              model: target.model || model, stream: recovery, max_tokens: recovery ? 1_536 : 2_048,
+              messages: plannerMessages(messages, userAsk, availableMcp, recovery),
             }, target.model || model, model, { choice: "off", userText: userAsk, endpoint: target.url }), routeSignal, target.secret);
             if (attempt.failed) {
               await attempt.response.body?.cancel().catch(() => undefined);
               return "";
             }
-            const data = await attempt.response.json() as Record<string, unknown>;
-            return splitAnswer(data).text;
+            const wire = await boundedPlannerBody(attempt.response, routeSignal);
+            if (!wire) return "";
+            if (!/text\/event-stream/.test(attempt.response.headers.get("content-type") || "") && !wire.trimStart().startsWith("data:")) {
+              try {
+                const data = JSON.parse(wire) as Record<string, unknown>;
+                return splitAnswer(data).text || (typeof data.lane === "string" ? wire : "");
+              } catch { return recovery ? wire : ""; }
+            }
+            let answer = "";
+            for (const line of wire.split(/\r?\n/)) {
+              if (!line.startsWith("data:")) continue;
+              const event = line.slice(5).trim();
+              if (!event || event === "[DONE]") continue;
+              try {
+                const data = JSON.parse(event) as Record<string, unknown>;
+                if (data.error) return "";
+                answer += extractPieces(data).text;
+              } catch { return ""; }
+            }
+            return answer;
           }, userAsk, privateInput);
           console.info("[chat-plan]", { status: routing.status, ms: Date.now() - started });
           if (routing.status === "ready") plan = routing.plan;
-          else if ((agent.web || agent.image || agent.files || memoryOn || registeredMcp.length) && body.webSearch !== true) {
-            const hint = tx(
-              "Модель не успела выбрать действие или вернула некорректный ответ. Поиск и другие инструменты не запускались. Повтори запрос; для веб-поиска можно включить кнопку поиска в чате.",
-              "The model could not choose an action in time or returned an invalid response. No tools were run. Retry or turn on the search button for a web lookup.",
-              "Модель әрекетті таңдап үлгермеді немесе қате жауап қайтарды. Құралдар іске қосылмады. Сұрауды қайталаңыз немесе веб-іздеу үшін іздеу түймесін қосыңыз.",
-            );
-            if (guest) {
-              const spent = await commitBuiltinGuest(request, guestSeal);
-              guestSeal = spent.seal;
-              if (spent.blocked) { disarmRun(actorUser, track); return seal(spent.blocked); }
-            }
-            return seal(sseResponse(holdStream(streamFromText(hint, undefined, "", sink, false, false), request, actorUser, track, sink, { model })));
-          }
+          else plannerUnavailable = true;
         }
         const requestedWeb = plan.lane === "web";
         const explicit = plan.lane === "image" ? { tool: "generate_image" as const, prompt: plan.brief }
@@ -1316,6 +1344,7 @@ ${CHAT_CARD_GUIDE}`,
           userPrompt: kind === "builtin" && catalogPrompt ? "" : userPrompt,
           persona: personaText,
           protocols: [toolNote, stickerNote,
+            plannerUnavailable && !rawQuery ? "В этом запросе не удалось автоматически выбрать инструмент. Поиск и другие инструменты не запускались. Дай полезный ответ в пределах доступных данных; не выдумывай свежие цены, наличие, источник или выполненное действие. Если без проверки ответить нельзя, ясно скажи, что не смог подтвердить сведения именно в этом запросе. Не утверждай, что в чате вообще нет инструментов." : "",
             plan.lane === "study" ? "Учебный режим в этом чате: подстройся под уровень пользователя, разбей тему на короткие шаги, объясняй на примерах и предложи одно упражнение. Не утверждай, что переключил интерфейс или записал пользователя на курс." : "",
             plan.lane === "mcp" && !mcpEndpoints.length ? "Внешнее подключение MCP не доступно для этого запроса. Предложи открыть настройки MCP, включить нужное подключение или назвать его. Не заявляй, что вызвал MCP." : "",
             (plan.lane === "disk_read" || plan.lane === "disk_write") && !wantDisk ? "Доступ к Диску выключен либо нет входа. Подскажи: Настройки ИИ-чата → Мой диск в ИИ-чате. Не утверждай, что читал, создал или изменил файл." : "",
@@ -1366,9 +1395,24 @@ ${CHAT_CARD_GUIDE}`,
                     signal,
                     search: async (query, searchSignal) => {
                       const found = await searchWeb(query, engine, searchSignal);
-                      sink.sources = found.sources;
-                      sink.search = found.summary;
-                      return found.sources;
+                      const unique = new Map<string, Source>();
+                      for (const item of [...found.sources, ...(sink.sources ?? [])]) {
+                        let key = item.url;
+                        try {
+                          const url = new URL(key);
+                          url.hash = "";
+                          url.pathname = url.pathname.replace(/\/+$/, "") || "/";
+                          for (const param of [...url.searchParams.keys()]) {
+                            if (/^(?:utm_.+|gclid|fbclid|ref_src)$/i.test(param)) url.searchParams.delete(param);
+                          }
+                          url.searchParams.sort();
+                          key = url.href;
+                        } catch { /* retain a valid previous result if normalization fails */ }
+                        if (!unique.has(key)) unique.set(key, item);
+                      }
+                      sink.sources = [...unique.values()].slice(0, 6);
+                      sink.search = sink.sources.length && found.summary.status !== "found" && sink.search?.status === "found" ? sink.search : found.summary;
+                      return { sources: found.sources, status: found.summary.status };
                     },
                     attached: () => Boolean(sink.imageUrl),
                     attach: async (found) => {
@@ -1536,14 +1580,18 @@ ${CHAT_CARD_GUIDE}`,
                               step("running");
                               const raw = await webImagePack!.invoke(tool, explicit);
                               signal.throwIfAborted();
-                              const result = JSON.parse(raw) as { attached?: boolean };
+                              const result = JSON.parse(raw) as { attached?: boolean; error?: string };
                               step(result.attached ? "done" : "error");
                               if (!result.attached && sink.search) push("sources", { sources: sink.sources ?? [], search: sink.search });
                               reply = result.attached
                                 ? tx("Нашёл фото и прикрепил его с источником.", "I found and attached a photo with its source.", "Фотоны тауып, дереккөзімен қоса тіркедім.")
-                                : sink.sources?.length
-                                  ? tx("Не удалось прикрепить фото. Ниже источники, которые удалось найти.", "I couldn’t attach a photo. Here are the sources I found.", "Фото тіркелмеді. Табылған дереккөздер төменде.")
-                                  : tx("Искал, но не смог скачать подходящее фото. Попробуйте уточнить тему или пришлите прямую ссылку.", "I searched, but couldn’t download a matching photo. Try a more specific subject or a direct link.", "Іздедім, бірақ тиісті фото жүктелмеді. Тақырыпты нақтылаңыз немесе тікелей сілтеме жіберіңіз.");
+                                : result.error === "На Диске нет свободного места"
+                                  ? tx("Фото найдено, но на Диске не хватило места для вложения.", "I found the photo, but there was not enough Disk space to attach it.", "Фото табылды, бірақ тіркеуге Дискте орын жетпеді.")
+                                  : result.error === "Изображение не удалось сохранить"
+                                    ? tx("Фото найдено, но сохранить вложение не получилось.", "I found the photo, but couldn’t save the attachment.", "Фото табылды, бірақ тіркемені сақтау мүмкін болмады.")
+                                    : sink.sources?.length
+                                      ? tx("Нашёл страницы, но не смог подтвердить и скачать подходящее фото. Ссылки оставил в источниках.", "I found pages, but couldn’t confirm and download a matching photo. The links are in Sources.", "Беттер табылды, бірақ тиісті фотоны тексеріп, жүктей алмадым. Сілтемелер дереккөздерде.")
+                                      : tx("Подходящее фото не найдено. Уточните название или пришлите прямую ссылку.", "I couldn’t find a matching photo. Try a more precise name or send a direct link.", "Тиісті фото табылмады. Атауын нақтылаңыз немесе тікелей сілтеме жіберіңіз.");
                             }
                             await recordAttempt({ userId: actorUser, guestId: actorGuest, model, kind, mode: draw ? "image" : "web", ok: Boolean(sink.imageUrl || sink.sources?.length) });
                             if (limitNotice) push("limit", limitNotice);
@@ -1564,6 +1612,14 @@ ${CHAT_CARD_GUIDE}`,
                             deduplicateTool: name => Boolean(remote?.sourceFor(name)),
                             expectedTools,
                             send: (body) => providerRouter.send(body),
+                            initialEvidence: sink.sources?.length ? JSON.stringify(sink.sources.slice(0, 6).map(({ title, url, snippet }) => ({ title, url, snippet: snippet.slice(0, 400) }))) : undefined,
+                            sendCloseout: (body) => {
+                              const closeout = createProviderRouter(targets, (url, headers, payload, waitSignal, key) =>
+                                callChat(url, headers, applyChatReasoning(payload, String(payload.model || model), model, { choice: "off", userText: userAsk, endpoint: url }), waitSignal, key),
+                              signal, 30_000);
+                              return closeout.send(body);
+                            },
+
                             invoke: async (name, args) => {
                               const text = await pack.invoke(name, args);
                               if (name === "web_search") {

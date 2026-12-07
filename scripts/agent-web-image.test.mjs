@@ -152,3 +152,104 @@ test("caller cancellation ends before a later result can be downloaded or attach
   });
   assert.equal(result, null);
 });
+
+test("retries a catalog-only selected-engine result and attaches the matching JSON-LD product", async (t) => {
+  const catalog = "https://shop.example.org/catalog";
+  const page = "https://shop.example.org/product/fictionitem";
+  const photo = "https://cdn.example.org/fictionitem-detail.png";
+  const queries = [];
+  const seen = [];
+  t.mock.method(globalThis, "fetch", async () => assert.fail("No secondary provider"));
+  const read = load(async url => {
+    seen.push(url);
+    if (url === page) return new Response(
+      `<meta property="og:image" content="/no-image.png">
+      <script type="application/ld+json">
+      {"@graph":[
+        {"@type":"Product","name":"DifferentItem","image":"/different.png"},
+        {"@type":"Product","name":"FictionItem drops 0.05%","image":"/wrong-form.png"},
+        {"@type":"Product","name":"FictionItem spray 0.025%","image":"/wrong-strength.png"},
+        {"@type":"https://schema.org/Product","name":"FictionItem spray 0,05%","image":[
+          "/placeholder-product.png",{"@type":"ImageObject","contentUrl":"${photo}"}]}
+      ]}</script>`,
+      { headers: { "content-type": "text/html" } },
+    );
+    assert.equal(url, photo);
+    return new Response(png, { headers: { "content-type": "image/png" } });
+  });
+  const result = await read({ query: "FictionItem spray 0.05% product photo Almaty" }, new AbortController().signal, async query => {
+    queries.push(query);
+    return queries.length === 1
+      ? [{ title: "Catalog — Shop", url: catalog, snippet: "", engine: "tinyfish" },
+         { title: "Catalog — Shop", url: catalog + "/?utm_source=affiliate", snippet: "", engine: "tinyfish" }]
+      : [{ title: "FictionItem", url: page, snippet: "", engine: "tinyfish" }];
+  });
+  assert.deepEqual(queries, ["FictionItem spray 0.05% product photo Almaty", "FictionItem spray 0.05% product photo Almaty close-up image"]);
+  assert.deepEqual(seen, [page, photo]);
+  assert.equal(result.source.url, page);
+  assert.equal(result.source.engine, "tinyfish");
+});
+
+test("refuses an unrelated product and a generic fallback even if the page advertises a large image", async () => {
+  const page = "https://shop.example.org/product/different";
+  const visited = [];
+  const read = load(async url => {
+    visited.push(url);
+    assert.equal(url, page);
+    return new Response(
+      '<meta property="og:image" content="https://cdn.example.org/large.png"><script type="application/ld+json">{"@type":"Product","name":"DifferentItem","image":"https://cdn.example.org/large.png"}</script>',
+      { headers: { "content-type": "text/html" } },
+    );
+  });
+  assert.equal(await read({ query: "FictionItem product photo" }, new AbortController().signal, async () => [
+    { title: "DifferentItem", url: page, snippet: "", engine: "tinyfish" },
+    { title: "DifferentItem", url: page + "/?utm_source=repeat", snippet: "", engine: "tinyfish" },
+  ]), null);
+  assert.deepEqual(visited, [page]);
+});
+
+test("a matching product with only a placeholder never presents it as a real photo", async () => {
+  const page = "https://shop.example.org/product/fictionitem";
+  const read = load(async url => {
+    assert.equal(url, page);
+    return new Response(
+      '<meta property="og:image" content="https://cdn.example.org/no-image.png"><script type="application/ld+json">{"@type":"Product","name":"FictionItem","image":"https://cdn.example.org/default-image.png"}</script>',
+      { headers: { "content-type": "text/html" } },
+    );
+  });
+  assert.equal(await read({ query: "FictionItem product photo" }, new AbortController().signal, async () => [
+    { title: "FictionItem", url: page, snippet: "", engine: "tinyfish" },
+  ]), null);
+});
+
+test("confirmed empty search is refined once; an unavailable engine is not retried", async () => {
+  const read = load(async () => assert.fail("No page to fetch"));
+  for (const status of ["empty", "unavailable"]) {
+    const queries = [];
+    assert.equal(await read({ query: "illustration of a pangolin" }, new AbortController().signal, async query => {
+      queries.push(query);
+      return { sources: [], status };
+    }), null);
+    assert.equal(queries.length, status === "empty" ? 2 : 1);
+  }
+});
+
+test("Europharma-style typed Drug detail limits photos to its full-size gallery", async () => {
+  const page = "https://shop.example.org/product/test";
+  const photo = "https://cdn.example.org/cache/product/13920/x800_package.png";
+  const seen = [];
+  const read = load(async url => {
+    seen.push(url);
+    if (url === page) return new Response(`<script type="application/ld+json">
+      {"@type":["Drug"],"name":"Фикционал, 0,05%, 10 мл спрей","activeIngredient":"Оксиметазолин"}
+      </script><ul id="myGalleryID"><li data-thumb="/tile.png" data-src="${photo}">
+      <img src="/small.png"></li></ul><img class="analog-product__img" src="/wrong-variant.png">`,
+    { headers: { "content-type": "text/html" } });
+    assert.equal(url, photo);
+    return new Response(png, { headers: { "content-type": "image/png" } });
+  });
+  const result = await read({ query: "Oxymetazoline nasal spray 0.05% 10 ml product photo" },
+    new AbortController().signal, async () => [{ title: "Fixture", url: page, snippet: "" }]);
+  assert.equal(result.source.url, page);
+  assert.deepEqual(seen, [page, photo]);
+});
