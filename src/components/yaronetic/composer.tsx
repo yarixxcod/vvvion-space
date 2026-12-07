@@ -107,6 +107,7 @@ export function Composer({
   ask,
   onAsk,
   modelSlot,
+  sectionOpen = false,
   roleSlot,
   roleLabel,
   endSlot,
@@ -134,7 +135,8 @@ export function Composer({
   reasoningCapability?: ReasoningCapability;
   ask?: boolean;
   onAsk?: (value: boolean) => void;
-  modelSlot?: ReactNode | ((close: () => void) => ReactNode);
+  modelSlot?: ReactNode;
+  sectionOpen?: boolean;
   roleSlot?: ReactNode | ((close: () => void, roomy?: boolean) => ReactNode);
   roleLabel?: string;
   endSlot?: ReactNode;
@@ -173,6 +175,7 @@ export function Composer({
 
   const [upload, setUpload] = useState<UploadView | null>(null);
   const [more, setMore] = useState(false);
+  useEffect(() => { if (sectionOpen) setMore(false); }, [sectionOpen]);
   const [roles, setRoles] = useState(false);
   const [roleView, setRoleView] = useState(false);
   const [stickers, setStickers] = useState(false);
@@ -635,13 +638,13 @@ export function Composer({
           }}
         />
       ) : null}
-      {more ? (
+      {more && !sectionOpen ? (
         <MoreSheet onClose={() => setMore(false)}>
           {roleView ? <>
             <button type="button" className="press min-h-11 px-3 text-sm text-accent" onClick={() => setRoleView(false)}>{ui(lang,"composerBack")}</button>
             {typeof roleSlot === "function" ? roleSlot(() => setMore(false)) : roleSlot}
           </> : <div className="space-y-3 px-1 pb-1" data-composer-sheet>
-            {modelSlot ? <section><p className="px-2 text-[11px] font-medium tracking-widest text-faint uppercase">{ui(lang,"composerModel")}</p>{typeof modelSlot === "function" ? modelSlot(() => setMore(false)) : modelSlot}</section> : null}
+            {modelSlot ? <section><p className="px-2 text-[11px] font-medium tracking-widest text-faint uppercase">{ui(lang,"composerModel")}</p>{modelSlot}</section> : null}
             <div className="grid grid-cols-2 gap-2">
               {!imageMode ? <SheetButton icon={<Paperclip className="size-5"/>} label={ui(lang,"composerFile")} disabled={attachLocked || !captureFiles || files.length >= CHAT_FILE_COUNT} onClick={() => {setMore(false);fileRef.current?.click();}}/> : null}
               {onCall ? <SheetButton icon={<AudioLines className="size-5"/>} label={ui(lang,"composerCall")} disabled={locked} onClick={() => {setMore(false);onCall();}}/> : null}

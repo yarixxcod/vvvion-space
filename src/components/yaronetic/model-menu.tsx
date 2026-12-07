@@ -33,7 +33,6 @@ export function ModelMenu({
   onChange,
   plain = false,
   benchmark = false,
-  onBenchmarkOpen,
   onLocked,
 }: {
   id: string;
@@ -42,7 +41,6 @@ export function ModelMenu({
   onChange: (value: string) => void;
   plain?: boolean;
   benchmark?: boolean;
-  onBenchmarkOpen?: () => void;
   onLocked?: () => void;
 }) {
   const lang = useLang();
@@ -180,7 +178,6 @@ export function ModelMenu({
             {filterText.source}: <Link to="/" search={{ place: "services", svc: "bench", lang }} onClick={(event) => {
               if (!event.defaultPrevented && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
                 setOpen(false);
-                onBenchmarkOpen?.();
               }
             }}
               className="text-accent underline underline-offset-2">VVVion AI Bench</Link>
