@@ -10,7 +10,7 @@ import {
   unregisterPushToken,
   userIdFromRequest,
 } from "@/lib/social/push.server";
-import { settingsFrom, validPushToken } from "@/lib/social/push-policy";
+import { mergePushSettings, validPushToken } from "@/lib/social/push-policy";
 
 function json(status: number, body: unknown) {
   return new Response(JSON.stringify(body), {
@@ -80,10 +80,6 @@ export async function handlePushSettingsGet(request: Request) {
   return json(200, await getPushSettings(userId));
 }
 
-function flag(value: unknown, fallback: boolean) {
-  return typeof value === "boolean" ? value : fallback;
-}
-
 export async function handlePushSettingsPut(request: Request) {
   const userId = await session(request);
   if (userId instanceof Response) return userId;
@@ -91,19 +87,7 @@ export async function handlePushSettingsPut(request: Request) {
   const body = await readJson(request);
   if (body instanceof Response) return body;
   const current = await getPushSettings(userId);
-  const quietFrom = Number(body.quietFrom);
-  const quietTo = Number(body.quietTo);
-  const next = settingsFrom({
-    messages: flag(body.messages, current.messages),
-    ai: flag(body.ai, current.ai),
-    subs: flag(body.subs, current.subs),
-    money: flag(body.money, current.money),
-    security: true,
-    system: flag(body.system, current.system),
-    preview: flag(body.preview, current.preview),
-    quietFrom: Number.isFinite(quietFrom) ? quietFrom : current.quietFrom,
-    quietTo: Number.isFinite(quietTo) ? quietTo : current.quietTo,
-  });
+  const next = mergePushSettings(current, body);
   await savePushSettings(userId, next);
   return json(200, next);
 }

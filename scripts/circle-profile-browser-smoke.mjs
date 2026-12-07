@@ -67,9 +67,9 @@ try {
     await delay(500);
   }
   for (const row of [
-    { lang: "ru", width: 390, profile: "Мой профиль", title: "Настройки системы", settings: "Настройки", edit: "Редактировать профиль и аккаунт", display: "Сохранить логин", gifts: "Мои подарки", sessions: "Входы", more: "Ещё", studio: "Настройки ИИ-чата", light: "Светлые", ocean: "Океан", tone: "Тембр", assistant: "Имя ассистента", done: "Готово" },
-    { lang: "en", width: 820, profile: "My profile", title: "System settings", settings: "Settings", edit: "Edit profile and account", display: "Save display name", gifts: "My gifts", sessions: "Sessions", more: "More", studio: "AI chat settings", light: "Light", ocean: "Ocean", tone: "Tone", assistant: "Assistant name", done: "Done" },
-    { lang: "kk", width: 1440, profile: "Менің профилім", title: "Жүйе баптаулары", settings: "Баптаулар", edit: "Профиль мен аккаунтты өңдеу", display: "Атты сақтау", gifts: "Сыйлықтарым", sessions: "Сеанстар", more: "Тағы", studio: "ЖИ чат баптаулары", light: "Жарық", ocean: "Мұхит", tone: "Тембр", assistant: "Көмекшінің аты", done: "Дайын" },
+    { lang: "ru", width: 390, profile: "Мой профиль", title: "Настройки системы", settings: "Настройки", edit: "Редактировать профиль и аккаунт", display: "Сохранить логин", gifts: "Мои подарки", sessions: "Входы", more: "Ещё", studio: "Настройки ИИ-чата", light: "Светлые", ocean: "Океан", tone: "Мелодия", calendar: "Календарь", mute: "Звуки в VVVion", previewTone: "Послушать", orbit: "Орбита", assistant: "Имя ассистента", done: "Готово" },
+    { lang: "en", width: 820, profile: "My profile", title: "System settings", settings: "Settings", edit: "Edit profile and account", display: "Save display name", gifts: "My gifts", sessions: "Sessions", more: "More", studio: "AI chat settings", light: "Light", ocean: "Ocean", tone: "Tone", calendar: "Calendar", mute: "Sounds in VVVion", previewTone: "Preview", orbit: "Orbit", assistant: "Assistant name", done: "Done" },
+    { lang: "kk", width: 1440, profile: "Менің профилім", title: "Жүйе баптаулары", settings: "Баптаулар", edit: "Профиль мен аккаунтты өңдеу", display: "Атты сақтау", gifts: "Сыйлықтарым", sessions: "Сеанстар", more: "Тағы", studio: "ЖИ чат баптаулары", light: "Жарық", ocean: "Мұхит", tone: "Әуен", calendar: "Күнтізбе", mute: "VVVion дыбыстары", previewTone: "Тыңдау", orbit: "Орбита", assistant: "Көмекшінің аты", done: "Дайын" },
   ]) {
     browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined,
       args: ["--no-sandbox", "--disable-dev-shm-usage", ...(process.env.CHROMIUM_SINGLE_PROCESS === "1" ? ["--no-zygote", "--single-process", "--disable-gpu"] : [])] });
@@ -118,7 +118,25 @@ try {
       assert.equal(await lightOcean.getAttribute("aria-pressed"), "true", "the chosen color and wallpaper are active");
       assert.equal(await page.locator("html").getAttribute("data-paper"), "ocean");
       assert.equal(await page.locator("html").evaluate(el => el.classList.contains("light")), true);
-      await settings.getByRole("group", { name: row.tone, exact: true }).waitFor();
+      const tones = settings.getByRole("group", { name: row.tone, exact: true });
+      await tones.waitFor();
+      assert.equal(await tones.getByRole("button").count(), 8);
+      const orbit = tones.getByRole("button", { name: row.orbit, exact: true });
+      await orbit.click();
+      assert.equal(await orbit.getAttribute("aria-pressed"), "true");
+      const sounds = settings.getByRole("switch", { name: row.mute, exact: true });
+      const soundBefore = await sounds.getAttribute("aria-checked");
+      await settings.getByRole("button", { name: row.previewTone, exact: true }).click();
+      assert.equal(await sounds.getAttribute("aria-checked"), soundBefore, "preview leaves sound preference alone");
+      const calendar = settings.getByRole("switch", { name: row.calendar, exact: true });
+      await calendar.and(settings.locator('[role=switch]:not([aria-disabled])')).waitFor();
+      if (row.lang === "ru") {
+        await Promise.all([
+          page.waitForResponse(res => res.url().endsWith("/api/push/settings") && res.request().method() === "PUT" && res.ok()),
+          calendar.click(),
+        ]);
+      }
+      assert.equal(await calendar.getAttribute("aria-checked"), "false", "calendar preference survives changing device and language");
       assert.equal(await settings.getByRole("textbox", { name: row.assistant }).count(), 0, "no AI controls in System Settings");
       await settings.getByRole("button", { name: row.edit, exact: true }).click();
       await page.getByRole("button", { name: row.display, exact: true }).waitFor();

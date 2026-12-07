@@ -78,6 +78,30 @@ export function settingsFrom(row: Partial<PushSettings> | null | undefined): Pus
   };
 }
 
+/** A device updates only the fields an account owner changed. Security cannot be disabled. */
+export function mergePushSettings(current: PushSettings, change: Record<string, unknown>): PushSettings {
+  const bool = (key: keyof PushSettings, fallback: boolean) => {
+    const value = change[key];
+    return typeof value === "boolean" ? value : fallback;
+  };
+  const time = (key: "quietFrom" | "quietTo") => {
+    const value = change[key];
+    return typeof value === "number" ? hour(value, current[key]) : current[key];
+  };
+  return {
+    messages: bool("messages", current.messages),
+    ai: bool("ai", current.ai),
+    subs: bool("subs", current.subs),
+    money: bool("money", current.money),
+    security: true,
+    system: bool("system", current.system),
+    calendar: bool("calendar", current.calendar),
+    preview: bool("preview", current.preview),
+    quietFrom: time("quietFrom"),
+    quietTo: time("quietTo"),
+  };
+}
+
 /** Quiet hours wrap past midnight. Security is never quiet. Hours are Moscow time. */
 export function inQuietHours(settings: Pick<PushSettings, "quietFrom" | "quietTo">, now = new Date()): boolean {
   const from = settings.quietFrom;

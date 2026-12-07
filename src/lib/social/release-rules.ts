@@ -1,8 +1,15 @@
+import { UPLOAD_MAX_BYTES, UPLOAD_MAX_MIB } from "../files/upload-limit.ts";
+
 export const RELEASE_CHUNK = 512 * 1024;
 export const RELEASE_UPLOAD_CHUNK = 2 * 1024 * 1024;
-export const ANDROID_MAX = 80 * 1024 * 1024;
+export const ANDROID_MIN = 1000;
 export const WINDOWS_MIN = 1024 * 1024;
-export const WINDOWS_MAX = 150 * 1024 * 1024;
+export const RELEASE_MAX_MIB = UPLOAD_MAX_MIB;
+const RELEASE_SIZE_LIMITS = { android: ANDROID_MIN, windows: WINDOWS_MIN } as const;
+
+export function releaseSizeOk(platform: keyof typeof RELEASE_SIZE_LIMITS, size: number): boolean {
+  return Number.isSafeInteger(size) && size >= RELEASE_SIZE_LIMITS[platform] && size <= UPLOAD_MAX_BYTES;
+}
 
 const SEMVER = /^\d+\.\d+\.\d+$/;
 

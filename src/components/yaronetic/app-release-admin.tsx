@@ -9,7 +9,7 @@ import { useLang, useTx } from "@/lib/lang";
 import { adminDate } from "@/lib/admin-date";
 
 import { ReleaseRequestError, retryReleaseRequest, sendReleaseParts } from "@/lib/social/release-upload";
-import { ANDROID_MAX, WINDOWS_MAX, WINDOWS_MIN } from "@/lib/social/release-rules";
+import { RELEASE_MAX_MIB, releaseSizeOk } from "@/lib/social/release-rules";
 
 type Platform = "android" | "windows";
 
@@ -187,11 +187,10 @@ export function AppReleaseCard() {
         return;
       }
     }
-    if (!file.size || (platform === "windows" && (file.size < WINDOWS_MIN || file.size > WINDOWS_MAX)) ||
-        (platform === "android" && (file.size < 1000 || file.size > ANDROID_MAX))) {
+    if (!releaseSizeOk(platform, file.size)) {
       toast.error(platform === "windows"
-        ? tx({ ru: "Размер установщика должен быть от 1 до 150 МБ", en: "The installer must be between 1 and 150 MB", kk: "Орнатқыш өлшемі 1–150 МБ болуы керек" })
-        : tx({ ru: "Размер APK должен быть от 1 КБ до 80 МБ", en: "The APK must be between 1 KB and 80 MB", kk: "APK өлшемі 1 КБ–80 МБ болуы керек" }));
+        ? tx({ ru: `Размер установщика должен быть от 1 до ${RELEASE_MAX_MIB} МБ`, en: `The installer must be between 1 and ${RELEASE_MAX_MIB} MB`, kk: `Орнатқыш өлшемі 1–${RELEASE_MAX_MIB} МБ болуы керек` })
+        : tx({ ru: `Размер APK должен быть от 1 КБ до ${RELEASE_MAX_MIB} МБ`, en: `The APK must be between 1 KB and ${RELEASE_MAX_MIB} MB`, kk: `APK өлшемі 1 КБ–${RELEASE_MAX_MIB} МБ болуы керек` }));
       return;
     }
     const data = {
@@ -343,6 +342,7 @@ export function AppReleaseCard() {
               {file ? file.name : tx({ ru: "Выбрать APK", en: "Choose the APK", kk: "APK таңдау" })}
               <input type="file" accept=".apk,application/vnd.android.package-archive" className="hidden" onChange={(event) => { const next = event.target.files?.[0] ?? null; event.target.value = ""; setFile(next); }} />
             </label>
+            <ReleaseSizeHint />
             {progress}
             <button type="button" disabled={busy} className="press mt-3 h-11 w-full rounded-2xl bg-accent text-sm font-medium text-accent-fg disabled:opacity-40" onClick={() => void publish()}>
               {tx({ ru: "Опубликовать", en: "Publish", kk: "Жариялау" })}
@@ -450,6 +450,7 @@ function WindowsForm(props: {
             }}
           />
         </label>
+        <ReleaseSizeHint />
         {props.progress}
         <button type="button" disabled={props.busy} className="press mt-3 h-11 w-full rounded-2xl bg-accent text-sm font-medium text-accent-fg disabled:opacity-40" onClick={props.onPublish}>
           {tx({ ru: "Опубликовать", en: "Publish", kk: "Жариялау" })}
@@ -457,4 +458,13 @@ function WindowsForm(props: {
       </fieldset>
     </>
   );
+}
+
+function ReleaseSizeHint() {
+  const tx = useTx();
+  return <p className="mt-2 text-xs text-muted">{tx({
+    ru: `До ${RELEASE_MAX_MIB} МБ на установщик.`,
+    en: `Up to ${RELEASE_MAX_MIB} MB per installer.`,
+    kk: `Әр орнатқыш ${RELEASE_MAX_MIB} МБ-қа дейін.`,
+  })}</p>;
 }

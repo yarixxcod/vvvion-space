@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { clipText, plainText, publicNotifyIcon, subCopy, subRef, subWindow, validPushPath, validPushToken } from "./push-policy.ts";
+import { notificationNotes, isSoundPack, SOUND_PACKS } from "../notification-tones.ts";
+import { clipText, mergePushSettings, PUSH_DEFAULTS, plainText, publicNotifyIcon, subCopy, subRef, subWindow, validPushPath, validPushToken } from "./push-policy.ts";
 
 test("push token length and control characters", () => {
   assert.equal(validPushToken("a".repeat(99)), false);
@@ -34,4 +35,32 @@ test("subscription windows do not overlap and the end date is the dedup key", ()
   assert.equal(publicNotifyIcon("/api/avatar/user-1?v=2"), "https://vvvion.space/api/avatar/user-1?v=2");
   assert.equal(publicNotifyIcon("https://vvvion.space/icon-192.png"), "https://vvvion.space/icon-192.png");
   assert.equal(publicNotifyIcon("https://evil.example/a.png"), undefined);
+});
+
+test("push settings save the Calendar category without resetting untouched preferences", () => {
+  const current = { ...PUSH_DEFAULTS, messages: false, preview: true, quietFrom: 21, quietTo: 9 };
+  const saved = mergePushSettings(current, { calendar: false, security: false, quietFrom: null, money: "false" });
+  assert.deepEqual(saved, { ...current, calendar: false, security: true });
+  assert.deepEqual(mergePushSettings(saved, { quietTo: 21 }), { ...saved, quietTo: 21 });
+  assert.deepEqual(mergePushSettings(saved, { quietTo: 28 }), saved);
+});
+
+test("preserved and new notification tones are distinct, short and bounded", () => {
+  for (const name of ["soft", "glass", "wood", "pulse", "drop", "orbit", "dawn", "chime"]) assert.ok(isSoundPack(name));
+  assert.equal(isSoundPack("not-a-tone"), false);
+  assert.equal(isSoundPack(null), false);
+  const signatures: string[] = [];
+  for (const name of SOUND_PACKS) {
+    if (name === "soft") continue;
+    const normal = notificationNotes(name, false);
+    const fail = notificationNotes(name, true);
+    assert.notDeepEqual(normal, fail);
+    for (const note of [...normal, ...fail]) {
+      assert.ok(note.f >= 100 && note.f < 2000);
+      assert.ok(note.t >= 0 && note.t + note.d <= 0.5);
+      assert.ok(note.d > 0.018);
+    }
+    signatures.push(JSON.stringify(normal));
+  }
+  assert.equal(new Set(signatures).size, signatures.length);
 });

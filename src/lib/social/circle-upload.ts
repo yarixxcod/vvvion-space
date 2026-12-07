@@ -1,8 +1,9 @@
+import { UPLOAD_MAX_BYTES } from "../files/upload-limit.ts";
 import { getBearerToken } from "@/lib/auth/client";
 import { rememberImageBlob } from "@/lib/image-download";
 
 const CHUNK = 1_500_000;
-export const CIRCLE_MAX_BYTES = 200 * 1024 * 1024;
+export const CIRCLE_MAX_BYTES = UPLOAD_MAX_BYTES;
 
 async function pushBytes(
   id: string,

@@ -8,7 +8,7 @@ import { getSql, withTransaction, type Sql } from "@/lib/db";
 import { assertAdmin } from "@/lib/social/access";
 import { releasePrefix, releaseStore, removeRelease, streamObject, streamStoredApk, ReleaseStorageError, type BlobStore, type ReleaseCleanup } from "@/lib/social/release-blob.server";
 import { handleDesktopRelease, desktopBytes, desktopLatest, desktopSignature } from "@/lib/social/desktop-release.server";
-import { ANDROID_MAX, chunkCount, versionDocument } from "@/lib/social/release-rules";
+import { RELEASE_MAX_MIB, chunkCount, releaseSizeOk, versionDocument } from "@/lib/social/release-rules";
 
 import { waitUntil } from "@vercel/functions";
 import { claimUploadId, clearReleaseFallback, newUpload, readUploadPart, releasePartBytes, releaseReader, saveReleasePart, storedS3Parts, uploadConflict, uploadId, uploadMatches, uploadProgress, type UploadPart, type UploadRow } from "@/lib/social/release-upload.server";
@@ -256,7 +256,7 @@ export async function androidBegin(sql: Sql, body: Record<string, unknown>, clea
   const versionCode = Number(body.versionCode);
   const size = Number(body.size);
   if (!Number.isInteger(versionCode) || versionCode < 1 || versionCode > 1_000_000) throw new Error("Номер версии не подходит");
-  if (!Number.isInteger(size) || size < 1000 || size > ANDROID_MAX) throw new Error("Файл пустой или больше 80 МБ");
+  if (!releaseSizeOk("android", size)) throw new Error(`Размер APK должен быть от 1 КБ до ${RELEASE_MAX_MIB} МБ`);
   const id = uploadId(body.uploadId);
   const flag = await pref(sql);
   const live = await liveRow(sql);

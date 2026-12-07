@@ -1,3 +1,4 @@
+import { UPLOAD_MAX_BYTES } from "../files/upload-limit.ts";
 import { createServerOnlyFn } from "@tanstack/react-start";
 import { createReadStream } from "node:fs";
 import { stat } from "node:fs/promises";
@@ -11,7 +12,7 @@ import { lockCirclePair, lockCircleSend } from "./circle-send-policy.server";
 import { assertActive } from "@/lib/social/access";
 import { grantAchievement } from "@/lib/social/achievements";
 
-export const CIRCLE_MAX = 200 * 1024 * 1024;
+export const CIRCLE_MAX = UPLOAD_MAX_BYTES;
 const CHUNK_MAX = 2_000_000;
 
 type Meta = {

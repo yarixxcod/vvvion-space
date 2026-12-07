@@ -1,7 +1,7 @@
 import { signedMirrorOrigin } from "../mirror-identity.server.ts";
 import { createHash } from "node:crypto";
 import type { Sql } from "@/lib/db";
-import { chunkCount, compareSemver, cleanSignature, exeName, parseUpdatePath, semverNewer, semverOk, updateWanted, updaterBody, WINDOWS_MAX, WINDOWS_MIN } from "@/lib/social/release-rules";
+import { chunkCount, compareSemver, cleanSignature, exeName, parseUpdatePath, semverNewer, semverOk, updateWanted, updaterBody, RELEASE_MAX_MIB, releaseSizeOk } from "@/lib/social/release-rules";
 import { releasePrefix, removeRelease, streamObject, type BlobStore, type ReleaseCleanup } from "@/lib/social/release-blob.server";
 
 import { claimUploadId, clearReleaseFallback, newUpload, releasePartBytes, releaseReader, saveReleasePart, savedParts, storedS3Parts, uploadConflict, uploadId, uploadMatches, uploadProgress, type UploadPart, type UploadRow } from "@/lib/social/release-upload.server";
@@ -104,7 +104,7 @@ export async function desktopBegin(sql: Sql, store: BlobStore | null, body: Reco
   const signature = cleanSignature(body.signature);
   if (!signature) throw new Error("Подпись не подходит");
   const size = num(body.size as number);
-  if (!Number.isInteger(size) || size < WINDOWS_MIN || size > WINDOWS_MAX) throw new Error("Файл пустой или больше 150 МБ");
+  if (!releaseSizeOk("windows", size)) throw new Error(`Размер установщика должен быть от 1 до ${RELEASE_MAX_MIB} МБ`);
   const id = uploadId(body.uploadId);
   const flag = await pref(sql);
   const current = await live(sql);

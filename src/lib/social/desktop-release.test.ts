@@ -127,7 +127,7 @@ test("windows publish, updater, range and drop", { timeout: 60_000 }, async () =
   );
   await assert.rejects(
     () => desktopBegin(sql, store, { version: "0.2.0", signature: SIG, size: 1000, changelog: "" }),
-    (error: Error) => error.message === "Файл пустой или больше 150 МБ",
+    (error: Error) => error.message === "Размер установщика должен быть от 1 до 200 МБ",
   );
 
   const bad = installer();
@@ -366,4 +366,19 @@ test("Windows continues through database fallback and serves ranges across both 
   } finally {
     await close();
   }
+});
+
+test("Windows installer staging accepts 200 MiB but rejects an extra byte", { timeout: 60_000 }, async () => {
+  const { sql, close } = await db();
+  const max = 200 * 1024 * 1024;
+  const store = memoryReleaseStore();
+  const begin = (size: number) => desktopBegin(sql, store, { version: "0.4.4", signature: SIG, size, uploadId: crypto.randomUUID() });
+  try {
+    await assert.rejects(() => begin(max + 1), /Размер установщика.*200 МБ/);
+    const accepted = await begin(max);
+    assert.equal(accepted.status, 200, await accepted.clone().text());
+    const started = await accepted.json();
+    assert.equal(started.size, max);
+    assert.equal(started.chunkBytes, RELEASE_UPLOAD_CHUNK);
+  } finally { await close(); }
 });

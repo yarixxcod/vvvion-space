@@ -11,7 +11,7 @@ import { type AccountPanel } from "@/lib/account-panel";
 import { pushBackLayer } from "@/lib/app-back";
 import { ServiceStatus } from "@/components/yaronetic/service-status";
 import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
-import { ChevronRight, Globe2, Headphones, SlidersHorizontal, Check, Copy, Eye, EyeOff, Info, LogOut, Send, UserRound, Volume2, VolumeX, X, type LucideIcon } from "lucide-react";
+import { ChevronRight, Globe2, Headphones, SlidersHorizontal, Check, Copy, Eye, EyeOff, Info, LogOut, Send, UserRound, X, type LucideIcon } from "lucide-react";
 import { BackButton } from "@/components/yaronetic/back-button";
 import { toast } from "sonner";
 import { authClient, rememberBearer, signOut } from "@/lib/auth/client";
@@ -39,12 +39,10 @@ import { useReleaseFlag } from "@/lib/release";
 import { HandleCard } from "@/components/yaronetic/handle-card";
 import { getProfileFacts, saveProfileFacts } from "@/lib/social/profile-facts";
 import { PlaceFields } from "@/components/yaronetic/places";
-import { playSound, setSoundPack, setSoundsEnabled, soundPack, soundsEnabled, type SoundPack } from "@/lib/sounds";
-import { haptic } from "@/lib/haptic";
 import { getTelegramLink, startTelegramLink, stopTelegramLink, type TelegramLinkState } from "@/lib/social/telegram";
 import { localizeAchievement } from "@/lib/social/achievement-copy";
 import { getAchievements, type AchievementItem } from "@/lib/social/achievements";
-import { PushSettingsCard } from "@/components/yaronetic/push-settings";
+import { NotificationSoundCard, PushSettingsCard } from "@/components/yaronetic/push-settings";
 import { GiftCollectionCard } from "@/components/yaronetic/gift-desk";
 import { SupportCenter } from "@/components/yaronetic/support-center";
 
@@ -230,8 +228,8 @@ function AccountSettings({ label, image, userId, appearance, signingOut, showSig
               {tx({ ru: "Поддержка", en: "Support", kk: "Қолдау" })}
             </SettingsTile> : null}
           </section>
-          <SoundCard />
-          {userId ? <PushSettingsCard /> : null}
+          <NotificationSoundCard />
+          {userId ? <PushSettingsCard key={userId} /> : null}
           <AppTools />
           <AppAbout />
           <ServiceStatus compact />
@@ -840,77 +838,6 @@ function AchievementsCard() {
           </li>
         ))}
       </ul>
-    </section>
-  );
-}
-
-function SoundCard() {
-  const tx = useTx();
-  const [on, setOn] = useState(true);
-  const [pack, setPack] = useState<SoundPack>("soft");
-  useEffect(() => {
-    const pull = () => {
-      setOn(soundsEnabled());
-      setPack(soundPack());
-    };
-    pull();
-    window.addEventListener("vvvion-sounds", pull);
-    return () => window.removeEventListener("vvvion-sounds", pull);
-  }, []);
-  const choices: { id: SoundPack; label: string }[] = [
-    { id: "soft", label: tx({ ru: "Мягкий", en: "Soft", kk: "Жұмсақ" }) },
-    { id: "glass", label: tx({ ru: "Стекло", en: "Glass", kk: "Шыны" }) },
-    { id: "wood", label: tx({ ru: "Дерево", en: "Wood", kk: "Ағаш" }) },
-    { id: "pulse", label: tx({ ru: "Пульс", en: "Pulse", kk: "Пульс" }) },
-    { id: "drop", label: tx({ ru: "Капля", en: "Drop", kk: "Тамшы" }) },
-  ];
-  return (
-    <section className="vv-account-settings-group p-3 sm:p-4">
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <p className="flex items-center gap-2 text-sm font-medium">
-            {on ? <Volume2 className="size-4 text-muted" /> : <VolumeX className="size-4 text-muted" />}
-            {tx({ ru: "Звук уведомлений", en: "Notification sound", kk: "Хабарлама дыбысы" })}
-          </p>
-          <p className="mt-1 text-xs text-faint">
-            {tx({
-              ru: "Короткие сигналы на тосты и новые сообщения. Можно сменить тембр или выключить совсем.",
-              en: "Short cues for toasts and new messages. Change the tone or turn them off.",
-              kk: "Тост пен жаңа хабарға қысқа дыбыс. Тембрді ауыстыруға немесе өшіруге болады.",
-            })}
-          </p>
-        </div>
-        <button
-          type="button"
-          aria-pressed={on}
-          className={on ? "press min-h-11 shrink-0 rounded-xl bg-accent px-3 text-sm font-medium text-accent-fg" : "press min-h-11 shrink-0 rounded-xl border border-line px-3 text-sm"}
-          onClick={() => {
-            haptic("light");
-            setSoundsEnabled(!on);
-          }}
-        >
-          {on ? tx({ ru: "Вкл", en: "On", kk: "Қос" }) : tx({ ru: "Выкл", en: "Off", kk: "Өшір" })}
-        </button>
-      </div>
-      <div className="mt-3 flex flex-wrap gap-1.5" role="group" aria-label={tx({ ru: "Тембр", en: "Tone", kk: "Тембр" })}>
-        {choices.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            aria-pressed={pack === item.id}
-            className={pack === item.id ? "press min-h-11 rounded-xl bg-accent px-3 text-sm font-medium text-accent-fg" : "press min-h-11 rounded-xl border border-line px-3 text-sm"}
-            onClick={() => {
-              haptic("selection");
-              setSoundsEnabled(true);
-              setSoundPack(item.id);
-              setPack(item.id);
-              playSound("notice", true);
-            }}
-          >
-            {item.label}
-          </button>
-        ))}
-      </div>
     </section>
   );
 }

@@ -1,5 +1,7 @@
 import { HowlPlayer, HowlerPlayer } from "@/lib/vendor/howler-2.2.4.js";
 import { nativeOwns } from "@/lib/player/native";
+import { isSoundPack, notificationNotes, type SoundPack } from "@/lib/notification-tones";
+export type { SoundPack } from "@/lib/notification-tones";
 
 const KEY = "vvvion.sounds";
 const PACK_KEY = "vvvion.sound-pack";
@@ -11,9 +13,6 @@ const SRC = {
 } as const;
 
 export type SoundName = keyof typeof SRC;
-export type SoundPack = "soft" | "glass" | "wood" | "pulse" | "drop";
-
-const PACKS: SoundPack[] = ["soft", "glass", "wood", "pulse", "drop"];
 
 type HowlLike = {
   play: () => number;
@@ -73,7 +72,7 @@ export function setSoundsEnabled(on: boolean) {
 export function soundPack(): SoundPack {
   try {
     const raw = localStorage.getItem(PACK_KEY);
-    if (raw === "glass" || raw === "wood" || raw === "pulse" || raw === "drop" || raw === "soft") return raw;
+    if (isSoundPack(raw)) return raw;
   } catch {
     /* private mode */
   }
@@ -82,43 +81,74 @@ export function soundPack(): SoundPack {
 
 export function setSoundPack(pack: SoundPack) {
   try {
-    localStorage.setItem(PACK_KEY, PACKS.includes(pack) ? pack : "soft");
+    localStorage.setItem(PACK_KEY, isSoundPack(pack) ? pack : "soft");
   } catch {
     /* private mode */
   }
   window.dispatchEvent(new Event("vvvion-sounds"));
 }
 
-function playPack(pack: Exclude<SoundPack, "soft">, name: SoundName) {
+let previewContext: AudioContext | null = null;
+let previewSample: HowlLike | null = null;
+let previewTicket = 0;
+
+function playPack(pack: Exclude<SoundPack, "soft">, name: SoundName, preview = false) {
   const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-  if (!Ctx) return;
-  const ctx = new Ctx();
-  const now = ctx.currentTime;
-  const shape =
-    pack === "glass"
-      ? name === "fail"
-        ? [{ f: 340, t: 0, d: 0.22, type: "triangle" as const }]
-        : [{ f: 880, t: 0, d: 0.12, type: "sine" as const }, { f: 1320, t: 0.08, d: 0.16, type: "sine" as const }]
-      : pack === "wood"
-        ? [{ f: name === "fail" ? 140 : 220, t: 0, d: 0.14, type: "triangle" as const }]
-        : pack === "pulse"
-          ? [{ f: name === "fail" ? 180 : 520, t: 0, d: 0.08, type: "square" as const }, { f: name === "fail" ? 140 : 520, t: 0.12, d: 0.08, type: "square" as const }]
-          : [{ f: name === "fail" ? 420 : 720, t: 0, d: 0.28, type: "sine" as const }];
-  for (const step of shape) {
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = step.type;
-    osc.frequency.setValueAtTime(step.f, now + step.t);
-    if (pack === "drop") osc.frequency.exponentialRampToValueAtTime(Math.max(80, step.f / 3), now + step.t + step.d);
-    gain.gain.setValueAtTime(0.0001, now + step.t);
-    gain.gain.exponentialRampToValueAtTime(pack === "pulse" ? 0.05 : 0.12, now + step.t + 0.02);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + step.t + step.d);
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start(now + step.t);
-    osc.stop(now + step.t + step.d + 0.02);
+  if (!Ctx) return false;
+  try {
+    const ctx = new Ctx();
+    if (preview) previewContext = ctx;
+    const now = ctx.currentTime;
+    for (const step of notificationNotes(pack, name === "fail")) {
+      const at = now + step.t;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = step.type;
+      osc.frequency.setValueAtTime(step.f, at);
+      if (step.end) osc.frequency.exponentialRampToValueAtTime(step.end, at + step.d);
+      gain.gain.setValueAtTime(0.0001, at);
+      gain.gain.exponentialRampToValueAtTime(pack === "pulse" ? 0.04 : 0.075, at + 0.018);
+      gain.gain.exponentialRampToValueAtTime(0.0001, at + step.d);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(at);
+      osc.stop(at + step.d + 0.02);
+    }
+    if (ctx.state === "suspended") void ctx.resume().catch(() => undefined);
+    window.setTimeout(() => {
+      if (previewContext === ctx) previewContext = null;
+      if (ctx.state !== "closed") void ctx.close().catch(() => undefined);
+    }, 650);
+    return true;
+  } catch {
+    return false;
   }
-  window.setTimeout(() => void ctx.close().catch(() => undefined), 800);
+}
+
+/** A deliberate sample tap must not turn sound on or change its saved tone. */
+export function previewNotificationTone(pack: SoundPack) {
+  if (typeof window === "undefined") return;
+  const ticket = ++previewTicket;
+  if (previewContext && previewContext.state !== "closed") void previewContext.close().catch(() => undefined);
+  previewContext = null;
+  previewSample?.unload();
+  previewSample = null;
+  if (isSoundPack(pack) && pack !== "soft" && playPack(pack, "notice", true)) return;
+  void loadHowler().then(() => {
+    const Howl = window.Howl;
+    if (!Howl || ticket !== previewTicket) return;
+    const sample = new Howl({ src: [SRC.notice], volume: 0.5, html5: true });
+    previewSample = sample;
+    const release = () => {
+      if (previewSample !== sample) return;
+      previewSample = null;
+      sample.unload();
+    };
+    sample.once("end", release);
+    sample.once("loaderror", release);
+    sample.once("playerror", release);
+    sample.play();
+  }).catch(() => undefined);
 }
 
 function attachHowler() {
@@ -496,10 +526,7 @@ export function playSound(name: SoundName, force = false) {
     lastMessage = now;
   }
   const pack = soundPack();
-  if (pack !== "soft") {
-    playPack(pack, name);
-    return;
-  }
+  if (pack !== "soft" && playPack(pack, name)) return;
   void loadHowler()
     .then(() => {
       const Howl = window.Howl;
