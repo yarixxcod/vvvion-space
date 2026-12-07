@@ -1,4 +1,9 @@
 import "./account-settings.css";
+import { ThemePicker } from "@/components/yaronetic/theme-picker";
+import { AppAbout, AppTools } from "@/components/yaronetic/system-app-tools";
+import { selectAppearance, type Appearance } from "@/lib/appearance";
+import { PREF_PAPER, readStoredPaper, type PaperId } from "@/lib/ai/paper";
+import type { ThemeMode } from "@/lib/ai/types";
 import { localizeKnownUiError } from "@/lib/public-ui-error";
 import { createPortal } from "react-dom";
 import { openPersonCard } from "@/components/yaronetic/person-card";
@@ -6,7 +11,7 @@ import { type AccountPanel } from "@/lib/account-panel";
 import { pushBackLayer } from "@/lib/app-back";
 import { ServiceStatus } from "@/components/yaronetic/service-status";
 import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
-import { ChevronRight, Globe2, Headphones, Moon, SlidersHorizontal, Sun, Check, Copy, Eye, EyeOff, Info, LogOut, Send, UserRound, Volume2, VolumeX, X, type LucideIcon } from "lucide-react";
+import { ChevronRight, Globe2, Headphones, SlidersHorizontal, Check, Copy, Eye, EyeOff, Info, LogOut, Send, UserRound, Volume2, VolumeX, X, type LucideIcon } from "lucide-react";
 import { BackButton } from "@/components/yaronetic/back-button";
 import { toast } from "sonner";
 import { authClient, rememberBearer, signOut } from "@/lib/auth/client";
@@ -100,40 +105,42 @@ export function AccountPanelHost() {
   const user = useCurrentUser();
   const [view, setView] = useState<AccountPanel | null>(null);
   const [previous, setPrevious] = useState<AccountPanel | null>(null);
-  const [sound, setSound] = useState(true);
   const [signingOut, setSigningOut] = useState(false);
   const [support, setSupport] = useState(false);
-  const [light, setLight] = useState(false);
+  const [appearance, setAppearance] = useState<Appearance>({ theme: "dark", paper: "plain" });
   const release = useReleaseFlag();
   useEffect(() => {
-    const open = (event: Event) => { const next = (event as CustomEvent<AccountPanel>).detail; if (["profile", "settings", "about"].includes(next)) { setPrevious(null); setView(next); setLight(document.documentElement.classList.contains("light")); } };
-    const soundState = () => setSound(soundsEnabled()); soundState();
-    window.addEventListener("vv-account-panel", open); window.addEventListener("vvvion-sounds", soundState);
-    return () => { window.removeEventListener("vv-account-panel", open); window.removeEventListener("vvvion-sounds", soundState); };
+    const open = (event: Event) => {
+      const next = (event as CustomEvent<AccountPanel>).detail;
+      if (!["profile", "settings", "about"].includes(next)) return;
+      const root = document.documentElement;
+      let paper = readStoredPaper(root.dataset.paper ?? null);
+      try { paper = readStoredPaper(localStorage.getItem(PREF_PAPER) ?? root.dataset.paper ?? null); } catch { /* unavailable */ }
+      setAppearance({ theme: root.classList.contains("light") ? "light" : "dark", paper });
+      setPrevious(null);
+      setView(next);
+    };
+    window.addEventListener("vv-account-panel", open);
+    return () => window.removeEventListener("vv-account-panel", open);
   }, []);
   useEffect(() => { setView(null); setSupport(false); }, [user?.id]);
   function go(next: AccountPanel) { setPrevious(view); setView(next); }
   function back() { if (previous) { setView(previous); setPrevious(null); } else { setView(null); if (user) openPersonCard(user.id); } }
   useEffect(() => { if (!view) return; return pushBackLayer(back); }, [view, previous, user?.id]);
   useEffect(() => { if (!view || !support) return; return pushBackLayer(() => setSupport(false)); }, [view, support]);
-  if (!view || !user) return null;
-  const label = user.displayName || user.primaryEmail || tx({ ru: "Профиль", en: "Profile", kk: "Профиль" });
+  if (!view || (view === "profile" && !user)) return null;
+  const label = user?.displayName || user?.primaryEmail || tx({ ru: "Профиль", en: "Profile", kk: "Профиль" });
   let content: ReactNode;
-  if (view === "profile") content = <ProfileSheet label={label} email={user.primaryEmail} image={user.profileImageUrl} userId={user.id} onClose={back} />;
+  if (view === "profile" && user) content = <ProfileSheet label={label} email={user.primaryEmail} image={user.profileImageUrl} userId={user.id} onClose={back} />;
   else if (view === "about") content = <AboutSheet onClose={back} />;
   else content = <AccountSettings
-    label={label} image={user.profileImageUrl} userId={user.id} light={light} sound={sound}
-    signingOut={signingOut} showSignOut={!hasGateSessionMarker()} showUpdate={release} suspended={support}
+    label={label} image={user?.profileImageUrl ?? null} userId={user?.id} appearance={appearance}
+    signingOut={signingOut} showSignOut={Boolean(user && !hasGateSessionMarker())} showUpdate={release} suspended={support}
     onClose={() => setView(null)} onProfile={() => go("profile")} onAbout={() => go("about")} onSupport={() => setSupport(true)}
-    onTheme={() => {
-      const next = !light;
-      setLight(next);
-      window.dispatchEvent(new CustomEvent("vv-theme-request", { detail: next ? "light" : "dark" }));
-    }}
-    onSound={() => {
-      const next = !soundsEnabled();
-      setSoundsEnabled(next);
-      if (next) playSound("notice", true);
+    onTheme={(theme, paper) => {
+      const next = { theme, paper };
+      setAppearance(next);
+      selectAppearance(next);
     }}
     onSignOut={() => {
       setSigningOut(true);
@@ -146,12 +153,12 @@ export function AccountPanelHost() {
   return createPortal(<div className="relative z-[220]">{content}{support ? <SupportCenter onClose={() => setSupport(false)} /> : null}</div>, document.body);
 }
 
-function AccountSettings({ label, image, userId, light, sound, signingOut, showSignOut, showUpdate, suspended,
-  onClose, onProfile, onAbout, onSupport, onTheme, onSound, onSignOut }: {
-  label: string; image: string | null; userId: string; light: boolean; sound: boolean; signingOut: boolean;
+function AccountSettings({ label, image, userId, appearance, signingOut, showSignOut, showUpdate, suspended,
+  onClose, onProfile, onAbout, onSupport, onTheme, onSignOut }: {
+  label: string; image: string | null; userId?: string; appearance: Appearance; signingOut: boolean;
   showSignOut: boolean; showUpdate: boolean; suspended: boolean;
   onClose: () => void; onProfile: () => void; onAbout: () => void; onSupport: () => void;
-  onTheme: () => void; onSound: () => void; onSignOut: () => void;
+  onTheme: (mode: ThemeMode, paper: PaperId) => void; onSignOut: () => void;
 }) {
   const tx = useTx();
   const panel = useRef<HTMLElement>(null);
@@ -190,20 +197,20 @@ function AccountSettings({ label, image, userId, light, sound, signingOut, showS
   return <div className="vv-sheet-scrim fixed inset-0 flex items-end justify-center sm:items-center sm:p-3" onClick={onClose}>
     <section
       ref={panel} role="dialog" aria-modal={!suspended} inert={suspended} aria-hidden={suspended || undefined}
-      aria-label={tx({ ru: "Настройки аккаунта", en: "Account settings", kk: "Аккаунт баптаулары" })}
+      aria-label={tx({ ru: "Настройки системы", en: "System settings", kk: "Жүйе баптаулары" })}
       className="vv-sheet vv-account-settings" onClick={event => event.stopPropagation()} onKeyDown={trap}
     >
       <header className="vv-account-settings-head sticky top-0 z-10 flex min-w-0 items-center gap-3 px-3 py-3 sm:px-5">
         <span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-accent/15 text-accent" aria-hidden="true"><SlidersHorizontal className="size-5" /></span>
         <div className="min-w-0 flex-1">
           <h2 className="break-words text-xl font-semibold">{tx({ ru: "Настройки", en: "Settings", kk: "Баптаулар" })}</h2>
-          <p className="text-xs text-muted">{tx({ ru: "Аккаунт и оформление", en: "Account and appearance", kk: "Аккаунт және көрініс" })}</p>
+          <p className="text-xs text-muted">{tx({ ru: "Аккаунт, оформление и приложение", en: "Account, appearance and app", kk: "Аккаунт, көрініс және қолданба" })}</p>
         </div>
         <button ref={close} type="button" aria-label={tx({ ru: "Закрыть настройки", en: "Close settings", kk: "Баптауларды жабу" })} className="vv-account-settings-close press grid size-11 shrink-0 place-items-center rounded-xl bg-subtle text-muted hover:text-fg" onClick={onClose}><X className="size-5" aria-hidden="true" /></button>
       </header>
       <div className="vv-account-settings-layout px-3 pt-3 sm:px-5 sm:pt-5">
         <div className="min-w-0 space-y-3">
-          <section className="vv-account-settings-group overflow-hidden">
+          {userId ? <section className="vv-account-settings-group overflow-hidden">
             <div className="flex min-w-0 items-center gap-3 px-3 py-4">
               <PersonFace name={label} image={image} size={44} userId={userId} pressable={false} />
               <div className="min-w-0">
@@ -214,31 +221,27 @@ function AccountSettings({ label, image, userId, light, sound, signingOut, showS
             <div className="border-t border-line"><SettingsTile icon={UserRound} onClick={onProfile}>
               {tx({ ru: "Редактировать профиль и аккаунт", en: "Edit profile and account", kk: "Профиль мен аккаунтты өңдеу" })}
             </SettingsTile></div>
-          </section>
+          </section> : null}
           <section className="vv-account-settings-group overflow-hidden">
             <SettingsTile icon={Info} onClick={onAbout} trailing={showUpdate ? <span className="rounded-full bg-accent/15 px-2 py-1 text-xs text-accent">{tx({ ru: "Новое", en: "New", kk: "Жаңа" })}</span> : undefined}>
               {tx({ ru: "О проекте и обновления", en: "About and updates", kk: "Жоба туралы және жаңартулар" })}
             </SettingsTile>
-            <SettingsTile icon={Headphones} buttonRef={supportButton} onClick={onSupport}>
+            {userId ? <SettingsTile icon={Headphones} buttonRef={supportButton} onClick={onSupport}>
               {tx({ ru: "Поддержка", en: "Support", kk: "Қолдау" })}
-            </SettingsTile>
+            </SettingsTile> : null}
           </section>
+          <SoundCard />
+          {userId ? <PushSettingsCard /> : null}
+          <AppTools />
+          <AppAbout />
+          <ServiceStatus compact />
         </div>
         <div className="min-w-0 space-y-3">
           <section className="vv-account-settings-group p-3 sm:p-4">
             <div className="mb-2 flex items-center gap-2 text-sm font-semibold"><Globe2 className="size-[18px] text-accent" aria-hidden="true" />{tx({ ru: "Язык и регион", en: "Language and region", kk: "Тіл және аймақ" })}</div>
             <LangSwitch />
           </section>
-          <section className="vv-account-settings-group overflow-hidden">
-            <SettingsTile icon={light ? Moon : Sun} onClick={onTheme}>
-              {light ? tx({ ru: "Включить тёмную тему", en: "Switch to dark theme", kk: "Қараңғы тақырыпты қосу" }) : tx({ ru: "Включить светлую тему", en: "Switch to light theme", kk: "Ашық тақырыпты қосу" })}
-            </SettingsTile>
-            <SettingsTile icon={sound ? Volume2 : VolumeX} onClick={onSound} pressed={sound}
-              trailing={<span aria-hidden="true" className={`relative h-5 w-9 shrink-0 rounded-full border border-line-strong ${sound ? "bg-accent" : "bg-subtle"}`}><span className={`absolute top-0.5 size-3.5 rounded-full ${sound ? "end-0.5 bg-accent-fg" : "start-0.5 bg-muted"}`} /></span>}>
-              {sound ? tx({ ru: "Звук включён", en: "Sound on", kk: "Дыбыс қосулы" }) : tx({ ru: "Звук выключен", en: "Sound off", kk: "Дыбыс өшірулі" })}
-            </SettingsTile>
-          </section>
-          <ServiceStatus compact />
+          <ThemePicker theme={appearance.theme} paper={appearance.paper} onSelect={onTheme} />
           {showSignOut ? <section className="vv-account-settings-group overflow-hidden">
             <SettingsTile icon={LogOut} danger disabled={signingOut} onClick={onSignOut}>
               {signingOut ? tx({ ru: "Выходим…", en: "Signing out…", kk: "Шығуда…" }) : tx({ ru: "Выйти из аккаунта", en: "Sign out", kk: "Аккаунттан шығу" })}
@@ -467,8 +470,6 @@ function ProfileSheet({
           <GiftCollectionCard />
           <FactsCard />
           <AchievementsCard />
-          <SoundCard />
-          <PushSettingsCard />
           <MailAccount
             onStatus={(value) => {
               setVerified(value);
@@ -864,7 +865,7 @@ function SoundCard() {
     { id: "drop", label: tx({ ru: "Капля", en: "Drop", kk: "Тамшы" }) },
   ];
   return (
-    <section className="mt-4 rounded-3xl border border-line bg-elev p-4">
+    <section className="vv-account-settings-group p-3 sm:p-4">
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="flex items-center gap-2 text-sm font-medium">
@@ -882,7 +883,7 @@ function SoundCard() {
         <button
           type="button"
           aria-pressed={on}
-          className={on ? "press h-10 shrink-0 rounded-xl bg-accent px-3 text-sm font-medium text-accent-fg" : "press h-10 shrink-0 rounded-xl border border-line px-3 text-sm"}
+          className={on ? "press min-h-11 shrink-0 rounded-xl bg-accent px-3 text-sm font-medium text-accent-fg" : "press min-h-11 shrink-0 rounded-xl border border-line px-3 text-sm"}
           onClick={() => {
             haptic("light");
             setSoundsEnabled(!on);
@@ -891,16 +892,16 @@ function SoundCard() {
           {on ? tx({ ru: "Вкл", en: "On", kk: "Қос" }) : tx({ ru: "Выкл", en: "Off", kk: "Өшір" })}
         </button>
       </div>
-      <div className="mt-3 flex flex-wrap gap-1.5" role="radiogroup" aria-label={tx({ ru: "Тембр", en: "Tone", kk: "Тембр" })}>
+      <div className="mt-3 flex flex-wrap gap-1.5" role="group" aria-label={tx({ ru: "Тембр", en: "Tone", kk: "Тембр" })}>
         {choices.map((item) => (
           <button
             key={item.id}
             type="button"
-            role="radio"
-            aria-checked={pack === item.id}
-            className={pack === item.id ? "press h-9 rounded-xl bg-accent px-3 text-sm font-medium text-accent-fg" : "press h-9 rounded-xl border border-line px-3 text-sm"}
+            aria-pressed={pack === item.id}
+            className={pack === item.id ? "press min-h-11 rounded-xl bg-accent px-3 text-sm font-medium text-accent-fg" : "press min-h-11 rounded-xl border border-line px-3 text-sm"}
             onClick={() => {
               haptic("selection");
+              setSoundsEnabled(true);
               setSoundPack(item.id);
               setPack(item.id);
               playSound("notice", true);

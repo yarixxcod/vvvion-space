@@ -7,7 +7,7 @@ import { RolePicker } from "./role-picker";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "@tanstack/react-router";
-import { Circle as CircleIcon, Download, Languages, Moon, MoreHorizontal, Newspaper, PanelLeft, Search, Settings, Share2, Sun, X } from "lucide-react";
+import { Circle as CircleIcon, Download, MoreHorizontal, PanelLeft, Search, Settings, Share2, SlidersHorizontal, X } from "lucide-react";
 import { BackButton } from "@/components/yaronetic/back-button";
 import { toast } from "sonner";
 import { DesktopQrSignIn } from "@/components/yaronetic/desktop-qr-sign-in";
@@ -40,7 +40,9 @@ import { installClickFallback } from "@/lib/click-fallback";
 import { SignalPing } from "@/components/yaronetic/signal";
 import { playSound } from "@/lib/sounds";
 import { fill, ui } from "@/lib/i18n";
-import { LangSwitch, useLang } from "@/lib/lang";
+import { useLang, useTx } from "@/lib/lang";
+import { APPEARANCE_EVENT, type Appearance } from "@/lib/appearance";
+import { isPaper } from "@/lib/ai/paper";
 import { previewPathPrefix } from "@/lib/preview-path-prefix";
 import { type CircleTab } from "@/lib/places";
 import { getAccess } from "@/lib/social/admin";
@@ -120,11 +122,18 @@ export function App({
   const [banned, setBanned] = useState(false);
   const [interests, setInterests] = useState<InterestProfile | null>(null);
   const [askInterests, setAskInterests] = useState(false);
+  const { setTheme, setPaper } = studio;
   useEffect(() => {
-    const toggle = (event: Event) => { const value = (event as CustomEvent<string>).detail; if (value === "dark" || value === "light") studio.setTheme(value); };
-    window.addEventListener("vv-theme-request", toggle);
-    return () => window.removeEventListener("vv-theme-request", toggle);
-  }, [studio.setTheme]);
+    function sync(event: Event) {
+      const value = (event as CustomEvent<Appearance>).detail;
+      if (value && (value.theme === "dark" || value.theme === "light") && isPaper(value.paper)) {
+        setTheme(value.theme);
+        setPaper(value.paper);
+      }
+    }
+    window.addEventListener(APPEARANCE_EVENT, sync);
+    return () => window.removeEventListener(APPEARANCE_EVENT, sync);
+  }, [setTheme, setPaper]);
   const [rawPersonaShop, setPersonaShop] = useState<PersonaShop | null>(null);
   const { user, isPending } = useCurrentUserState();
   const hasAccount = Boolean(user && !user.isDevFallback);
@@ -774,10 +783,6 @@ export function App({
         onDisplayName={studio.setDisplayName}
         nameAccount={hasAccount ? user?.id ?? null : null}
         nameLoading={studio.assistantNameLoading}
-        theme={studio.theme}
-        onTheme={studio.setTheme}
-        paper={studio.paper}
-        onPaper={studio.setPaper}
         face={studio.face}
         onFace={studio.setFace}
         searchEngine={studio.searchEngine}
@@ -808,18 +813,6 @@ export function App({
         }
         personas={personaShop?.items.filter((item) => item.owned || item.viaPremium)}
         activePersona={personaShop?.activeId}
-        onPersona={
-          user
-            ? (id) => {
-                void setActivePersona({ data: id ?? "" })
-                  .then((shop) => {
-                    setPersonaShop(shop);
-                    writeLivePersona(shop.activeId);
-                  })
-                  .catch((err) => toast.error(err instanceof Error ? err.message : ui(lang, "personaFailed")));
-              }
-            : undefined
-        }
         onClear={studio.clearLocal}
       />
         </Suspense>
@@ -854,15 +847,12 @@ export function App({
       {shareUrl ? <ShareSheet url={shareUrl} onClose={() => setShareUrl(null)} /> : null}
       {headerMenu ? (
         <HeaderMenu
-          release={release}
           onClose={() => setHeaderMenu(false)}
           onShare={() => void shareDialog()}
           onDownload={() => {
             if (activeChat && studio.searchHistoryReady && !streamingHere) exportChat(activeChat, "md", lang);
           }}
           downloadDisabled={!activeChat?.messages.length || !studio.searchHistoryReady || streamingHere}
-          onTheme={() => studio.setTheme(studio.theme === "dark" ? "light" : "dark")}
-          theme={studio.theme}
           onSettings={() => { setHeaderMenu(false); setSettings(true); }}
           shareDisabled={studio.messages.length === 0 || streamingHere || sharing}
         />
@@ -1216,27 +1206,22 @@ function MenuRow({
 }
 
 function HeaderMenu({
-  release,
   onClose,
   onShare,
   onDownload,
   downloadDisabled,
-  onTheme,
-  theme,
   onSettings,
   shareDisabled,
 }: {
-  release: boolean;
   onClose: () => void;
   onShare: () => void;
   onDownload: () => void;
   downloadDisabled: boolean;
-  onTheme: () => void;
-  theme: string;
   onSettings: () => void;
   shareDisabled: boolean;
 }) {
   const lang = useLang();
+  const tx = useTx();
   return (
     <SheetFrame label={ui(lang, "more")} onClose={onClose}>
       <div className="mb-1 flex items-center justify-between px-1.5">
@@ -1247,23 +1232,8 @@ function HeaderMenu({
       </div>
       <MenuRow icon={<Share2 className="size-4" />} label={ui(lang, "shareDialog")} disabled={shareDisabled} onClick={() => { onClose(); onShare(); }} />
       <MenuRow icon={<Download className="size-4" />} label={ui(lang, "downloadMd")} disabled={downloadDisabled} onClick={() => { onClose(); onDownload(); }} />
-      <MenuRow icon={theme === "dark" ? <Sun className="size-4" /> : <Moon className="size-4" />} label={theme === "dark" ? ui(lang, "lightTheme") : ui(lang, "darkTheme")} onClick={() => { onTheme(); onClose(); }} />
-      <div className="flex min-h-12 items-center gap-3 rounded-2xl px-1.5">
-        <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-subtle text-muted">
-          <Languages className="size-4" />
-        </span>
-        <span className="min-w-0 flex-1 text-sm font-medium">{lang === "en" ? "Language" : lang === "kk" ? "Тіл" : "Язык"}</span>
-        <LangSwitch compact />
-      </div>
-      {release ? <a
-        href={`/about?lang=${lang}#journal`}
-        className="press flex min-h-12 items-center gap-3 rounded-2xl px-1.5 text-sm font-medium hover:bg-subtle"
-        onClick={onClose}
-      >
-        <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-subtle text-muted"><Newspaper className="size-4" /></span>
-        {ui(lang, "unreadUpdate")}
-      </a> : null}
-      <MenuRow icon={<Settings className="size-4" />} label={ui(lang, "settings")} onClick={onSettings} />
+      <MenuRow icon={<Settings className="size-4" />} label={tx({ ru: "Настройки ИИ-чата", en: "AI chat settings", kk: "ЖИ чат баптаулары" })} onClick={onSettings} />
+      <MenuRow icon={<SlidersHorizontal className="size-4" />} label={tx({ ru: "Настройки системы", en: "System settings", kk: "Жүйе баптаулары" })} onClick={() => { onClose(); openAccountPanel("settings"); }} />
     </SheetFrame>
   );
 }

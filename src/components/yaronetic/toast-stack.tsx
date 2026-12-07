@@ -44,35 +44,77 @@ function Popup({ item, closeLabel }: { item: Notice; closeLabel: string }) {
     };
   }, [item, duration, paused]);
 
-  const Icon = item.type === "success" ? CircleCheck : item.type === "error" ? CircleAlert
-    : item.type === "warning" ? TriangleAlert : item.type === "loading" ? LoaderCircle : Info;
+  const Icon =
+    item.type === "success"
+      ? CircleCheck
+      : item.type === "error"
+        ? CircleAlert
+        : item.type === "warning"
+          ? TriangleAlert
+          : item.type === "loading"
+            ? LoaderCircle
+            : Info;
   const close = () => {
     toast.dismiss(item.id);
     item.onDismiss?.(item);
   };
-  const button = (action: Notice["action"], kind: "action" | "cancel") => isAction(action) ? (
-    <button className="vv-notice-button" data-variant={kind} type="button" onClick={(event) => {
-      action.onClick(event);
-      if (!event.defaultPrevented) close();
-    }}>{action.label}</button>
-  ) : action;
+  const button = (action: Notice["action"], kind: "action" | "cancel") =>
+    isAction(action) ? (
+      <button
+        className="vv-notice-button"
+        data-variant={kind}
+        type="button"
+        onClick={(event) => {
+          action.onClick(event);
+          if (!event.defaultPrevented) close();
+        }}
+      >
+        {action.label}
+      </button>
+    ) : (
+      action
+    );
 
   return (
-    <li className="vv-notice" data-kind={item.type || "info"} data-testid={item.testId}
-      onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}
-      onFocus={() => setFocused(true)} onBlur={(event) => {
+    <li
+      className="vv-notice"
+      data-kind={item.type || "info"}
+      data-testid={item.testId}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      onFocus={() => setFocused(true)}
+      onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false);
-      }}>
-      <span className="vv-notice-icon" aria-hidden="true">{item.icon ?? <Icon size={18} />}</span>
-      <div className="vv-notice-content">
-        <div className="vv-notice-title">{typeof item.title === "function" ? item.title() : item.title}</div>
-        {item.description ? <div className="vv-notice-description">
-          {typeof item.description === "function" ? item.description() : item.description}
-        </div> : null}
-        {item.action || item.cancel ? <div className="vv-notice-actions">{button(item.cancel, "cancel")}{button(item.action, "action")}</div> : null}
+      }}
+    >
+      <span className="vv-notice-icon" aria-hidden="true">
+        {item.icon ?? <Icon size={18} />}
+      </span>
+      <div
+        className="vv-notice-content"
+        data-inline-action={
+          Boolean(isAction(item.action) && !item.cancel && !item.description) || undefined
+        }
+      >
+        <div className="vv-notice-title">
+          {typeof item.title === "function" ? item.title() : item.title}
+        </div>
+        {item.description ? (
+          <div className="vv-notice-description">
+            {typeof item.description === "function" ? item.description() : item.description}
+          </div>
+        ) : null}
+        {item.action || item.cancel ? (
+          <div className="vv-notice-actions">
+            {button(item.cancel, "cancel")}
+            {button(item.action, "action")}
+          </div>
+        ) : null}
       </div>
       {item.dismissible !== false && item.closeButton !== false ? (
-        <button className="vv-notice-close" type="button" aria-label={closeLabel} onClick={close}><X size={17} aria-hidden="true" /></button>
+        <button className="vv-notice-close" type="button" aria-label={closeLabel} onClick={close}>
+          <X size={17} aria-hidden="true" />
+        </button>
       ) : null}
     </li>
   );
@@ -83,9 +125,41 @@ export function ToastStack() {
   const tx = useTx();
   const { toasts } = useSonner();
   const handled = useRef(new Set<Notice["id"]>());
-  const rawNetworkNotices = toasts.filter((item) => item.id !== NETWORK_TOAST_ID &&
-    (isNetworkError(item.title) || isNetworkError(item.description)));
-  const networkLabel = tx({ ru: "Не удалось связаться с сервером.", en: "Could not reach the server.", kk: "Сервермен байланысу мүмкін болмады." });
+  const rail = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    let frame = 0;
+    const sync = () => {
+      if (frame) return;
+      frame = window.requestAnimationFrame(() => {
+        frame = 0;
+        const hidden =
+          viewport.scale === 1
+            ? Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop)
+            : 0;
+        rail.current?.style.setProperty("--vv-notice-keyboard", Math.round(hidden) + "px");
+      });
+    };
+    viewport.addEventListener("resize", sync);
+    viewport.addEventListener("scroll", sync);
+    sync();
+    return () => {
+      viewport.removeEventListener("resize", sync);
+      viewport.removeEventListener("scroll", sync);
+      window.cancelAnimationFrame(frame);
+    };
+  }, []);
+  const rawNetworkNotices = toasts.filter(
+    (item) =>
+      item.id !== NETWORK_TOAST_ID &&
+      (isNetworkError(item.title) || isNetworkError(item.description)),
+  );
+  const networkLabel = tx({
+    ru: "Не удалось связаться с сервером.",
+    en: "Could not reach the server.",
+    kk: "Сервермен байланысу мүмкін болмады.",
+  });
 
   useEffect(() => {
     const announce = () => toast.warning(networkLabel, { id: NETWORK_TOAST_ID, duration: 6500 });
@@ -94,8 +168,11 @@ export function ToastStack() {
   }, [networkLabel]);
 
   useEffect(() => {
-    const raw = toasts.filter((item) => item.id !== NETWORK_TOAST_ID &&
-      (isNetworkError(item.title) || isNetworkError(item.description)));
+    const raw = toasts.filter(
+      (item) =>
+        item.id !== NETWORK_TOAST_ID &&
+        (isNetworkError(item.title) || isNetworkError(item.description)),
+    );
     const newRaw = raw.filter((item) => !handled.current.has(item.id));
     handled.current = new Set(raw.map((item) => item.id));
     if (!newRaw.length) return;
@@ -104,12 +181,29 @@ export function ToastStack() {
   }, [networkLabel, toasts]);
 
   const hiddenIds = new Set(rawNetworkNotices.map((item) => item.id));
-  const visible = toasts.filter((item) => !hiddenIds.has(item.id)).slice(-MAX_VISIBLE).reverse();
+  const visible = toasts
+    .filter((item) => !hiddenIds.has(item.id))
+    .slice(-MAX_VISIBLE)
+    .reverse();
   const label = tx({ ru: "Уведомления", en: "Notifications", kk: "Хабарландырулар" });
-  const closeLabel = tx({ ru: "Закрыть уведомление", en: "Dismiss notification", kk: "Хабарландыруды жабу" });
+  const closeLabel = tx({
+    ru: "Закрыть уведомление",
+    en: "Dismiss notification",
+    kk: "Хабарландыруды жабу",
+  });
   return (
-    <section className="vv-notice-rail" aria-label={label} aria-live="polite" aria-relevant="additions text">
-      <ol className="vv-notice-list">{visible.map((item) => <Popup key={item.id} item={item} closeLabel={closeLabel} />)}</ol>
+    <section
+      ref={rail}
+      className="vv-notice-rail"
+      aria-label={label}
+      aria-live="polite"
+      aria-relevant="additions text"
+    >
+      <ol className="vv-notice-list">
+        {visible.map((item) => (
+          <Popup key={item.id} item={item} closeLabel={closeLabel} />
+        ))}
+      </ol>
     </section>
   );
 }

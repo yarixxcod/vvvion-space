@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 // For a local Nitro build, copy pglite.data, pglite.wasm and initdb.wasm from
 // node_modules/@electric-sql/pglite/dist into .output/server/_libs first.
 import { spawn } from "node:child_process";
-import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -42,9 +42,20 @@ try {
   const args = dev
     ? ["scripts/with-app-env.mjs", "node_modules/vite/bin/vite.js", "dev", "--host", "127.0.0.1", "--port", String(port), "--strictPort"]
     : [".output/server/index.mjs"];
-  server = spawn(process.execPath, args, {
+  const networkGuard = join(data, "fixture-network.mjs");
+  await writeFile(networkGuard, `
+    const fetchLocal = globalThis.fetch;
+    globalThis.fetch = async (input, init) => {
+      const url = new URL(typeof input === "string" || input instanceof URL ? input : input.url);
+      if (url.origin !== ${JSON.stringify(base)}) {
+        return Response.json({ fixture: "external request disabled" }, { status: 503 });
+      }
+      return fetchLocal(input, init);
+    };
+  `);
+  server = spawn(process.execPath, ["--import", networkGuard, ...args], {
     env: {
-      PATH: process.env.PATH, DATABASE_URL: "", PGLITE_DATA_DIR: data, PORT: String(port),
+      PATH: process.env.PATH, HOME: data, DATABASE_URL: "", PGLITE_DATA_DIR: data, PORT: String(port),
       NITRO_PORT: String(port), NITRO_HOST: "127.0.0.1", BETTER_AUTH_URL: base, BETTER_AUTH_SECRET: secret,
       VITE_AUTH_ENABLED: "true", NODE_ENV: dev ? "development" : "production",
     },
@@ -56,9 +67,9 @@ try {
     await delay(500);
   }
   for (const row of [
-    { lang: "ru", width: 390, profile: "Мой профиль", title: "Настройки аккаунта", settings: "Настройки", edit: "Редактировать профиль и аккаунт", display: "Сохранить логин", gifts: "Мои подарки", sessions: "Входы", more: "Ещё", studio: "Настройки", light: "Светлая", done: "Готово" },
-    { lang: "en", width: 820, profile: "My profile", title: "Account settings", settings: "Settings", edit: "Edit profile and account", display: "Save display name", gifts: "My gifts", sessions: "Sessions", more: "More", studio: "Settings", light: "Light", done: "Done" },
-    { lang: "kk", width: 1440, profile: "Менің профилім", title: "Аккаунт баптаулары", settings: "Баптаулар", edit: "Профиль мен аккаунтты өңдеу", display: "Атты сақтау", gifts: "Сыйлықтарым", sessions: "Сеанстар", more: "Тағы", studio: "Баптау", light: "Жарық", done: "Дайын" },
+    { lang: "ru", width: 390, profile: "Мой профиль", title: "Настройки системы", settings: "Настройки", edit: "Редактировать профиль и аккаунт", display: "Сохранить логин", gifts: "Мои подарки", sessions: "Входы", more: "Ещё", studio: "Настройки ИИ-чата", light: "Светлые", ocean: "Океан", tone: "Тембр", assistant: "Имя ассистента", done: "Готово" },
+    { lang: "en", width: 820, profile: "My profile", title: "System settings", settings: "Settings", edit: "Edit profile and account", display: "Save display name", gifts: "My gifts", sessions: "Sessions", more: "More", studio: "AI chat settings", light: "Light", ocean: "Ocean", tone: "Tone", assistant: "Assistant name", done: "Done" },
+    { lang: "kk", width: 1440, profile: "Менің профилім", title: "Жүйе баптаулары", settings: "Баптаулар", edit: "Профиль мен аккаунтты өңдеу", display: "Атты сақтау", gifts: "Сыйлықтарым", sessions: "Сеанстар", more: "Тағы", studio: "ЖИ чат баптаулары", light: "Жарық", ocean: "Мұхит", tone: "Тембр", assistant: "Көмекшінің аты", done: "Дайын" },
   ]) {
     browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined,
       args: ["--no-sandbox", "--disable-dev-shm-usage", ...(process.env.CHROMIUM_SINGLE_PROCESS === "1" ? ["--no-zygote", "--single-process", "--disable-gpu"] : [])] });
@@ -91,11 +102,24 @@ try {
       if (row.lang === "en") {
         // Changing locale from the same open sheet must immediately relabel it.
         await settings.getByRole("button", { name: "Қазақша", exact: true }).click();
-        await page.getByRole("dialog", { name: "Аккаунт баптаулары", exact: true }).waitFor();
-        await page.getByRole("dialog", { name: "Аккаунт баптаулары", exact: true })
+        await page.getByRole("dialog", { name: "Жүйе баптаулары", exact: true }).waitFor();
+        await page.getByRole("dialog", { name: "Жүйе баптаулары", exact: true })
           .getByRole("button", { name: "English", exact: true }).click();
         await settings.waitFor();
       }
+      const lightGroup = settings.getByRole("button", { name: row.light, exact: true });
+      await lightGroup.click();
+      const lightOcean = settings.getByRole("button", { name: row.ocean, exact: true });
+      await lightOcean.waitFor();
+      const preview = lightOcean.locator(".vv-theme-preview[data-preview-mode=light]");
+      assert.equal(await preview.count(), 1, "light preview renders before selecting it");
+      assert.equal(await lightOcean.getAttribute("aria-pressed"), "false", "browsing does not change theme");
+      await lightOcean.click();
+      assert.equal(await lightOcean.getAttribute("aria-pressed"), "true", "the chosen color and wallpaper are active");
+      assert.equal(await page.locator("html").getAttribute("data-paper"), "ocean");
+      assert.equal(await page.locator("html").evaluate(el => el.classList.contains("light")), true);
+      await settings.getByRole("group", { name: row.tone, exact: true }).waitFor();
+      assert.equal(await settings.getByRole("textbox", { name: row.assistant }).count(), 0, "no AI controls in System Settings");
       await settings.getByRole("button", { name: row.edit, exact: true }).click();
       await page.getByRole("button", { name: row.display, exact: true }).waitFor();
       await page.getByRole("heading", { name: row.gifts, exact: true }).waitFor();
@@ -115,18 +139,26 @@ try {
       const studioBounds = await studio.boundingBox();
       assert.ok(studioBounds && studioBounds.x >= -1 && studioBounds.x + studioBounds.width <= row.width + 1,
         "studio preferences fit the viewport");
-      const light = studio.getByRole("button", { name: row.light, exact: true });
-      await light.click();
-      assert.equal(await light.getAttribute("aria-pressed"), "true", "theme control remains active");
+      await studio.getByRole("textbox", { name: row.assistant }).waitFor();
+      assert.equal(await studio.getByRole("button", { name: row.light, exact: true }).count(), 0, "no global theme control in AI chat settings");
+      assert.equal(await studio.getByRole("group", { name: row.tone, exact: true }).count(), 0, "no sound packs in AI chat settings");
+      assert.equal(await page.locator("html").getAttribute("data-paper"), "ocean", "wallpaper survives navigation");
+      assert.equal(await page.locator("html").evaluate(el => el.classList.contains("light")), true, "light mode survives navigation");
       await studio.getByRole("button", { name: row.done, exact: true }).click();
       await studio.waitFor({ state: "hidden" });
+      await more.click();
+      await page.getByRole("button", { name: row.title, exact: true }).click();
+      await settings.waitFor();
+      assert.equal(await settings.getByRole("button", { name: row.ocean, exact: true }).getAttribute("aria-pressed"), "true");
+      await page.keyboard.press("Escape");
+      await settings.waitFor({ state: "hidden" });
 
     } finally {
       await browser.close();
       browser = null;
     }
   }
-  console.log("Circle profile localization: Circle profile, settings and editor and Studio preferences on mobile/tablet/desktop in RU/EN/KK; switching language in open settings relabels immediately.");
+  console.log("Circle profile localization: Circle profile and editor, separated System and AI chat settings with persisted visual theme on mobile/tablet/desktop in RU/EN/KK.");
 } finally {
   await browser?.close();
   if (server?.exitCode === null) {

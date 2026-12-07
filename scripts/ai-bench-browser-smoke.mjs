@@ -59,6 +59,8 @@ try {
       "insert into catalog_models (name,display_name,premium_only,base_url,api_key) values ($1,$2,$3,'https://example.invalid/v1','fixture-key-not-a-secret')",
       [model.id, model.name, model.premium],
     );
+    await pg.query("insert into image_models (name,display_name,base_url,api_key) values ($1,$2,'https://example.invalid/v1','fixture-key-not-a-secret'),($3,$4,'https://example.invalid/v1','fixture-key-not-a-secret')",
+      ["fixture-image-only", "Fixture Image Generator", "fixture-long", "Fixture Alternate Generator"]);
     await pg.query(`insert into "session" (id,"userId",token,"expiresAt","updatedAt")
       values ('bench-browser-session','bench-browser-user',$1,now()+interval '1 hour',now())`, [token]);
   } finally { await pg.close(); }
@@ -82,7 +84,10 @@ try {
         if (!Object.hasOwn(entries, url.pathname)) throw new Error("Unexpected Epoch fixture request");
         return Promise.resolve(new Response(entries[url.pathname], { headers: { "Content-Type": "text/csv" } }));
       }
-      if (url.origin !== "https://benchgecko.ai") return request(input, init);
+      if (url.origin === ${JSON.stringify(base)}) return request(input, init);
+      if (url.origin !== "https://benchgecko.ai") {
+        return Promise.resolve(Response.json({ fixture: "external request disabled" }, { status: 503 }));
+      }
       if (url.pathname === "/api/v1/models") return Promise.resolve(Response.json(${JSON.stringify(feed)}));
       if (url.pathname === "/api/v1/benchmarks") return Promise.resolve(Response.json({ data: [
         { slug: "gsm8k", name: "GSM8K", unit: "%", source_url: "https://benchgecko.ai/benchmark/gsm8k" },
@@ -92,7 +97,7 @@ try {
     };
   `);
   server = spawn(process.execPath, ["--import", stub, ".output/server/index.mjs"], {
-    env: { ...process.env, DATABASE_URL: "", PGLITE_DATA_DIR: data, HOST: "127.0.0.1",
+    env: { PATH: process.env.PATH, HOME: data, NODE_ENV: "production", DATABASE_URL: "", PGLITE_DATA_DIR: data, HOST: "127.0.0.1",
       PORT: String(port), NITRO_PORT: String(port), NITRO_HOST: "127.0.0.1",
       BETTER_AUTH_URL: base, BETTER_AUTH_SECRET: secret, VITE_AUTH_ENABLED: "true" },
     stdio: ["ignore", "ignore", "inherit"],
@@ -105,6 +110,9 @@ try {
   const catalog = await fetch(base + "/api/ai-bench");
   assert.equal(catalog.status, 200);
   const publicCatalog = await catalog.json();
+  assert.deepEqual(publicCatalog.models.map(({ id }) => id).sort(), models.map(({ id }) => id).sort());
+  assert.ok(publicCatalog.models.every(({ kind }) => kind === "chat"));
+  assert.equal(publicCatalog.models.find(({ id }) => id === "fixture-long")?.name, "Fixture Long");
   const found = publicCatalog.models.find(row => row.id === "fixture-new");
   assert.equal(found?.score, 92);
   assert.equal(found?.premium, true);

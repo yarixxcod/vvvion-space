@@ -229,7 +229,7 @@ export function Library() {
               <Gamepad2 className="size-4" aria-hidden="true" />
               {tx({ ru: "Игры", en: "Games", kk: "Ойындар" })}
             </span>
-            <span className={cn("text-xs leading-none", room === "play" ? "text-accent-fg/75" : "text-faint")}>{tx({ ru: "Шесть игр", en: "Six games", kk: "Алты ойын" })}</span>
+            <span className={cn("text-xs leading-none", room === "play" ? "text-accent-fg/75" : "text-faint")}>{tx({ ru: "Мини-игры Arcade", en: "Arcade mini-games", kk: "Arcade мини-ойындары" })}</span>
           </button>
         </div>
       </div>

@@ -8,21 +8,35 @@ assert.ok(["127.0.0.1", "localhost", "[::1]"].includes(base.hostname));
 const url = (path) => new URL(path, base).href;
 const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM_PATH || undefined,
-  args: process.env.CHROMIUM_PATH ? ["--disable-gpu", "--no-zygote"] : [],
+  args: process.env.CHROMIUM_PATH ? ["--disable-gpu", "--no-sandbox", "--no-zygote", ...(process.env.CHROMIUM_SINGLE_PROCESS === "1" ? ["--single-process"] : [])] : [],
 });
 try {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   page.setDefaultTimeout(10_000);
+  await page.route("**/*", route => new URL(route.request().url()).origin === base.origin ? route.continue() : route.abort());
   const mobileMenu = () => page.locator(".app-root header").getByRole("button", { name: "More", exact: true }).click();
-  const settings = async () => {
-    await mobileMenu();
-    await page.getByRole("button", { name: "Settings", exact: true }).click();
-    return page.getByRole("dialog", { name: "Settings" });
+  const settings = async (name) => {
+    const entry = page.getByRole("button", { name, exact: true });
+    for (let i = 0; i < 4; i += 1) {
+      await mobileMenu();
+      if (await entry.waitFor({ timeout: 2_000 }).then(() => true, () => false)) break;
+    }
+    await entry.click();
+    return page.getByRole("dialog", { name, exact: true });
   };
   await page.goto(url("/?lang=en"));
-  let dialog = await settings();
-  await dialog.getByRole("heading", { name: "Chat background" }).waitFor();
-  await dialog.getByRole("button", { name: "Warm A warm, solid background" }).click();
+  const system = await settings("System settings");
+  await system.getByRole("heading", { name: "Appearance themes", exact: true }).waitFor();
+  await system.getByRole("button", { name: "Warm", exact: true }).click();
+  const regional = process.env.VVVION_TEST_REGIONAL === "true";
+  if (regional) {
+    const options = system.getByRole("navigation", { name: "Site region" });
+    assert.equal(await options.getByRole("link", { name: "Automatic", exact: true }).getAttribute("aria-current"), "true");
+    await system.getByText("Automatic uses your IP address to determine your country.", { exact: false }).waitFor();
+  }
+  await system.getByRole("button", { name: "Close settings", exact: true }).click();
+  await system.waitFor({ state: "hidden" });
+  let dialog = await settings("AI chat settings");
   await dialog.getByRole("button", { name: "Face “Moon”" }).click();
   await dialog.getByRole("button", { name: "Thinking", exact: true }).click();
   assert.equal(await dialog.getByRole("button", { name: "Thinking", exact: true }).getAttribute("aria-pressed"), "true");
@@ -31,17 +45,11 @@ try {
   const done = dialog.getByRole("button", { name: "Done", exact: true });
   const box = await done.boundingBox();
   assert.ok(box && box.height >= 44 && box.y + box.height <= 844);
-  const regional = process.env.VVVION_TEST_REGIONAL === "true";
-  if (regional) {
-    const options = dialog.getByRole("navigation", { name: "Site region" });
-    assert.equal(await options.getByRole("link", { name: "Automatic", exact: true }).getAttribute("aria-current"), "true");
-    await dialog.getByText("Automatic uses your IP address to determine your country.", { exact: false }).waitFor();
-  }
   await done.click();
   await dialog.waitFor({ state: "hidden" });
   await page.reload();
-  dialog = await settings();
-  assert.equal(await dialog.getByRole("button", { name: "Warm A warm, solid background" }).getAttribute("aria-pressed"), "true");
+  dialog = await settings("AI chat settings");
+  assert.equal(await page.locator("html").getAttribute("data-paper"), "warm");
   assert.equal(await dialog.getByRole("button", { name: "Face “Moon”" }).getAttribute("aria-pressed"), "true");
   await dialog.getByRole("button", { name: "Done", exact: true }).click();
 
@@ -65,7 +73,7 @@ try {
     await page.context().addCookies([{ name: "__Host-vvvion_region", value: "main",
       domain: base.hostname, path: "/", secure: true, httpOnly: true, sameSite: "Lax" }]);
     await page.goto(url("/?lang=en"));
-    dialog = await settings();
+    dialog = await settings("System settings");
     const options = dialog.getByRole("navigation", { name: "Site region" });
     assert.equal(await options.getByRole("link", { name: "Main site", exact: true }).getAttribute("aria-current"), "true");
     assert.equal(await options.getByRole("link", { name: "Automatic", exact: true }).getAttribute("aria-current"), null);

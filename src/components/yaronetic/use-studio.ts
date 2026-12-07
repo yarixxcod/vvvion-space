@@ -1,3 +1,4 @@
+import { applyTheme } from "@/lib/appearance";
 import { useAssistantName } from "@/components/yaronetic/use-assistant-name";
 import { cleanAssistantName } from "@/lib/ai/assistant-name";
 import { txNow } from "@/lib/lang";
@@ -144,12 +145,6 @@ function noteLimit(pct: number) {
           ? "Осталось 25% дневного лимита."
           : "Осталась половина дневного лимита.";
   toast(text, { duration: 7000 });
-}
-
-function applyTheme(theme: ThemeMode) {
-  document.documentElement.classList.toggle("light", theme === "light");
-  const meta = document.querySelector('meta[name="theme-color"]');
-  meta?.setAttribute("content", theme === "light" ? "#f4f1ea" : "#0c0c0e");
 }
 
 function readOwner(): string | null {
@@ -691,19 +686,24 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
         try { localStorage.removeItem(PREF_CHAT); } catch { /* optional */ }
         setMsgs([]);
       }
-      let undone = false;
-      const timer = window.setTimeout(() => {
-        if (undone) return;
+      let settled = false;
+      const owner = userIdRef.current;
+      const commitRemoval = () => {
+        if (settled) return;
+        settled = true;
         void deleteChat(id);
-        if (userIdRef.current) void deleteCloudChat({ data: id }).catch(() => undefined);
-      }, 5000);
-      toast(txNow({ ru: "Удалено", en: "Deleted", kk: "Жойылды" }), {
+        if (owner && userIdRef.current === owner) void deleteCloudChat({ data: id }).catch(() => undefined);
+      };
+      // The undo window starts only once the notification leaves the queue.
+      toast(txNow({ ru: "Чат удалён", en: "Chat deleted", kk: "Чат жойылды" }), {
         duration: 5000,
+        onDismiss: commitRemoval,
+        onAutoClose: commitRemoval,
         action: {
           label: txNow({ ru: "Отменить", en: "Undo", kk: "Қайтару" }),
           onClick: () => {
-            undone = true;
-            window.clearTimeout(timer);
+            if (settled || userIdRef.current !== owner) return;
+            settled = true;
             chatsRef.current = [chat, ...chatsRef.current.filter((item) => item.id !== chat.id)];
             setChats(chatsRef.current);
             if (wasActive) {
@@ -1281,7 +1281,7 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
       if (!chat || !id) return;
       void persistChat({ ...chat, messages: next, updatedAt: Date.now() }, true);
       let undone = false;
-      toast(txNow({ ru: "Удалено", en: "Deleted", kk: "Жойылды" }), {
+      toast(txNow({ ru: "Сообщение удалено", en: "Message deleted", kk: "Хабарлама жойылды" }), {
         duration: 5000,
         action: {
           label: txNow({ ru: "Отменить", en: "Undo", kk: "Қайтару" }),
@@ -1604,7 +1604,7 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
     markRuns();
     await wipeDatabase();
     try {
-      for (const key of [PREF_CHAT, PREF_CHAT_OWNER, PREF_NAME, PREF_PROVIDER, PREF_THEME, PREF_PAPER, PREF_FACE, PREF_SEARCH, PREF_REASON, PREF_SCENARIO]) localStorage.removeItem(key);
+      for (const key of [PREF_CHAT, PREF_CHAT_OWNER, PREF_NAME, PREF_PROVIDER, PREF_FACE, PREF_SEARCH, PREF_REASON, PREF_SCENARIO]) localStorage.removeItem(key);
     } catch {
       /* ignore */
     }
@@ -1616,8 +1616,6 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
     activeChatRef.current = null;
     setActiveChatIdState(null);
     setMsgs([]);
-    setTheme("dark");
-    setPaper("plain");
     setFace("pebble");
     setSearchEngine("duck");
     setReasoning("auto");
@@ -1632,7 +1630,7 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
       return;
     }
     toast("Локальные данные очищены");
-  }, [setMsgs, setTheme, setPaper, setFace, setSearchEngine, setReasoning]);
+  }, [setMsgs, setFace, setSearchEngine, setReasoning]);
 
   function reactToMessage(messageId: string, reaction: ChatReaction) {
     const target = messagesRef.current.find((item) => item.id === messageId);

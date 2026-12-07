@@ -1,25 +1,20 @@
 import { ASSISTANT_NAME_LIMIT, cleanAssistantName } from "@/lib/ai/assistant-name";
 import { DEFAULT_NAME } from "@/lib/ai/defaults";
 import { MemoryPanel } from "@/components/yaronetic/memory-panel";
-import { ServiceStatus } from "@/components/yaronetic/service-status";
 import { diskAccessEnabled, setDiskAccess } from "@/lib/ai/disk-access";
 import { readAgentPrefs, writeAgentPrefs, type AgentPrefs } from "@/lib/ai/agent-prefs";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import * as AlertDialog from "@radix-ui/react-alert-dialog";
 import * as Dialog from "@radix-ui/react-dialog";
-import { Check, Moon, Plug, Search, Smile, Sun, Wallpaper, X } from "lucide-react";
-import { toast } from "sonner";
-import { BackButton } from "@/components/yaronetic/back-button";
+import { Check, Plug, Search, Smile, Sparkles, X } from "lucide-react";
 import { pushBackLayer } from "@/lib/app-back";
-import { appCheckUpdates, appHas, appOpenSettings, appCopy, isApp, isDesktop } from "@/lib/app-bridge";
 import { FACE_VARIANTS, ModelFace, type FaceVariant, type FaceMood } from "@/components/yaronetic/model-face";
-import { PAPERS, type PaperId } from "@/lib/ai/paper";
 import { SEARCH_ENGINES, type SearchEngine } from "@/lib/ai/search-engine";
-import { Wordmark } from "@/components/yaronetic/wordmark";
 import { ui } from "@/lib/i18n";
-import { LangSwitch, useLang, useTx } from "@/lib/lang";
-import { playSound, setSoundPack, setSoundsEnabled, soundPack, soundsEnabled, type SoundPack } from "@/lib/sounds";
+import { useLang, useTx } from "@/lib/lang";
 import { cn } from "@/lib/utils";
+
+const chatSettingsTitle = { ru: "Настройки ИИ-чата", en: "AI chat settings", kk: "ЖИ чат баптаулары" } as const;
 
 export function SettingsDialog({
   open,
@@ -29,10 +24,6 @@ export function SettingsDialog({
   onDisplayName,
   nameAccount,
   nameLoading,
-  theme,
-  onTheme,
-  paper,
-  onPaper,
   face,
   onFace,
   searchEngine,
@@ -46,7 +37,6 @@ export function SettingsDialog({
   onEditInterests,
   personas,
   activePersona,
-  onPersona,
   onClear,
 }: {
   open: boolean;
@@ -56,10 +46,6 @@ export function SettingsDialog({
   onDisplayName: (value: string) => Promise<void>;
   nameAccount: string | null;
   nameLoading: boolean;
-  theme: "dark" | "light";
-  onTheme: (theme: "dark" | "light") => void;
-  paper: PaperId;
-  onPaper: (paper: PaperId) => void;
   face: FaceVariant;
   onFace: (face: FaceVariant) => void;
   searchEngine: SearchEngine;
@@ -73,7 +59,6 @@ export function SettingsDialog({
   onEditInterests?: () => void;
   personas?: { id: string; name: string; role: string; prompt: string | null; face?: string }[];
   activePersona?: string | null;
-  onPersona?: (id: string | null) => void;
   onClear: () => Promise<void> | void;
 }) {
   const [draft, setDraft] = useState(prompt);
@@ -91,66 +76,19 @@ export function SettingsDialog({
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
         <Dialog.Overlay className="vv-sheet-scrim fixed inset-0 z-[80]" />
-        <Dialog.Content className="vv-sheet vv-sheet--layout vv-sheet--full fixed inset-x-0 bottom-0 z-[90] flex h-[100dvh] max-h-[100dvh] flex-col overflow-hidden sm:inset-auto sm:top-1/2 sm:left-1/2 sm:h-auto sm:max-h-[min(720px,calc(100dvh-3rem))] sm:w-[min(36rem,calc(100vw-3rem))] sm:-translate-x-1/2 sm:-translate-y-1/2">
-          <header className="flex shrink-0 items-center justify-between gap-3 border-b border-line bg-[linear-gradient(115deg,var(--subtle),var(--elev)_72%)] px-4 py-3 sm:px-5">
-            <div className="flex min-w-0 items-start gap-1">
-              <BackButton onClick={() => onOpenChange(false)} label={ui(lang, "close")} />
-              <div>
-                <Wordmark />
-                <Dialog.Title className="mt-1 text-base font-medium">{ui(lang, "settings")}</Dialog.Title>
-                <Dialog.Description className="text-sm text-muted">{tx({ ru: "Тема, фон, поиск и MCP", en: "Theme, background, search and MCP", kk: "Тақырып, фон, іздеу және MCP" })}</Dialog.Description>
-              </div>
+        <Dialog.Content className="vv-sheet vv-sheet--layout vv-sheet--full vv-chat-settings fixed inset-x-0 bottom-0 z-[90] flex h-[100dvh] max-h-[100dvh] flex-col overflow-hidden sm:inset-auto sm:top-1/2 sm:left-1/2 sm:h-auto sm:max-h-[min(720px,calc(100dvh-3rem))] sm:w-[min(36rem,calc(100vw-3rem))] sm:-translate-x-1/2 sm:-translate-y-1/2">
+          <header className="vv-account-settings-head flex shrink-0 items-center gap-3 px-3 py-3 sm:px-5">
+            <span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-accent/15 text-accent" aria-hidden="true"><Sparkles className="size-5" /></span>
+            <div className="min-w-0 flex-1">
+              <Dialog.Title className="break-words text-xl font-semibold">{tx(chatSettingsTitle)}</Dialog.Title>
+              <Dialog.Description className="text-xs text-muted">{tx({ ru: "Ассистент, память и инструменты", en: "Assistant, memory and tools", kk: "Көмекші, жад және құралдар" })}</Dialog.Description>
             </div>
-            <Dialog.Close
-              className="press hidden size-11 items-center justify-center rounded-2xl border border-line text-muted md:inline-flex"
-              aria-label={ui(lang, "close")}
-            >
-              <X className="size-4" />
+            <Dialog.Close className="press grid size-11 shrink-0 place-items-center rounded-xl bg-subtle text-muted hover:text-fg" aria-label={ui(lang, "close")}>
+              <X className="size-5" aria-hidden="true" />
             </Dialog.Close>
           </header>
           <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-5">
-            <AssistantNameField key={nameAccount ?? "guest"} saved={displayName} enabled={!!nameAccount} loading={nameLoading} onSave={onDisplayName} />
-            <div className="mt-4 flex rounded-2xl border border-line p-1">
-              {(["dark", "light"] as const).map((mode) => (
-                <button
-                  key={mode}
-                  type="button"
-                  aria-pressed={theme === mode}
-                  className={cn("press flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl px-2 text-sm", theme === mode ? "bg-subtle text-fg" : "text-muted")}
-                  onClick={() => onTheme(mode)}
-                >
-                  {mode === "dark" ? <Moon aria-hidden="true" /> : <Sun aria-hidden="true" />}
-                  {mode === "dark" ? tx({ ru: "Тёмная", en: "Dark", kk: "Қараңғы" }) : tx({ ru: "Светлая", en: "Light", kk: "Жарық" })}
-                </button>
-              ))}
-            </div>
-            <div className="mt-4">
-              <LangSwitch />
-            </div>
-            <div className="mt-4">
-              <h3 className="flex items-center gap-2 px-1 text-sm font-semibold text-fg"><Wallpaper className="size-[1.125rem] text-accent" aria-hidden="true" />{tx({ ru: "Фон чата", en: "Chat background", kk: "Чат фоны" })}</h3>
-              <div className="mt-2 grid grid-cols-2 gap-2">
-                {PAPERS.map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    aria-pressed={paper === item.id}
-                    className={cn(
-                      "press overflow-hidden rounded-2xl border text-left",
-                      paper === item.id ? "border-accent bg-subtle" : "border-line",
-                    )}
-                    onClick={() => onPaper(item.id)}
-                  >
-                    <span className="paper-swatch" data-paper={item.id === "plain" ? undefined : item.id} />
-                    <span className="flex flex-col gap-0.5 px-2.5 py-2 sm:flex-row sm:flex-wrap sm:items-baseline sm:justify-between sm:gap-x-2">
-                      <span className="text-sm">{tx(item.label)}</span>
-                      <span className="text-[13px] text-muted">{tx(item.hint)}</span>
-                    </span>
-                  </button>
-                ))}
-              </div>
-              <p className="mt-1.5 px-1 text-[13px] text-muted">{tx({ ru: "Рисунок виден в чате с ИИ и в переписке круга. Светлая и тёмная тема его не ломают.", en: "The pattern shows in the AI chat and in circle messages. Light and dark themes leave it alone.", kk: "Сурет ЖИ чатында және шеңбер хатында көрінеді. Жарық пен қараңғы тақырып оны бұзбайды." })}</p>
-            </div>
+            <div className="vv-account-settings-group p-3 sm:p-4"><AssistantNameField key={nameAccount ?? "guest"} saved={displayName} enabled={!!nameAccount} loading={nameLoading} onSave={onDisplayName} /></div>
             <div className="mt-4">
               <h3 className="flex items-center gap-2 px-1 text-sm font-semibold text-fg"><Smile className="size-[1.125rem] text-accent" aria-hidden="true" />{tx({ ru: "Лицо", en: "Face", kk: "Бет" })}</h3>
               <div className="mt-2 grid grid-cols-3 gap-1.5">
@@ -204,9 +142,6 @@ export function SettingsDialog({
             <MemoryPanel chatId={chatId} />
             <DiskAiAccess />
             <AgentAccess />
-            <ServiceStatus />
-            <AppTools />
-            <SoundChoices />
             {onEditInterests ? (
               <div className="mt-4 rounded-2xl border border-line px-3 py-3">
                 <div className="flex items-start justify-between gap-3">
@@ -247,12 +182,11 @@ export function SettingsDialog({
                   : promptNote || tx({ ru: "Его видит встроенный чат, если для ИИ не задан общий текст. Адреса и ключи здесь не меняются.", en: "The built-in chat sees this unless a shared text is set for the AI. Addresses and keys are not changed here.", kk: "ЖИ-ге ортақ мәтін берілмесе, ішкі чат осыны көреді. Мекенжай мен кілт мұнда өзгермейді." })}
               </p>
             </label>
-            <AppAbout />
             <ClearLocal onClear={onClear} />
           </div>
           <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-line px-4 py-2 sm:px-5">
             <p className="max-w-[24ch] text-xs leading-snug text-muted">
-              {tx({ ru: "Оформление меняется сразу, без кнопки сохранения.", en: "Appearance changes apply immediately.", kk: "Көрініс өзгерістері бірден қолданылады." })}
+              {tx({ ru: "Изменения применяются сразу.", en: "Changes apply immediately.", kk: "Өзгерістер бірден қолданылады." })}
             </p>
             <Dialog.Close className="press inline-flex min-h-11 shrink-0 items-center gap-2 rounded-xl bg-accent px-4 text-sm font-medium text-accent-fg">
               <Check className="size-4" aria-hidden="true" />
@@ -262,159 +196,6 @@ export function SettingsDialog({
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
-  );
-}
-
-function AppAbout() {
-  const tx = useTx();
-  const [info, setInfo] = useState<{ version?: string; versionCode?: number; webView?: string; webViewMajor?: number } | null>(null);
-  useEffect(() => {
-    if (!isApp()) return;
-    try {
-      const next = window.VvvionApp?.info?.();
-      if (next && typeof next === "object") setInfo(next);
-    } catch {
-      /* the shell has gone */
-    }
-  }, []);
-  if (isDesktop()) {
-    const version = window.VvvionDesktop?.version || "—";
-    return (
-      <div className="mt-8 border-t border-line pt-4">
-        <p className="text-sm">{tx({ ru: "О приложении", en: "About the app", kk: "Қолданба туралы" })}</p>
-        <p className="mt-1 text-sm text-muted">{version}</p>
-        <p className="mt-0.5 text-[13px] text-faint">Windows</p>
-      </div>
-    );
-  }
-  if (!isApp()) return null;
-  const version = info?.version || "—";
-  const code = info?.versionCode ? ` · ${info.versionCode}` : "";
-  const web = info?.webView ? `WebView ${info.webView}${info.webViewMajor ? ` (${info.webViewMajor})` : ""}` : "";
-  return (
-    <div className="mt-8 border-t border-line pt-4">
-      <p className="text-sm">{tx({ ru: "О приложении", en: "About the app", kk: "Қолданба туралы" })}</p>
-      <p className="mt-1 text-sm text-muted">
-        {version}
-        {code}
-      </p>
-      {web ? <p className="mt-0.5 text-[13px] text-faint">{web}</p> : null}
-      <button
-        type="button"
-        className="press mt-3 h-11 rounded-2xl border border-line px-3 text-sm"
-        onClick={() => {
-          let payload: unknown = info;
-          try {
-            payload = window.VvvionApp?.debugLog?.() ?? info;
-          } catch {
-            payload = info;
-          }
-          const text = JSON.stringify(payload ?? {}, null, 2);
-          void appCopy(text).then((ok) => {
-            if (ok) toast(tx({ ru: "Лог скопирован", en: "Log copied", kk: "Журнал көшірілді" }));
-          });
-        }}
-      >
-        {tx({ ru: "Скопировать лог", en: "Copy log", kk: "Журналды көшіру" })}
-      </button>
-    </div>
-  );
-}
-
-function AppTools() {
-  const tx = useTx();
-  const [settings, setSettings] = useState(false);
-  const [updates, setUpdates] = useState(false);
-  useEffect(() => {
-    if (!isApp()) return;
-    setSettings(appHas("appSettings"));
-    setUpdates(appHas("checkUpdates"));
-  }, []);
-  if (!settings && !updates) return null;
-  return (
-    <div className="mt-4 rounded-2xl border border-line px-3 py-3">
-      <p className="text-sm">{tx({ ru: "Приложение", en: "App", kk: "Қолданба" })}</p>
-      <div className="mt-2 flex flex-wrap gap-2">
-        {settings ? (
-          <button type="button" className="press min-h-10 rounded-xl border border-line px-3 text-sm" onClick={() => appOpenSettings()}>
-            {tx({ ru: "Настройки приложения", en: "App settings", kk: "Қолданба баптауы" })}
-          </button>
-        ) : null}
-        {updates ? (
-          <button type="button" className="press min-h-10 rounded-xl border border-line px-3 text-sm" onClick={() => appCheckUpdates()}>
-            {tx({ ru: "Проверить обновления", en: "Check for updates", kk: "Жаңартуды тексеру" })}
-          </button>
-        ) : null}
-      </div>
-    </div>
-  );
-}
-
-function SoundChoices() {
-  const tx = useTx();
-  const [on, setOn] = useState(true);
-  const [pack, setPack] = useState<SoundPack>("soft");
-  useEffect(() => {
-    const pull = () => {
-      setOn(soundsEnabled());
-      setPack(soundPack());
-    };
-    pull();
-    window.addEventListener("vvvion-sounds", pull);
-    return () => window.removeEventListener("vvvion-sounds", pull);
-  }, []);
-  const choices: { id: SoundPack; label: string }[] = [
-    { id: "soft", label: tx({ ru: "Мягкий", en: "Soft", kk: "Жұмсақ" }) },
-    { id: "glass", label: tx({ ru: "Стекло", en: "Glass", kk: "Шыны" }) },
-    { id: "wood", label: tx({ ru: "Дерево", en: "Wood", kk: "Ағаш" }) },
-    { id: "pulse", label: tx({ ru: "Пульс", en: "Pulse", kk: "Пульс" }) },
-    { id: "drop", label: tx({ ru: "Капля", en: "Drop", kk: "Тамшы" }) },
-  ];
-  return (
-    <div className="mt-4 rounded-2xl border border-line px-3 py-3">
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <p className="text-sm">{tx({ ru: "Звук уведомлений", en: "Notification sound", kk: "Хабарлама дыбысы" })}</p>
-          <p className="mt-1 text-[13px] text-muted">
-            {tx({
-              ru: "Пять тембров. Нажатие проигрывает выбранный.",
-              en: "Five tones. A tap plays the one you pick.",
-              kk: "Бес тембр. Басқанда таңдалғаны ойналады.",
-            })}
-          </p>
-        </div>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={on}
-          aria-label={tx({ ru: "Звук уведомлений", en: "Notification sound", kk: "Хабарлама дыбысы" })}
-          className={on ? "relative h-8 w-14 shrink-0 rounded-full bg-accent" : "relative h-8 w-14 shrink-0 rounded-full border border-line-strong bg-transparent"}
-          onClick={() => setSoundsEnabled(!on)}
-        >
-          <span className={on ? "absolute top-1 left-7 size-6 rounded-full bg-accent-fg" : "absolute top-1 left-1 size-6 rounded-full bg-faint"} />
-        </button>
-      </div>
-      <div className="mt-3 flex flex-wrap gap-1.5" role="radiogroup" aria-label={tx({ ru: "Тембр", en: "Tone", kk: "Тембр" })}>
-        {choices.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            role="radio"
-            aria-checked={pack === item.id}
-            className={pack === item.id ? "press h-9 rounded-xl bg-accent px-3 text-sm font-medium text-accent-fg" : "press h-9 rounded-xl border border-line px-3 text-sm"}
-            onClick={() => {
-              setSoundsEnabled(true);
-              setSoundPack(item.id);
-              setPack(item.id);
-              setOn(true);
-              playSound("notice", true);
-            }}
-          >
-            {item.label}
-          </button>
-        ))}
-      </div>
-    </div>
   );
 }
 
@@ -428,11 +209,11 @@ function ClearLocal({ onClear }: { onClear: () => Promise<void> | void }) {
           {tx({ ru: "Очистить локальные данные", en: "Clear local data", kk: "Жергілікті деректі тазалау" })}
         </AlertDialog.Trigger>
         <AlertDialog.Portal>
-          <AlertDialog.Overlay className="fixed inset-0 z-[60] bg-black/50" />
-          <AlertDialog.Content className="fixed top-1/2 left-1/2 z-[60] w-[min(100%-2rem,24rem)] -translate-x-1/2 -translate-y-1/2 rounded-3xl border border-line bg-elev p-5">
-            <AlertDialog.Title className="text-lg font-medium">{tx({ ru: "Стереть всё?", en: "Erase everything?", kk: "Бәрін өшіру керек пе?" })}</AlertDialog.Title>
+          <AlertDialog.Overlay className="fixed inset-0 z-[100] bg-black/50" />
+          <AlertDialog.Content className="fixed top-1/2 left-1/2 z-[101] w-[min(calc(100%-2rem),24rem)] -translate-x-1/2 -translate-y-1/2 rounded-3xl border border-line bg-elev p-5">
+            <AlertDialog.Title className="text-lg font-medium">{tx({ ru: "Очистить данные чата?", en: "Clear chat data?", kk: "Чат деректерін тазалау керек пе?" })}</AlertDialog.Title>
             <AlertDialog.Description className="mt-2 text-sm text-muted">
-              {tx({ ru: "Диалоги и настройки исчезнут из этого браузера. Общая полка и история аккаунта останутся.", en: "Chats and settings will leave this browser. The shared shelf and the account history stay.", kk: "Диалог пен баптау осы браузерден кетеді. Ортақ сөре мен аккаунт тарихы қалады." })}
+              {tx({ ru: "Диалоги и настройки чата исчезнут из этого браузера. История аккаунта и тема оформления останутся.", en: "Chats and chat preferences will leave this browser. Account history and the appearance theme stay.", kk: "Диалогтар мен чат баптаулары осы браузерден өшеді. Аккаунт тарихы мен көрініс тақырыбы сақталады." })}
             </AlertDialog.Description>
             <div className="mt-5 flex justify-end gap-2">
               <AlertDialog.Cancel className="press h-11 rounded-2xl border border-line px-4 text-sm">{ui(lang, "cancel")}</AlertDialog.Cancel>

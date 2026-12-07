@@ -27,3 +27,19 @@ The legacy paid games still calculate gameplay outcomes on the client. This rele
 Six original generated game covers are stored as optimized `public/games/*-v2.webp`. Brief: premium centered 3D collectible dioramas, charcoal-purple backdrop, lavender lighting, no captions/logos; subjects are a market stall, snake/apple, minefield/flag, merging number tiles, matching symbols, and glowing light-grid. Real game boards are responsive React/CSS with original TypeScript logic, not screenshots of games.
 
 All catalog artwork keeps its original colors. Theme-specific card backgrounds, borders, shadows and rarity badges adapt independently. No global inversion/brightness filter is applied to portraits or gifts.
+
+## Arcade practice expansion
+
+Star Garden (match-3), Orbital Blocks (falling blocks), Space Quiz and Fifteen Puzzle
+are browser games with no account-level prizes, entry fees or financial actions.
+Completed rounds update on-device records, achievement badges and Arcade XP.
+A first round in each practice game grants 10 XP each day. Completing two distinct
+games grants 15 XP once per day, and completing three rounds grants 10 XP once per day.
+Daily counters reset at midnight UTC; records and badges are retained on this device.
+XP is non-transferable, is not synced, and cannot be used with the Vubli wallet.
+Sound is off by default, uses a brief synthesized finish chime when enabled, and
+requires no audio asset or library. Existing card art below the fold loads lazily.
+
+Legacy wallet caps and the limits on trust in client outcomes still apply unchanged.
+Godot/desktop games, wagers, wallet rewards for new games, multiplayer and
+cross-device rankings are not part of this browser update.
