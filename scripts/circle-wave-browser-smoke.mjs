@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { PGlite } from "@electric-sql/pglite";
 import { serializeSignedCookie } from "better-call";
-import { randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { chromium } from "playwright";
 
 const data = await mkdtemp(join(tmpdir(), "circle-wave-browser-"));
@@ -15,6 +15,8 @@ const port = Number(process.env.CIRCLE_WAVE_SMOKE_PORT || "8845");
 const base = `http://127.0.0.1:${port}`;
 const alpha = "06830df5-4191-4838-81f8-5125ffbef360";
 const beta = "d250c37d-2241-4609-b3ac-18372d8c7284";
+const gamma = "770adf2c-5e14-4dc6-8b1d-56585365fe89";
+const inviteToken = randomBytes(32).toString("base64url");
 const email = "alice@example.invalid";
 const secret = "local-circle-browser-fixture-not-for-production";
 const token = randomUUID();
@@ -41,6 +43,14 @@ try {
       insert into room_messages (id,room_id,user_id,body,created_at)
       select 'm-' || lpad(i::text, 3, '0'),$1,'browser-circle-bob','Пробное сообщение ' || i,'2022-01-02T00:00:00.123456Z'::timestamptz
       from generate_series(1,130) i`, [alpha]);
+    await pg.query(`insert into room_messages (id,room_id,user_id,body) values ('unread-beta',$1,'browser-circle-bob','Отдельное непрочитанное')`, [beta]);
+    await pg.query("insert into rooms (id,kind,title,created_by) values ($1,'group','Группа по приглашению','browser-circle-bob')", [gamma]);
+    await pg.query("insert into room_members (room_id,user_id) values ($1,'browser-circle-bob')", [gamma]);
+    await pg.query("insert into friend_links (from_id,to_id,status) values ('browser-circle-bob',$1,'accepted')", [user]);
+    await pg.query(
+      "insert into circle_group_invites (room_id,issuer_id,recipient_id,token_hash,expires_at) values ($1,'browser-circle-bob',$2,$3,now()+interval '1 hour')",
+      [gamma, user, createHash("sha256").update(inviteToken).digest("hex")],
+    );
   } finally { await pg.close(); }
 
   const guard = join(data, "loopback-only.cjs");
@@ -79,14 +89,19 @@ try {
   page.setDefaultTimeout(20_000);
   const stream = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/circle-stream");
   await page.goto(`${base}/?place=chat&lang=ru&room=${alpha}`);
-  const thread = page.locator("article").filter({ hasText: "Пробное сообщение 130" });
+  const thread = page.locator('article[data-circle-message="m-130"]');
   await thread.getByText("Пробное сообщение 130", { exact: true }).waitFor();
   const response = await stream;
   assert.equal(response.status(), 200);
   assert.match(response.headers()["content-type"], /text\/event-stream/);
-  await thread.locator('summary[aria-label="Добавить реакцию"]').click();
-  await thread.getByRole("button", { name: "Класс", exact: true }).click();
-  await thread.getByRole("button", { name: "Класс · 1", pressed: true }).waitFor();
+  await thread.getByRole("button", { name: "Выбрать реакцию", exact: true }).click();
+  await page.getByRole("button", { name: "Класс", exact: true }).click();
+  await thread.getByText("Класс:", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "Поиск в диалоге", exact: true }).click();
+  const roomSearch = page.getByRole("dialog", { name: "Поиск в диалоге", exact: true });
+  await roomSearch.getByRole("searchbox").fill("Пробное сообщение 129");
+  await roomSearch.getByRole("button", { name: /Пробное сообщение 129/ }).click();
+  await roomSearch.waitFor({ state: "hidden" });
   await page.keyboard.press("Control+k");
   const palette = page.getByRole("dialog", { name: "Поиск по VVVion", exact: true });
   await palette.getByRole("combobox").fill("Пробное сообщение 129");
@@ -94,8 +109,34 @@ try {
   await page.keyboard.press("Escape");
   await palette.waitFor({ state: "hidden" });
   await page.reload();
-  await thread.getByRole("button", { name: "Класс · 1", pressed: true }).waitFor();
-  console.log("Circle wave: authenticated stream, persisted emoji reaction and recent message search on a 390px viewport");
+  await thread.getByText("Класс:", { exact: true }).waitFor();
+  const circle = page.locator("[data-circle]");
+  const rail = circle.locator('nav [aria-orientation="vertical"]');
+  const back = circle.getByRole("button", { name: "К списку", exact: true });
+  assert.equal(await circle.getByRole("heading", { level: 1, name: "Сообщения" }).count(), 0, "no second visible header on phone");
+  for (const width of [640, 768, 1023]) {
+    await page.setViewportSize({ width, height: 800 });
+    assert.ok(await back.isVisible(), "narrow thread provides a back button at " + width);
+    assert.ok(!await rail.isVisible(), "desktop rail stays hidden at " + width);
+  }
+  await page.setViewportSize({ width: 1024, height: 800 });
+  assert.ok(await rail.isVisible(), "three-pane layout starts at 1024px");
+  assert.ok(!await back.isVisible(), "thread relies on the visible room list at 1024px");
+  assert.ok(await circle.evaluate(root => window.innerWidth - root.getBoundingClientRect().width < 24), "Circle fills the viewport apart from a possible scrollbar gutter");
+  await rail.locator('button[aria-controls="circle-panel"]').first().locator("span[aria-label^=Непрочитанных]").waitFor();
+  await page.setViewportSize({ width: 820, height: 800 });
+  await back.click();
+  await circle.getByRole("button", { name: /Аудит B/ }).waitFor();
+  await page.goto(base + "/#circle-invite=" + inviteToken);
+  const invitation = page.getByRole("dialog", { name: "Приглашение в группу", exact: true });
+  await invitation.getByRole("button", { name: "Вступить", exact: true }).waitFor();
+  const invitationUrl = new URL(page.url());
+  assert.equal(invitationUrl.hash, "", "invite token leaves the browser address");
+  assert.equal(invitationUrl.searchParams.get("room"), null, "opening the link does not join");
+  await invitation.getByRole("button", { name: "Вступить", exact: true }).click();
+  await page.waitForURL(url => url.searchParams.get("room") === gamma);
+  await circle.locator("header").getByText("Группа по приглашению", { exact: true }).waitFor();
+  console.log("Circle wave: SSE, persisted emoji, search, unread navigation, recipient-confirmed invite, and room navigation at 390/640/768/820/1023/1024px");
 } finally {
   await browser?.close();
   if (server && server.exitCode === null) {

@@ -19,7 +19,7 @@ import { openAlbum, forgetTrack } from "@/components/yaronetic/music-dock";
 import { PageLoader } from "@/components/yaronetic/page-loader";
 import { compareFiles, matchQuery, type SortDir, type SortKey } from "@/lib/files/order";
 import { useCircleNest } from "@/lib/circle-history";
-import { useTx } from "@/lib/lang";
+import { txNow, useTx } from "@/lib/lang";
 import { bumpFileStamp, dropTags, loadTags, withStamp } from "@/lib/music/load";
 import { coverUrl, isMusicFile, musicBits } from "@/lib/music/tags";
 import { deleteDiskFile, getDisk, makeDiskFolder, moveDiskFiles, removeDiskFolder, renameDiskFile, shareDisk } from "@/lib/social/disk.fn";
@@ -29,8 +29,8 @@ import { cn } from "@/lib/utils";
 import { isNetworkError, loadError } from "@/lib/load-error";
 import { previewPathPrefix } from "@/lib/preview-path-prefix";
 
-function mb(bytes: number) {
-  return (bytes / (1024 * 1024)).toLocaleString("ru-RU", { maximumFractionDigits: 1 });
+function mb(bytes: number, locale: string) {
+  return (bytes / (1024 * 1024)).toLocaleString(locale, { maximumFractionDigits: 1 });
 }
 
 function saveBlob(blob: Blob, name: string) {
@@ -44,11 +44,12 @@ function saveBlob(blob: Blob, name: string) {
 
 async function downloadUrl(url: string, name: string) {
   const res = await fetch(url, { credentials: "same-origin" });
-  if (!res.ok) throw new Error("Не удалось скачать");
+  if (!res.ok) throw new Error(txNow({ ru: "Не удалось скачать", en: "Download failed", kk: "Жүктеп алу мүмкін болмады" }));
   saveBlob(await res.blob(), name);
 }
 
 function DiskTrack({ file, src, picked, menu, onPlay, onPick }: { file: DiskFile; src: string; picked: boolean; menu: ReactNode; onPlay: () => void; onPick: () => void }) {
+  const tx = useTx();
   const [ready, setReady] = useState(false);
   const [title, setTitle] = useState(file.name.replace(/\.[^.]+$/, ""));
   const [artist, setArtist] = useState("");
@@ -87,7 +88,7 @@ function DiskTrack({ file, src, picked, menu, onPlay, onPick }: { file: DiskFile
           <button
             type="button"
             aria-pressed={picked}
-            aria-label={picked ? "Снять выбор" : "Выбрать"}
+            aria-label={picked ? tx({ ru: "Снять выбор", en: "Deselect", kk: "Таңдауды алып тастау" }) : tx({ ru: "Выбрать", en: "Select", kk: "Таңдау" })}
             className={cn("absolute -top-1.5 -left-1.5 z-10 grid size-6 place-items-center rounded-full border text-[11px] leading-none", picked ? "border-accent bg-accent text-accent-fg" : "border-line bg-bg text-transparent")}
             onClick={onPick}
           >
@@ -143,6 +144,7 @@ function PlainAudio({ file, src, menu }: { file: DiskFile; src: string; menu: Re
 
 function OwnDisk() {
   const tx = useTx();
+  const locale = tx({ ru: "ru-RU", en: "en-GB", kk: "kk-KZ" });
   const [attempt, setAttempt] = useState(0);
   const [disk, setDisk] = useState<DiskSnapshot | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -183,7 +185,7 @@ function OwnDisk() {
         if (!cancelled) setDisk(next);
       })
       .catch((err) => {
-        if (!cancelled) setError(err instanceof Error ? err.message : "Диск не открылся");
+        if (!cancelled) setError(err instanceof Error ? err.message : txNow({ ru: "Диск не открылся", en: "Could not open Disk", kk: "Диск ашылмады" }));
       });
     return () => {
       cancelled = true;
@@ -192,14 +194,14 @@ function OwnDisk() {
 
   async function remove(file: DiskFile) {
     if (busy) return;
-    if (!window.confirm(`Убрать «${file.name}» с диска?`)) return;
+    if (!window.confirm(tx({ ru: `Убрать «${file.name}» с диска?`, en: `Remove “${file.name}” from Disk?`, kk: `«${file.name}» файлын дискіден алып тастау керек пе?` }))) return;
     setBusy(true);
     try {
       setDisk(await deleteDiskFile({ data: file.id }));
       forgetTrack(file.id);
       if (open?.id === file.id) setOpen(null);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Не удалось убрать файл");
+      toast.error(err instanceof Error ? err.message : tx({ ru: "Не удалось убрать файл", en: "Could not remove the file", kk: "Файлды алып тастау мүмкін болмады" }));
     } finally {
       setBusy(false);
     }
@@ -208,13 +210,13 @@ function OwnDisk() {
   async function downloadAll() {
     if (busy) return;
     setBusy(true);
-    setCacheNote("Кэшируем архив…");
+    setCacheNote(tx({ ru: "Кэшируем архив…", en: "Caching the archive…", kk: "Архив кэшке сақталуда…" }));
     try {
       const res = await fetch("/api/disk", { credentials: "same-origin" });
       const type = res.headers.get("content-type") || "";
       if (!res.ok || type.includes("json") || !res.body) {
         const body = (await res.json().catch(() => ({}))) as { message?: string };
-        throw new Error(body.message || "Архив не собрался");
+        throw new Error(body.message || tx({ ru: "Архив не собрался", en: "Could not create the archive", kk: "Архив жасалмады" }));
       }
       const total = Number(res.headers.get("content-length") || 0);
       const reader = res.body.getReader();
@@ -225,7 +227,7 @@ function OwnDisk() {
         if (step.done) break;
         chunks.push(step.value);
         got += step.value.byteLength;
-        if (total > 0) setCacheNote(`Кэш ${Math.min(99, Math.round((got / total) * 100))}%`);
+        if (total > 0) setCacheNote(tx({ ru: `Кэш ${Math.min(99, Math.round((got / total) * 100))}%`, en: `Cached ${Math.min(99, Math.round((got / total) * 100))}%`, kk: `Кэшке сақталды: ${Math.min(99, Math.round((got / total) * 100))}%` }));
       }
       const merged = new Uint8Array(got);
       let offset = 0;
@@ -249,7 +251,7 @@ function OwnDisk() {
       saveBlob(ready, "vvvion-disk.zip");
     } catch (err) {
       setCacheNote(null);
-      toast.error(err instanceof Error ? err.message : "Архив не собрался");
+      toast.error(err instanceof Error ? err.message : tx({ ru: "Архив не собрался", en: "Could not create the archive", kk: "Архив жасалмады" }));
     } finally {
       setBusy(false);
     }
@@ -264,12 +266,12 @@ function OwnDisk() {
       const url = `${window.location.origin}${prefix}/d/${token}`;
       try {
         await navigator.clipboard.writeText(url);
-        toast("Ссылка на диск скопирована");
+        toast(tx({ ru: "Ссылка на диск скопирована", en: "Disk link copied", kk: "Диск сілтемесі көшірілді" }));
       } catch {
         toast(url);
       }
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Не удалось сделать ссылку");
+      toast.error(err instanceof Error ? err.message : tx({ ru: "Не удалось сделать ссылку", en: "Could not create a link", kk: "Сілтеме жасалмады" }));
     } finally {
       setBusy(false);
     }
@@ -279,7 +281,7 @@ function OwnDisk() {
     setError(null);
     setAttempt((value) => value + 1);
   }} />;
-  if (error) return <p className="p-4 text-sm text-danger">{loadError(error, "Диск не открылся")}</p>;
+  if (error) return <p className="p-4 text-sm text-danger">{loadError(error, tx({ ru: "Диск не открылся", en: "Could not open Disk", kk: "Диск ашылмады" }))}</p>;
   if (!disk) return <PageLoader />;
 
   const pool = disk.files.filter((file) => (folder ? file.folderId === folder : !file.folderId));
@@ -300,7 +302,7 @@ function OwnDisk() {
 
   async function saveEdit(file: DiskFile, name: string, audio: AudioPatch | null) {
     if (name !== file.name) setDisk(await renameDiskFile({ data: { id: file.id, name } }));
-    if (audio?.header && !audio.full) throw new Error("Теги не записались");
+    if (audio?.header && !audio.full) throw new Error(tx({ ru: "Теги не записались", en: "Could not save the tags", kk: "Тегтер сақталмады" }));
     if (!audio?.full) return;
     const copy = new ArrayBuffer(audio.full.byteLength);
     new Uint8Array(copy).set(audio.full);
@@ -310,7 +312,7 @@ function OwnDisk() {
     body.set("file", new File([copy], name, { type: file.mime || "audio/mpeg" }));
     const res = await fetch("/api/disk", { method: "POST", credentials: "same-origin", body });
     const parsed = (await res.json().catch(() => ({}))) as { message?: string };
-    if (!res.ok) throw new Error(parsed.message || "Теги не записались");
+    if (!res.ok) throw new Error(parsed.message || tx({ ru: "Теги не записались", en: "Could not save the tags", kk: "Тегтер сақталмады" }));
     bumpFileStamp(file.id);
     dropTags(file.url);
     setRev((value) => value + 1);
@@ -323,20 +325,20 @@ function OwnDisk() {
 
   function diskMenu(file: DiskFile) {
     const actions: FileAction[] = [
-      { label: documentKind(file.name) ? "Редактировать" : "Изменить", icon: <Pencil className="size-4" />, disabled: busy, onClick: () => documentKind(file.name) ? setDocument(file) : setEdit(file) },
-      ...(documentKind(file.name) ? [{label:"Переименовать",icon:<Pencil className="size-4"/>,onClick:()=>setEdit(file)}] : []),
-      ...(/\.html?$/i.test(file.name) ? [{label:"Предпросмотр сайта",icon:<Monitor className="size-4"/>,onClick:()=>setSite({folder:file.folderId,entry:file.name,name:file.name})}] : []),
+      { label: documentKind(file.name) ? tx({ ru: "Редактировать", en: "Edit", kk: "Өңдеу" }) : tx({ ru: "Изменить", en: "Edit details", kk: "Мәліметтерді өзгерту" }), icon: <Pencil className="size-4" />, disabled: busy, onClick: () => documentKind(file.name) ? setDocument(file) : setEdit(file) },
+      ...(documentKind(file.name) ? [{label:tx({ ru: "Переименовать", en: "Rename", kk: "Атауын өзгерту" }),icon:<Pencil className="size-4"/>,onClick:()=>setEdit(file)}] : []),
+      ...(/\.html?$/i.test(file.name) ? [{label:tx({ ru: "Предпросмотр сайта", en: "Preview website", kk: "Сайтты алдын ала қарау" }),icon:<Monitor className="size-4"/>,onClick:()=>setSite({folder:file.folderId,entry:file.name,name:file.name})}] : []),
       {
-        label: "Скачать",
+        label: tx({ ru: "Скачать", en: "Download", kk: "Жүктеп алу" }),
         icon: <Download className="size-4" />,
-        onClick: () => void downloadUrl(withStamp(`${file.url}?dl=1`, file.id), file.name).catch(() => toast.error("Не удалось скачать")),
+        onClick: () => void downloadUrl(withStamp(`${file.url}?dl=1`, file.id), file.name).catch(() => toast.error(tx({ ru: "Не удалось скачать", en: "Download failed", kk: "Жүктеп алу мүмкін болмады" }))),
       },
       {
-        label: picked.includes(file.id) ? "Снять выбор" : "Выбрать",
+        label: picked.includes(file.id) ? tx({ ru: "Снять выбор", en: "Deselect", kk: "Таңдауды алып тастау" }) : tx({ ru: "Выбрать", en: "Select", kk: "Таңдау" }),
         icon: <span className="text-sm">{picked.includes(file.id) ? "✓" : "○"}</span>,
         onClick: () => toggle(file.id),
       },
-      { label: "Убрать", icon: <Trash2 className="size-4" />, disabled: busy, onClick: () => void remove(file) },
+      { label: tx({ ru: "Убрать", en: "Remove", kk: "Алып тастау" }), icon: <Trash2 className="size-4" />, disabled: busy, onClick: () => void remove(file) },
     ];
     return <FileMenu label={file.name} facts={{ name: file.name, mime: file.mime, bytes: file.bytes, createdAt: file.createdAt }} actions={actions} />;
   }
@@ -360,7 +362,7 @@ function OwnDisk() {
       <section className="rounded-[1.7rem] border border-line bg-elev px-4 py-4">
         <p className="text-xs tracking-[0.22em] text-faint uppercase">{tx({ ru: "Диск", en: "Disk", kk: "Диск" })}</p>
         <p className="mt-1 font-serif text-4xl leading-none">
-          {mb(disk.used)} <span className="text-2xl text-muted">{tx({ ru: `из ${mb(disk.quota)} МБ`, en: `of ${mb(disk.quota)} MB`, kk: `${mb(disk.quota)} МБ ішінен` })}</span>
+          {mb(disk.used, locale)} <span className="text-2xl text-muted">{tx({ ru: `из ${mb(disk.quota, locale)} МБ`, en: `of ${mb(disk.quota, locale)} MB`, kk: `${mb(disk.quota, locale)} МБ ішінен` })}</span>
         </p>
         <div className="mt-3 h-2 overflow-hidden rounded-full bg-subtle">
           <div className="h-full rounded-full bg-accent" style={{ width: `${Math.max(ratio > 0 ? 4 : 0, ratio * 100)}%` }} />
@@ -402,7 +404,7 @@ function OwnDisk() {
                   <Folder className="size-4 shrink-0 text-muted" />
                   <span className="truncate text-sm">{item.name}</span>
                 </button>
-                {disk.files.some(file=>file.folderId===item.id && /\.html?$/i.test(file.name)) ? <button type="button" className="min-h-11 rounded-xl border border-line px-3 text-xs" onClick={()=>setSite({folder:item.id,name:item.name})}>Открыть сайт</button> : null}
+                {disk.files.some(file=>file.folderId===item.id && /\.html?$/i.test(file.name)) ? <button type="button" className="min-h-11 rounded-xl border border-line px-3 text-xs" onClick={()=>setSite({folder:item.id,name:item.name})}>{tx({ ru: "Открыть сайт", en: "Open website", kk: "Сайтты ашу" })}</button> : null}
                 <button
                   type="button"
                   className="press grid size-8 place-items-center rounded-lg text-muted"
@@ -511,7 +513,7 @@ function OwnDisk() {
         </section>
       ) : null}
 
-      {documents.length > 0 ? <section className="mt-4"><h3 className="px-1 text-sm font-medium">Файлы</h3><ul className="mt-2 space-y-2">{documents.map((file) => <li key={file.id} className={cn("flex items-center gap-3 rounded-2xl border bg-bg p-3", picked.includes(file.id) ? "border-accent" : "border-line")}><button type="button" onClick={() => toggle(file.id)} aria-pressed={picked.includes(file.id)} className="press grid size-11 shrink-0 place-items-center rounded-xl bg-subtle text-accent">{picked.includes(file.id) ? "✓" : "TXT"}</button><div className="min-w-0 flex-1"><button type="button" className="press block min-h-11 w-full truncate text-left text-sm" onClick={() => /\.html?$/i.test(file.name) ? setSite({ folder: file.folderId, entry: file.name, name: file.name }) : documentKind(file.name) ? setDocument(file) : officeKind(file.name) ? setSheet(file) : void downloadUrl(srcOf(file), file.name).catch(() => toast.error("Не удалось открыть"))}>{file.name}</button><p className="text-xs text-faint">{sizeLabel(file.bytes)}</p></div><button type="button" aria-label={`Скачать ${file.name}`} className="press min-h-11 rounded-xl border border-line px-3 text-xs" onClick={() => void downloadUrl(srcOf(file), file.name).catch(() => toast.error("Не удалось скачать файл"))}>Скачать</button>{diskMenu(file)}</li>)}</ul></section> : null}
+      {documents.length > 0 ? <section className="mt-4"><h3 className="px-1 text-sm font-medium">{tx({ ru: "Файлы", en: "Files", kk: "Файлдар" })}</h3><ul className="mt-2 space-y-2">{documents.map((file) => <li key={file.id} className={cn("flex items-center gap-3 rounded-2xl border bg-bg p-3", picked.includes(file.id) ? "border-accent" : "border-line")}><button type="button" onClick={() => toggle(file.id)} aria-pressed={picked.includes(file.id)} className="press grid size-11 shrink-0 place-items-center rounded-xl bg-subtle text-accent">{picked.includes(file.id) ? "✓" : "TXT"}</button><div className="min-w-0 flex-1"><button type="button" className="press block min-h-11 w-full truncate text-left text-sm" onClick={() => /\.html?$/i.test(file.name) ? setSite({ folder: file.folderId, entry: file.name, name: file.name }) : documentKind(file.name) ? setDocument(file) : officeKind(file.name) ? setSheet(file) : void downloadUrl(srcOf(file), file.name).catch(() => toast.error(tx({ ru: "Не удалось открыть", en: "Could not open", kk: "Ашу мүмкін болмады" })))}>{file.name}</button><p className="text-xs text-faint">{sizeLabel(file.bytes)}</p></div><button type="button" aria-label={tx({ ru: `Скачать ${file.name}`, en: `Download ${file.name}`, kk: `${file.name} файлын жүктеп алу` })} className="press min-h-11 rounded-xl border border-line px-3 text-xs" onClick={() => void downloadUrl(srcOf(file), file.name).catch(() => toast.error(tx({ ru: "Не удалось скачать файл", en: "Could not download the file", kk: "Файлды жүктеп алу мүмкін болмады" })))}>{tx({ ru: "Скачать", en: "Download", kk: "Жүктеп алу" })}</button>{diskMenu(file)}</li>)}</ul></section> : null}
 
       {voices.length > 0 ? (
         <section className="mt-4">
@@ -550,24 +552,24 @@ function OwnDisk() {
       {open ? (
         <div className="fixed inset-0 z-[80] flex flex-col bg-black/80 p-3" role="dialog" aria-modal="true" aria-label={open.name}>
           <div className="flex items-center justify-between gap-2">
-            <BackButton onClick={() => setOpen(null)} label="Назад" className="text-white" />
+            <BackButton onClick={() => setOpen(null)} label={tx({ ru: "Назад", en: "Back", kk: "Артқа" })} className="text-white" />
             <div className="flex items-center gap-2">
             <button
               type="button"
               className="press inline-flex h-11 items-center gap-2 rounded-2xl bg-elev px-3 text-sm"
-              onClick={() => void downloadUrl(`${open.url}?dl=1`, open.name).catch(() => toast.error("Не удалось скачать"))}
+              onClick={() => void downloadUrl(`${open.url}?dl=1`, open.name).catch(() => toast.error(tx({ ru: "Не удалось скачать", en: "Download failed", kk: "Жүктеп алу мүмкін болмады" })))}
             >
               <Download className="size-4" />
-              Скачать
+              {tx({ ru: "Скачать", en: "Download", kk: "Жүктеп алу" })}
             </button>
             <button type="button" className="press hidden h-11 rounded-2xl border border-line bg-elev px-3 text-sm md:inline-flex" onClick={() => setOpen(null)}>
-              Закрыть
+              {tx({ ru: "Закрыть", en: "Close", kk: "Жабу" })}
             </button>
             </div>
           </div>
           <div className="flex min-h-0 flex-1 items-center justify-center gap-2">
             {images.length > 1 ? (
-              <button type="button" className="press grid size-11 shrink-0 place-items-center rounded-2xl bg-elev text-lg" aria-label="Предыдущая" onClick={() => {
+              <button type="button" className="press grid size-11 shrink-0 place-items-center rounded-2xl bg-elev text-lg" aria-label={tx({ ru: "Предыдущая", en: "Previous", kk: "Алдыңғы" })} onClick={() => {
                 const at = images.findIndex((file) => file.id === open.id);
                 const next = images[(at - 1 + images.length) % images.length];
                 if (next) setOpen(next);
@@ -575,7 +577,7 @@ function OwnDisk() {
             ) : null}
             <img src={srcOf(open)} alt={open.name} loading="lazy" className="max-h-full max-w-full object-contain" />
             {images.length > 1 ? (
-              <button type="button" className="press grid size-11 shrink-0 place-items-center rounded-2xl bg-elev text-lg" aria-label="Следующая" onClick={() => {
+              <button type="button" className="press grid size-11 shrink-0 place-items-center rounded-2xl bg-elev text-lg" aria-label={tx({ ru: "Следующая", en: "Next", kk: "Келесі" })} onClick={() => {
                 const at = images.findIndex((file) => file.id === open.id);
                 const next = images[(at + 1) % images.length];
                 if (next) setOpen(next);
@@ -588,11 +590,11 @@ function OwnDisk() {
       {sheet ? (
         <div className="fixed inset-0 z-[80] flex flex-col bg-black/80 p-3" role="dialog" aria-modal="true" aria-label={sheet.name}>
           <div className="flex items-center gap-2">
-            <BackButton onClick={() => setSheet(null)} label="Назад" className="text-white" />
+            <BackButton onClick={() => setSheet(null)} label={tx({ ru: "Назад", en: "Back", kk: "Артқа" })} className="text-white" />
             <p className="min-w-0 flex-1 truncate text-sm text-white">{sheet.name}</p>
-            <button type="button" className="press inline-flex h-11 items-center gap-1.5 rounded-2xl bg-elev px-3 text-sm" onClick={() => void downloadUrl(srcOf(sheet), sheet.name).catch(() => toast.error("Не удалось скачать"))}>
+            <button type="button" className="press inline-flex h-11 items-center gap-1.5 rounded-2xl bg-elev px-3 text-sm" onClick={() => void downloadUrl(srcOf(sheet), sheet.name).catch(() => toast.error(tx({ ru: "Не удалось скачать", en: "Download failed", kk: "Жүктеп алу мүмкін болмады" })))}>
               <Download className="size-4" />
-              Скачать
+              {tx({ ru: "Скачать", en: "Download", kk: "Жүктеп алу" })}
             </button>
           </div>
           <div className="mt-3 min-h-0 flex-1 overflow-auto">

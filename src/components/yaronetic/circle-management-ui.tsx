@@ -4,6 +4,7 @@ import { ArrowLeft, Copy, EyeOff, Flag, Forward, History, Pencil, Reply, Shield,
 import { toast } from "sonner";
 import { pushBackLayer } from "@/lib/app-back";
 import { copyText } from "@/lib/copy-text";
+import { createCircleGroupInvite, revokeCircleGroupInvite } from "@/lib/social/circle-invite";
 import { useTx } from "@/lib/lang";
 import { splitChat } from "@/lib/screen/mark";
 import {
@@ -125,6 +126,7 @@ export function CircleGroupActions({ roomId, onChanged, onLeave }: { roomId: str
   const [friends, setFriends] = useState<Person[]>([]);
   const [title, setTitle] = useState("");
   const [invite, setInvite] = useState("");
+  const [inviteUrl, setInviteUrl] = useState("");
   const [busy, setBusy] = useState(false);
   const failed = tx({ ru: "Не удалось изменить группу", en: "Could not change the group", kk: "Топты өзгерту мүмкін болмады" });
   async function load() {
@@ -136,6 +138,7 @@ export function CircleGroupActions({ roomId, onChanged, onLeave }: { roomId: str
   }
   function opened(next: boolean) {
     setOpen(next);
+    setInviteUrl("");
     if (next) {
       setGroup(null);
       void load().catch((error) => showError(error, failed));
@@ -150,6 +153,31 @@ export function CircleGroupActions({ roomId, onChanged, onLeave }: { roomId: str
       await updateCircleGroup({ data: { roomId, ...data } });
       onChanged();
       try { await load(); } catch (error) { showError(error, failed); }
+    } catch (error) { showError(error, failed); }
+    finally { setBusy(false); }
+  }
+  async function inviteLink() {
+    if (busy || !invite) return;
+    setBusy(true);
+    try {
+      const { token } = await createCircleGroupInvite({ data: { roomId, recipientId: invite } });
+      const url = new URL("/", window.location.origin);
+      url.hash = "circle-invite=" + token;
+      setInviteUrl(url.href);
+    } catch (error) { showError(error, failed); }
+    finally { setBusy(false); }
+  }
+  async function revokeLink() {
+    if (busy || !window.confirm(tx({
+      ru: "Отозвать действующую ссылку приглашения?",
+      en: "Revoke the active invite link?",
+      kk: "Белсенді шақыру сілтемесінің күшін жоясыз ба?",
+    }))) return;
+    setBusy(true);
+    try {
+      await revokeCircleGroupInvite({ data: roomId });
+      setInviteUrl("");
+      toast.success(tx({ ru: "Ссылка отозвана", en: "Invite revoked", kk: "Шақырудың күші жойылды" }));
     } catch (error) { showError(error, failed); }
     finally { setBusy(false); }
   }
@@ -183,14 +211,26 @@ export function CircleGroupActions({ roomId, onChanged, onLeave }: { roomId: str
             </div>}
           </li>)}
         </ul>
-        {owner && notMembers.length > 0 && group.members.length < 12 && <form className="flex gap-2" onSubmit={(event) => { event.preventDefault(); if (invite) void change({ action: "add", personId: invite }); }}>
+        {owner && notMembers.length > 0 && group.members.length < 12 && <form className="flex flex-wrap gap-2" onSubmit={(event) => { event.preventDefault(); if (invite) void change({ action: "add", personId: invite }); }}>
           <select className="field min-w-0 flex-1" value={invite} onChange={(event) => setInvite(event.target.value)}
             aria-label={tx({ ru: "Выбрать друга", en: "Choose a friend", kk: "Досты таңдаңыз" })}>
             <option value="">{tx({ ru: "Выбрать друга", en: "Choose a friend", kk: "Досты таңдаңыз" })}</option>
             {notMembers.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
           </select>
           <button type="submit" className={control} disabled={busy || !invite}>{tx({ ru: "Добавить", en: "Add", kk: "Қосу" })}</button>
+          <button type="button" className={control} disabled={busy || !invite} onClick={() => void inviteLink()}>{tx({ ru: "Создать ссылку", en: "Create link", kk: "Сілтеме жасау" })}</button>
+          <p className="basis-full text-xs text-muted">{tx({
+            ru: "Ссылка только для выбранного друга, на 24 часа и один вход. Новая ссылка отменяет предыдущую.",
+            en: "Only the selected friend can join. The link works once within 24 hours. A new link replaces the previous one.",
+            kk: "Сілтеме тек таңдалған досқа арналған, 24 сағат ішінде бір рет жарамды. Жаңа сілтеме алдыңғысын жарамсыз етеді.",
+          })}</p>
         </form>}
+        {owner && inviteUrl && <div className="flex flex-wrap gap-2">
+          <input className="field min-w-0 flex-1" readOnly value={inviteUrl} onFocus={(event) => event.currentTarget.select()}
+            aria-label={tx({ ru: "Ссылка приглашения", en: "Invite link", kk: "Шақыру сілтемесі" })} />
+          <button type="button" className={control} onClick={() => void copyText(inviteUrl)}><Copy className="size-4" aria-hidden />{tx({ ru: "Копировать", en: "Copy", kk: "Көшіру" })}</button>
+        </div>}
+        {owner && <button type="button" className={control} disabled={busy} onClick={() => void revokeLink()}>{tx({ ru: "Отозвать ссылку", en: "Revoke invite link", kk: "Сілтеменің күшін жою" })}</button>}
         <button type="button" className={control + " text-danger"} disabled={busy} onClick={() => void leave()}>{tx({ ru: "Покинуть группу", en: "Leave group", kk: "Топтан шығу" })}</button>
       </div> : <p className="text-sm text-muted">{tx({ ru: "Загрузка…", en: "Loading…", kk: "Жүктелуде…" })}</p>}
     </Controls>

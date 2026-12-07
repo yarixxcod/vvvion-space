@@ -2,10 +2,11 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { PGlite } from "@electric-sql/pglite";
-import { searchCircle, validGlobalQuery } from "../src/lib/social/global-search.server.ts";
+import { searchCircle, searchRoomHistory, roomSearchInput, validGlobalQuery } from "../src/lib/social/global-search.server.ts";
 
 test("global search validates and bounds input before querying", async () => {
   assert.equal(validGlobalQuery("  hello  "), "hello");
+  assert.throws(() => roomSearchInput({ roomId: "../bad/id", query: "hello" }), /Invalid/);
   assert.throws(() => validGlobalQuery({ userId: "other", query: "ok" }), /Invalid/);
   assert.throws(() => validGlobalQuery("a".repeat(121)), /Invalid/);
   assert.deepEqual(await searchCircle(() => assert.fail("must not query"), "viewer", " a "), []);
@@ -68,6 +69,13 @@ test("global search returns only recent visible conversations and treats input l
   assert.deepEqual(await searchCircle(sql, "other", "hidden-needle"), [
     { roomId: "visible-room", title: "General Desk", snippet: "Try hidden-needle" },
   ]);
+  assert.deepEqual((await searchRoomHistory(sql, "me", { roomId: "friend-room", query: "obsolete needle" })).map(hit => hit.messageId), ["old"]);
+  for (const roomId of ["private-room", "blocked-room", "agent-room"]) {
+    assert.deepEqual(await searchRoomHistory(sql, "me", { roomId, query: "alpha" }), []);
+  }
+  assert.deepEqual(await searchRoomHistory(sql, "me", { roomId: "visible-room", query: "hidden-needle" }), []);
+  assert.equal((await searchRoomHistory(sql, "me", { roomId: "visible-room", query: "50%_" }))[0]?.messageId, "visible");
   await db.query("delete from room_members where room_id = 'visible-room' and user_id = 'me'");
   assert.deepEqual(await searchCircle(sql, "me", "alpha"), []);
+  assert.deepEqual(await searchRoomHistory(sql, "me", { roomId: "visible-room", query: "alpha" }), []);
 });

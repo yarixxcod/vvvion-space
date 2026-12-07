@@ -5,7 +5,7 @@ import { SectionBoundary } from "@/components/yaronetic/section-unavailable";
 import { useSectionScroll } from "@/lib/section-scroll";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { ChevronLeft, Moon, MoreHorizontal, Search, Shield, Sun } from "lucide-react";
+import { ChevronLeft, MoreHorizontal, Search, Shield } from "lucide-react";
 import { useReducedMotion } from "motion/react";
 import { AuthForm } from "@/components/yaronetic/auth-form";
 import { Bank } from "@/components/yaronetic/bank";
@@ -76,6 +76,7 @@ export function Circle({
   onTab,
   theme = "dark",
   onTheme,
+  unread = 0,
   roomId = null,
   svc = null,
   eventId = null,
@@ -86,6 +87,7 @@ export function Circle({
   onTab?: (tab: CircleTab) => void;
   theme?: "dark" | "light";
   onTheme?: (theme: "dark" | "light") => void;
+  unread?: number;
   roomId?: string | null;
   svc?: string | null;
   eventId?: string | null;
@@ -100,7 +102,7 @@ export function Circle({
     return <CircleGate onClose={onClose} />;
   }
 
-  return <Home onClose={onClose} onSearch={onSearch} initialTab={initialTab} onTab={onTab} theme={theme} onTheme={onTheme} roomId={roomId} svc={svc} eventId={eventId} />;
+  return <Home onClose={onClose} onSearch={onSearch} initialTab={initialTab} onTab={onTab} theme={theme} onTheme={onTheme} unread={unread} roomId={roomId} svc={svc} eventId={eventId} />;
 }
 
 function Home({
@@ -110,6 +112,7 @@ function Home({
   onTab,
   theme,
   onTheme,
+  unread,
   roomId,
   svc,
   eventId,
@@ -120,11 +123,13 @@ function Home({
   onTab?: (tab: CircleTab) => void;
   theme: "dark" | "light";
   onTheme?: (theme: "dark" | "light") => void;
+  unread: number;
   roomId?: string | null;
   svc?: string | null;
   eventId?: string | null;
 }) {
   const lang = useLang();
+  const tx = useTx();
   const guest = !useCurrentUserState().user;
   const [tab, setTab] = useState<CircleTab>(initialTab);
   const owner = useCurrentUserState().user?.id || "guest";
@@ -138,6 +143,8 @@ function Home({
   }, [askAuth, guest]);
   const [keys, setKeys] = useState(false);
   const [nested, setNested] = useState(false);
+  const [threadOpen, setThreadOpen] = useState(Boolean(roomId));
+  const inThread = tab === "chat" && threadOpen;
   const [calendarWide, setCalendarWide] = useState(false);
   const armed = useRef(0);
   const tabsRef = useRef<HTMLDivElement>(null);
@@ -160,7 +167,7 @@ function Home({
       window.removeEventListener("resize", update);
       root.style.removeProperty("--player-bottom");
     };
-  }, [nested]);
+  }, [nested, inThread]);
 
   useEffect(() => {
     const sync = () => {
@@ -252,12 +259,16 @@ function Home({
       armed.current = 0;
       if (event.key === "/" ) {
         event.preventDefault();
-        (document.getElementById("circle-people") || document.getElementById("shelf-search"))?.focus();
+        const input = document.getElementById("circle-people") || document.getElementById("shelf-search");
+        if (input) input.focus();
+        else onSearch?.();
         return;
       }
       if (event.key === "n" && tab === "feed") {
         event.preventDefault();
-        document.getElementById("feed-composer")?.focus();
+        const composer = document.getElementById("feed-composer");
+        if (composer) composer.focus();
+        else document.querySelector<HTMLButtonElement>("[data-circle-feed-write]")?.click();
         return;
       }
       if ((event.key === "j" || event.key === "k") && tab === "feed") {
@@ -273,7 +284,7 @@ function Home({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [tab]);
+  }, [tab, onSearch]);
 
   useEffect(() => {
     function go() {
@@ -310,6 +321,7 @@ function Home({
   const column =
     tab === "feed" ? "max-w-[42rem]" : tab === "bank" || tab === "apps" ? "max-w-6xl" : tab === "disk" || tab === "shop" ? "max-w-[45rem]" : tab === "services" ? (calendarWide ? "max-w-[80rem]" : "max-w-[60rem]") : tab === "play" ? "max-w-[60rem]" : "max-w-none";
   const inService = tab === "services" && (nested || Boolean(serviceView(svc)));
+  const moreLabel = tx({ ru: "Ещё", en: "More", kk: "Тағы" });
   const mainTabs: CircleTab[] = ["chat", "feed", "play", "services"];
   const moreTabs: CircleTab[] = admin ? ["disk", "bank", "shop", "apps", "admin"] : ["disk", "bank", "shop", "apps"];
 
@@ -325,13 +337,13 @@ function Home({
 
   return (
     <div className="flex h-full min-h-0 bg-elev">
-      <nav className="hidden w-60 shrink-0 flex-col border-r border-line xl:flex" aria-label={ui(lang, "circle")} data-site-nav="sections">
+      <nav className="hidden w-52 shrink-0 flex-col border-r border-line lg:flex xl:w-60" aria-label={ui(lang, "circle")} data-site-nav="sections">
         <div className="p-3">
           {onClose ? <ToChat onClick={onClose} wide /> : null}
         </div>
-        <div role="tablist" aria-orientation="vertical" className="flex min-h-0 flex-1 flex-col gap-1 px-2">
+        <div role="tablist" aria-orientation="vertical" aria-label={ui(lang, "circle")} className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-2">
           {order.map((id) => (
-            <RailTab key={id} id={id} active={tab === id} label={ui(lang, id === "chat" ? "messages" : id)} onClick={() => pick(id, true)} />
+            <RailTab key={id} id={id} active={tab === id} label={ui(lang, id === "chat" ? "messages" : id)} unread={id === "chat" ? unread : 0} onClick={() => pick(id, true)} />
           ))}
           {admin ? <RailTab id="admin" active={tab === "admin"} label={ui(lang, "admin")} onClick={() => pick("admin", true)} /> : null}
         </div>
@@ -340,9 +352,9 @@ function Home({
         </div>
       </nav>
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex min-h-14 items-center gap-2 border-b border-line px-2 pt-[env(safe-area-inset-top)]">
+        <header className={cn("min-h-14 shrink-0 items-center gap-2 border-b border-line px-2 pt-[env(safe-area-inset-top)]", inThread ? "hidden lg:flex" : "flex")}>
           {onClose ? (
-            <button type="button" className="press inline-flex size-11 items-center justify-center rounded-2xl text-fg xl:hidden" aria-label={inService ? ui(lang, "services") : ui(lang, "toChat")} data-site-nav="home" onClick={() => {
+            <button type="button" className="press inline-flex size-11 items-center justify-center rounded-2xl text-fg lg:hidden" aria-label={inService ? ui(lang, "services") : ui(lang, "toChat")} data-site-nav="home" onClick={() => {
               if (inService) {
                 window.dispatchEvent(new Event("vv-service-back"));
                 return;
@@ -363,26 +375,17 @@ function Home({
               {ui(lang, "admin")}
             </button>
           ) : null}
-          {onClose ? <button type="button" className="press min-h-10 rounded-xl border border-line px-3 text-xs xl:hidden" data-site-nav="home" onClick={onClose}>{searchLabel(lang, "ai")}</button> : null}
-          {onTheme ? (
-            <button
-              type="button"
-              className="press hidden size-11 items-center justify-center rounded-2xl border border-line text-muted md:inline-flex xl:hidden"
-              aria-label={theme === "dark" ? "Светлая тема" : "Тёмная тема"}
-              onClick={() => onTheme(theme === "dark" ? "light" : "dark")}
-            >
-              {theme === "dark" ? <Sun className="size-4" /> : <Moon className="size-4" />}
-            </button>
-          ) : null}
-          <span className="xl:hidden">
+          {onClose ? <button type="button" className="press min-h-10 rounded-xl border border-line px-3 text-xs lg:hidden" data-site-nav="home" onClick={onClose}>{searchLabel(lang, "ai")}</button> : null}
+          <span className="lg:hidden">
             <UserButton compact onTheme={onTheme ? () => onTheme(theme === "dark" ? "light" : "dark") : undefined} theme={theme} />
           </span>
         </header>
-        <div ref={tabsRef} role="tablist" aria-label={ui(lang, "circle")} data-site-nav="sections" className="snap-row hidden gap-1 px-3 py-2 md:flex xl:hidden" onKeyDown={(event) => onTabKey(event, order, tab, (id) => pick(id, true))}>
+        <div ref={tabsRef} role="tablist" aria-label={ui(lang, "circle")} data-site-nav="sections" className={cn("snap-row hidden shrink-0 gap-1 px-3 py-2 lg:hidden", !inThread && "md:flex")} onKeyDown={(event) => onTabKey(event, order, tab, (id) => pick(id, true))}>
           {order.map((id) => (
             <TabButton key={id} tour={`place-${id}`} active={tab === id} onClick={() => { if (tab === id) scrollTop(); else pick(id, true); }}>
               <TabIcon id={id} />
               {ui(lang, id === "chat" ? "messages" : id)}
+              {id === "chat" ? <UnreadBadge count={unread} /> : null}
             </TabButton>
           ))}
           {admin ? (
@@ -392,8 +395,8 @@ function Home({
             </TabButton>
           ) : null}
         </div>
-        <SectionSwipe tabs={order} active={order.includes(tab) ? tab : "chat"} paused={inService} onChange={(id) => pick(id, true)}>
-          <div ref={paneRef} data-circle-pane className={cn("mx-auto flex h-full min-h-0 w-full flex-col pb-[var(--player-dock,0px)]", column)}>
+        <SectionSwipe tabs={order} active={order.includes(tab) ? tab : "chat"} paused={inService || inThread} onChange={(id) => pick(id, true)}>
+          <div ref={paneRef} id="circle-panel" role="tabpanel" aria-label={title} data-circle-pane className={cn("mx-auto flex h-full min-h-0 w-full flex-col pb-[var(--player-dock,0px)]", column)}>
             <SectionBoundary key={tab}>
             {banned ? (
               <p className="p-4 text-sm text-danger">{ui(lang, "banned")}</p>
@@ -414,12 +417,12 @@ function Home({
             ) : tab === "apps" ? (
               <AppsDesk />
             ) : (
-              <Messenger openRoom={tab === "chat" ? roomId : null} />
+              <Messenger openRoom={tab === "chat" ? roomId : null} onThreadOpen={setThreadOpen} />
             )}
             </SectionBoundary>
           </div>
         </SectionSwipe>
-        <nav ref={mobileNavRef} data-site-nav="sections" className={cn("circle-nav relative grid shrink-0 grid-cols-5 border-t border-line bg-elev pt-1.5 pb-[max(0.9rem,env(safe-area-inset-bottom))] md:hidden", inService && "hidden")} aria-label={ui(lang, "circle")}>
+        <nav ref={mobileNavRef} data-site-nav="sections" className={cn("circle-nav relative grid shrink-0 grid-cols-5 border-t border-line bg-elev pt-1.5 pb-[max(0.9rem,env(safe-area-inset-bottom))] md:hidden", (inService || inThread) && "hidden")} aria-label={ui(lang, "circle")}>
           <span
             className="circle-drop"
             style={{ "--tab-index": mainTabs.indexOf(tab) >= 0 ? mainTabs.indexOf(tab) : 4 } as import("react").CSSProperties}
@@ -437,8 +440,11 @@ function Home({
                 else pick(id, true);
               }}
             >
-              <TabIcon id={id} big />
-              <span className="max-w-full truncate">{ui(lang, id === "chat" ? "messages" : id)}</span>
+              <span className="relative">
+                <TabIcon id={id} big />
+                {id === "chat" ? <UnreadBadge count={unread} className="absolute -top-1 -end-2" /> : null}
+              </span>
+              <span className="max-w-full truncate">{id === "play" ? tx({ ru: "Досуг", en: "Play", kk: "Ойын" }) : id === "chat" ? tx({ ru: "Чаты", en: "Chats", kk: "Чаттар" }) : ui(lang, id)}</span>
             </button>
           ))}
           <button
@@ -452,11 +458,11 @@ function Home({
             }}
           >
             <MoreHorizontal className="size-6" />
-            <span>Ещё</span>
+            <span>{moreLabel}</span>
           </button>
         </nav>
       </div>
-      {more ? <MoreSheet title="Ещё" onClose={() => setMore(false)}>
+      {more ? <MoreSheet title={moreLabel} onClose={() => setMore(false)}>
         {moreTabs.map((id) => (
           <button key={id} type="button" data-tour={`place-${id}`} className="press flex min-h-12 w-full items-center gap-2 rounded-2xl px-3 text-left text-base" onClick={() => { setMore(false); pick(id, true); }}>
             <TabIcon id={id} />
@@ -464,8 +470,8 @@ function Home({
           </button>
         ))}
       </MoreSheet> : null}
-      {keys ? <MoreSheet title="Клавиши" onClose={() => setKeys(false)}>
-        <p className="px-3 py-2 text-sm text-muted">Esc — закрыть. [ ] — раздел. g, затем m f p s d b h a — перейти. / — поиск. n — новая запись. j k — записи.</p>
+      {keys ? <MoreSheet title={tx({ ru: "Клавиши", en: "Keyboard shortcuts", kk: "Перне тіркесімдері" })} onClose={() => setKeys(false)}>
+        <p className="px-3 py-2 text-sm text-muted">{tx({ ru: "Esc: закрыть окно. [ ]: раздел. g, затем m f p s d b h a: перейти. /: поиск. n: новая запись. j k: записи.", en: "Esc: close the dialog. [ ]: switch tabs. g then m f p s d b h a: go to a tab. /: search. n: new post. j k: browse posts.", kk: "Esc: терезені жабу. [ ]: бөлім ауыстыру. g, содан кейін m f p s d b h a: бөлімге өту. /: іздеу. n: жаңа жазба. j k: жазбаларды қарау." })}</p>
       </MoreSheet> : null}
     </div>
   );
@@ -476,11 +482,21 @@ function TabIcon({ id, big = false }: { id: CircleTab; big?: boolean }) {
   return <Icon className={big ? "size-6" : "size-4"} aria-hidden="true" />;
 }
 
-function RailTab({ id, active, label, onClick }: { id: CircleTab; active: boolean; label: string; onClick: () => void }) {
+function UnreadBadge({ count, className }: { count: number; className?: string }) {
+  const tx = useTx();
+  if (count <= 0) return null;
+  return <span
+    className={cn("inline-grid min-h-4 min-w-4 shrink-0 place-items-center rounded-full bg-accent px-0.5 text-[10px] font-medium tabular-nums leading-none text-accent-fg", className)}
+    aria-label={tx({ ru: "Непрочитанных", en: "Unread", kk: "Оқылмаған" }) + ": " + count}
+  >{count > 99 ? "99+" : count}</span>;
+}
+
+function RailTab({ id, active, label, unread = 0, onClick }: { id: CircleTab; active: boolean; label: string; unread?: number; onClick: () => void }) {
   return (
-    <button type="button" role="tab" aria-selected={active} data-tour={`place-${id}`} className={cn("circle-tab press flex h-10 items-center gap-2 rounded-xl px-3 text-left text-sm", active ? "bg-subtle text-fg" : "text-muted")} onClick={onClick}>
+    <button type="button" role="tab" aria-selected={active} aria-controls="circle-panel" data-tour={`place-${id}`} className={cn("circle-tab press flex h-10 items-center gap-2 rounded-xl px-3 text-left text-sm", active ? "bg-subtle text-fg" : "text-muted")} onClick={onClick}>
       <TabIcon id={id} />
-      <span className="truncate">{label}</span>
+      <span className="min-w-0 flex-1 truncate">{label}</span>
+      <UnreadBadge count={unread} />
     </button>
   );
 }
@@ -488,7 +504,7 @@ function RailTab({ id, active, label, onClick }: { id: CircleTab; active: boolea
 function ToChat({ onClick, wide = false }: { onClick: () => void; wide?: boolean }) {
   const lang = useLang();
   return (
-    <button type="button" className={cn("press inline-flex h-11 items-center gap-1.5 rounded-2xl bg-accent px-3 text-sm font-medium text-accent-fg", wide && "w-full")} aria-label={ui(lang, "toChat")} data-site-nav="home" onClick={onClick}>
+    <button type="button" className={cn("press inline-flex h-11 items-center gap-1.5 rounded-2xl border border-line px-3 text-sm font-medium text-muted hover:bg-subtle", wide && "w-full")} aria-label={ui(lang, "toChat")} data-site-nav="home" onClick={onClick}>
       <ChevronLeft className="size-4 shrink-0" strokeWidth={2.25} aria-hidden="true" />
       <span className="leading-none">{ui(lang, "toChat")}</span>
     </button>
@@ -497,7 +513,7 @@ function ToChat({ onClick, wide = false }: { onClick: () => void; wide?: boolean
 
 function TabButton({ active, onClick, tour, children }: { active: boolean; onClick: () => void; tour?: string; children: ReactNode }) {
   return (
-    <button type="button" role="tab" aria-selected={active} data-tour={tour} onClick={onClick} className={cn("circle-tab press inline-flex h-10 shrink-0 snap-start items-center gap-2 rounded-xl px-3 text-sm whitespace-nowrap", active ? "bg-subtle text-fg" : "text-muted")}>
+    <button type="button" role="tab" aria-selected={active} aria-controls="circle-panel" data-tour={tour} onClick={onClick} className={cn("circle-tab press inline-flex h-10 shrink-0 snap-start items-center gap-2 rounded-xl px-3 text-sm whitespace-nowrap", active ? "bg-subtle text-fg" : "text-muted")}>
       {children}
     </button>
   );
@@ -550,13 +566,20 @@ function SectionSwipe({ tabs, active, paused, onChange, children }: { tabs: Circ
 function MoreSheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   const [node, setNode] = useState<HTMLElement | null>(null);
   const closeRef = useRef(onClose);
+  const dialogRef = useRef<HTMLDivElement>(null);
   closeRef.current = onClose;
   useEffect(() => setNode(document.body), []);
+  useEffect(() => {
+    if (!node) return;
+    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    dialogRef.current?.focus();
+    return () => previous?.focus();
+  }, [node]);
   useEffect(() => pushBackLayer(() => closeRef.current()), []);
   if (!node) return null;
   return createPortal(
-    <div className="fixed inset-0 z-[80] flex items-end vv-sheet-scrim" onClick={onClose}>
-      <div role="dialog" aria-modal="true" aria-label={title} className="vv-sheet w-full px-3 pt-3" onClick={(event) => event.stopPropagation()}>
+    <div className="fixed inset-0 z-[80] flex items-end vv-sheet-scrim sm:items-center sm:justify-center sm:p-4" onClick={onClose}>
+      <div ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} onKeyDown={(event) => { if (event.key === "Escape") { event.stopPropagation(); onClose(); } }} className="vv-sheet w-full px-3 pt-3 sm:max-w-md" onClick={(event) => event.stopPropagation()}>
         <p className="px-2 pb-2 text-center text-xs text-faint">{title}</p>
         {children}
       </div>

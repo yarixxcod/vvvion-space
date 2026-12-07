@@ -61,3 +61,45 @@ export async function searchCircle(sql: Sql, userId: string, raw: string): Promi
     limit 8
   `;
 }
+
+export type RoomSearchHit = {
+  messageId: string;
+  at: string;
+  snippet: string;
+};
+
+export function roomSearchInput(input: unknown): { roomId: string; query: string } {
+  if (!input || typeof input !== "object") throw new Error("Invalid room search");
+  const { roomId, query } = input as Record<string, unknown>;
+  if (typeof roomId !== "string" || !/^[a-zA-Z0-9_-]{8,80}$/.test(roomId)) throw new Error("Invalid room search");
+  return { roomId, query: validGlobalQuery(query) };
+}
+
+/** Limit each request to one authorized room and its newest 1000 visible messages. */
+export async function searchRoomHistory(sql: Sql, userId: string, input: unknown): Promise<RoomSearchHit[]> {
+  const { roomId, query } = roomSearchInput(input);
+  if (query.length < 2) return [];
+  return sql<RoomSearchHit>`
+    with visible as materialized (
+      select m.id, m.created_at, left(m.body, 4096) as body
+      from room_members me
+      join rooms r on r.id = me.room_id
+      join room_messages m on m.room_id = r.id
+      where me.user_id = ${userId} and r.id = ${roomId}
+        and not exists (select 1 from circle_hidden_messages h where h.user_id = me.user_id and h.message_id = m.id)
+        and (r.kind <> 'dm' or not exists (
+          select 1 from room_members peer where peer.room_id = r.id and peer.user_id <> me.user_id
+            and (circle_has_block(me.user_id, peer.user_id)
+              or exists (select 1 from circle_agent agent where agent.user_id = peer.user_id))
+        ))
+      order by m.created_at desc, m.id desc
+      limit 1000
+    ), hits as (
+      select id, created_at, body, strpos(lower(body), lower(${query})) as pos from visible
+    )
+    select id as "messageId", created_at::text as at,
+      substring(body from greatest(1, pos - 40) for 180) as snippet
+    from hits where pos > 0
+    order by created_at desc, id desc limit 20
+  `;
+}

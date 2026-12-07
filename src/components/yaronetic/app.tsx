@@ -73,6 +73,7 @@ const GUEST_QUESTIONS = {
 const VoiceCallDialog = lazy(() => import("./voice-call-dialog").then(mod => ({ default: mod.VoiceCallDialog })));
 const Transcript = lazy(() => import("@/components/yaronetic/transcript").then((mod) => ({ default: mod.Transcript })));
 const Circle = lazy(() => import("@/components/yaronetic/circle").then((mod) => ({ default: mod.Circle })));
+const CircleInviteLanding = lazy(() => import("./circle-invite-landing").then((mod) => ({ default: mod.CircleInviteLanding })));
 const SettingsDialog = lazy(() => import("@/components/yaronetic/settings").then((mod) => ({ default: mod.SettingsDialog })));
 const McpDialog = lazy(() => import("@/components/yaronetic/mcp-dialog").then((mod) => ({ default: mod.McpDialog })));
 
@@ -740,18 +741,18 @@ export function App({
       </Suspense> : null}
       {studio.needAccount ? <AccountGate onClose={studio.dismissAccountGate} /> : null}
       {circle && !studio.needAccount && !signIn ? (
-        <>
-          <button type="button" className="fixed inset-0 z-30 bg-black/45 xl:hidden" tabIndex={-1} aria-label={ui(lang, "closeCircle")} data-site-nav="circle-scrim" onClick={closeCircle} />
-          <aside role="dialog" aria-modal="true" aria-label={ui(lang, "circle")} data-circle className="fixed inset-0 z-40 flex w-full flex-col bg-elev md:inset-y-0 md:right-0 md:left-auto md:w-[min(100%,52rem)] md:border-l md:border-line md:shadow-[var(--shadow)] xl:inset-0 xl:w-full xl:border-0">
+          <aside role="dialog" aria-modal="true" aria-label={ui(lang, "circle")} data-circle className="fixed inset-0 z-40 flex min-w-0 flex-col bg-elev">
             <Suspense fallback={<PageLoader />}>
-              <Circle onSearch={focusSearch} onClose={closeCircle} tab={place} onTab={openPlace} theme={studio.theme} onTheme={studio.setTheme} roomId={openRoom} svc={svc} eventId={eventId} />
+              <Circle onSearch={focusSearch} onClose={closeCircle} tab={place} onTab={openPlace} theme={studio.theme} onTheme={studio.setTheme} unread={unread} roomId={openRoom} svc={svc} eventId={eventId} />
             </Suspense>
           </aside>
-        </>
       ) : null}
       {searchOpen && <GlobalSearch key={user?.id ?? ""}
         accountId={hasAccount && !banned ? user?.id ?? null : null}
         chats={studio.searchHistoryReady ? studio.chats : []} close={closeSearch} onPick={pickSearch} />}
+      <Suspense fallback={null}>
+        <CircleInviteLanding canJoin={hasAccount && !banned} onJoined={(room) => pickSearch({ place: "chat", room })} />
+      </Suspense>
       {settingsHeld.current ? (
         <Suspense fallback={null}>
       <SettingsDialog

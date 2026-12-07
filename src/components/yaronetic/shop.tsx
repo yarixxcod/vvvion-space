@@ -20,28 +20,28 @@ import { writeLivePersona } from "@/lib/social/persona-live";
 import { GiftDesk } from "@/components/yaronetic/gift-desk";
 import { getShopShelf } from "@/lib/social/prices";
 import { localizePersona } from "@/lib/social/persona-label";
-import { useLang, useTx } from "@/lib/lang";
+import { txNow, useLang, useTx } from "@/lib/lang";
 import { haptic } from "@/lib/haptic";
 import { isNetworkError, loadError } from "@/lib/load-error";
 
 const SECTIONS = [
-  ["main", "Главное"],
-  ["subs", "Подписки"],
-  ["ai", "ИИ"],
-  ["storage", "Хранилище"],
-  ["look", "Роли и персонажи"],
-  ["gifts", "Подарки"],
+  ["main", { ru: "Главное", en: "Featured", kk: "Басты" }],
+  ["subs", { ru: "Подписки", en: "Subscriptions", kk: "Жазылымдар" }],
+  ["ai", { ru: "ИИ", en: "AI", kk: "ЖИ" }],
+  ["storage", { ru: "Хранилище", en: "Storage", kk: "Сақтау орны" }],
+  ["look", { ru: "Роли и персонажи", en: "Roles and characters", kk: "Рөлдер мен кейіпкерлер" }],
+  ["gifts", { ru: "Подарки", en: "Gifts", kk: "Сыйлықтар" }],
 ] as const;
 
 type Section = (typeof SECTIONS)[number][0];
 
 type Intent = { sku: string; title: string; price: number; detail: string };
 
-function untilLabel(value: string | null) {
+function formatUntil(value: string | null, locale: string) {
   if (!value) return "";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "";
-  return date.toLocaleDateString("ru-RU", { day: "numeric", month: "long" });
+  return date.toLocaleDateString(locale, { day: "numeric", month: "long" });
 }
 
 function isSection(value: string | undefined): value is Section {
@@ -51,6 +51,8 @@ function isSection(value: string | undefined): value is Section {
 export function Shop() {
   const lang = useLang();
   const tx = useTx();
+  const locale = tx({ ru: "ru-RU", en: "en-GB", kk: "kk-KZ" });
+  const untilLabel = (value: string | null) => formatUntil(value, locale);
   const navigate = useNavigate();
   const search = useSearch({ from: "/" });
   const [bank, setBank] = useState<BankSnapshot | null>(null);
@@ -95,7 +97,7 @@ export function Shop() {
   }
 
   useEffect(() => {
-    void load().catch((err: unknown) => setError(err instanceof Error ? err.message : "Магазин сейчас закрыт"));
+    void load().catch((err: unknown) => setError(err instanceof Error ? err.message : txNow({ ru: "Магазин сейчас закрыт", en: "The shop is unavailable", kk: "Дүкен қазір қолжетімсіз" })));
   }, []);
 
   useEffect(() => {
@@ -132,15 +134,15 @@ export function Shop() {
         body: JSON.stringify({ sku: intent.sku, idempotencyKey: key }),
       });
       const body = (await res.json().catch(() => ({}))) as { message?: string; balance?: number };
-      if (!res.ok) throw new Error(body.message || "Покупка не прошла");
+      if (!res.ok) throw new Error(body.message || tx({ ru: "Покупка не прошла", en: "Purchase failed", kk: "Сатып алу сәтсіз аяқталды" }));
       keys.current.delete(intent.sku);
       await load();
       if (intent.sku === "premium") refreshFaceMarks();
       haptic("success");
-      toast("Покупка оформлена");
+      toast(tx({ ru: "Покупка оформлена", en: "Purchase complete", kk: "Сатып алу аяқталды" }));
       setIntent(null);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Покупка не прошла");
+      toast.error(err instanceof Error ? err.message : tx({ ru: "Покупка не прошла", en: "Purchase failed", kk: "Сатып алу сәтсіз аяқталды" }));
       haptic("error");
     } finally {
       setBusy(false);
@@ -153,13 +155,13 @@ export function Shop() {
     setIntent(null);
   }
 
-  if (error && isNetworkError(error)) return <SectionUnavailable retry={() => void load().catch((err) => setError(err instanceof Error ? err.message : "Магазин сейчас закрыт"))} />;
+  if (error && isNetworkError(error)) return <SectionUnavailable retry={() => void load().catch((err) => setError(err instanceof Error ? err.message : tx({ ru: "Магазин сейчас закрыт", en: "The shop is unavailable", kk: "Дүкен қазір қолжетімсіз" })))} />;
   if (error) {
     return (
       <div className="p-4">
-        <p className="text-sm text-danger">{loadError(error, "Магазин сейчас закрыт")}</p>
-        <button type="button" className="press mt-3 min-h-11 rounded-xl border border-line px-3 text-sm" onClick={() => void load().catch((err) => setError(err instanceof Error ? err.message : "Магазин сейчас закрыт"))}>
-          Повторить
+        <p className="text-sm text-danger">{loadError(error, tx({ ru: "Магазин сейчас закрыт", en: "The shop is unavailable", kk: "Дүкен қазір қолжетімсіз" }))}</p>
+        <button type="button" className="press mt-3 min-h-11 rounded-xl border border-line px-3 text-sm" onClick={() => void load().catch((err) => setError(err instanceof Error ? err.message : tx({ ru: "Магазин сейчас закрыт", en: "The shop is unavailable", kk: "Дүкен қазір қолжетімсіз" })))}>
+          {tx({ ru: "Повторить", en: "Retry", kk: "Қайталау" })}
         </button>
       </div>
     );
@@ -215,7 +217,7 @@ export function Shop() {
                   <p className="mt-0.5 min-h-8 text-xs text-faint">{item.role}</p>
                   {item.free ? <p className="mt-2 text-sm text-muted">{tx({"ru": "Бесплатно", "en": "Free", "kk": "Тегін"})}</p> : <><p className="mt-2 font-serif text-lg tabular-nums">{fmtVub(item.price)}</p><p className="text-xs text-faint">{fmtRubApprox(item.price)}</p></>}
                   {item.owned || item.viaPremium ? (
-                    <>{item.free ? null : <p className="mt-2 text-xs text-muted">{item.owned ? tx({"ru": "В коллекции", "en": "In your collection", "kk": "Жинағыңызда"}) : tx({"ru": "Доступен с Premium", "en": "Included with Premium", "kk": "Premium-ға кіреді"})}</p>}<button type="button" disabled={busy} className="press mt-2 min-h-11 w-full rounded-xl border border-line-strong text-sm disabled:opacity-50" onClick={() => { setBusy(true); void setActivePersona({ data: item.id }).then((next) => { setShop(next); writeLivePersona(next.activeId); toast.success(tx({ ru: `Выбран персонаж «${item.name}»`, en: `Selected ${item.name}`, kk: `${item.name} таңдалды` })); }).catch((err: unknown) => toast.error(loadError(err instanceof Error ? err.message : "", "Не удалось выбрать персонажа"))).finally(() => setBusy(false)); }}>{shop.activeId === item.id ? tx({"ru": "Выбран", "en": "Selected", "kk": "Таңдалды"}) : tx({"ru": "Выбрать", "en": "Select", "kk": "Таңдау"})}</button></>
+                    <>{item.free ? null : <p className="mt-2 text-xs text-muted">{item.owned ? tx({"ru": "В коллекции", "en": "In your collection", "kk": "Жинағыңызда"}) : tx({"ru": "Доступен с Premium", "en": "Included with Premium", "kk": "Premium-ға кіреді"})}</p>}<button type="button" disabled={busy} className="press mt-2 min-h-11 w-full rounded-xl border border-line-strong text-sm disabled:opacity-50" onClick={() => { setBusy(true); void setActivePersona({ data: item.id }).then((next) => { setShop(next); writeLivePersona(next.activeId); toast.success(tx({ ru: `Выбран персонаж «${item.name}»`, en: `Selected ${item.name}`, kk: `${item.name} таңдалды` })); }).catch((err: unknown) => toast.error(loadError(err instanceof Error ? err.message : "", tx({ ru: "Не удалось выбрать персонажа", en: "Could not select the character", kk: "Кейіпкерді таңдау мүмкін болмады" })))).finally(() => setBusy(false)); }}>{shop.activeId === item.id ? tx({"ru": "Выбран", "en": "Selected", "kk": "Таңдалды"}) : tx({"ru": "Выбрать", "en": "Select", "kk": "Таңдау"})}</button></>
                   ) : (
                     <button
                       type="button"
@@ -239,9 +241,9 @@ export function Shop() {
 
   const show = (name: Section) => section === "main" || section === name;
   const owned = [
-    premium.active ? `Premium до ${untilLabel(premium.until)}` : "",
-    vpn?.active ? `Connect до ${untilLabel(vpn.until)}` : "",
-    mega?.active ? `Мегадиск до ${untilLabel(mega.until)}` : "",
+    premium.active ? tx({ ru: `Premium до ${untilLabel(premium.until)}`, en: `Premium until ${untilLabel(premium.until)}`, kk: `Premium: ${untilLabel(premium.until)} дейін` }) : "",
+    vpn?.active ? tx({ ru: `Connect до ${untilLabel(vpn.until)}`, en: `Connect until ${untilLabel(vpn.until)}`, kk: `Connect: ${untilLabel(vpn.until)} дейін` }) : "",
+    mega?.active ? tx({ ru: `Мегадиск до ${untilLabel(mega.until)}`, en: `Megadisk until ${untilLabel(mega.until)}`, kk: `Мегадиск: ${untilLabel(mega.until)} дейін` }) : "",
     ...(shop?.items.filter((item) => item.owned && !item.free).map((item) => item.name) ?? []),
   ].filter(Boolean);
 
@@ -253,21 +255,21 @@ export function Shop() {
             {fmtVub(bank.balance)} · {fmtRubApprox(bank.balance)}
           </button>
           <button type="button" className="press min-h-11 rounded-full bg-accent px-4 text-sm font-medium text-accent-fg" onClick={() => refill()}>
-            Пополнить
+            {tx({ ru: "Пополнить", en: "Top up", kk: "Толықтыру" })}
           </button>
         </div>
         <p className="text-xs tracking-[0.22em] text-faint uppercase">{tx({ ru: "Магазин", en: "Shop", kk: "Дүкен" })}</p>
         <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
           {SECTIONS.map(([id, label]) => (
             <button key={id} type="button" className={`press min-h-11 shrink-0 rounded-full border px-3 text-sm ${section === id ? "border-line-strong bg-elev" : "border-line bg-transparent text-muted"}`} onClick={() => pick(id)}>
-              {label}
+              {tx(label)}
             </button>
           ))}
         </div>
 
         {show("main") && owned.length ? (
           <section className="mt-4 rounded-3xl border border-line bg-bg px-4 py-4">
-            <p className="text-xs tracking-[0.22em] text-faint">Ваши покупки</p>
+            <p className="text-xs tracking-[0.22em] text-faint">{tx({ ru: "Ваши покупки", en: "Your purchases", kk: "Сатып алғандарыңыз" })}</p>
             <ul className="mt-2 space-y-1 text-sm">
               {owned.map((line) => (
                 <li key={line}>{line}</li>
@@ -280,19 +282,19 @@ export function Shop() {
           <section className="mt-4 overflow-hidden rounded-3xl border border-line bg-elev">
             <div className="bg-[color-mix(in_oklab,#6e5ad6_22%,var(--elev))] px-4 py-4">
               <p className="text-xs tracking-[0.22em] text-muted">VVVION PREMIUM</p>
-              <h3 className="mt-1 font-serif text-3xl tracking-tight">{premium.active ? "Действует" : `${premium.days} дней`}</h3>
+              <h3 className="mt-1 font-serif text-3xl tracking-tight">{premium.active ? tx({ ru: "Действует", en: "Active", kk: "Белсенді" }) : tx({ ru: `${premium.days} дней`, en: `${premium.days} days`, kk: `${premium.days} күн` })}</h3>
               <p className="mt-2 text-sm leading-relaxed text-muted">
                 {premium.active
-                  ? `До ${untilLabel(premium.until)}. Продление добавит ещё ${premium.days} дней.`
-                  : "Двойной дневной лимит, если он задан. Плюс 500 МБ на диске, пока подписка жива. Все персонажи без отдельной покупки. Сиреневая окантовка аватарки."}
+                  ? tx({ ru: `До ${untilLabel(premium.until)}. Продление добавит ещё ${premium.days} дней.`, en: `Until ${untilLabel(premium.until)}. Renew to add ${premium.days} more days.`, kk: `${untilLabel(premium.until)} дейін. Ұзартсаңыз, тағы ${premium.days} күн қосылады.` })
+                  : tx({ ru: "Двойной дневной лимит, если он задан. Плюс 500 МБ на диске, пока подписка жива. Все персонажи без отдельной покупки. Сиреневая окантовка аватарки.", en: "Double your daily limit, if set. Get 500 MB of extra storage while subscribed, all characters without separate purchases, and a lilac avatar border.", kk: "Күндік лимит болса, ол екі еселенеді. Жазылым кезінде дискіге 500 МБ қосылады, барлық кейіпкер қолжетімді, ал аватарға күлгін жиек беріледі." })}
               </p>
               <p className="mt-3 font-serif text-2xl tabular-nums">{fmtVub(premium.price)}</p>
               <p className="text-xs text-muted">{fmtRubApprox(premium.price)}</p>
             </div>
             <div className="px-4 py-4">
               {premium.verified ? (
-                <button type="button" className="press min-h-11 w-full rounded-2xl bg-accent text-sm font-medium text-accent-fg" onClick={() => ask({ sku: "premium", title: "Premium", price: premium.price, detail: `Подписка продлится на ${premium.days} дней.` })}>
-                  {premium.active ? "Продлить" : "Открыть"}
+                <button type="button" className="press min-h-11 w-full rounded-2xl bg-accent text-sm font-medium text-accent-fg" onClick={() => ask({ sku: "premium", title: "Premium", price: premium.price, detail: tx({ ru: `Подписка продлится на ${premium.days} дней.`, en: `Extend the subscription by ${premium.days} days.`, kk: `Жазылым ${premium.days} күнге ұзартылады.` }) })}>
+                  {premium.active ? tx({ ru: "Продлить", en: "Renew", kk: "Ұзарту" }) : tx({ ru: "Открыть", en: "Activate", kk: "Іске қосу" })}
                 </button>
               ) : (
                 <VerifyMailButton onVerified={() => void load()} />
@@ -304,15 +306,15 @@ export function Shop() {
         {show("subs") ? (
           <Goods
             kicker="Connect"
-            title={`Ссылка на ${vpn?.days ?? 30} дней`}
-            body={vpn?.active ? `Действует до ${untilLabel(vpn.until)}. Продление не меняет ссылку.` : "Сама ссылка и QR остаются в сервисе Connect."}
+            title={tx({ ru: `Ссылка на ${vpn?.days ?? 30} дней`, en: `Link valid for ${vpn?.days ?? 30} days`, kk: `${vpn?.days ?? 30} күндік сілтеме` })}
+            body={vpn?.active ? tx({ ru: `Действует до ${untilLabel(vpn.until)}. Продление не меняет ссылку.`, en: `Active until ${untilLabel(vpn.until)}. Renewal keeps the same link.`, kk: `${untilLabel(vpn.until)} дейін белсенді. Ұзартқанда сілтеме өзгермейді.` }) : tx({ ru: "Сама ссылка и QR остаются в сервисе Connect.", en: "The link and QR code are available in Connect.", kk: "Сілтеме мен QR коды Connect сервисінде болады." })}
             price={vpn?.price ?? 2000}
             action={
               vpn?.verified === false ? (
                 <VerifyMailButton onVerified={() => void load()} />
               ) : (
-                <button type="button" className="press min-h-11 rounded-xl border border-line-strong bg-transparent px-3 text-sm" onClick={() => ask({ sku: "vpn", title: "Connect", price: vpn?.price ?? 2000, detail: `Ссылка Connect будет действовать ${vpn?.days ?? 30} дней.` })}>
-                  {vpn?.active ? "Продлить" : "Купить"}
+                <button type="button" className="press min-h-11 rounded-xl border border-line-strong bg-transparent px-3 text-sm" onClick={() => ask({ sku: "vpn", title: "Connect", price: vpn?.price ?? 2000, detail: tx({ ru: `Ссылка Connect будет действовать ${vpn?.days ?? 30} дней.`, en: `The Connect link will be valid for ${vpn?.days ?? 30} days.`, kk: `Connect сілтемесі ${vpn?.days ?? 30} күн жарамды болады.` }) })}>
+                  {vpn?.active ? tx({ ru: "Продлить", en: "Renew", kk: "Ұзарту" }) : tx({ ru: "Купить", en: "Buy", kk: "Сатып алу" })}
                 </button>
               )
             }
@@ -321,16 +323,16 @@ export function Shop() {
 
         {show("storage") ? (
           <Goods
-            kicker="МЕГАДИСК"
-            title={`2 ГБ на ${mega?.days ?? 30} дней`}
-            body={mega?.active ? `Действует до ${untilLabel(mega.until)}. Продление не стирает файлы.` : "Скачивание можно оставить в кэше браузера. Диск живёт отдельно от картинок чата."}
+            kicker={tx({ ru: "МЕГАДИСК", en: "MEGADISK", kk: "МЕГАДИСК" })}
+            title={tx({ ru: `2 ГБ на ${mega?.days ?? 30} дней`, en: `2 GB for ${mega?.days ?? 30} days`, kk: `${mega?.days ?? 30} күнге 2 ГБ` })}
+            body={mega?.active ? tx({ ru: `Действует до ${untilLabel(mega.until)}. Продление не стирает файлы.`, en: `Active until ${untilLabel(mega.until)}. Renewing does not delete files.`, kk: `${untilLabel(mega.until)} дейін белсенді. Ұзартқанда файлдар өшірілмейді.` }) : tx({ ru: "Скачивание можно оставить в кэше браузера. Диск живёт отдельно от картинок чата.", en: "Downloads can stay in your browser cache. This storage is separate from chat images.", kk: "Жүктемелерді браузер кэшінде сақтауға болады. Бұл сақтау орны чаттағы суреттерден бөлек." })}
             price={mega?.price ?? 1500}
             action={
               mega?.verified === false ? (
                 <VerifyMailButton onVerified={() => void load()} />
               ) : (
-                <button type="button" className="press min-h-11 rounded-xl border border-line-strong bg-transparent px-3 text-sm" onClick={() => ask({ sku: "mega", title: "Мегадиск", price: mega?.price ?? 1500, detail: `Мегадиск на ${mega?.days ?? 30} дней, 2 ГБ.` })}>
-                  {mega?.active ? "Продлить" : "Купить"}
+                <button type="button" className="press min-h-11 rounded-xl border border-line-strong bg-transparent px-3 text-sm" onClick={() => ask({ sku: "mega", title: tx({ ru: "Мегадиск", en: "Megadisk", kk: "Мегадиск" }), price: mega?.price ?? 1500, detail: tx({ ru: `Мегадиск на ${mega?.days ?? 30} дней, 2 ГБ.`, en: `Megadisk for ${mega?.days ?? 30} days with 2 GB of storage.`, kk: `Мегадиск: ${mega?.days ?? 30} күнге 2 ГБ.` }) })}>
+                  {mega?.active ? tx({ ru: "Продлить", en: "Renew", kk: "Ұзарту" }) : tx({ ru: "Купить", en: "Buy", kk: "Сатып алу" })}
                 </button>
               )
             }
@@ -339,13 +341,13 @@ export function Shop() {
 
         {show("ai") ? (
           <Goods
-            kicker="ИИ"
-            title="Сутки подлиннее"
-            body="Плюс 100 запросов к дневному лимиту на 24 часа, если лимит задан. Оплата сверх лимита поштучно выключена."
+            kicker={tx({ ru: "ИИ", en: "AI", kk: "ЖИ" })}
+            title={tx({ ru: "Сутки подлиннее", en: "Daily limit boost", kk: "Күндік лимитті арттыру" })}
+            body={tx({ ru: "Плюс 100 запросов к дневному лимиту на 24 часа, если лимит задан. Оплата сверх лимита поштучно выключена.", en: "Add 100 requests to your daily limit for 24 hours, if a limit is set. Pay-per-request overages are disabled.", kk: "Күндік лимит болса, 24 сағатқа 100 сұрау қосылады. Лимиттен асқан сұрауларға жеке төлем өшірулі." })}
             price={shelf.boost}
             action={
-              <button type="button" className="press min-h-11 rounded-xl border border-line-strong bg-transparent px-3 text-sm" onClick={() => ask({ sku: "boost", title: "Сутки подлиннее", price: shelf.boost, detail: "К дневному лимиту запросов добавится 100 на сутки." })}>
-                Купить
+              <button type="button" className="press min-h-11 rounded-xl border border-line-strong bg-transparent px-3 text-sm" onClick={() => ask({ sku: "boost", title: tx({ ru: "Сутки подлиннее", en: "Daily limit boost", kk: "Күндік лимитті арттыру" }), price: shelf.boost, detail: tx({ ru: "К дневному лимиту запросов добавится 100 на сутки.", en: "Adds 100 requests to the daily limit for 24 hours.", kk: "Күндік лимитке 24 сағатқа 100 сұрау қосылады." }) })}>
+                {tx({ ru: "Купить", en: "Buy", kk: "Сатып алу" })}
               </button>
             }
           />
@@ -353,13 +355,13 @@ export function Shop() {
 
         {show("storage") ? (
           <Goods
-            kicker="ДИСК"
-            title="Место на диске"
-            body="Плюс 100 МБ навсегда. Подписка отдельно даёт 500 МБ, пока действует."
+            kicker={tx({ ru: "ДИСК", en: "DISK", kk: "ДИСК" })}
+            title={tx({ ru: "Место на диске", en: "Disk space", kk: "Дискідегі орын" })}
+            body={tx({ ru: "Плюс 100 МБ навсегда. Подписка отдельно даёт 500 МБ, пока действует.", en: "Get 100 MB permanently. An active subscription gives a separate 500 MB.", kk: "100 МБ тұрақты қосылады. Белсенді жазылым бөлек 500 МБ береді." })}
             price={shelf.disk}
             action={
-              <button type="button" className="press min-h-11 rounded-xl border border-line-strong bg-transparent px-3 text-sm" onClick={() => ask({ sku: "disk", title: "Место на диске", price: shelf.disk, detail: "На диске станет на 100 МБ больше." })}>
-                Купить
+              <button type="button" className="press min-h-11 rounded-xl border border-line-strong bg-transparent px-3 text-sm" onClick={() => ask({ sku: "disk", title: tx({ ru: "Место на диске", en: "Disk space", kk: "Дискідегі орын" }), price: shelf.disk, detail: tx({ ru: "На диске станет на 100 МБ больше.", en: "Adds 100 MB of Disk storage.", kk: "Дискіге 100 МБ қосылады." }) })}>
+                {tx({ ru: "Купить", en: "Buy", kk: "Сатып алу" })}
               </button>
             }
           />
@@ -373,8 +375,8 @@ export function Shop() {
               ))}
             </span>
             <span className="min-w-0 flex-1">
-              <span className="block text-sm font-medium">Роли и персонажи</span>
-              <span className="mt-0.5 block text-xs text-faint">{shop ? `${shop.items.length} ролей и собеседников` : "Загрузка"}</span>
+              <span className="block text-sm font-medium">{tx({ ru: "Роли и персонажи", en: "Roles and characters", kk: "Рөлдер мен кейіпкерлер" })}</span>
+              <span className="mt-0.5 block text-xs text-faint">{shop ? tx({ ru: `${shop.items.length} ролей и собеседников`, en: `${shop.items.length} roles and companions`, kk: `${shop.items.length} рөл мен кейіпкер` }) : tx({ ru: "Загрузка", en: "Loading", kk: "Жүктелуде" })}</span>
             </span>
           </button>
         ) : null}

@@ -18,11 +18,12 @@ import { previewPathPrefix } from "@/lib/preview-path-prefix";
 import { Screen } from "@/components/yaronetic/screen";
 import { Games } from "@/components/yaronetic/merge-game";
 import { cn } from "@/lib/utils";
+import { txNow, useTx } from "@/lib/lang";
 
 const PAPERS = [
-  { id: "day", label: "Бумага" },
-  { id: "sepia", label: "Сепия" },
-  { id: "night", label: "Ночь" },
+  { id: "day", label: { ru: "Бумага", en: "Paper", kk: "Қағаз" } },
+  { id: "sepia", label: { ru: "Сепия", en: "Sepia", kk: "Сепия" } },
+  { id: "night", label: { ru: "Ночь", en: "Night", kk: "Түн" } },
 ] as const;
 
 type Paper = (typeof PAPERS)[number]["id"];
@@ -31,6 +32,7 @@ const SIZE_KEY = "yaronetic.readSize";
 const PAPER_KEY = "yaronetic.readPaper";
 
 export function Library() {
+  const tx = useTx();
   const me = useCurrentUser();
   const [books, setBooks] = useState<ShelfBook[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -73,24 +75,24 @@ export function Library() {
       setShareUrl(url);
       try {
         await navigator.clipboard.writeText(url);
-        toast("Ссылка на книгу скопирована");
+        toast(tx({ ru: "Ссылка на книгу скопирована", en: "Book link copied", kk: "Кітап сілтемесі көшірілді" }));
       } catch {
-        toast("Ссылка готова — скопируйте её");
+        toast(tx({ ru: "Ссылка готова — скопируйте её", en: "The link is ready to copy", kk: "Сілтемені көшіруге болады" }));
       }
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Не удалось создать ссылку");
+      toast.error(err instanceof Error ? err.message : tx({ ru: "Не удалось создать ссылку", en: "Could not create the link", kk: "Сілтеме жасалмады" }));
     }
   }
 
   async function drop(book: ShelfBook) {
-    if (!window.confirm(`Убрать «${book.title}» с полки?`)) return;
+    if (!window.confirm(tx({ ru: `Убрать «${book.title}» с полки?`, en: `Remove “${book.title}” from the shelf?`, kk: `«${book.title}» кітабын сөреден алып тастау керек пе?` }))) return;
     try {
       await removeShelfBook({ data: { id: book.id } });
-      toast("Книга убрана с полки");
+      toast(tx({ ru: "Книга убрана с полки", en: "Book removed from the shelf", kk: "Кітап сөреден алынды" }));
       if (open?.id === book.id) setOpen(null);
       await refresh();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Не удалось убрать книгу");
+      toast.error(err instanceof Error ? err.message : tx({ ru: "Не удалось убрать книгу", en: "Could not remove the book", kk: "Кітапты алып тастау мүмкін болмады" }));
     }
   }
 
@@ -115,12 +117,12 @@ export function Library() {
         }
       })
       .catch(() => {
-        if (!cancelled) setError("Полка сейчас недоступна");
+        if (!cancelled) setError(tx({ ru: "Полка сейчас недоступна", en: "The bookshelf is unavailable", kk: "Кітап сөресі қазір қолжетімсіз" }));
       });
     return () => {
       cancelled = true;
     };
-  }, [me, debounced]);
+  }, [me, debounced, tx]);
 
   useEffect(() => {
     let dead = false;
@@ -165,7 +167,7 @@ export function Library() {
                 await removeShelfBook({ data: { id: open.id } });
                 setOpen(null);
                 await refresh();
-                toast("Книга убрана с общей полки");
+                toast(tx({ ru: "Книга убрана с общей полки", en: "Book removed from the shared shelf", kk: "Кітап ортақ сөреден алынды" }));
               }
             : undefined
         }
@@ -180,7 +182,7 @@ export function Library() {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="px-4 pt-3">
-        <div role="tablist" aria-label="Читальня, смотрельня и игры" className="grid grid-cols-3 gap-1 rounded-[1.35rem] border border-line bg-bg p-1">
+        <div role="tablist" aria-label={tx({ ru: "Читальня, смотрельня и игры", en: "Reading, videos and games", kk: "Оқу, бейне және ойындар" })} className="grid grid-cols-3 gap-1 rounded-[1.35rem] border border-line bg-bg p-1">
           <button
             type="button"
             role="tab"
@@ -193,9 +195,9 @@ export function Library() {
           >
             <span className="flex items-center gap-2 text-sm font-medium">
               <BookOpen className="size-4" aria-hidden="true" />
-              Читальня
+              {tx({ ru: "Читальня", en: "Books", kk: "Кітаптар" })}
             </span>
-            <span className={cn("text-xs leading-none", room === "read" ? "text-accent-fg/75" : "text-faint")}>Книги на полке</span>
+            <span className={cn("text-xs leading-none", room === "read" ? "text-accent-fg/75" : "text-faint")}>{tx({ ru: "Книги на полке", en: "Books on the shelf", kk: "Сөредегі кітаптар" })}</span>
           </button>
           <button
             type="button"
@@ -209,9 +211,9 @@ export function Library() {
           >
             <span className="flex items-center gap-2 text-sm font-medium">
               <Clapperboard className="size-4" aria-hidden="true" />
-              Смотрельня
+              {tx({ ru: "Смотрельня", en: "Videos", kk: "Бейнелер" })}
             </span>
-            <span className={cn("text-xs leading-none", room === "watch" ? "text-accent-fg/75" : "text-faint")}>Ролики здесь</span>
+            <span className={cn("text-xs leading-none", room === "watch" ? "text-accent-fg/75" : "text-faint")}>{tx({ ru: "Ролики здесь", en: "Watch here", kk: "Осы жерден көріңіз" })}</span>
           </button>
           <button
             type="button"
@@ -225,9 +227,9 @@ export function Library() {
           >
             <span className="flex items-center gap-2 text-sm font-medium">
               <Gamepad2 className="size-4" aria-hidden="true" />
-              Игры
+              {tx({ ru: "Игры", en: "Games", kk: "Ойындар" })}
             </span>
-            <span className={cn("text-xs leading-none", room === "play" ? "text-accent-fg/75" : "text-faint")}>Шесть игр</span>
+            <span className={cn("text-xs leading-none", room === "play" ? "text-accent-fg/75" : "text-faint")}>{tx({ ru: "Шесть игр", en: "Six games", kk: "Алты ойын" })}</span>
           </button>
         </div>
       </div>
@@ -242,7 +244,7 @@ export function Library() {
             error={error}
             query={query}
             onQuery={setQuery}
-            onRetry={() => void refresh().catch(() => setError("Полка сейчас недоступна"))}
+            onRetry={() => void refresh().catch(() => setError(tx({ ru: "Полка сейчас недоступна", en: "The bookshelf is unavailable", kk: "Кітап сөресі қазір қолжетімсіз" })))}
             onOpen={setOpen}
             onShare={(book) => void share(book)}
             onRemove={(book) => void drop(book)}
@@ -279,6 +281,7 @@ function Shelf({
   canRemove: (book: ShelfBook) => boolean;
   onAdded: () => void;
 }) {
+  const tx = useTx();
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
 
@@ -293,12 +296,12 @@ function Shelf({
         await publishBook(file, parsed);
         saved += 1;
       } catch (err) {
-        toast.error(err instanceof Error ? err.message : `«${file.name}» не открылась`);
+        toast.error(err instanceof Error ? err.message : tx({ ru: `«${file.name}» не открылась`, en: `Could not open “${file.name}”`, kk: `«${file.name}» ашылмады` }));
       }
     }
     setBusy(false);
     if (saved) {
-      toast(saved === 1 ? "Книга на общей полке" : `На общей полке новых книг: ${saved}`);
+      toast(saved === 1 ? tx({ ru: "Книга на общей полке", en: "Book added to the shared shelf", kk: "Кітап ортақ сөреге қосылды" }) : tx({ ru: `На общей полке новых книг: ${saved}`, en: `Books added to the shared shelf: ${saved}`, kk: `Ортақ сөреге қосылған кітап: ${saved}` }));
       onAdded();
     }
   }
@@ -315,8 +318,8 @@ function Shelf({
     >
       <div className="flex items-center justify-between gap-3 px-4 pt-3">
         <div className="min-w-0">
-          <h3 className="font-serif text-lg leading-tight tracking-tight">Читальня</h3>
-          <p className="mt-0.5 truncate text-xs text-muted">EPUB, FB2, TXT и PDF · до 20 МБ</p>
+          <h3 className="font-serif text-lg leading-tight tracking-tight">{tx({ ru: "Читальня", en: "Books", kk: "Кітаптар" })}</h3>
+          <p className="mt-0.5 truncate text-xs text-muted">{tx({ ru: "EPUB, FB2, TXT и PDF · до 20 МБ", en: "EPUB, FB2, TXT and PDF · up to 20 MB", kk: "EPUB, FB2, TXT және PDF · 20 МБ-қа дейін" })}</p>
         </div>
         <button
           type="button"
@@ -325,7 +328,7 @@ function Shelf({
           onClick={() => input.current?.click()}
         >
           <Upload className="size-4" />
-          {busy ? "Читаем файл…" : "На полку"}
+          {busy ? tx({ ru: "Читаем файл…", en: "Reading file…", kk: "Файл оқылуда…" }) : tx({ ru: "На полку", en: "Add to shelf", kk: "Сөреге қосу" })}
         </button>
         <input
           ref={input}
@@ -346,7 +349,7 @@ function Shelf({
           id="shelf-search"
           value={query}
           onChange={(event) => onQuery(event.target.value)}
-          placeholder="Поиск по названию"
+          placeholder={tx({ ru: "Поиск по названию", en: "Search by title", kk: "Атауы бойынша іздеу" })}
           className="field field-search"
           maxLength={80}
         />
@@ -362,7 +365,7 @@ function Shelf({
           <div>
             <p className="text-sm text-danger"><FriendlyErrorText error={error} /></p>
             <button type="button" className="press mt-3 h-10 rounded-xl border border-line px-3 text-sm" onClick={onRetry}>
-              Повторить
+              {tx({ ru: "Повторить", en: "Retry", kk: "Қайталау" })}
             </button>
           </div>
         ) : books === null ? (
@@ -370,9 +373,9 @@ function Shelf({
         ) : books.length === 0 ? (
           <div className="mx-auto mt-8 max-w-sm rounded-3xl border border-dashed border-line px-5 py-10 text-center">
             <BookOpen className="mx-auto size-6 text-muted" />
-            <p className="mt-3 font-serif text-xl">{query.trim() ? "Такого названия нет" : "Полка пуста"}</p>
+            <p className="mt-3 font-serif text-xl">{query.trim() ? tx({ ru: "Такого названия нет", en: "No matching titles", kk: "Мұндай атау табылмады" }) : tx({ ru: "Полка пуста", en: "The shelf is empty", kk: "Сөре бос" })}</p>
             <p className="mt-2 text-sm text-muted">
-              {query.trim() ? "Попробуйте другое слово из названия." : "Положите книгу сюда или нажмите «На полку». Её увидят все."}
+              {query.trim() ? tx({ ru: "Попробуйте другое слово из названия.", en: "Try another word from the title.", kk: "Атаудағы басқа сөзді қолданып көріңіз." }) : tx({ ru: "Положите книгу сюда или нажмите «На полку». Её увидят все.", en: "Drop a book here or choose “Add to shelf”. Everyone can see it.", kk: "Кітапты осында сүйреңіз немесе «Сөреге қосу» түймесін басыңыз. Оны бәрі көреді." })}
             </p>
           </div>
         ) : (
@@ -382,22 +385,22 @@ function Shelf({
                 <button type="button" className="press group w-full text-left" onClick={() => onOpen(book)}>
                   <Cover book={book} />
                   <p className="mt-2 line-clamp-2 text-sm font-medium">{book.title}</p>
-                  <p className="truncate text-xs text-faint">{book.author || "Автор не указан"}</p>
+                  <p className="truncate text-xs text-faint">{book.author || tx({ ru: "Автор не указан", en: "Author not listed", kk: "Авторы көрсетілмеген" })}</p>
                   <p className="mt-0.5 flex min-w-0 items-center gap-2 text-xs text-muted">
                     {book.ownerName ? (
                       <>
                         <PersonFace name={book.ownerName} image={book.ownerImage} size={16} userId={book.ownerId} />
-                        <span className="truncate">От {book.ownerName}</span>
+                        <span className="truncate">{tx({ ru: `От ${book.ownerName}`, en: `From ${book.ownerName}`, kk: `${book.ownerName} ұсынды` })}</span>
                       </>
                     ) : (
-                      "Общая полка"
+                      tx({ ru: "Общая полка", en: "Shared shelf", kk: "Ортақ сөре" })
                     )}
                   </p>
                 </button>
                 <button
                   type="button"
                   className="press absolute top-2 right-2 inline-flex size-11 items-center justify-center rounded-2xl border border-line bg-bg/85 text-fg"
-                  aria-label={`Поделиться «${book.title}»`}
+                  aria-label={tx({ ru: `Поделиться «${book.title}»`, en: `Share “${book.title}”`, kk: `«${book.title}» кітабымен бөлісу` })}
                   onClick={() => onShare(book)}
                 >
                   <Share2 className="size-4" />
@@ -406,7 +409,7 @@ function Shelf({
                   <button
                     type="button"
                     className="press absolute top-2 left-2 inline-flex size-11 items-center justify-center rounded-2xl border border-line bg-bg/85 text-fg"
-                    aria-label={`Убрать «${book.title}» с полки`}
+                    aria-label={tx({ ru: `Убрать «${book.title}» с полки`, en: `Remove “${book.title}” from the shelf`, kk: `«${book.title}» кітабын сөреден алып тастау` })}
                     onClick={() => onRemove(book)}
                   >
                     <Trash2 className="size-4" />
@@ -422,7 +425,7 @@ function Shelf({
 }
 
 async function publishBook(file: File, parsed: { title: string; author: string; language: string; format: string; cover: string; words: number; chapters: { title: string }[] }) {
-  if (file.size > 20 * 1024 * 1024) throw new Error("Книга больше 20 МБ");
+  if (file.size > 20 * 1024 * 1024) throw new Error(txNow({ ru: "Книга больше 20 МБ", en: "Book exceeds 20 MB", kk: "Кітаптың көлемі 20 МБ-тан асады" }));
   if (file.size > 3_000_000) {
     await publishBookChunks(file, parsed);
     return;
@@ -442,14 +445,14 @@ async function publishBook(file: File, parsed: { title: string; author: string; 
   const response = await fetch("/api/books", { method: "POST", body, headers });
   if (!response.ok) {
     const payload = (await response.json().catch(() => null)) as { message?: string } | null;
-    throw new Error(payload?.message || "Не удалось поделиться книгой");
+    throw new Error(payload?.message || txNow({ ru: "Не удалось поделиться книгой", en: "Could not share the book", kk: "Кітаппен бөлісу мүмкін болмады" }));
   }
 }
 
 async function publishBookChunks(file: File, parsed: { title: string; author: string; language: string; format: string; cover: string; words: number; chapters: { title: string }[] }) {
   const started = await bookPost({ op: "start", name: file.name, size: file.size });
   const id = typeof started.id === "string" ? started.id : "";
-  if (!id) throw new Error("Не удалось начать загрузку");
+  if (!id) throw new Error(txNow({ ru: "Не удалось начать загрузку", en: "Could not start the upload", kk: "Жүктеп салу басталмады" }));
   try {
     const chunk = 1_200_000;
     let offset = 0;
@@ -484,7 +487,7 @@ async function bookPost(body: unknown): Promise<{ id?: string; message?: string 
   if (token) headers.set("Authorization", `Bearer ${token}`);
   const response = await fetch("/api/books", { method: "POST", headers, body: JSON.stringify(body) });
   const payload = (await response.json().catch(() => null)) as { id?: string; message?: string } | null;
-  if (!response.ok) throw new Error(payload?.message || "Не удалось отправить книгу");
+  if (!response.ok) throw new Error(payload?.message || txNow({ ru: "Не удалось отправить книгу", en: "Could not upload the book", kk: "Кітапты жүктеп салу мүмкін болмады" }));
   return payload ?? {};
 }
 
@@ -512,7 +515,7 @@ async function loadBytes(id: string, linkToken?: string): Promise<Uint8Array> {
     const response = await fetch(url, { headers: next });
     if (response.status !== 206 && response.status !== 200) {
       const payload = (await response.json().catch(() => null)) as { message?: string } | null;
-      throw new Error(payload?.message || "Книга не открылась");
+      throw new Error(payload?.message || txNow({ ru: "Книга не открылась", en: "Could not open the book", kk: "Кітап ашылмады" }));
     }
     const piece = new Uint8Array(await response.arrayBuffer());
     parts.push(piece);
@@ -533,6 +536,7 @@ async function loadBytes(id: string, linkToken?: string): Promise<Uint8Array> {
 }
 
 function Cover({ book }: { book: ShelfBook }) {
+  const tx = useTx();
   const pct = book.chapters > 0 ? Math.round(((book.chapter + book.ratio) / book.chapters) * 100) : 0;
   const minutes = book.words > 40 ? Math.max(1, Math.round(book.words / 180)) : 0;
   return (
@@ -546,14 +550,14 @@ function Cover({ book }: { book: ShelfBook }) {
         <div className="flex h-full flex-col justify-between p-3">
           <span className="text-xs tracking-widest text-faint uppercase">{book.format}</span>
           <span className="font-serif text-lg leading-tight text-balance">{book.title}</span>
-          <span className="truncate text-xs text-muted">{book.author || "без автора"}</span>
+          <span className="truncate text-xs text-muted">{book.author || tx({ ru: "без автора", en: "Unknown author", kk: "Авторы белгісіз" })}</span>
         </div>
       )}
       <span className="absolute top-2 left-2 z-[2] rounded-full bg-bg/80 px-2 py-0.5 text-xs tracking-wide text-muted uppercase">
         {book.format}
       </span>
       {minutes ? (
-        <span className="absolute right-2 bottom-3 z-[2] rounded-full bg-bg/80 px-2 py-0.5 text-xs text-muted">~{minutes} мин</span>
+        <span className="absolute right-2 bottom-3 z-[2] rounded-full bg-bg/80 px-2 py-0.5 text-xs text-muted">~{minutes} {tx({ ru: "мин", en: "min", kk: "мин" })}</span>
       ) : null}
       <span className="absolute inset-x-0 bottom-0 z-[2] h-1 bg-fg/10">
         <span className="block h-full bg-accent" style={{ width: `${Math.min(100, pct)}%` }} />
@@ -569,7 +573,7 @@ export function Reader({
   onShare,
   onProgress,
   linkToken,
-  closeLabel = "Полка",
+  closeLabel,
 }: {
   book: ShelfBook;
   onClose: () => void;
@@ -579,6 +583,7 @@ export function Reader({
   linkToken?: string;
   closeLabel?: string;
 }) {
+  const tx = useTx();
   const scroller = useRef<HTMLDivElement>(null);
   const root = useRef<HTMLDivElement>(null);
   const edge = useEdgeBack(true, onClose);
@@ -608,7 +613,7 @@ export function Reader({
       if (document.fullscreenElement === el) await document.exitFullscreen();
       else await el.requestFullscreen();
     } catch {
-      toast.error("Полный экран недоступен");
+      toast.error(tx({ ru: "Полный экран недоступен", en: "Full screen is unavailable", kk: "Толық экран режимі қолжетімсіз" }));
     }
   }
 
@@ -635,7 +640,7 @@ export function Reader({
         setIndex(Math.min(book.chapter, Math.max(parsed.chapters.length - 1, 0)));
       })
       .catch((err) => {
-        if (!cancelled) setFail(err instanceof Error ? err.message : "Книга не открылась");
+        if (!cancelled) setFail(err instanceof Error ? err.message : txNow({ ru: "Книга не открылась", en: "Could not open the book", kk: "Кітап ашылмады" }));
       });
     if (!linkToken) {
       void saveShelfProgress({ data: { id: book.id, chapter: book.chapter, ratio: book.ratio } }).catch(() => undefined);
@@ -686,7 +691,7 @@ export function Reader({
       <header className="flex items-center gap-2 border-b border-line px-3 py-2">
         <button type="button" className="press inline-flex h-10 items-center gap-1 rounded-xl px-2 text-sm text-muted" onClick={onClose}>
           <ChevronLeft className="size-4" />
-          {closeLabel}
+          {closeLabel ?? tx({ ru: "Полка", en: "Shelf", kk: "Сөре" })}
         </button>
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-medium">{book.title}</p>
@@ -694,14 +699,14 @@ export function Reader({
         </div>
         {book.format === "pdf" ? null : (
           <>
-            <button type="button" className="press inline-flex size-10 items-center justify-center rounded-xl border border-line" aria-label="Уменьшить шрифт" onClick={() => setSize(storeSize(size - 1))}>
+            <button type="button" className="press inline-flex size-10 items-center justify-center rounded-xl border border-line" aria-label={tx({ ru: "Уменьшить шрифт", en: "Decrease text size", kk: "Қаріпті кішірейту" })} onClick={() => setSize(storeSize(size - 1))}>
               <Minus className="size-4" />
             </button>
-            <button type="button" className="press inline-flex size-10 items-center justify-center rounded-xl border border-line" aria-label="Увеличить шрифт" onClick={() => setSize(storeSize(size + 1))}>
+            <button type="button" className="press inline-flex size-10 items-center justify-center rounded-xl border border-line" aria-label={tx({ ru: "Увеличить шрифт", en: "Increase text size", kk: "Қаріпті үлкейту" })} onClick={() => setSize(storeSize(size + 1))}>
               <Plus className="size-4" />
             </button>
             {chapters && chapters.length > 1 ? (
-              <button type="button" className="press inline-flex size-10 items-center justify-center rounded-xl border border-line" aria-label="Оглавление" onClick={() => setContents((value) => !value)}>
+              <button type="button" className="press inline-flex size-10 items-center justify-center rounded-xl border border-line" aria-label={tx({ ru: "Оглавление", en: "Table of contents", kk: "Мазмұны" })} onClick={() => setContents((value) => !value)}>
                 <List className="size-4" />
               </button>
             ) : null}
@@ -710,31 +715,31 @@ export function Reader({
         <button
           type="button"
           className="press inline-flex size-10 items-center justify-center rounded-xl border border-line"
-          aria-label={full ? "Выйти из полного экрана" : "На весь экран"}
+          aria-label={full ? tx({ ru: "Выйти из полного экрана", en: "Exit full screen", kk: "Толық экраннан шығу" }) : tx({ ru: "На весь экран", en: "Enter full screen", kk: "Толық экранға өту" })}
           onClick={() => void toggleFull()}
         >
           {full ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />}
         </button>
         {onShare ? (
-          <button type="button" className="press inline-flex size-10 items-center justify-center rounded-xl border border-line" aria-label="Поделиться книгой" onClick={onShare}>
+          <button type="button" className="press inline-flex size-10 items-center justify-center rounded-xl border border-line" aria-label={tx({ ru: "Поделиться книгой", en: "Share book", kk: "Кітаппен бөлісу" })} onClick={onShare}>
             <Share2 className="size-4" />
           </button>
         ) : null}
         {onDrop ? (
-          <button type="button" className="press inline-flex size-10 items-center justify-center rounded-xl border border-line text-danger" aria-label="Убрать с полки" onClick={() => setConfirm(true)}>
+          <button type="button" className="press inline-flex size-10 items-center justify-center rounded-xl border border-line text-danger" aria-label={tx({ ru: "Убрать с полки", en: "Remove from shelf", kk: "Сөреден алып тастау" })} onClick={() => setConfirm(true)}>
             <Trash2 className="size-4" />
           </button>
         ) : null}
       </header>
       {confirm ? (
         <div className="flex items-center justify-between gap-2 border-b border-line px-3 py-2">
-          <p className="text-sm">Убрать книгу у всех?</p>
+          <p className="text-sm">{tx({ ru: "Убрать книгу у всех?", en: "Remove the book for everyone?", kk: "Кітапты барлығы үшін алып тастау керек пе?" })}</p>
           <div className="flex gap-2">
             <button type="button" className="press h-9 rounded-xl px-3 text-sm" onClick={() => setConfirm(false)}>
-              Нет
+              {tx({ ru: "Нет", en: "No", kk: "Жоқ" })}
             </button>
             <button type="button" className="press h-9 rounded-xl bg-danger px-3 text-sm font-medium text-bg" onClick={() => void onDrop?.()}>
-              Убрать
+              {tx({ ru: "Убрать", en: "Remove", kk: "Алып тастау" })}
             </button>
           </div>
         </div>
@@ -755,7 +760,7 @@ export function Reader({
                 }
               }}
             >
-              {item.label}
+              {tx(item.label)}
             </button>
           ))}
         </div>
@@ -809,7 +814,7 @@ export function Reader({
         <footer className="flex items-center justify-between gap-2 border-t border-line px-3 py-2">
           <button type="button" className="press inline-flex h-10 items-center gap-1 rounded-xl px-2 text-sm disabled:opacity-30" disabled={index === 0} onClick={() => go(index - 1)}>
             <ChevronLeft className="size-4" />
-            Назад
+            {tx({ ru: "Назад", en: "Back", kk: "Артқа" })}
           </button>
           <p className="text-xs text-faint tabular-nums">
             {index + 1} / {chapters.length}
@@ -820,7 +825,7 @@ export function Reader({
             disabled={index >= chapters.length - 1}
             onClick={() => go(index + 1)}
           >
-            Дальше
+            {tx({ ru: "Дальше", en: "Next", kk: "Келесі" })}
             <ChevronRight className="size-4" />
           </button>
         </footer>
@@ -846,41 +851,42 @@ function storeSize(value: number): number {
 }
 
 function ShareLink({ url, onClose }: { url: string; onClose: () => void }) {
+  const tx = useTx();
   return (
     <div className="vv-sheet-scrim fixed inset-0 z-[75] flex items-end justify-center sm:items-center" role="presentation" onClick={onClose}>
       <div
         className="vv-sheet w-full max-w-md p-4"
         role="dialog"
         aria-modal="true"
-        aria-label="Ссылка на книгу"
+        aria-label={tx({ ru: "Ссылка на книгу", en: "Book link", kk: "Кітап сілтемесі" })}
         onClick={(event) => event.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-3">
-          <BackButton onClick={onClose} label="Назад" />
+          <BackButton onClick={onClose} label={tx({ ru: "Назад", en: "Back", kk: "Артқа" })} />
           <div className="min-w-0 flex-1">
-            <h2 className="text-base font-medium">Ссылка на книгу</h2>
-            <p className="mt-1 text-sm text-muted">Открывается наша читалка. Книга остаётся на полке.</p>
+            <h2 className="text-base font-medium">{tx({ ru: "Ссылка на книгу", en: "Book link", kk: "Кітап сілтемесі" })}</h2>
+            <p className="mt-1 text-sm text-muted">{tx({ ru: "Открывается наша читалка. Книга остаётся на полке.", en: "The link opens the reader. The book stays on the shelf.", kk: "Сілтеме оқу құралын ашады. Кітап сөреде қалады." })}</p>
           </div>
-          <button type="button" className="press hidden size-11 shrink-0 items-center justify-center rounded-2xl border border-line text-muted md:inline-flex" aria-label="Закрыть" onClick={onClose}>
+          <button type="button" className="press hidden size-11 shrink-0 items-center justify-center rounded-2xl border border-line text-muted md:inline-flex" aria-label={tx({ ru: "Закрыть", en: "Close", kk: "Жабу" })} onClick={onClose}>
             <X className="size-4" />
           </button>
         </div>
-        <input readOnly className="field mt-3 font-mono text-xs" value={url} aria-label="Ссылка" onFocus={(event) => event.currentTarget.select()} />
+        <input readOnly className="field mt-3 font-mono text-xs" value={url} aria-label={tx({ ru: "Ссылка", en: "Link", kk: "Сілтеме" })} onFocus={(event) => event.currentTarget.select()} />
         <div className="mt-3 flex justify-end gap-2">
           <button type="button" className="press hidden h-11 rounded-2xl border border-line px-4 text-sm md:inline-flex" onClick={onClose}>
-            Закрыть
+            {tx({ ru: "Закрыть", en: "Close", kk: "Жабу" })}
           </button>
           <button
             type="button"
             className="press h-11 rounded-2xl bg-accent px-4 text-sm font-medium text-accent-fg"
             onClick={() => {
               void navigator.clipboard.writeText(url).then(
-                () => toast("Ссылка скопирована"),
-                () => toast("Не удалось скопировать — выделите адрес"),
+                () => toast(tx({ ru: "Ссылка скопирована", en: "Link copied", kk: "Сілтеме көшірілді" })),
+                () => toast(tx({ ru: "Не удалось скопировать — выделите адрес", en: "Could not copy. Select the link to copy it manually.", kk: "Көшірілмеді. Сілтемені белгілеп, қолмен көшіріңіз." })),
               );
             }}
           >
-            Копировать
+            {tx({ ru: "Копировать", en: "Copy", kk: "Көшіру" })}
           </button>
         </div>
       </div>

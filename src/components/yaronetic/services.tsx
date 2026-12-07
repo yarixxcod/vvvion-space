@@ -573,10 +573,10 @@ function readCountries(): NewsCode[] {
   }
 }
 
-function when(value: string) {
+function when(value: string, locale: string) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "";
-  return date.toLocaleString("ru-RU", {
+  return date.toLocaleString(locale, {
     day: "numeric",
     month: "short",
     hour: "2-digit",
@@ -586,6 +586,7 @@ function when(value: string) {
 
 function News({ onBack }: { onBack: () => void }) {
   const tx = useTx();
+  const locale = tx({ ru: "ru-RU", en: "en-GB", kk: "kk-KZ" });
   const [countries, setCountries] = useState<NewsCode[]>(() => [...NEWS_COUNTRIES]);
   const [ready, setReady] = useState(false);
   const [refresh, setRefresh] = useState(0);
@@ -809,7 +810,7 @@ function News({ onBack }: { onBack: () => void }) {
                           </span>
                         ) : null}
                         {item.publishedAt ? (
-                          <time className="tabular-nums">{when(item.publishedAt)}</time>
+                          <time className="tabular-nums" dateTime={item.publishedAt}>{when(item.publishedAt, locale)}</time>
                         ) : null}
                       </span>
                       <span
@@ -867,25 +868,26 @@ function readFx(): FxCode {
   }
 }
 
-function formatRate(value: number) {
+function formatRate(value: number, locale: string) {
   const abs = Math.abs(value);
   const max = abs >= 100 ? 2 : abs >= 1 ? 2 : abs >= 0.1 ? 3 : 4;
-  return value.toLocaleString("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: max });
+  return value.toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: max });
 }
 
-function formatQty(value: number) {
-  return value.toLocaleString("ru-RU", { maximumFractionDigits: 2 });
+function formatQty(value: number, locale: string) {
+  return value.toLocaleString(locale, { maximumFractionDigits: 2 });
 }
 
-function fxDate(iso: string) {
+function fxDate(iso: string, locale: string) {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
   if (!match) return "";
   const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
-  return date.toLocaleDateString("ru-RU", { day: "numeric", month: "long", timeZone: "UTC" });
+  return date.toLocaleDateString(locale, { day: "numeric", month: "long", timeZone: "UTC" });
 }
 
 function Rates({ onBack }: { onBack: () => void }) {
   const tx = useTx();
+  const locale = tx({ ru: "ru-RU", en: "en-GB", kk: "kk-KZ" });
   const [base, setBase] = useState<FxCode>("KZT");
   const [ready, setReady] = useState(false);
   const [tick, setTick] = useState(0);
@@ -1015,9 +1017,9 @@ function Rates({ onBack }: { onBack: () => void }) {
         {board?.date ? (
           <p className="mt-2 text-xs text-faint">
             {tx({
-              ru: `Курс на ${fxDate(board.date)}`,
-              en: `Rate on ${fxDate(board.date)}`,
-              kk: `${fxDate(board.date)} бағамы`,
+              ru: `Курс на ${fxDate(board.date, locale)}`,
+              en: `Rate on ${fxDate(board.date, locale)}`,
+              kk: `${fxDate(board.date, locale)} бағамы`,
             })}
           </p>
         ) : null}
@@ -1075,14 +1077,14 @@ function Rates({ onBack }: { onBack: () => void }) {
                       <span className="text-xs text-faint">
                         {count === null || count === 1
                           ? quote.code
-                          : `${formatQty(count)} ${quote.code}`}
+                          : `${formatQty(count, locale)} ${quote.code}`}
                       </span>
                     </span>
                     <span className="text-right">
                       <span className="block font-serif text-2xl leading-none tracking-tight tabular-nums">
-                        {home === null ? "—" : formatRate(home)}
+                        {home === null ? "—" : formatRate(home, locale)}
                       </span>
-                      <span className="text-xs text-faint">{FX_SIGN[base]}</span>
+                      <span className="text-xs text-faint">{locale === "ru-RU" ? FX_SIGN[base] : (base === "UZS" || base === "KGS" ? base : FX_SIGN[base])}</span>
                     </span>
                   </button>
                 </li>

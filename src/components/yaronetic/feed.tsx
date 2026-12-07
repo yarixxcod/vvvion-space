@@ -1,6 +1,7 @@
 import { SectionUnavailable } from "@/components/yaronetic/section-unavailable";
 import { pushBackLayer } from "@/lib/app-back";
 import * as Dialog from "@radix-ui/react-dialog";
+import * as Popover from "@radix-ui/react-popover";
 import { FeedControls } from "./feed-controls";
 import { EMPTY_FEED_QUERY, type FeedQuery } from "@/lib/social/feed-query";
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
@@ -8,6 +9,8 @@ import {
   ArrowLeft,
   Bold,
   Code,
+  Ellipsis,
+  Flag,
   Eye,
   Heading2,
   Heart,
@@ -53,15 +56,178 @@ import { useEdgeBack } from "@/lib/gestures/use-edge-back";
 import { HoldSheet } from "@/components/yaronetic/hold-sheet";
 import { ReportDialog } from "@/components/yaronetic/report-dialog";
 import { useLongPress } from "@/lib/gestures/use-long-press";
+import { MessageAction } from "./message-action-menu";
 import { PostBody } from "@/components/yaronetic/post-body";
+import { ui, type Lang } from "@/lib/i18n";
+import { useLang, useTx, txNow } from "@/lib/lang";
 import { POST_SOURCE_MAX } from "@/lib/social/post-rich";
 
 const MAX_FILES = 4;
 
-function when(value: string) {
+const FEED_COPY = {
+  imageFailed: {
+    ru: "Не удалось обработать фото",
+    en: "Could not process the image",
+    kk: "Фотосуретті өңдеу мүмкін болмады",
+  },
+  imageLimit: {
+    ru: "Фото больше 3 МБ",
+    en: "The image is larger than 3 MB",
+    kk: "Фотосурет 3 МБ-тан үлкен",
+  },
+  fileNamePhoto: { ru: "фото", en: "photo", kk: "фотосурет" },
+  videoLimit: {
+    ru: "Видео больше 12 МБ",
+    en: "The video is larger than 12 MB",
+    kk: "Бейне 12 МБ-тан үлкен",
+  },
+  fileLimit: {
+    ru: "Файл больше 8 МБ",
+    en: "The file is larger than 8 MB",
+    kk: "Файл 8 МБ-тан үлкен",
+  },
+  publishFailed: {
+    ru: "Не удалось опубликовать",
+    en: "Could not publish the post",
+    kk: "Жазбаны жариялау мүмкін болмады",
+  },
+  feedUnavailable: { ru: "Лента недоступна", en: "Feed is unavailable", kk: "Таспа қолжетімсіз" },
+  loadFailed: {
+    ru: "Не удалось загрузить записи",
+    en: "Could not load posts",
+    kk: "Жазбаларды жүктеу мүмкін болмады",
+  },
+  openFailed: {
+    ru: "Не удалось открыть ветку",
+    en: "Could not open the discussion",
+    kk: "Талқылауды ашу мүмкін болмады",
+  },
+  file: { ru: "Файл", en: "File", kk: "Файл" },
+  plus: { ru: "и ещё", en: "and", kk: "және тағы" },
+  linkCopied: {
+    ru: "Ссылка на запись скопирована",
+    en: "Post link copied",
+    kk: "Жазба сілтемесі көшірілді",
+  },
+  linkFailed: {
+    ru: "Не удалось создать ссылку",
+    en: "Could not create a link",
+    kk: "Сілтеме жасау мүмкін болмады",
+  },
+  reply: { ru: "Ответить в ветку", en: "Reply to the discussion", kk: "Талқылауға жауап беру" },
+  whatsNew: { ru: "Что нового?", en: "What’s new?", kk: "Қандай жаңалық бар?" },
+  published: { ru: "Запись опубликована", en: "Post published", kk: "Жазба жарияланды" },
+  loading: { ru: "Загрузка", en: "Loading", kk: "Жүктелуде" },
+  retry: { ru: "Повторить", en: "Try again", kk: "Қайталау" },
+  noMatches: {
+    ru: "По этим условиям записей нет. Измените поиск или фильтры.",
+    en: "No matching posts. Change your search or filters.",
+    kk: "Сәйкес жазбалар жоқ. Іздеуді немесе сүзгілерді өзгертіңіз.",
+  },
+  empty: {
+    ru: "Пока тихо. Первая запись может быть вашей.",
+    en: "Nothing here yet. Why not write the first post?",
+    kk: "Әзірге жазба жоқ. Алғашқы жазбаны сіз жаза аласыз.",
+  },
+  loadingMore: { ru: "Загружаем…", en: "Loading…", kk: "Жүктелуде…" },
+  showMore: { ru: "Показать ещё", en: "Show more", kk: "Тағы көрсету" },
+  textSample: { ru: "текст", en: "text", kk: "мәтін" },
+  maxFiles: {
+    ru: "Можно приложить не больше четырёх файлов",
+    en: "You can attach up to four files",
+    kk: "Төрт файлға дейін тіркеуге болады",
+  },
+  library: { ru: "Читальня", en: "Library", kk: "Оқу залы" },
+  fileOpenFailed: {
+    ru: "Файл не открылся",
+    en: "Could not open the file",
+    kk: "Файлды ашу мүмкін болмады",
+  },
+  feedFileLimit: {
+    ru: "Для ленты файл слишком большой",
+    en: "The file is too large for the feed",
+    kk: "Файл таспа үшін тым үлкен",
+  },
+  text: { ru: "Текст", en: "Text", kk: "Мәтін" },
+  preview: { ru: "Превью", en: "Preview", kk: "Алдын ала қарау" },
+  bold: { ru: "Жирный", en: "Bold", kk: "Қалың" },
+  italic: { ru: "Курсив", en: "Italic", kk: "Көлбеу" },
+  heading: { ru: "Заголовок", en: "Heading", kk: "Тақырып" },
+  list: { ru: "Список", en: "List", kk: "Тізім" },
+  listItem: { ru: "пункт", en: "item", kk: "тармақ" },
+  link: { ru: "Ссылка", en: "Link", kk: "Сілтеме" },
+  linkSample: { ru: "ссылка", en: "link", kk: "сілтеме" },
+  quote: { ru: "Цитата", en: "Quote", kk: "Дәйексөз" },
+  quoteSample: { ru: "цитата", en: "quote", kk: "дәйексөз" },
+  code: { ru: "Код", en: "Code", kk: "Код" },
+  codeSample: { ru: "код", en: "code", kk: "код" },
+  emptyPreview: {
+    ru: "Здесь будет запись",
+    en: "Your post will appear here",
+    kk: "Жазбаңыз осында көрсетіледі",
+  },
+  formats: {
+    ru: "Поддерживается Markdown и HTML",
+    en: "Markdown and HTML supported",
+    kk: "Markdown және HTML қолданылады",
+  },
+  attachHint: {
+    ru: "Приложить фото, видео или файл",
+    en: "Attach a photo, video or file",
+    kk: "Фотосурет, бейне немесе файл тіркеу",
+  },
+  attach: { ru: "Вложить", en: "Attach", kk: "Тіркеу" },
+  fromCircle: { ru: "Из круга", en: "From Circle", kk: "Шеңберден" },
+  publish: { ru: "Опубликовать", en: "Publish", kk: "Жариялау" },
+  removeAttachment: { ru: "Убрать вложение", en: "Remove attachment", kk: "Тіркемені алып тастау" },
+  fileUnavailable: {
+    ru: "Файл не открывается",
+    en: "The file is unavailable",
+    kk: "Файл қолжетімсіз",
+  },
+  likes: { ru: "Нравится", en: "Likes", kk: "Ұнатулар" },
+  replies: { ru: "Ответы", en: "Replies", kk: "Жауаптар" },
+  sharePost: { ru: "Поделиться записью", en: "Share post", kk: "Жазбамен бөлісу" },
+  deletePost: { ru: "Удалить запись", en: "Delete post", kk: "Жазбаны жою" },
+  postActions: { ru: "Действия с записью", en: "Post actions", kk: "Жазба әрекеттері" },
+  post: { ru: "Запись", en: "Post", kk: "Жазба" },
+  share: { ru: "Поделиться", en: "Share", kk: "Бөлісу" },
+  delete: { ru: "Удалить", en: "Delete", kk: "Жою" },
+  report: { ru: "Пожаловаться", en: "Report", kk: "Шағымдану" },
+  newPost: { ru: "Новая публикация", en: "New post", kk: "Жаңа жазба" },
+  editorDescription: {
+    ru: "Текст, оформление и вложения",
+    en: "Text, formatting and attachments",
+    kk: "Мәтін, пішімдеу және тіркемелер",
+  },
+  closeEditor: { ru: "Закрыть редактор", en: "Close editor", kk: "Өңдегішті жабу" },
+  missingPost: {
+    ru: "Запись удалена или недоступна",
+    en: "This post was deleted or is unavailable",
+    kk: "Жазба жойылған немесе қолжетімсіз",
+  },
+  backToFeed: { ru: "Вернуться в ленту", en: "Back to feed", kk: "Таспаға оралу" },
+  limits: {
+    ru: "До 4 файлов: фото 3 МБ, видео 12 МБ, другие файлы 8 МБ",
+    en: "Up to 4 files: photos 3 MB, videos 12 MB, other files 8 MB",
+    kk: "4 файлға дейін: фотосурет 3 МБ, бейне 12 МБ, басқа файлдар 8 МБ",
+  },
+} satisfies Record<string, Record<Lang, string>>;
+
+function useFeedCopy() {
+  const translate = useTx();
+  return useCallback((key: keyof typeof FEED_COPY) => translate(FEED_COPY[key]), [translate]);
+}
+
+function feedCopyNow(key: keyof typeof FEED_COPY) {
+  return txNow(FEED_COPY[key]);
+}
+
+function when(value: string, lang: Lang) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "";
-  return date.toLocaleString("ru-RU", {
+  const locale = lang === "en" ? "en-GB" : lang === "kk" ? "kk-KZ" : "ru-RU";
+  return date.toLocaleString(locale, {
     day: "numeric",
     month: "short",
     hour: "2-digit",
@@ -100,15 +266,15 @@ async function shrinkImage(file: File): Promise<File> {
   canvas.width = width;
   canvas.height = height;
   const ctx = canvas.getContext("2d");
-  if (!ctx) throw new Error("Не удалось обработать фото");
+  if (!ctx) throw new Error(feedCopyNow("imageFailed"));
   ctx.drawImage(bitmap, 0, 0, width, height);
   bitmap.close();
   const blob = await new Promise<Blob | null>((resolve) =>
     canvas.toBlob(resolve, "image/jpeg", 0.86),
   );
-  if (!blob) throw new Error("Не удалось обработать фото");
-  if (blob.size > 3_000_000) throw new Error("Фото больше 3 МБ");
-  const base = file.name.replace(/\.\w+$/, "") || "фото";
+  if (!blob) throw new Error(feedCopyNow("imageFailed"));
+  if (blob.size > 3_000_000) throw new Error(feedCopyNow("imageLimit"));
+  const base = file.name.replace(/\.\w+$/, "") || feedCopyNow("fileNamePhoto");
   return new File([blob], `${base}.jpg`, { type: "image/jpeg" });
 }
 
@@ -123,10 +289,10 @@ async function prepareFile(file: File): Promise<File> {
   if (file.size > cap) {
     throw new Error(
       mime.startsWith("video/")
-        ? "Видео больше 12 МБ"
+        ? feedCopyNow("videoLimit")
         : mime.startsWith("image/")
-          ? "Фото больше 3 МБ"
-          : "Файл больше 8 МБ",
+          ? feedCopyNow("imageLimit")
+          : feedCopyNow("fileLimit"),
     );
   }
   if (file.type === mime) return file;
@@ -159,12 +325,14 @@ function postForm(
       }
       resolve({ ok: xhr.status >= 200 && xhr.status < 300, message });
     };
-    xhr.onerror = () => reject(new Error("Не удалось опубликовать"));
+    xhr.onerror = () => reject(new Error(feedCopyNow("publishFailed")));
     xhr.send(body);
   });
 }
 
 export function Feed() {
+  const copy = useFeedCopy();
+  const lang = useLang();
   const [posts, setPosts] = useState<FeedPost[] | null>(null);
   const [filter, setFilter] = useState<FeedQuery>({ ...EMPTY_FEED_QUERY });
   const [composeOpen, setComposeOpen] = useState(false);
@@ -179,6 +347,9 @@ export function Feed() {
   }, []);
 
   const [thread, setThread] = useState<FeedPost[] | null>(null);
+  const [threadError, setThreadError] = useState(false);
+  const threadEpoch = useRef(0);
+  const activeThread = useRef<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
@@ -203,13 +374,13 @@ export function Feed() {
       setError(null);
     } catch (err) {
       if (mine === epoch.current) {
-        setError(err instanceof Error ? err.message : "Лента недоступна");
+        setError(err instanceof Error ? err.message : copy("feedUnavailable"));
         setPosts((current) => current ?? []);
       }
     } finally {
       if (mine === epoch.current) setLoading(false);
     }
-  }, [filter]);
+  }, [filter, copy]);
   useEffect(() => {
     setLoading(true);
     setHasMore(false);
@@ -235,15 +406,18 @@ export function Feed() {
       setHasMore(page.hasMore);
       nextOffset.current = page.nextOffset;
     } catch {
-      toast.error("Не удалось загрузить записи");
+      toast.error(copy("loadFailed"));
     } finally {
       setMoreBusy(false);
     }
   }
 
   const closeThread = useCallback(() => {
+    ++threadEpoch.current;
+    activeThread.current = null;
     setOpenId(null);
     setThread(null);
+    setThreadError(false);
     void refresh();
   }, [refresh]);
   useCircleNest(Boolean(openId), closeThread);
@@ -256,36 +430,45 @@ export function Feed() {
     };
   }, [openId]);
 
-  async function open(id: string) {
-    setOpenId(id);
-    setThread(null);
-    try {
-      setThread(await listThread({ data: id }));
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Не удалось открыть ветку");
-      setOpenId(null);
+  const loadThread = useCallback(async (id: string, showLoading = false) => {
+    const request = ++threadEpoch.current;
+    if (showLoading) {
+      setThread(null);
+      setThreadError(false);
     }
-  }
+    try {
+      const rows = await listThread({ data: id });
+      if (request === threadEpoch.current && activeThread.current === id) {
+        setThread(rows);
+        setThreadError(false);
+      }
+    } catch {
+      if (request === threadEpoch.current && activeThread.current === id && showLoading) {
+        setThreadError(true);
+      }
+    }
+  }, []);
+
+  const open = useCallback(
+    (id: string) => {
+      activeThread.current = id;
+      setOpenId(id);
+      void loadThread(id, true);
+    },
+    [loadThread],
+  );
 
   useEffect(() => {
     function take() {
       const jump = readJump();
       if (!jump?.post) return;
-      const id = jump.post;
       clearJump();
-      setOpenId(id);
-      setThread(null);
-      void listThread({ data: id })
-        .then((rows) => setThread(rows))
-        .catch(() => {
-          toast.error("Не удалось открыть запись");
-          setOpenId(null);
-        });
+      open(jump.post);
     }
     take();
     window.addEventListener("vvvion-jump", take);
     return () => window.removeEventListener("vvvion-jump", take);
-  }, []);
+  }, [open]);
 
   async function publish(body: string, parentId: string, files: File[]) {
     if (busy) return;
@@ -298,8 +481,8 @@ export function Feed() {
         setMeter({
           name:
             files.length > 1
-              ? `${files[0]?.name ?? "Файл"} и ещё ${files.length - 1}`
-              : files[0]?.name || "Файл",
+              ? `${files[0]?.name ?? copy("file")} ${copy("plus")} ${files.length - 1}`
+              : files[0]?.name || copy("file"),
           ratio: 0,
           loaded: 0,
           total,
@@ -319,8 +502,8 @@ export function Feed() {
         const seconds = Math.max(0.25, (performance.now() - started) / 1000);
         const name =
           prepared.length > 1
-            ? `${prepared[0]?.name ?? "Файл"} и ещё ${prepared.length - 1}`
-            : prepared[0]?.name || "Файл";
+            ? `${prepared[0]?.name ?? copy("file")} ${copy("plus")} ${prepared.length - 1}`
+            : prepared[0]?.name || copy("file");
         setMeter({
           name,
           ratio: total ? loaded / total : 1,
@@ -329,16 +512,16 @@ export function Feed() {
           speed: loaded / seconds,
         });
       });
-      if (!response.ok) throw new Error(response.message || "Не удалось опубликовать");
+      if (!response.ok) throw new Error(response.message || copy("publishFailed"));
       haptic("medium");
       if (parentId) {
-        setThread(await listThread({ data: parentId }));
+        if (activeThread.current === parentId) void loadThread(parentId);
         void refresh();
       } else {
         await refresh();
       }
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Не удалось опубликовать");
+      toast.error(err instanceof Error ? err.message : copy("publishFailed"));
       throw err;
     } finally {
       setMeter(null);
@@ -353,12 +536,12 @@ export function Feed() {
       const url = `${window.location.origin}${prefix}/p/${token}`;
       try {
         await navigator.clipboard.writeText(url);
-        toast("Ссылка на запись скопирована");
+        toast(copy("linkCopied"));
       } catch {
         toast(url);
       }
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Не удалось создать ссылку");
+      toast.error(err instanceof Error ? err.message : copy("linkFailed"));
     }
   }
 
@@ -372,15 +555,12 @@ export function Feed() {
     else setThread((current) => current?.map(flip) ?? null);
     void toggleLike({ data: post.id }).catch(() => {
       if (where === "list") void refresh();
-      else if (openId)
-        void listThread({ data: openId })
-          .then(setThread)
-          .catch(() => undefined);
+      else if (openId && activeThread.current === openId) void loadThread(openId);
     });
   }
 
   if (openId) {
-    const root = thread?.find((item) => !item.parentId) ?? null;
+    const root = thread?.find((item) => item.id === openId && !item.parentId) ?? null;
     const replies = thread?.filter((item) => item.parentId) ?? [];
     return (
       <div className="flex h-full min-h-0 flex-col" {...edge} style={edge.style}>
@@ -391,54 +571,78 @@ export function Feed() {
             onClick={closeThread}
           >
             <ArrowLeft className="size-4" />
-            Лента
+            {ui(lang, "feed")}
           </button>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto px-3 py-3">
-          {root ? (
-            <PostRow
-              post={root}
-              onLike={() => like(root, "thread")}
-              onOpen={() => undefined}
-              onShare={() => void share(root)}
-            />
-          ) : (
+          {threadError ? (
+            <div className="px-3 py-8 text-center" role="alert">
+              <p className="text-sm text-muted">{copy("openFailed")}</p>
+              <button
+                type="button"
+                className="press mt-3 min-h-11 rounded-xl border border-line px-4 text-sm"
+                onClick={() => void loadThread(openId, true)}
+              >
+                {copy("retry")}
+              </button>
+            </div>
+          ) : thread === null ? (
             <PageLoader compact />
-          )}
-          <div className="ml-5 border-l border-line pl-3">
-            {replies.map((post) => (
+          ) : !root ? (
+            <div className="px-3 py-8 text-center">
+              <p className="text-sm text-muted" role="status">
+                {copy("missingPost")}
+              </p>
+              <button
+                type="button"
+                className="press mt-3 min-h-11 rounded-xl border border-line px-4 text-sm"
+                onClick={closeThread}
+              >
+                {copy("backToFeed")}
+              </button>
+            </div>
+          ) : (
+            <>
               <PostRow
-                key={post.id}
-                post={post}
-                onLike={() => like(post, "thread")}
-                onOpen={() => undefined}
-                onShare={() => void share(post)}
-                onDelete={
-                  post.mine
-                    ? () => {
-                        haptic("heavy");
-                        setThread(
-                          (current) => current?.filter((item) => item.id !== post.id) ?? null,
-                        );
-                        void deletePost({ data: post.id }).catch(() => {
-                          if (openId)
-                            void listThread({ data: openId })
-                              .then(setThread)
-                              .catch(() => undefined);
-                        });
-                      }
-                    : undefined
-                }
+                post={root}
+                onLike={() => like(root, "thread")}
+                onShare={() => void share(root)}
               />
-            ))}
-          </div>
+              <div className="ms-5 border-s border-line ps-3">
+                {replies.map((post) => (
+                  <PostRow
+                    key={post.id}
+                    post={post}
+                    onLike={() => like(post, "thread")}
+                    onShare={() => void share(post)}
+                    onDelete={
+                      post.mine
+                        ? () => {
+                            haptic("heavy");
+                            setThread(
+                              (current) => current?.filter((item) => item.id !== post.id) ?? null,
+                            );
+                            void deletePost({ data: post.id }).catch(() => {
+                              if (activeThread.current === openId) void loadThread(openId);
+                            });
+                          }
+                        : undefined
+                    }
+                  />
+                ))}
+              </div>
+            </>
+          )}
         </div>
-        <Composer
-          placeholder="Ответить в ветку"
-          busy={busy}
-          meter={meter}
-          onSubmit={(body, files) => publish(body, openId, files)}
-        />
+        {root && !threadError ? (
+          <Composer
+            key={openId}
+            placeholder={copy("reply")}
+            busy={busy}
+            meter={meter}
+            onSubmit={(body, files) => publish(body, openId, files)}
+          />
+        ) : null}
       </div>
     );
   }
@@ -453,12 +657,12 @@ export function Feed() {
       />
       <PostEditorDialog open={composeOpen} onOpenChange={setComposeOpen} busy={busy}>
         <Composer
-          placeholder="Что нового?"
+          placeholder={copy("whatsNew")}
           draft={draftRef.current}
           onDraftChange={saveDraft}
           onPublished={() => {
             setComposeOpen(false);
-            toast.success("Запись опубликована");
+            toast.success(copy("published"));
           }}
           busy={busy}
           meter={meter}
@@ -468,7 +672,7 @@ export function Feed() {
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
         <div className="mx-auto w-full min-w-0 max-w-3xl px-3 pb-6 sm:px-5">
           {posts === null ? (
-            <div className="space-y-3 px-1 py-4" aria-busy="true" aria-label="Загрузка">
+            <div className="space-y-3 px-1 py-4" aria-busy="true" aria-label={copy("loading")}>
               <div className="h-4 w-2/3 animate-pulse rounded bg-subtle" />
               <div className="h-4 w-full animate-pulse rounded bg-subtle" />
               <div className="h-4 w-5/6 animate-pulse rounded bg-subtle" />
@@ -483,14 +687,14 @@ export function Feed() {
                 className="press mt-3 h-11 rounded-xl bg-accent px-4 text-sm font-medium text-accent-fg"
                 onClick={() => void refresh()}
               >
-                Повторить
+                {copy("retry")}
               </button>
             </div>
           ) : posts.length === 0 ? (
             <p className="px-1 py-8 text-center text-sm text-muted">
               {filter.query || filter.after || filter.before || filter.minLikes || filter.likedOnly
-                ? "По этим условиям записей нет. Измените поиск или фильтры."
-                : "Пока тихо. Первая запись может быть вашей."}
+                ? copy("noMatches")
+                : copy("empty")}
             </p>
           ) : (
             posts.map((post) => (
@@ -521,7 +725,7 @@ export function Feed() {
               className="press my-4 min-h-11 w-full rounded-2xl border border-line px-4 text-sm"
               onClick={() => void loadMore()}
             >
-              {moreBusy ? "Загружаем…" : "Показать ещё"}
+              {moreBusy ? copy("loadingMore") : copy("showMore")}
             </button>
           ) : null}
         </div>
@@ -553,6 +757,7 @@ export function Composer({
   meter: UploadView | null;
   onSubmit: (body: string, files: File[]) => Promise<void>;
 }) {
+  const copy = useFeedCopy();
   const [value, setValue] = useState(draft?.value || "");
   const [files, setFiles] = useState<File[]>(draft?.files || []);
   const [fromCircle, setFromCircle] = useState(false);
@@ -565,7 +770,7 @@ export function Composer({
   const inputRef = useRef<HTMLInputElement>(null);
   const areaRef = useRef<HTMLTextAreaElement>(null);
 
-  function insert(before: string, after = "", placeholder = "текст") {
+  function insert(before: string, after = "", placeholder = copy("textSample")) {
     const el = areaRef.current;
     const start = el?.selectionStart ?? value.length;
     const end = el?.selectionEnd ?? value.length;
@@ -586,7 +791,7 @@ export function Composer({
   function addFiles(list: FileList | null) {
     if (!list?.length) return;
     const next = [...files, ...Array.from(list)];
-    if (next.length > MAX_FILES) toast("Можно приложить не больше четырёх файлов");
+    if (next.length > MAX_FILES) toast(copy("maxFiles"));
     setFiles(next.slice(0, MAX_FILES));
   }
 
@@ -635,7 +840,10 @@ export function Composer({
         onClose={() => setFromCircle(false)}
         onBook={(_id, title) => {
           setValue((current) =>
-            `${current}${current ? "\n" : ""}Читальня: ${title}`.slice(0, POST_SOURCE_MAX),
+            `${current}${current ? "\n" : ""}${copy("library")}: ${title}`.slice(
+              0,
+              POST_SOURCE_MAX,
+            ),
           );
           setFromCircle(false);
         }}
@@ -651,14 +859,14 @@ export function Composer({
           setFromCircle(false);
           void fetch(item.url, { credentials: "same-origin" })
             .then(async (response) => {
-              if (!response.ok) throw new Error("Файл не открылся");
+              if (!response.ok) throw new Error(copy("fileOpenFailed"));
               const blob = await response.blob();
-              if (blob.size > 12_000_000) throw new Error("Для ленты файл слишком большой");
+              if (blob.size > 12_000_000) throw new Error(copy("feedFileLimit"));
               const file = new File([blob], item.name, { type: item.mime || blob.type });
               setFiles((current) => [...current, file].slice(0, MAX_FILES));
             })
             .catch((err: unknown) =>
-              toast.error(err instanceof Error ? err.message : "Файл не открылся"),
+              toast.error(err instanceof Error ? err.message : copy("fileOpenFailed")),
             );
         }}
         onMega={(file) => {
@@ -709,7 +917,7 @@ export function Composer({
           )}
           onClick={() => setPreview(false)}
         >
-          Текст
+          {copy("text")}
         </button>
         <button
           type="button"
@@ -720,30 +928,33 @@ export function Composer({
           onClick={() => setPreview(true)}
         >
           <Eye className="size-4" />
-          Превью
+          {copy("preview")}
         </button>
         {preview ? null : (
           <>
             <span className="mx-1 hidden h-6 w-px bg-line sm:inline" aria-hidden="true" />
-            <Tool label="Жирный" onClick={() => insert("**", "**")}>
+            <Tool label={copy("bold")} onClick={() => insert("**", "**")}>
               <Bold className="size-4" />
             </Tool>
-            <Tool label="Курсив" onClick={() => insert("*", "*")}>
+            <Tool label={copy("italic")} onClick={() => insert("*", "*")}>
               <Italic className="size-4" />
             </Tool>
-            <Tool label="Заголовок" onClick={() => insert("## ", "", "Заголовок")}>
+            <Tool label={copy("heading")} onClick={() => insert("## ", "", copy("heading"))}>
               <Heading2 className="size-4" />
             </Tool>
-            <Tool label="Список" onClick={() => insert("- ", "", "пункт")}>
+            <Tool label={copy("list")} onClick={() => insert("- ", "", copy("listItem"))}>
               <List className="size-4" />
             </Tool>
-            <Tool label="Ссылка" onClick={() => insert("[", "](https://)", "ссылка")}>
+            <Tool
+              label={copy("link")}
+              onClick={() => insert("[", "](https://)", copy("linkSample"))}
+            >
               <Link2 className="size-4" />
             </Tool>
-            <Tool label="Цитата" onClick={() => insert("> ", "", "цитата")}>
+            <Tool label={copy("quote")} onClick={() => insert("> ", "", copy("quoteSample"))}>
               <Quote className="size-4" />
             </Tool>
-            <Tool label="Код" onClick={() => insert("`", "`", "код")}>
+            <Tool label={copy("code")} onClick={() => insert("`", "`", copy("codeSample"))}>
               <Code className="size-4" />
             </Tool>
           </>
@@ -754,7 +965,7 @@ export function Composer({
           {value.trim() ? (
             <PostBody text={value.trim()} />
           ) : (
-            <p className="text-sm text-faint">Здесь будет запись</p>
+            <p className="text-sm text-faint">{copy("emptyPreview")}</p>
           )}
         </div>
       ) : (
@@ -771,7 +982,7 @@ export function Composer({
         />
       )}
       <p className="mt-1 flex items-center justify-between gap-2 text-xs text-faint">
-        <span>Поддерживается Markdown и HTML</span>
+        <span>{copy("formats")}</span>
         <span
           className="tabular-nums"
           aria-live={value.length >= POST_SOURCE_MAX - 500 ? "polite" : "off"}
@@ -779,24 +990,28 @@ export function Composer({
           {value.length}/{POST_SOURCE_MAX}
         </span>
       </p>
-      <div className="mt-3 flex items-center gap-2">
+      <p id="feed-attachment-limits" className="mt-2 text-xs text-faint">
+        {copy("limits")}
+      </p>
+      <div className="mt-2 flex items-center gap-2">
         <button
           type="button"
           className="press inline-flex size-11 shrink-0 items-center justify-center gap-1 rounded-xl border border-line text-muted sm:w-auto sm:px-3"
-          aria-label="Приложить фото, видео или файл"
+          aria-label={copy("attachHint")}
+          aria-describedby="feed-attachment-limits"
           onClick={() => inputRef.current?.click()}
         >
           <Paperclip className="size-4" />
-          <span className="hidden whitespace-nowrap sm:inline">Вложить</span>
+          <span className="hidden whitespace-nowrap sm:inline">{copy("attach")}</span>
         </button>
         <button
           type="button"
           className="press inline-flex size-11 shrink-0 items-center justify-center gap-1 rounded-xl border border-line text-muted sm:w-auto sm:px-3"
-          aria-label="Из круга"
+          aria-label={copy("fromCircle")}
           onClick={() => setFromCircle((value) => !value)}
         >
           <Library className="size-4" />
-          <span className="hidden whitespace-nowrap sm:inline">Из круга</span>
+          <span className="hidden whitespace-nowrap sm:inline">{copy("fromCircle")}</span>
         </button>
         <button
           type="submit"
@@ -806,7 +1021,7 @@ export function Composer({
           }
           className="press ml-auto h-11 shrink-0 whitespace-nowrap rounded-xl bg-accent px-3 text-sm font-medium text-accent-fg disabled:opacity-40"
         >
-          Опубликовать
+          {copy("publish")}
         </button>
       </div>
       <input
@@ -847,6 +1062,7 @@ function Tool({
 }
 
 function PickedFile({ file, onRemove }: { file: File; onRemove: () => void }) {
+  const copy = useFeedCopy();
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {
     if (!file.type.startsWith("image/")) return;
@@ -866,7 +1082,7 @@ function PickedFile({ file, onRemove }: { file: File; onRemove: () => void }) {
       <button
         type="button"
         className="press absolute top-1 right-1 grid size-5 place-items-center rounded-full bg-bg/90 text-fg"
-        aria-label="Убрать вложение"
+        aria-label={copy("removeAttachment")}
         onClick={onRemove}
       >
         <X className="size-3" />
@@ -891,6 +1107,7 @@ function PostText({ body }: { body: string }) {
 }
 
 function FeedMega({ id }: { id: string }) {
+  const copy = useFeedCopy();
   const [card, setCard] = useState<
     { name: string; mime: string; bytes: number } | null | undefined
   >(undefined);
@@ -907,7 +1124,7 @@ function FeedMega({ id }: { id: string }) {
       dead = true;
     };
   }, [id]);
-  if (card === null) return <p className="mt-1 text-xs text-faint">Файл не открывается</p>;
+  if (card === null) return <p className="mt-1 text-xs text-faint">{copy("fileUnavailable")}</p>;
   if (!card) return <PageLoader compact />;
   if (isMusicFile(card.name, card.mime))
     return <MusicCard name={card.name} src={megaFileUrl(id, "view", true)} />;
@@ -930,18 +1147,63 @@ export function PostRow({
 }: {
   post: FeedPost;
   onLike: () => void;
-  onOpen: () => void;
+  onOpen?: () => void;
   onShare: () => void;
   onDelete?: () => void;
 }) {
-  const [menu, setMenu] = useState(false);
+  const copy = useFeedCopy();
+  const lang = useLang();
+  const [menu, setMenu] = useState<"sheet" | "popover" | null>(null);
   const [report, setReport] = useState(false);
-  const hold = useLongPress(() => setMenu(true));
+  const hold = useLongPress(() => setMenu("sheet"));
+  useEffect(() => {
+    if (menu === "popover") return pushBackLayer(() => setMenu(null));
+  }, [menu]);
+  const actions = (
+    <>
+      <MessageAction
+        onClick={() => {
+          setMenu(null);
+          onShare();
+        }}
+      >
+        <Share2 aria-hidden="true" /> {copy("share")}
+      </MessageAction>
+      {onDelete ? (
+        <MessageAction
+          danger
+          onClick={() => {
+            setMenu(null);
+            onDelete();
+          }}
+        >
+          <Trash2 aria-hidden="true" /> {copy("delete")}
+        </MessageAction>
+      ) : null}
+      {!post.mine ? (
+        <MessageAction
+          onClick={() => {
+            setMenu(null);
+            setReport(true);
+          }}
+        >
+          <Flag aria-hidden="true" /> {copy("report")}
+        </MessageAction>
+      ) : null}
+    </>
+  );
   return (
     <article
       className="feed-post min-w-0 border-b border-line py-5 sm:flex sm:gap-3"
       tabIndex={-1}
-      onPointerDown={hold.onPointerDown}
+      onPointerDown={(event) => {
+        if (
+          !(event.target instanceof Element) ||
+          !event.target.closest("a,button,input,textarea,video,audio,[role=button]")
+        ) {
+          hold.onPointerDown(event);
+        }
+      }}
       onPointerMove={hold.onPointerMove}
       onPointerUp={hold.onPointerUp}
       onPointerCancel={hold.onPointerCancel}
@@ -950,7 +1212,9 @@ export function PostRow({
       <div className="mb-2 flex items-center gap-2 sm:hidden">
         <PersonFace name={post.author} image={post.authorImage} size={32} userId={post.authorId} />
         <p className="min-w-0 flex-1 truncate text-sm font-medium">{post.author}</p>
-        <time className="shrink-0 text-xs tabular-nums text-faint">{when(post.createdAt)}</time>
+        <time dateTime={post.createdAt} className="shrink-0 text-xs tabular-nums text-faint">
+          {when(post.createdAt, lang)}
+        </time>
       </div>
       <div className="hidden sm:block">
         <PersonFace name={post.author} image={post.authorImage} size={36} userId={post.authorId} />
@@ -958,7 +1222,9 @@ export function PostRow({
       <div className="min-w-0 flex-1">
         <div className="mb-1 hidden items-baseline gap-2 sm:flex">
           <p className="truncate text-sm font-medium">{post.author}</p>
-          <time className="shrink-0 text-xs tabular-nums text-faint">{when(post.createdAt)}</time>
+          <time dateTime={post.createdAt} className="shrink-0 text-xs tabular-nums text-faint">
+            {when(post.createdAt, lang)}
+          </time>
         </div>
         {post.body ? <PostText body={post.body} /> : null}
         <PostAttachments
@@ -973,17 +1239,17 @@ export function PostRow({
               "press inline-flex h-11 items-center gap-1 rounded-lg px-2 text-xs",
               post.liked ? "text-[#e32650]" : "text-faint",
             )}
-            aria-label={`Нравится, ${post.likes}`}
+            aria-label={`${copy("likes")}, ${post.likes}`}
             onClick={onLike}
           >
             <Heart className={cn("size-3.5", post.liked && "fill-current")} />
             <span className="tabular-nums">{post.likes}</span>
           </button>
-          {!post.parentId ? (
+          {!post.parentId && onOpen ? (
             <button
               type="button"
               className="press inline-flex h-11 items-center gap-1 rounded-lg px-2 text-xs text-faint"
-              aria-label={`Ответы, ${post.replies}`}
+              aria-label={`${copy("replies")}, ${post.replies}`}
               onClick={onOpen}
             >
               <MessageCircle className="size-3.5" />
@@ -993,59 +1259,49 @@ export function PostRow({
           <button
             type="button"
             className="press inline-flex size-11 items-center justify-center rounded-lg text-faint"
-            aria-label="Поделиться записью"
+            aria-label={copy("sharePost")}
             onClick={onShare}
           >
             <Share2 className="size-3.5" />
           </button>
-          {post.mine && onDelete ? (
-            <button
-              type="button"
-              className="press inline-flex size-8 items-center justify-center rounded-lg text-faint"
-              aria-label="Удалить запись"
-              onClick={onDelete}
-            >
-              <Trash2 className="size-3.5" />
-            </button>
-          ) : null}
-        </div>
-      </div>
-      {menu ? (
-        <HoldSheet title="Запись" onClose={() => setMenu(false)}>
           <button
             type="button"
-            className="press flex min-h-12 w-full items-center rounded-2xl px-3 text-left text-base"
-            onClick={() => {
-              setMenu(false);
-              onShare();
-            }}
+            className="press inline-flex size-11 items-center justify-center rounded-lg text-faint hover:bg-subtle lg:hidden"
+            aria-label={copy("postActions")}
+            aria-haspopup="dialog"
+            onClick={() => setMenu("sheet")}
           >
-            Поделиться
+            <Ellipsis className="size-4" aria-hidden="true" />
           </button>
-          {onDelete ? (
-            <button
+          <Popover.Root
+            open={menu === "popover"}
+            onOpenChange={(open) => setMenu(open ? "popover" : null)}
+          >
+            <Popover.Trigger
               type="button"
-              className="press flex min-h-12 w-full items-center rounded-2xl px-3 text-left text-base text-danger"
-              onClick={() => {
-                setMenu(false);
-                onDelete();
-              }}
+              className="press hidden size-11 items-center justify-center rounded-lg text-faint hover:bg-subtle lg:inline-flex"
+              aria-label={copy("postActions")}
             >
-              Удалить
-            </button>
-          ) : null}
-          {!post.mine ? (
-            <button
-              type="button"
-              className="press flex min-h-12 w-full items-center rounded-2xl px-3 text-left text-base"
-              onClick={() => {
-                setMenu(false);
-                setReport(true);
-              }}
-            >
-              Пожаловаться
-            </button>
-          ) : null}
+              <Ellipsis className="size-4" aria-hidden="true" />
+            </Popover.Trigger>
+            <Popover.Portal>
+              <Popover.Content
+                aria-label={copy("postActions")}
+                align="start"
+                sideOffset={6}
+                collisionPadding={10}
+                onEscapeKeyDown={(event) => event.stopPropagation()}
+                className="z-[120] w-48 max-w-[calc(100vw-1.25rem)] rounded-2xl border border-line bg-elev p-1.5 text-fg shadow-[var(--shadow)]"
+              >
+                {actions}
+              </Popover.Content>
+            </Popover.Portal>
+          </Popover.Root>
+        </div>
+      </div>
+      {menu === "sheet" ? (
+        <HoldSheet title={copy("post")} onClose={() => setMenu(null)}>
+          {actions}
         </HoldSheet>
       ) : null}
       {report ? (
@@ -1066,6 +1322,7 @@ export function PostEditorDialog({
   busy: boolean;
   children: ReactNode;
 }) {
+  const copy = useFeedCopy();
   return (
     <Dialog.Root
       open={open}
@@ -1084,14 +1341,14 @@ export function PostEditorDialog({
         >
           <div className="flex shrink-0 items-center justify-between gap-3 border-b border-line px-4 py-3">
             <div>
-              <Dialog.Title className="font-semibold">Новая публикация</Dialog.Title>
+              <Dialog.Title className="font-semibold">{copy("newPost")}</Dialog.Title>
               <Dialog.Description className="mt-0.5 text-xs text-muted">
-                Текст, оформление и вложения
+                {copy("editorDescription")}
               </Dialog.Description>
             </div>
             <Dialog.Close
               disabled={busy}
-              aria-label="Закрыть редактор"
+              aria-label={copy("closeEditor")}
               className="press grid size-11 place-items-center rounded-full hover:bg-subtle"
             >
               <X className="size-5" />
