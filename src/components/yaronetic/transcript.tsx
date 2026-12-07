@@ -507,8 +507,7 @@ function stepWord(count: number) {
 
 function StepMark({ tool, status }: { tool: string; status: string }) {
   const tone = status === "error" ? "text-danger" : status === "running" ? "text-accent" : "text-muted";
-  const cls = `size-3.5 ${tone}${status === "running" ? " animate-spin" : ""}`;
-  if (status === "running") return <Loader2 className={cls} />;
+  const cls = `size-3.5 ${tone}`;
   if (status === "error") return <AlertCircle className="size-3.5 text-danger" />;
   if (tool === "web_search") return <Search className={cls} />;
   if (tool === "fetch_url") return <Globe className={cls} />;
@@ -516,6 +515,7 @@ function StepMark({ tool, status }: { tool: string; status: string }) {
   if (tool === "save_files" || tool === "save_my_text" || tool === "write_my_file") return <FileText className={cls} />;
   if (tool === "create_my_folder" || tool === "my_folders") return <FolderPlus className={cls} />;
   if (tool === "read_my_file" || tool === "my_files") return <FileSearch className={cls} />;
+  if (status === "running") return <Loader2 className={`${cls} motion-safe:animate-spin`} />;
   return <Check className={cls} />;
 }
 
@@ -646,7 +646,7 @@ function AssistantBubble({
   return (
     <div className="group/msg flex sm:gap-3" {...swipe}>
       <div className="hidden sm:block">
-        {personaId ? <CatalogArt kind="personas" id={personaId} className="size-10 rounded-full" sizes="40px" /> : <ModelFace name={message.model || message.providerName || "vvvion"} mood={mood} size={40} variant={face} />}
+        {personaId ? <CatalogArt kind="personas" id={personaId} className="size-11 rounded-full" sizes="44px" /> : <ModelFace name={message.model || message.providerName || "vvvion"} mood={mood} size={44} variant={face} />}
       </div>
       <div className="min-w-0 flex-1 pb-3">
         <MessageActionMenu bodyClassName="w-full" disabled={!done || !(message.content || canRegenerate || onDelete)}
@@ -654,7 +654,7 @@ function AssistantBubble({
           body={<div ref={box} className="relative min-w-0">
         <div className="mb-1 flex items-center gap-2 text-xs text-faint">
           <span className="sm:hidden">
-            {personaId ? <CatalogArt kind="personas" id={personaId} className="size-6 rounded-full" sizes="24px" /> : <ModelFace name={message.model || message.providerName || "vvvion"} mood={mood} size={24} variant={face} />}
+            {personaId ? <CatalogArt kind="personas" id={personaId} className="size-7 rounded-full" sizes="28px" /> : <ModelFace name={message.model || message.providerName || "vvvion"} mood={mood} size={28} variant={face} />}
           </span>
           <span>{assistantName.trim() || message.providerName || "vvvion.space"}</span>
           {label ? <span className="max-w-[14rem] truncate">{label}</span> : null}

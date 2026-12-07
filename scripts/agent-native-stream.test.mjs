@@ -186,3 +186,51 @@ test("only a final native model answer is eligible for a reaction", async () => 
     assert.equal(Boolean(result.truncated), finish_reason === "length");
   }
 });
+
+test("a requested web search repairs a premature refusal, executes exactly once and publishes progress", async () => {
+  const invoked = [], progress = [], preview = [];
+  let round = 0;
+  const answer = await runAgentLoop({
+    ...base,
+    signal: AbortSignal.timeout(1000),
+    wire: [{ role: "system", content: "Trusted instructions" }, { role: "user", content: "Поищи мне таблетки" }],
+    expectedTools: ["web_search", "fetch_url"],
+    send: async ({ messages }) => {
+      if (round++ === 0) return { failed: false, response: streaming(packet({ content: "У меня нет инструмента." }), packet({}, "stop"), "[DONE]") };
+      assert.match(messages[0].content, /web_search/);
+      return {
+        failed: false,
+        response: round === 2 ? Response.json({ choices: [{ finish_reason: "tool_calls", message: { tool_calls: [
+          { id: "search1", function: { name: "web_search", arguments: '{"query":"аптеки Алматы"}' } },
+        ] } }] }) : json("Нашёл проверенный источник."),
+      };
+    },
+    invoke: async (name, args) => { invoked.push([name, args]); return '{"sources":[{"url":"https://example.com"}]}'; },
+    onTextDelta: (delta) => preview.push(delta),
+    onProgress: (step) => progress.push(step),
+  });
+  assert.equal(answer.text, "Нашёл проверенный источник.");
+  assert.deepEqual(invoked, [["web_search", { query: "аптеки Алматы" }]]);
+  assert.deepEqual(preview, []);
+  assert.deepEqual(progress.filter(step => step.tool === "web_search").map(step => step.status), ["running", "done"]);
+});
+
+test("no fabricated lookup success after repair; genuine clarification can still pass", async () => {
+  for (const [prose, attempts, expected] of [
+    ["Нашёл, всё готово.", 2, /не воспользовалась/],
+    ["В каком городе искать?", 1, /В каком городе/],
+  ]) {
+    let count = 0;
+    const answer = await runAgentLoop({
+      ...base,
+      signal: AbortSignal.timeout(1000),
+      streamFirstRound: false,
+      wire: [{ role: "system", content: "Use tools honestly" }, { role: "user", content: "Найди аптеку" }],
+      expectedTools: ["web_search"],
+      send: async () => { count++; return { failed: false, plainTools: true, response: json(prose) }; },
+      invoke: async () => assert.fail("unexpected invocation"),
+    });
+    assert.equal(count, attempts);
+    assert.match(answer.text, expected);
+  }
+});

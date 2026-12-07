@@ -5,6 +5,7 @@ import { Pwa } from "@/components/yaronetic/pwa";
 import { AppBridgeHost } from "@/components/yaronetic/app-bridge-host";
 import { AccountPanelHost } from "@/components/yaronetic/account-menu";
 import { PersonCardHost } from "@/components/yaronetic/person-card";
+import { ToastStack } from "@/components/yaronetic/toast-stack";
 import { PullRefresh } from "@/components/yaronetic/pull-refresh";
 import { NotFoundPage } from "@/lib/error-component";
 import { documentHeadLang, LANGS, normalizeLang, type Lang } from "@/lib/i18n";
@@ -82,6 +83,7 @@ function DocumentShell({ regional, regionPreference }: { regional: boolean; regi
           <PullRefresh>
             <Outlet />
           </PullRefresh>
+          <ToastStack />
         </AuthProvider>
         <Scripts />
       </body>

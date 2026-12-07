@@ -13,6 +13,7 @@ const browser = await chromium.launch({
 });
 const markdown = [
   "Сравним $Z/A$ в обычном тексте.",
+  String.raw`При $T_{\text{цив}} = 10^4$ лет это примерно $10^{-9}$.`,
   "",
   String.raw`\[\left(\frac{Z}{A}\right)_\text{бетон} \approx 0{,}50\qquad \left(\frac{Z}{A}\right)_\text{CH}_2=0{,}571\]`,
   "",
@@ -51,6 +52,18 @@ try {
   await page.locator(".katex").nth(2).waitFor({ state: "attached" });
   assert.ok(await page.locator(".katex").count() >= 3, "inline, display, and table formula are rendered");
   assert.equal(await page.locator(".katex-error").count(), 0);
+  const inlineSuperscript = page.locator(".math-inline").filter({ has: page.locator('annotation').filter({ hasText: /цив/ }) });
+  await inlineSuperscript.waitFor();
+  assert.equal(await inlineSuperscript.evaluate(node => getComputedStyle(node).scrollbarWidth), "none");
+  // A real, overlong formula must still be horizontally scrollable, even without the painted thumb.
+  assert.equal(await inlineSuperscript.evaluate(node => {
+    node.style.maxWidth = "24px";
+    node.scrollLeft = node.scrollWidth;
+    const canScroll = node.scrollLeft > 0;
+    node.style.removeProperty("max-width");
+    return canScroll;
+  }), true);
+
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true);
   assert.equal(chatRequests, 1);
   await page.locator(".msg-row").filter({ hasText: "Какая разница между плотностью и торможением?" }).getByText("✨", { exact: true }).waitFor();

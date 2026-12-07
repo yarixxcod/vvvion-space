@@ -412,6 +412,7 @@ export async function runAgentLoop(options: {
   maxTurnTokens?: number;
   contextWindowTokens?: number;
   deduplicateTool?: (name: string) => boolean;
+  expectedTools?: readonly string[];
   afterTools?: () => void;
 }): Promise<AgentResult | null> {
   const { wire, signal } = options;
@@ -432,6 +433,9 @@ export async function runAgentLoop(options: {
     return { ...parts, text, ...(emittedPrefix ? { streamedTextLength: emittedPrefix.length } : {}) };
   };
   let repaired = 0;
+  let expectedToolRetried = false;
+  let expectedToolAttempted = false;
+  const needsExpectedTool = () => Boolean(options.expectedTools?.length) && !expectedToolAttempted;
   let lastToolError = "";
   let lastMemoryResult: { name: string; data: Record<string, unknown> } | null = null;
   let releaseAnswer = false;
@@ -591,7 +595,7 @@ export async function runAgentLoop(options: {
       if (preferStream && !attempt.plainTools && /text\/(?:event-stream|plain)/i.test(attempt.response.headers.get("content-type") ?? "")) {
         try {
           native = await readNativeAgentRound(attempt.response, signal,
-            options.filesRequested || options.writeRequested ? undefined : options.onTextDelta);
+            options.filesRequested || options.writeRequested || needsExpectedTool() ? undefined : options.onTextDelta);
         } catch {
           signal.throwIfAborted();
           options.onInvalidStream?.();
@@ -696,7 +700,11 @@ export async function runAgentLoop(options: {
       const reply = plainAgentReply(parts.text);
       if (reply?.call) calls = [reply.call];
       else if (reply?.answer !== undefined) parts.text = reply.answer;
-      else {
+      else if (needsExpectedTool() && !options.filesRequested && !options.writeRequested) {
+        // Normal prose from a JSON-only provider is handled by the expected-tool
+        // repair below, not by the unrelated file-saving repair.
+        parts.text = parts.text.trim();
+      } else {
         const missing = Boolean(options.filesRequested) && !(options.hasFiles?.() ?? true);
         const saved = missing ? await salvage(parts.text) : null;
         if (saved) return output({ text: saved, reason: "", usage });
@@ -721,6 +729,19 @@ export async function runAgentLoop(options: {
       const needWrite = Boolean(options.writeRequested) && !options.hasChanges();
       const asking = parts.text.trim().endsWith("?") && parts.text.trim().length < 600;
       const blocked = /достигнут предел|квот|подписк/i.test(lastToolError);
+      if (needsExpectedTool() && !asking && !blocked) {
+        if (!expectedToolRetried && wire[0]?.role === "system" && typeof wire[0].content === "string") {
+          expectedToolRetried = true;
+          const available = options.expectedTools!.join(", ");
+          wire[0] = { ...wire[0], content: wire[0].content +
+            `\n\nЗапрошенное действие ещё не проверено. Перед итогом вызови один подходящий инструмент: ${available}. Не говори, что действие выполнено, если вызова не было. Если не хватает важной детали, задай один уточняющий вопрос.` };
+          continue;
+        }
+        // Do not turn ungrounded prose into a claimed lookup or attachment.
+        parts.text = "Модель не воспользовалась запрошенным инструментом. Попробуйте повторить запрос или выбрать другую модель.";
+        parts.reason = "";
+        return output({ ...parts, usage });
+      }
       if ((needWrite || filesMissing) && !asking && !blocked) {
         const saved = filesMissing && !native ? await salvage(parts.text) : null;
         if (saved) return output({ text: saved, reason: "", usage });
@@ -795,6 +816,7 @@ export async function runAgentLoop(options: {
         }
         return pending;
       };
+      if (args && finish !== "length" && options.expectedTools?.includes(call.name)) expectedToolAttempted = true;
       const text = args && finish !== "length"
         ? await invoke()
         : JSON.stringify({

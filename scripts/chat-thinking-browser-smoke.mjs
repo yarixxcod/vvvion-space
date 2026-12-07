@@ -45,12 +45,23 @@ try {
       const status = page.locator(".vv-chat-thinking");
       await status.waitFor({ timeout: 12_000 });
       assert.equal(await status.getAttribute("role"), "status");
-      assert.equal(await status.innerText(), fixture.label);
+      const visibleLabel = status.locator('[data-thinking-copy]');
+      assert.equal(await visibleLabel.innerText(), fixture.label);
       assert.equal(await status.locator("path").count(), 2);
-      assert.ok(await status.evaluate(node => parseFloat(getComputedStyle(node).fontSize)) >= 16);
+      assert.equal(await status.evaluate(node => parseFloat(getComputedStyle(node).fontSize)), 16);
       assert.equal(await status.locator("path").first().evaluate(node => getComputedStyle(node).animationName),
         fixture.reducedMotion === "reduce" ? "none" : "vv-chat-star-twinkle");
       assert.equal(await page.locator("html").evaluate(node => node.classList.contains("light")), fixture.colorScheme === "light");
+      if (fixture.reducedMotion === "no-preference") {
+        await status.locator(".lucide-eye").waitFor();
+        assert.equal(await visibleLabel.innerText(), "Смотрю внимательнее");
+        await status.locator(".lucide-search").waitFor();
+        assert.equal(await visibleLabel.innerText(), "Ищу подход к ответу");
+        assert.equal(await status.locator(".sr-only").innerText(), fixture.label);
+      } else {
+        await page.waitForTimeout(3_300);
+        assert.equal(await visibleLabel.innerText(), fixture.label);
+      }
       if (fixture.done) {
         release();
         await page.getByText("Local browser fixture reply.", { exact: true }).waitFor();

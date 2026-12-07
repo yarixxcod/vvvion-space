@@ -1,6 +1,7 @@
 import { publicFetch } from "@/lib/security/net-guard";
 import { isSearchEngine, type SearchEngine } from "@/lib/ai/search-engine";
 import { searchWeb } from "@/lib/ai/search.server";
+import type { SearchSummary } from "@/lib/ai/search-types";
 
 const MAX_SEARCH = 6;
 const MAX_FETCH = 4;
@@ -42,7 +43,7 @@ export function readablePage(html: string, contentType: string): string {
     .trim();
 }
 
-export function createWebTools(engine: SearchEngine, signal: AbortSignal) {
+export function createWebTools(engine: SearchEngine, signal: AbortSignal, onSearch?: (summary: SearchSummary) => void) {
   let searches = 0;
   let fetches = 0;
   return {
@@ -50,6 +51,7 @@ export function createWebTools(engine: SearchEngine, signal: AbortSignal) {
     async invoke(name: string, input: unknown): Promise<string> {
       const args = input && typeof input === "object" && !Array.isArray(input) ? (input as Record<string, unknown>) : {};
       try {
+        signal.throwIfAborted();
         if (name === "web_search") {
           if (searches >= MAX_SEARCH) return JSON.stringify({ error: "Лимит поиска за запрос исчерпан", sources: [] });
           searches += 1;
@@ -57,6 +59,10 @@ export function createWebTools(engine: SearchEngine, signal: AbortSignal) {
           if (query.length < 2) return JSON.stringify({ error: "Пустой запрос", sources: [] });
           const picked = isSearchEngine(engine) ? engine : "duck";
           const result = await searchWeb(query, picked, signal);
+          if (result.summary) {
+            onSearch?.(result.summary);
+            if (result.summary.status === "unavailable") return JSON.stringify({ error: "Поиск временно недоступен", sources: [] });
+          }
           const max = typeof args.max_results === "number" ? Math.min(6, Math.max(1, args.max_results)) : 5;
           const sources = result.sources.slice(0, max).map((source, index) => ({
             n: index + 1,
@@ -76,10 +82,32 @@ export function createWebTools(engine: SearchEngine, signal: AbortSignal) {
           fetches += 1;
           const raw = typeof args.url === "string" ? args.url.trim() : "";
           const offset = typeof args.offset === "number" && args.offset > 0 ? Math.floor(args.offset) : 0;
-          const res = await publicFetch(raw, { method: "GET", redirect: "manual", headers: { accept: "text/html,application/json,text/plain" } }, { hops: 2, timeoutMs: 10_000 });
-          if (res.status >= 300 && res.status < 400) return JSON.stringify({ error: "Редирект не открываю" });
+          const res = await publicFetch(raw, { method: "GET", signal, redirect: "manual", headers: { accept: "text/html,application/json,text/plain" } }, { hops: 2, timeoutMs: 10_000 });
+          if (!res.ok) {
+            void res.body?.cancel().catch(() => undefined);
+            return JSON.stringify({ error: res.status >= 300 && res.status < 400 ? "Редирект не открываю" : `Страница недоступна (HTTP ${res.status})` });
+          }
           const type = res.headers.get("content-type") || "";
-          const rawText = (await res.text()).slice(0, 1_000_000);
+          if (!/^(?:text\/(?:html|plain)|application\/(?:json|xhtml\+xml))(?:;|$)/i.test(type)) {
+            void res.body?.cancel().catch(() => undefined);
+            return JSON.stringify({ error: "Страница не содержит поддерживаемого текста" });
+          }
+          const reader = res.body?.getReader();
+          if (!reader) return JSON.stringify({ error: "Страница пуста" });
+          const decoder = new TextDecoder();
+          let rawText = "", size = 0;
+          try {
+            while (size < 1_000_000) {
+              const { value, done } = await reader.read();
+              if (done) break;
+              const chunk = value.subarray(0, 1_000_000 - size);
+              size += chunk.length;
+              rawText += decoder.decode(chunk, { stream: true });
+            }
+            rawText += decoder.decode();
+          } finally {
+            void reader.cancel().catch(() => undefined);
+          }
           const text = readablePage(rawText, type);
           const slice = text.slice(offset, offset + 12_000);
           return JSON.stringify({

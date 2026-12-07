@@ -1,15 +1,15 @@
+import { shownAssistantName } from "@/lib/ai/assistant-name";
 import { PageLoader } from "./page-loader";
 import { feedDraft } from "./feed-draft";
 import { GlobalSearch, searchLabel, type SearchDestination } from "./global-search";
 import * as Dialog from "@radix-ui/react-dialog";
-import { NetworkNotices } from "@/components/yaronetic/section-unavailable";
 import { RolePicker } from "./role-picker";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "@tanstack/react-router";
 import { Circle as CircleIcon, Download, Languages, Moon, MoreHorizontal, Newspaper, PanelLeft, Search, Settings, Share2, Sun, X } from "lucide-react";
 import { BackButton } from "@/components/yaronetic/back-button";
-import { toast, Toaster } from "sonner";
+import { toast } from "sonner";
 import { DesktopQrSignIn } from "@/components/yaronetic/desktop-qr-sign-in";
 import { openAccountPanel } from "@/lib/account-panel";
 import { windowsShellFrom } from "@/lib/desktop-shell";
@@ -150,6 +150,7 @@ export function App({
   const builtinLocked = banned && studio.activeProvider.kind === "builtin";
   const activeChat = studio.chats.find((chat) => chat.id === studio.activeChatId);
   const personaShop = rawPersonaShop && { ...rawPersonaShop, items: rawPersonaShop.items.map(item => localizePersona(item, lang)) };
+  const personalAssistantName = shownAssistantName(studio.personalAssistantName, personaShop?.items.find(item => item.id === personaShop.activeId)?.name, studio.displayName);
   const streamingHere = studio.streaming && studio.streamingChatId === studio.activeChatId;
   const modelId = studio.activeProvider.model;
   const reasoning = studio.activeProvider?.kind === "builtin"
@@ -639,7 +640,7 @@ export function App({
                   ...studio.modelLabels,
                   ...Object.fromEntries(studio.imageModels.map((item) => [item.name, item.displayName])),
                 }}
-                assistantName={personaShop?.items.find(item => item.id === personaShop.activeId)?.name || studio.displayName}
+                assistantName={personalAssistantName}
                 onRegenerate={studio.regenerate}
                 onResend={studio.resendFrom}
                 onDelete={studio.dropMessage}
@@ -737,7 +738,7 @@ export function App({
       </div>
       {voiceCall ? <Suspense fallback={<div className="fixed inset-0 z-[110] grid items-center bg-bg"><PageLoader /></div>}>
         <VoiceCallDialog
-          name={personaShop?.items.find(item => item.id === personaShop.activeId)?.name || studio.displayName}
+          name={personalAssistantName}
           model={studio.modelLabels[studio.activeProvider.model] || studio.activeProvider.model}
           face={studio.face}
           personaId={personaShop?.activeId}
@@ -768,8 +769,10 @@ export function App({
         chatId={studio.activeChatId}
         open={settings}
         onOpenChange={setSettings}
-        displayName={studio.displayName}
+        displayName={studio.personalAssistantName}
         onDisplayName={studio.setDisplayName}
+        nameAccount={hasAccount ? user?.id ?? null : null}
+        nameLoading={studio.assistantNameLoading}
         theme={studio.theme}
         onTheme={studio.setTheme}
         paper={studio.paper}
@@ -843,18 +846,6 @@ export function App({
         onSaved={(profile) => {
           setInterests(profile);
           setAskInterests(false);
-        }}
-      />
-      <NetworkNotices />
-      <Toaster
-        theme={studio.theme === "light" ? "light" : "dark"}
-        position="top-center"
-        offset={16}
-        gap={8}
-        visibleToasts={3}
-        toastOptions={{
-          duration: 3200,
-          className: "vv-toast",
         }}
       />
       <MusicDock />

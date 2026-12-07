@@ -193,14 +193,20 @@ html.vv-lowend, html.vv-lowend *, html.vv-lowend *::before, html.vv-lowend *::af
 .msg-row.msg-live { content-visibility: visible; contain: none; }
 .msg-row.msg-live * { content-visibility: visible; }
 
+/* Horizontal scrolling remains available for an overlong formula; never
+   paint the app-wide thin scrollbar inside a line of running text. Give tall
+   glyphs a little block-axis clearance inside the scrollport. */
+.math-inline { scrollbar-width: none; padding-block: .12em; margin-block: -.12em; }
+.math-inline::-webkit-scrollbar { display: none; }
+
 .vv-chat-thinking {
   display: flex;
   align-items: center;
   gap: .6rem;
   min-height: 2rem;
-  margin: .2rem 0 .45rem;
+  margin: .4rem 0 .4rem;
   color: var(--muted);
-  font-size: 1.0625rem;
+  font-size: 1rem;
   line-height: 1.4;
   font-weight: 500;
 }
@@ -522,25 +528,6 @@ html.light .image-plate{background:#e7e1d8}
 .image-reveal{animation:image-clear 1.05s cubic-bezier(.22,1,.36,1) both}
 @keyframes image-clear{from{filter:blur(22px);transform:scale(1.045);opacity:.72}to{filter:blur(0);transform:scale(1);opacity:1}}
 
-[data-sonner-toaster] { --width: 22rem; font-family: inherit; }
-[data-sonner-toast] {
-  background: var(--elev) !important;
-  color: var(--fg) !important;
-  border: 1px solid var(--line) !important;
-  border-radius: 1rem !important;
-  box-shadow: var(--shadow) !important;
-  font-family: inherit !important;
-}
-[data-sonner-toast][data-type="error"] { border-color: color-mix(in oklab, var(--danger) 55%, var(--line)) !important; }
-[data-sonner-toast][data-type="success"] { border-color: color-mix(in oklab, var(--ok) 50%, var(--line)) !important; }
-[data-sonner-toast] [data-icon] { color: var(--accent); }
-[data-sonner-toast][data-type="error"] [data-icon] { color: var(--danger); }
-[data-sonner-toast][data-type="success"] [data-icon] { color: var(--ok); }
-[data-sonner-toast] [data-title] { color: var(--fg); font-weight: 500; }
-[data-sonner-toast] [data-description] { color: var(--muted); }
-[data-sonner-toast] [data-close-button] { background: var(--bg); border-color: var(--line); color: var(--muted); }
-
-
 /* The composer is shared by the website and embedded desktop/mobile clients. */
 .composer-tool:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .composer-surface button[aria-haspopup="listbox"] { height: 44px; min-height: 44px; }
@@ -633,23 +620,6 @@ html.light .image-plate{background:#e7e1d8}
 .legal-document a { color: var(--accent); text-decoration: underline; }
 .legal-document :is(td, th) { border: 1px solid var(--line); padding: .4rem; text-align: start; }
 
-[data-sonner-toast].vv-toast [data-button][data-action] {
-  min-height: 2.5rem;
-  padding-inline: 1rem;
-  margin-inline-start: auto;
-  border-radius: .85rem;
-  background: var(--color-accent);
-  color: var(--color-accent-fg);
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-[data-sonner-toast].vv-toast [data-action]:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 3px;
-}
-
 @keyframes vv-connection-bob {
   0%, 100% { transform: translateY(0); }
   50% { transform: translateY(-4px); }
@@ -715,4 +685,86 @@ html.light .image-plate{background:#e7e1d8}
   background: var(--elev);
   border-block-end: 1px solid var(--line);
   padding-block-start: env(safe-area-inset-top, 0px);
+}
+
+/* A bounded in-flow stack: no absolute positioning or overlaid cards. */
+.vv-notice-rail {
+  position: fixed;
+  z-index: 180;
+  inset-block-start: max(.75rem, env(safe-area-inset-top));
+  inset-inline: max(.5rem, env(safe-area-inset-left), env(safe-area-inset-right));
+  pointer-events: none;
+}
+.vv-notice-list {
+  width: min(100%, 24rem);
+  margin: 0 auto;
+  padding: .25rem .25rem .75rem;
+  display: grid;
+  gap: .5rem;
+  list-style: none;
+}
+.vv-notice {
+  --vv-notice-tint: var(--accent);
+  display: grid;
+  grid-template-columns: 2rem minmax(0, 1fr) auto;
+  align-items: start;
+  gap: .55rem;
+  pointer-events: auto;
+  color: var(--fg);
+  font-family: var(--font-sans);
+  background: var(--elev);
+  border: 1px solid var(--line-strong);
+  border-radius: 1.15rem;
+  box-shadow: inset 0 1px rgb(255 255 255 / .12), 0 10px 24px rgb(0 0 0 / .18);
+  padding: .4rem .45rem .4rem .55rem;
+  animation: vv-notice-in 180ms ease-out both;
+}
+.vv-notice[data-kind="success"] { --vv-notice-tint: var(--ok); }
+.vv-notice[data-kind="error"], .vv-notice[data-kind="warning"] { --vv-notice-tint: var(--danger); }
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .vv-notice {
+    background: linear-gradient(155deg, rgb(255 255 255 / .07), transparent 62%),
+      color-mix(in srgb, var(--elev) 93%, transparent);
+    -webkit-backdrop-filter: saturate(1.3) blur(14px);
+    backdrop-filter: saturate(1.3) blur(14px);
+  }
+}
+.vv-notice-icon {
+  display: grid;
+  place-items: center;
+  inline-size: 2rem;
+  block-size: 2rem;
+  margin-block-start: .36rem;
+  border-radius: .75rem;
+  color: var(--vv-notice-tint);
+  background: color-mix(in srgb, var(--vv-notice-tint) 13%, transparent);
+}
+.vv-notice-content {
+  min-width: 0;
+  max-block-size: min(12rem, max(4.5rem, calc((100dvh - 7rem) / 3)));
+  padding-block: .62rem;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.vv-notice-title { font-size: .9rem; line-height: 1.32; font-weight: 650; }
+.vv-notice-description { margin-top: .2rem; font-size: .8rem; color: var(--muted); line-height: 1.32; }
+.vv-notice-actions { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: .45rem; }
+.vv-notice-close, .vv-notice-button {
+  min-height: 2.75rem;
+  padding-inline: .8rem;
+  border-radius: .75rem;
+  font: inherit;
+  font-weight: 600;
+  color: var(--fg);
+  background: var(--subtle);
+}
+.vv-notice-close { display: grid; place-items: center; padding: 0; min-width: 2.75rem; color: var(--muted); background: transparent; }
+.vv-notice-close:hover { background: var(--subtle); }
+.vv-notice-button[data-variant="action"] { background: var(--accent); color: var(--accent-fg); }
+.vv-notice :is(button):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+@keyframes vv-notice-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: translateY(0); } }
+html.vv-reduce-motion .vv-notice { animation: none; }
+@media (prefers-reduced-motion: reduce) { .vv-notice { animation: none; } }
+@media (prefers-reduced-transparency: reduce) {
+  .vv-notice { background: var(--elev); -webkit-backdrop-filter: none; backdrop-filter: none; }
 }

@@ -1,8 +1,10 @@
+import { ASSISTANT_NAME_LIMIT, cleanAssistantName } from "@/lib/ai/assistant-name";
+import { DEFAULT_NAME } from "@/lib/ai/defaults";
 import { MemoryPanel } from "@/components/yaronetic/memory-panel";
 import { ServiceStatus } from "@/components/yaronetic/service-status";
 import { diskAccessEnabled, setDiskAccess } from "@/lib/ai/disk-access";
 import { readAgentPrefs, writeAgentPrefs, type AgentPrefs } from "@/lib/ai/agent-prefs";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import * as AlertDialog from "@radix-ui/react-alert-dialog";
 import * as Dialog from "@radix-ui/react-dialog";
 import { Check, X } from "lucide-react";
@@ -25,6 +27,8 @@ export function SettingsDialog({
   onOpenChange,
   displayName,
   onDisplayName,
+  nameAccount,
+  nameLoading,
   theme,
   onTheme,
   paper,
@@ -48,8 +52,10 @@ export function SettingsDialog({
   open: boolean;
   chatId?: string | null;
   onOpenChange: (open: boolean) => void;
-  displayName: string;
-  onDisplayName: (value: string) => void;
+  displayName: string | null;
+  onDisplayName: (value: string) => Promise<void>;
+  nameAccount: string | null;
+  nameLoading: boolean;
   theme: "dark" | "light";
   onTheme: (theme: "dark" | "light") => void;
   paper: PaperId;
@@ -103,9 +109,7 @@ export function SettingsDialog({
             </Dialog.Close>
           </header>
           <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-5">
-            <Field label={tx({ ru: "Название", en: "Name", kk: "Атауы" })}>
-              <input value={displayName} onChange={(event) => onDisplayName(event.target.value)} className="field" maxLength={32} />
-            </Field>
+            <AssistantNameField key={nameAccount ?? "guest"} saved={displayName} enabled={!!nameAccount} loading={nameLoading} onSave={onDisplayName} />
             <div className="mt-4 flex rounded-2xl border border-line p-1">
               {(["dark", "light"] as const).map((mode) => (
                 <button
@@ -440,6 +444,56 @@ function ClearLocal({ onClear }: { onClear: () => Promise<void> | void }) {
       </AlertDialog.Root>
     </div>
   );
+}
+
+function AssistantNameField({ saved, enabled, loading, onSave }: {
+  saved: string | null;
+  enabled: boolean;
+  loading: boolean;
+  onSave: (name: string) => Promise<void>;
+}) {
+  const tx = useTx();
+  const [draft, setDraft] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [feedback, setFeedback] = useState<"saved" | "error" | null>(null);
+  const value = draft ?? saved ?? "";
+  const clean = cleanAssistantName(value);
+  const unchanged = (clean || null) === saved;
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (saving || loading || !enabled || unchanged) return;
+    setSaving(true);
+    setFeedback(null);
+    try {
+      await onSave(clean);
+      setDraft(null);
+      setFeedback("saved");
+    } catch {
+      setFeedback("error");
+    } finally {
+      setSaving(false);
+    }
+  }
+  return <form onSubmit={submit}>
+    <Field label={tx({ ru: "Имя ассистента", en: "Assistant name", kk: "Көмекшінің аты" })}>
+      <input value={value} placeholder={DEFAULT_NAME} onChange={event => {
+        setDraft([...event.target.value].slice(0, ASSISTANT_NAME_LIMIT).join(""));
+        setFeedback(null);
+      }} className="field" disabled={!enabled || loading || saving} />
+    </Field>
+    <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+      <span className="text-sm text-muted">{enabled
+        ? tx({ ru: "Синхронизируется с аккаунтом", en: "Synced with your account", kk: "Аккаунтыңызбен синхрондалады" })
+        : tx({ ru: "Войдите, чтобы изменить имя", en: "Sign in to change the name", kk: "Атты өзгерту үшін кіріңіз" })}</span>
+      {enabled ? <button type="submit" className="press rounded-xl border border-line px-3 py-2 text-sm disabled:opacity-50" disabled={saving || loading || unchanged}>
+        {saving
+          ? tx({ ru: "Сохраняю…", en: "Saving…", kk: "Сақталуда…" })
+          : tx({ ru: "Сохранить", en: "Save", kk: "Сақтау" })}
+      </button> : null}
+    </div>
+    {feedback === "error" ? <p role="alert" className="mt-2 text-sm">{tx({ ru: "Имя не сохранилось. Попробуйте ещё раз.", en: "Could not save the name. Try again.", kk: "Ат сақталмады. Қайталап көріңіз." })}</p>
+      : feedback === "saved" ? <p role="status" className="mt-2 text-sm text-muted">{tx({ ru: "Имя сохранено", en: "Name saved", kk: "Ат сақталды" })}</p> : null}
+  </form>;
 }
 
 function Field({ label, children }: { label: string; children: ReactNode }) {

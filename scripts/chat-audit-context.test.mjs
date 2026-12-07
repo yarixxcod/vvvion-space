@@ -50,3 +50,30 @@ test("image defaults require a catalog model and do not override an explicit amb
   assert.equal(requestedImageModel("Выбираю несуществующую", catalog, "canvas-fast"), null);
   assert.equal(requestedImageModel("Нарисуй кота", catalog, "not-in-catalog"), null);
 });
+
+test("everyday web, existing-image and image-generation requests route without a manual search toggle", () => {
+  for (const prompt of [
+    "Поищи мне таблетки в Алматы", "Можешь, пожалуйста, найти где купить этот препарат?",
+    "Can you find me pharmacies in Warsaw?", "Қайдан сатып аламын?", "Где купить этот адаптер?",
+  ]) {
+    assert.equal(chatIntent(prompt).web, true, prompt);
+    assert.equal(chatIntent(prompt).image, false, prompt);
+  }
+  for (const prompt of ["Найди ошибку в коде", "Найди мне максимум функции", "Найди мой файл на Диске"]) {
+    assert.equal(chatIntent(prompt).web, false, prompt);
+  }
+  assert.equal(chatIntent("Найди и прикрепи мем про сон").webImage, true);
+  assert.equal(chatIntent("Скачай фото кота и кинь сюда").webImage, true);
+  assert.equal(chatIntent("Сгенерируй обложку альбома").image, true);
+  assert.equal(chatIntent("Create a banner for a photo exhibition").image, true);
+});
+
+test("approved MCP remains selectable without suppressing unrelated public search", async () => {
+  const { chooseChatMcp } = await import("../src/lib/ai/chat-intent.ts");
+  const docs = { mode: "auto", url: "https://docs.example.com/mcp", label: "Example Docs", enabledTools: ["find_document"] };
+  const weather = { mode: "always", url: "https://weather.example.com/mcp", label: "Weather MCP", enabledTools: ["conditions"] };
+  assert.deepEqual(chooseChatMcp([docs, weather], "Поищи мне таблетки", true), []);
+  assert.deepEqual(chooseChatMcp([docs, weather], "Найди тему в Example Docs", true), [docs]);
+  assert.deepEqual(chooseChatMcp([docs, weather], "Вызови find_document для статьи", false), [docs]);
+  assert.deepEqual(chooseChatMcp([docs, weather], "Сколько градусов в Алматы?", false), [weather]);
+});

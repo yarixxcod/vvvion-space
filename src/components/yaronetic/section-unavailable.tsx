@@ -1,8 +1,7 @@
-import { Component, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Component, useEffect, type ReactNode } from "react";
 import { CloudOff, Frown, RotateCw, X } from "lucide-react";
-import { toast, useSonner } from "sonner";
 import { useTx } from "@/lib/lang";
-import { isNetworkError } from "@/lib/load-error";
+import { isNetworkError, NETWORK_NOTICE } from "@/lib/load-error";
 
 export function SectionUnavailable({ retry, dismiss, network = true }: {
   retry?: () => void;
@@ -48,8 +47,6 @@ export class SectionBoundary extends Component<{ children: ReactNode }, { failed
   }
 }
 
-const NETWORK_NOTICE = "vvvion:network-notice";
-
 export function FriendlyErrorText({ error }: { error: string }) {
   const tx = useTx();
   const network = isNetworkError(error);
@@ -57,38 +54,4 @@ export function FriendlyErrorText({ error }: { error: string }) {
     if (network) window.dispatchEvent(new Event(NETWORK_NOTICE));
   }, [network]);
   return network ? tx({ ru: "Не удалось связаться с сервером.", en: "Could not reach the server.", kk: "Сервермен байланысу мүмкін болмады." }) : error;
-}
-
-/** Existing action toasts can surface rejected fetches without breaking the active form or route. */
-export function NetworkNotices() {
-  const { toasts } = useSonner();
-  const [notice, setNotice] = useState<number>(0);
-  const seen = useRef(new Set<string | number>());
-  useLayoutEffect(() => {
-    const show = () => setNotice(Date.now());
-    window.addEventListener(NETWORK_NOTICE, show);
-    return () => window.removeEventListener(NETWORK_NOTICE, show);
-  }, []);
-  useLayoutEffect(() => {
-    const next = new Set(toasts.map((item) => item.id));
-    let found = false;
-    for (const item of toasts) {
-      if (seen.current.has(item.id) || !(isNetworkError(item.title) || isNetworkError(item.description))) continue;
-      toast.dismiss(item.id);
-      found = true;
-    }
-    seen.current = next;
-    if (found) setNotice(Date.now());
-  }, [toasts]);
-  useEffect(() => {
-    if (!notice) return;
-    const timeout = window.setTimeout(() => setNotice(0), 6500);
-    return () => window.clearTimeout(timeout);
-  }, [notice]);
-  if (!notice) return null;
-  return <div className="pointer-events-none fixed inset-0 z-[160] grid place-items-center">
-    <div className="pointer-events-auto">
-      <SectionUnavailable dismiss={() => setNotice(0)} />
-    </div>
-  </div>;
 }

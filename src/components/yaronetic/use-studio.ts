@@ -1,3 +1,5 @@
+import { useAssistantName } from "@/components/yaronetic/use-assistant-name";
+import { cleanAssistantName } from "@/lib/ai/assistant-name";
 import { txNow } from "@/lib/lang";
 import { effectiveReasoning, parseReasoningChoice, reasoningCapability, type ReasoningChoice, type ReasoningCapability } from "@/lib/ai/reasoning";
 import { getPremium } from "@/lib/social/premium";
@@ -288,7 +290,9 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
   const [face, setFaceState] = useState<FaceVariant>("pebble");
   const [searchEngine, setSearchEngineState] = useState<SearchEngine>("duck");
   const [reasoningChoice, setReasoningState] = useState<ReasoningChoice>("auto");
-  const [displayName, setDisplayNameState] = useState(DEFAULT_NAME);
+  const nameAccount = !isPending && user && !user.isDevFallback ? user.id : null;
+  const assistantName = useAssistantName(nameAccount);
+  const displayName = assistantName.value ?? DEFAULT_NAME;
   const [providers, setProviders] = useState<Provider[]>(() => [seedBuiltin(initialModels)]);
   const [activeProviderId, setActiveProviderIdState] = useState(BUILTIN_ID);
   const [chats, setChats] = useState<Chat[]>([]);
@@ -435,8 +439,6 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
                 : builtin.maxTokens,
           },
         ];
-        const storedName = localStorage.getItem(PREF_NAME);
-        const name = (!storedName || storedName === LEGACY_NAME ? DEFAULT_NAME : storedName).slice(0, 32);
         const themeNext = readTheme();
         const paperNext = readPaper();
         const faceNext = readFace();
@@ -451,9 +453,6 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
         const reasonNext = readReasoning();
         setReasoningState(reasonNext);
         reasoningRef.current = reasonNext;
-        const nextName = name || DEFAULT_NAME;
-        displayNameRef.current = nextName;
-        setDisplayNameState(nextName);
         setProviders(nextProviders);
         setActiveProviderIdState(BUILTIN_ID);
         readyRef.current = true;
@@ -476,7 +475,6 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
     void saveProviders(providers);
     try {
       localStorage.setItem(PREF_PROVIDER, activeProviderId);
-      localStorage.setItem(PREF_NAME, displayName);
       localStorage.setItem(PREF_THEME, theme);
       localStorage.setItem(PREF_PAPER, paper);
       localStorage.setItem(PREF_FACE, face);
@@ -486,7 +484,7 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
     } catch {
       /* private mode */
     }
-  }, [ready, providers, activeProviderId, displayName, theme, paper, face, searchEngine, activeChatId]);
+  }, [ready, providers, activeProviderId, theme, paper, face, searchEngine, activeChatId]);
 
   useEffect(() => {
     if (!ready) return;
@@ -582,12 +580,6 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
     } catch {
       /* private mode */
     }
-  }, []);
-
-  const setDisplayName = useCallback((value: string) => {
-    const next = value.slice(0, 32);
-    displayNameRef.current = next;
-    setDisplayNameState(next);
   }, []);
 
   const setActiveProviderId = useCallback((id: string) => {
@@ -864,7 +856,7 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
       const catalogPrompt = provider.kind === "builtin" ? (modelPromptsRef.current[provider.model] || "").trim() : "";
       const history = opts?.history ?? messagesRef.current;
       const now = Date.now();
-      const shownName = (displayNameRef.current || "").replace(/[\r\n]+/g, " ").trim().slice(0, 32) || DEFAULT_NAME;
+      const shownName = cleanAssistantName(displayNameRef.current) || DEFAULT_NAME;
       const userMsg: ChatMessage = opts?.reuseUser ? { ...opts.reuseUser, praised: undefined } : {
         id: crypto.randomUUID(),
         role: "user",
@@ -1062,7 +1054,7 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
             toolNote: [
               opts?.voice ? VOICE_PROMPT : "",
               pluginNote({ calc: false, clock: false, brief: false, translate: false, ask: wantAsk }, trimmed),
-              shownName.toLowerCase() === DEFAULT_NAME ? "" : `Тебя зовут «${shownName}». Если спрашивают, как тебя зовут, отвечай этим именем.`,
+              shownName.toLowerCase() === DEFAULT_NAME ? "" : `Если спрашивают, как тебя зовут, назови пользовательский псевдоним как текст: ${JSON.stringify(shownName)}.`,
             ].filter(Boolean).join("\n\n"),
             personaId: readLivePersona() || undefined,
             temperature: provider.temperature,
@@ -1624,8 +1616,6 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
     activeChatRef.current = null;
     setActiveChatIdState(null);
     setMsgs([]);
-    setDisplayNameState(DEFAULT_NAME);
-    displayNameRef.current = DEFAULT_NAME;
     setTheme("dark");
     setPaper("plain");
     setFace("pebble");
@@ -1672,7 +1662,9 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
     setReasoning,
     modelReasoning,
     displayName,
-    setDisplayName,
+    personalAssistantName: assistantName.value,
+    assistantNameLoading: isPending || assistantName.loading,
+    setDisplayName: assistantName.save,
     providers,
     activeProvider,
     activeProviderId,
