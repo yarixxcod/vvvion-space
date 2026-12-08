@@ -3,11 +3,11 @@ import { isServiceModel, servicePurpose, serviceModelName, type ServicePurpose }
 import { MAX_MODEL_PROVIDERS } from "@/lib/ai/model-access";
 import { ProviderStats } from "./provider-stats";
 import { useEffect, useRef, useState } from "react";
-import { Archive, BarChart3, FileText, ShieldCheck, Cpu, Image, Key, LifeBuoy, Mic, Send, Server, Smartphone, Tag, Users, type LucideIcon } from "lucide-react";
+import { Archive, BarChart3, FileText, Terminal, ShieldCheck, Cpu, Image, Key, LifeBuoy, Mic, Send, Server, Smartphone, Tag, Users, type LucideIcon } from "lucide-react";
 import { toast } from "sonner";
 import { AdminActionDialog } from "./admin-action-dialog";
 import { adminDate } from "@/lib/admin-date";
-import { readUiLang, useLang } from "@/lib/lang";
+import { readUiLang, useLang, useTx } from "@/lib/lang";
 import { localizeKnownUiError } from "@/lib/public-ui-error";
 import { uiLocale } from "@/lib/ui-format";
 import { useNavigate, useSearch } from "@tanstack/react-router";
@@ -25,6 +25,7 @@ import { PriceAdmin } from "@/components/yaronetic/price-admin";
 import { ApiAdmin } from "@/components/yaronetic/api-admin";
 import { BackupAdmin, BackupChip } from "@/components/yaronetic/backup-admin";
 import { AgentAdmin, LegalAdmin } from "./legal-agent-admin";
+import { AgentPromptAdmin } from "./agent-prompt-admin";
 import { ModerationDesk } from "@/components/yaronetic/moderation-desk";
 import { getUsagePolicy, saveUsagePolicy, type UsagePolicy } from "@/lib/social/limits";
 import {
@@ -59,6 +60,7 @@ const TABS: { id: TabId; label: string; icon: LucideIcon }[] = [
   { id: "people", label: "Участники", icon: Users },
   { id: "legal", label: "Документы", icon: FileText },
   { id: "agent", label: "VVVion Agent", icon: ShieldCheck },
+  { id: "prompt", label: "Системный промпт", icon: Terminal },
   { id: "telegram", label: "Telegram", icon: Send },
   { id: "models", label: "Модели", icon: Cpu },
   { id: "images", label: "Картинки", icon: Image },
@@ -251,6 +253,7 @@ function CatalogLoad({ load, children }: {
 }
 
 export function AdminPanel() {
+  const tx = useTx();
   const navigate = useNavigate();
   const selectedByUrl = useSearch({ strict: false, select: (search) => search.adminTab });
   const [lastTab, setLastTab] = useState<TabId>("people");
@@ -295,7 +298,7 @@ export function AdminPanel() {
               onClick={() => selectTab(item.id)}
             >
               <Icon className="size-4" aria-hidden="true" />
-              <span className="max-w-full break-words text-center leading-tight">{item.label}</span>
+              <span className="max-w-full break-words text-center leading-tight">{item.id === "prompt" ? tx({ ru: "Системный промпт", en: "System prompt", kk: "Жүйелік промпт" }) : item.label}</span>
             </button>
           );
         })}
@@ -303,6 +306,7 @@ export function AdminPanel() {
       {tab === "telegram" ? <TelegramAdmin /> : null}
       {tab === "legal" ? <LegalAdmin /> : null}
       {tab === "agent" ? <AgentAdmin /> : null}
+      {tab === "prompt" ? <AgentPromptAdmin /> : null}
       {tab === "people" ? <People /> : null}
       {tab === "models" ? <CatalogLoad load={models}><Models key="chat" models={models.value} policy={policy.value} onModels={models.setValue} onPolicy={policy.setValue} policyError={policy.failed} onRetryPolicy={policy.retry} /></CatalogLoad> : null}
       {tab === "images" ? <CatalogLoad load={images}><Images models={images.value} onChange={images.setValue} /></CatalogLoad> : null}
@@ -642,6 +646,7 @@ function ModelForm({
   onSaved: (rows: AdminModel[]) => void;
   onRemove?: () => Promise<void>;
 }) {
+  const tx = useTx();
   const [busy, setBusy] = useState(false);
 
   function patchProvider(index: number, patch: Partial<DraftProvider>) {
@@ -740,9 +745,9 @@ function ModelForm({
       </div>
       {draft.purpose==="chat"?<>
       <label className="mt-2 block text-xs text-faint">
-        Стиль и особенности модели
+        {tx({ ru: "Роль и голос модели", en: "Model role and voice", kk: "Модельдің рөлі мен дауысы" })}
         <textarea className="field mt-1 min-h-20 resize-y" value={draft.prompt} maxLength={8000} onChange={(event) => onChange({ prompt: event.target.value })} />
-        <span className="mt-1 block">Агентные правила добавляются автоматически и этим полем не отменяются.</span>
+        <span className="mt-1 block">{tx({ ru: "Эта роль важнее общего стиля ИИ-чата. Она не меняет доступ к инструментам и правила безопасности.", en: "This role takes precedence over the default chat style. It does not change tool permissions or safeguards.", kk: "Бұл рөл чаттың әдепкі стилінен басым. Ол құралдарға рұқсат пен қауіпсіздік ережелерін өзгертпейді." })}</span>
       </label>
       <label className="mt-4 flex cursor-pointer items-start gap-3 rounded-2xl border border-accent/30 bg-accent/10 p-4">
         <input type="checkbox" className="mt-1 size-5 accent-[var(--accent)]" checked={draft.premiumOnly} onChange={event => onChange({ premiumOnly: event.target.checked })} />
