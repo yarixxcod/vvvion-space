@@ -5,6 +5,33 @@ import * as searchGuard from "../src/lib/ai/search-intent-guard.ts";
 import { defaultRequestedImageModel } from "../src/lib/ai/chat-intent.ts";
 import { directDiskSave, plannerMessages, readSemanticPlan, runSemanticPlanner, selectPlannedConnections } from "../src/lib/ai/semantic-plan.ts";
 
+const cowork = "Найди бесплатные коворкинги в Питере";
+const coworkSave = cowork + " и сохрани результат на мой Диск";
+
+test("clear lookup, compound action and follow-up bypass the model without broadening consent", () => {
+  assert.equal(searchGuard.guardPublicSearchIntent([], cowork)?.brief, "бесплатные коворкинги в Питере");
+  assert.equal(searchGuard.guardPublicSearchIntent([], "Найди ошибку в этом коде"), null);
+  assert.equal(searchGuard.guardPublicSearchIntent([], "Найди корни этого уравнения"), null);
+  assert.equal(searchGuard.guardPublicSearchIntent([], "Найди: бесплатные коворкинги в Питере")?.lane, "web");
+  assert.deepEqual(searchGuard.directResearchSave([], coworkSave), {
+    lane: "disk_write", target: "file", brief: "бесплатные коворкинги в Питере", research: true,
+  });
+  assert.equal(searchGuard.directResearchSave([], cowork + ". Запиши в файл")?.research, true);
+  assert.equal(searchGuard.directResearchSave([], cowork + " и не сохраняй на диск"), null);
+  assert.equal(searchGuard.directResearchSave([], cowork + " и сохрани результат, но не на Диск"), null);
+  assert.equal(directDiskSave("Сохрани результат, но не на Диск"), null);
+  assert.equal(searchGuard.directResearchSave([], cowork + " и сразу сохрани результат на Диск")?.research, true);
+  assert.equal(searchGuard.directResearchSave([], "«" + coworkSave + "»"), null);
+  const save = "Теперь сохрани это на Диск, ничего не выдумывай";
+  const history = [
+    { role: "user", content: cowork },
+    { role: "assistant", content: "Неподтверждённый черновик" },
+    { role: "user", content: save },
+  ];
+  assert.equal(searchGuard.directResearchSave(history, save)?.brief, "бесплатные коворкинги в Питере");
+  assert.equal(searchGuard.directResearchSave(history.slice(1), save), null);
+});
+
 const photo = "Привет найди мне фотку самого уродливого животного";
 
 test("plans are validated semantically, not by trigger words", () => {
@@ -118,6 +145,7 @@ function loadFixture(path, mocks = {}) {
 
 test("real chat handler routes contextual photo, generation and web through bounded planner", async () => {
   const calls = [];
+  let signedIn = true;
   const publicResult = { title: "Fixture", url: "https://example.test/photo", snippet: "fixture" };
   let diskIndex = 0;
   let savedText = "";
@@ -155,7 +183,7 @@ test("real chat handler routes contextual photo, generation and web through boun
       return { text: "У меня нет доступа к поиску", reason: "", reactionReady: false };
     } },
     "@/lib/ai/disk-tools.server": { prepareDiskTools: async (_user, text, _onImage, _signal, mode) => {
-      assert.ok([researchRequest, "Положи мне на диск этот научный факт", "Теперь это отдельным файлом"].includes(text));
+      assert.ok([coworkSave, researchRequest, "Положи мне на диск этот научный факт", "Теперь это отдельным файлом"].includes(text));
       assert.equal(mode.plannedWrite, true);
       return {
         tools: [{ function: { name: "save_my_text" } }],
@@ -168,6 +196,9 @@ test("real chat handler routes contextual photo, generation and web through boun
       tools: [{ function: { name: "fetch_url" } }],
       invoke: (name, args) => {
         calls.push([name, args.url]);
+        if (args.url === "https://verified.test/cowork") return JSON.stringify({
+          text: "Публичная страница городского пространства. Здесь открыт коворкинг, вход бесплатный по предварительной записи. Адрес и расписание указаны на сайте организатора.",
+        });
         if (args.url === "https://blocked.test/catalog") return '{"error":"HTTP 403"}';
         if (args.url === "https://verified.test/catalog") return JSON.stringify({
           text: researchAvailable ? "Каталог Алматы. Товар A, цена 780 ₸ за упаковку." : "Каталог Алматы. Цены не опубликованы.",
@@ -189,6 +220,10 @@ test("real chat handler routes contextual photo, generation and web through boun
       searchWeb: async (query, engine) => {
         calls.push(["search", query]);
         selectedEngines.push(engine);
+        if (query.includes("коворкинги в Питере")) return {
+          sources: [{ title: "Городской коворкинг", url: "https://verified.test/cowork", snippet: "Свободный вход" }],
+          summary: { status:"found", requested:engine, used:[engine], durationMs:10, query, attempts:[] },
+        };
         if (query.startsWith("препараты для носа") || query.includes("задолженности носа")) {
           return { sources: [
             { title: "Заблокированная страница", url: "https://blocked.test/catalog", snippet: "999999 ₸" },
@@ -204,7 +239,7 @@ test("real chat handler routes contextual photo, generation and web through boun
     "@/lib/ai/scenario-prompt.server": { readScenarioFlag: () => false },
     "@/lib/ai/memory": { isAboutUser: () => false, memoryNote: () => "" },
     "@/lib/ai/mcp-settings.server": { loadAccountMcp: async () => [] },
-    "@/lib/auth/verify.server": { getSessionUser: async () => ({ id: "fixture-user" }) },
+    "@/lib/auth/verify.server": { getSessionUser: async () => signedIn ? { id: "fixture-user" } : null },
     "@/lib/mirror-identity.server": { clientAddress: () => "fixture", mirrorContext: { getStore: () => undefined } },
     "@/lib/ai/api-error": { readApiFailure: () => "" },
     "@/lib/ai/guest.server": { withGuestCookie: response => response },
@@ -314,6 +349,25 @@ test("real chat handler routes contextual photo, generation and web through boun
   assert.match(calls.at(-2)[1], /Ксилометазолин.*Цитрамон/);
   assert.equal(selectedEngines.at(-1), "tinyfish");
   assert.equal(routerAttempts, before);
+  const beforeCoworkPlanner = routerAttempts;
+  const lookupOnly = await run([cowork], enabled);
+  assert.match(lookupOnly, /https:\/\/verified\.test\/cowork/);
+  const combined = await run([coworkSave], { ...enabled, files: true });
+  assert.match(combined, /event: sources/);
+  assert.match(combined, /fixture-note/);
+  assert.match(savedText, /https:\/\/verified\.test\/cowork/);
+  savedText = "";
+  const diskOff = await run([coworkSave], { ...enabled, files: false });
+  assert.match(diskOff, /Доступ к Диску выключен/);
+  assert.match(diskOff, /Публичная страница/);
+  assert.equal(savedText, "");
+  signedIn = false;
+  const noMirrorSession = await run([coworkSave], { ...enabled, files: true });
+  assert.match(noMirrorSession, /Войдите в аккаунт/);
+  assert.match(noMirrorSession, /Публичная страница/);
+  assert.equal(savedText, "");
+  signedIn = true;
+  assert.equal(routerAttempts, beforeCoworkPlanner);
   const written = await run([researchRequest], { ...enabled, files: true });
   assert.match(written, /event: sources/);
   assert.match(written, /fixture-note/);

@@ -47,9 +47,9 @@ function decodeSemanticPlan(output: string): Record<string, unknown> | null {
 /** Recognize a direct request to save content to the user's Disk. */
 export function directDiskSave(text: string): SemanticPlan | null {
   const task = text.trim();
-  if (task.length > 500 || /[\n\x60«»"<>]|https?:\/\/|(?:^|\s)(?:не|нельзя|пример|цитат\p{L}*|команд\p{L}*)(?=$|[^\p{L}])/iu.test(task)) return null;
-  const command = /^(?:пожалуйста[, ]+)?(?:положи|сохрани|запиши|записать|перенеси|выпиши|занеси|собери|подбери)(?:\s+мне)?\s+(.+)$/iu.exec(task);
-  if (!command || !/(?:^|\s)на\s+(?:(?:мой|личный|мега)\s+)?(?:мегадиск|диск)(?=$|[\s.!?])/iu.test(command[1])) return null;
+  if (task.length > 500 || /[\n\x60«»"<>]|https?:\/\/|(?:^|\s)(?:пример|цитат\p{L}*|команд\p{L}*)(?=$|[^\p{L}])/iu.test(task)) return null;
+  const command = /^(?:(?:а\s+теперь|теперь|и|ну|давай|бро|пожалуйста)[,\s]+)*(?:положи|сохрани|запиши|записать|перенеси|выпиши|занеси|собери|подбери|закинь|выгрузи|оформи|сделай|создай|подготовь)(?:\s+мне)?\s+(.+)$/iu.exec(task);
+  if (!command || !/(?:^|\s)на\s+(?:(?:мой|личный|мега)\s+)?(?:мегадиск(?:е)?|диск(?:е)?)(?=$|[^\p{L}\p{N}_])/iu.test(command[1])) return null;
   if (/(?:^|\s)папк\p{L}*(?=$|[^\p{L}])/iu.test(command[1])) return null;
   const plan = readSemanticPlan(JSON.stringify({ lane: "disk_write", authorization: task }), task);
   return plan.lane === "disk_write" ? plan : null;
@@ -111,7 +111,7 @@ export function readSemanticPlan(output: string, userAsk: string, { privateInput
   const current = normalized(userAsk);
   if (lane === "image" || lane === "disk_write") {
     // This negative check blocks side effects only; it never selects a tool.
-    const declined = /(?:^|[^\p{L}])(?:не\s+(?:надо|нужно|стоит|хочу|рисуй|рисовать|генерируй|генерировать|сгенерируй|создавай|создать|сохраняй|сохранять|сохрани|записывай|записать|меняй|изменяй|правь|редактируй|обновляй|трогай|трогать|делай)|без\s+(?:генерации|сохранения|изменений)|(?:do\s+not|don['’]t|never|without)\s+(?:actually\s+)?(?:draw|generate|make|create|save|write|edit|change|modify|touch)|сурет\s+салма|сақтама|жасама|өзгертпе)(?!\p{L})/iu;
+    const declined = /(?:^|[^\p{L}])(?:не\s+(?:надо|нужно|стоит|хочу|рисуй|рисовать|генерируй|генерировать|сгенерируй|создавай|создать|сохраняй|сохранять|сохрани|записывай|записать|меняй|изменяй|правь|редактируй|обновляй|трогай|трогать|делай)|не\s+(?:на|в)\s+(?:(?:мой|личный)\s+)?(?:мегадиск|диск)|без\s+(?:генерации|сохранения|изменений)|(?:do\s+not|don['’]t|never|without)\s+(?:actually\s+)?(?:draw|generate|make|create|save|write|edit|change|modify|touch)|сурет\s+салма|сақтама|жасама|өзгертпе)(?!\p{L})/iu;
     const quote = normalized(authorization).replace(/[.!?…]+$/u, "");
     const task = current.replace(/[.!?…]+$/u, "");
     const safeLength = task.length < 36 ? quote === task && quote.length >= 6

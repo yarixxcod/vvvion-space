@@ -25,7 +25,7 @@ import { prepareMcp } from "@/lib/ai/mcp.server";
 import { loadAccountMcp } from "@/lib/ai/mcp-settings.server";
 import { defaultRequestedImageModel, requestedImageModel } from "@/lib/ai/chat-intent";
 import { privateImageBrief, quickImageIntent, readImageQuestion } from "@/lib/ai/image-choice.server";
-import { directPublicPage, explicitlyNoPublicSearch, guardPublicSearchIntent } from "@/lib/ai/search-intent-guard";
+import { directPublicPage, directResearchSave, explicitlyNoPublicSearch, guardPublicSearchIntent } from "@/lib/ai/search-intent-guard";
 import { directDiskSave, plannerMessages, runSemanticPlanner, safeResearchText, selectPlannedConnections, type SemanticPlan } from "@/lib/ai/semantic-plan";
 import { fitChatContext, rejectsContextLength, resolveChatTokenBudget, verifiedRouteCaps } from "@/lib/ai/chat-context";
 import { peekBenchContext } from "@/lib/ai/bench.server";
@@ -87,7 +87,7 @@ type AgentChoice = { autonomy: "auto" | "ask"; web: boolean; image: boolean; fil
 
 function readAgent(body: ChatBody): AgentChoice {
   const row = body.agent && typeof body.agent === "object" ? body.agent as Record<string, unknown> : null;
-  if (!row) return { autonomy: "ask", web: false, image: false, files: body.diskAccess === true, fallback: false };
+  if (!row) return { autonomy: "ask", web: true, image: false, files: body.diskAccess === true, fallback: false };
   return {
     autonomy: row.autonomy === "ask" ? "ask" : "auto",
     web: row.web !== false,
@@ -1227,7 +1227,9 @@ async function handleChatRequest(request: Request, verified?: { mobileActorId: s
         // Account preferences are policy gates; a bounded, no-tool model call
         // decides which single capability lane applies to the current task.
         const privateInput = typeof lastUser?.content !== "string" || fullAsk !== contentToText(lastUser?.content).trim() || fullAsk.length > 4_000;
-        const scenario = readScenarioFlag(body);
+        const directSave = directDiskSave(userAsk);
+        const quickResearch = directResearchSave(messages, userAsk, directSave);
+        const scenario = readScenarioFlag(body) && !quickResearch;
         const imageScope = actorUser ? { actor: actorUser, chat: track?.chatId || "" } : null;
         const selection = imageScope && !privateInput && !scenario ? readImageQuestion(imageScope, messages) : null;
         const replyImmediately = (text: string) => seal(sseResponse(holdStream(
@@ -1236,7 +1238,7 @@ async function handleChatRequest(request: Request, verified?: { mobileActorId: s
         if (selection?.kind === "cancelled") return replyImmediately(tx("Генерация отменена.", "Generation cancelled.", "Генерация тоқтатылды."));
         if (selection?.kind === "expired") return replyImmediately(tx("Выбор модели устарел. Отправьте описание снова.", "This model picker expired. Send the image description again.", "Модель таңдау мерзімі өтті. Сипаттаманы қайта жіберіңіз."));
         const quickImage = !scenario && !selection ? quickImageIntent(userAsk, privateInput) : null;
-        const quickDisk = !scenario && !selection && !quickImage ? directDiskSave(userAsk) : null;
+        const quickDisk = !scenario && !selection && !quickImage ? quickResearch ?? directSave : null;
         const quickPage = !scenario && !selection && !quickImage && !quickDisk ? directPublicPage(userAsk, privateInput) : null;
         const quickLookup = !scenario && !selection && !quickImage && !quickDisk && !quickPage
           ? guardPublicSearchIntent(messages, userAsk, { privateInput }) : null;
@@ -1323,8 +1325,8 @@ async function handleChatRequest(request: Request, verified?: { mobileActorId: s
             .find(text => text.length >= 35 && safeResearchText(text) && needsPublicEvidence(text)) : undefined;
         const researchTask = plan.lane === "disk_write" &&
           (plan.research || needsPublicEvidence(userAsk) || previousResearchTask)
-          ? (needsPublicEvidence(userAsk) ? userAsk : previousResearchTask || plan.brief || userAsk) : "";
-        const reportUrl = researchTask.match(/https:\/\/[^\s<>"`]+/u)?.[0];
+          ? (quickResearch?.brief || (quickResearch?.url ? userAsk : "") || (needsPublicEvidence(userAsk) ? userAsk : previousResearchTask || plan.brief || userAsk)) : "";
+        const reportUrl = quickResearch?.url ?? researchTask.match(/https:\/\/[^\s<>"`]+/u)?.[0];
         const researchQuery = researchTask.replace(/https?:\/\/[^\s]+/giu, " ")
           .replace(/^(?:пожалуйста[, ]+)?(?:выпиши|сохрани|запиши|собери|положи|занеси|подбери)(?:\s+мне)?\s*/iu, "")
           .replace(/(?:^|\s)на\s+(?:(?:мой|личный|мега)\s+)?(?:мегадиск|диск)(?=$|[^\p{L}])/giu, " ")
@@ -1334,7 +1336,7 @@ async function handleChatRequest(request: Request, verified?: { mobileActorId: s
         if (researchTask && (noSearch || (!agent.web && !webOverride) || privateInput ||
             !safeResearchText(userAsk) || !safeResearchText(researchTask) || !safeResearchText(researchQuery))) {
           return replyImmediately(tx(
-            "Для этого файла нужны проверенные веб-источники. Сейчас поиск для запроса недоступен, поэтому файл не создан.",
+            "Для этого файла нужны проверенные веб-источники. Сейчас поиск для запроса недоступен, поэтому файл не создан. Если поиск выключен, включите его в настройках ИИ-агента.",
             "This file needs verified web sources. Search is unavailable for this request, so no file was created.",
             "Бұл файл үшін тексерілген веб-дереккөздер керек. Іздеу қолжетімсіз болғандықтан, файл жасалмады.",
           ));
@@ -1360,11 +1362,11 @@ async function handleChatRequest(request: Request, verified?: { mobileActorId: s
         const diskMutation = plan.lane === "disk_write" || scenario;
         const diskNeedsFile = plan.lane === "disk_write" && plan.target !== "folder";
         const wantDisk = Boolean(actorUser && agent.files && (plan.lane === "disk_read" || diskMutation));
-        if ((quickDisk || researchTask) && !wantDisk) return replyImmediately(actorUser
+        if (quickDisk && !researchTask && !wantDisk) return replyImmediately(actorUser
           ? tx("Доступ к Диску выключен. Включите его в настройках ИИ-агента.", "Disk access is off. Enable it in AI agent settings.", "Дискіге қолжетім өшірулі. Оны ЖИ агент баптауларынан қосыңыз.")
           : tx("Войдите в VVVion, чтобы сохранить файл на Диск.", "Sign in to VVVion to save a file to Disk.", "Файлды Дискіге сақтау үшін VVVion аккаунтына кіріңіз."));
         const wantWebTools = (agent.web || webOverride) && !privateInput &&
-          (plan.lane === "web" || plan.lane === "photo" || Boolean(toolbarQuery));
+          (plan.lane === "web" || plan.lane === "photo" || Boolean(toolbarQuery || researchTask));
         const wantWebImages = Boolean(actorUser && wantWebTools && plan.lane === "photo");
         const imageCandidate = Boolean(actorUser && agent.image && isImage);
         const wantCalendar = Boolean(actorUser && plan.lane === "calendar");
@@ -1449,7 +1451,11 @@ ${CHAT_CARD_GUIDE}`,
                 if (!remote && mcpEndpoints.length) {
                   return replyImmediately(tx("Подключение MCP не ответило. Инструмент не запускался.", "The MCP connection did not respond. The tool was not run.", "MCP қосылымы жауап бермеді. Құрал іске қосылған жоқ."));
                 }
-                const disk = wantDisk && actorUser ? await prepareDiskTools(actorUser, userText, part => pendingImages.push(part), signal, { autonomy: agent.autonomy, plannedWrite: plan.lane === "disk_write" }) : null;
+                const disk = wantDisk && actorUser ? await prepareDiskTools(actorUser, userText, part => pendingImages.push(part), signal, { autonomy: agent.autonomy, plannedWrite: plan.lane === "disk_write" }).catch(error => {
+                  if (!researchTask || signal.aborted) throw error;
+                  console.warn("[chat-tools] disk preparation failed during public research");
+                  return null;
+                }) : null;
                 const allowedReadTools = new Set(["my_files", "my_folders", "read_my_file"]);
                 const local = disk && !diskMutation ? {
                   ...disk, tools: disk.tools.filter(tool => allowedReadTools.has(tool.function.name)),
@@ -1615,7 +1621,7 @@ ${CHAT_CARD_GUIDE}`,
                           } finally { reader.releaseLock(); }
                         };
                         try {
-                          if (researchTask && local) {
+                          if (researchTask) {
                             const report = await collectResearchReport({
                               query: researchQuery || "Публичный источник", refinedQuery: refinedResearch, engine, fallback: agent.fallback,
                               url: reportUrl, priceTask: PRICE_INTENT.test(researchTask), search: searchWeb,
@@ -1634,6 +1640,15 @@ ${CHAT_CARD_GUIDE}`,
                               return;
                             }
                             signal.throwIfAborted();
+                            if (!local) {
+                              const reason = !actorUser
+                                ? tx("Войдите в аккаунт, чтобы сохранить файл на Диск.", "Sign in to save a file to Disk.", "Файлды Дискіге сақтау үшін аккаунтқа кіріңіз.")
+                                : !agent.files
+                                  ? tx("Доступ к Диску выключен в настройках этого сайта.", "Disk access is off in this site's settings.", "Осы сайттың баптауларында Дискіге қолжетім өшірулі.")
+                                  : tx("Диск сейчас недоступен.", "Disk is currently unavailable.", "Диск қазір қолжетімсіз.");
+                              await relay(streamFromText(reason + "\n\n" + report.markdown, undefined, "", sink, false, false));
+                              return;
+                            }
                             const name = `VVVion-источники-${new Date().toISOString().slice(0, 10)}.md`;
                             const step = { id: "research-save", tool: "save_my_text", label: "Сохраняю проверенные источники" };
                             push("step", { ...step, status: "running" });
@@ -1643,7 +1658,7 @@ ${CHAT_CARD_GUIDE}`,
                             push("step", { ...step, status: success ? "done" : "error" });
                             const result = success
                               ? tx("Сохранил проверенные фрагменты и ссылки. Список частичный.", "I saved the verified excerpts and links. The list is partial.", "Тексерілген үзінділер мен сілтемелер сақталды. Тізім ішінара.") + `\n\n[${saved.name || name}](${saved.url})`
-                              : saved.error || tx("Источники есть, но файл сохранить не удалось.", "Sources were found, but the file could not be saved.", "Дереккөздер табылды, бірақ файл сақталмады.");
+                              : (saved.error || tx("Источники есть, но файл сохранить не удалось.", "Sources were found, but the file could not be saved.", "Дереккөздер табылды, бірақ файл сақталмады.")) + "\n\n" + report.markdown;
                             if (limitNotice) push("limit", limitNotice);
                             await relay(streamFromText(result, undefined, "", sink, false, false));
                             return;
@@ -1803,8 +1818,8 @@ ${CHAT_CARD_GUIDE}`,
                           const planStep = [...steps].reverse().find((step) => step.id === "plan");
                           push("step", { id: "plan", tool: "plan", label: planStep?.label || "Думаю над задачей", status: "done" });
                           if (direct) {
-                            if (autoSearch && (sink.sources?.length ?? 0) > 0 &&
-                                /(?:нет доступа|не могу).{0,45}(?:интернет|поиск)|(?:no access|cannot access|can['’]t access).{0,40}(?:internet|web|search)|интернетке\s+қол\s+жетімділік\s+жоқ/iu.test(direct.text)) {
+                            if (searchSummary && (sink.sources?.length ?? 0) > 0 &&
+                                /(?:нет доступа|не могу|не смогу|не запускал\p{L}*).{0,55}(?:интернет|поиск)|(?:поиск|веб-поиск).{0,30}не запускал\p{L}*|(?:no access|cannot access|can['’]t access).{0,40}(?:internet|web|search)|интернетке\s+қол\s+жетімділік\s+жоқ/iu.test(direct.text)) {
                               direct.text = tx("Поиск выполнен. Ниже найденные источники.", "The search is complete. The sources are below.", "Іздеу аяқталды. Табылған дереккөздер төменде.");
                               direct.reason = "";
                               delete direct.reactionReady;

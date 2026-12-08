@@ -20,7 +20,7 @@ jobs:
           persist-credentials: false
       - name: Build linux/amd64 runtime image
         run: |
-          docker build --platform linux/amd64 \
+          docker build --platform linux/amd64 --build-arg "VVVION_BUILD_SHA=$GITHUB_SHA" \
             --label org.opencontainers.image.source=https://github.com/yarixxcod/vvvion-space \
             --label "org.opencontainers.image.revision=$GITHUB_SHA" \
             -t vvvion-smoke .
@@ -43,7 +43,7 @@ jobs:
             -e BETTER_AUTH_URL=http://127.0.0.1:18080 vvvion-smoke
           for attempt in {1..75}; do
             if curl -fsS --max-time 3 http://127.0.0.1:18080/api/health |
-               jq -e '.ok == true and .db == true' >/dev/null; then
+               jq -e --arg sha "$GITHUB_SHA" '.ok == true and .db == true and .commit == $sha' >/dev/null; then
               count=$(docker exec vvvion-smoke-db psql -v ON_ERROR_STOP=1 -U vvvion -d vvvion -Atc 'SELECT count(*) FROM _migrations')
               [[ "$count" =~ ^[1-9][0-9]*$ ]]
               node scripts/check-server-styles.mjs http://127.0.0.1:18080

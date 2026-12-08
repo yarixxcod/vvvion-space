@@ -47,6 +47,7 @@ export async function handleHealth(): Promise<Response> {
   } catch {
     db = false;
   }
-  const commit = process.env.VERCEL_GIT_COMMIT_SHA || "dev";
+  const build = process.env.VVVION_BUILD_SHA || process.env.VERCEL_GIT_COMMIT_SHA || "";
+  const commit = /^[a-f0-9]{40}$/i.test(build) ? build : "dev";
   return Response.json({ ok: true, commit, db });
 }

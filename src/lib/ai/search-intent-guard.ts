@@ -1,4 +1,4 @@
-import { readSemanticPlan, type SemanticPlan } from "./semantic-plan.ts";
+import { directDiskSave, readSemanticPlan, type SemanticPlan } from "./semantic-plan.ts";
 
 type Turn = { role?: string; content?: unknown };
 type SearchLane = "web" | "photo";
@@ -17,6 +17,11 @@ const PHOTO_VERB = /^(?:найди|найдите|поищи|поищите|ищ
 const REAL_PHOTO = /(?:^|[^\p{L}])(?:фото|фотограф\p{L}*|фотк\p{L}*|снимок|photo\p{L}*|фотосурет\p{L}*)(?=$|[^\p{L}])/iu;
 const IMPLICIT = /^(?:а\s+)?(?:сколько\s+(?:это\s+)?стоит|где\s+(?:это\s+)?(?:купить|заказать|прода[её]тся)|есть\s+ли\s+.+в\s+наличии|какая\s+(?:сейчас\s+)?цена|(?:what(?:'s| is) the|how much does .+ cost)|where (?:can i |to )buy|is .+ in stock|қанша тұрады|қайдан сатып)/iu;
 const RETRY_SCOPE = /^(?:(?:мне|нам|пожалуйста|это|их|его|её|онлайн|в\s+(?:интернете|сети|гугле|яндексе)|на\s+сайтах|по\s+сайтам|через\s+(?:поиск|гугл)|on(?:line| the web| the internet)|on google|for me|it|them|please|again|интернеттен|ғаламтордан|тағы)[\s,.!?:—-]*)+$/iu;
+const LOOKUP_VERB = /^(?:найди|найдите|поищи|поищите|ищи|ищите|подбери|подберите|find|search|look up|ізде|іздеңіз|тап|табыңыз)$/iu;
+const NON_WEB_SUBJECT = /^(?:это|его|её|ее|их|it|them|ответ|answer|ошибк\p{L}*|баг\p{L}*|опечатк\p{L}*|корни?|производн\p{L}*|решени\p{L}*|значени\p{L}*|сумм\p{L}*|подстрок\p{L}*|bug|error|mistake|root|solution)(?=$|[^\p{L}])|(?:^|[^\p{L}])(?:в\s+(?:этом|этих|привед[её]нном|прикрепл[её]нном)\s+(?:код|текст|файл|изображени|скрин)|в\s+коде|в\s+задаче|на\s+(?:скриншоте|картинке|фото)|in\s+(?:this|the|my)\s+(?:code|screenshot|image|text|file))(?=$|[^\p{L}])/iu;
+const SAVE_TAIL = /(?:\s*,?\s+(?:и|потом|затем|после этого|and then|then|and)\s+|[.!?;]\s*|\n+)(?:(?:пожалуйста|сразу)[,\s]+)*(?:сохрани(?:те)?|запиши(?:те)?|положи(?:те)?|закинь(?:те)?|занеси(?:те)?|выгрузи(?:те)?|записать|сохранить|save|write|put)(?=\s|$)[\s\S]{0,230}$/iu;
+const DISK_DESTINATION = /(?:^|\s)(?:на\s+(?:(?:мой|личный|мега)\s+)?(?:диск(?:е)?|мегадиск(?:е)?)|в\s+(?:(?:мой|личный)\s+)?(?:мегадиск|диск)|(?:to|on)\s+(?:my\s+|the\s+)?(?:disk|drive)|дискке)(?=$|[^\p{L}])/iu;
+const REFERENCE = /(?:^|[^\p{L}])(?:это|результат\p{L}*|найденное|список|эти\s+(?:данные|адреса|ссылки)|отдельным\s+файлом|those\s+results|that\s+list|results|it)(?=$|[^\p{L}])/iu;
 const LEADING_FILLER = /^(?:(?:мне|нам|пожалуйста|для\s+меня|me|us|please|for me|маған)[\s,]+)*/iu;
 
 export function explicitlyNoPublicSearch(text: string) { return NO_WEB.test(text); }
@@ -40,6 +45,11 @@ function classify(raw: string): { lane: SearchLane; brief?: string } | null {
     if (WEB.test(text) || LIVE.test(subject) || /^(?:(?:по|за|на)?гугли|google)(?=[\s,!?;:—-]|$)/iu.test(matched[0])) {
       if (!subject || RETRY_SCOPE.test(subject)) return { lane: "web" };
       return { lane: "web", brief: subject.replace(LEADING_FILLER, "").slice(0, 180) };
+    }
+    const topic = subject.replace(LEADING_FILLER, "");
+    if (LOOKUP_VERB.test(matched[0].replace(/[\s,:—-]+$/u, "")) && !NON_WEB_SUBJECT.test(topic) &&
+        (topic.match(/[\p{L}\p{N}]+/gu)?.length ?? 0) >= 2) {
+      return { lane: "web", brief: topic.slice(0, 180) };
     }
   }
   if (text.length >= 12 && IMPLICIT.test(text) && LIVE.test(text)) return { lane: "web", brief: text.slice(0, 180) };
@@ -78,5 +88,30 @@ export function guardPublicSearchIntent(
     if (!action) break;
     if (action.brief) return { lane: action.lane, brief: action.brief, target: "" };
   }
+  return null;
+}
+
+
+/** A public lookup and a Disk write are separate duties in the same request. */
+export function directResearchSave(history: readonly Turn[], request: string, disk = directDiskSave(request)): SemanticPlan | null {
+  if (request.length > 1_000 || /^\s*["'«“„>]/u.test(request) || /[`<>]/u.test(request) || META.test(request)) return null;
+  const save = SAVE_TAIL.exec(request);
+  const authorized = readSemanticPlan(JSON.stringify({ lane: "disk_write", authorization: request }), request).lane === "disk_write";
+  if (save && authorized && (DISK_DESTINATION.test(save[0]) || /(?:^|\s)в\s+(?:(?:отдельный|текстовый)\s+)?(?:markdown[- ]?)?файл(?=$|[^\p{L}])/iu.test(save[0]))) {
+    const wanted = request.slice(0, save.index).trim();
+    const lookup = classify(wanted.replace(/^(?:собери|collect)\s+(?:список\s+|a list of\s+)?/iu, "найди "));
+    const page = directPublicPage(wanted, false);
+    // Re-evaluate the public portion without the storage clause, and the
+    // storage portion without forwarding it to a search provider.
+    if (lookup?.lane === "web" && lookup.brief) return { lane: "disk_write", target: "file", brief: lookup.brief, research: true };
+    if (page?.lane === "web" && page.url) return { lane: "disk_write", target: "file", brief: "", url: page.url, research: true };
+  }
+  if (!disk || (!REFERENCE.test(request) && !/^(?:ну\s+|теперь\s+)?(?:сохрани|запиши|положи|закинь)\s+(?:мне\s+)?на\s+(?:мой\s+)?(?:мегадиск|диск)[.!?]?$/iu.test(request.trim()))) return null;
+  const last = history.filter(turn => turn.role === "user").at(-2);
+  if (typeof last?.content !== "string") return null;
+  const lookup = classify(last.content);
+  const page = directPublicPage(last.content, false);
+  if (lookup?.lane === "web" && lookup.brief) return { ...disk, brief: lookup.brief, research: true };
+  if (page?.lane === "web" && page.url) return { ...disk, url: page.url, research: true };
   return null;
 }
