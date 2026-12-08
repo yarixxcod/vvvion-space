@@ -335,11 +335,6 @@ function FaceEmotionPreview({ variant }: { variant: FaceVariant }) {
     ["think", tx({ ru: "Размышление", en: "Thinking", kk: "Ойлану" })],
     ["talk", tx({ ru: "Речь", en: "Speaking", kk: "Сөйлеу" })],
     ["happy", tx({ ru: "Радость", en: "Joy", kk: "Қуаныш" })],
-    ["oops", tx({ ru: "Ошибка", en: "Error", kk: "Қате" })],
-    ["look", tx({ ru: "Интерес", en: "Curiosity", kk: "Қызығушылық" })],
-    ["wonder", tx({ ru: "Удивление", en: "Surprise", kk: "Таңғалу" })],
-    ["draw", tx({ ru: "Рисование", en: "Drawing", kk: "Сурет салу" })],
-    ["seek", tx({ ru: "Поиск", en: "Searching", kk: "Іздеу" })],
   ];
   return <section className="mt-3 rounded-2xl border border-line bg-bg p-3" aria-label={tx({ ru: "Эмоции лица ИИ", en: "AI face expressions", kk: "ЖИ бетінің әлпеттері" })}>
     <div className="flex items-center gap-4">
@@ -353,6 +348,6 @@ function FaceEmotionPreview({ variant }: { variant: FaceVariant }) {
         })}</p>
       </div>
     </div>
-    <div className="mt-3 flex gap-2 overflow-x-auto pb-1">{moods.map(([id, label]) => <button type="button" key={id} aria-pressed={mood === id} className={`press min-h-10 shrink-0 rounded-full border px-3 text-xs ${mood === id ? "border-accent bg-subtle" : "border-line text-muted"}`} onClick={() => setMood(id)}>{label}</button>)}</div>
+    <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">{moods.map(([id, label]) => <button type="button" key={id} aria-pressed={mood === id} className={`press min-h-11 rounded-full border px-2 text-xs ${mood === id ? "border-accent bg-subtle" : "border-line text-muted"}`} onClick={() => setMood(id)}>{label}</button>)}</div>
   </section>;
 }
