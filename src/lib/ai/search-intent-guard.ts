@@ -1,4 +1,4 @@
-import type { SemanticPlan } from "./semantic-plan.ts";
+import { readSemanticPlan, type SemanticPlan } from "./semantic-plan.ts";
 
 type Turn = { role?: string; content?: unknown };
 type SearchLane = "web" | "photo";
@@ -44,6 +44,19 @@ function classify(raw: string): { lane: SearchLane; brief?: string } | null {
   }
   if (text.length >= 12 && IMPLICIT.test(text) && LIVE.test(text)) return { lane: "web", brief: text.slice(0, 180) };
   return null;
+}
+
+/** Only concrete requests to open or inspect one supplied HTTPS URL. */
+export function directPublicPage(request: string, privateInput: boolean): SemanticPlan | null {
+  if (privateInput || NO_WEB.test(request)) return null;
+  const task = request.trim();
+  const address = "(https://[^\\s<>\\x22\\x60]+?)[.!]?$";
+  const page = new RegExp(String.raw`^(?:(?:пожалуйста|please)[\s,]+)?(?:открой(?:те)?(?:\s+и\s+прочитай(?:те)?)?|прочитай(?:те)?|посмотри(?:те)?|проверь(?:те)?|проанализируй(?:те)?|перескажи(?:те)?|open|read|summarize|inspect|аш(?:ыңыз)?|оқы(?:ңыз)?)(?:\s+(?:сайт|ссылку|страницу|the\s+page))?[\s:]+` + address, "iu").exec(task);
+  const photo = page ? null : new RegExp(String.raw`^(?:(?:пожалуйста|please)[\s,]+)?(?:найди|покажи|пришли|прикрепи|скачай|find|show|attach)\s+(?:мне\s+)?(?:фото|фотку|картинку|изображение|photo|image)(?:\s+(?:по ссылке|с сайта|from))?[\s:]+` + address, "iu").exec(task);
+  const url = page?.[1] ?? photo?.[1];
+  if (!url) return null;
+  const plan = readSemanticPlan(JSON.stringify({ lane: photo ? "photo" : "web", url }), task);
+  return plan.url ? plan : null;
 }
 
 /** High-precision local path for public lookups. No network or side effects. */

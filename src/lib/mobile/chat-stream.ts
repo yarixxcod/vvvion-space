@@ -1,12 +1,33 @@
+import { cleanSearchSummary, type SearchSummary } from "../ai/search-types.ts";
+
 export type MobileEvent =
   | { data: { delta: string } }
   | { data: { usage: { in: number; out: number } } }
+  | { event: "step"; data: { id: string; tool: string; label: string; status: "running" | "done" | "error"; detail?: string } }
+  | { event: "sources"; data: { sources: Array<{ title: string; url: string; snippet: string }>; search?: SearchSummary } }
+  | { event: "image"; data: { url: string } }
   | { event: "error"; data: { code: string; message: string } };
 
 const MAX_FRAME = 1_000_000;
 const utf = new TextEncoder();
 const boundedCount = (value: unknown) =>
   typeof value === "number" && Number.isFinite(value) && value >= 0 ? Math.min(Number.MAX_SAFE_INTEGER, Math.floor(value)) : 0;
+
+function publicUrl(value: unknown, forImage = false) {
+  if (typeof value !== "string" || value.length > 2000) return undefined;
+  if (forImage && /^\/api\/disk\/[A-Za-z0-9_-]{8,80}$/.test(value)) return value;
+  try {
+    const url = new URL(value);
+    if ((url.protocol !== "https:" && (forImage || url.protocol !== "http:")) || url.username || url.password) return undefined;
+    return url.href;
+  } catch {
+    return undefined;
+  }
+}
+
+function object(value: unknown): Record<string, unknown> {
+  return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
+}
 
 export function decodeChatFrame(frame: string): MobileEvent | "done" | undefined {
   let type = "";
@@ -17,12 +38,34 @@ export function decodeChatFrame(frame: string): MobileEvent | "done" | undefined
   }
   if (type === "done") return "done";
   if (type === "error") return { event: "error", data: { code: "busy", message: "Модель не смогла завершить ответ." } };
-  if (type !== "delta" && type !== "usage") return;
-  let json: { text?: unknown; usage?: { prompt_tokens?: unknown; completion_tokens?: unknown } };
-  try { json = JSON.parse(parts.join("\n")); } catch { return; }
-  if (type === "delta" && typeof json?.text === "string" && json.text) return { data: { delta: json.text } };
-  if (type === "usage" && json?.usage) {
-    return { data: { usage: { in: boundedCount(json.usage.prompt_tokens), out: boundedCount(json.usage.completion_tokens) } } };
+  if (!["delta", "usage", "step", "sources", "image"].includes(type)) return;
+  let json: Record<string, unknown>;
+  try { json = object(JSON.parse(parts.join("\n"))); } catch { return; }
+  if (type === "delta" && typeof json.text === "string" && json.text) return { data: { delta: json.text } };
+  if (type === "usage" && json.usage) {
+    const usage = object(json.usage);
+    return { data: { usage: { in: boundedCount(usage.prompt_tokens), out: boundedCount(usage.completion_tokens) } } };
+  }
+  if (type === "image") {
+    const url = publicUrl(json.url, true);
+    if (url) return { event: "image", data: { url } };
+  }
+  if (type === "step") {
+    const { id, tool, label, status, detail } = json;
+    if (typeof id === "string" && typeof tool === "string" && typeof label === "string" &&
+        (status === "running" || status === "done" || status === "error")) {
+      return { event: "step", data: { id: id.slice(0, 120), tool: tool.slice(0, 80), label: label.slice(0, 160), status,
+        ...(typeof detail === "string" ? { detail: detail.slice(0, 160) } : {}) } };
+    }
+  }
+  if (type === "sources" && Array.isArray(json.sources)) {
+    const sources = json.sources.slice(0, 8).flatMap(value => {
+      const row = object(value);
+      const url = publicUrl(row.url);
+      return url && typeof row.title === "string"
+        ? [{ url, title: row.title.slice(0, 240), snippet: typeof row.snippet === "string" ? row.snippet.slice(0, 600) : "" }] : [];
+    });
+    return { event: "sources", data: { sources, search: cleanSearchSummary(json.search) } };
   }
 }
 

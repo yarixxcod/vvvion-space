@@ -77,6 +77,32 @@ test("adapter buffers split UTF-8/CRLF and sends only public mobile SSE fields",
   assert.doesNotMatch(JSON.stringify(result), /secret fixture|hidden/);
 });
 
+test("mobile chat forwards authorized agent options and replays bounded tool events", async () => {
+  const events = [
+    ["step", { id: "save", tool: "save_my_text", label: "Сохраняю", status: "done", arguments: { secret: "private-fixture" } }],
+    ["sources", { sources: [{ title: "Источник", url: "https://example.test/article", snippet: "Текст" }, { title: "unsafe", url: "javascript:alert(1)" }] }],
+    ["image", { url: "/api/disk/fixture-image" }],
+    ["done", {}],
+  ].map(([event, data]) => "event: " + event + "\ndata: " + JSON.stringify(data) + "\n\n").join("");
+  const fixture = chatFixture({ chunk: events });
+  const body = { ...sample, agent: { autonomy: "auto", web: false, image: true, files: true } };
+  const response = await fixture.mobileChat(req("agent-mobile-1", { body }));
+  const runId = response.headers.get("x-vvvion-stream-id");
+  const text = await response.text();
+  assert.match(text, /event: step/);
+  assert.match(text, /event: sources/);
+  assert.match(text, /event: image/);
+  assert.match(text, /fixture-image/);
+  assert.doesNotMatch(text, /private-fixture|javascript/);
+  assert.deepEqual(fixture.actual().body.agent, body.agent);
+  const resumed = await fixture.mobileChat(req("agent-mobile-1", { body, add:{ "last-event-id": runId + ".1" } }));
+  assert.match(await resumed.text(), /event: image/);
+  assert.equal(fixture.requests(), 1);
+  const guest = await fixture.mobileChat(req("agent-mobile-2", { actor:null, body }));
+  await guest.text();
+  assert.deepEqual(fixture.actual().body.agent, { ...body.agent, image: false, files: false });
+});
+
 test("in-memory replay provides heartbeat then releases timers on cancel", async () => {
   const run = new MobileReplay("fixture");
   const stream = run.subscribe(0, new AbortController().signal, 10).getReader();

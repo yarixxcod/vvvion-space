@@ -28,6 +28,8 @@ export function quickImageIntent(original: string, privateInput: boolean): Seman
   if (!verb && !make.test(query)) return null;
   if (verb) {
     const subject = query.slice(verb.length).trim();
+    // A reference such as "нарисуй её в синем" needs the conversation.
+    if (!subject || /^(?:(?:мне|нам|me|us)\s+)?(?:это|его|её|ее|их|такую|такой|такое|такого|it|that|them|the same|схем\p{L}*|таблиц\p{L}*|график\p{L}*|diagram|chart|table)(?=$|[^\p{L}])/iu.test(subject)) return null;
     if (/\b(?:draw\s+(?:a\s+)?conclusion|render\s+(?:html|markdown|pdf))\b/i.test(query)) return null;
     if (/(?:сген(?:ерируй|ь|им)|генерируй|generate|render)$/iu.test(verb) &&
       !/^(?:(?:мне|нам|пожалуйста|a|an|the|me)\s+){0,4}(?:картин|изображ|фотограф|фотк|фото(?=$|[^\p{L}])|эскиз|постер|иллюстрац|image\b|picture\b|poster\b|photo\b|illustration\b)/iu.test(subject)) return null;

@@ -43,3 +43,21 @@ test("page text drops scripts and fetch_url refuses private addresses", async ()
   assert.match(found.note, /Недоверенные/);
   assert.equal(calls.includes("цена кофе 2026"), true);
 });
+
+test("site reading reports HTTP errors and JavaScript-only pages as failures", async () => {
+  let response = new Response("<h1>Access denied</h1>", {
+    status: 403, headers: { "content-type": "text/html" },
+  });
+  globalThis.__webToolsTest = {
+    isSearchEngine: (value) => value === "duck",
+    publicFetch: async () => response,
+  };
+  const { createWebTools } = await load();
+  const tools = createWebTools("duck", new AbortController().signal);
+  const read = () => tools.invoke("fetch_url", { url: "https://example.com/" }).then(JSON.parse);
+  assert.match((await read()).error, /HTTP 403/);
+  response = new Response('<div id="root"></div><script src="/app.js"></script>', {
+    headers: { "content-type": "text/html" },
+  });
+  assert.match((await read()).error, /JavaScript/);
+});

@@ -110,6 +110,8 @@ export function createWebTools(engine: SearchEngine, signal: AbortSignal, onSear
             void reader.cancel().catch(() => undefined);
           }
           const text = readablePage(rawText, type);
+          if (!text) return JSON.stringify({ error: "В HTML страницы нет доступного текста. Возможно, сайт загружает его через JavaScript." });
+          if (offset >= text.length) return JSON.stringify({ error: "На этой позиции текста больше нет" });
           const slice = text.slice(offset, offset + 12_000);
           return JSON.stringify({
             url: raw,

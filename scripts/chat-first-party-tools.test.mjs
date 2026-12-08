@@ -3,7 +3,7 @@ import { test } from "node:test";
 import * as imageChoice from "../src/lib/ai/image-choice.server.ts";
 import * as searchGuard from "../src/lib/ai/search-intent-guard.ts";
 import { defaultRequestedImageModel } from "../src/lib/ai/chat-intent.ts";
-import { plannerMessages, readSemanticPlan, runSemanticPlanner, selectPlannedConnections } from "../src/lib/ai/semantic-plan.ts";
+import { directDiskSave, plannerMessages, readSemanticPlan, runSemanticPlanner, selectPlannedConnections } from "../src/lib/ai/semantic-plan.ts";
 
 const photo = "Привет найди мне фотку самого уродливого животного";
 
@@ -50,6 +50,29 @@ test("routing retries another provider of the selected model, but respects a val
   assert.equal(ordinary.plan.lane, "reply");
   assert.deepEqual(observed, ["first"]);
 });
+test("direct Disk requests bypass the planner and invalid planner quotes can be retried", async () => {
+  const request = "Положи мне на диск этот научный факт";
+  assert.equal(directDiskSave(request)?.lane, "disk_write");
+  assert.equal(directDiskSave("Не сохраняй этот факт на диск"), null);
+  assert.equal(directDiskSave("Сохрани пример команды на диск"), null);
+  assert.equal(directDiskSave("Можешь ли ты сохранять на диск?"), null);
+  const contextual = "Давай теперь отдельным файлом";
+  const observed = [];
+  const result = await runSemanticPlanner(["primary", "backup"], new AbortController().signal, async route => {
+    observed.push(route);
+    return JSON.stringify({ lane: "disk_write", authorization: route === "primary" ? "отдельным файлом" : contextual });
+  }, contextual, false);
+  assert.deepEqual(observed, ["primary", "backup"]);
+  assert.equal(result.plan.lane, "disk_write");
+});
+
+test("explicit public HTTPS links route without a text model", () => {
+  assert.equal(searchGuard.directPublicPage("Открой и прочитай https://example.com/", false)?.url, "https://example.com/");
+  assert.equal(searchGuard.directPublicPage("Найди фото по ссылке https://example.com/file", false)?.lane, "photo");
+  assert.equal(searchGuard.directPublicPage("Открой https://example.com/?token=private", false), null);
+  assert.equal(searchGuard.directPublicPage("Прочитай https://example.com/", true), null);
+});
+
 test("slow provider can take longer than the first slot's deadline; cancellation never starts another slot", async () => {
   const observed = [];
   const plan = await runSemanticPlanner(["first", "second"], new AbortController().signal, async (provider, signal) => {
@@ -97,6 +120,7 @@ test("real chat handler routes contextual photo, generation and web through boun
   const calls = [];
   const publicResult = { title: "Fixture", url: "https://example.test/photo", snippet: "fixture" };
   let diskIndex = 0;
+  let savedText = "";
   const selectedEngines = [];
   let routerAttempts = 0;
   const sql = async (query) => String(query[0]).includes("from image_models")
@@ -115,10 +139,36 @@ test("real chat handler routes contextual photo, generation and web through boun
     "@/lib/ai/model-reaction-stream": { modelReactionStream: stream => stream },
     "@/lib/ai/model-profile": { modelProfile: () => ({ tools: "plain", core: "lite" }) },
     "@/lib/ai/agent-prompt": { buildSystemPrompt: () => ({ text: "fixture prompt" }) },
-    "@/lib/ai/agent-context": { agentTaskIndex: () => 1 },
+    "@/lib/ai/agent-context": { agentTaskIndex: () => 1, fitAgentRequest: messages => ({ output: 2048, messages }) },
     "@/lib/ai/chat-context": { fitChatContext: () => true, resolveChatTokenBudget: () => ({ contextWindow: 32_000, outputTokens: 2_048 }) },
-    "@/lib/ai/agent-loop": { runAgentLoop: async () => { calls.push(["text"]); return { text: "У меня нет доступа к поиску", reason: "", reactionReady: false }; } },
-    "@/lib/ai/agent-web": { createWebTools: () => ({ tools: [], invoke() {} }) },
+    "@/lib/ai/agent-loop": { runAgentLoop: async (options) => {
+      if (options.writeRequested) {
+        assert.equal(options.filesRequested, true);
+        assert.equal(options.textFileRequested, true);
+        await options.invoke("save_my_text", { name: "Факт.md", text: "Научный факт" });
+        return { text: "Сохранил заметку.", reason: "" };
+      }
+      calls.push(["text"]);
+      return { text: "У меня нет доступа к поиску", reason: "", reactionReady: false };
+    } },
+    "@/lib/ai/disk-tools.server": { prepareDiskTools: async (_user, text, _onImage, _signal, mode) => {
+      assert.match(text, /^(Положи мне на диск этот научный факт|Теперь это отдельным файлом)$/);
+      assert.equal(mode.plannedWrite, true);
+      return {
+        tools: [{ function: { name: "save_my_text" } }],
+        invoke: (_name, args) => { savedText = args.text; return '{"saved":true}'; },
+        changes: () => savedText ? [{ name: "Факт.md", url: "/api/disk/fixture-note", saved: true }] : [],
+        writeRequested: true, filesRequested: false,
+      };
+    } },
+    "@/lib/ai/agent-web": { createWebTools: () => ({
+      tools: [{ function: { name: "fetch_url" } }],
+      invoke: (name, args) => {
+        calls.push([name, args.url]);
+        return JSON.stringify({ text: "Факты страницы", next_offset: null });
+      },
+    }) },
+    "@/lib/ai/chat-wire": { closeoutChatPayload: (_payload, messages) => ({ messages }) },
     "@/lib/ai/web-image": {
       webImageTool: { function: { name: "send_web_image" } },
       createWebImageAttachment: ({ attach }) => async (_tool, args) => {
@@ -136,7 +186,7 @@ test("real chat handler routes contextual photo, generation and web through boun
       },
       formatSearch: () => "fixture",
     },
-    "@/lib/ai/provider-router": { createProviderRouter: () => ({ send: async () => { calls.push(["answer"]); return { failed:false, response:Response.json({ choices:[{ message:{ content:"Обычный ответ" }, finish_reason:"stop" }] }) }; } }) },
+    "@/lib/ai/provider-router": { createProviderRouter: () => ({ clearSoftFailures() {}, send: async () => { calls.push(["answer"]); return { failed:false, response:Response.json({ choices:[{ message:{ content:"Обычный ответ" }, finish_reason:"stop" }] }) }; } }) },
     "@/lib/ai/chat-rate.server": { checkChatRate: async () => 200 },
     "@/lib/ai/scenario-prompt.server": { readScenarioFlag: () => false },
     "@/lib/ai/memory": { isAboutUser: () => false, memoryNote: () => "" },
@@ -160,7 +210,7 @@ test("real chat handler routes contextual photo, generation and web through boun
           assert.equal(typeof body.stream, "boolean");
           assert.equal(body.tools, undefined);
           if (body.messages[0].content.startsWith("Write only a short visual direction")) {
-            assert.match(body.messages[1].content, /таблетку аспирина/);
+            assert.match(body.messages[1].content, /таблетку аспирина|ай-ай/);
             return Response.json({ choices: [{ message: { content: "Студийный крупный план на нейтральном фоне." } }] });
           }
           routerAttempts++;
@@ -175,10 +225,12 @@ test("real chat handler routes contextual photo, generation and web through boun
           const plan = current === "Давай теперь ай-ай" && conversation.some(turn => turn.text === photo)
             ? { lane:"photo",brief:"ай-ай" }
             : current === photo ? { lane:"photo",brief:"самого уродливого животного" }
-            : current === "Давай сгеним фотку" ? {
-              lane:"image",brief:conversation.some(turn => turn.text === photo) ? "фотку: самого уродливого животного" : "",
-              authorization:"Давай сгеним фотку",
+            : current === "Теперь такую же в синем" ? {
+              lane:"image",brief:conversation.some(turn => turn.text === photo) ? "ай-ай в синей палитре" : "",
+              authorization:current,
             }
+            : current === "Теперь это отдельным файлом" && conversation.some(turn => turn.text === "Научный факт")
+              ? { lane: "disk_write", target: "file", authorization: current }
             : current.includes("SSD") ? {lane:"web",brief:"актуальные цены на SSD"}
             : {lane:"reply"};
           return Response.json({ choices:[{ message:{ content:JSON.stringify(plan) } }] });
@@ -210,21 +262,31 @@ test("real chat handler routes contextual photo, generation and web through boun
   assert.match(a, /fixture-1/);
   assert.match(a, /example\.test\/photo/);
   const img = "Сгенерируй фотку: таблетку аспирина крупным планом";
-  const poll = await run([img], enabled);
-  assert.match(poll, /vvvion-question/);
-  assert.match(poll, /Fixture Image/);
-  assert.doesNotMatch(poll, /event: image|Студийный крупный план/);
-  assert.equal(calls.length, 1, "opening picker cannot call the image provider");
-  const prior = {role:"assistant", content:poll.split("\n").filter(l => l.startsWith("data: ")).map(l => JSON.parse(l.slice(6)).text ?? "").join("")};
-  const b = await run([img, prior, "Fixture Image"], enabled);
-  assert.match(b, /event: image/);
-  assert.match(b, /fixture-2/);
+  const generated = await run([img], enabled);
+  assert.match(generated, /event: image/);
+  assert.match(generated, /fixture-2/);
+  assert.doesNotMatch(generated, /vvvion-question|Студийный крупный план/);
   assert.match(calls[1][1], /таблетку аспирина/);
   assert.match(calls[1][1], /Студийный крупный план/);
-  assert.doesNotMatch(b, /Студийный крупный план/);
+  const contextual = await run([photo, "Теперь такую же в синем"], enabled);
+  assert.match(contextual, /event: image/);
+  assert.match(calls.at(-1)[1], /ай-ай в синей палитре/);
   assert.match(await run([photo], { ...enabled, web: false }), /Поиск в интернете/);
   assert.match(await run([img], { ...enabled, image: false }), /Рисовать картинки/);
-  assert.equal(calls.length, 2, "settings-off replies never call an external provider");
+  assert.equal(calls.length, 3, "settings-off replies never call an external provider");
+  const beforeExplicitActions = routerAttempts;
+  const saved = await run(["Положи мне на диск этот научный факт"], { ...enabled, files: true });
+  assert.equal(savedText, "Научный факт");
+  assert.match(saved, /fixture-note/);
+  const page = await run(["Открой и прочитай https://example.com/"], enabled);
+  assert.match(page, /event: sources/);
+  assert.match(page, /Факты страницы/);
+  assert.deepEqual(calls.at(-2), ["fetch_url", "https://example.com/"]);
+  assert.equal(routerAttempts, beforeExplicitActions);
+  savedText = "";
+  const followSave = await run([{ role: "assistant", content: "Научный факт" }, "Теперь это отдельным файлом"], { ...enabled, files: true });
+  assert.equal(savedText, "Научный факт");
+  assert.match(followSave, /fixture-note/);
   const before = routerAttempts;
   const exact = "Найди мне Казахстанкие препараты Ксилометазолин или окси и Цитрамон и цену";
   const firstSearch = await run([exact], enabled, { searchEngine: "tinyfish" });

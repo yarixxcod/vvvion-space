@@ -245,6 +245,42 @@ test("a saved file releases the forced tool call so the model can finish", async
   assert.equal(result.text, "Сайт сохранён. Откройте index.html.");
 });
 
+test("contextual save repairs text-only output into a single note call", async () => {
+  let rounds = 0;
+  let saved = false;
+  const result = await runAgentLoop({
+    wire: [
+      { role: "user", content: "Приведи научный факт" },
+      { role: "assistant", content: "Звук в вакууме не распространяется." },
+      { role: "user", content: "Теперь это отдельным файлом" },
+    ],
+    payload: { model: "fixture" },
+    send: async payload => {
+      if (++rounds === 1) return reply("Вот текст для заметки.");
+      if (saved) return reply("Сохранил заметку.");
+      assert.match(payload.messages.at(-1).content, /save_my_text/);
+      return { ...reply('{"tool":"save_my_text","arguments":{"name":"Звук.md","text":"Звук в вакууме не распространяется."}}'), plainTools: true };
+    },
+    invoke: async (name, args) => {
+      assert.equal(name, "save_my_text");
+      assert.deepEqual(args, { name: "Звук.md", text: "Звук в вакууме не распространяется." });
+      saved = true;
+      return '{"saved":true,"url":"/api/disk/fixture-note"}';
+    },
+    split: body => ({ text: body.choices[0].message.content, reason: "" }),
+    calls: () => [],
+    usage: () => undefined,
+    signal: new AbortController().signal,
+    writeRequested: true,
+    filesRequested: true,
+    textFileRequested: true,
+    hasChanges: () => saved,
+    hasFiles: () => saved,
+  });
+  assert.equal(rounds, 3);
+  assert.equal(result.text, "Сохранил заметку.");
+});
+
 test("an exhausted save reports success instead of an unfinished answer", async () => {
   const result = await runAgentLoop({
     wire: [{ role: "user", content: "Собери сайт" }],

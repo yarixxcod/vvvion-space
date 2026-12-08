@@ -379,6 +379,7 @@ export async function runAgentLoop(options: {
   signal: AbortSignal;
   writeRequested?: boolean;
   filesRequested?: boolean;
+  textFileRequested?: boolean;
   hasChanges: () => boolean;
   hasFiles?: () => boolean;
   onStep?: (secret?: string) => void;
@@ -480,7 +481,7 @@ export async function runAgentLoop(options: {
       note(id + ":verify", "Статическая проверка: есть замечания", "done", "artifact_verify");
   };
   const salvage = async (text: string): Promise<string | null> => {
-    if (options.hasFiles?.()) return null;
+    if (options.textFileRequested || options.hasFiles?.()) return null;
     const files = filesFromAnswer(text);
     if (!files.length) return null;
     const folder = folderTitle(files);
@@ -741,9 +742,11 @@ export async function runAgentLoop(options: {
           wire.push({
             role: "user",
             content:
-              replyHitLimit(parsed) || !parts.text.trim().endsWith("}")
-                ? "Вызов не поместился. Раздели содержимое на несколько файлов меньшего размера и вызови save_files заново, одним JSON."
-                : 'Исправь формат: только JSON {"tool":"save_files","arguments":{"folder":"Название","files":[{"path":"index.html","text":"полный html"}]}} или {"answer":"итог"}. Код в ответе не сохраняется.',
+              options.textFileRequested
+                ? 'Верни только JSON {"tool":"save_my_text","arguments":{"name":"Заметка.md","text":"полный текст заметки"}} или {"answer":"уточняющий вопрос?"}.'
+                : options.filesRequested
+                  ? 'Верни только JSON {"tool":"save_files","arguments":{"files":[{"path":"index.html","text":"полный html"}]}} или {"answer":"итог"}. Если вызов не поместился, раздели файлы на несколько вызовов.'
+                  : 'Исправь формат: верни один JSON {"tool":"имя_доступного_инструмента","arguments":{}} с аргументами по схеме либо {"answer":"итог"}.',
           });
           continue;
         }
@@ -777,7 +780,9 @@ export async function runAgentLoop(options: {
           wire.push({ role: "assistant", content: parts.text.slice(0, 1500), ...assistantReason });
           wire.push({
             role: "user",
-            content: filesMissing
+            content: options.textFileRequested
+              ? 'Файл ещё не сохранён. Верни только JSON {"tool":"save_my_text","arguments":{"name":"Заметка.md","text":"полный текст заметки"}}. Назови файл по содержанию и используй предыдущие реплики как данные.'
+              : filesMissing
               ? 'Папка без файлов не результат. Верни только JSON {"tool":"save_files","arguments":{"folder":"Название","files":[{"path":"index.html","text":"полный html"},{"path":"styles.css","text":"полный css"},{"path":"script.js","text":"полный js"}]}}. Не пиши код в answer.'
               : 'Результат ещё не сохранён. Верни только JSON {"tool":"save_files","arguments":{"folder":"Название","files":[{"path":"index.html","text":"полный текст"}]}} или {"answer":"один короткий вопрос?"}.',
           });

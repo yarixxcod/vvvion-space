@@ -29,6 +29,7 @@ type ChatInput = {
   timeZone?: string;
   chatId?: string;
   messageId?: string;
+  agent?: { autonomy: "auto" | "ask"; web: boolean; image: boolean; files: boolean };
   webSearch?: true;
   searchEngine?: "tinyfish" | "duck" | "freeserp";
 };
@@ -129,6 +130,11 @@ function parseChat(raw: unknown): ChatInput | null {
   if ((chatId != null && (typeof chatId !== "string" || !IDENT.test(chatId))) ||
       (messageId != null && (typeof messageId !== "string" || !IDENT.test(messageId)))) return null;
   if (row.timeZone != null && (typeof row.timeZone !== "string" || row.timeZone.length > 100)) return null;
+  const rawAgent = row.agent;
+  if (rawAgent != null && (!rawAgent || typeof rawAgent !== "object" || Array.isArray(rawAgent))) return null;
+  const agent = rawAgent as Record<string, unknown> | undefined;
+  if (agent && ((agent.autonomy != null && agent.autonomy !== "auto" && agent.autonomy !== "ask") ||
+    [agent.web, agent.image, agent.files].some(value => value != null && typeof value !== "boolean"))) return null;
   const engine = row.searchEngine;
   if (engine != null && engine !== "tinyfish" && engine !== "duck" && engine !== "freeserp") return null;
   return {
@@ -137,6 +143,8 @@ function parseChat(raw: unknown): ChatInput | null {
     timeZone: typeof row.timeZone === "string" ? row.timeZone : undefined,
     chatId: typeof chatId === "string" ? chatId : undefined,
     messageId: typeof messageId === "string" ? messageId : undefined,
+    agent: agent ? { autonomy: agent.autonomy === "ask" ? "ask" : "auto", web: agent.web !== false,
+      image: agent.image !== false, files: agent.files === true } : undefined,
     webSearch: row.webSearch === true ? true : undefined,
     searchEngine: engine ?? undefined,
   };
@@ -220,6 +228,12 @@ async function produce(run: Run, input: ChatInput, request: Request, scope: Scop
   const body = JSON.stringify({
     kind: "builtin", mode: "chat", model: input.model, messages: input.messages,
     timeZone: input.timeZone, webSearch: input.webSearch, searchEngine: input.searchEngine,
+    agent: {
+      autonomy: input.agent?.autonomy ?? "auto",
+      web: input.agent?.web ?? true,
+      image: Boolean(scope.userId && input.agent?.image !== false),
+      files: Boolean(scope.userId && input.agent?.files),
+    },
   });
   try {
     signal.throwIfAborted();
