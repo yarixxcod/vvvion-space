@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import ts from "typescript";
 import { PGlite } from "@electric-sql/pglite";
 import * as crypto from "node:crypto";
+import * as net from "node:net";
 function load(path, deps = {}) {
   const js = ts.transpileModule(readFileSync(path, "utf8"), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
@@ -432,4 +433,145 @@ test("Connect admin actions stay bound to the selected member and require a pass
   const resumed = await vpn.setVpnBlocked({ data: { email: selectedAgain.email, userId: selectedAgain.userId, blocked: false } });
   assert.equal(resumed.blocked, false);
   assert.equal(resumed.active, true);
+});
+
+test("mobile Connect binds status and each configuration request to the canonical session", async () => {
+  const { db, sql, vpn } = await vpnFixture();
+  try {
+    const aliceKey = "10000000-0000-4000-8000-000000000001";
+    const bobKey = "20000000-0000-4000-8000-000000000002";
+    const templateKey = "30000000-0000-4000-8000-000000000003";
+    await sql`insert into vpn_passes (user_id, token, until_at, plan_id)
+      values ('alice', 'alice-private-subscription-token', now()+interval '1 day', 'plus')`;
+    await sql`insert into vpn_nodes (id, name, uri, protocol, agent_enrolled, enabled, maintenance)
+      values ('node-1', 'Managed', ${"vless://" + templateKey + "@node.example:443?security=tls"}, 'vless', true, true, false),
+        ('node-hidden', 'Maintenance', 'hy2://private@other.example:443', 'hy2', false, true, true)`;
+    await sql`insert into vpn_keys(id,user_id,node_id,device_id,protocol,secret)
+      values ('key-alice','alice','node-1','','vless',${aliceKey}),
+             ('key-bob','bob','node-1','','vless',${bobKey})`;
+
+    let sessionReads = 0;
+    let signedMirror = false;
+    const access = { assertActive: async () => {} };
+    const http = load("src/lib/mobile/http.server.ts", {
+      "node:crypto": crypto,
+      "node:zlib": { gzipSync: () => { throw new Error("Secret response must not be compressed"); } },
+      "@/lib/auth/server": { authConfigured: true, auth: { api: {
+        getSession: async ({ headers }) => {
+          sessionReads++;
+          const bearer = headers.get("authorization");
+          if (bearer === "Bearer alice-session") return { user: { id: "alice" } };
+          if (bearer === "Bearer bob-session") return { user: { id: "bob" } };
+          return headers.get("cookie") === "session=alice" ? { user: { id: "alice" } } : null;
+        },
+      } } },
+      "@/lib/auth/gate-identity.server": { gateIdentityEnabled: () => false },
+      "@/lib/db": { getSql: async () => { throw new Error("Mobile idempotency must not store a profile"); } },
+      "@/lib/social/access": access,
+    });
+    const api = load("src/lib/mobile/connect.server.ts", {
+      "node:net": net,
+      "@/lib/social/access": access,
+      "@/lib/social/vpn": vpn,
+      "@/lib/mirror-identity.server": { mirrorContext: { getStore: () => signedMirror ? { host: "rus.vvvion.space" } : undefined } },
+      "@/lib/site-hosts": { MAIN_HOST: "vvvion.space", MAIN_ORIGIN: "https://vvvion.space" },
+      "./http.server": http,
+    });
+
+    const host = "https://vvvion.space";
+    const status = (bearer, origin = host, extra = {}) => api.mobileConnectStatus(new Request(origin + "/api/mobile/v1/connect/status", {
+      headers: { ...(bearer && { authorization: "Bearer " + bearer }), ...extra },
+    }));
+    const config = (bearer, payload = { serverId: "node-1" }, origin = host, extra = {}) =>
+      api.mobileConnectConfig(new Request(origin + "/api/mobile/v1/connect/config", {
+        method: "POST", body: JSON.stringify(payload), headers: {
+          "content-type": "application/json", "x-vvvion-app": "1", origin: host,
+          "idempotency-key": "repeat-this-key", "accept-encoding": "gzip",
+          ...(bearer && { authorization: "Bearer " + bearer }), ...extra,
+        },
+      }));
+    const expectError = async (operation, code, expected) => {
+      const res = await operation;
+      assert.equal(res.status, expected);
+      assert.match(res.headers.get("cache-control"), /no-store/);
+      assert.equal((await res.json()).code, code);
+      assert.equal(res.headers.has("location"), false);
+    };
+
+    await expectError(config("alice-session", undefined, "https://rus.vvvion.space"), "canonical_required", 403);
+    await expectError(status("alice-session", "http://vvvion.space"), "canonical_required", 403);
+    await expectError(status("alice-session", host, { "sec-fetch-site": "same-site" }), "canonical_required", 403);
+    await expectError(config("alice-session", undefined, host, { origin: "https://rus.vvvion.space" }), "canonical_required", 403);
+    await expectError(config("alice-session", undefined, host, { "x-forwarded-host": "rus.vvvion.space" }), "canonical_required", 403);
+    signedMirror = true;
+    await expectError(config("alice-session"), "canonical_required", 403);
+    await expectError(status("alice-session"), "canonical_required", 403);
+    signedMirror = false;
+    await expectError(config("alice-session", undefined, host, { "x-vvvion-mirror-host": "rus.vvvion.space" }), "canonical_required", 403);
+    await expectError(config("alice-session", undefined, host, { "x-vvvion-app": "0" }), "invalid_origin", 403);
+    await expectError(status("alice-session", "http://vvvion.space", {
+      "x-forwarded-proto": "https", "x-forwarded-for": "127.0.0.1",
+    }), "canonical_required", 403);
+    assert.equal(sessionReads, 0);
+
+    const requestFromTlsProxy = new Request("http://vvvion.space/api/mobile/v1/connect/status", {
+      headers: { host: "vvvion.space", "x-forwarded-proto": "https" },
+    });
+    Object.defineProperty(requestFromTlsProxy, "runtime", { value: { node: { req: { socket: { remoteAddress: "127.0.0.1" } } } } });
+    await expectError(api.mobileConnectStatus(requestFromTlsProxy), "unauthorized", 401);
+    await expectError(status(null), "unauthorized", 401);
+    await expectError(config(null), "unauthorized", 401);
+    await expectError(config("invalid", undefined, host, { cookie: "session=alice" }), "unauthorized", 401);
+
+    const noPass = await (await status("bob-session")).json();
+    assert.deepEqual(noPass, { status: "missing", plan: null, expiresAt: null, quota: null, servers: [] });
+    await expectError(config("bob-session", { serverId: "node-1", userId: "alice" }), "bad_request", 400);
+    await expectError(config("bob-session", { serverId: "node-1", token: "alice-private-subscription-token" }), "bad_request", 400);
+    await expectError(config("bob-session"), "subscription_missing", 403);
+    await expectError(config("alice-session", { serverId: "node-hidden" }), "server_unavailable", 404);
+    assert.deepEqual(await sql`select * from vpn_pulls`, []);
+
+    const view = await status("alice-session");
+    const statusText = await view.text();
+    assert.match(view.headers.get("cache-control"), /no-store/);
+    assert.doesNotMatch(statusText, /subscription-token|private@|node\.example|000000000001|profile|uri/i);
+    const account = JSON.parse(statusText);
+    assert.equal(account.status, "active");
+    assert.equal(account.plan.id, "plus");
+    assert.equal(account.quota.limitBytes, 300 * 1024 ** 3);
+    assert.equal(account.quota.usedBytes, null);
+    assert.equal(account.quota.remainingBytes, null);
+    assert.deepEqual(account.servers, [{ id: "node-1", name: "Managed", protocol: "vless" }]);
+
+    const issued = await config("alice-session");
+    assert.equal(issued.status, 200);
+    assert.equal(issued.headers.get("cache-control"), "private, no-store");
+    assert.equal(issued.headers.has("content-encoding"), false);
+    const body = await issued.json();
+    const profile = Buffer.from(body.profileBase64, "base64").toString("utf8");
+    assert.equal(body.format, "vvvion-subscription-base64");
+    assert.equal(body.credentialExpiresAt, null);
+    assert.equal(body.credentialScope, "account");
+    assert.equal(body.subscriptionExpiresAt, account.expiresAt);
+    assert.match(profile, new RegExp("vless://" + aliceKey + "@"));
+    assert.doesNotMatch(profile, new RegExp(bobKey + "|" + templateKey));
+    await sql`update vpn_nodes set uri=${"vless://" + templateKey + "@node.example:443?sni={secret}"} where id='node-1'`;
+    await expectError(config("alice-session"), "config_unavailable", 409);
+
+    await sql`insert into vpn_counters (user_id,node_id,upload_bytes,download_bytes)
+      values ('alice','node-1',100,200)`;
+    const updated = await (await status("alice-session")).json();
+    assert.equal(updated.quota.remainingBytes, 300 * 1024 ** 3 - 300);
+    await sql`update vpn_counters set upload_bytes=${300 * 1024 ** 3} where user_id='alice'`;
+    await expectError(config("alice-session"), "quota_exhausted", 403);
+    await sql`update vpn_passes set until_at=now()-interval '1 second' where user_id='alice'`;
+    await expectError(config("alice-session"), "subscription_expired", 403);
+    const expired = await (await status("alice-session")).json();
+    assert.equal(expired.status, "expired");
+    assert.deepEqual(expired.servers, []);
+    const pulls = await sql`select user_id from vpn_pulls`;
+    assert.deepEqual(pulls, [{ user_id: "alice" }]);
+  } finally {
+    await db.close();
+  }
 });

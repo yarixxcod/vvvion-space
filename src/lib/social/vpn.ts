@@ -1,6 +1,6 @@
 import { createServerFn,createServerOnlyFn } from "@tanstack/react-start";
 import { authMiddleware } from "@/lib/auth/middleware";
-import { getSql, withTransaction } from "@/lib/db";
+import { getSql, withTransaction, type Sql } from "@/lib/db";
 import { assertActive, assertAdmin } from "@/lib/social/access";
 import { priceOf } from "@/lib/social/prices";
 import {
@@ -210,21 +210,21 @@ function newToken(): string {
   return btoa(text).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
 }
 
-async function trafficBytes(): Promise<number> {
-  const sql = await getSql();
-  const rows = await sql<{ traffic_bytes: string | number }>`
+async function trafficBytes(sql?: Sql): Promise<number> {
+  const client = sql ?? await getSql();
+  const rows = await client<{ traffic_bytes: string | number }>`
     select traffic_bytes from vpn_plan where id = 1
   `;
   const n = Number(rows[0]?.traffic_bytes ?? 100 * GIB);
   return Number.isFinite(n) && n > 0 ? n : 100 * GIB;
 }
 
-export async function planQuota(planId = "base"): Promise<number> {
-  const sql = await getSql();
-  const rows = await sql<{
+export async function planQuota(planId = "base", sql?: Sql): Promise<number> {
+  const client = sql ?? await getSql();
+  const rows = await client<{
     traffic_bytes: string | number;
   }>`select traffic_bytes from vpn_plans where id = ${planId}`;
-  return quotaForPlan(planId, rows[0]?.traffic_bytes, await trafficBytes());
+  return quotaForPlan(planId, rows[0]?.traffic_bytes, await trafficBytes(client));
 }
 async function availablePlans() {
   const sql = await getSql();
@@ -325,10 +325,12 @@ async function authorizeVpnToken(token: string, request?: Request) {
   return { status: 200, pass, sql } as const;
 }
 
-async function readSubscriptionAccess(pass: NonNullable<Awaited<ReturnType<typeof findVpnPass>>>) {
+type PassAccess = { user_id: string; until_ms: string | number; blocked_at: string | null; plan_id: string };
+
+async function readSubscriptionAccess(pass: PassAccess, sql?: Sql) {
   const expire = Number(pass.until_ms);
-  const usage = await readUsage(pass.user_id);
-  const quota = await planQuota(pass.plan_id || "base");
+  const usage = await readUsage(pass.user_id, sql);
+  const quota = await planQuota(pass.plan_id || "base", sql);
   const used = usedBytes(usage);
   const state = accessOf({
     found: true,
@@ -341,20 +343,91 @@ async function readSubscriptionAccess(pass: NonNullable<Awaited<ReturnType<typeo
   return { expire, usage, used, quota, state };
 }
 
-async function readSubscriptionNodes(sql: Awaited<ReturnType<typeof getSql>>) {
-  return sql<{
-    id: string;
-    name: string;
-    uri: string;
-    protocol: string;
-    agent_enrolled: boolean;
-  }>`
-    select id, name, uri, protocol, agent_enrolled
-    from vpn_nodes
-    where enabled = true and maintenance = false
-    order by ping_ms asc nulls last, created_at asc
-  `;
+async function readSubscriptionNodes(sql: Sql, selectedId?: string) {
+  type SubscriptionNode = { id: string; name: string; uri: string; protocol: string; agent_enrolled: boolean };
+  const available = `select id, name, uri, protocol, agent_enrolled
+    from vpn_nodes where enabled = true and maintenance = false`;
+  if (selectedId !== undefined) {
+    return sql.query<SubscriptionNode>(available + " and id = $1 for share", [selectedId]);
+  }
+  return sql.query<SubscriptionNode>(available + " order by ping_ms asc nulls last, created_at asc");
 }
+
+type ConnectIssue = "subscription_missing" | "subscription_expired" | "subscription_blocked"
+  | "quota_exhausted" | "server_unavailable" | "config_unavailable" | "rate_limited";
+
+export class ConnectIssueError extends Error {
+  constructor(readonly code: ConnectIssue) { super(code); }
+}
+
+async function readAccountConnectPass(sql: Sql, userId: string, lock = false) {
+  const [pass] = await sql.query<PassAccess>(
+    `select user_id, extract(epoch from until_at)::text as until_ms, blocked_at::text as blocked_at, plan_id
+     from vpn_passes where user_id = $1${lock ? " for update" : ""}`,
+    [userId],
+  );
+  if (!pass) return null;
+  return { pass, ...await readSubscriptionAccess(pass, sql) };
+}
+
+export const readMobileConnectStatus = createServerOnlyFn(async (userId: string) => {
+  const sql = await getSql();
+  const account = await readAccountConnectPass(sql, userId);
+  if (!account) return { status: "missing", plan: null, expiresAt: null, quota: null, servers: [] };
+  const planId = account.pass.plan_id || "base";
+  const [plan] = await sql<{ title: string }>`select title from vpn_plans where id = ${planId}`;
+  const nodes = account.state === "ok" ? await readSubscriptionNodes(sql) : [];
+  return {
+    status: account.state === "ok" ? "active" : account.state,
+    plan: { id: planId, title: plan?.title ?? planId },
+    expiresAt: new Date(account.expire * 1000).toISOString(),
+    quota: {
+      limitBytes: account.quota,
+      usedBytes: account.used,
+      remainingBytes: account.used === null ? null : Math.max(0, account.quota - account.used),
+    },
+    servers: nodes.map(({ id, name, protocol, uri }) => ({ id, name, protocol: protocolOf(uri, protocol) })),
+  };
+});
+
+export const issueMobileConnectConfig = createServerOnlyFn(async (userId: string, serverId: string) =>
+  withTransaction(async sql => {
+    const account = await readAccountConnectPass(sql, userId, true);
+    if (!account || account.state === "missing") throw new ConnectIssueError("subscription_missing");
+    if (account.state === "expired") throw new ConnectIssueError("subscription_expired");
+    if (account.state === "blocked") throw new ConnectIssueError("subscription_blocked");
+    if (account.state === "quota") throw new ConnectIssueError("quota_exhausted");
+
+    // The current subscription offers the global enabled, non-maintenance
+    // catalog. Only the selected member is locked and used for this issue.
+    const [node] = await readSubscriptionNodes(sql, serverId);
+    if (!node) throw new ConnectIssueError("server_unavailable");
+    const [pulls] = await sql<{ n: number }>`
+      select count(*)::int as n from vpn_pulls where user_id = ${userId} and at > now() - interval '1 minute'
+    `;
+    if (pullLimit(Number(pulls?.n ?? 0)) === "limited") throw new ConnectIssueError("rate_limited");
+
+    const protocol = protocolOf(node.uri, node.protocol);
+    const slot = { userId, nodeId: node.id, deviceId: "", protocol };
+    const secret = node.agent_enrolled ? (await ensureKeys([slot], sql)).get(slotId(slot)) : sharedCredential(node.uri)?.secret;
+    const profile = secret ? personalUri(node.uri, secret, node.name, node.agent_enrolled) : null;
+    const credential = profile ? sharedCredential(profile.uri) : null;
+    if (!profile || credential?.protocol !== protocol || credential.secret !== secret)
+      throw new ConnectIssueError("config_unavailable");
+    if (account.expire * 1000 <= Date.now()) throw new ConnectIssueError("subscription_expired");
+    await sql`insert into vpn_pulls (id, user_id) values (${crypto.randomUUID()}, ${userId})`;
+    await sql`update vpn_passes set last_pull_at = now() where user_id = ${userId}`;
+
+    return {
+      serverId: node.id,
+      format: "vvvion-subscription-base64",
+      profileBase64: Buffer.from(`#profile-title: VVVION\n${profile.uri}`, "utf8").toString("base64"),
+      subscriptionExpiresAt: new Date(account.expire * 1000).toISOString(),
+      credentialExpiresAt: null,
+      credentialScope: profile.shared ? "shared" : "account",
+    };
+  }),
+);
 
 export async function renderVpnAccount(token: string, request: Request): Promise<Response> {
   const headers = { "cache-control": "no-store", "referrer-policy": "no-referrer" };
@@ -462,9 +535,9 @@ export async function renderVpnSubscription(token: string, request?: Request): P
   });
 }
 
-async function readUsage(userId: string): Promise<VpnUsage> {
-  const sql = await getSql();
-  const rows = await sql<{ upload: string | number; download: string | number; n: number }>`
+async function readUsage(userId: string, sql?: Sql): Promise<VpnUsage> {
+  const client = sql ?? await getSql();
+  const rows = await client<{ upload: string | number; download: string | number; n: number }>`
     select coalesce(sum(greatest(upload_bytes - baseline_upload, 0)), 0)::bigint as upload,
            coalesce(sum(greatest(download_bytes - baseline_download, 0)), 0)::bigint as download,
            count(*)::int as n
@@ -477,14 +550,14 @@ async function readUsage(userId: string): Promise<VpnUsage> {
 
 type KeySlot = { userId: string; nodeId: string; deviceId: string; protocol: "vless" | "hy2" };
 const slotId = (v: KeySlot) => JSON.stringify([v.userId, v.nodeId, v.deviceId]);
-async function ensureKeys(slots: KeySlot[]): Promise<Map<string, string>> {
+async function ensureKeys(slots: KeySlot[], sql?: Sql): Promise<Map<string, string>> {
   const result = new Map<string, string>();
   if (!slots.length) return result;
-  const sql = await getSql();
+  const client = sql ?? await getSql();
   const wanted = [...new Map(slots.map((v) => [slotId(v), v])).values()];
   const payload = JSON.stringify(wanted);
   const read = () =>
-    sql.query<{ user_id: string; node_id: string; device_id: string; secret: string }>(
+    client.query<{ user_id: string; node_id: string; device_id: string; secret: string }>(
       `
     select k.user_id,k.node_id,k.device_id,k.secret from vpn_keys k
     join jsonb_to_recordset($1::jsonb) as w("userId" text,"nodeId" text,"deviceId" text)
@@ -501,7 +574,7 @@ async function ensureKeys(slots: KeySlot[]): Promise<Map<string, string>> {
     .filter((v) => !result.has(slotId(v)))
     .map((v) => ({ ...v, id: crypto.randomUUID(), secret: freshSecret(v.protocol) }));
   if (missing.length) {
-    await sql.query(
+    await client.query(
       `insert into vpn_keys(id,user_id,node_id,device_id,protocol,secret)
       select id,"userId","nodeId","deviceId",protocol,secret
       from jsonb_to_recordset($1::jsonb) as w(id text,"userId" text,"nodeId" text,"deviceId" text,protocol text,secret text)

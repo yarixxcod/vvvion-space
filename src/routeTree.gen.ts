@@ -106,6 +106,8 @@ import { Route as ApiVubliTopupIdRouteImport } from './routes/api/vubli/topup/$i
 import { Route as ApiWebhooksCryptopaySecretRouteImport } from './routes/api/webhooks/cryptopay/$secret'
 import { Route as ApiMobileV1AppsWidgetsRouteImport } from './routes/api/mobile/v1/apps/widgets'
 import { Route as ApiMobileV1ChatStopRouteImport } from './routes/api/mobile/v1/chat/stop'
+import { Route as ApiMobileV1ConnectConfigRouteImport } from './routes/api/mobile/v1/connect/config'
+import { Route as ApiMobileV1ConnectStatusRouteImport } from './routes/api/mobile/v1/connect/status'
 import { Route as ApiMobileV1PlayBooksRouteRouteImport } from './routes/api/mobile/v1/play/books/route'
 import { Route as ApiVubliTopupIdCancelRouteImport } from './routes/api/vubli/topup/$id/cancel'
 import { Route as ApiMobileV1FeedIdCommentsRouteImport } from './routes/api/mobile/v1/feed/$id/comments'
@@ -600,6 +602,18 @@ const ApiMobileV1ChatStopRoute = ApiMobileV1ChatStopRouteImport.update({
   path: '/stop',
   getParentRoute: () => ApiMobileV1ChatRoute,
 } as any)
+const ApiMobileV1ConnectConfigRoute =
+  ApiMobileV1ConnectConfigRouteImport.update({
+    id: '/api/mobile/v1/connect/config',
+    path: '/api/mobile/v1/connect/config',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiMobileV1ConnectStatusRoute =
+  ApiMobileV1ConnectStatusRouteImport.update({
+    id: '/api/mobile/v1/connect/status',
+    path: '/api/mobile/v1/connect/status',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiMobileV1PlayBooksRouteRoute =
   ApiMobileV1PlayBooksRouteRouteImport.update({
     id: '/api/mobile/v1/play/books',
@@ -734,6 +748,8 @@ export interface FileRoutesByFullPath {
   '/api/mobile/v1/play/books': typeof ApiMobileV1PlayBooksRouteRouteWithChildren
   '/api/mobile/v1/apps/widgets': typeof ApiMobileV1AppsWidgetsRoute
   '/api/mobile/v1/chat/stop': typeof ApiMobileV1ChatStopRoute
+  '/api/mobile/v1/connect/config': typeof ApiMobileV1ConnectConfigRoute
+  '/api/mobile/v1/connect/status': typeof ApiMobileV1ConnectStatusRoute
   '/api/vubli/topup/$id/cancel': typeof ApiVubliTopupIdCancelRoute
   '/api/mobile/v1/feed/$id/comments': typeof ApiMobileV1FeedIdCommentsRoute
   '/api/mobile/v1/feed/$id/like': typeof ApiMobileV1FeedIdLikeRoute
@@ -839,6 +855,8 @@ export interface FileRoutesByTo {
   '/api/mobile/v1/play/books': typeof ApiMobileV1PlayBooksRouteRouteWithChildren
   '/api/mobile/v1/apps/widgets': typeof ApiMobileV1AppsWidgetsRoute
   '/api/mobile/v1/chat/stop': typeof ApiMobileV1ChatStopRoute
+  '/api/mobile/v1/connect/config': typeof ApiMobileV1ConnectConfigRoute
+  '/api/mobile/v1/connect/status': typeof ApiMobileV1ConnectStatusRoute
   '/api/vubli/topup/$id/cancel': typeof ApiVubliTopupIdCancelRoute
   '/api/mobile/v1/feed/$id/comments': typeof ApiMobileV1FeedIdCommentsRoute
   '/api/mobile/v1/feed/$id/like': typeof ApiMobileV1FeedIdLikeRoute
@@ -945,6 +963,8 @@ export interface FileRoutesById {
   '/api/mobile/v1/play/books': typeof ApiMobileV1PlayBooksRouteRouteWithChildren
   '/api/mobile/v1/apps/widgets': typeof ApiMobileV1AppsWidgetsRoute
   '/api/mobile/v1/chat/stop': typeof ApiMobileV1ChatStopRoute
+  '/api/mobile/v1/connect/config': typeof ApiMobileV1ConnectConfigRoute
+  '/api/mobile/v1/connect/status': typeof ApiMobileV1ConnectStatusRoute
   '/api/vubli/topup/$id/cancel': typeof ApiVubliTopupIdCancelRoute
   '/api/mobile/v1/feed/$id/comments': typeof ApiMobileV1FeedIdCommentsRoute
   '/api/mobile/v1/feed/$id/like': typeof ApiMobileV1FeedIdLikeRoute
@@ -1052,6 +1072,8 @@ export interface FileRouteTypes {
     | '/api/mobile/v1/play/books'
     | '/api/mobile/v1/apps/widgets'
     | '/api/mobile/v1/chat/stop'
+    | '/api/mobile/v1/connect/config'
+    | '/api/mobile/v1/connect/status'
     | '/api/vubli/topup/$id/cancel'
     | '/api/mobile/v1/feed/$id/comments'
     | '/api/mobile/v1/feed/$id/like'
@@ -1157,6 +1179,8 @@ export interface FileRouteTypes {
     | '/api/mobile/v1/play/books'
     | '/api/mobile/v1/apps/widgets'
     | '/api/mobile/v1/chat/stop'
+    | '/api/mobile/v1/connect/config'
+    | '/api/mobile/v1/connect/status'
     | '/api/vubli/topup/$id/cancel'
     | '/api/mobile/v1/feed/$id/comments'
     | '/api/mobile/v1/feed/$id/like'
@@ -1262,6 +1286,8 @@ export interface FileRouteTypes {
     | '/api/mobile/v1/play/books'
     | '/api/mobile/v1/apps/widgets'
     | '/api/mobile/v1/chat/stop'
+    | '/api/mobile/v1/connect/config'
+    | '/api/mobile/v1/connect/status'
     | '/api/vubli/topup/$id/cancel'
     | '/api/mobile/v1/feed/$id/comments'
     | '/api/mobile/v1/feed/$id/like'
@@ -1348,6 +1374,8 @@ export interface RootRouteChildren {
   ApiWebhooksCryptopaySecretRoute: typeof ApiWebhooksCryptopaySecretRoute
   ApiMobileV1PlayBooksRouteRoute: typeof ApiMobileV1PlayBooksRouteRouteWithChildren
   ApiMobileV1AppsWidgetsRoute: typeof ApiMobileV1AppsWidgetsRoute
+  ApiMobileV1ConnectConfigRoute: typeof ApiMobileV1ConnectConfigRoute
+  ApiMobileV1ConnectStatusRoute: typeof ApiMobileV1ConnectStatusRoute
   ApiAppDesktopUpdateTargetArchVersionRoute: typeof ApiAppDesktopUpdateTargetArchVersionRoute
 }
 
@@ -2032,6 +2060,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiMobileV1ChatStopRouteImport
       parentRoute: typeof ApiMobileV1ChatRoute
     }
+    '/api/mobile/v1/connect/config': {
+      id: '/api/mobile/v1/connect/config'
+      path: '/api/mobile/v1/connect/config'
+      fullPath: '/api/mobile/v1/connect/config'
+      preLoaderRoute: typeof ApiMobileV1ConnectConfigRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/mobile/v1/connect/status': {
+      id: '/api/mobile/v1/connect/status'
+      path: '/api/mobile/v1/connect/status'
+      fullPath: '/api/mobile/v1/connect/status'
+      preLoaderRoute: typeof ApiMobileV1ConnectStatusRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/mobile/v1/play/books': {
       id: '/api/mobile/v1/play/books'
       path: '/api/mobile/v1/play/books'
@@ -2344,6 +2386,8 @@ const rootRouteChildren: RootRouteChildren = {
   ApiWebhooksCryptopaySecretRoute: ApiWebhooksCryptopaySecretRoute,
   ApiMobileV1PlayBooksRouteRoute: ApiMobileV1PlayBooksRouteRouteWithChildren,
   ApiMobileV1AppsWidgetsRoute: ApiMobileV1AppsWidgetsRoute,
+  ApiMobileV1ConnectConfigRoute: ApiMobileV1ConnectConfigRoute,
+  ApiMobileV1ConnectStatusRoute: ApiMobileV1ConnectStatusRoute,
   ApiAppDesktopUpdateTargetArchVersionRoute:
     ApiAppDesktopUpdateTargetArchVersionRoute,
 }

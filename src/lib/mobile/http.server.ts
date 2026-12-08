@@ -131,7 +131,7 @@ export async function mobileGet(
   finally { if (timer) clearTimeout(timer); }
 }
 
-async function bodyJson(request: Request) {
+export async function readMobileJson(request: Request) {
   if (!/^application\/json(?:;|$)/i.test(request.headers.get("content-type") ?? "")) mobileError(400, "Ожидается JSON");
   if (Number(request.headers.get("content-length")) > TEXT_LIMIT) mobileError(413, "Слишком большой запрос");
   const reader = request.body?.getReader();
@@ -171,7 +171,7 @@ export async function mobilePost(
     await assertActive(actor.id);
     const key = request.headers.get("idempotency-key") || "";
     if (!TOKEN.test(key)) mobileError(400, "Нужен корректный Idempotency-Key");
-    const body = await bodyJson(request);
+    const body = await readMobileJson(request);
     const hash = createHash("sha256").update(JSON.stringify(canonical(body))).digest("hex");
     const sql = await getSql();
     if (Date.now() >= nextSweep) {

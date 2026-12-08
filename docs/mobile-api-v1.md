@@ -5,6 +5,9 @@
 `/api/chat`, `/api/models`, `/api/shop/catalog`, `/api/vubli/packages`,
 `/api/tips` и `/api/health` остаются совместимыми.
 
+Для автоматического импорта подписки используйте [Connect API v1](mobile-connect-v1.md)
+на каноническом `https://vvvion.space`.
+
 ## Маршруты
 
 | Экран | Маршрут относительно базы | Доступ / кэш |
