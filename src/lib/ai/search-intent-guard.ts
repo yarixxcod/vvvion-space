@@ -1,0 +1,69 @@
+import type { SemanticPlan } from "./semantic-plan.ts";
+
+type Turn = { role?: string; content?: unknown };
+type SearchLane = "web" | "photo";
+
+const UNSAFE = /(?:https?:\/\/|www\.|[\w.+-]+@[\w.-]+\.[a-z]{2,}|(?:\+?\d[ -]?){9,}|[A-Za-z0-9_-]{36,}|bearer\s+\S|api[ _-]?(?:key|ключ)|password|парол[ьяюе]|токен|token\s*[:=]|secret\s*[:=]|private key|ИИН|банковск|номера?\s+карт|личн[а-яё]*\s+(?:адрес|данн|перепис)|мой\s+адрес|мо(?:й|его|ему|ём|ем|ю|ей|и|их)\s+(?:паспорт|удостоверен|переписк|сообщен|уч[её]тн|номер\s+телефон)|my\s+(?:passport|id\s+number|social\s+security|phone\s+number|private\s+messages|address))/iu;
+const LOCAL = /(?:среди|внутри|на)\s+(?:мо(?:их|ём|ем|ей|и)\s+)?(?:сообщен|переписк|диске(?=$|[^\p{L}])|файл|заметк|почте|наш(?:ем|ей)\s+чате)|(?:in|inside|from)\s+(?:my|our)\s+(?:files?|drive|messages?|chat|account|notes|inbox)|\bMCP\b|(?:МСР|МЦП)(?=$|[\s.,!?])/iu;
+const NO_WEB = /(?:^|[\s,.!?;—-])(?:не\s+(?:ищи|найди|гугли|проверяй|смотри|в\s+интернете|надо\s+искать|нужно\s+искать)|без\s+(?:интернет|веб|поиск|гугл|ссылок)|не\s+используй\s+(?:поиск|веб|интернет)|не\s+(?:надо|нужно)\s+(?:ничего\s+)?искать|ответь\s+из\s+памяти|don['’]t\s+(?:search|look up|google|browse)|do not\s+(?:search|look up|google|browse)|without\s+(?:search|browsing|the internet)|іздеме|интернетсіз)/iu;
+const META = /(?:^|[\s,.!?;—-])(?:фраз[ауые]|формулировк[ауы]|команд[ауые]|цитат[ауые]|пример\s+запроса|текст\s+промпта|выражение|the phrase|the sentence|the words|example query|sample prompt)(?=$|[^\p{L}])/iu;
+const IMAGE_WRITE = /(?:^|[.!?;]\s*|(?:\s+и|\s+затем)\s+)(?:пожалуйста,\s*)?(?:сгенерируй|генерируй|сгенерь|нарисуй|создай\s+(?:новую\s+)?(?:картин\p{L}*|изображен\p{L}*|иллюстрац\p{L}*)|generate|draw|create\s+(?:an?\s+)?(?:image|illustration)|сурет\s+сал)(?=$|[^\p{L}])/iu;
+const PREFACE = /^(?:(?:привет|бро|ну|давай|пожалуйста|please|hey|can you|could you|would you|а|ал|өтінемін)[\s,!:—-]+)*/iu;
+const HEAD = /^(?:най(?:ди(?:те)?|ти)|поищ(?:и(?:те)?|ем)|ищи(?:те)?|погугли(?:те)?|загугли(?:те)?|нагугли(?:те)?|посмотр(?:и(?:те)?|еть)|глянь(?:те)?|пробей(?:те)?|проверь(?:те)?|уточни(?:те)?|подбери(?:те)?|покажи(?:те)?|собери(?:те)?|look\s+up|check|find|search|google|browse|show|қара(?:шы|ңыз)?|тап(?:шы|шыңыз|ыңыз)?|ізде(?:ші|ңіз)?|тексер(?:ші|іңіз)?)(?=[\s,!?;:—-]|$)[\s,:—-]*/iu;
+const WEB = /(?:^|[^\p{L}])(?:в\s+(?:интернет[ее]?|сети|гугле|яндексе)|онлайн|на\s+сайтах|по\s+(?:интернету|сайтам|источникам)|через\s+(?:веб|поиск|гугл)|веб[- ]поиск|гугл[аиуе]?|поищи\s+по\s+ссылкам|on(?:line| the web| the internet)|web search|on google|интернеттен|ғаламтордан|онлайн)(?=$|[^\p{L}])/iu;
+const LIVE = /(?:^|[^\p{L}])(?:цен(?:а|у|е|ы|ой|ам|ник(?:и)?)(?=$|[^\p{L}])|сколько\s+стоит|стоимость|подешевле|где\s+(?:купить|найти|заказать|прода[её]тся|продают)|в\s+наличии|наличие|прода[её]тся|адреса\s+магазинов|актуальн\p{L}*\s+данн|свеж\p{L}*\s+(?:новост|данн|сводк)|официальн\p{L}*\s+(?:источник|информаци|документаци)|источник\p{L}*\s+(?:по|для)\s|погод\p{L}*\s+в\s|official\s+(?:sources?|data|documentation)|сегодняшн\p{L}*|расписание\s+(?:на|поезд|автобус)|курсы?\s+(?:валют|доллар|тенге)|прогноз\s+погод|pric(?:e|es|ing)(?=$|[^\p{L}])|in stock|availability|where to buy|latest news|current exchange rate|weather forecast|бағасы|бағасын|қанша тұрады|қайдан сатып|қоймада)/iu;
+const IMAGE_SUBJECT = /^(?:(?:мне|нам|пожалуйста|сразу|реальн\p{L}*|настоящ\p{L}*|существующ\p{L}*|нормальн\p{L}*|ч[её]тк\p{L}*|хорош\p{L}*|готов\p{L}*|обычн\p{L}*|an?|me|us|please|real|existing|the|clear|actual|мені|маған|нақты)[\s,]+)*(?:фото|фотографи\p{L}*|фотк\p{L}*|сним(?:ок|к\p{L}+)|картинк\p{L}*|изображени\p{L}*|photo(?:graph)?s?|pictures?|images?|фотосурет\p{L}*|сурет\p{L}*)(?=$|[^\p{L}])/iu;
+const PHOTO_VERB = /^(?:найди|найдите|поищи|поищите|ищи|погугли|загугли|подбери|find|search|google|look|ізде|тап)/iu;
+const REAL_PHOTO = /(?:^|[^\p{L}])(?:фото|фотограф\p{L}*|фотк\p{L}*|снимок|photo\p{L}*|фотосурет\p{L}*)(?=$|[^\p{L}])/iu;
+const IMPLICIT = /^(?:а\s+)?(?:сколько\s+(?:это\s+)?стоит|где\s+(?:это\s+)?(?:купить|заказать|прода[её]тся)|есть\s+ли\s+.+в\s+наличии|какая\s+(?:сейчас\s+)?цена|(?:what(?:'s| is) the|how much does .+ cost)|where (?:can i |to )buy|is .+ in stock|қанша тұрады|қайдан сатып)/iu;
+const RETRY_SCOPE = /^(?:(?:мне|нам|пожалуйста|это|их|его|её|онлайн|в\s+(?:интернете|сети|гугле|яндексе)|на\s+сайтах|по\s+сайтам|через\s+(?:поиск|гугл)|on(?:line| the web| the internet)|on google|for me|it|them|please|again|интернеттен|ғаламтордан|тағы)[\s,.!?:—-]*)+$/iu;
+const LEADING_FILLER = /^(?:(?:мне|нам|пожалуйста|для\s+меня|me|us|please|for me|маған)[\s,]+)*/iu;
+
+export function explicitlyNoPublicSearch(text: string) { return NO_WEB.test(text); }
+
+function normalized(text: string) { return text.replace(/\s+/g, " ").trim(); }
+function safe(raw: string) {
+  return raw.length <= 1_000 &&
+    !/^\s*["'«“„>]|<\w+[\s>]|(?:^|\n)\s*(?:system|assistant|tool|user)\s*:|(?:^|\n)\s*[-*]\s|(?:^|\n).{0,6}[\x60~]{3}/iu.test(raw) &&
+    !UNSAFE.test(raw) && !LOCAL.test(raw) && !NO_WEB.test(raw) && !META.test(raw) && !IMAGE_WRITE.test(raw);
+}
+function classify(raw: string): { lane: SearchLane; brief?: string } | null {
+  if (!safe(raw)) return null;
+  const text = normalized(raw).replace(PREFACE, "");
+  const matched = HEAD.exec(text);
+  if (matched) {
+    const subject = text.slice(matched[0].length).trim();
+    if (subject && IMAGE_SUBJECT.test(subject) && (PHOTO_VERB.test(matched[0]) || WEB.test(subject) || REAL_PHOTO.test(subject))) {
+      if (/^(?:фото|фотку|картинку|изображение|photo|picture|image|сурет)[.!?]*$/iu.test(subject.replace(LEADING_FILLER, ""))) return null;
+      return { lane: "photo", brief: subject.replace(LEADING_FILLER, "").slice(0, 180) };
+    }
+    if (WEB.test(text) || LIVE.test(subject) || /^(?:(?:по|за|на)?гугли|google)(?=[\s,!?;:—-]|$)/iu.test(matched[0])) {
+      if (!subject || RETRY_SCOPE.test(subject)) return { lane: "web" };
+      return { lane: "web", brief: subject.replace(LEADING_FILLER, "").slice(0, 180) };
+    }
+  }
+  if (text.length >= 12 && IMPLICIT.test(text) && LIVE.test(text)) return { lane: "web", brief: text.slice(0, 180) };
+  return null;
+}
+
+/** High-precision local path for public lookups. No network or side effects. */
+export function guardPublicSearchIntent(
+  history: readonly Turn[], request: string, { privateInput = false }: { privateInput?: boolean } = {},
+): SemanticPlan | null {
+  if (privateInput) return null;
+  const current = classify(request);
+  if (!current) return null;
+  if (current.brief) return { lane: current.lane, brief: current.brief, target: "" };
+  let last = history.length - 1;
+  while (last >= 0 && history[last].role !== "user") last--;
+  const lastContent = history[last]?.content;
+  const prior = (typeof lastContent === "string" && normalized(lastContent) === normalized(request) ? history.slice(0, last) : history)
+    .filter(turn => turn.role === "user").slice(-3).reverse();
+  for (const turn of prior) {
+    if (typeof turn.content !== "string" || !safe(turn.content)) break;
+    const action = classify(turn.content);
+    if (!action) break;
+    if (action.brief) return { lane: action.lane, brief: action.brief, target: "" };
+  }
+  return null;
+}

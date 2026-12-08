@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import * as imageChoice from "../src/lib/ai/image-choice.server.ts";
+import * as searchGuard from "../src/lib/ai/search-intent-guard.ts";
 import { defaultRequestedImageModel } from "../src/lib/ai/chat-intent.ts";
 import { plannerMessages, readSemanticPlan, runSemanticPlanner, selectPlannedConnections } from "../src/lib/ai/semantic-plan.ts";
 
@@ -95,9 +97,13 @@ test("real chat handler routes contextual photo, generation and web through boun
   const calls = [];
   const publicResult = { title: "Fixture", url: "https://example.test/photo", snippet: "fixture" };
   let diskIndex = 0;
+  const selectedEngines = [];
+  let routerAttempts = 0;
   const sql = async (query) => String(query[0]).includes("from image_models")
     ? [{ name: "fixture-image", api_key: "local-fixture-not-a-real-key", base_url: "https://image.example.test/v1" }] : [];
   const chat = loadFixture("src/lib/ai/proxy.server.ts", {
+    "@/lib/ai/image-choice.server": imageChoice,
+    "@/lib/ai/search-intent-guard": searchGuard,
     "@/lib/ai/chat-intent": loadFixture("src/lib/ai/chat-intent.ts"),
     "@/lib/ai/semantic-plan": loadFixture("src/lib/ai/semantic-plan.ts"),
     "@/lib/ai/provider-usage": { parseProviderUsage: () => undefined },
@@ -121,10 +127,11 @@ test("real chat handler routes contextual photo, generation and web through boun
         return '{"attached":true}';
       },
     },
-    "@/lib/ai/search-engine": { isSearchEngine: value => value === "duck" },
+    "@/lib/ai/search-engine": { isSearchEngine: value => value === "duck" || value === "tinyfish" },
     "@/lib/ai/search.server": {
-      searchWeb: async query => {
+      searchWeb: async (query, engine) => {
         calls.push(["search", query]);
+        selectedEngines.push(engine);
         return { sources: [publicResult], summary: { status: "ok", query, attempts: [] } };
       },
       formatSearch: () => "fixture",
@@ -152,6 +159,11 @@ test("real chat handler routes contextual photo, generation and web through boun
           const body = JSON.parse(init.body);
           assert.equal(typeof body.stream, "boolean");
           assert.equal(body.tools, undefined);
+          if (body.messages[0].content.startsWith("Write only a short visual direction")) {
+            assert.match(body.messages[1].content, /таблетку аспирина/);
+            return Response.json({ choices: [{ message: { content: "Студийный крупный план на нейтральном фоне." } }] });
+          }
+          routerAttempts++;
           const { current, conversation } = JSON.parse(body.messages[1].content);
           if (current === "fixture planner failed") return Response.json({ choices:[{ message:{ content:"invalid plan" } }] });
           if (current === "Какие из них есть в Алматы?") {
@@ -178,14 +190,14 @@ test("real chat handler routes contextual photo, generation and web through boun
     },
     "@vercel/functions": { waitUntil() {} },
   });
-  const run = async (texts, agent) => {
+  const run = async (texts, agent, more = {}) => {
     const res = await chat.handleChat(new Request("http://localhost/api/chat", {
       method: "POST",
       headers: { "content-type": "application/json", "x-vvvion-lang": "ru" },
       body: JSON.stringify({
         kind: "custom", model: "fixture-weak", baseUrl: "https://text.example.test/v1",
         apiKey: "local-fake-text-key", reasoning: false, agent,
-        messages: texts.map(content => ({ role: "user", content })),
+        messages: texts.map(content => typeof content === "string" ? { role: "user", content } : content), ...more,
       }),
     }));
     const raw = await res.text();
@@ -197,13 +209,34 @@ test("real chat handler routes contextual photo, generation and web through boun
   assert.match(a, /event: image/);
   assert.match(a, /fixture-1/);
   assert.match(a, /example\.test\/photo/);
-  const b = await run([photo, "Давай сгеним фотку"], enabled);
+  const img = "Сгенерируй фотку: таблетку аспирина крупным планом";
+  const poll = await run([img], enabled);
+  assert.match(poll, /vvvion-question/);
+  assert.match(poll, /Fixture Image/);
+  assert.doesNotMatch(poll, /event: image|Студийный крупный план/);
+  assert.equal(calls.length, 1, "opening picker cannot call the image provider");
+  const prior = {role:"assistant", content:poll.split("\n").filter(l => l.startsWith("data: ")).map(l => JSON.parse(l.slice(6)).text ?? "").join("")};
+  const b = await run([img, prior, "Fixture Image"], enabled);
   assert.match(b, /event: image/);
   assert.match(b, /fixture-2/);
-  assert.deepEqual(calls, [["photo", "самого уродливого животного"], ["draw", "фотку: самого уродливого животного"]]);
+  assert.match(calls[1][1], /таблетку аспирина/);
+  assert.match(calls[1][1], /Студийный крупный план/);
+  assert.doesNotMatch(b, /Студийный крупный план/);
   assert.match(await run([photo], { ...enabled, web: false }), /Поиск в интернете/);
-  assert.match(await run([photo, "Давай сгеним фотку"], { ...enabled, image: false }), /Рисовать картинки/);
+  assert.match(await run([img], { ...enabled, image: false }), /Рисовать картинки/);
   assert.equal(calls.length, 2, "settings-off replies never call an external provider");
+  const before = routerAttempts;
+  const exact = "Найди мне Казахстанкие препараты Ксилометазолин или окси и Цитрамон и цену";
+  const firstSearch = await run([exact], enabled, { searchEngine: "tinyfish" });
+  assert.match(firstSearch, /event: sources/);
+  assert.match(calls.at(-2)[1], /Ксилометазолин.*Цитрамон/);
+  assert.equal(selectedEngines.at(-1), "tinyfish");
+  assert.equal(routerAttempts, before, "clear lookup bypasses an unreliable classifier");
+  const repeat = await run([exact, { role: "assistant", content: "Прежний текст без источников" }, "Найди в интернете"], enabled, { searchEngine: "tinyfish" });
+  assert.match(repeat, /event: sources/);
+  assert.match(calls.at(-2)[1], /Ксилометазолин.*Цитрамон/);
+  assert.equal(selectedEngines.at(-1), "tinyfish");
+  assert.equal(routerAttempts, before);
   const searched = await run(["А сколько вообще сейчас стоят эти SSD?"], enabled);
   assert.match(searched, /event: sources/);
   assert.match(searched, /Поиск выполнен/);
