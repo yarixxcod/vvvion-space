@@ -102,13 +102,25 @@ export function fitAgentRequest(
   let messages = wire;
   let estimatedInput = schema + wire.reduce((sum, turn) => sum + messageTokens(turn), 0);
   const limit = Math.min(window - PROMPT_MARGIN, budgetLeft);
+  const webNames = webReceiptNames(wire);
+  if (webNames.size > 4) {
+    // Preserve the most recent pages in full. Retain the identity and status of
+    // earlier receipts while freeing context for continued research.
+    for (const [i, name] of [...webNames].slice(0, -3)) {
+      const before = messages[i];
+      const after = compactWebReceipt(before, name, 1_200);
+      if (before === after) continue;
+      estimatedInput += messageTokens(after) - messageTokens(before);
+      if (messages === wire) messages = [...wire];
+      messages[i] = after;
+    }
+  }
   const allowance = () => Math.floor(limit - estimatedInput);
   const wanted = Math.min(output, Math.max(MIN_OUTPUT, Math.floor(limit) - schema));
   if (allowance() < wanted) {
-    const names = webReceiptNames(wire);
     for (const capacity of WEB_RECEIPT_LIMITS) {
       if (allowance() >= wanted) break;
-      for (const [i, name] of names) {
+      for (const [i, name] of webNames) {
         // Preserve whole exact receipts on healthy fits; truncate older excerpts first.
         const before = messages[i];
         const after = compactWebReceipt(before, name, capacity);

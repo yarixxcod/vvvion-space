@@ -140,7 +140,6 @@ export function SettingsDialog({
               <p className="mt-1.5 px-1 text-[13px] text-muted">{tx({ ru: "Проверенные подключения и выбор инструментов хранятся в аккаунте.", en: "Verified connections and tool choices are saved to your account.", kk: "Тексерілген қосылымдар мен құрал таңдауы есептік жазбаңызда сақталады." })}</p>
             </div>
             <MemoryPanel chatId={chatId} />
-            <DiskAiAccess />
             <AgentAccess />
             {onEditInterests ? (
               <div className="mt-4 rounded-2xl border border-line px-3 py-3">
@@ -287,28 +286,6 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-function DiskAiAccess() {
-  const tx = useTx();
-  const [enabled, setEnabled] = useState(false);
-  useEffect(() => {
-    const sync = () => setEnabled(diskAccessEnabled());
-    sync();
-    window.addEventListener("vv-agent", sync);
-    return () => window.removeEventListener("vv-agent", sync);
-  }, []);
-  return <section className="mt-4 rounded-2xl border border-line p-3">
-    <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 text-sm font-medium">
-      {tx({ ru: "Мой диск в ИИ-чате", en: "My Disk in AI chat", kk: "ЖИ чаттағы менің дискім" })}
-      <input type="checkbox" checked={enabled} onChange={event => { setEnabled(event.target.checked); setDiskAccess(event.target.checked); const next = readAgentPrefs(); writeAgentPrefs({ ...next, files: event.target.checked }); window.dispatchEvent(new Event("vv-agent")); }} className="size-5 accent-[var(--accent)]" />
-    </label>
-    <p className="mt-1 text-xs text-muted">{tx({
-      ru: "Разрешить выбранной ИИ-модели по вашему запросу искать личные файлы и музыку, читать тексты и изображения, создавать папки и текстовые файлы на Диске и Мегадиске, сохранять правки новыми версиями. Содержимое передаётся активному провайдеру выбранной модели, а при его ошибке — резервному из её настроек. Существующие файлы не удаляются и не перезаписываются.",
-      en: "Let the selected model, at your request, find personal files and music, read text and images, create folders and text files on Disk and Mega Disk, and save changes as new versions. Content goes to the active provider for the selected model, or to its configured fallback if the active provider fails. Existing files aren’t deleted or overwritten.",
-      kk: "Таңдалған ЖИ моделіне сұрауыңыз бойынша жеке файлдар мен музыканы іздеуге, мәтіндер мен кескіндерді оқуға, Диск пен Мегадискіде қалталар және мәтіндік файлдар жасауға, өзгерістерді жаңа нұсқа ретінде сақтауға рұқсат беріңіз. Мазмұн таңдалған модельдің белсенді провайдеріне жіберіледі. Ол істемесе, баптаудағы резервтік провайдерге жіберіледі. Бар файлдар өшірілмейді және қайта жазылмайды.",
-    })}</p>
-  </section>;
-}
-
 function AgentAccess() {
   const tx = useTx();
   const [prefs, setPrefs] = useState<AgentPrefs | null>(null);
@@ -333,14 +310,20 @@ function AgentAccess() {
   );
   return <section className="mt-4 rounded-2xl border border-line p-3">
     <p className="text-sm font-medium">{tx({ ru: "ИИ-агент", en: "AI agent", kk: "ЖИ агент" })}</p>
-    <p className="mt-1 text-xs text-muted">{tx({ ru: "Модель сама ищет, рисует и, если включён диск, сохраняет проект. Ничего не удаляет.", en: "The model can search, draw, and save a project when Disk is on. It never deletes.", kk: "Модель өзі іздейді, салады және диск қосулы болса жобаны сақтайды. Ештеңені өшірмейді." })}</p>
-    <label className="mt-3 flex min-h-11 cursor-pointer items-center justify-between gap-3 text-sm font-medium">
-      {tx({ ru: "Делать самой", en: "Act on its own", kk: "Өзі істесін" })}
-      <input type="checkbox" checked={prefs.autonomy === "auto"} onChange={event => save({ ...prefs, autonomy: event.target.checked ? "auto" : "ask" })} className="size-5 accent-[var(--accent)]" />
-    </label>
-    {row(tx({ ru: "Поиск в интернете", en: "Web search", kk: "Интернеттен іздеу" }), tx({ ru: "Модель сама решает, когда искать и открывать страницы.", en: "The model decides when to search and open pages.", kk: "Модель қашан іздеп, бет ашатынын өзі шешеді." }), prefs.web, value => save({ ...prefs, web: value }))}
-    {row(tx({ ru: "Рисовать картинки", en: "Draw images", kk: "Сурет салу" }), tx({ ru: "До двух картинок за ответ, только в вашем аккаунте.", en: "Up to two pictures per reply, only in your account.", kk: "Бір жауапта екі суретке дейін, тек аккаунтыңызда." }), prefs.image, value => save({ ...prefs, image: value }))}
-    {row(tx({ ru: "Сохранять на диск", en: "Save to Disk", kk: "Дискке сақтау" }), tx({ ru: "То же согласие, что «Мой диск в ИИ-чате».", en: "Same consent as “My Disk in AI chat”.", kk: "«ЖИ чаттағы менің дискім» деген келісім." }), prefs.files, value => save({ ...prefs, files: value }))}
+    <div className="mt-3 grid grid-cols-2 gap-1 rounded-2xl border border-line bg-bg p-1" role="group" aria-label={tx({ru:"Режим записи файлов",en:"File writing mode",kk:"Файл жазу режимі"})}>
+      {(["auto", "ask"] as const).map(mode => <button key={mode} type="button" aria-pressed={prefs.autonomy === mode}
+        onClick={() => save({ ...prefs, autonomy: mode })} className={cn("press min-h-10 rounded-xl px-2 text-sm", prefs.autonomy === mode ? "bg-accent/15 font-semibold text-accent" : "text-muted")}>
+        {mode === "auto" ? tx({ru:"Автоматически",en:"Automatic",kk:"Автоматты"}) : tx({ru:"По явной просьбе",en:"On explicit request",kk:"Нақты сұрау бойынша"})}
+      </button>)}
+    </div>
+    {row(tx({ ru: "Поиск в интернете", en: "Web search", kk: "Интернеттен іздеу" }), tx({ ru: "Проверять актуальные данные и открывать сайты.", en: "Verify current information and open websites.", kk: "Өзекті деректерді тексеру және сайттарды ашу." }), prefs.web, value => save({ ...prefs, web: value }))}
+    {prefs.web && row(tx({ ru: "Резервные поисковики", en: "Backup search engines", kk: "Резервтік іздеу жүйелері" }), tx({ ru: "Попробовать другой поисковик, если выбранный недоступен или ничего не нашёл.", en: "Try another search engine if the selected one fails or finds nothing.", kk: "Таңдалған жүйе қолжетімсіз болса немесе нәтиже таппаса, басқасын қолдану." }), prefs.fallback, value => save({ ...prefs, fallback: value }))}
+    {row(tx({ ru: "Генерация изображений", en: "Image generation", kk: "Кескін жасау" }), tx({ ru: "Создавать изображения в вашем аккаунте.", en: "Create images in your account.", kk: "Аккаунтыңызда кескіндер жасау." }), prefs.image, value => save({ ...prefs, image: value }))}
+    {row(tx({ ru: "Доступ к Диску и Мегадиску", en: "Disk and Mega Disk access", kk: "Диск пен Мегадискіге қолжетім" }), tx({
+      ru: "Агент может читать личные файлы и создавать новые. Содержимое прочитанных файлов передаётся провайдеру выбранной модели. Для отчётов из интернета агент сохраняет подтверждённые отрывки и ссылки.",
+      en: "The agent can read personal files and create new ones. Read files are shared with the selected model provider. Web reports include verified excerpts and links.",
+      kk: "Агент жеке файлдарды оқып, жаңа файлдар жасай алады. Оқылған файлдар таңдалған модель провайдеріне жіберіледі. Веб-есепте тексерілген үзінділер мен сілтемелер сақталады.",
+    }), prefs.files, value => save({ ...prefs, files: value }))}
   </section>;
 }
 

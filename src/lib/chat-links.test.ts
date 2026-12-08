@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { chatTarget, textLinks } from "./chat-links.ts";
+import { chatFileTarget, chatTarget, textLinks } from "./chat-links.ts";
 import { previewMetadata } from "./link-preview-meta.ts";
 test("own links stay in this tab; external links always use the warning route", () => {
   for (const raw of ["/s/abc", "https://vvvion.space/s/abc", "https://www.vvvion.space/s/abc", "https://rus.vvvion.space/s/abc"])
@@ -47,4 +47,18 @@ test("metadata is plain text, attribute order irrelevant, only safe image URLs",
     undefined,
   );
   assert.equal(previewMetadata("<title>Safe</title>", "https://example.com").image, undefined);
+});
+
+test("chat file preview keeps owner and share parameters on built-in file routes", () => {
+  const file = chatFileTarget("https://vvvion.space/api/disk/abcdefghijklmnop?c=publicToken123456&dl=1");
+  assert.deepEqual(file, {
+    src: "/api/disk/abcdefghijklmnop?c=publicToken123456",
+    download: "/api/disk/abcdefghijklmnop?c=publicToken123456&dl=1",
+  });
+  assert.equal(chatFileTarget("https://example.com/api/disk/abcdefghijklmnop"), null);
+  assert.equal(chatFileTarget("/api/mega/join"), null);
+  assert.deepEqual(chatFileTarget("/api/mega/755e26d1-c15b-4e27-a055-02d3d7986dff"), {
+    src: "/api/mega/755e26d1-c15b-4e27-a055-02d3d7986dff?proxy=1",
+    download: "/api/mega/755e26d1-c15b-4e27-a055-02d3d7986dff?proxy=1&dl=1",
+  });
 });

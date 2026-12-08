@@ -11,7 +11,6 @@ import { readDraft, writeDraft } from "@/lib/ai/drafts";
 import { editUserTurn, finishUnstartedReply, waitForChatPreparation } from "@/lib/ai/chat-preparation";
 import { factsFromUserText, forgetNeedle, isAboutUser, memoryActive, memoryForChat, moveNewChatMemory, readMemory, upsertMemoryFacts, writeMemory } from "@/lib/ai/memory";
 import { flushOwner, noteConfirmed } from "@/lib/ai/memory-remote";
-import { diskAccessEnabled } from "@/lib/ai/disk-access";
 import { readAgentPrefs } from "@/lib/ai/agent-prefs";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -1069,7 +1068,6 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
               (provider.kind === "builtin" ? modelReasoningRef.current[provider.model] : undefined) ?? reasoningCapability(provider.model, "", provider.baseUrl),
             ),
             track: userIdRef.current ? { chatId, messageId: asstId } : undefined,
-            diskAccess: !wantImage && (diskAccessEnabled() || readAgentPrefs().files),
             agent: wantImage ? undefined : readAgentPrefs(),
             memory: memoryOn ? memory : undefined,
             memoryOn: memoryOn || undefined,

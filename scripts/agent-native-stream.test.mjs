@@ -347,3 +347,20 @@ for (const name of ["web_search", "m0_example"]) {
     assert.equal(result.truncated, undefined);
   });
 }
+
+test("long web runs compact older excerpts while preserving current task and recent tool spans", () => {
+  const task = { role: "user", content: "Проверь несколько открытых источников" };
+  const wire = [{ role: "system", content: "Prompt" }, task];
+  const text = "Текст источника ".repeat(310);
+  for (let i = 0; i < 6; i++) {
+    wire.push({ role: "assistant", content: null, tool_calls: [{ id: `read-${i}`, function: { name: "fetch_url" } }] });
+    wire.push({ role: "tool", tool_call_id: `read-${i}`, content: JSON.stringify({ url: `https://example.test/${i}`, text }) });
+  }
+  const fitted = fitAgentRequest(wire, [], 131_072, Infinity, 4_096, 1).messages;
+  const receipts = fitted.filter(row => row.role === "tool");
+  assert.equal(fitted[1], task);
+  assert.deepEqual(receipts.map(row => row.tool_call_id), wire.filter(row => row.role === "tool").map(row => row.tool_call_id));
+  assert.equal(JSON.parse(receipts[0].content).context_compacted, true);
+  assert.equal(JSON.parse(receipts[5].content).text, text);
+  assert.equal(JSON.parse(wire[3].content).text, text);
+});

@@ -5,6 +5,7 @@ export type AgentPrefs = {
   web: boolean;
   image: boolean;
   files: boolean;
+  fallback: boolean;
 };
 
 const KEY = "vv-agent-v1";
@@ -13,16 +14,17 @@ export function readAgentPrefs(): AgentPrefs {
   const files = diskAccessEnabled();
   try {
     const raw = localStorage.getItem(KEY);
-    if (!raw) return { autonomy: "auto", web: true, image: true, files };
+    if (!raw) return { autonomy: "auto", web: true, image: true, files, fallback: true };
     const parsed = JSON.parse(raw) as Partial<AgentPrefs>;
     return {
       autonomy: parsed.autonomy === "ask" ? "ask" : "auto",
       web: parsed.web !== false,
       image: parsed.image !== false,
       files: typeof parsed.files === "boolean" ? parsed.files : files,
+      fallback: parsed.fallback !== false,
     };
   } catch {
-    return { autonomy: "auto", web: true, image: true, files };
+    return { autonomy: "auto", web: true, image: true, files, fallback: true };
   }
 }
 

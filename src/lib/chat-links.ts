@@ -47,3 +47,16 @@ export function textLinks(text: string): string[] {
     ),
   ].slice(0, 2);
 }
+
+export function chatFileTarget(value: unknown, origin?: string) {
+  const target = chatTarget(value, origin);
+  if (!target?.internal) return null;
+  const url = new URL(target.url);
+  const match = /^\/api\/(disk|mega|circle-file|post-file)\/[A-Za-z0-9_-]{8,80}$/.exec(url.pathname);
+  if (!match) return null;
+  url.searchParams.delete("dl");
+  if (match[1] === "mega") url.searchParams.set("proxy", "1");
+  const src = url.pathname + url.search;
+  url.searchParams.set("dl", "1");
+  return { src, download: url.pathname + url.search };
+}

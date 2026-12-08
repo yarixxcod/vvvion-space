@@ -121,6 +121,8 @@ test("real chat handler routes contextual photo, generation and web through boun
   const publicResult = { title: "Fixture", url: "https://example.test/photo", snippet: "fixture" };
   let diskIndex = 0;
   let savedText = "";
+  const researchRequest = "Выпиши мне на диск все препараты от задолженности носа которые можно купить в Алматы и цены к ним";
+  let researchAvailable = true;
   const selectedEngines = [];
   let routerAttempts = 0;
   const sql = async (query) => String(query[0]).includes("from image_models")
@@ -130,6 +132,7 @@ test("real chat handler routes contextual photo, generation and web through boun
     "@/lib/ai/search-intent-guard": searchGuard,
     "@/lib/ai/chat-intent": loadFixture("src/lib/ai/chat-intent.ts"),
     "@/lib/ai/semantic-plan": loadFixture("src/lib/ai/semantic-plan.ts"),
+    "@/lib/ai/research-report": loadFixture("src/lib/ai/research-report.ts"),
     "@/lib/ai/provider-usage": { parseProviderUsage: () => undefined },
     "@/lib/ai/provider-usage.server": { measuredProviderFetch: (_headers, send) => send() },
     "@/lib/stickers": loadFixture("src/lib/stickers.ts"),
@@ -152,11 +155,11 @@ test("real chat handler routes contextual photo, generation and web through boun
       return { text: "У меня нет доступа к поиску", reason: "", reactionReady: false };
     } },
     "@/lib/ai/disk-tools.server": { prepareDiskTools: async (_user, text, _onImage, _signal, mode) => {
-      assert.match(text, /^(Положи мне на диск этот научный факт|Теперь это отдельным файлом)$/);
+      assert.ok([researchRequest, "Положи мне на диск этот научный факт", "Теперь это отдельным файлом"].includes(text));
       assert.equal(mode.plannedWrite, true);
       return {
         tools: [{ function: { name: "save_my_text" } }],
-        invoke: (_name, args) => { savedText = args.text; return '{"saved":true}'; },
+        invoke: (_name, args) => { savedText = args.text; return '{"saved":true,"url":"/api/disk/fixture-note","name":"Факт.md"}'; },
         changes: () => savedText ? [{ name: "Факт.md", url: "/api/disk/fixture-note", saved: true }] : [],
         writeRequested: true, filesRequested: false,
       };
@@ -165,6 +168,10 @@ test("real chat handler routes contextual photo, generation and web through boun
       tools: [{ function: { name: "fetch_url" } }],
       invoke: (name, args) => {
         calls.push([name, args.url]);
+        if (args.url === "https://blocked.test/catalog") return '{"error":"HTTP 403"}';
+        if (args.url === "https://verified.test/catalog") return JSON.stringify({
+          text: researchAvailable ? "Каталог Алматы. Товар A, цена 780 ₸ за упаковку." : "Каталог Алматы. Цены не опубликованы.",
+        });
         return JSON.stringify({ text: "Факты страницы", next_offset: null });
       },
     }) },
@@ -182,6 +189,12 @@ test("real chat handler routes contextual photo, generation and web through boun
       searchWeb: async (query, engine) => {
         calls.push(["search", query]);
         selectedEngines.push(engine);
+        if (query.startsWith("препараты для носа") || query.includes("задолженности носа")) {
+          return { sources: [
+            { title: "Заблокированная страница", url: "https://blocked.test/catalog", snippet: "999999 ₸" },
+            { title: "Каталог Алматы", url: "https://verified.test/catalog", snippet: "Открытый каталог" },
+          ], summary: { status:"found", requested:engine, used:[engine], durationMs:10, query, attempts:[] } };
+        }
         return { sources: [publicResult], summary: { status: "ok", query, attempts: [] } };
       },
       formatSearch: () => "fixture",
@@ -222,7 +235,9 @@ test("real chat handler routes contextual photo, generation and web through boun
               "data: " + JSON.stringify({ choices: [{ delta: { content } }] }) + "\n\n").join("");
             return new Response(events + "data: [DONE]\n\n", { headers: { "content-type": "text/event-stream" } });
           }
-          const plan = current === "Давай теперь ай-ай" && conversation.some(turn => turn.text === photo)
+          const plan = current === researchRequest
+            ? { lane: "disk_write", target: "file", authorization: current, research: true, brief: "препараты для носа Алматы цены" }
+            : current === "Давай теперь ай-ай" && conversation.some(turn => turn.text === photo)
             ? { lane:"photo",brief:"ай-ай" }
             : current === photo ? { lane:"photo",brief:"самого уродливого животного" }
             : current === "Теперь такую же в синем" ? {
@@ -299,6 +314,21 @@ test("real chat handler routes contextual photo, generation and web through boun
   assert.match(calls.at(-2)[1], /Ксилометазолин.*Цитрамон/);
   assert.equal(selectedEngines.at(-1), "tinyfish");
   assert.equal(routerAttempts, before);
+  const written = await run([researchRequest], { ...enabled, files: true });
+  assert.match(written, /event: sources/);
+  assert.match(written, /fixture-note/);
+  assert.match(savedText, /780 ₸/);
+  assert.match(savedText, /https:\/\/verified\.test\/catalog/);
+  assert.doesNotMatch(savedText, /999999|blocked\.test/);
+  assert.ok(calls.some(([type, url]) => type === "fetch_url" && url === "https://blocked.test/catalog"));
+  researchAvailable = false;
+  savedText = "";
+  const notWritten = await run([researchRequest], { ...enabled, files: true });
+  assert.match(notWritten, /Файл не создан/);
+  assert.equal(savedText, "");
+  const disabled = await run([researchRequest], { ...enabled, web: false, files: true });
+  assert.match(disabled, /поиск для запроса недоступен/);
+  assert.equal(savedText, "");
   const searched = await run(["А сколько вообще сейчас стоят эти SSD?"], enabled);
   assert.match(searched, /event: sources/);
   assert.match(searched, /Поиск выполнен/);

@@ -29,7 +29,7 @@ type ChatInput = {
   timeZone?: string;
   chatId?: string;
   messageId?: string;
-  agent?: { autonomy: "auto" | "ask"; web: boolean; image: boolean; files: boolean };
+  agent?: { autonomy: "auto" | "ask"; web: boolean; image: boolean; files: boolean; fallback?: boolean };
   webSearch?: true;
   searchEngine?: "tinyfish" | "duck" | "freeserp";
 };
@@ -134,7 +134,7 @@ function parseChat(raw: unknown): ChatInput | null {
   if (rawAgent != null && (!rawAgent || typeof rawAgent !== "object" || Array.isArray(rawAgent))) return null;
   const agent = rawAgent as Record<string, unknown> | undefined;
   if (agent && ((agent.autonomy != null && agent.autonomy !== "auto" && agent.autonomy !== "ask") ||
-    [agent.web, agent.image, agent.files].some(value => value != null && typeof value !== "boolean"))) return null;
+    [agent.web, agent.image, agent.files, agent.fallback].some(value => value != null && typeof value !== "boolean"))) return null;
   const engine = row.searchEngine;
   if (engine != null && engine !== "tinyfish" && engine !== "duck" && engine !== "freeserp") return null;
   return {
@@ -144,7 +144,7 @@ function parseChat(raw: unknown): ChatInput | null {
     chatId: typeof chatId === "string" ? chatId : undefined,
     messageId: typeof messageId === "string" ? messageId : undefined,
     agent: agent ? { autonomy: agent.autonomy === "ask" ? "ask" : "auto", web: agent.web !== false,
-      image: agent.image !== false, files: agent.files === true } : undefined,
+      image: agent.image !== false, files: agent.files === true, fallback: agent.fallback === true } : undefined,
     webSearch: row.webSearch === true ? true : undefined,
     searchEngine: engine ?? undefined,
   };
@@ -233,6 +233,7 @@ async function produce(run: Run, input: ChatInput, request: Request, scope: Scop
       web: input.agent?.web ?? true,
       image: Boolean(scope.userId && input.agent?.image !== false),
       files: Boolean(scope.userId && input.agent?.files),
+      ...(input.agent?.fallback ? { fallback: true } : {}),
     },
   });
   try {

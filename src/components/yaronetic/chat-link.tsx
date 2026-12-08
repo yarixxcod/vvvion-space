@@ -1,19 +1,30 @@
 import { useLang } from "@/lib/lang";
 import { ui } from "@/lib/i18n";
-import { useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
 import { Globe, Link2 } from "lucide-react";
-import { chatTarget, textLinks } from "@/lib/chat-links";
+import { chatFileTarget, chatTarget, textLinks } from "@/lib/chat-links";
 import type { LinkPreview } from "@/lib/link-preview-meta";
-export function ChatLink({ href, children, ...props }: ComponentProps<"a">) {
-  const link = chatTarget(
-    href,
-    typeof window === "undefined" ? "https://vvvion.space" : window.location.origin,
-  );
+const ChatFilePreview = lazy(() => import("./chat-file-preview"));
+export function ChatLink({ href, children, onClick, ...props }: ComponentProps<"a">) {
+  const [preview, setPreview] = useState(false);
+  const close = useCallback(() => setPreview(false), []);
+  const origin = typeof window === "undefined" ? "https://vvvion.space" : window.location.origin;
+  const link = chatTarget(href, origin);
+  const file = chatFileTarget(href, origin);
   if (!link) return <span>{children}</span>;
+  const label = typeof children === "string" ? children : Array.isArray(children) ? children.filter(value => typeof value === "string").join("") : "";
   return (
-    <a {...props} href={link.href} target={undefined} rel="noreferrer noopener nofollow">
-      {children}
-    </a>
+    <>
+      <a {...props} href={link.href} target={undefined} rel="noreferrer noopener nofollow" onClick={event => {
+        onClick?.(event);
+        if (!file || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || props.download) return;
+        event.preventDefault();
+        setPreview(true);
+      }}>
+        {children}
+      </a>
+      {preview && file && <Suspense fallback={null}><ChatFilePreview file={file} label={label || "VVVion"} onClose={close} /></Suspense>}
+    </>
   );
 }
 export function LinkText({ text }: { text: string }) {
