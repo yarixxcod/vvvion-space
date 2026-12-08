@@ -368,9 +368,17 @@ export async function zipDisk(request: Request): Promise<Response> {
   });
 }
 
-export async function readDisk(userId: string): Promise<DiskSnapshot> {
-  const { used, quota } = await quotaOf(userId);
+export async function readDisk(userId: string, mobile?: { folderId: string | null }): Promise<DiskSnapshot> {
   const sql = await getSql();
+  // Mobile GETs never create account rows. Read the same defaults and Premium quota.
+  const snapshot = mobile ? (await sql<{ used: string | number; bonus: string | number }>`
+    select coalesce((select sum(bytes) from disk_files where user_id = ${userId}), 0) as used,
+           coalesce((select bonus_bytes from disk_accounts where user_id = ${userId}), 0) as bonus
+  `)[0] : null;
+  const { used, quota } = snapshot ? {
+    used: Number(snapshot.used),
+    quota: DISK_BASE + Number(snapshot.bonus) + ((await isPremium(userId)) ? PREMIUM_DISK : 0),
+  } : await quotaOf(userId);
   const rows = await sql<{
     id: string;
     name: string;
@@ -383,13 +391,16 @@ export async function readDisk(userId: string): Promise<DiskSnapshot> {
     select id, name, mime, bytes, kind, folder_id, created_at::text as created_at
     from disk_files
     where user_id = ${userId}
+      and (not ${Boolean(mobile)} or folder_id is not distinct from ${mobile?.folderId ?? null}::text)
     order by created_at desc
     limit 200
   `;
   const folders = await sql<{ id: string; name: string }>`
     select id, name from disk_folders
     where user_id = ${userId}
+      and (${mobile?.folderId ?? null}::text is null or id = ${mobile?.folderId ?? null})
     order by lower(name)
+    limit ${mobile ? 200 : null}
   `;
   return {
     used,

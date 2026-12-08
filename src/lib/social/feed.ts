@@ -51,11 +51,11 @@ function asKind(value: string): FeedFile["kind"] {
   return value === "image" || value === "video" ? value : "file";
 }
 
-async function filesFor(ids: string[]): Promise<Map<string, FeedFile[]>> {
+export async function filesForFeedPosts(ids: string[], tx?: import("@/lib/db").Sql): Promise<Map<string, FeedFile[]>> {
   const map = new Map<string, FeedFile[]>();
   const clean = ids.filter((id) => POST_ID.test(id));
   if (!clean.length) return map;
-  const sql = await getSql();
+  const sql = tx ?? await getSql();
   const marks = clean.map((_, index) => `$${index + 1}`).join(", ");
   const rows = await sql.query<FileRow>(
     `select id, post_id, name, mime, size, kind from post_files where post_id in (${marks}) order by created_at asc`,
@@ -99,7 +99,7 @@ async function queryPosts(userId: string, filter: FeedQuery) {
   const sql = await getSql();
   const query = feedSelect(userId, filter);
   const rows = await sql.query<PostRow>(query.sql, query.values);
-  const files = await filesFor(rows.slice(0, FEED_PAGE_SIZE).map((row) => row.id));
+  const files = await filesForFeedPosts(rows.slice(0, FEED_PAGE_SIZE).map((row) => row.id));
   const posts = rows
     .slice(0, FEED_PAGE_SIZE)
     .map((row) => ({
@@ -168,8 +168,11 @@ export const createPost = createServerFn({ method: "POST" })
     if (parentId && !/^[0-9a-f-]{16,40}$/i.test(parentId)) throw new Error("Запись не найдена");
     return { body: prepared.text, parentId };
   })
-  .handler(async ({ context, data }) => {
-    await assertActive(context.userId);
+  .handler(async ({ context, data }) => createFeedPost(context.userId, data));
+
+/** Shared write for the web and the authenticated mobile adapter. */
+export async function createFeedPost(userId: string, data: { body: string; parentId: string }) {
+    await assertActive(userId);
     const sql = await getSql();
     let parentAuthor = "";
     if (data.parentId) {
@@ -182,7 +185,7 @@ export const createPost = createServerFn({ method: "POST" })
     const recent = await sql<{ n: number }>`
       select count(*) as n
       from posts
-      where user_id = ${context.userId}
+      where user_id = ${userId}
         and created_at > now() - interval '10 minutes'
     `;
     if (Number(recent[0]?.n ?? 0) >= 12) {
@@ -191,7 +194,7 @@ export const createPost = createServerFn({ method: "POST" })
     try {
       const limited = await sql<{ user_id: string }>`
         select user_id from account_limits
-        where user_id = ${context.userId} and posts_until > now()
+        where user_id = ${userId} and posts_until > now()
         limit 1
       `;
       if (limited[0]) throw new Error("Публикации временно ограничены");
@@ -201,12 +204,12 @@ export const createPost = createServerFn({ method: "POST" })
     const id = crypto.randomUUID();
     await sql`
       insert into posts (id, user_id, body, parent_id)
-      values (${id}, ${context.userId}, ${data.body}, ${data.parentId || null})
+      values (${id}, ${userId}, ${data.body}, ${data.parentId || null})
     `;
-    if (!data.parentId) void grantAchievement(context.userId, "post");
-    if (parentAuthor && parentAuthor !== context.userId) {
+    if (!data.parentId) void grantAchievement(userId, "post");
+    if (parentAuthor && parentAuthor !== userId) {
       const to = parentAuthor;
-      const from = context.userId;
+      const from = userId;
       const body = data.body;
       void import("@/lib/social/telegram.server")
         .then(async ({ notifyUser, senderName }) => {
@@ -217,7 +220,7 @@ export const createPost = createServerFn({ method: "POST" })
         .catch(() => undefined);
     }
     return { id };
-  });
+}
 
 export const toggleLike = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
@@ -308,7 +311,7 @@ export const listThread = createServerFn({ method: "POST" })
       order by p.created_at asc
       limit 60
     `;
-    const files = await filesFor(rows.map((row) => row.id));
+    const files = await filesForFeedPosts(rows.map((row) => row.id));
     const replyCount = rows.filter((row) => row.parent_id).length;
     return rows.map((row) => ({
       id: row.id,
@@ -397,7 +400,7 @@ export const readSharedPost = createServerFn({ method: "GET" })
     `;
     const row = rows[0];
     if (!row) return null;
-    const files = await filesFor([row.id]);
+    const files = await filesForFeedPosts([row.id]);
     return {
       id: row.id,
       body: row.body,

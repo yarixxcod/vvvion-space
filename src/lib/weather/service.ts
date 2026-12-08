@@ -14,12 +14,12 @@ function cleanCity(value: unknown): string {
   return city;
 }
 
-export async function fetchWttr(city: string): Promise<Omit<WeatherCard, "advice">> {
+export async function fetchWttr(city: string, options?: { timeoutMs: number; mobile: true }): Promise<Omit<WeatherCard, "advice">> {
   let response: Response;
   try {
     response = await fetch(`https://wttr.in/${encodeURIComponent(city)}?format=j1`, {
       headers: { "user-agent": "curl/8.7.1", accept: "application/json" },
-      signal: AbortSignal.timeout(12_000),
+      signal: AbortSignal.timeout(options?.timeoutMs ?? 12_000),
     });
   } catch {
     throw new Error("Погода сейчас не отвечает");
@@ -28,7 +28,7 @@ export async function fetchWttr(city: string): Promise<Omit<WeatherCard, "advice
   const text = await response.text();
   if (text.length > 1_500_000 || text.trim().startsWith("<")) throw new Error("Город не нашёлся");
   try {
-    return parseWttr(JSON.parse(text) as unknown, city);
+    return parseWttr(JSON.parse(text) as unknown, city, options?.mobile);
   } catch (err) {
     if (err instanceof Error && err.message === "Город не нашёлся") throw err;
     throw new Error("Город не нашёлся");

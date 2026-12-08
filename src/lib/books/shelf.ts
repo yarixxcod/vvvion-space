@@ -60,25 +60,32 @@ export const listShelf = createServerFn({ method: "GET" })
     const raw = input && typeof input === "object" ? (input as { q?: unknown }).q : "";
     return { q: typeof raw === "string" ? raw.slice(0, 80) : "" };
   })
-  .handler(async ({ context, data }): Promise<ShelfBook[]> => {
-    await assertActive(context.userId);
-    const access = await loadAccess(context.userId);
+  .handler(async ({ context, data }) => listShelfForActor(context.userId, data.q));
+
+/** Mobile can request a cover reference without pulling large inline images into JSON. */
+export async function listShelfForActor(userId: string, q: string, includeCover = true): Promise<ShelfBook[]> {
+    await assertActive(userId);
+    const access = await loadAccess(userId);
     const sql = await getSql();
-    const pattern = likePattern(data.q);
+    const pattern = likePattern(q);
     const rows = await sql<ShelfRow>`
       select
-        b.id, b.owner_id, b.title, b.author, b.language, b.format, b.cover, b.file_name,
+        b.id, b.owner_id, b.title, b.author, b.language, b.format,
+        case when ${includeCover}::boolean then b.cover
+             when b.cover ~ '^data:image/(jpeg|png|gif|webp);base64,' then 'data:image/available'
+             else '' end as cover,
+        b.file_name,
         b.words, b.chapters, b.added_at, u.name as owner_name, u.image as owner_image,
         p.chapter, p.ratio
       from shelf_books b
       join "user" u on u.id = b.owner_id
-      left join shelf_progress p on p.book_id = b.id and p.user_id = ${context.userId}
+      left join shelf_progress p on p.book_id = b.id and p.user_id = ${userId}
       where ${pattern}::text is null or b.title ilike ${pattern} escape '\\'
       order by b.added_at desc
       limit 120
     `;
-    return rows.map((row) => asBook(row, context.userId, access.role === "admin"));
-  });
+    return rows.map((row) => asBook(row, userId, access.role === "admin"));
+}
 
 export const readBookCard = createServerFn({ method: "POST" })
   .middleware([authMiddleware])

@@ -197,6 +197,62 @@ async function ensureWallet(userId: string) {
   await ensureCard(userId);
 }
 
+async function bankMoves(userId: string, days: 5 | 30): Promise<BankMove[]> {
+  const sql = await getSql();
+  const rows = await sql<{
+    id: string;
+    amount: number;
+    note: string;
+    created_at: string;
+    from_id: string | null;
+    to_id: string | null;
+    from_name: string | null;
+    to_name: string | null;
+  }>`
+    select t.id,
+           t.amount,
+           t.note,
+           t.created_at::text as created_at,
+           t.from_id,
+           t.to_id,
+           fu.name as from_name,
+           tu.name as to_name
+    from wallet_transfers t
+    left join "user" fu on fu.id = t.from_id
+    left join "user" tu on tu.id = t.to_id
+    where (t.from_id = ${userId} or t.to_id = ${userId})
+      and t.created_at >= now() - (${days === 30 ? "30 days" : "5 days"}::interval)
+    order by t.created_at desc
+    limit 40
+  `;
+  return rows.map((move) => {
+    const incoming = move.to_id === userId && move.from_id !== userId;
+    return {
+      id: move.id,
+      direction: incoming ? "in" : "out",
+      name: incoming ? move.from_name || "Участник" : move.to_name || "Участник",
+      amount: Number(move.amount),
+      note: move.note,
+      createdAt: move.created_at,
+    };
+  });
+}
+
+/** Read-only snapshot for installed clients: no cards, account creation or loan collections. */
+export async function readMobileBankActivity(userId: string) {
+  const sql = await getSql();
+  const [history, wallets, referrals] = await Promise.all([
+    bankMoves(userId, 30),
+    sql<{ balance: number }>`select balance from wallets where user_id = ${userId}`,
+    sql<{ code: string | null; invites: string | number }>`
+      select (select code from referral_codes where user_id = ${userId}) as code,
+             (select count(*) from referral_joins where inviter_id = ${userId}) as invites
+    `,
+  ]);
+  return { history, balance: Number(wallets[0]?.balance ?? 0),
+    invite: { code: referrals[0]?.code ?? null, earned: Number(referrals[0]?.invites ?? 0) * REFERRAL } };
+}
+
 async function readBank(userId: string, days: 5 | 30 = 5): Promise<BankSnapshot> {
   await ensureWallet(userId);
   await collectDueLoan(userId);
@@ -226,32 +282,7 @@ async function readBank(userId: string, days: 5 | 30 = 5): Promise<BankSnapshot>
     where user_id = ${userId}
       and expires_at > now()
   `;
-  const rows = await sql<{
-    id: string;
-    amount: number;
-    note: string;
-    created_at: string;
-    from_id: string | null;
-    to_id: string | null;
-    from_name: string | null;
-    to_name: string | null;
-  }>`
-    select t.id,
-           t.amount,
-           t.note,
-           t.created_at::text as created_at,
-           t.from_id,
-           t.to_id,
-           fu.name as from_name,
-           tu.name as to_name
-    from wallet_transfers t
-    left join "user" fu on fu.id = t.from_id
-    left join "user" tu on tu.id = t.to_id
-    where (t.from_id = ${userId} or t.to_id = ${userId})
-      and t.created_at >= now() - (${days === 30 ? "30 days" : "5 days"}::interval)
-    order by t.created_at desc
-    limit 40
-  `;
+  const moves = await bankMoves(userId, days);
   const invitedRows = await sql<{ id: string; name: string | null; image: string | null; created_at: string }>`
     select j.invitee_id as id, u.name, u.image, j.created_at::text as created_at
     from referral_joins j
@@ -285,17 +316,7 @@ async function readBank(userId: string, days: 5 | 30 = 5): Promise<BankSnapshot>
       exp: /^\d{2}\/\d{2}$/.test(row?.card_exp || "") ? row!.card_exp! : "12/30",
       cvv: /^\d{3}$/.test(row?.card_cvv || "") ? row!.card_cvv! : "000",
     },
-    history: rows.map((move) => {
-      const incoming = move.to_id === userId && move.from_id !== userId;
-      return {
-        id: move.id,
-        direction: incoming ? "in" : "out",
-        name: incoming ? move.from_name || "Участник" : move.to_name || "Участник",
-        amount: Number(move.amount),
-        note: move.note,
-        createdAt: move.created_at,
-      };
-    }),
+    history: moves,
     referralCode,
     invited: invitedRows.map((person) => ({
       id: person.id,

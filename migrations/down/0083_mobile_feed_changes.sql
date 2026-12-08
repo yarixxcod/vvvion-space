@@ -1,0 +1,11 @@
+drop trigger if exists mobile_feed_authors on "user";
+drop trigger if exists mobile_feed_files on post_files;
+drop trigger if exists mobile_feed_likes on post_likes;
+drop trigger if exists mobile_feed_post on posts;
+drop function if exists mobile_note_feed_author();
+drop function if exists mobile_note_post_child();
+drop function if exists mobile_note_post();
+drop function if exists mobile_note_feed_change(text,boolean);
+drop index if exists mobile_feed_root_cursor;
+drop table if exists mobile_feed_changes;
+drop table if exists mobile_feed_clock;

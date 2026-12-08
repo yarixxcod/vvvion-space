@@ -1,0 +1,10 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { mobileGet } from "@/lib/mobile/http.server";
+import { loadMobileServices } from "@/lib/mobile/sections.server";
+
+const handle = ({ request }: { request: Request }) =>
+  mobileGet(request, "optional", (actor) => loadMobileServices(actor?.id ?? null, request), { cache: "public, max-age=30, s-maxage=600, stale-while-revalidate=600" });
+
+export const Route = createFileRoute("/api/mobile/v1/services")({
+  server: { handlers: { GET: handle, HEAD: handle } },
+});

@@ -1,5 +1,5 @@
 export type WeatherHour = { label: string; temp: number; code: number };
-export type WeatherDay = { label: string; max: number; min: number; code: number };
+export type WeatherDay = { label: string; date?: string; max: number; min: number; code: number };
 
 export type WeatherCard = {
   city: string;
@@ -142,7 +142,7 @@ function dayLabel(iso: string): string {
   return `${Number(match[3])} ${month}`;
 }
 
-export function parseWttr(payload: unknown, city: string): Omit<WeatherCard, "advice"> {
+export function parseWttr(payload: unknown, city: string, mobile = false): Omit<WeatherCard, "advice"> {
   if (!payload || typeof payload !== "object") throw new Error("Город не нашёлся");
   const root = payload as {
     current_condition?: unknown[];
@@ -152,6 +152,11 @@ export function parseWttr(payload: unknown, city: string): Omit<WeatherCard, "ad
   const current = root.current_condition?.[0];
   if (!current || typeof current !== "object") throw new Error("Город не нашёлся");
   const now = current as Record<string, unknown>;
+  const value = (raw: unknown): number | undefined =>
+    (typeof raw === "number" || (typeof raw === "string" && raw.trim())) && Number.isFinite(Number(raw)) ? Number(raw) : undefined;
+  if (mobile && [now.temp_C, now.FeelsLikeC, now.weatherCode, now.windspeedKmph, now.humidity].some(raw => value(raw) === undefined)) {
+    throw new Error("Погода неполная");
+  }
   const area = root.nearest_area?.[0];
   const place = area && typeof area === "object" ? textOf((area as { areaName?: unknown }).areaName) : "";
   const region = area && typeof area === "object" ? textOf((area as { region?: unknown }).region) : "";
@@ -162,11 +167,13 @@ export function parseWttr(payload: unknown, city: string): Omit<WeatherCard, "ad
     if (!day || typeof day !== "object") return [];
     const row = day as Record<string, unknown>;
     const date = typeof row.date === "string" ? row.date : "";
+    if (mobile && (!/^\d{4}-\d{2}-\d{2}$/.test(date) || value(row.maxtempC) === undefined || value(row.mintempC) === undefined)) return [];
     const hourly = Array.isArray(row.hourly) ? row.hourly : [];
     const noon = hourly[4] && typeof hourly[4] === "object" ? (hourly[4] as Record<string, unknown>) : null;
     return [
       {
         label: dayLabel(date),
+        ...(mobile ? { date } : {}),
         max: num(row.maxtempC),
         min: num(row.mintempC),
         code: codeOf(noon?.weatherCode ?? code),
@@ -190,8 +197,8 @@ export function parseWttr(payload: unknown, city: string): Omit<WeatherCard, "ad
     feels: num(now.FeelsLikeC, num(now.temp_C)),
     code,
     desc: describeWeather(code),
-    wind: Math.max(0, num(now.windspeedKmph)),
-    humidity: Math.max(0, Math.min(100, num(now.humidity))),
+    wind: Math.max(0, mobile ? Number(now.windspeedKmph) : num(now.windspeedKmph)),
+    humidity: Math.max(0, Math.min(100, mobile ? Number(now.humidity) : num(now.humidity))),
     precip: Math.max(0, Math.round((Number(now.precipMM) || 0) * 10) / 10),
     hours,
     days,

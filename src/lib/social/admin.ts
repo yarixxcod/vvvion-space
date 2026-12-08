@@ -180,7 +180,7 @@ function rankedChatModels(sql: Awaited<ReturnType<typeof getSql>>): Promise<stri
   return result;
 }
 
-async function readPublicModels(): Promise<PublicModel[]> {
+export async function readPublicModels(): Promise<PublicModel[]> {
   const sql = await getSql();
   const xaiReady = Boolean(process.env.XAI_API_KEY?.trim());
   const rows = await sql<{ name: string; display_name: string | null; system_prompt: string | null; premium_only: boolean; icon: string | null; base_url: string | null; api_key: string | null }>`
@@ -869,7 +869,7 @@ function imageConfig(value: unknown): string {
   return JSON.stringify(obj);
 }
 
-async function readImageModels(): Promise<ImageModel[]> {
+export async function readImageModels(): Promise<ImageModel[]> {
   const sql = await getSql();
   const rows = await sql<{ name: string; display_name: string | null }>`
     select name, display_name, icon from image_models order by created_at asc, name asc

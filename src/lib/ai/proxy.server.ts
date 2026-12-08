@@ -318,11 +318,11 @@ function json(status: any,  body: any) {
 		}
 	});
 }
-async function chatRateKey(request: Request) {
+async function chatRateKey(request: Request, verified?: { mobileActorId: string | null }) {
   const identity = mirrorContext.getStore();
   if (identity && !identity.ip) {
-    const user = await getSessionUser().catch(() => null);
-    if (user?.id) return `account:${user.id}`;
+    const actorId = verified ? verified.mobileActorId : (await getSessionUser().catch(() => null))?.id;
+    if (actorId) return `account:${actorId}`;
   }
   return clientAddress(request, "local").slice(0, 80);
 }
@@ -1023,12 +1023,12 @@ async function storeTokens(id: string | null, total: number) {
 		console.error("[attempts] token update failed");
 	}
 }
-async function chargeBuiltinGuest(request: Request) {
-	const user = await getSessionUser();
-	if (user) return {
+async function chargeBuiltinGuest(request: Request, verified?: { mobileActorId: string | null }) {
+	const userId = verified ? verified.mobileActorId : (await getSessionUser())?.id;
+	if (userId) return {
 		seal: null,
 		blocked: null,
-		userId: user.id,
+		userId,
 		guestId: null
 	};
 	const peek = await peekGuest(request);
@@ -1063,16 +1063,18 @@ async function commitBuiltinGuest(request: any,  seal: any) {
 	};
 }
 /** Identify application replies separately from a gateway/edge denial, without logging chat contents. */
-export async function handleChat(request: Request): Promise<Response> {
+// An explicit actor can only be provided by a trusted server wrapper after
+// independent session verification. Legacy /api/chat supplies no override.
+export async function handleChat(request: Request, verified?: { mobileActorId: string | null }): Promise<Response> {
   const requestId = crypto.randomUUID();
-  const response = await handleChatRequest(request);
+  const response = await handleChatRequest(request, verified);
   const headers = new Headers(response.headers);
   headers.set("x-vvvion-chat", "1");
   headers.set("x-vvvion-request-id", requestId);
   if (response.status >= 400) console.warn("[chat-denied]", { requestId, status: response.status });
   return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
 }
-async function handleChatRequest(request: Request): Promise<Response> {
+async function handleChatRequest(request: Request, verified?: { mobileActorId: string | null }): Promise<Response> {
 	let guestSeal: string | null = null;
 	const seal = (response: Response) => withGuestCookie(response, guestSeal);
 	if (!(request.headers.get("content-type") || "").includes("application/json")) return json(415, { message: "Ожидался JSON" });
@@ -1085,7 +1087,7 @@ async function handleChatRequest(request: Request): Promise<Response> {
 	const kind = readKind(body.kind);
 	if (body.mode === "stop") return handleStop(request, body);
 	if (body.mode === "image") return handleImage(request, body, kind);
-	const rate = await checkChatRate(`${kind}:${await chatRateKey(request)}`, kind === "builtin" ? 24 : 60);
+	const rate = await checkChatRate(`${kind}:${await chatRateKey(request, verified)}`, kind === "builtin" ? 24 : 60);
 	if (rate !== 200) return json(rate, { message: rate === 429 ? "Слишком много запросов. Подождите пару минут." : "Чат временно недоступен." });
 	let secret = "";
 	let actorUser: string | null = null;
@@ -1095,7 +1097,9 @@ async function handleChatRequest(request: Request): Promise<Response> {
 		const model = modelName(body.model);
 		const catalog = kind === "builtin" ? await loadCatalog(model) : null;
 		if (kind === "builtin") {
-      const access = await assertBuiltinChat(catalog?.name || model);
+      const access = verified
+        ? await assertModelEntitlement(catalog?.name || model, verified.mobileActorId)
+        : await assertBuiltinChat(catalog?.name || model);
       if (access?.role !== "admin") {
         const lang = request.headers.get("x-vvvion-lang");
         sink.publicFailure = busyModelNotice[lang === "en" || lang === "kk" ? lang : "ru"];
@@ -1119,7 +1123,7 @@ async function handleChatRequest(request: Request): Promise<Response> {
 		const personaId = typeof body.personaId === "string" ? body.personaId.trim() : "";
 		let personaText = "";
 		if (personaId) {
-			const owner = actorUser ? { id: actorUser } : await getSessionUser();
+			const owner = verified ? (verified.mobileActorId ? { id: verified.mobileActorId } : null) : actorUser ? { id: actorUser } : await getSessionUser();
 			if (owner) personaText = await ownedPersonaPrompt(owner.id, personaId);
 		}
 		const toolNote = typeof body.toolNote === "string" ? body.toolNote.trim().slice(0, 4000) : "";
@@ -1154,7 +1158,7 @@ async function handleChatRequest(request: Request): Promise<Response> {
 		let guest = false;
 		let actorGuest = null;
 		if (kind === "builtin") {
-			const gate = await chargeBuiltinGuest(request);
+			const gate = await chargeBuiltinGuest(request, verified);
 			guestSeal = gate.seal;
 			actorUser = gate.userId;
 			actorGuest = gate.guestId;
@@ -1215,7 +1219,8 @@ async function handleChatRequest(request: Request): Promise<Response> {
 			releaseWork = resolve;
 		}), request);
 		try {
-		const signal = armRun(actorUser, track, request, 24e4);
+		const runSignal = armRun(actorUser, track, request, 24e4);
+        const signal = verified ? AbortSignal.any([runSignal, request.signal]) : runSignal;
         const agent = readAgent(body);
         // Account preferences are policy gates; a bounded, no-tool model call
         // decides which single capability lane applies to the current task.
