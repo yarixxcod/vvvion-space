@@ -36,14 +36,14 @@ test("research tries other hosts and stores only quotes from opened source pages
   const reads = [];
   const steps = [];
   const result = await collectResearchReport({
-    query: "цены Алматы",
+    query: "цены на товар в Алматы",
     engine: "duck", fallback: false, priceTask: true,
     signal: new AbortController().signal,
     search: async (_query, engine) => searchResult(engine, ["failed.test", "failed.test", "ok.test", "other.test"]),
     open: async url => {
       reads.push(new URL(url).hostname);
       if (url.includes("failed.test")) return { error: "403" };
-      return { text: url.includes("other.test") ? "Есть каталог, но без цен." : "Алматы. Товар A стоит 780 ₸ в упаковке." };
+      return { text: url.includes("other.test") ? "Есть каталог, но без цен." : "Каталог в Алматы. Товар A стоит 780 ₸ в упаковке." };
     },
     progress: step => steps.push(step),
   });
@@ -57,7 +57,7 @@ test("research tries other hosts and stores only quotes from opened source pages
 
 test("a search snippet alone cannot produce a price report", async () => {
   const result = await collectResearchReport({
-    query: "цены Алматы",
+    query: "цены на товар в Алматы",
     engine: "duck", fallback: false, priceTask: true,
     signal: new AbortController().signal,
     search: async (_query, engine) => searchResult(engine, ["example.test"]),

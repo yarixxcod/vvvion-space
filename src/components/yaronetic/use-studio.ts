@@ -37,6 +37,7 @@ import { cloudChatsStamp, deleteCloudChat, deleteAllCloudChats, listCloudChats }
 import { saveCloudChatNotice } from "@/lib/ai/cloud-notice";
 import { ACCOUNT_REQUIRED_MESSAGE } from "@/lib/ai/guest-limit";
 import { streamChat } from "@/lib/ai/stream-client";
+import { markResearchFollowup } from "@/lib/ai/research-followup";
 import { pluginNote } from "@/lib/ai/calc";
 import type { Chat, ChatFile, ChatMessage, ChatTurn, Provider, ThemeMode, Usage } from "@/lib/ai/types";
 import { isFaceVariant, type FaceVariant } from "@/components/yaronetic/model-face";
@@ -1039,6 +1040,8 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
       let left = false;
       let detached = false;
       try {
+        const requestTurns = nextMessages.filter((item) => item.id !== asstId).slice(-32);
+        const researchFollowup = !wantImage && !opts?.voice && markResearchFollowup(requestTurns, trimmed);
         await streamChat(
           {
             kind: provider.kind,
@@ -1072,7 +1075,8 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
             memory: memoryOn ? memory : undefined,
             memoryOn: memoryOn || undefined,
             stickerReplies: !opts?.voice && (()=>{try{return localStorage.getItem("vvvion.stickers.replies")!=="0";}catch{return true;}})(),
-            messages: wireTurns(nextMessages.filter((item) => item.id !== asstId).slice(-32)),
+            ...(researchFollowup ? { researchFollowup: true } : {}),
+            messages: wireTurns(requestTurns),
           },
           {
             signal: controller.signal,

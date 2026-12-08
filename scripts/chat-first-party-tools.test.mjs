@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import * as researchReport from "../src/lib/ai/research-report.ts";
+import * as researchDelivery from "../src/lib/ai/research-delivery.ts";
+import * as researchFollowup from "../src/lib/ai/research-followup.ts";
 import { test } from "node:test";
 import * as imageChoice from "../src/lib/ai/image-choice.server.ts";
 import * as searchGuard from "../src/lib/ai/search-intent-guard.ts";
@@ -150,6 +153,7 @@ test("real chat handler routes contextual photo, generation and web through boun
   let diskIndex = 0;
   let savedText = "";
   const researchRequest = "Выпиши мне на диск все препараты от задолженности носа которые можно купить в Алматы и цены к ним";
+  const cateringRequest = "Найти лучшие кейтеринги в Питере, запиши в документ на диск";
   let researchAvailable = true;
   const selectedEngines = [];
   let routerAttempts = 0;
@@ -160,7 +164,10 @@ test("real chat handler routes contextual photo, generation and web through boun
     "@/lib/ai/search-intent-guard": searchGuard,
     "@/lib/ai/chat-intent": loadFixture("src/lib/ai/chat-intent.ts"),
     "@/lib/ai/semantic-plan": loadFixture("src/lib/ai/semantic-plan.ts"),
-    "@/lib/ai/research-report": loadFixture("src/lib/ai/research-report.ts"),
+    "@/lib/ai/research-report": researchReport,
+    "@/lib/ai/research-delivery": researchDelivery,
+    "@/lib/ai/research-followup": researchFollowup,
+    "@/lib/ai/cloud": { finishCloudReply: async () => {} },
     "@/lib/ai/provider-usage": { parseProviderUsage: () => undefined },
     "@/lib/ai/provider-usage.server": { measuredProviderFetch: (_headers, send) => send() },
     "@/lib/stickers": loadFixture("src/lib/stickers.ts"),
@@ -183,7 +190,7 @@ test("real chat handler routes contextual photo, generation and web through boun
       return { text: "У меня нет доступа к поиску", reason: "", reactionReady: false };
     } },
     "@/lib/ai/disk-tools.server": { prepareDiskTools: async (_user, text, _onImage, _signal, mode) => {
-      assert.ok([coworkSave, researchRequest, "Положи мне на диск этот научный факт", "Теперь это отдельным файлом"].includes(text));
+      assert.ok([coworkSave, researchRequest, cateringRequest, "Положи мне на диск этот научный факт", "Теперь это отдельным файлом"].includes(text));
       assert.equal(mode.plannedWrite, true);
       return {
         tools: [{ function: { name: "save_my_text" } }],
@@ -197,11 +204,17 @@ test("real chat handler routes contextual photo, generation and web through boun
       invoke: (name, args) => {
         calls.push([name, args.url]);
         if (args.url === "https://verified.test/cowork") return JSON.stringify({
-          text: "Публичная страница городского пространства. Здесь открыт коворкинг, вход бесплатный по предварительной записи. Адрес и расписание указаны на сайте организатора.",
+          text: "Публичная страница городского пространства в Санкт-Петербурге. Здесь открыт бесплатный коворкинг, вход по предварительной записи. Адрес и расписание указаны на сайте организатора.",
         });
         if (args.url === "https://blocked.test/catalog") return '{"error":"HTTP 403"}';
         if (args.url === "https://verified.test/catalog") return JSON.stringify({
-          text: researchAvailable ? "Каталог Алматы. Товар A, цена 780 ₸ за упаковку." : "Каталог Алматы. Цены не опубликованы.",
+          text: researchAvailable ? "Каталог в Алматы: препараты для носа, например капли при заложенности, цена 780 ₸ за упаковку." : "Каталог Алматы. Цены не опубликованы.",
+        });
+        if (args.url?.includes("fixture-catering")) return JSON.stringify({
+          text: "Кейтеринг в Санкт-Петербурге для частных и корпоративных мероприятий. Готовим меню для банкета и фуршета, доставляем на площадку и обслуживаем гостей. На сайте опубликованы контакты организатора.",
+        });
+        if (args.url === "https://fixture-jokes.test/post") return JSON.stringify({
+          text: "Страница с шутками об офисной работе, блог о программировании и общий каталог мемов. Здесь нет услуг для мероприятий. Повтор общего текста об офисной работе без признаков нужной услуги.",
         });
         return JSON.stringify({ text: "Факты страницы", next_offset: null });
       },
@@ -220,11 +233,19 @@ test("real chat handler routes contextual photo, generation and web through boun
       searchWeb: async (query, engine) => {
         calls.push(["search", query]);
         selectedEngines.push(engine);
-        if (query.includes("коворкинги в Питере")) return {
+        if (query.includes("кейтеринг")) {
+          const sources = [
+            { title: "Блог", url: "https://fixture-jokes.test/post", snippet: "Анекдоты" },
+            { title: "Кейтеринг A", url: "https://fixture-catering-a.test/menu", snippet: "Кейтеринг в Петербурге" },
+            { title: "Кейтеринг B", url: "https://fixture-catering-b.test/menu", snippet: "Кейтеринг в Петербурге" },
+          ];
+          return { sources, summary: { status:"found", requested:engine, used:[engine], durationMs:10, query, attempts:[] } };
+        }
+        if (query.includes("коворкинг")) return {
           sources: [{ title: "Городской коворкинг", url: "https://verified.test/cowork", snippet: "Свободный вход" }],
           summary: { status:"found", requested:engine, used:[engine], durationMs:10, query, attempts:[] },
         };
-        if (query.startsWith("препараты для носа") || query.includes("задолженности носа")) {
+        if (query.includes("препараты") || query.includes("задолженности носа")) {
           return { sources: [
             { title: "Заблокированная страница", url: "https://blocked.test/catalog", snippet: "999999 ₸" },
             { title: "Каталог Алматы", url: "https://verified.test/catalog", snippet: "Открытый каталог" },
@@ -383,6 +404,34 @@ test("real chat handler routes contextual photo, generation and web through boun
   const disabled = await run([researchRequest], { ...enabled, web: false, files: true });
   assert.match(disabled, /поиск для запроса недоступен/);
   assert.equal(savedText, "");
+  const beforeCatering = routerAttempts;
+  const chosenEngines = selectedEngines.length;
+  const track = { chatId: "catering-fixture", messageId: "catering-initial" };
+  const catering = await run([cateringRequest], { ...enabled, files: true, fallback: true }, { searchEngine: "tinyfish", track });
+  assert.match(catering, /fixture-note/);
+  assert.match(savedText, /fixture-catering-a\.test/);
+  assert.match(savedText, /fixture-catering-b\.test/);
+  assert.doesNotMatch(savedText, /fixture-jokes/);
+  savedText = "";
+  const followAsk = "Напиши просто текст, составь таблицы";
+  const prior = { role: "assistant", content: "Сохранил проверенные фрагменты и ссылки. Список частичный." };
+  const afterCatering = selectedEngines.length;
+  const table = await run([cateringRequest, prior, followAsk], enabled,
+    { searchEngine: "tinyfish", track: { ...track, messageId: "catering-follow-up" } });
+  const visible = table.split("\n\n").filter(frame => /^event: (?:sources|delta)\n/.test(frame)).join("\n");
+  assert.match(visible, /Проверенные варианты/);
+  assert.match(visible, /fixture-catering-a\.test/);
+  assert.doesNotMatch(visible, /нет доступа|fixture-jokes/);
+  assert.equal(selectedEngines.length, afterCatering, "same-chat formatting reuses fresh verified evidence");
+  const newEngine = await run([cateringRequest, prior, followAsk], enabled,
+    { searchEngine: "duck", researchFollowup: true, track: { ...track, messageId: "catering-engine-change" } });
+  assert.match(newEngine, /Проверенные варианты/);
+  assert.ok(selectedEngines.slice(afterCatering).length > 0);
+  assert.ok(selectedEngines.slice(afterCatering).every(engine => engine === "duck"));
+  assert.equal(savedText, "");
+  assert.equal(routerAttempts, beforeCatering);
+  assert.ok(selectedEngines.slice(chosenEngines).length > 0);
+  assert.ok(selectedEngines.slice(chosenEngines, afterCatering).every(engine => engine === "tinyfish"));
   const searched = await run(["А сколько вообще сейчас стоят эти SSD?"], enabled);
   assert.match(searched, /event: sources/);
   assert.match(searched, /Поиск выполнен/);
@@ -400,4 +449,12 @@ test("real chat handler routes contextual photo, generation and web through boun
   assert.match(retry, /event: sources/);
   assert.deepEqual(calls.at(-2), ["search", "наличие у поставщиков Алматы"]);
 
+});
+
+test("the exact catering request routes to evidence and Disk without a planner", () => {
+  const asked = "Найти лучшие кейтеринги в Питере, запиши в документ на диск";
+  assert.deepEqual(searchGuard.directResearchSave([], asked), {
+    lane: "disk_write", target: "file", brief: "лучшие кейтеринги в Питере", research: true,
+  });
+  assert.equal(searchGuard.directResearchSave([], "Найти лучшие кейтеринги в Питере, не сохраняй на диск"), null);
 });

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import ts from 'typescript';
+import * as researchDelivery from '../src/lib/ai/research-delivery.ts';
 function load(path, imports={}, extra='') {
  const source=readFileSync(path,'utf8')+extra;
  const js=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
@@ -14,6 +15,7 @@ const stickers=load('src/lib/stickers.ts');
 const reasoning=load('src/lib/ai/reasoning.ts');
 const replyLimit=load('src/lib/ai/reply-limit.ts');
 const proxy=load('src/lib/ai/proxy.server.ts',{
+ '@/lib/ai/research-delivery':researchDelivery,
  '@/lib/ai/question-like': reactionProtocol,
     '@/lib/stickers':stickers,
  '@/lib/ai/reasoning':reasoning,
@@ -49,6 +51,7 @@ test('real nonstream/agent response applies the same season policy and permits a
 
 test('a public SSE failure excludes upstream diagnostics and persists only the public notice', async () => {
   const subject = load('src/lib/ai/proxy.server.ts', {
+    '@/lib/ai/research-delivery':researchDelivery,
     '@/lib/ai/question-like': reactionProtocol,
     '@/lib/stickers': stickers,
     '@/lib/ai/reasoning': reasoning,

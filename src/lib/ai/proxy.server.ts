@@ -14,6 +14,8 @@ import { AGENT_CORE, AGENT_CORE_LITE, buildSystemPrompt } from "@/lib/ai/agent-p
 import { runAgentLoop, toolCallsFromMessage } from "@/lib/ai/agent-loop";
 import { createWebTools } from "@/lib/ai/agent-web";
 import { collectResearchReport, needsPublicEvidence, PRICE_INTENT, searchWithFallback } from "@/lib/ai/research-report";
+import { resolveResearchFollowup } from "@/lib/ai/research-followup";
+import { formatPublicResearch, makeResearchCache } from "@/lib/ai/research-delivery";
 import { createWebImageAttachment, webImageTool } from "@/lib/ai/web-image";
 import { modelProfile } from "@/lib/ai/model-profile";
 import type { SearchSummary } from "@/lib/ai/search-types";
@@ -68,6 +70,7 @@ type ChatBody = {
   extraHeaders?: unknown;
   webSearch?: unknown;
   searchEngine?: unknown;
+  researchFollowup?: unknown;
   reasoning?: unknown;
   reasoningChoice?: unknown;
   imageModel?: unknown;
@@ -108,6 +111,7 @@ type CatalogChat = { name?: string; premiumOnly?: boolean; prompt: string; provi
 const BUILTIN_BASE = "https://api.x.ai/v1";
 const BUILTIN_IMAGE_MODEL = "grok-imagine-image";
 const STOP_TTL = 15 * 60 * 1000;
+const recentPublicResearch = /* @__PURE__ */ makeResearchCache();
 const chatStops = /* @__PURE__ */ new Map();
 const chatRuns = /* @__PURE__ */ new Map();
 function chatRunKey(userId: string, chatId: string) {
@@ -1240,8 +1244,15 @@ async function handleChatRequest(request: Request, verified?: { mobileActorId: s
         const quickImage = !scenario && !selection ? quickImageIntent(userAsk, privateInput) : null;
         const quickDisk = !scenario && !selection && !quickImage ? quickResearch ?? directSave : null;
         const quickPage = !scenario && !selection && !quickImage && !quickDisk ? directPublicPage(userAsk, privateInput) : null;
+        const priorReply = lastUser ? messages[messages.lastIndexOf(lastUser) - 1] : undefined;
+        const priorResearchReply = priorReply?.role === "assistant" && typeof priorReply.content === "string" &&
+          /(?:Сохранил проверенные фрагменты и ссылки|I saved the verified excerpts and links|Тексерілген үзінділер мен сілтемелер сақталды|Сохранил таблицу с проверенными вариантами|I saved a table of verified options|Расталған нұсқалар мен сілтемелер кестесі|VVVion-источники-)/u.test(priorReply.content);
+        const researchFollowup = !privateInput && !scenario && !selection && !quickImage && !quickDisk && !quickPage &&
+          (body.researchFollowup === true || priorResearchReply)
+          ? resolveResearchFollowup(messages, userAsk) : null;
         const quickLookup = !scenario && !selection && !quickImage && !quickDisk && !quickPage
-          ? guardPublicSearchIntent(messages, userAsk, { privateInput }) : null;
+          ? (researchFollowup ? { lane: "web" as const, brief: researchFollowup.query, target: "" }
+            : guardPublicSearchIntent(messages, userAsk, { privateInput })) : null;
         // A clear public lookup or explicit generation doesn't depend on a model
         // emitting the right protocol. Ambiguous requests still go to the planner.
         const firstParty: SemanticPlan | null = selection?.kind === "chosen"
@@ -1323,15 +1334,15 @@ async function handleChatRequest(request: Request, verified?: { mobileActorId: s
           ? [...messages].reverse().filter(turn => turn.role === "user").slice(1, 4)
             .map(turn => typeof turn.content === "string" ? intentText(turn.content).trim() : "")
             .find(text => text.length >= 35 && safeResearchText(text) && needsPublicEvidence(text)) : undefined;
-        const researchTask = plan.lane === "disk_write" &&
+        const researchTask = researchFollowup?.query || (plan.lane === "disk_write" &&
           (plan.research || needsPublicEvidence(userAsk) || previousResearchTask)
-          ? (quickResearch?.brief || (quickResearch?.url ? userAsk : "") || (needsPublicEvidence(userAsk) ? userAsk : previousResearchTask || plan.brief || userAsk)) : "";
+          ? (quickResearch?.brief || (quickResearch?.url ? userAsk : "") || (needsPublicEvidence(userAsk) ? userAsk : previousResearchTask || plan.brief || userAsk)) : "");
         const reportUrl = quickResearch?.url ?? researchTask.match(/https:\/\/[^\s<>"`]+/u)?.[0];
         const researchQuery = researchTask.replace(/https?:\/\/[^\s]+/giu, " ")
           .replace(/^(?:пожалуйста[, ]+)?(?:выпиши|сохрани|запиши|собери|положи|занеси|подбери)(?:\s+мне)?\s*/iu, "")
           .replace(/(?:^|\s)на\s+(?:(?:мой|личный|мега)\s+)?(?:мегадиск|диск)(?=$|[^\p{L}])/giu, " ")
           .replace(/\s+/gu, " ").trim().slice(0, 170);
-        const refinedResearch = researchTask && plan.brief.length >= 6 && safeResearchText(plan.brief) && !/https?:\/\//iu.test(plan.brief)
+        const refinedResearch = !researchFollowup && researchTask && plan.brief.length >= 6 && safeResearchText(plan.brief) && !/https?:\/\//iu.test(plan.brief)
           ? plan.brief : undefined;
         if (researchTask && (noSearch || (!agent.web && !webOverride) || privateInput ||
             !safeResearchText(userAsk) || !safeResearchText(researchTask) || !safeResearchText(researchQuery))) {
@@ -1342,7 +1353,7 @@ async function handleChatRequest(request: Request, verified?: { mobileActorId: s
           ));
         }
         const engine = isSearchEngine(typeof body.searchEngine === "string" ? body.searchEngine : "") ? body.searchEngine : "duck";
-        const autoSearch = explicit?.tool === "web_search" && Boolean(explicit.query) && !explicit.url && (agent.web || webOverride);
+        const autoSearch = !researchTask && explicit?.tool === "web_search" && Boolean(explicit.query) && !explicit.url && (agent.web || webOverride);
         // The toolbar is a separate explicit opt-in; it never unlocks private
         // input or sends a whole URL/credential as a search query.
         const toolbarQuery = webOverride && !privateInput && plan.lane === "reply" && !/https?:\/\/|Bearer\s+|\b(?:password|token|secret|api[ _-]?key)\b|пароль|токен|[\w.+-]+@[\w.-]+\.[a-z]{2,}/iu.test(userAsk)
@@ -1622,43 +1633,55 @@ ${CHAT_CARD_GUIDE}`,
                         };
                         try {
                           if (researchTask) {
-                            const report = await collectResearchReport({
-                              query: researchQuery || "Публичный источник", refinedQuery: refinedResearch, engine, fallback: agent.fallback,
+                            const evidenceQuery = researchQuery || "Публичный источник";
+                            const cachedReport = researchFollowup
+                              ? recentPublicResearch.get(actorUser, track?.chatId, engine, evidenceQuery) : undefined;
+                            const report = cachedReport ?? await collectResearchReport({
+                              query: evidenceQuery, refinedQuery: refinedResearch, engine, fallback: false,
                               url: reportUrl, priceTask: PRICE_INTENT.test(researchTask), search: searchWeb,
                               open: async (url, readSignal) => JSON.parse(await createWebTools(engine, readSignal).invoke("fetch_url", { url })),
                               signal, progress: step => push("step", step),
                             });
+                            // Do not cache private/direct URLs, and do not slide the freshness deadline on a cache hit.
+                            if (!cachedReport && !reportUrl)
+                              recentPublicResearch.set(actorUser, track?.chatId, engine, evidenceQuery, report);
                             sink.sources = report.sources;
                             sink.search = report.summary;
                             push("sources", { sources: report.sources, search: report.summary });
-                            if (!report.markdown) {
+                            const table = formatPublicResearch(report, lang);
+                            if (!table) {
                               await relay(streamFromText(tx(
-                                "Не удалось подтвердить данные на доступных страницах. Файл не создан.",
-                                "The available pages did not verify the requested information. No file was created.",
-                                "Қолжетімді беттерден деректер расталмады. Файл жасалмады.",
+                                researchFollowup ? "Подходящих подтверждённых данных для таблицы не нашлось." : "Не удалось подтвердить данные на подходящих страницах. Файл не создан.",
+                                researchFollowup ? "No suitable sources verified the requested table." : "The available pages did not verify the requested information. No file was created.",
+                                researchFollowup ? "Кестеге лайық расталған дерек табылмады." : "Қолжетімді беттерден деректер расталмады. Файл жасалмады.",
                               ), undefined, "", sink, false, false));
                               return;
                             }
                             signal.throwIfAborted();
+                            if (researchFollowup || !diskMutation) {
+                              if (limitNotice) push("limit", limitNotice);
+                              await relay(streamFromText(table, undefined, "", sink, false, false));
+                              return;
+                            }
                             if (!local) {
                               const reason = !actorUser
                                 ? tx("Войдите в аккаунт, чтобы сохранить файл на Диск.", "Sign in to save a file to Disk.", "Файлды Дискіге сақтау үшін аккаунтқа кіріңіз.")
                                 : !agent.files
                                   ? tx("Доступ к Диску выключен в настройках этого сайта.", "Disk access is off in this site's settings.", "Осы сайттың баптауларында Дискіге қолжетім өшірулі.")
                                   : tx("Диск сейчас недоступен.", "Disk is currently unavailable.", "Диск қазір қолжетімсіз.");
-                              await relay(streamFromText(reason + "\n\n" + report.markdown, undefined, "", sink, false, false));
+                              await relay(streamFromText(reason + "\n\n" + table, undefined, "", sink, false, false));
                               return;
                             }
                             const name = `VVVion-источники-${new Date().toISOString().slice(0, 10)}.md`;
                             const step = { id: "research-save", tool: "save_my_text", label: "Сохраняю проверенные источники" };
                             push("step", { ...step, status: "running" });
-                            const saved = JSON.parse(await local.invoke("save_my_text", { name, text: report.markdown,
+                            const saved = JSON.parse(await local.invoke("save_my_text", { name, text: table,
                               storage: /мегадиск|мега\s+диск/iu.test(userAsk) ? "mega" : "disk" })) as { saved?: boolean; name?: string; url?: string; error?: string };
                             const success = Boolean(saved.saved && saved.url);
                             push("step", { ...step, status: success ? "done" : "error" });
                             const result = success
-                              ? tx("Сохранил проверенные фрагменты и ссылки. Список частичный.", "I saved the verified excerpts and links. The list is partial.", "Тексерілген үзінділер мен сілтемелер сақталды. Тізім ішінара.") + `\n\n[${saved.name || name}](${saved.url})`
-                              : (saved.error || tx("Источники есть, но файл сохранить не удалось.", "Sources were found, but the file could not be saved.", "Дереккөздер табылды, бірақ файл сақталмады.")) + "\n\n" + report.markdown;
+                              ? tx("Сохранил таблицу с проверенными вариантами и ссылками.", "I saved a table of verified options and links.", "Расталған нұсқалар мен сілтемелер кестесі сақталды.") + `\n\n[${saved.name || name}](${saved.url})`
+                              : (saved.error || tx("Источники есть, но файл сохранить не удалось.", "Sources were found, but the file could not be saved.", "Дереккөздер табылды, бірақ файл сақталмады.")) + "\n\n" + table;
                             if (limitNotice) push("limit", limitNotice);
                             await relay(streamFromText(result, undefined, "", sink, false, false));
                             return;

@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
+import * as researchDelivery from "../src/lib/ai/research-delivery.ts";
 
 function load(path, imports = {}, extra = "") {
   const js = ts.transpileModule(readFileSync(path, "utf8") + extra, {
@@ -16,6 +17,7 @@ const reactionStream = load("src/lib/ai/model-reaction-stream.ts", { "./question
 const saved = [];
 const proxy = load("src/lib/ai/proxy.server.ts", {
   "@/lib/ai/question-like": question,
+  "@/lib/ai/research-delivery": researchDelivery,
   "@/lib/ai/model-reaction-stream": reactionStream,
   "@/lib/ai/reasoning": load("src/lib/ai/reasoning.ts"),
   "@/lib/ai/reply-limit": load("src/lib/ai/reply-limit.ts"),
