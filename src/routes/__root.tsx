@@ -74,7 +74,7 @@ function DocumentShell({ regional, regionPreference }: { regional: boolean; regi
         <script dangerouslySetInnerHTML={{ __html: themeBoot }} />
       </head>
       <body>
-        <PreviewHostBridge />
+        {import.meta.env.DEV && <PreviewHostBridge />}
         <Pwa />
         <AuthProvider>
           <AppBridgeHost />
