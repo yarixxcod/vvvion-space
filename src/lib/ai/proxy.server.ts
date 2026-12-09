@@ -45,7 +45,7 @@ import { assertDiskRoom, storeDiskImage } from "@/lib/social/disk";
 import { getSql } from "@/lib/db";
 import { listImageModels } from "@/lib/social/admin";
 import { getSessionUser } from "@/lib/auth/verify.server";
-import { clientAddress, mirrorContext } from "@/lib/mirror-identity.server";
+import { rateFailure, trustedRateIp } from "@/lib/security/request-rate.server";
 import { assertBuiltinChat, assertModelEntitlement, loadAccess } from "@/lib/social/access";
 import { explainApiError, readApiFailure } from "@/lib/ai/api-error";
 import { ACCOUNT_REQUIRED_MESSAGE } from "@/lib/ai/guest-limit";
@@ -334,12 +334,9 @@ function json(status: any,  body: any) {
 	});
 }
 async function chatRateKey(request: Request, verified?: { mobileActorId: string | null }) {
-  const identity = mirrorContext.getStore();
-  if (identity && !identity.ip) {
-    const actorId = verified ? verified.mobileActorId : (await getSessionUser().catch(() => null))?.id;
-    if (actorId) return `account:${actorId}`;
-  }
-  return clientAddress(request, "local").slice(0, 80);
+  const actor = verified ? verified.mobileActorId : (await getSessionUser())?.id;
+  if (actor) return `account:${actor}`;
+  return `ip:${trustedRateIp(request) ?? "shared"}`;
 }
 function sanitize(text: string, secret?: string) {
 	let out = text.replace(/\s+/g, " ").trim().slice(0, 700);
@@ -1149,12 +1146,19 @@ async function commitBuiltinGuest(request: any,  seal: any) {
 // independent session verification. Legacy /api/chat supplies no override.
 export async function handleChat(request: Request, verified?: { mobileActorId: string | null }): Promise<Response> {
   const requestId = crypto.randomUUID();
-  const response = await handleChatRequest(request, verified);
+  const ip = trustedRateIp(request);
+  const early = await checkChatRate(`chat-ingress:${ip ?? "shared"}`, ip ? 240 : 1000);
+  const response = early === 200
+    ? await handleChatRequest(request, verified)
+    : chatRateFailure(early);
   const headers = new Headers(response.headers);
   headers.set("x-vvvion-chat", "1");
   headers.set("x-vvvion-request-id", requestId);
   if (response.status >= 400) console.warn("[chat-denied]", { requestId, status: response.status });
   return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+}
+function chatRateFailure(rate: 429 | 503) {
+  return rateFailure(rate, 600, rate === 429 ? "Слишком много запросов. Попробуйте позже." : "Чат временно недоступен.");
 }
 async function handleChatRequest(request: Request, verified?: { mobileActorId: string | null }): Promise<Response> {
 	let guestSeal: string | null = null;
@@ -1170,7 +1174,7 @@ async function handleChatRequest(request: Request, verified?: { mobileActorId: s
 	if (body.mode === "stop") return handleStop(request, body);
 	if (body.mode === "image") return handleImage(request, body, kind);
 	const rate = await checkChatRate(`${kind}:${await chatRateKey(request, verified)}`, kind === "builtin" ? 24 : 60);
-	if (rate !== 200) return json(rate, { message: rate === 429 ? "Слишком много запросов. Подождите пару минут." : "Чат временно недоступен." });
+	if (rate !== 200) return chatRateFailure(rate);
 	let secret = "";
 	let actorUser: string | null = null;
 	let track: { chatId: string; messageId: string } | null = null;

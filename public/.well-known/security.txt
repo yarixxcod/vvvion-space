@@ -1,0 +1,5 @@
+Contact: https://vvvion.space/security-disclosure.html
+Expires: 2027-06-01T00:00:00Z
+Preferred-Languages: ru, en, kk
+Canonical: https://vvvion.space/.well-known/security.txt
+Policy: https://vvvion.space/security-disclosure.html

@@ -9,6 +9,7 @@ COPY package.json package-lock.json ./
 RUN if [ -n "$NPM_REGISTRY" ]; then npm config set registry "$NPM_REGISTRY"; fi \
   && npm ci
 COPY . .
+RUN node scripts/check-tanstack-security.mjs
 ENV NITRO_PRESET=node-server
 RUN npm run build
 
@@ -30,11 +31,12 @@ COPY --from=build /app/migrations ./migrations
 COPY --from=build /app/scripts/migrate.mjs ./scripts/migrate.mjs
 COPY --from=build /app/scripts/migration-plan.mjs ./scripts/migration-plan.mjs
 COPY --from=build /app/scripts/pg-config.mjs ./scripts/pg-config.mjs
+COPY --from=build /app/scripts/check-tanstack-security.mjs ./scripts/check-tanstack-security.mjs
 COPY package.json package-lock.json ./
 RUN if [ -n "$NPM_REGISTRY" ]; then npm config set registry "$NPM_REGISTRY"; fi \
   && npm ci --omit=dev
 # Verify the final image can load the migrator without a database or secrets.
-RUN node scripts/migrate.mjs
+RUN node scripts/check-tanstack-security.mjs && node scripts/migrate.mjs
 RUN apt-get update \
   && apt-get install -y --no-install-recommends ca-certificates \
   && rm -rf /var/lib/apt/lists/*

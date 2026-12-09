@@ -273,7 +273,7 @@ test("real chat handler routes contextual photo, generation and web through boun
     "@/lib/ai/memory": { isAboutUser: () => false, memoryNote: () => "" },
     "@/lib/ai/mcp-settings.server": { loadAccountMcp: async () => [] },
     "@/lib/auth/verify.server": { getSessionUser: async () => signedIn ? { id: "fixture-user" } : null },
-    "@/lib/mirror-identity.server": { clientAddress: () => "fixture", mirrorContext: { getStore: () => undefined } },
+    "@/lib/security/request-rate.server": { trustedRateIp: () => "203.0.113.10", rateFailure: (status) => new Response(null, { status }) },
     "@/lib/ai/api-error": { readApiFailure: () => "" },
     "@/lib/ai/guest.server": { withGuestCookie: response => response },
     "@/lib/social/admin": { listImageModels: async () => [{ name: "fixture-image", displayName: "Fixture Image" }] },

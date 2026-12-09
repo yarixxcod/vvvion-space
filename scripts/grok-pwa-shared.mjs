@@ -153,9 +153,9 @@ export function stripInstallParams(url) {
   return rest ? `${path}?${rest}` : path;
 }
 
-export function renderInstallPageHtml(template, { host, url } = {}) {
+export function renderInstallPageHtml(template, { host, url, appName } = {}) {
   return String(template)
-    .replaceAll("{{APP_NAME}}", escapeHtml(appNameFromHost(host)))
+    .replaceAll("{{APP_NAME}}", escapeHtml(appName ?? appNameFromHost(host)))
     .replaceAll("{{APP_URL}}", escapeHtml(stripInstallParams(url)));
 }
 
@@ -184,12 +184,14 @@ export function renderWebManifest(hostHeader) {
   );
 }
 
-export function grokPwaHeadTags(appName = DEFAULT_APP_NAME) {
+export function grokPwaHeadTags(appName = DEFAULT_APP_NAME, firstParty = false) {
+  const manifest = firstParty ? "/manifest.webmanifest" : "/__grok/manifest.webmanifest";
+  const icon = firstParty ? "/icon-192.png" : "/__grok/icon-180.png";
   return [
     // Standalone display comes from the manifest ("display": "standalone");
     // the legacy *-web-app-capable metas it replaces are deliberately absent.
-    ["manifest", '<link rel="manifest" href="/__grok/manifest.webmanifest">'],
-    ["apple-touch-icon", '<link rel="apple-touch-icon" href="/__grok/icon-180.png">'],
+    ["manifest", `<link rel="manifest" href="${manifest}">`],
+    ["apple-touch-icon", `<link rel="apple-touch-icon" href="${icon}">`],
     [
       "apple-mobile-web-app-title",
       `<meta name="apple-mobile-web-app-title" content="${escapeHtml(appName)}">`,
@@ -347,9 +349,10 @@ export function grokOgHeadTags({
   site = {},
   documentTitle = "",
   cwd = process.cwd(),
+  firstParty = false,
 } = {}) {
   const title = resolveOgTitle(site, appName, host, documentTitle);
-  const publicHost = resolvePublicHost(host);
+  const publicHost = firstParty ? host : resolvePublicHost(host);
   const tags = [
     `<meta name="twitter:card" content="summary_large_image">`,
     `<meta property="og:title" content="${escapeHtml(title)}">`,
@@ -362,7 +365,7 @@ export function grokOgHeadTags({
     tags.push(`<meta property="og:type" content="x:game">`);
   }
   if (publicHost) {
-    const asset = resolveOgCardAsset(site, cwd);
+    const asset = firstParty ? "/og.jpg" : resolveOgCardAsset(site, cwd);
     const custom = Boolean(asset);
     let image = custom
       ? `https://${publicHost}${asset.startsWith("/") ? asset : `/${asset}`}`
@@ -440,6 +443,8 @@ export function normalizeHeadContext(ctx = {}) {
 export function injectGrokPwaHead(html, ctx = {}) {
   if (typeof html !== "string") return html;
   const { site, projectId, creator, creatorId, host, cwd } = normalizeHeadContext(ctx);
+  const firstParty = ctx.firstParty === true;
+  const extensionsEnabled = !firstParty && readGrokExtensionsEnabled();
   const documentTitle = titleFromDocument(html);
   const appName = resolveOgTitle(
     site,
@@ -448,34 +453,39 @@ export function injectGrokPwaHead(html, ctx = {}) {
     documentTitle,
   );
   let next = stripShareMetaTags(html);
-  if (!readGrokExtensionsEnabled()) next = stripGrokExtensionsScript(next);
+  if (!extensionsEnabled) next = stripGrokExtensionsScript(next);
+  if (firstParty) {
+    next = next.replace(/<meta\b(?=[^>]*(?:name|property)=["'](?:grok-project-id|grok:app_id|x:creator(?::id)?)["'])[^>]*>/gi, "");
+    next = next.replaceAll("/__grok/manifest.webmanifest", "/manifest.webmanifest")
+      .replaceAll("/__grok/icon-180.png", "/icon-192.png");
+  }
 
-  const missing = grokPwaHeadTags(appName)
+  const missing = grokPwaHeadTags(appName, firstParty)
     .filter(([key]) => {
-      if (key === "manifest") return !next.includes('href="/__grok/manifest.webmanifest"');
-      if (key === "apple-touch-icon") return !next.includes('href="/__grok/icon-180.png"');
+      if (key === "manifest") return !/<link\b[^>]*\brel=["']manifest["']/i.test(next);
+      if (key === "apple-touch-icon") return !/<link\b[^>]*\brel=["']apple-touch-icon["']/i.test(next);
       return !next.includes(`name="${key}"`);
     })
     .map(([, tag]) => tag);
 
   next = insertAfterHeadOpen(
     next,
-    grokOgHeadTags({ host, appName, site, documentTitle, cwd }).join(""),
+    grokOgHeadTags({ host, appName, site, documentTitle, cwd, firstParty }).join(""),
   );
 
-  if (readGrokExtensionsEnabled() && !next.includes("/grok-app-builder/extensions.js")) {
+  if (extensionsEnabled && !next.includes("/grok-app-builder/extensions.js")) {
     missing.push(...grokExtensionsHeadTags(projectId));
-  } else if (projectId && !next.includes('name="grok-project-id"')) {
+  } else if (!firstParty && projectId && !next.includes('name="grok-project-id"')) {
     missing.push(`<meta name="grok-project-id" content="${escapeHtml(projectId)}">`);
   }
   if (
-    projectId &&
+    !firstParty && projectId &&
     !next.includes('property="grok:app_id"') &&
     !next.includes("property='grok:app_id'")
   ) {
     missing.push(`<meta property="grok:app_id" content="${escapeHtml(projectId)}">`);
   }
-  const creatorTags = grokXCreatorHeadTags(creator, creatorId);
+  const creatorTags = firstParty ? [] : grokXCreatorHeadTags(creator, creatorId);
   if (creatorTags.length > 0) {
     const hasCreator =
       next.includes('property="x:creator" content=') ||
@@ -507,6 +517,7 @@ export function createHeadInjector(ctx = {}) {
 
   const apply = (html) =>
     injectGrokPwaHead(html, {
+      firstParty: ctx.firstParty,
       appName: normalized.appName,
       projectId: normalized.projectId,
       creator: normalized.creator,

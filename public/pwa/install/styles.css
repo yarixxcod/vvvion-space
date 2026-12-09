@@ -73,46 +73,23 @@ img {
     calc(24px + env(safe-area-inset-bottom));
 }
 
-.powered {
+.install-brand {
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-height: 20px;
   margin: 0 auto;
-  flex: 0 0 auto;
 }
 
-.powered-by,
-.powered-grok {
+.install-wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: rgba(255, 255, 255, 0.8);
   font-size: var(--text-footnote);
   font-weight: var(--weight-medium);
-  letter-spacing: -0.01em;
-  line-height: 1.2;
   white-space: nowrap;
 }
 
-.powered-by {
-  color: rgba(255, 255, 255, 0.3);
-}
-
-.powered-brand {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 20px;
-}
-
-.grok-logo {
-  display: block;
-  width: 14px;
-  height: 14px;
-  flex: 0 0 14px;
-}
-
-.powered-grok {
-  color: rgba(255, 255, 255, 0.6);
-}
+.install-wordmark img { border-radius: 5px; }
 
 .content {
   display: flex;
@@ -129,25 +106,6 @@ img {
 
 /* The desktop fallback is opt-in: hidden unless the device is a desktop. */
 .content-desktop {
-  display: none;
-}
-
-.ob {
-  width: 100%;
-  max-width: 338px;
-  height: 294px;
-  overflow: hidden;
-  flex: 0 0 auto;
-}
-
-.ob-img {
-  width: 100%;
-  height: 294px;
-  object-fit: cover;
-  object-position: top center;
-}
-
-.ob-ipad {
   display: none;
 }
 
@@ -317,26 +275,10 @@ html.device-tablet .page {
     calc(24px + env(safe-area-inset-bottom));
 }
 
-html.device-tablet .powered {
-  display: none;
-}
-
 html.device-tablet .content {
   max-width: 634px;
   margin: 0;
   gap: 40px;
-}
-
-html.device-tablet .ob {
-  max-width: 634px;
-}
-
-html.device-tablet .ob-phone {
-  display: none;
-}
-
-html.device-tablet .ob-ipad {
-  display: block;
 }
 
 html.device-tablet h1 {

@@ -31,6 +31,7 @@ export default async function megaPolicy(event: PolicyEvent, next: () => unknown
     const now = Date.now();
     if (!cached || cached.until <= now) cached = { until: now + 20_000, policy: loadPolicy() };
     event.res.headers.set("content-security-policy", await cached.policy);
+    event.res.headers.set("Reporting-Endpoints", 'vvvion-csp="/api/security/csp-report"');
   }
   return next();
 }
