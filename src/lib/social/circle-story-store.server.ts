@@ -16,6 +16,8 @@ export type CircleStoryStore = {
   remove(id: string): Promise<void>;
 };
 
+import { STORY_STORE_TIMEOUT_MS } from "./circle-story-limits";
+
 const keyOf = (id: string) => `vvvion-circle-stories/${id}`;
 function isMissing(error: unknown): boolean {
   const value = error as { name?: string; $metadata?: { httpStatusCode?: number } } | null;
@@ -44,7 +46,7 @@ export function circleStoryStore(): CircleStoryStore | null {
           ContentMD5: createHash("md5").update(bytes).digest("base64"),
           // No public ACL. Bucket policy must keep this prefix private.
         }),
-        { abortSignal: AbortSignal.timeout(12_000) },
+        { abortSignal: AbortSignal.timeout(STORY_STORE_TIMEOUT_MS) },
       );
     },
     async slice(id, start, length, total, signal) {

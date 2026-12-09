@@ -423,16 +423,11 @@ function Home({
           </div>
         </SectionSwipe>
         <nav ref={mobileNavRef} data-site-nav="sections" className={cn("circle-nav relative grid shrink-0 grid-cols-5 border-t border-line bg-elev pt-1.5 pb-[max(0.9rem,env(safe-area-inset-bottom))] md:hidden", (inService || inThread) && "hidden")} aria-label={ui(lang, "circle")}>
-          <span
-            className="circle-drop"
-            style={{ "--tab-index": mainTabs.indexOf(tab) >= 0 ? mainTabs.indexOf(tab) : 4 } as import("react").CSSProperties}
-            aria-hidden="true"
-          />
           {mainTabs.map((id) => (
             <button
               key={id}
               type="button"
-              className={cn("circle-nav-item press flex min-h-16 flex-col items-center justify-center gap-1 px-0.5 text-[11px] leading-none min-[400px]:text-xs", tab === id ? "text-fg" : "text-muted")}
+              className={cn("circle-nav-item min-h-16 min-w-0 text-[11px] leading-none min-[400px]:text-xs", tab === id ? "text-fg" : "text-muted")}
               data-tour={`place-${id}`}
               aria-current={tab === id ? "page" : undefined}
               onClick={() => {
@@ -440,16 +435,18 @@ function Home({
                 else pick(id, true);
               }}
             >
-              <span className="relative">
-                <TabIcon id={id} big />
-                {id === "chat" ? <UnreadBadge count={unread} className="absolute -top-1 -end-2" /> : null}
+              <span className="circle-nav-tile">
+                <span className="relative">
+                  <TabIcon id={id} big />
+                  {id === "chat" ? <UnreadBadge count={unread} className="absolute -top-1 -end-2" /> : null}
+                </span>
+                <span className="max-w-full truncate">{id === "play" ? tx({ ru: "Досуг", en: "Play", kk: "Ойын" }) : id === "chat" ? tx({ ru: "Чаты", en: "Chats", kk: "Чаттар" }) : ui(lang, id)}</span>
               </span>
-              <span className="max-w-full truncate">{id === "play" ? tx({ ru: "Досуг", en: "Play", kk: "Ойын" }) : id === "chat" ? tx({ ru: "Чаты", en: "Chats", kk: "Чаттар" }) : ui(lang, id)}</span>
             </button>
           ))}
           <button
             type="button"
-            className={cn("circle-nav-item press flex min-h-16 flex-col items-center justify-center gap-1 px-0.5 text-[11px] leading-none min-[400px]:text-xs", moreTabs.includes(tab) ? "text-fg" : "text-muted")}
+            className={cn("circle-nav-item min-h-16 min-w-0 text-[11px] leading-none min-[400px]:text-xs", moreTabs.includes(tab) ? "text-fg" : "text-muted")}
             aria-current={moreTabs.includes(tab) ? "page" : undefined}
             aria-expanded={more}
             onClick={() => {
@@ -457,8 +454,10 @@ function Home({
               setMore(true);
             }}
           >
-            <MoreHorizontal className="size-6" />
-            <span>{moreLabel}</span>
+            <span className="circle-nav-tile">
+              <MoreHorizontal className="size-6" />
+              <span className="max-w-full truncate">{moreLabel}</span>
+            </span>
           </button>
         </nav>
       </div>

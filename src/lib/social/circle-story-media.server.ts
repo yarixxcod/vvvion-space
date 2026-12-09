@@ -1,13 +1,14 @@
 import { sniffMime } from "./file-accept";
 
-const MIB = 1024 * 1024;
-export const STORY_VIDEO_SECONDS = 15.1;
+import { STORY_MAX_BYTES, STORY_VIDEO_SECONDS } from "./circle-story-limits";
+
+const VIDEO_DURATION_TOLERANCE = 0.1;
 export const STORY_LIMITS: Readonly<Record<string, number>> = Object.freeze({
-  "image/jpeg": 4 * MIB,
-  "image/png": 4 * MIB,
-  "image/webp": 4 * MIB,
-  "video/mp4": 8 * MIB,
-  "video/webm": 8 * MIB,
+  "image/jpeg": STORY_MAX_BYTES,
+  "image/png": STORY_MAX_BYTES,
+  "image/webp": STORY_MAX_BYTES,
+  "video/mp4": STORY_MAX_BYTES,
+  "video/webm": STORY_MAX_BYTES,
 });
 const TOO_LARGE = 16_000_000;
 const MAX_SIDE = 6000;
@@ -212,6 +213,6 @@ export function validStoryMedia(mime: string, bytes: Buffer): boolean {
     duration !== null &&
     Number.isFinite(duration) &&
     duration > 0 &&
-    duration <= STORY_VIDEO_SECONDS
+    duration <= STORY_VIDEO_SECONDS + VIDEO_DURATION_TOLERANCE
   );
 }

@@ -172,6 +172,41 @@ try {
     .first()
     .waitFor();
   await a.page.getByText("Проверочное сообщение", { exact: true }).first().waitFor();
+  const mobileNav = a.page.locator(".circle-nav");
+  const chatTab = mobileNav.locator('[data-tour="place-chat"]');
+  const feedTab = mobileNav.locator('[data-tour="place-feed"]');
+  const allTiles = () => mobileNav.locator(".circle-nav-tile").evaluateAll((tiles) =>
+    tiles.map((tile) => {
+      const value = getComputedStyle(tile).transform;
+      return value === "none" ? 0 : new DOMMatrix(value).m42;
+    }),
+  );
+  const targetRects = () => mobileNav.locator("button").evaluateAll((buttons) =>
+    buttons.map((button) => {
+      const { x, y, width, height } = button.getBoundingClientRect();
+      return [x, y, width, height];
+    }),
+  );
+  await mobileNav.waitFor();
+  await a.page.waitForFunction(() => getComputedStyle(
+    document.querySelector(".circle-nav [aria-current=page] .circle-nav-tile")
+  ).transform === "matrix(1, 0, 0, 1, 0, -5)");
+  assert.deepEqual(await allTiles(), [-5, 0, 0, 0, 0]);
+  const rects = await targetRects();
+  await feedTab.click();
+  await mobileNav.locator('[data-tour="place-feed"][aria-current=page]').waitFor();
+  await a.page.waitForFunction(() => {
+    const [chat, feed] = document.querySelectorAll(".circle-nav-tile");
+    return getComputedStyle(chat).transform === "none"
+      && getComputedStyle(feed).transform === "matrix(1, 0, 0, 1, 0, -5)";
+  });
+  assert.deepEqual(await allTiles(), [0, -5, 0, 0, 0]);
+  assert.deepEqual(await targetRects(), rects);
+  await a.page.emulateMedia({ reducedMotion: "reduce" });
+  await chatTab.click();
+  assert.deepEqual(await allTiles(), [0, 0, 0, 0, 0]);
+  await a.page.emulateMedia({ reducedMotion: "no-preference" });
+  console.log("Mobile Circle: active tile lifts 5px and returns; hitboxes stay fixed; reduced motion works.");
   const png = Buffer.from(
     await a.page.evaluate(() => {
       const canvas = document.createElement("canvas");

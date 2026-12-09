@@ -7,6 +7,7 @@ import { signedMirrorOrigin } from "@/lib/mirror-identity.server";
 import { MAIN_HOST, MAIN_ORIGIN, MIRROR_HOST } from "@/lib/site-hosts";
 import { circleStoryStore, drainCircleStoryObjects } from "./circle-story-store.server";
 import { assertActive } from "./access";
+import { STORY_READ_TIMEOUT_MS } from "./circle-story-limits";
 import { STORY_LIMITS, validStoryMedia } from "./circle-story-media.server";
 
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
@@ -172,7 +173,7 @@ async function readUpload(request: Request, cap: number): Promise<Buffer> {
     return await Promise.race([
       read(),
       new Promise<never>((_, reject) => {
-        timeout = setTimeout(() => reject(new UploadError(408, "invalid_media")), 20_000);
+        timeout = setTimeout(() => reject(new UploadError(408, "invalid_media")), STORY_READ_TIMEOUT_MS);
       }),
     ]);
   } finally {
