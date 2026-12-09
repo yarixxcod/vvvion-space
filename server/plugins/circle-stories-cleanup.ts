@@ -3,7 +3,7 @@ import { definePlugin } from "nitro";
 export default definePlugin(() => {
   if (process.env.VERCEL || !process.env.DATABASE_URL) return;
   let busy = false;
-  const timer = setInterval(() => {
+  const sweep = () => {
     if (busy) return;
     busy = true;
     void import("../../src/lib/social/circle-stories.server")
@@ -12,6 +12,7 @@ export default definePlugin(() => {
       .finally(() => {
         busy = false;
       });
-  }, 5 * 60_000);
-  timer.unref();
+  };
+  setTimeout(sweep, 5000).unref();
+  setInterval(sweep, 60_000).unref();
 });

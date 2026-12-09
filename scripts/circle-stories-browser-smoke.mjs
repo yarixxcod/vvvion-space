@@ -40,10 +40,6 @@ try {
         await tx.query("insert into _migrations(name) values ($1)", [name]);
       });
     }
-    await pg.query(
-      "insert into circle_story_expiry(id, expired_at) values ($1, now()-interval '1 hour')",
-      [expired],
-    );
     for (const { id, name, token } of users) {
       await pg.query(`insert into "user" (id,name,email,"emailVerified") values ($1,$2,$3,true)`, [
         id,
@@ -236,7 +232,15 @@ try {
   const stripe = (page) => page.locator("[data-circle-stories]");
   const viewer = (page) => page.locator(".vv-story-viewer");
   console.log("Publishing photo through the mobile UI");
+  let releaseUpload;
+  const uploadGate = new Promise((resolve) => { releaseUpload = resolve; });
+  await a.page.route(`**${storyRoute}`, async (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    await uploadGate;
+    return route.continue();
+  });
   const pngUpload = onPublish(a.page);
+  void pngUpload.catch(() => undefined);
   await stripe(a.page).getByRole("button", { name: "Добавить сторис" }).click();
   await a.page.locator('input[type="file"][aria-label="Файл сторис"]').setInputFiles({
     name: "fixture.png",
@@ -244,7 +248,9 @@ try {
     buffer: png,
   });
   await a.page.getByRole("button", { name: "Опубликовать" }).click();
+  try { await a.page.locator('.vv-stories-ring[data-state="upload"]').waitFor({ timeout: 4000 }); } finally { releaseUpload(); }
   const uploaded = await pngUpload;
+  await a.page.unroute(`**${storyRoute}`);
   assert.equal(uploaded.status(), 201);
   await stripe(a.page).getByRole("button", { name: "Моя сторис" }).waitFor();
   const photos = (await healthyList(a.ctx)).filter((story) => story.author.id === alice.id);
@@ -287,14 +293,14 @@ try {
   }
   await unseen.click();
   const photoView = viewer(b.page).locator('img[src$="/' + photo + '"]');
-  await photoView.waitFor();
-  assert.equal(await photoView.evaluate((el) => el.decode().then(() => el.complete)), true);
   const videoView = viewer(b.page).locator('video[src$="/' + video + '"]');
   await videoView.waitFor({ timeout: 15000 });
   await b.page.waitForFunction((id) => {
     const element = document.querySelector(`.vv-story-viewer video[src$="/${id}"]`);
     return element?.readyState >= 2;
   }, video);
+  await photoView.waitFor();
+  assert.equal(await photoView.evaluate((el) => el.decode().then(() => el.complete)), true);
   await viewer(b.page).waitFor({ state: "hidden", timeout: 18000 });
   const ownStats = await a.ctx.request.get(base + `${storyRoute}/${photo}/views`);
   assert.equal(ownStats.status(), 200);
@@ -309,6 +315,37 @@ try {
     (await (await a.ctx.request.get(base + `${storyRoute}/${photo}/views`)).json()).count,
     1,
   );
+  console.log("Checking mobile swipe and public link as a guest");
+  await c.page.emulateMedia({ reducedMotion: "reduce" });
+  await c.open();
+  await stripe(c.page).getByRole("button", { name: /Новая сторис.*Alice/ }).click();
+  assert.equal(await viewer(c.page).getAttribute("data-story-id"), video);
+  await c.page.locator(".vv-story-media").evaluate((node) => {
+    const first = new Touch({ identifier: 1, target: node, clientX: 250, clientY: 300 });
+    const last = new Touch({ identifier: 1, target: node, clientX: 90, clientY: 304 });
+    node.dispatchEvent(new TouchEvent("touchstart", { bubbles: true, touches: [first] }));
+    node.dispatchEvent(new TouchEvent("touchend", { bubbles: true, changedTouches: [last] }));
+  });
+  await viewer(c.page).locator('img[src$="/' + photo + '"]').waitFor();
+  await c.page.keyboard.press("ArrowLeft");
+  await viewer(c.page).locator('video[src$="/' + video + '"]').waitFor();
+  await c.page.keyboard.press("Escape");
+
+  const publicToken = await a.ctx.request.post(base + `${storyRoute}/${photo}/share`, {
+    headers: { origin: base },
+  });
+  assert.ok(publicToken.ok(), await publicToken.text());
+  const capability = (await publicToken.json()).token;
+  assert.ok(capability);
+  const g = await as(null, 390, "en", "dark");
+  await g.page.emulateMedia({ reducedMotion: "reduce" });
+  await g.page.goto(base + `/story/${photo}?lang=en#${capability}`);
+  const guestPhoto = viewer(g.page).locator('img[src*="view=media"]');
+  await guestPhoto.waitFor();
+  assert.equal(await guestPhoto.evaluate((el) => el.decode().then(() => el.complete)), true);
+  assert.equal(await viewer(g.page).getByRole("button", { name: "Reply", exact: true }).count(), 0);
+  assert.equal((await g.ctx.request.get(base + `${storyRoute}/${photo}`)).status(), 401);
+  await g.ctx.close();
   console.log("Opening a shared link and replying privately");
   await b.page.goto(base + "/?place=chat&lang=en&story=" + photo);
   await viewer(b.page).locator('img[src$="/' + photo + '"]').waitFor();
@@ -317,7 +354,7 @@ try {
   await b.page.getByRole("button", { name: "Send reply", exact: true }).click();
   await b.page.getByText("A private test story reply", { exact: false }).first().waitFor();
   await b.page.goto(base + "/?place=chat&lang=en&story=" + expired);
-  await b.page.getByText("This story expired", { exact: true }).waitFor();
+  await b.page.getByText("Story expired or unavailable", { exact: true }).waitFor();
   assert.equal(await viewer(b.page).locator("img, video").count(), 0);
   await a.page.bringToFront();
   await a.page

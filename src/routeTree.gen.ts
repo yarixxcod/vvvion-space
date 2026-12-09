@@ -48,6 +48,7 @@ import { Route as MessagesIdRouteImport } from './routes/messages/$id'
 import { Route as PTokenRouteImport } from './routes/p/$token'
 import { Route as RCodeRouteImport } from './routes/r/$code'
 import { Route as STokenRouteImport } from './routes/s/$token'
+import { Route as StoryIdRouteImport } from './routes/story/$id'
 import { Route as V1MessagesRouteImport } from './routes/v1/messages'
 import { Route as V1ModelsRouteImport } from './routes/v1/models'
 import { Route as V1ResponsesRouteImport } from './routes/v1/responses'
@@ -107,6 +108,7 @@ import { Route as ApiVpnTokenAccountRouteImport } from './routes/api/vpn/$token.
 import { Route as ApiVubliTopupIdRouteImport } from './routes/api/vubli/topup/$id'
 import { Route as ApiWebhooksCryptopaySecretRouteImport } from './routes/api/webhooks/cryptopay/$secret'
 import { Route as ApiCircleStoriesIdReplyRouteImport } from './routes/api/circle/stories/$id/reply'
+import { Route as ApiCircleStoriesIdShareRouteImport } from './routes/api/circle/stories/$id/share'
 import { Route as ApiCircleStoriesIdStatusRouteImport } from './routes/api/circle/stories/$id/status'
 import { Route as ApiCircleStoriesIdViewRouteImport } from './routes/api/circle/stories/$id/view'
 import { Route as ApiCircleStoriesIdViewsRouteImport } from './routes/api/circle/stories/$id/views'
@@ -314,6 +316,11 @@ const RCodeRoute = RCodeRouteImport.update({
 const STokenRoute = STokenRouteImport.update({
   id: '/s/$token',
   path: '/s/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const StoryIdRoute = StoryIdRouteImport.update({
+  id: '/story/$id',
+  path: '/story/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
 const V1MessagesRoute = V1MessagesRouteImport.update({
@@ -613,6 +620,11 @@ const ApiCircleStoriesIdReplyRoute = ApiCircleStoriesIdReplyRouteImport.update({
   path: '/reply',
   getParentRoute: () => ApiCircleStoriesIdRoute,
 } as any)
+const ApiCircleStoriesIdShareRoute = ApiCircleStoriesIdShareRouteImport.update({
+  id: '/share',
+  path: '/share',
+  getParentRoute: () => ApiCircleStoriesIdRoute,
+} as any)
 const ApiCircleStoriesIdStatusRoute =
   ApiCircleStoriesIdStatusRouteImport.update({
     id: '/status',
@@ -726,6 +738,7 @@ export interface FileRoutesByFullPath {
   '/p/$token': typeof PTokenRoute
   '/r/$code': typeof RCodeRoute
   '/s/$token': typeof STokenRoute
+  '/story/$id': typeof StoryIdRoute
   '/v1/messages': typeof V1MessagesRouteWithChildren
   '/v1/models': typeof V1ModelsRoute
   '/v1/responses': typeof V1ResponsesRouteWithChildren
@@ -786,6 +799,7 @@ export interface FileRoutesByFullPath {
   '/api/webhooks/cryptopay/$secret': typeof ApiWebhooksCryptopaySecretRoute
   '/api/mobile/v1/play/books': typeof ApiMobileV1PlayBooksRouteRouteWithChildren
   '/api/circle/stories/$id/reply': typeof ApiCircleStoriesIdReplyRoute
+  '/api/circle/stories/$id/share': typeof ApiCircleStoriesIdShareRoute
   '/api/circle/stories/$id/status': typeof ApiCircleStoriesIdStatusRoute
   '/api/circle/stories/$id/view': typeof ApiCircleStoriesIdViewRoute
   '/api/circle/stories/$id/views': typeof ApiCircleStoriesIdViewsRoute
@@ -839,6 +853,7 @@ export interface FileRoutesByTo {
   '/p/$token': typeof PTokenRoute
   '/r/$code': typeof RCodeRoute
   '/s/$token': typeof STokenRoute
+  '/story/$id': typeof StoryIdRoute
   '/v1/messages': typeof V1MessagesRouteWithChildren
   '/v1/models': typeof V1ModelsRoute
   '/v1/responses': typeof V1ResponsesRouteWithChildren
@@ -899,6 +914,7 @@ export interface FileRoutesByTo {
   '/api/webhooks/cryptopay/$secret': typeof ApiWebhooksCryptopaySecretRoute
   '/api/mobile/v1/play/books': typeof ApiMobileV1PlayBooksRouteRouteWithChildren
   '/api/circle/stories/$id/reply': typeof ApiCircleStoriesIdReplyRoute
+  '/api/circle/stories/$id/share': typeof ApiCircleStoriesIdShareRoute
   '/api/circle/stories/$id/status': typeof ApiCircleStoriesIdStatusRoute
   '/api/circle/stories/$id/view': typeof ApiCircleStoriesIdViewRoute
   '/api/circle/stories/$id/views': typeof ApiCircleStoriesIdViewsRoute
@@ -953,6 +969,7 @@ export interface FileRoutesById {
   '/p/$token': typeof PTokenRoute
   '/r/$code': typeof RCodeRoute
   '/s/$token': typeof STokenRoute
+  '/story/$id': typeof StoryIdRoute
   '/v1/messages': typeof V1MessagesRouteWithChildren
   '/v1/models': typeof V1ModelsRoute
   '/v1/responses': typeof V1ResponsesRouteWithChildren
@@ -1013,6 +1030,7 @@ export interface FileRoutesById {
   '/api/webhooks/cryptopay/$secret': typeof ApiWebhooksCryptopaySecretRoute
   '/api/mobile/v1/play/books': typeof ApiMobileV1PlayBooksRouteRouteWithChildren
   '/api/circle/stories/$id/reply': typeof ApiCircleStoriesIdReplyRoute
+  '/api/circle/stories/$id/share': typeof ApiCircleStoriesIdShareRoute
   '/api/circle/stories/$id/status': typeof ApiCircleStoriesIdStatusRoute
   '/api/circle/stories/$id/view': typeof ApiCircleStoriesIdViewRoute
   '/api/circle/stories/$id/views': typeof ApiCircleStoriesIdViewsRoute
@@ -1068,6 +1086,7 @@ export interface FileRouteTypes {
     | '/p/$token'
     | '/r/$code'
     | '/s/$token'
+    | '/story/$id'
     | '/v1/messages'
     | '/v1/models'
     | '/v1/responses'
@@ -1128,6 +1147,7 @@ export interface FileRouteTypes {
     | '/api/webhooks/cryptopay/$secret'
     | '/api/mobile/v1/play/books'
     | '/api/circle/stories/$id/reply'
+    | '/api/circle/stories/$id/share'
     | '/api/circle/stories/$id/status'
     | '/api/circle/stories/$id/view'
     | '/api/circle/stories/$id/views'
@@ -1181,6 +1201,7 @@ export interface FileRouteTypes {
     | '/p/$token'
     | '/r/$code'
     | '/s/$token'
+    | '/story/$id'
     | '/v1/messages'
     | '/v1/models'
     | '/v1/responses'
@@ -1241,6 +1262,7 @@ export interface FileRouteTypes {
     | '/api/webhooks/cryptopay/$secret'
     | '/api/mobile/v1/play/books'
     | '/api/circle/stories/$id/reply'
+    | '/api/circle/stories/$id/share'
     | '/api/circle/stories/$id/status'
     | '/api/circle/stories/$id/view'
     | '/api/circle/stories/$id/views'
@@ -1294,6 +1316,7 @@ export interface FileRouteTypes {
     | '/p/$token'
     | '/r/$code'
     | '/s/$token'
+    | '/story/$id'
     | '/v1/messages'
     | '/v1/models'
     | '/v1/responses'
@@ -1354,6 +1377,7 @@ export interface FileRouteTypes {
     | '/api/webhooks/cryptopay/$secret'
     | '/api/mobile/v1/play/books'
     | '/api/circle/stories/$id/reply'
+    | '/api/circle/stories/$id/share'
     | '/api/circle/stories/$id/status'
     | '/api/circle/stories/$id/view'
     | '/api/circle/stories/$id/views'
@@ -1408,6 +1432,7 @@ export interface RootRouteChildren {
   PTokenRoute: typeof PTokenRoute
   RCodeRoute: typeof RCodeRoute
   STokenRoute: typeof STokenRoute
+  StoryIdRoute: typeof StoryIdRoute
   V1MessagesRoute: typeof V1MessagesRouteWithChildren
   V1ModelsRoute: typeof V1ModelsRoute
   V1ResponsesRoute: typeof V1ResponsesRouteWithChildren
@@ -1726,6 +1751,13 @@ declare module '@tanstack/react-router' {
       path: '/s/$token'
       fullPath: '/s/$token'
       preLoaderRoute: typeof STokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/story/$id': {
+      id: '/story/$id'
+      path: '/story/$id'
+      fullPath: '/story/$id'
+      preLoaderRoute: typeof StoryIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/v1/messages': {
@@ -2141,6 +2173,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiCircleStoriesIdReplyRouteImport
       parentRoute: typeof ApiCircleStoriesIdRoute
     }
+    '/api/circle/stories/$id/share': {
+      id: '/api/circle/stories/$id/share'
+      path: '/share'
+      fullPath: '/api/circle/stories/$id/share'
+      preLoaderRoute: typeof ApiCircleStoriesIdShareRouteImport
+      parentRoute: typeof ApiCircleStoriesIdRoute
+    }
     '/api/circle/stories/$id/status': {
       id: '/api/circle/stories/$id/status'
       path: '/status'
@@ -2350,6 +2389,7 @@ const V1ResponsesRouteWithChildren = V1ResponsesRoute._addFileChildren(
 
 interface ApiCircleStoriesIdRouteChildren {
   ApiCircleStoriesIdReplyRoute: typeof ApiCircleStoriesIdReplyRoute
+  ApiCircleStoriesIdShareRoute: typeof ApiCircleStoriesIdShareRoute
   ApiCircleStoriesIdStatusRoute: typeof ApiCircleStoriesIdStatusRoute
   ApiCircleStoriesIdViewRoute: typeof ApiCircleStoriesIdViewRoute
   ApiCircleStoriesIdViewsRoute: typeof ApiCircleStoriesIdViewsRoute
@@ -2357,6 +2397,7 @@ interface ApiCircleStoriesIdRouteChildren {
 
 const ApiCircleStoriesIdRouteChildren: ApiCircleStoriesIdRouteChildren = {
   ApiCircleStoriesIdReplyRoute: ApiCircleStoriesIdReplyRoute,
+  ApiCircleStoriesIdShareRoute: ApiCircleStoriesIdShareRoute,
   ApiCircleStoriesIdStatusRoute: ApiCircleStoriesIdStatusRoute,
   ApiCircleStoriesIdViewRoute: ApiCircleStoriesIdViewRoute,
   ApiCircleStoriesIdViewsRoute: ApiCircleStoriesIdViewsRoute,
@@ -2491,6 +2532,7 @@ const rootRouteChildren: RootRouteChildren = {
   PTokenRoute: PTokenRoute,
   RCodeRoute: RCodeRoute,
   STokenRoute: STokenRoute,
+  StoryIdRoute: StoryIdRoute,
   V1MessagesRoute: V1MessagesRouteWithChildren,
   V1ModelsRoute: V1ModelsRoute,
   V1ResponsesRoute: V1ResponsesRouteWithChildren,

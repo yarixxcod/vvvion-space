@@ -1,6 +1,10 @@
 import { createHash } from "node:crypto";
-import { GetObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
-import { eraseS3Memory as eraseS3Versions } from "@/lib/ai/memory-erase.server";
+import {
+  DeleteObjectCommand,
+  GetObjectCommand,
+  ListObjectVersionsCommand,
+  PutObjectCommand,
+} from "@aws-sdk/client-s3";
 import type { Sql } from "@/lib/db";
 import { configuredVvvionS3 } from "@/lib/storage/vvvion-s3.server";
 
@@ -97,10 +101,54 @@ export function circleStoryStore(): CircleStoryStore | null {
       }
     },
     async remove(id) {
-      try {
-        await eraseS3Versions(client, Bucket, keyOf(id), AbortSignal.timeout(5_000));
-      } catch (error) {
-        if (!isMissing(error)) throw error;
+      const Key = keyOf(id);
+      const abortSignal = AbortSignal.timeout(8_000);
+      const options = { abortSignal };
+      async function versions() {
+        const payload: string[] = [];
+        const markers: string[] = [];
+        let cursor: { KeyMarker?: string; VersionIdMarker?: string } = {};
+        for (let pages = 0; pages < 16; pages++) {
+          const page = await client.send(
+            new ListObjectVersionsCommand({ Bucket, Prefix: Key, MaxKeys: 500, ...cursor }),
+            options,
+          );
+          for (const [entries, out] of [
+            [page.Versions, payload],
+            [page.DeleteMarkers, markers],
+          ] as const) {
+            for (const entry of entries ?? []) {
+              if (entry.Key !== Key) continue;
+              if (!entry.VersionId) throw new Error("Story object version ID missing");
+              out.push(entry.VersionId);
+            }
+          }
+          if (!page.IsTruncated) return { payload, markers };
+          if (
+            !page.NextKeyMarker ||
+            (page.NextKeyMarker === cursor.KeyMarker &&
+              page.NextVersionIdMarker === cursor.VersionIdMarker)
+          ) {
+            throw new Error("Story object version cursor invalid");
+          }
+          cursor = { KeyMarker: page.NextKeyMarker, VersionIdMarker: page.NextVersionIdMarker };
+        }
+        throw new Error("Story object version list limit exceeded");
+      }
+
+      // Plain DELETE removes unversioned objects and hides versioned ones.
+      // Always inspect versions: a suspended bucket may still hold older
+      // versions. A listing failure is not proof of deletion.
+      await client.send(new DeleteObjectCommand({ Bucket, Key }), options);
+      const found = await versions();
+      for (const VersionId of [...found.payload, ...found.markers]) {
+        await client.send(new DeleteObjectCommand({ Bucket, Key, VersionId }), options);
+      }
+      if (found.payload.length || found.markers.length) {
+        const remaining = await versions();
+        if (remaining.payload.length || remaining.markers.length) {
+          throw new Error("Story object versions remain");
+        }
       }
     },
   };

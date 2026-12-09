@@ -24,7 +24,7 @@ const bytes = (name, ...chunks) => {
   head.write(name, 4);
   return Buffer.concat([head, data]);
 };
-// Structural fixture checks the parser and 15-second rejection, not codec decoding.
+// Structural fixture checks the parser and 120-second boundary, not codec decoding.
 function mp4(milliseconds) {
   const timing = Buffer.alloc(20);
   timing.writeUInt32BE(1000, 12);
@@ -54,8 +54,8 @@ try {
   const { validStoryMedia } = await vite.ssrLoadModule(
     "/src/lib/social/circle-story-media.server.ts",
   );
-  assert.equal(validStoryMedia("video/mp4", mp4(12000)), true);
-  assert.equal(validStoryMedia("video/mp4", mp4(19000)), false);
+  assert.equal(validStoryMedia("video/mp4", mp4(120_000)), true);
+  assert.equal(validStoryMedia("video/mp4", mp4(121_000)), false);
   assert.equal(validStoryMedia("image/png", png), true);
   assert.equal(validStoryMedia("image/png", Buffer.from("<svg/>")), false);
   const large = Buffer.from(png);
@@ -112,11 +112,8 @@ try {
   );
   assert.equal((await upload(author, png, { "content-type": "image/svg+xml" })).status, 415);
   assert.equal((await upload(author, Buffer.from("<svg/>"))).status, 422);
-  assert.equal((await upload(author, mp4(19_000), { "content-type": "video/mp4" })).status, 422);
-  assert.equal(
-    (await upload(author, png, { "content-length": String(limit + 1) })).status,
-    413,
-  );
+  assert.equal((await upload(author, mp4(121_000), { "content-type": "video/mp4" })).status, 422);
+  assert.equal((await upload(author, png, { "content-length": String(limit + 1) })).status, 413);
   const huge = new ReadableStream({
     start(c) {
       const part = new Uint8Array(1024 * 1024);
@@ -272,7 +269,18 @@ try {
   await sql`update circle_story_media set data=${largeMedia} where story_id=${videoId}`;
   assert.deepEqual(Buffer.from(await (await item(reader, videoId)).arrayBuffer()), largeMedia);
 
-  for (let i = 0; i < 4; i++) assert.equal((await upload(author)).status, 201);
+  const ordered = [videoId];
+  for (let i = 0; i < 4; i++) {
+    // Give fixture timestamps distinct database clock ticks.
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    const result = await upload(author);
+    assert.equal(result.status, 201);
+    ordered.unshift((await result.json()).id);
+  }
+  assert.deepEqual(
+    (await feed(reader)).stories.map((story) => story.id),
+    ordered,
+  );
   assert.equal((await upload(author)).status, 429);
   await sql`update circle_story_quota set publications=12 where user_id=${reader.id}`;
   await sql`insert into circle_story_quota(user_id,reset_at,publications) values (${reader.id},now()+interval '1 hour',12) on conflict do nothing`;
@@ -283,11 +291,37 @@ try {
   let readCalls = 0;
   let failedPut = false;
   let failedDelete = false;
+  let failedList = false;
+  let holdGet;
+  let observedGet;
+  const oldVersions = new Set();
   let holdPut;
   let observedPut;
   const stub = createHttpServer(async (request, response) => {
     assert.match(request.headers.authorization ?? "", /^AWS4-HMAC-SHA256 /);
-    const objectPath = new URL(request.url, "http://fixture.test").pathname;
+    const url = new URL(request.url, "http://fixture.test");
+    const objectPath = url.pathname;
+    if (request.method === "GET" && url.searchParams.has("versions")) {
+      assert.match(objectPath, /^\/test-bucket\/?$/);
+      const key = url.searchParams.get("prefix");
+      assert.match(key, /^vvvion-circle-stories\/[a-f0-9-]+$/);
+      if (failedList) {
+        response
+          .writeHead(403, { "content-type": "application/xml" })
+          .end("<Error><Code>AccessDenied</Code></Error>");
+        return;
+      }
+      response
+        .writeHead(200, { "content-type": "application/xml" })
+        .end(
+          "<ListVersionsResult><IsTruncated>false</IsTruncated>" +
+            (oldVersions.has(key)
+              ? `<Version><Key>${key}</Key><VersionId>old</VersionId></Version>`
+              : "") +
+            "</ListVersionsResult>",
+        );
+      return;
+    }
     assert.match(objectPath, /^\/test-bucket\/vvvion-circle-stories\/[a-f0-9-]+$/);
     if (request.method === "PUT") {
       assert.equal(request.headers["x-amz-acl"], undefined);
@@ -309,7 +343,12 @@ try {
         response.writeHead(503).end();
         return;
       }
-      objects.delete(objectPath);
+      if (url.searchParams.has("versionId")) {
+        assert.equal(url.searchParams.get("versionId"), "old");
+        oldVersions.delete(objectPath.replace("/test-bucket/", ""));
+      } else {
+        objects.delete(objectPath);
+      }
       response.writeHead(204).end();
       return;
     }
@@ -325,6 +364,8 @@ try {
     }
     const [, first, last] = /^bytes=(\d+)-(\d+)$/.exec(request.headers.range);
     const slice = object.subarray(Number(first), Number(last) + 1);
+    if (observedGet) observedGet();
+    if (holdGet) await holdGet;
     response
       .writeHead(206, {
         "content-range": `bytes ${first}-${last}/${object.length}`,
@@ -355,6 +396,7 @@ try {
     const pendingId = pendingKey.split("/").pop();
     assert.equal((await item(publisher, pendingId)).status, 404);
     assert.ok(!(await feed(publisher)).stories.some((s) => s.id === pendingId));
+    await sql`update circle_stories set created_at=now()-interval '1 minute' where id=${pendingId}`;
     allowPut();
     holdPut = undefined;
     observedPut = undefined;
@@ -362,6 +404,12 @@ try {
     const ready = await uploadRequest;
     assert.equal(ready.status, 201, await ready.clone().text());
     assert.equal((await ready.json()).id, pendingId);
+    const justPublished = (await feed(publisher)).stories.find((s) => s.id === pendingId);
+    assert.ok(Date.now() - Date.parse(justPublished.createdAt) < 60_000);
+    assert.equal(
+      Date.parse(justPublished.expiresAt) - Date.parse(justPublished.createdAt),
+      86_400_000,
+    );
     assert.equal(
       (await sql`select storage from circle_stories where id=${pendingId}`)[0].storage,
       "s3",
@@ -381,7 +429,21 @@ try {
     await sql`insert into circle_blocks(blocker_id,blocked_id) values (${publisher.id},${other.id})`;
     assert.equal((await item(other, pendingId)).status, 404);
     assert.equal(readCalls, 1);
-    assert.equal((await item(publisher, pendingId, "DELETE")).status, 204);
+    let releaseGet;
+    holdGet = new Promise((resolve) => {
+      releaseGet = resolve;
+    });
+    const getStarted = new Promise((resolve) => {
+      observedGet = resolve;
+    });
+    const inFlight = item(publisher, pendingId);
+    await getStarted;
+    await sql`update circle_stories set created_at=now()-interval '25 hours',expires_at=now()-interval '1 hour' where id=${pendingId}`;
+    releaseGet();
+    assert.equal((await inFlight).status, 404);
+    holdGet = undefined;
+    observedGet = undefined;
+    oldVersions.add(pendingKey.replace("/test-bucket/", ""));
 
     // An upload can reach the bucket but time out/fail before success; retain
     // its independently committed registry row for deterministic retry.
@@ -402,9 +464,21 @@ try {
       2,
     );
     failedDelete = false;
+    failedList = true;
+    await sql`update circle_story_objects set retry_at=now()`;
+    await purgeExpiredCircleStories();
+    assert.equal(objects.size, 0, "current objects are removed even without version listing");
+    assert.equal(oldVersions.size, 1);
+    assert.equal(
+      (await sql`select 1 from circle_story_objects`).length,
+      2,
+      "verification failure retains retry",
+    );
+    failedList = false;
     await sql`update circle_story_objects set retry_at=now()`;
     await purgeExpiredCircleStories();
     assert.equal(objects.size, 0);
+    assert.equal(oldVersions.size, 0);
     assert.equal((await sql`select 1 from circle_story_objects`).length, 0);
 
     const boundaryUser = await member("Boundary");
@@ -419,9 +493,13 @@ try {
     png.copy(photoSize, limit - 12, png.length - 12);
     // Synthetic boundary fixture, not a decoder test.
     assert.equal(validStoryMedia("image/png", photoSize), true);
-    for (const [media, mime] of [[maxFile, "video/mp4"], [photoSize, "image/png"]]) {
+    for (const [media, mime] of [
+      [maxFile, "video/mp4"],
+      [photoSize, "image/png"],
+    ]) {
       const result = await upload(boundaryUser, media, {
-        "content-type": mime, "content-length": String(limit),
+        "content-type": mime,
+        "content-length": String(limit),
       });
       assert.equal(result.status, 201, await result.clone().text());
       const { id } = await result.json();

@@ -130,16 +130,25 @@ try {
   await sql`delete from circle_blocks where blocker_id=${author.id} and blocked_id=${viewer.id}`;
 
   await sql`update circle_stories set created_at=now()-interval '26 hours',expires_at=now()-interval '2 hours' where id=${id}`;
-  assert.deepEqual(await (await read(null)).json(), { state: "expired" });
-  assert.equal((await reply(viewer, "Expired")).status, 410);
+  assert.equal((await read(null)).status, 401);
+  assert.equal((await reply(viewer, "Expired")).status, 404);
   await purgeExpiredCircleStories();
   assert.equal((await sql`select 1 from circle_stories where id=${id}`).length, 0);
-  assert.deepEqual(await (await read(viewer)).json(), { state: "expired" });
-  assert.deepEqual(await (await read(null)).json(), { state: "expired" });
-  assert.equal((await reply(viewer, "Expired and purged")).status, 410);
+  assert.deepEqual(await (await read(viewer)).json(), {
+    state: "unavailable",
+    code: "story_unavailable",
+  });
+  assert.equal((await read(null)).status, 401);
+  assert.equal((await reply(viewer, "Expired and purged")).status, 404);
   assert.equal(await count(), 1);
+  assert.equal(
+    (await sql`select body from room_messages where id=${messageId}`)[0].body,
+    `Nice!\n[post:${id}]`,
+  );
+  assert.equal((await sql`select 1 from circle_story_reply_refs where story_id=${id}`).length, 0);
+  assert.equal((await sql`select 1 from circle_story_expiry where id=${id}`).length, 0);
   console.log(
-    "Story links verify auth, expiry tombstones and friend-only replies in the existing private DM.",
+    "Story links verify auth, expiry without tombstones and friend-only replies in the existing private DM.",
   );
 } finally {
   await vite.close();

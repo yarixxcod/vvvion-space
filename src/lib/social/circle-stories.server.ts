@@ -26,7 +26,7 @@ const noStore = {
 };
 
 // Query parameters are positional; this fragment consists only of fixed SQL.
-export const circleStoryVisibleSql = `s.storage <> 'pending' and s.expires_at > now() and not circle_has_block($1,s.author_id)
+export const circleStoryVisibleSql = `s.storage <> 'pending' and s.expires_at > statement_timestamp() and not circle_has_block($1,s.author_id)
   and not exists(select 1 from members m where m.user_id=s.author_id and m.banned_at is not null)
   and not exists(select 1 from account_limits a where a.user_id=s.author_id and a.suspended_until > now())`;
 const visibleViewer = `not circle_has_block($1,v.viewer_id)
@@ -173,7 +173,10 @@ async function readUpload(request: Request, cap: number): Promise<Buffer> {
     return await Promise.race([
       read(),
       new Promise<never>((_, reject) => {
-        timeout = setTimeout(() => reject(new UploadError(408, "invalid_media")), STORY_READ_TIMEOUT_MS);
+        timeout = setTimeout(
+          () => reject(new UploadError(408, "invalid_media")),
+          STORY_READ_TIMEOUT_MS,
+        );
       }),
     ]);
   } finally {
@@ -185,17 +188,11 @@ async function readUpload(request: Request, cap: number): Promise<Buffer> {
 }
 
 async function expireStories(sql: Sql, limit: number) {
-  // Keep short-lived expiry markers for links/replies. Failed publication
-  // reservations were never visible, so they leave no expiry marker.
   await sql`
     with candidates as (
-      select id, storage, expires_at from circle_stories
-      where expires_at <= now() or (storage='pending' and created_at <= now()-interval '5 minutes')
+      select id from circle_stories
+      where expires_at <= statement_timestamp() or (storage='pending' and created_at <= statement_timestamp()-interval '5 minutes')
       order by expires_at, id limit ${limit} for update skip locked
-    ), remembered as (
-      insert into circle_story_expiry(id, expired_at)
-      select id,expires_at from candidates where storage <> 'pending'
-      on conflict do nothing returning id
     )
     delete from circle_stories s using candidates c where s.id=c.id
   `;
@@ -259,7 +256,9 @@ async function publish(request: Request, userId: string) {
         if (request.signal.aborted) throw new Error("Publication canceled");
         // Hold no DB connection during upload. A successfully synchronized
         // object becomes visible only when this short update commits.
-        const rows = await sql`update circle_stories set storage='s3' where id=${id}
+        const rows = await sql`update circle_stories set storage='s3',
+          created_at=statement_timestamp(), expires_at=statement_timestamp()+interval '24 hours'
+          where id=${id}
           and storage='pending' and expires_at > now()
           and not exists(select 1 from members where user_id=${userId} and banned_at is not null)
           and not exists(select 1 from account_limits where user_id=${userId}
@@ -285,10 +284,20 @@ async function publish(request: Request, userId: string) {
 }
 
 async function media(request: Request, userId: string, id: string) {
+  return streamCircleStoryMedia(request, id, { predicate: circleStoryVisibleSql, subject: userId });
+}
+
+// Pass only repository-owned constant SQL; request values belong in subject, never predicate.
+export async function streamCircleStoryMedia(
+  request: Request,
+  id: string,
+  access: { predicate: string; subject: string | number },
+) {
+  const { predicate, subject } = access;
   const sql = await getSql();
   const [row] = await sql.query<{ mime: string; byte_size: number; storage: string }>(
-    `select s.mime,s.byte_size,s.storage from circle_stories s where s.id=$2 and ${circleStoryVisibleSql}`,
-    [userId, id],
+    `select s.mime,s.byte_size,s.storage from circle_stories s where s.id=$2 and ${predicate}`,
+    [subject, id],
   );
   if (!row) return fail(404, "not_found");
   const bytes = row.byte_size;
@@ -328,24 +337,24 @@ async function media(request: Request, userId: string, id: string) {
     const size = Math.min(CHUNK_SIZE, end - position + 1);
     let data: Uint8Array | null;
     if (store) {
-      // Recheck access between chunks so a mid-flight block or expiry doesn't
-      // make the protected object link a reusable authorization token.
+      data = await store.slice(id, position, size, bytes, ioSignal);
+      // Object I/O can span the expiry or an access change. Verify before
+      // each delivery, including the first chunk, after the asynchronous read.
       if (
-        position !== start &&
+        data &&
         !(
-          await sql.query(
-            `select 1 from circle_stories s where s.id=$2 and ${circleStoryVisibleSql}`,
-            [userId, id],
-          )
+          await sql.query(`select 1 from circle_stories s where s.id=$2 and ${predicate}`, [
+            subject,
+            id,
+          ])
         ).length
       )
         return null;
-      data = await store.slice(id, position, size, bytes, ioSignal);
     } else {
       const [blob] = await sql.query<{ data: Uint8Array }>(
         `select substring(m.data from $3::int for $4::int) as data from circle_story_media m
-          join circle_stories s on s.id=m.story_id where s.id=$2 and ${circleStoryVisibleSql}`,
-        [userId, id, position + 1, size],
+          join circle_stories s on s.id=m.story_id where s.id=$2 and ${predicate}`,
+        [subject, id, position + 1, size],
       );
       data = blob?.data ?? null;
     }
@@ -450,7 +459,7 @@ async function views(userId: string, id: string) {
         where v.story_id=s.id and ${visibleViewer}
         order by v.viewed_at desc,v.viewer_id limit 50
       ) recent), '[]'::jsonb) as recent
-    from circle_stories s where s.id=$2 and s.author_id=$1 and s.expires_at > now() and s.storage <> 'pending'
+    from circle_stories s where s.id=$2 and s.author_id=$1 and s.expires_at > statement_timestamp() and s.storage <> 'pending'
   `,
     [userId, id],
   );
@@ -495,9 +504,6 @@ export function circleStoryViews(request: Request, storyId: string) {
 export async function purgeExpiredCircleStories() {
   const sql = await getSql();
   await expireStories(sql, 64);
-  await sql`delete from circle_story_expiry where id in (
-    select id from circle_story_expiry where expired_at < now()-interval '7 days' order by expired_at limit 512
-  )`;
   await sql`delete from circle_story_quota where user_id in (
     select user_id from circle_story_quota where reset_at <= now() order by reset_at limit 128
   )`;

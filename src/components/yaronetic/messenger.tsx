@@ -10,7 +10,7 @@ import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, use
 import { SourcePicker } from "@/components/yaronetic/source-picker";
 import { sizeLabel, UploadMeter, type UploadView } from "@/components/yaronetic/upload-meter";
 import { ArrowDown, ArrowLeft, AudioLines, BookOpen, Check, Library, MessageCircle, Mic, Newspaper, Paperclip, Pause, Pin, Search, Send, Smile, UserPlus, Users, UsersRound, X } from "lucide-react";
-import { CircleStories } from "./circle-stories";
+import { CircleStories, type StoryFriend } from "./circle-stories";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { CircleMessageReactions } from "./circle-message-reactions";
 import { CircleRoomSearch } from "./circle-room-search";
@@ -103,11 +103,12 @@ function threadError(error: unknown, fallback: string): string {
 export { useCircleUnread } from "./use-circle-unread";
 
 export function Messenger({ openRoom = null, onThreadOpen }: { openRoom?: string | null; onThreadOpen?: (open: boolean) => void }) {
-  const owner = useCurrentUserState().user?.id;
-  return owner ? <MessengerSession key={owner} owner={owner} openRoom={openRoom} onThreadOpen={onThreadOpen} /> : null;
+  const account = useCurrentUserState().user;
+  const owner = account?.id;
+  return account && owner ? <MessengerSession key={owner} owner={owner} account={{ id: owner, name: account.displayName ?? "", image: account.profileImageUrl }} openRoom={openRoom} onThreadOpen={onThreadOpen} /> : null;
 }
 
-function MessengerSession({ owner, openRoom, onThreadOpen }: { owner: string; openRoom: string | null; onThreadOpen?: (open: boolean) => void }) {
+function MessengerSession({ owner, account, openRoom, onThreadOpen }: { owner: string; account: StoryFriend; openRoom: string | null; onThreadOpen?: (open: boolean) => void }) {
   const lang = useLang();
   const tx = useTx();
   const openingDm = useRef(false);
@@ -345,7 +346,7 @@ function MessengerSession({ owner, openRoom, onThreadOpen }: { owner: string; op
             </div>
           ) : null}
           <div data-no-swipe>
-            <CircleStories friends={friends} linkedId={story} onDismissLink={dismissStory}
+            <CircleStories friends={friends} accountId={owner} account={account} linkedId={story} onDismissLink={dismissStory}
               onReply={(id) => {
                 dismissStory();
                 setRoomId(id);

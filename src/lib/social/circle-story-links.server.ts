@@ -24,14 +24,6 @@ function json(value: unknown, status = 200) {
 }
 const unavailable = () => json({ state: "unavailable", code: "story_unavailable" }, 404);
 
-async function naturallyExpired(sql: Sql, storyId: string) {
-  const [row] = await sql<{ expired: boolean }>`
-    select exists(select 1 from circle_stories where id=${storyId} and storage <> 'pending' and expires_at <= clock_timestamp())
-      or exists(select 1 from circle_story_expiry where id=${storyId} and expired_at >= now() - interval '7 days') as expired
-  `;
-  return row.expired;
-}
-
 type StoryRow = {
   id: string;
   author_id: string;
@@ -81,7 +73,6 @@ export async function readCircleStoryStatus(request: Request, storyId: string) {
           },
         });
     }
-    if (await naturallyExpired(sql, storyId)) return json({ state: "expired" });
     // Unknown and active are indistinguishable to signed-out visitors.
     return user ? unavailable() : json({ state: "unavailable", code: "auth_required" }, 401);
   } catch {
@@ -158,7 +149,6 @@ async function storyAuthor(sql: Sql, viewerId: string, storyId: string, locked =
     [viewerId, storyId],
   );
   if (row) return row.author_id;
-  if (await naturallyExpired(sql, storyId)) throw new ReplyProblem(410, "story_expired");
   throw new ReplyProblem(404, "story_unavailable");
 }
 
@@ -176,7 +166,8 @@ export async function replyToCircleStory(request: Request, storyId: string) {
     }
     const text = await readReply(request);
     if (!text) return json({ code: "story_bad_reply" }, 400);
-    const body = `${text}\n\n${MAIN_ORIGIN}/?place=chat&story=${storyId}`;
+    const suffix = `\n\n${MAIN_ORIGIN}/?place=chat&story=${storyId}`;
+    const body = text + suffix;
     const db = await getSql();
     const result = await withTransaction(async (sql) => {
       const author = await storyAuthor(sql, from, storyId);
@@ -207,11 +198,12 @@ export async function replyToCircleStory(request: Request, storyId: string) {
         from circle_stories s where s.id=${storyId} and s.expires_at > clock_timestamp()
         returning created_at::text as created_at
       `;
-      if (!inserted) throw new ReplyProblem(410, "story_expired");
+      if (!inserted) throw new ReplyProblem(404, "story_unavailable");
+      await sql`insert into circle_story_reply_refs(story_id,message_id,suffix) values (${storyId},${messageId},${suffix})`;
       await sql`update rooms set updated_at=greatest(updated_at,${inserted.created_at}::timestamptz) where id=${room.id}`;
       return { roomId: room.id, messageId };
     });
-    notifyCircleMessage(db, result.roomId, from, body, "dm", false);
+    notifyCircleMessage(db, result.roomId, from, text, "dm", false);
     return json(result, 201);
   } catch (error) {
     return error instanceof ReplyProblem
