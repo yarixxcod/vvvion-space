@@ -1194,7 +1194,9 @@ async function handleChatRequest(request: Request, verified?: { mobileActorId: s
 					mode: "chat",
 					ok: false
 				});
-				return seal(json(429, { message: limit.message }));
+                const response = json(429, { message: limit.message, quota: limit.freeQuota });
+                if (limit.freeQuota) response.headers.set("x-vvvion-free-chat-quota", "1");
+                return seal(response);
 			}
 			if (limit.remainingPct != null && limit.remainingPct <= 50) limitNotice = { remainingPct: limit.remainingPct };
 		}

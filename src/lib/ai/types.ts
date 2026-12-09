@@ -1,3 +1,4 @@
+import type { FreeChatQuota } from "./free-chat-quota";
 import type { ChatReaction } from "./question-like";
 import type { SearchProvider, SearchSummary } from "./search-types";
 export type ProviderKind = "builtin" | "custom";
@@ -71,6 +72,7 @@ export type ChatMessage = {
   providerName?: string;
   usage?: Usage;
   error?: string;
+  freeQuota?: FreeChatQuota;
   stopped?: boolean;
   truncated?: boolean;
   live?: boolean;

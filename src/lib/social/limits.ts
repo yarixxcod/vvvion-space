@@ -13,6 +13,7 @@ export type LimitDecision = {
   blocked: boolean;
   message: string;
   remainingPct: number | null;
+  freeQuota?: { resetAt: number | null };
 };
 
 function cleanCap(value: unknown): number | null {
@@ -31,6 +32,38 @@ export async function readUsagePolicy(): Promise<UsagePolicy> {
     dailyRequests: rows[0]?.daily_requests ?? null,
     dailyTokens: rows[0]?.daily_tokens ?? null,
   };
+}
+
+/** First instant both rolling limits allow another request, including expiring boosts. */
+export async function nextFreeChatReset(userId: string, baseRequests: number | null, tokenCap: number | null): Promise<number | null> {
+  const sql = await getSql();
+  const [row] = await sql<{ reset_ms: number | null }>`
+    with caps as (select ${baseRequests}::numeric as requests, ${tokenCap}::numeric as tokens),
+    attempts as (
+      select created_at + interval '24 hours' as expires, total_tokens::numeric as tokens
+      from chat_attempts where user_id = ${userId} and ok = true
+        and created_at > now() - interval '24 hours'
+    ), boosts as (
+      select expires_at as expires, extra_requests::numeric as extra
+      from limit_boosts where user_id = ${userId} and expires_at > now()
+    ), usage as (
+      select count(*) as requests, coalesce(sum(tokens), 0) as tokens,
+             (select coalesce(sum(extra), 0) from boosts) as extra from attempts
+    ), events as (
+      select expires, 1::numeric as requests, tokens, 0::numeric as extra from attempts
+      union all select expires, 0, 0, extra from boosts
+    ), totals as (
+      select expires, sum(sum(requests)) over (order by expires) as requests,
+             sum(sum(tokens)) over (order by expires) as tokens,
+             sum(sum(extra)) over (order by expires) as extra
+      from events group by expires
+    )
+    select ceil(extract(epoch from min(totals.expires)) * 1000)::float8 as reset_ms
+    from totals cross join caps cross join usage
+    where (caps.requests is null or usage.requests - totals.requests < caps.requests + usage.extra - totals.extra)
+      and (caps.tokens is null or usage.tokens - totals.tokens < caps.tokens)
+  `;
+  return row?.reset_ms ?? null;
 }
 
 export async function enforceDailyLimit(userId: string): Promise<LimitDecision> {
@@ -67,8 +100,9 @@ export async function enforceDailyLimit(userId: string): Promise<LimitDecision> 
       blocked: true,
       message: premium
         ? "Дневной лимит подписки закончился. Новые запросы откроются через сутки."
-        : "Дневной лимит закончился. Новые запросы откроются через сутки. С подпиской лимит вдвое выше.",
+        : "Дневной лимит закончился. С подпиской лимит вдвое выше.",
       remainingPct: 0,
+      ...(!premium ? { freeQuota: { resetAt: await nextFreeChatReset(userId, baseRequests, tokenCap).catch(() => null) } } : {}),
     };
   }
   const percents: number[] = [];

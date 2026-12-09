@@ -40,8 +40,13 @@ export async function callServiceModel(name: string, input: Record<string, unkno
   }
   throw Error("Служебная модель не ответила. Проверьте адрес, имя модели и ключ провайдеров");
 }
-export async function probeServiceModel(data: string) {
+export async function probeServiceModel(data: string, actorId?: string) {
   const purpose = servicePurpose(data);
+  if (purpose === "moderation") {
+    const { moderateFeedPost } = await import("@/lib/social/feed-moderation.server");
+    await moderateFeedPost("probe:" + (actorId || "admin"), "Сегодня в парке открывается бесплатная выставка.", [], undefined, true);
+    return { ok: true };
+  }
   const result = await callServiceModel(
     data,
     purpose === "embedding"

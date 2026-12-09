@@ -14,7 +14,7 @@ import { useNavigate, useSearch } from "@tanstack/react-router";
 import { type AdminTabId as TabId } from "@/lib/admin-tab";
 import { PageLoader } from "@/components/yaronetic/page-loader";
 import { SectionUnavailable } from "@/components/yaronetic/section-unavailable";
-import { SecretInput } from "@/components/yaronetic/secret-input";
+import { ModelKeyInput } from "@/components/yaronetic/model-key-input";
 import { MegaAdmin } from "@/components/yaronetic/mega-admin";
 import { PersonFace, refreshFaceMarks } from "@/components/yaronetic/person-face";
 import { VpnDeskCard } from "@/components/yaronetic/vpn-admin";
@@ -123,7 +123,7 @@ function slugKey(value: string) {
 
 function catalogKey(draft: ModelDraft) {
   const base = draft.previousName ? draft.name : slugKey(draft.displayName) || slugKey(draft.providers[0]?.model || "");
-  return base ? serviceModelName(base,draft.purpose) : "";
+  return base || draft.purpose === "moderation" ? serviceModelName(base,draft.purpose) : "";
 }
 
 function fromModel(model: AdminModel): ModelDraft {
@@ -662,6 +662,10 @@ function ModelForm({
       toast.error("Нужно название в списке");
       return;
     }
+    if (draft.purpose === "moderation" && (draft.providers.length !== 1 || !draft.providers[0]?.baseUrl.trim().startsWith("https://"))) {
+      toast.error(tx({ru:"Для модерации нужен один провайдер с HTTPS-адресом.",en:"Moderation requires one provider with an HTTPS URL.",kk:"Модерация үшін HTTPS мекенжайы бар бір провайдер қажет."}));
+      return;
+    }
     for (const provider of draft.providers) {
       const model = provider.model.trim();
       if (!model || model.length > 120 || !MODEL_RE.test(model)) {
@@ -707,8 +711,8 @@ function ModelForm({
     <section className="rounded-2xl border border-line bg-elev p-3">
       <h4 className="text-sm font-medium">{title}</h4>
       {draft.previousName && draft.purpose!=="chat"?<button type="button" className="press mt-2 min-h-11 rounded-xl border border-line px-3 text-sm" disabled={busy} onClick={()=>{setBusy(true);void testServiceModel({data:draft.previousName}).then(()=>toast.success("Служебная модель отвечает")).catch(error=>toast.error(messageOf(error,"Проверка не прошла"))).finally(()=>setBusy(false));}}>Проверить сохранённую модель</button>:null}
-      <label className="mt-3 block text-xs text-muted">Назначение<select className="field mt-1" value={draft.purpose} onChange={event=>onChange({purpose:event.target.value as ServicePurpose})}><option value="chat">Модель чата и API</option><option value="embedding">Служебное · Эмбеддинги</option><option value="rerank">Служебное · Ранжирование</option><option value="internal">Служебное · Внутренние задачи</option></select></label>
-      <p className="mt-1 text-[13px] text-muted">{draft.purpose==="chat"?"В списке чата видно название. У каждого провайдера свой адрес, ключ и имя модели. При ошибке пробуем следующий. Пустой ключ берёт ключ сервера.":"Служебная модель скрыта из чата и API. Укажите адрес, ключ и имя модели у провайдера. Внутренние текстовые модели используются для советов сайта; эмбеддинги и ранжирование проверяются своим методом API."}</p>
+      <label className="mt-3 block text-xs text-muted">Назначение<select className="field mt-1" value={draft.purpose} onChange={event=>onChange({purpose:event.target.value as ServicePurpose})}><option value="chat">Модель чата и API</option><option value="embedding">Служебное · Эмбеддинги</option><option value="rerank">Служебное · Ранжирование</option><option value="internal">Служебное · Внутренние задачи</option><option value="moderation">{tx({ru:"Служебное · Модерация ленты",en:"Service · Feed moderation",kk:"Қызмет · Таспа модерациясы"})}</option></select></label>
+      <p className="mt-1 text-[13px] text-muted">{draft.purpose==="chat"?"В списке чата видно название. У каждого провайдера свой адрес, ключ и имя модели. При ошибке пробуем следующий. Пустой ключ берёт ключ сервера.":draft.purpose==="moderation" ? tx({ru:"Для ленты используется один активный модератор. Укажите HTTPS-адрес OpenAI-совместимого API, ключ и имя модели. Записи проверяются по очереди; текст и метаданные вложений передаются выбранному провайдеру.",en:"One active moderator reviews feed posts sequentially. Enter the OpenAI-compatible HTTPS API URL, key and model. The provider receives post text and attachment metadata.",kk:"Таспа жазбаларын бір модератор кезекпен тексереді. OpenAI-үйлесімді HTTPS API мекенжайын, кілтін және модель атауын енгізіңіз. Провайдерге мәтін мен тіркеме метадеректері жіберіледі."}) :"Служебная модель скрыта из чата и API. Укажите адрес, ключ и имя модели у провайдера. Внутренние текстовые модели используются для советов сайта; эмбеддинги и ранжирование проверяются своим методом API."}</p>
       <div className="mt-3 grid gap-2 sm:grid-cols-[auto_1fr] sm:items-end">
         {draft.purpose==="chat"?<label className="block text-xs text-faint">
           Иконка
@@ -781,11 +785,11 @@ function ModelForm({
             </label>
             <label className="mt-2 block text-xs text-faint">
               Ключ
-              <SecretInput className="mt-1 font-mono text-sm" value={provider.apiKey} maxLength={400} autoComplete="off" label={`Ключ провайдера ${index + 1}`} placeholder={provider.hasKey && !provider.clearKey ? "Ключ сохранён" : "Введите ключ провайдера"} onChange={(apiKey) => patchProvider(index, { apiKey, clearKey: false })} />
+              <ModelKeyInput saved={!busy && draft.previousName && provider.hasKey && !provider.clearKey ? { kind: "catalog", name: draft.previousName, providerId: provider.id ?? null } : undefined} className="mt-1 font-mono text-sm" value={provider.apiKey} maxLength={400} autoComplete="off" label={`Ключ провайдера ${index + 1}`} placeholder={provider.hasKey && !provider.clearKey ? "Ключ сохранён" : "Введите ключ провайдера"} onChange={(apiKey) => patchProvider(index, { apiKey, clearKey: false })} />
             </label>
             <p className="mt-1 text-xs text-muted">
               {provider.hasKey && !provider.clearKey
-                ? "Сохранённый ключ не показывается. Введите новый, чтобы заменить. При смене домена старый ключ не переносится."
+                ? "Нажмите на глазок, чтобы ненадолго показать ключ. Чтобы заменить его, скройте ключ и введите новый. При смене домена старый ключ не переносится."
                 : draft.purpose === "chat" ? "Серверный ключ можно использовать только для *.x.ai, если он настроен. Для остальных адресов нужен отдельный ключ." : "Для служебного провайдера нужен отдельный ключ."}
             </p>
             {provider.hasKey && draft.purpose === "chat" ? <label className="mt-2 flex items-center gap-2 text-xs text-muted">
@@ -799,7 +803,7 @@ function ModelForm({
           </div>
         ))}
       </div>
-      {draft.providers.length < MAX_MODEL_PROVIDERS ? (
+      {draft.purpose !== "moderation" && draft.providers.length < MAX_MODEL_PROVIDERS ? (
         <button type="button" className="press mt-2 h-9 rounded-xl px-2 text-xs text-muted" onClick={() => onChange({ providers: [...draft.providers, blankProvider()] })}>
           Ещё провайдер
         </button>
@@ -946,7 +950,7 @@ function ImageForm({
       </label>
       <label className="mt-2 block text-xs text-faint">
         Ключ
-        <SecretInput className="mt-1 font-mono text-sm" value={draft.apiKey} maxLength={400} autoComplete="off" label="Ключ модели картинок" placeholder={draft.hasKey && !draft.clearKey ? "Сохранён, введите новый чтобы заменить" : "Ключ"} onChange={(apiKey) => onChange({ apiKey, clearKey: false })} />
+        <ModelKeyInput saved={!busy && draft.previousName && draft.hasKey && !draft.clearKey ? { kind: "image", name: draft.previousName } : undefined} className="mt-1 font-mono text-sm" value={draft.apiKey} maxLength={400} autoComplete="off" label="Ключ модели картинок" placeholder={draft.hasKey && !draft.clearKey ? "Сохранён, введите новый чтобы заменить" : "Ключ"} onChange={(apiKey) => onChange({ apiKey, clearKey: false })} />
       </label>
       {draft.hasKey ? (
         <label className="mt-2 flex items-center gap-2 text-xs text-muted">
@@ -1083,7 +1087,7 @@ function TtsForm({
       </label>
       <label className="mt-2 block text-xs text-faint">
         Ключ
-        <SecretInput className="mt-1 font-mono text-sm" value={draft.apiKey} maxLength={400} autoComplete="off" label="Ключ модели голоса" placeholder={draft.hasKey && !draft.clearKey ? "Сохранён, введите новый чтобы заменить" : "Ключ"} onChange={(apiKey) => onChange({ apiKey, clearKey: false })} />
+        <ModelKeyInput saved={!busy && draft.previousName && draft.hasKey && !draft.clearKey ? { kind: "tts", name: draft.previousName } : undefined} className="mt-1 font-mono text-sm" value={draft.apiKey} maxLength={400} autoComplete="off" label="Ключ модели голоса" placeholder={draft.hasKey && !draft.clearKey ? "Сохранён, введите новый чтобы заменить" : "Ключ"} onChange={(apiKey) => onChange({ apiKey, clearKey: false })} />
       </label>
       {draft.hasKey ? (
         <label className="mt-2 flex items-center gap-2 text-xs text-muted">

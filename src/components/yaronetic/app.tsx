@@ -104,7 +104,7 @@ export function App({
 }) {
   const navigate = useNavigate();
   const lang = useLang();
-  const studio = useStudio(initialModels);
+  const studio = useStudio(initialModels, startNew ? undefined : openChat);
   const [sidebar, setSidebar] = useState(false);
   const [narrow, setNarrow] = useState(false);
   const [settings, setSettings] = useState(false);
@@ -172,7 +172,6 @@ export function App({
   const catalogPrompt = (builtin ? studio.modelPrompts[builtin.model] || "" : "").trim();
   const catalogName = builtin ? studio.modelLabels[builtin.model] || builtin.model : "";
   const circle = Boolean(place);
-  const openedChat = useRef<string | null>(null);
   const startedNew = useRef(false);
 
   useEffect(() => {
@@ -181,14 +180,6 @@ export function App({
     studio.newChat();
     void navigate({ to: "/", search: lang !== "ru" ? { lang } : {}, replace: true });
   }, [startNew, studio.ready, studio.newChat, navigate, lang]);
-
-  useEffect(() => {
-    if (!openChat || !studio.ready) return;
-    if (!studio.chats.some((chat) => chat.id === openChat)) return;
-    if (openedChat.current === openChat && studio.activeChatId === openChat) return;
-    openedChat.current = openChat;
-    studio.selectChat(openChat);
-  }, [openChat, studio.ready, studio.chats, studio.activeChatId, studio.selectChat]);
 
   const circleBtn = useRef<HTMLButtonElement>(null);
   const chatShell = useRef<HTMLDivElement>(null);

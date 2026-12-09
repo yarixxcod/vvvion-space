@@ -1,3 +1,4 @@
+import { FreeChatQuotaCard } from "./free-chat-quota-card";
 import { FriendlyErrorText } from "@/components/yaronetic/section-unavailable";
 import { useLang, useTx } from "@/lib/lang";
 import { busyModelNotice, isProviderNotice } from "@/lib/ai/provider-notice";
@@ -316,6 +317,7 @@ export function Transcript({
                     /> : null
                   ) : (
                     <AssistantBubble
+                      readonly={readonly}
                       diagnostics={diagnostics && !readonly}
                       message={shown}
                       reactions={reactions}
@@ -556,6 +558,7 @@ function AgentTrace({ steps, pending }: { steps: NonNullable<ChatMessage["steps"
 }
 
 function AssistantBubble({
+  readonly,
   diagnostics,
   message,
   reactions,
@@ -576,6 +579,7 @@ function AssistantBubble({
   onContinue,
   onReact,
 }: {
+  readonly: boolean;
   diagnostics: boolean;
   message: ChatMessage;
   reactions: { reaction: ChatReaction; count: number; selected?: boolean }[];
@@ -687,10 +691,10 @@ function AssistantBubble({
             {!pending?<LinkPreviews text={copyableContent}/>:null}
           </div>
         ) : null}
-        {message.error ? (
+        {message.freeQuota && !readonly ? <FreeChatQuotaCard quota={message.freeQuota} onRetry={canRegenerate ? onRegenerate : undefined} /> : message.error ? (
           <div role="status" className="mt-2 flex items-start gap-3 rounded-2xl border border-line bg-subtle px-4 py-3 text-sm leading-relaxed"><Info aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-accent" /><p className="whitespace-pre-line">{busyNotice ? busyModelNotice[lang] : <FriendlyErrorText error={message.error} />}</p></div>
         ) : null}
-        {message.error && canRegenerate ? <button type="button" className="press mt-3 min-h-11 rounded-xl border border-line px-4 text-sm" onClick={onRegenerate}>{{ ru: "Повторить ответ", en: "Try again", kk: "Қайталап көру" }[lang]}</button> : null}
+        {message.error && canRegenerate && !message.freeQuota ? <button type="button" className="press mt-3 min-h-11 rounded-xl border border-line px-4 text-sm" onClick={onRegenerate}>{{ ru: "Повторить ответ", en: "Try again", kk: "Қайталап көру" }[lang]}</button> : null}
         {!pending && !message.error && !message.stopped && message.truncated ? (
           <div className="mt-3 flex flex-wrap items-center gap-2 text-sm text-muted">
             <p role="status">{{ ru: "Ответ обрезан по лимиту длины.", en: "The reply reached the length limit.", kk: "Жауап ұзындық шегіне жетті." }[lang]}</p>

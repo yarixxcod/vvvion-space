@@ -1,3 +1,4 @@
+import { FEED_MODERATION_MODEL } from "@/lib/ai/service-model";
 import { reasoningCapability, type ReasoningCapability } from "@/lib/ai/reasoning";
 import { MAX_MODEL_PROVIDERS } from "@/lib/ai/model-access";
 import { headerLatencyUpperBound } from "@/lib/ai/provider-usage";
@@ -122,13 +123,18 @@ function saveInput(input: unknown): SaveModelInput {
   const raw = input as Record<string, unknown>;
   const name = modelName(raw.name);
   const previousName = typeof raw.previousName === "string" && raw.previousName.trim() ? modelName(raw.previousName) : "";
+  const providers = providersOf(raw.providers);
+  if (name === FEED_MODERATION_MODEL &&
+    (providers.length !== 1 || !providers[0].baseUrl.startsWith("https://") || !providers[0].model)) {
+    throw new Error("Для модерации нужен один провайдер: HTTPS-адрес, ключ и имя модели.");
+  }
   return {
     name,
     displayName: displayOf(raw.displayName, name),
     icon: modelIcon(raw.icon),
     prompt: typeof raw.prompt === "string" ? raw.prompt.trim().slice(0, 8000) : "",
     premiumOnly: typeof raw.premiumOnly === "boolean" ? raw.premiumOnly : undefined,
-    providers: providersOf(raw.providers),
+    providers,
     previousName,
   };
 }
@@ -883,11 +889,11 @@ async function readAdminImageModels(): Promise<AdminImageModel[]> {
     name: string;
     display_name: string | null;
     base_url: string | null;
-    api_key: string | null;
+    has_key: boolean;
     icon: string | null;
     request_config: unknown;
   }>`
-    select name, display_name, base_url, api_key, icon, request_config
+    select name, display_name, base_url, coalesce(btrim(api_key), '') <> '' as has_key, icon, request_config
     from image_models
     order by created_at asc, name asc
   `;
@@ -895,7 +901,7 @@ async function readAdminImageModels(): Promise<AdminImageModel[]> {
     name: row.name,
     displayName: row.display_name || row.name,
     baseUrl: row.base_url?.trim() || DEFAULT_IMAGE_BASE,
-    hasKey: Boolean(row.api_key && row.api_key.length > 0),
+    hasKey: Boolean(row.has_key),
     icon: publicIcon(row.icon),
     requestConfig: JSON.stringify(row.request_config || {}),
   }));
@@ -1002,10 +1008,10 @@ async function readAdminTtsModels(): Promise<AdminTtsModel[]> {
     name: string;
     display_name: string | null;
     base_url: string | null;
-    api_key: string | null;
+    has_key: boolean;
     voice: string | null;
   }>`
-    select name, display_name, base_url, api_key, voice
+    select name, display_name, base_url, coalesce(btrim(api_key), '') <> '' as has_key, voice
     from tts_models
     order by created_at asc, name asc
   `;
@@ -1014,7 +1020,7 @@ async function readAdminTtsModels(): Promise<AdminTtsModel[]> {
     displayName: row.display_name || row.name,
     baseUrl: row.base_url?.trim() || DEFAULT_TTS_BASE,
     voice: row.voice || "alloy",
-    hasKey: Boolean(row.api_key && row.api_key.length > 0),
+    hasKey: Boolean(row.has_key),
   }));
 }
 

@@ -1,3 +1,4 @@
+import { readFreeChatQuota, type FreeChatQuota } from "./free-chat-quota";
 import { isChatReaction, type ChatReaction } from "./question-like";
 import type { ReasoningChoice } from "@/lib/ai/reasoning";
 import { cleanSearchSummary, type SearchSummary } from "./search-types";
@@ -50,6 +51,13 @@ type Handlers = {
   onMemory?: (entries: string[], revision?: number) => void;
 };
 
+export class FreeChatQuotaError extends Error {
+  constructor(public readonly quota: FreeChatQuota, message: string) {
+    super(message);
+    this.name = "FreeChatQuotaError";
+  }
+}
+
 export async function streamChat(payload: StreamPayload, handlers: Handlers): Promise<void> {
   const headers = new Headers({ "content-type": "application/json", "x-vvvion-lang": typeof document === "undefined" ? "ru" : document.documentElement.lang });
   const token = getBearerToken();
@@ -64,9 +72,11 @@ export async function streamChat(payload: StreamPayload, handlers: Handlers): Pr
 
   if (!res.ok) {
     let message = "";
+    let quota: FreeChatQuota | undefined;
     const raw = await res.text().catch(() => "");
     try {
-      const body = JSON.parse(raw) as { message?: unknown; detail?: unknown; error?: unknown };
+      const body = JSON.parse(raw) as { message?: unknown; detail?: unknown; error?: unknown; quota?: unknown };
+      if (res.status === 429 && res.headers.get("x-vvvion-free-chat-quota") === "1") quota = readFreeChatQuota(body?.quota);
       const nested = body?.error;
       const detail = typeof body?.message === "string" ? body.message
         : typeof nested === "string" ? nested
@@ -83,6 +93,7 @@ export async function streamChat(payload: StreamPayload, handlers: Handlers): Pr
 
     const trace = res.headers.get("x-vercel-id");
     if (res.status === 403 && !res.headers.has("x-vvvion-chat") && trace && /^[a-zA-Z0-9:_.-]{1,160}$/.test(trace)) message += ` Код запроса: ${trace}`;
+    if (quota) throw new FreeChatQuotaError(quota, message);
     throw new Error(message);
   }
 

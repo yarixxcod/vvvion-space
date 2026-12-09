@@ -1,3 +1,4 @@
+import { readFreeChatQuota } from "./free-chat-quota";
 import { chatReactions, isChatReaction, type ChatReaction } from "./question-like";
 import { cleanSearchSummary, type SearchSummary } from "./search-types";
 import { createServerFn } from "@tanstack/react-start";
@@ -46,6 +47,7 @@ function asMessage(value: unknown): ChatMessage | null {
   const reactions = chatReactions(raw.reactions);
   if (reactions.length) message.reactions = reactions;
   if (raw.role === "assistant") {
+    if (message.error) message.freeQuota = readFreeChatQuota(raw.freeQuota);
     if (isChatReaction(raw.modelReaction)) message.modelReaction = raw.modelReaction;
     if (typeof raw.replyToUserId === "string" && /^[A-Za-z0-9-]{8,80}$/.test(raw.replyToUserId)) message.replyToUserId = raw.replyToUserId;
   }

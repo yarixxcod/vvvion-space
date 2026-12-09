@@ -1,5 +1,5 @@
 import { auth } from "@/lib/auth/server";
-import { getSql } from "@/lib/db";
+import { getSql, withTransaction } from "@/lib/db";
 import { storedBytesResponse } from "@/lib/http/db-blob";
 import { assertActive } from "@/lib/social/access";
 import { preparePostSource } from "@/lib/social/post-rich";
@@ -177,27 +177,43 @@ export async function handlePostPublish(request: Request): Promise<Response> {
     if (!/account_limits|does not exist|relation/i.test(message)) throw err;
   }
 
+  if (!parentRaw) {
+    const { FeedModerationError, moderateFeedPost } = await import("./feed-moderation.server");
+    try {
+      const moderated = await moderateFeedPost(userId, text, prepared.map(({ name, mime }) => ({ name, mime })), request.signal);
+      if (moderated) {
+        const active = await requireUser(request);
+        if (active instanceof Response) return active;
+      }
+    } catch (error) {
+      if (error instanceof FeedModerationError) {
+        const result = json(error.status, { message: error.message, code: "moderation_" + error.code });
+        if (error.retrySeconds) result.headers.set("Retry-After", String(error.retrySeconds));
+        return result;
+      }
+      return json(503, { message: "Модерация временно недоступна. Пост не опубликован.", code: "moderation_unavailable" });
+    }
+  }
+  if (request.signal.aborted) return json(408, { message: "Публикация отменена" });
   const id = crypto.randomUUID();
-  await sql`
-    insert into posts (id, user_id, body, parent_id)
-    values (${id}, ${userId}, ${text}, ${parentRaw || null})
-  `;
   const files: { id: string; name: string; mime: string; size: number; kind: Kind }[] = [];
   try {
-    for (const file of prepared) {
-      const fileId = crypto.randomUUID();
-      await sql.query(
-        `insert into post_files (id, post_id, user_id, name, mime, size, kind, data)
-         values ($1, $2, $3, $4, $5, $6, $7, $8)`,
-        [fileId, id, userId, file.name, file.mime, file.size, file.kind, file.b64],
-      );
-      const saved = await sql<{ n: number }>`select length(data) as n from post_files where id = ${fileId}`;
-      if (Number(saved[0]?.n) !== file.b64.length) throw new Error("short");
-      files.push({ id: fileId, name: file.name, mime: file.mime, size: file.size, kind: file.kind });
-    }
+    await withTransaction(async tx => {
+      await tx`insert into posts (id, user_id, body, parent_id) values (${id}, ${userId}, ${text}, ${parentRaw || null})`;
+      for (const file of prepared) {
+        const fileId = crypto.randomUUID();
+        await tx.query(
+          `insert into post_files (id, post_id, user_id, name, mime, size, kind, data)
+           values ($1, $2, $3, $4, $5, $6, $7, $8)`,
+          [fileId, id, userId, file.name, file.mime, file.size, file.kind, file.b64],
+        );
+        const saved = await tx<{ n: number }>`select length(data) as n from post_files where id = ${fileId}`;
+        if (Number(saved[0]?.n) !== file.b64.length) throw new Error("short");
+        files.push({ id: fileId, name: file.name, mime: file.mime, size: file.size, kind: file.kind });
+      }
+    });
   } catch {
-    await sql`delete from posts where id = ${id}`;
-    return json(500, { message: "Вложение не сохранилось. Попробуйте ещё раз." });
+    return json(500, { message: "Запись или вложение не сохранились. Попробуйте ещё раз." });
   }
   return json(200, { id, files });
 }

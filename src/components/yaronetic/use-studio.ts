@@ -33,10 +33,11 @@ import {
 } from "@/lib/ai/defaults";
 import { deleteChat, loadChats, loadProviders, saveChat, saveProviders, clearChats, wipeDatabase } from "@/lib/ai/db";
 import { GUEST_OWNER, localChatAccess } from "@/lib/ai/chat-owner";
+import { initialChat } from "@/lib/ai/chat-startup";
 import { cloudChatsStamp, deleteCloudChat, deleteAllCloudChats, listCloudChats } from "@/lib/ai/cloud";
 import { saveCloudChatNotice } from "@/lib/ai/cloud-notice";
 import { ACCOUNT_REQUIRED_MESSAGE } from "@/lib/ai/guest-limit";
-import { streamChat } from "@/lib/ai/stream-client";
+import { FreeChatQuotaError, streamChat } from "@/lib/ai/stream-client";
 import { markResearchFollowup } from "@/lib/ai/research-followup";
 import { pluginNote } from "@/lib/ai/calc";
 import type { Chat, ChatFile, ChatMessage, ChatTurn, Provider, ThemeMode, Usage } from "@/lib/ai/types";
@@ -120,7 +121,8 @@ function readReasoning(): ReasoningChoice {
 }
 
 function noteLimit(pct: number) {
-  const band = pct <= 0 ? 0 : pct <= 10 ? 10 : pct <= 25 ? 25 : pct <= 50 ? 50 : null;
+  if (pct <= 0) return; // A limit card requires a server-confirmed reset, not this estimate.
+  const band = pct <= 10 ? 10 : pct <= 25 ? 25 : pct <= 50 ? 50 : null;
   if (band == null) return;
   const key = `vvvion.limit.${new Date().toISOString().slice(0, 10)}`;
   let seen = 100;
@@ -137,9 +139,7 @@ function noteLimit(pct: number) {
     /* private mode */
   }
   const text =
-    band === 0
-      ? "Дневной лимит закончился. Новые запросы откроются через сутки."
-      : band === 10
+    band === 10
         ? "Осталось меньше 10% дневного лимита."
         : band === 25
           ? "Осталось 25% дневного лимита."
@@ -262,7 +262,10 @@ async function postStop(chatId: string) {
   });
 }
 
-export function useStudio(initialModels?: { name: string; displayName: string; icon?: string; premiumOnly?: boolean; popular?: boolean; reasoning?: ReasoningCapability }[]) {
+export function useStudio(
+  initialModels?: { name: string; displayName: string; icon?: string; premiumOnly?: boolean; popular?: boolean; reasoning?: ReasoningCapability }[],
+  requestedChatId?: string,
+) {
   const { user, isPending } = useCurrentUserState();
   const premiumUserId = user?.id;
   const [premiumModels, setPremiumModels] = useState<string[]>(() => (initialModels ?? []).filter(m=>m.premiumOnly).map(m=>m.name));
@@ -333,6 +336,11 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
   const chatsRef = useRef<Chat[]>([]);
   const providersRef = useRef<Provider[]>(providers);
   const activeChatRef = useRef<string | null>(null);
+  const manualChatChoice = useRef(false);
+  const chatLinkRef = useRef({ id: requestedChatId, handled: false });
+  if (chatLinkRef.current.id !== requestedChatId) {
+    chatLinkRef.current = { id: requestedChatId, handled: false };
+  }
   const stopRef = useRef(false);
   const abandonRef = useRef(false);
   const pullRef = useRef<() => void>(() => undefined);
@@ -384,6 +392,8 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
     if (userIdRef.current === next) return;
     ownerEpoch.current += 1;
     userIdRef.current = next;
+    manualChatChoice.current = false;
+    chatLinkRef.current.handled = false;
     for (const run of liveRuns.current.values()) run.controller.abort();
     liveRuns.current.clear();
     watches.current.clear();
@@ -474,12 +484,10 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
       localStorage.setItem(PREF_PAPER, paper);
       localStorage.setItem(PREF_FACE, face);
       localStorage.setItem(PREF_SEARCH, searchEngine);
-      // The async history load still needs this key on the first render.
-      if (activeChatId) localStorage.setItem(PREF_CHAT, activeChatId);
     } catch {
       /* private mode */
     }
-  }, [ready, providers, activeProviderId, theme, paper, face, searchEngine, activeChatId]);
+  }, [ready, providers, activeProviderId, theme, paper, face, searchEngine]);
 
   useEffect(() => {
     if (!ready) return;
@@ -615,6 +623,8 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
     (id: string) => {
       const chat = chatsRef.current.find((item) => item.id === id);
       if (!chat) return;
+      manualChatChoice.current = true;
+      chatLinkRef.current.handled = true;
       const live = liveRuns.current.get(activeChatRef.current ?? "");
       if (live && live.chatId !== id) {
         const current = chatsRef.current.find((item) => item.id === live.chatId);
@@ -636,6 +646,8 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
   );
 
   const newChat = useCallback(() => {
+    manualChatChoice.current = true;
+    chatLinkRef.current.handled = true;
     const live = liveRuns.current.get(activeChatRef.current ?? "");
     if (live) {
       const current = chatsRef.current.find((item) => item.id === live.chatId);
@@ -912,6 +924,8 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
       const memory = memoryOn ? memoryForChat(userIdRef.current, draftOrigin) : undefined;
       const chatId = existing?.id ?? crypto.randomUUID();
       const nextMessages = [...history, userMsg, asst];
+      manualChatChoice.current = true;
+      chatLinkRef.current.handled = true;
       activeChatRef.current = chatId;
       setActiveChatIdState(chatId);
       setMsgs(nextMessages);
@@ -973,6 +987,7 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
       let reaction: ChatReaction | undefined;
       let usage: Usage | undefined;
       let error: string | undefined;
+      let freeQuota: ChatMessage["freeQuota"];
       let stopped = false;
       let truncated = false;
       let imageUrl: string | undefined;
@@ -998,6 +1013,7 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
                 reasoning: reason || undefined,
                 usage,
                 error,
+                freeQuota,
                 stopped: stopped || undefined,
                 truncated: truncated || undefined,
                 imageUrl,
@@ -1130,6 +1146,9 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
         if (controller.signal.aborted || (err instanceof DOMException && err.name === "AbortError")) {
           if (abandonRef.current) left = true;
           else stopped = true;
+        } else if (err instanceof FreeChatQuotaError) {
+          error = err.message;
+          freeQuota = err.quota;
         } else if (userIdRef.current && !wantImage && !opts?.voice && isNetworkDrop(err)) {
           detached = true;
         } else {
@@ -1342,6 +1361,27 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
     if (!ready || isPending) return;
     let cancelled = false;
     const userId = user?.id ?? null;
+    const openInitial = (rows: Chat[]) => {
+      const link = chatLinkRef.current;
+      const open = initialChat(rows, {
+        linkedId: link.handled ? undefined : link.id,
+        userChose: manualChatChoice.current,
+        active: busyRef.current || Boolean(activeChatRef.current) || messagesRef.current.length > 0,
+      });
+      if (!open) return;
+      if (link.id === open.id) link.handled = true;
+      activeChatRef.current = open.id;
+      setActiveChatIdState(open.id);
+      setMsgs(open.messages);
+      if (open.unread) {
+        const shown = { ...open, unread: false, updatedAt: Date.now() };
+        const cleared = rows.map((item) => (item.id === shown.id ? shown : item));
+        chatsRef.current = cleared;
+        setChats(cleared);
+        void saveChat(shown);
+        if (userId) void saveCloudChatNotice(shown).catch(() => undefined);
+      }
+    };
     void (async () => {
       const epoch = wipeEpoch.current;
       const access = localChatAccess(readOwner(), userId);
@@ -1373,25 +1413,7 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
         chatsRef.current = local;
         setChats(local);
         setLoadedHistoryOwner(GUEST_OWNER);
-        let preferred: string | null = null;
-        try {
-          preferred = localStorage.getItem(PREF_CHAT);
-        } catch {
-          preferred = null;
-        }
-        const open = local.find((item) => item.id === preferred) ?? null;
-        if (open && messagesRef.current.length === 0 && !activeChatRef.current) {
-          const shown = open.unread ? { ...open, unread: false, updatedAt: Date.now() } : open;
-          activeChatRef.current = shown.id;
-          setActiveChatIdState(shown.id);
-          setMsgs(shown.messages);
-          if (open.unread) {
-            const cleared = local.map((item) => (item.id === shown.id ? shown : item));
-            chatsRef.current = cleared;
-            setChats(cleared);
-            void saveChat(shown);
-          }
-        }
+        openInitial(local);
         return;
       }
       let remote: Chat[] = [];
@@ -1410,6 +1432,16 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
           void saveChat(chat);
         }
       }
+      // A draft sent while the cloud response was in flight belongs to this
+      // account as well. Keep its newer copy and live stream in the list.
+      if (manualChatChoice.current || liveRuns.current.size > 0) {
+        for (const localChange of chatsRef.current) {
+          const have = map.get(localChange.id);
+          if (!have || liveRuns.current.has(localChange.id) || localChange.updatedAt >= have.updatedAt) {
+            map.set(localChange.id, localChange);
+          }
+        }
+      }
       const uploads: Chat[] = [];
       if (access !== "drop") {
         for (const chat of map.values()) {
@@ -1422,29 +1454,7 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
       chatsRef.current = next;
       setChats(next);
       setLoadedHistoryOwner(userId);
-      let preferred: string | null = null;
-      try {
-        preferred = localStorage.getItem(PREF_CHAT);
-      } catch {
-        preferred = null;
-      }
-      const openId = next.some((item) => item.id === preferred) ? preferred : next[0]?.id;
-      if (!busyRef.current && messagesRef.current.length === 0 && !activeChatRef.current && openId) {
-        const open = next.find((item) => item.id === openId);
-        if (open) {
-          const shown = open.unread ? { ...open, unread: false, updatedAt: Date.now() } : open;
-          activeChatRef.current = shown.id;
-          setActiveChatIdState(shown.id);
-          setMsgs(shown.messages);
-          if (open.unread) {
-            const cleared = next.map((item) => (item.id === shown.id ? shown : item));
-            chatsRef.current = cleared;
-            setChats(cleared);
-            void saveChat(shown);
-            void saveCloudChatNotice(shown).catch(() => undefined);
-          }
-        }
-      }
+      openInitial(next);
       if (access === "drop") return;
       const pendingChats = next.filter((chat) => {
         const last = chat.messages.at(-1);
@@ -1477,6 +1487,14 @@ export function useStudio(initialModels?: { name: string; displayName: string; i
       cancelled = true;
     };
   }, [ready, isPending, user?.id, setMsgs]);
+
+  useEffect(() => {
+    if (!ready || isPending || loadedHistoryOwner !== (user?.id ?? GUEST_OWNER)) return;
+    const link = chatLinkRef.current;
+    if (!link.id || link.handled || !chats.some((chat) => chat.id === link.id)) return;
+    link.handled = true;
+    if (activeChatRef.current !== link.id) selectChat(link.id);
+  }, [requestedChatId, ready, isPending, loadedHistoryOwner, user?.id, chats, selectChat]);
 
   useEffect(() => {
     if (!ready || isPending || !user?.id) return;

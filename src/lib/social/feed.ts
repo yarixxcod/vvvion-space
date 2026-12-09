@@ -201,6 +201,10 @@ export async function createFeedPost(userId: string, data: { body: string; paren
     } catch (err) {
       if (err instanceof Error && err.message === "Публикации временно ограничены") throw err;
     }
+    if (!data.parentId) {
+      const { moderateFeedPost } = await import("./feed-moderation.server");
+      if (await moderateFeedPost(userId, data.body)) await assertActive(userId);
+    }
     const id = crypto.randomUUID();
     await sql`
       insert into posts (id, user_id, body, parent_id)

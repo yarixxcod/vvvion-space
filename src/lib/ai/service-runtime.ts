@@ -12,5 +12,5 @@ export const testServiceModel = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     await assertAdmin(context.userId);
     const { probeServiceModel } = await import("./service-runtime.server");
-    return probeServiceModel(data);
+    return probeServiceModel(data, context.userId);
   });

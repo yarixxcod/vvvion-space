@@ -99,6 +99,11 @@ const FEED_COPY = {
     en: "Could not publish the post",
     kk: "Жазбаны жариялау мүмкін болмады",
   },
+  moderationBlocked: { ru: "Пост не прошёл модерацию. Черновик сохранён.", en: "The post did not pass moderation. Your draft is still here.", kk: "Жазба модерациядан өтпеді. Нобай сақталды." },
+  moderationWaiting: { ru: "Очередь проверки занята. Черновик сохранён, попробуйте чуть позже.", en: "The review queue is busy. Your draft is still here; try again shortly.", kk: "Тексеру кезегі бос емес. Нобай сақталды, кейінірек қайталаңыз." },
+  moderationUnavailable: { ru: "Проверка пока недоступна. Пост не опубликован, черновик сохранён.", en: "Review is temporarily unavailable. The post was not published; your draft is still here.", kk: "Тексеру уақытша қолжетімсіз. Жазба жарияланбады, нобай сақталды." },
+  publishing: { ru: "Публикуем…", en: "Publishing…", kk: "Жариялануда…" },
+  moderationNotice: { ru: "Текст поста и сведения о вложениях могут быть отправлены модели для проверки перед публикацией.", en: "Post text and attachment details may be sent to a model for review before publishing.", kk: "Жариялар алдында жазба мәтіні мен тіркеме деректері модельге тексеруге жіберілуі мүмкін." },
   feedUnavailable: { ru: "Лента недоступна", en: "Feed is unavailable", kk: "Таспа қолжетімсіз" },
   loadFailed: {
     ru: "Не удалось загрузить записи",
@@ -352,7 +357,7 @@ function postForm(
   headers: Headers,
   body: FormData,
   onTick: (loaded: number, total: number) => void,
-): Promise<{ ok: boolean; message: string }> {
+): Promise<{ ok: boolean; message: string; code?: string }> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open("POST", url);
@@ -363,15 +368,17 @@ function postForm(
     };
     xhr.onload = () => {
       let message = "";
+      let code: string | undefined;
       try {
         const parsed = xhr.responseText
-          ? (JSON.parse(xhr.responseText) as { message?: string })
+          ? (JSON.parse(xhr.responseText) as { message?: string; code?: unknown })
           : null;
         message = parsed?.message || "";
+        if (typeof parsed?.code === "string") code = parsed.code;
       } catch {
         message = "";
       }
-      resolve({ ok: xhr.status >= 200 && xhr.status < 300, message });
+      resolve({ ok: xhr.status >= 200 && xhr.status < 300, message, code });
     };
     xhr.onerror = () => reject(new Error(feedCopyNow("publishFailed")));
     xhr.send(body);
@@ -568,7 +575,16 @@ function FeedSession({ owner }: { owner: string }) {
           speed: loaded / seconds,
         });
       });
-      if (!response.ok) throw new Error(response.message || copy("publishFailed"));
+      if (!response.ok) {
+        const moderation = response.code === "moderation_blocked" ? "moderationBlocked"
+          : response.code === "moderation_waiting" ? "moderationWaiting"
+          : response.code === "moderation_unavailable" ? "moderationUnavailable" : null;
+        if (moderation && publishScope === feedDraft.scope(owner)) {
+          toast.error(copy(moderation));
+          throw new Error("moderation-already-reported");
+        }
+        throw new Error(response.message || copy("publishFailed"));
+      }
       haptic("medium");
       if (parentId) {
         if (activeThread.current === parentId) void loadThread(parentId);
@@ -577,7 +593,7 @@ function FeedSession({ owner }: { owner: string }) {
         await refresh();
       }
     } catch (err) {
-      if (publishScope !== null && publishScope === feedDraft.scope(owner)) {
+      if (publishScope !== null && publishScope === feedDraft.scope(owner) && !(err instanceof Error && err.message === "moderation-already-reported")) {
         toast.error(localizeKnownUiError(err, lang) ?? copy("publishFailed"));
       }
       throw err;
@@ -1095,9 +1111,10 @@ export function Composer({
           }
           className="press ml-auto h-11 shrink-0 whitespace-nowrap rounded-xl bg-accent px-3 text-sm font-medium text-accent-fg disabled:opacity-40"
         >
-          {copy("publish")}
+          <span aria-live="polite">{busy ? copy("publishing") : copy("publish")}</span>
         </button>
       </div>
+      {draftOwner ? <p className="mt-2 text-xs text-muted">{copy("moderationNotice")}</p> : null}
       <input
         ref={inputRef}
         type="file"
