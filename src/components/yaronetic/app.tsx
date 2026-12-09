@@ -1,5 +1,6 @@
 import { shownAssistantName } from "@/lib/ai/assistant-name";
 import { PageLoader } from "./page-loader";
+import { ChatBusyCard } from "./chat-busy-card";
 import { feedDraft } from "./feed-draft";
 import { GlobalSearch, searchLabel, type SearchDestination } from "./global-search";
 import * as Dialog from "@radix-ui/react-dialog";
@@ -641,6 +642,18 @@ export function App({
                   ...Object.fromEntries(studio.imageModels.map((item) => [item.name, item.displayName])),
                 }}
                 assistantName={personalAssistantName}
+                footer={studio.retryableChatFailure && !builtinLocked ? (
+                  <ChatBusyCard
+                    onRetry={() => studio.regenerate(studio.retryableChatFailure?.userMessageId)}
+                    modelPicker={studio.activeProvider.models.length > 1 ? (
+                      <MobileModel
+                        studio={studio}
+                        fieldId="chat-busy-model"
+                        triggerLabel={{ ru: "Другая модель", en: "Choose a model", kk: "Басқа модель" }[lang]}
+                      />
+                    ) : null}
+                  />
+                ) : null}
                 onRegenerate={studio.regenerate}
                 onResend={studio.resendFrom}
                 onDelete={studio.dropMessage}
@@ -959,9 +972,14 @@ function SoundBridge() {
   return null;
 }
 
-function MobileModel({ studio, fieldId = "model-mobile", plain = false }: { studio: ReturnType<typeof useStudio>; fieldId?: string; plain?: boolean }) {
+function MobileModel({ studio, fieldId = "model-mobile", plain = false, triggerLabel }: {
+  studio: ReturnType<typeof useStudio>;
+  fieldId?: string;
+  plain?: boolean;
+  triggerLabel?: string;
+}) {
   const navigate = useNavigate();
-  if (studio.imageMode && studio.activeProvider.kind === "custom") {
+  if (!triggerLabel && studio.imageMode && studio.activeProvider.kind === "custom") {
     return (
       <input
         id={fieldId}
@@ -974,7 +992,7 @@ function MobileModel({ studio, fieldId = "model-mobile", plain = false }: { stud
       />
     );
   }
-  if (studio.imageMode) {
+  if (!triggerLabel && studio.imageMode) {
     return (
       <ModelMenu
         id={fieldId}
@@ -994,6 +1012,7 @@ function MobileModel({ studio, fieldId = "model-mobile", plain = false }: { stud
       id={fieldId}
       plain={plain}
       value={studio.activeProvider.model}
+      triggerLabel={triggerLabel}
       benchmark={studio.activeProvider.kind === "builtin"}
       options={studio.activeProvider.models.map((model) => ({
         value: model,

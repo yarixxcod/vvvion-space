@@ -1,5 +1,5 @@
 import type { Usage } from "./types";
-import { parseProviderUsage } from "./provider-usage";
+import { generationTokensPerSecond, parseProviderUsage, providerErrorCode } from "./provider-usage";
 
 const sseFrameCap = 256 * 1024;
 const jsonCap = 2 * 1024 * 1024;
@@ -8,7 +8,9 @@ const jsonCap = 2 * 1024 * 1024;
  * cloning a Response, this keeps exactly one stream reader/backpressure path. */
 export function observeProviderUsage(
   response: Response,
-  observed: (usage: Usage) => void,
+  observed: (usage: Usage, generationRate?: number) => void,
+  clock: () => number = () => performance.now(),
+  onStreamError?: (code: string) => void,
 ): Response {
   const contentType = response.headers.get("content-type")?.toLowerCase() ?? "";
   if (!response.ok || !response.body || response.status === 204 || response.status === 205) return response;
@@ -23,23 +25,70 @@ export function observeProviderUsage(
   let discardEvent = false;
   let skipLf = false;
   let reported = false;
+  let firstOutputMs = NaN;
+  let lastOutputMs = NaN;
+  let finished = false;
+  let streamError = false;
+  let filtered = false;
+  let hadReasoning = false;
+  let hasVisibleOutput = false;
   const decoder = new TextDecoder();
 
   function publish() {
-    if (reported || !usage) return;
+    if (reported) return;
     reported = true;
-    try { observed(usage); } catch { /* analytics must not interrupt the answer */ }
+    if (isSse && finished && !filtered && !hadReasoning && !hasVisibleOutput) failStream("empty");
+    if (!usage) return;
+    const rate = isSse && finished && !streamError && !filtered && hasVisibleOutput
+      ? generationTokensPerSecond(usage.completion_tokens, firstOutputMs, lastOutputMs) : undefined;
+    try { observed(usage, rate); } catch { /* analytics must not interrupt the answer */ }
+  }
+
+  function failStream(code: string) {
+    if (streamError) return;
+    streamError = true;
+    try { onStreamError?.(code); } catch { /* analytics must not interrupt the answer */ }
   }
 
   function readUsage(payload: string) {
     if (!payload || reported) return;
     if (payload === "[DONE]") {
       // Some consumers correctly stop reading at the sentinel rather than EOF.
+      finished = true;
       publish();
       return;
     }
     try {
       const parsed = JSON.parse(payload);
+      if (isSse && parsed?.error) {
+        const status = parsed.error.status_code ?? parsed.error.status ?? parsed.error.code ?? parsed.status_code;
+        const numeric = typeof status === "string" && /^\d{3}$/.test(status) ? Number(status) : status;
+        failStream(typeof numeric === "number" && Number.isInteger(numeric) && numeric >= 400 && numeric <= 599 ? providerErrorCode(numeric) : "stream");
+      }
+      if (isSse && Array.isArray(parsed?.choices)) {
+        // Multiple choices share one usage counter, so output activity is
+        // measured across the whole response, including reasoning and tools.
+        let output = false;
+        for (const choice of parsed.choices) {
+          const delta = choice?.delta;
+          if (typeof choice?.finish_reason === "string" && choice.finish_reason) finished = true;
+          if (choice?.finish_reason === "error") failStream("stream");
+          if (choice?.finish_reason === "content_filter") filtered = true;
+          if ([delta?.reasoning_content, delta?.reasoning].some((value) => typeof value === "string" && value.trim())) hadReasoning = true;
+          const streamedTools = Array.isArray(delta?.tool_calls) && delta.tool_calls.length > 0;
+          const visible = [delta?.content, delta?.refusal, choice?.text].some(
+            (value) => typeof value === "string" && value.trim().length > 0,
+          ) || streamedTools || Boolean(delta?.function_call) || /^(?:tool_calls|function_call)$/.test(choice?.finish_reason);
+          if (visible) hasVisibleOutput = true;
+          if (visible || [delta?.content, delta?.reasoning_content, delta?.reasoning].some(
+            (value) => typeof value === "string" && value.length > 0,
+          )) output = true;
+        }
+        if (output) {
+          lastOutputMs = clock();
+          if (!Number.isFinite(firstOutputMs)) firstOutputMs = lastOutputMs;
+        }
+      }
       const next = parseProviderUsage(parsed?.usage);
       if (next) usage = { ...usage, ...next };
     } catch { /* malformed provider data has no telemetry value */ }

@@ -53,10 +53,12 @@ try {
         fixture.reducedMotion === "reduce" ? "none" : "vv-chat-star-twinkle");
       assert.equal(await page.locator("html").evaluate(node => node.classList.contains("light")), fixture.colorScheme === "light");
       if (fixture.reducedMotion === "no-preference") {
-        await status.locator(".lucide-eye").waitFor();
-        assert.equal(await visibleLabel.innerText(), "Смотрю внимательнее");
-        await status.locator(".lucide-search").waitFor();
-        assert.equal(await visibleLabel.innerText(), "Ищу подход к ответу");
+        const seen = [fixture.label];
+        for (let i = 0; i < 3; i += 1) {
+          await page.waitForFunction(previous => document.querySelector("[data-thinking-copy]")?.textContent !== previous, seen.at(-1));
+          seen.push(await visibleLabel.innerText());
+        }
+        assert.equal(new Set(seen).size, 4, "thinking copy does not repeat within a cycle");
         assert.equal(await status.locator(".sr-only").innerText(), fixture.label);
       } else {
         await page.waitForTimeout(3_300);

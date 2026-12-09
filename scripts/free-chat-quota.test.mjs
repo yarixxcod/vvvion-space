@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 import ts from "typescript";
+import * as chatFailure from "../src/lib/ai/chat-response-failure.ts";
 import { freeQuotaTime, readFreeChatQuota } from "../src/lib/ai/free-chat-quota.ts";
 
 function load(path, imports) {
@@ -74,6 +75,7 @@ test("daily quota reset uses both rolling budgets and actual request boost expir
 test("typed free limit is separate from provider rate limits and malformed timestamps", async (t) => {
   const stream = load("src/lib/ai/stream-client.ts", {
     "./free-chat-quota": { readFreeChatQuota },
+    "./chat-response-failure": chatFailure,
     "./question-like": {},
     "./search-types": {},
     "@/lib/auth/client": { getBearerToken: () => "" },
@@ -98,6 +100,10 @@ test("typed free limit is separate from provider rate limits and malformed times
       { status: 429, headers: { "x-vvvion-free-chat-quota": "1" } },
     );
   await assert.rejects(request(), (err) => !(err instanceof stream.FreeChatQuotaError));
+  globalThis.fetch = async () => Response.json({ message: "Временный сбой", kind: "timeout" }, { status: 504, headers: { "x-vvvion-chat": "1" } });
+  await assert.rejects(request(), err => err instanceof stream.ChatProviderFailure && err.kind === "timeout");
+  globalThis.fetch = async () => Response.json({ message: "Нет доступа", kind: "timeout" }, { status: 403, headers: { "x-vvvion-chat": "1" } });
+  await assert.rejects(request(), err => !(err instanceof stream.ChatProviderFailure) && /Нет доступа/.test(err.message));
   assert.deepEqual(freeQuotaTime(body.quota.resetAt + 3_600_000, body.quota.resetAt - 1), {
     kind: "waiting",
     hours: 1,

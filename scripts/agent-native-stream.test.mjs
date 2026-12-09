@@ -177,7 +177,7 @@ test("a growing tool receipt reserves model context even without an aggregate ca
 });
 
 test("only a final native model answer is eligible for a reaction", async () => {
-  for (const finish_reason of ["stop", "content_filter", "length"]) {
+  for (const finish_reason of ["stop", "length"]) {
     const result = await runAgentLoop({
       ...base, signal: AbortSignal.timeout(1000), wire: [...base.wire],
       send: async () => ({ failed: false, response: streaming(packet({ content: "Answer\n[[reaction:thumbs]]" }), packet({}, finish_reason), "[DONE]") }),
@@ -363,4 +363,18 @@ test("long web runs compact older excerpts while preserving current task and rec
   assert.equal(JSON.parse(receipts[0].content).context_compacted, true);
   assert.equal(JSON.parse(receipts[5].content).text, text);
   assert.equal(JSON.parse(wire[3].content).text, text);
+});
+
+
+test("explicit provider filtering is not retried by the native agent and executes no tools", async () => {
+  let sends = 0;
+  await assert.rejects(runAgentLoop({
+    ...base, signal: AbortSignal.timeout(1000), wire: [...base.wire],
+    send: async () => {
+      sends++;
+      return { failed: false, response: streaming(packet({ reasoning_content: "first" }), packet({}, "content_filter"), "[DONE]") };
+    },
+    invoke: async () => { assert.fail("filtered response must not call a tool"); },
+  }), { name: "ProviderReplyDenied" });
+  assert.equal(sends, 1);
 });

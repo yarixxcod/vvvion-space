@@ -61,6 +61,17 @@ test("cloud keeps long histories, refuses destructive saves and persists the pro
     assert.equal(reacted.modelReaction, "thumbs");
     assert.equal(reacted.replyToUserId, "message-120");
 
+    await finishCloudReply(owner.id, chat.id, "message-121", { content: "", discardEmpty: true, unread: false });
+    assert.equal((await stored()).at(-1).content, "Nice work.", "transient cleanup cannot erase a completed response");
+    const inserted = { ...chat, updatedAt: now + 60_000, messages: [
+      ...await stored(),
+      { id: "waiting-user", role: "user", content: "Try the next question", createdAt: now },
+      { id: "waiting-reply", replyToUserId: "waiting-user", role: "assistant", content: "", reasoning: "Partial trace", live: true, createdAt: now + 1 },
+    ] };
+    assert.deepEqual(await persistCloudChat(owner.id, inserted), { ok: true });
+    await finishCloudReply(owner.id, chat.id, "waiting-reply", { content: "", discardEmpty: true, sync: 2_000_000_000, unread: false });
+    assert.equal((await stored()).at(-1).id, "waiting-user", "only the blank attempt is removed from cloud history");
+
     const stubSink = () => ({ publicFailure: "", text: "", reason: "", error: "", imageUrl: "", truncated: false });
     const finish = { choices: [{ finish_reason: "length" }] };
     const encode = (part) => new TextEncoder().encode(part);

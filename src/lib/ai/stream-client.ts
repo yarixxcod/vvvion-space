@@ -1,3 +1,4 @@
+import { readRetryableChatFailure, type RetryableChatFailure } from "./chat-response-failure";
 import { readFreeChatQuota, type FreeChatQuota } from "./free-chat-quota";
 import { isChatReaction, type ChatReaction } from "./question-like";
 import type { ReasoningChoice } from "@/lib/ai/reasoning";
@@ -44,7 +45,7 @@ type Handlers = {
   onUsage: (usage: Usage) => void;
   onLimit?: (remainingPct: number) => void;
   onMeta?: (meta: { truncated?: boolean }) => void;
-  onError: (message: string) => void;
+  onError: (message: string, kind?: RetryableChatFailure) => void;
   onImage?: (url: string) => void;
   onSources?: (sources: Source[], search?: SearchSummary) => void;
   onStep?: (step: { id: string; tool: string; label: string; detail?: string; status: "running" | "done" | "error" }) => void;
@@ -55,6 +56,13 @@ export class FreeChatQuotaError extends Error {
   constructor(public readonly quota: FreeChatQuota, message: string) {
     super(message);
     this.name = "FreeChatQuotaError";
+  }
+}
+
+export class ChatProviderFailure extends Error {
+  constructor(public readonly kind: RetryableChatFailure, message: string) {
+    super(message);
+    this.name = "ChatProviderFailure";
   }
 }
 
@@ -73,10 +81,12 @@ export async function streamChat(payload: StreamPayload, handlers: Handlers): Pr
   if (!res.ok) {
     let message = "";
     let quota: FreeChatQuota | undefined;
+    let transient: RetryableChatFailure | undefined;
     const raw = await res.text().catch(() => "");
     try {
-      const body = JSON.parse(raw) as { message?: unknown; detail?: unknown; error?: unknown; quota?: unknown };
+      const body = JSON.parse(raw) as { message?: unknown; detail?: unknown; error?: unknown; quota?: unknown; kind?: unknown };
       if (res.status === 429 && res.headers.get("x-vvvion-free-chat-quota") === "1") quota = readFreeChatQuota(body?.quota);
+      if (res.headers.get("x-vvvion-chat") === "1" && [502, 503, 504].includes(res.status)) transient = readRetryableChatFailure(body?.kind);
       const nested = body?.error;
       const detail = typeof body?.message === "string" ? body.message
         : typeof nested === "string" ? nested
@@ -94,10 +104,11 @@ export async function streamChat(payload: StreamPayload, handlers: Handlers): Pr
     const trace = res.headers.get("x-vercel-id");
     if (res.status === 403 && !res.headers.has("x-vvvion-chat") && trace && /^[a-zA-Z0-9:_.-]{1,160}$/.test(trace)) message += ` Код запроса: ${trace}`;
     if (quota) throw new FreeChatQuotaError(quota, message);
+    if (transient) throw new ChatProviderFailure(transient, message);
     throw new Error(message);
   }
 
-  if (!res.body) throw new Error("Пустой ответ провайдера");
+  if (!res.body) throw new ChatProviderFailure("empty", "Пустой ответ провайдера");
 
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
@@ -105,13 +116,14 @@ export async function streamChat(payload: StreamPayload, handlers: Handlers): Pr
   let completed = false;
   let failed = false;
   function consume(raw: string) {
+    if (completed) return;
     const event = parseEvent(raw, handlers);
     if (event === "done") completed = true;
     if (event === "error") failed = true;
   }
 
   try {
-  while (true) {
+  while (!completed && !failed) {
     const { done, value } = await reader.read();
     if (done) break;
     buffer += decoder.decode(value, { stream: true });
@@ -137,12 +149,13 @@ function parseEvent(raw: string, handlers: Handlers) {
     else if (line.startsWith("data:")) data += line.slice(5).trim();
   }
   if (!data) return;
-  let json: { reaction?: unknown; text?: string; message?: string; detail?: string; usage?: Usage; truncated?: boolean; url?: string; sources?: Source[]; search?: SearchSummary; remainingPct?: number; id?: string; tool?: string; label?: string; status?: "running" | "done" | "error"; entries?: string[]; revision?: number };
+  let json: { reaction?: unknown; text?: string; message?: string; detail?: string; kind?: unknown; terminal?: boolean; usage?: Usage; truncated?: boolean; url?: string; sources?: Source[]; search?: SearchSummary; remainingPct?: number; id?: string; tool?: string; label?: string; status?: "running" | "done" | "error"; entries?: string[]; revision?: number };
   try {
     json = JSON.parse(data) as typeof json;
   } catch {
     return;
   }
+  if (!json || typeof json !== "object") return;
   if (event === "delta" && json.text) handlers.onDelta(json.text);
   else if (event === "reaction" && isChatReaction(json.reaction)) handlers.onReaction?.(json.reaction);
   else if (event === "reason" && json.text) handlers.onReason?.(json.text);
@@ -151,13 +164,13 @@ function parseEvent(raw: string, handlers: Handlers) {
   else if (event === "meta" && json.truncated) handlers.onMeta?.({ truncated: true });
   else if (event === "error" && json.message) {
     const detail = typeof json.detail === "string" ? json.detail.trim() : "";
-    handlers.onError(detail ? `${json.message}\n${detail}` : json.message);
+    handlers.onError(detail ? `${json.message}\n${detail}` : json.message, json.terminal === true ? undefined : readRetryableChatFailure(json.kind));
   }
   else if (event === "image" && json.url) handlers.onImage?.(json.url);
   else if (event === "sources" && Array.isArray(json.sources)) handlers.onSources?.(json.sources, cleanSearchSummary(json.search));
   else if (event === "step" && json.id && json.label && json.status) handlers.onStep?.({ id: json.id, tool: json.tool || "", label: json.label, detail: json.detail, status: json.status });
   else if (event === "memory" && Array.isArray(json.entries)) handlers.onMemory?.(json.entries.filter((item): item is string => typeof item === "string"), typeof json.revision === "number" ? json.revision : undefined);
-  return event;
+  return event === "error" && !json?.message ? undefined : event;
 }
 
 export type ModelsResult = {

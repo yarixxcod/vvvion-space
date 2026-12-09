@@ -127,3 +127,48 @@ test("a native streamed consumer can stop at [DONE] without losing or duplicatin
   await reader.cancel();
   assert.deepEqual(samples, [{ prompt_tokens: 7, completion_tokens: 1, total_tokens: 8 }]);
 });
+
+test("rate uses actual output span and measured provider tokens, not header or usage events", async () => {
+  const enc = new TextEncoder();
+  const pieces = [
+    { choices: [{ delta: { role: "assistant" } }] },
+    { choices: [{ delta: { reasoning_content: "thinking" } }] },
+    { choices: [{ delta: { content: "answer" } }] },
+    { choices: [{ delta: {}, finish_reason: "stop" }] },
+    { choices: [], usage: { completion_tokens: 50 } },
+  ];
+  const samples = [];
+  const times = [20_000, 22_000];
+  let upstream;
+  const response = new Response(new ReadableStream({ start(controller) { upstream = controller; } }),
+    { headers: { "content-type": "text/event-stream" } });
+  const stream = observer.observeProviderUsage(response, (data, rate) => samples.push([data, rate]), () => times.shift());
+  const reader = stream.body.getReader();
+  for (const frame of [...pieces.map(JSON.stringify), "[DONE]"]) {
+    const chunk = `data: ${frame}\n\n`;
+    upstream.enqueue(enc.encode(chunk));
+    assert.equal(new TextDecoder().decode((await reader.read()).value), chunk);
+  }
+  await reader.cancel();
+  assert.deepEqual(samples, [[{ completion_tokens: 50 }, 25]]);
+  assert.deepEqual(times, []);
+  assert.equal(usage.generationTokensPerSecond(20, 100, 100), undefined);
+  assert.equal(usage.generationTokensPerSecond(undefined, 100, 200), undefined);
+});
+
+test("classifies a terminal empty answer but not reasoning-only, filtered or tool frames", async () => {
+  const events = [];
+  const samples = [];
+  async function read(frames) {
+    const response = new Response(frames.map(x => `data: ${JSON.stringify(x)}\n\n`).join("") + "data: [DONE]\n\n",
+      { headers: { "content-type": "text/event-stream" } });
+    await observer.observeProviderUsage(response, (data, rate) => samples.push([data, rate]),
+      undefined, code => events.push(code)).text();
+  }
+  await read([{ choices: [{ delta: {}, finish_reason: "stop" }] }]);
+  await read([{ choices: [{ delta: { reasoning_content: "reasoning-only" }, finish_reason: "stop" }] }, { usage: { completion_tokens: 40 } }]);
+  await read([{ choices: [{ delta: {}, finish_reason: "content_filter" }] }]);
+  await read([{ choices: [{ delta: { tool_calls: [{ function: { name: "named" } }] }, finish_reason: "tool_calls" }] }]);
+  assert.deepEqual(events, ["empty"]);
+  assert.deepEqual(samples, [[{ completion_tokens: 40 }, undefined]]);
+});

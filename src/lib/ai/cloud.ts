@@ -308,7 +308,7 @@ export async function finishCloudReply(
   userId: string,
   chatId: string,
   messageId: string,
-  patch: { modelReaction?: ChatReaction; sources?: Source[]; search?: SearchSummary; content: string; reasoning?: string; error?: string; imageUrl?: string; truncated?: boolean; live?: boolean; sync?: number; unread?: boolean; stopped?: boolean },
+  patch: { discardEmpty?: boolean; modelReaction?: ChatReaction; sources?: Source[]; search?: SearchSummary; content: string; reasoning?: string; error?: string; imageUrl?: string; truncated?: boolean; live?: boolean; sync?: number; unread?: boolean; stopped?: boolean },
 ): Promise<void> {
   if (!/^[A-Za-z0-9-]{8,80}$/.test(chatId) || !/^[A-Za-z0-9-]{8,80}$/.test(messageId)) return;
   await withTransaction(async (sql) => {
@@ -341,7 +341,12 @@ export async function finishCloudReply(
     if (!next.live && !next.stopped && !next.error && !next.truncated && next.content.trim() && isChatReaction(patch.modelReaction))
       next.modelReaction = patch.modelReaction;
     else delete next.modelReaction;
-    messages[index] = next;
+    if (patch.discardEmpty) {
+      // A detached retry or a later settled response can have won the race;
+      // never replace actual content/a terminal status with a discarded draft.
+      if (current.content.trim() || current.imageUrl || current.error || current.stopped) return;
+      messages.splice(index, 1);
+    } else messages[index] = next;
     const serialized = JSON.stringify(messages);
     if (!fitsCloudChat(messages, serialized)) return;
     await sql`

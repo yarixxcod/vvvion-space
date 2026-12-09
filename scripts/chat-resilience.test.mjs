@@ -12,7 +12,7 @@ function load(path, replacement = "") {
 }
 const memory = await load("src/lib/ai/memory.ts");
 const drafts = await load("src/lib/ai/drafts.ts");
-const stream = await load("src/lib/ai/stream-client.ts", "const getBearerToken = () => null;\n");
+const stream = await load("src/lib/ai/stream-client.ts", readFileSync("src/lib/ai/chat-response-failure.ts", "utf8") + "\nconst getBearerToken = () => null;\n");
 const storage = () => {
   const map = new Map();
   return {

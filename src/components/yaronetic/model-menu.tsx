@@ -35,6 +35,7 @@ export function ModelMenu({
   plain = false,
   benchmark = false,
   onLocked,
+  triggerLabel,
 }: {
   id: string;
   value: string;
@@ -43,6 +44,7 @@ export function ModelMenu({
   plain?: boolean;
   benchmark?: boolean;
   onLocked?: () => void;
+  triggerLabel?: string;
 }) {
   const lang = useLang();
   const labels = {
@@ -151,6 +153,7 @@ export function ModelMenu({
     if (next !== value) haptic("selection");
     onChange(next);
     setOpen(false);
+    if (triggerLabel) root.current?.querySelector<HTMLElement>("button")?.focus({ preventScroll: true });
   }
 
   const settingsClass = cn("min-w-0 w-full rounded-xl border border-line-strong bg-bg px-2 text-xs text-fg",
@@ -298,16 +301,16 @@ export function ModelMenu({
       <button
         id={id}
         type="button"
-        title={`${current.label}${current.popular ? " · " + popularLabel : ""}`}
+        title={triggerLabel ?? `${current.label}${current.popular ? " · " + popularLabel : ""}`}
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={open ? `${id}-options` : undefined}
         className={cn(
           "press inline-flex w-full min-w-0 items-center gap-1.5 text-left text-sm",
-          plain
+          triggerLabel ? "min-h-11 rounded-xl border border-line px-3 font-semibold hover:bg-subtle" : plain
             ? "h-12 rounded-2xl px-2 hover:bg-subtle"
             : "rounded-xl border border-line bg-elev px-3",
-          !plain && (narrow ? "min-h-14" : "h-10"),
+          !triggerLabel && !plain && (narrow ? "min-h-14" : "h-10"),
         )}
         onClick={() => setOpen((value) => !value)}
         onKeyDown={(event) => {
@@ -318,17 +321,17 @@ export function ModelMenu({
         }}
       >
         <span className="inline-flex min-w-0 flex-1 items-center gap-2">
-          {modelIcon(current.icon) ? (
+          {!triggerLabel && modelIcon(current.icon) ? (
             <img
               src={modelIcon(current.icon)}
               alt=""
               className="size-4 shrink-0 rounded object-cover"
             />
           ) : null}
-          <span className="min-w-0 flex-1 truncate">{current.label}</span>
+          <span className="min-w-0 flex-1 truncate">{triggerLabel ?? current.label}</span>
         </span>
-        {current.popular ? <Flame role="img" aria-label={popularLabel} className="size-4 shrink-0 text-accent" /> : null}
-        {current.premium ? (
+        {!triggerLabel && current.popular ? <Flame role="img" aria-label={popularLabel} className="size-4 shrink-0 text-accent" /> : null}
+        {!triggerLabel && current.premium ? (
           <Crown aria-label="VVVion Premium" className="size-4 shrink-0 text-accent" />
         ) : null}
         <ChevronDown

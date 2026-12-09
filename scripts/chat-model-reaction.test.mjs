@@ -20,6 +20,7 @@ const proxy = load("src/lib/ai/proxy.server.ts", {
   "@/lib/ai/research-delivery": researchDelivery,
   "@/lib/ai/model-reaction-stream": reactionStream,
   "@/lib/ai/reasoning": load("src/lib/ai/reasoning.ts"),
+  "@/lib/ai/chat-response-failure": load("src/lib/ai/chat-response-failure.ts"),
   "@/lib/ai/reply-limit": load("src/lib/ai/reply-limit.ts"),
   "@/lib/stickers": load("src/lib/stickers.ts"),
   "@/lib/ai/api-error": { readApiFailure: json => json.error?.message },
@@ -86,4 +87,37 @@ test("refuses synthetic reactions, failed/partial/truncated/aborted replies or m
     assert.equal(result.patch?.modelReaction, undefined);
     assert.doesNotMatch(result.patch?.content ?? "", /\[\[/);
   }
+});
+
+
+test("reasoning-only completion emits an explicit empty error and no reaction", async () => {
+  const sink = proxy.blankSink();
+  const upstream = new Response('data: {"choices":[{"delta":{"reasoning_content":"fixture"}}]}\n\ndata: [DONE]\n\n').body;
+  const result = await response(sink, proxy.normalizeSse(upstream, "", undefined, sink));
+  assert.match(result.text, /event: error[\s\S]*"kind":"empty"/);
+  assert.doesNotMatch(result.text, /event: reaction/);
+  assert.equal(result.patch.discardEmpty, true);
+});
+
+test("explicit provider moderation is the terminal result, never classified as overload", async () => {
+  const sink = proxy.blankSink();
+  const upstream = new Response('data: {"choices":[{"finish_reason":"content_filter"}]}\n\ndata: [DONE]\n\n').body;
+  const result = await response(sink, proxy.normalizeSse(upstream, "", undefined, sink));
+  assert.match(result.text, /event: error[\s\S]*"terminal":true/);
+  assert.doesNotMatch(result.text, /"kind":/);
+  assert.equal(result.patch.discardEmpty, false);
+});
+
+test("the terminal provider sentinel closes promptly even when the upstream connection stays open", async () => {
+  const sink = proxy.blankSink();
+  let cancelled = false;
+  const upstream = new ReadableStream({
+    start(controller) { controller.enqueue(new TextEncoder().encode('data: {"choices":[{"delta":{"content":"ok"}}]}\n\ndata: [DONE]\n\n')); },
+    cancel() { cancelled = true; },
+  });
+  const timeout = AbortSignal.timeout(2_000);
+  const output = await new Response(proxy.normalizeSse(upstream, "", undefined, sink)).text();
+  assert.equal(timeout.aborted, false);
+  assert.match(output, /event: done/);
+  assert.equal(cancelled, true);
 });

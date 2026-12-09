@@ -50,6 +50,7 @@ test("HTTP 200 errors and empty answers trigger the next provider", async () => 
     { error: { message: "bad" } },
     { choices: [] },
     { choices: [{ message: { content: "" } }] },
+    { choices: [{ message: { content: "  ", reasoning_content: "Inner reasoning only" } }] },
   ]) {
     const used = [];
     await createProviderRouter(
@@ -357,4 +358,40 @@ test("reasoning without tools gets longer startup time, plain chat retains the s
   assert.equal((await ordinary.send({ stream: true })).failed, true);
   const reasoning = createProviderRouter(targetsOne, send, new AbortController().signal, 2, { reasoning: true });
   assert.equal((await reasoning.send({ stream: true })).failed, false);
+});
+
+test("explicit provider blocks do not switch providers and do not appear transient", async () => {
+  for (const response of [
+    Response.json({ choices: [{ finish_reason: "content_filter", message: { content: "" } }] }),
+    Response.json({ choices: [{ message: { refusal: "not available" } }] }),
+    new Response('data: {"choices":[{"finish_reason":"content_filter"}]}\n\ndata: [DONE]\n\n',
+      { headers: { "content-type": "text/event-stream" } }),
+  ]) {
+    let calls = 0;
+    const result = await createProviderRouter(targets, async () => {
+      calls++;
+      return { failed: false, response };
+    }, new AbortController().signal).send({});
+    assert.equal(calls, 1);
+    assert.equal(result.failed, true);
+    assert.equal(result.blocked, true);
+    assert.equal(result.failureKind, undefined);
+  }
+});
+
+test("transactional stream recovery is bounded to one continuation and honors terminal error", async () => {
+  const frame = (payload) => new Response(`event: error\ndata: ${JSON.stringify(payload)}\n\n`).body;
+  let recoveries = 0;
+  let final;
+  const signal = new AbortController().signal;
+  const response = recoverChatStream(frame({ kind: "empty" }), async () => {
+    recoveries++;
+    return frame({ kind: "empty" });
+  }, signal, undefined, failure => { final = failure; });
+  assert.match(await new Response(response).text(), /"kind":"empty"/);
+  assert.equal(recoveries, 1);
+  assert.equal(final.kind, "empty");
+  const blocked = recoverChatStream(frame({ message: "blocked", terminal: true }), async () => { recoveries++; return null; }, signal);
+  assert.match(await new Response(blocked).text(), /"message":"blocked"/);
+  assert.equal(recoveries, 1);
 });

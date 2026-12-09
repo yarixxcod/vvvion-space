@@ -33,7 +33,7 @@ async function fixture(t) {
   );
   await db.exec(readFileSync("migrations/0064_model_premium_providers.sql", "utf8"));
   await db.exec('create table "user"(id text primary key, name text)');
-  for (const file of ["0008_attempts.sql", "0015_profile_limits.sql", "0078_ai_telemetry_privacy.sql"]) {
+  for (const file of ["0008_attempts.sql", "0015_profile_limits.sql", "0078_ai_telemetry_privacy.sql", "0087_provider_generation_stats.sql"]) {
     await db.exec(readFileSync(`migrations/${file}`, "utf8"));
   }
   const pendingAnalytics = [];
@@ -244,7 +244,7 @@ test("retiring or editing a provider only changes the cards, never historical to
 
 test("the tenth provider is reached, in priority order, and each attempt is attributed", async (t) => {
   const { measured: usage, db, flushAnalytics } = await fixture(t);
-  const { createProviderRouter } = load("src/lib/ai/provider-router.ts", () => ({}));
+  const { createProviderRouter } = load("src/lib/ai/provider-router.ts", () => load("src/lib/ai/chat-response-failure.ts", () => ({})));
   const calls = [];
   const targets = Array.from({ length: 10 }, (_, slot) => {
     const headers = new Headers();
@@ -362,7 +362,7 @@ test("the popularity badge follows recent successful usage, aliases and the visi
 });
 
 test("first attempts rotate evenly and each request retains all fallback targets", () => {
-  const { rotateChatTargets } = load("src/lib/ai/provider-router.ts", () => ({}));
+  const { rotateChatTargets } = load("src/lib/ai/provider-router.ts", () => load("src/lib/ai/chat-response-failure.ts", () => ({})));
   const slots = Array.from({ length: 10 }, (_, slot) => slot);
   const counts = Array(10).fill(0);
   for (let turn = 0; turn < 100; turn++) {
@@ -406,4 +406,32 @@ test("when removing speech models, at least one stays configured", async (t) => 
   await admin.removeTtsModel("speech-one");
   await assert.rejects(admin.removeTtsModel("speech-two"), /Последнюю модель голоса/);
   assert.deepEqual(await sql`select name from tts_models`, [{ name: "speech-two" }]);
+});
+
+test("admin reports counted status codes, legacy gaps and arithmetic mean streaming rate", async (t) => {
+  const { measured, db, flushAnalytics, admin } = await fixture(t);
+  const [current] = (await db.query("select provider_id from catalog_providers where model_name='Existing'")).rows;
+  const headers = new Headers({ authorization: "Bearer fixture-secret" });
+  measured.tagProvider(headers, { model: "Existing", id: current.provider_id, slot: 0, host: "keep.example", upstream: "old", source: "chat" });
+  await Promise.all([403, 403, 529].map((status) =>
+    measured.measuredProviderFetch(headers, async () => new Response("private upstream error", { status }))));
+  const fail = await measured.measuredProviderFetch(headers, async () => new Response(
+    'data: {"error":{"code":"529","message":"sensitive upstream text"}}\n\ndata: [DONE]\n\n',
+    { headers: { "content-type": "text/event-stream" } },
+  ));
+  await fail.text();
+  await flushAnalytics();
+  await db.exec(`update provider_usage_hourly set errors=errors+1, generation_samples=2, generation_rate_sum=34;
+    insert into catalog_providers(model_name,slot,provider_id,base_url,api_key,model_id)
+      values('Existing',1,'second','https://second.example','test','other');
+    insert into provider_usage_hourly
+      (bucket,model_name,provider_id,slot,provider_host,upstream_model,source,generation_samples,generation_rate_sum)
+      values(now(),'Existing','second',1,'second.example','other','api',1,56);`);
+  const stats = await admin.chatStats();
+  const row = stats.providers.find(p => p.id === current.provider_id);
+  assert.equal(row.errors, 5);
+  assert.deepEqual(row.errorCounts, [{ code: "403", count: 2 }, { code: "529", count: 2 }, { code: "unknown", count: 1 }]);
+  assert.equal(row.tokensPerSecond, 17);
+  assert.deepEqual(stats.modelSpeeds, [{ id: "Existing", model: "Existing", tokensPerSecond: 30, samples: 3 }]);
+  assert.doesNotMatch(JSON.stringify(stats), /fixture-secret|sensitive upstream text|private upstream error/);
 });

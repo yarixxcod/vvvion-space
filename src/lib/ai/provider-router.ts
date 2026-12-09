@@ -1,3 +1,5 @@
+import { providerBlocked, providerUnavailable, type RetryableChatFailure } from "./chat-response-failure.ts";
+
 export type ChatTarget = { url: string; headers: Headers; secret: string; model: string };
 export type ChatAttempt = {
   failed: boolean;
@@ -7,6 +9,8 @@ export type ChatAttempt = {
   retryable?: boolean;
   plainTools?: boolean;
   secret?: string;
+  failureKind?: RetryableChatFailure;
+  blocked?: boolean;
 };
 type Send = (
   url: string,
@@ -113,6 +117,12 @@ function waitForRetry(ms: number, signal: AbortSignal) {
   });
 }
 
+class BlockedProviderReply extends Error {}
+const blockedAttempt = (): ChatAttempt => ({
+  failed: true, blocked: true,
+  response: Response.json({ code: "provider_blocked", message: "Провайдер не может ответить на этот запрос." }, { status: 422 }),
+});
+
 /** Inspect before exposing a provider response; never splice two providers after visible output. */
 export async function probeChatResponse(
   response: Response,
@@ -132,24 +142,25 @@ export async function probeChatResponse(
       if (step.done) {
         if (streaming) throw new Error("empty_provider_stream");
         const parsed = JSON.parse(text + decoder.decode());
+        if (providerBlocked(parsed)) throw new BlockedProviderReply();
         const choices = Array.isArray(parsed?.choices) ? parsed.choices : [];
         const hasChoice = choices.some((choice: Record<string, any>) => {
           const message = choice.message ?? choice.delta ?? {};
           return (
-            message.content?.length ||
-            message.reasoning_content?.length ||
-            message.reasoning?.length ||
-            message.tool_calls?.length ||
-            choice.text?.length
+            (typeof message.content === "string" ? message.content.trim() : message.content?.length) ||
+            message.tool_calls?.length || message.function_call ||
+            (typeof choice.text === "string" && choice.text.trim())
           );
         });
         if (
           !parsed ||
           parsed.error ||
           parsed.errors ||
-          (!hasChoice && !parsed.output?.length && !parsed.content?.length && !parsed.text?.length)
+          (parsed.type === "error")
         )
           throw new Error("provider_json_error");
+        if (!hasChoice && !parsed.output?.length && !parsed.content?.length && !parsed.text?.length && !parsed.output_text?.trim())
+          throw new Error("empty_provider_response");
         return new Response(JSON.stringify(parsed), {
           status: response.status,
           headers: response.headers,
@@ -177,6 +188,7 @@ export async function probeChatResponse(
         } catch {
           throw new Error("malformed_provider_event");
         }
+        if (providerBlocked(parsed)) throw new BlockedProviderReply();
         if (parsed.error || parsed.type === "error") throw new Error("provider_stream_error");
         for (const choice of parsed.choices ?? []) {
           const delta = choice.delta ?? choice.message ?? {};
@@ -354,17 +366,20 @@ export function createProviderRouter(
         try {
           const slotEnds = Date.now() + waitMs;
           let result = await request();
+          if (result.blocked) return blockedAttempt();
           let delay = result.failed ? retryDelay(result, soft.get(i) ?? 0) : undefined;
           // Use a healthy alternate first. With no alternate, one short, cancellable retry only.
           if (delay !== undefined && queue.length - n === 1 && delay <= 2_500 && slotEnds - Date.now() > delay + 100) {
             await waitForRetry(delay, combined);
             result = await request();
+            if (result.blocked) return blockedAttempt();
             delay = result.failed ? retryDelay(result, (soft.get(i) ?? 0) + 1) : undefined;
           }
           if (result.failed && payload.tools && !prefersPlain(i) && [400, 422].includes(result.response.status) &&
               (result.unsupportedTools || rejectsNativeTools(result.response.status, await result.response.clone().text()))) {
             plain.add(i);
             result = await request();
+            if (result.blocked) return blockedAttempt();
             delay = result.failed ? retryDelay(result, soft.get(i) ?? 0) : undefined;
           }
           if (!result.failed) {
@@ -375,7 +390,7 @@ export function createProviderRouter(
             return { failed: false, response, plainTools: prefersPlain(i), secret: target.secret };
           }
           if (delay !== undefined) cooldown.set(i, Date.now() + delay);
-          last = result;
+          last = { ...result, failureKind: result.failureKind ?? providerUnavailable(result.response.status) };
           const status = result.response.status;
           const raw = await result.response.clone().text().catch(() => "");
           let detail = raw;
@@ -392,11 +407,14 @@ export function createProviderRouter(
           noteSlot(i + 1, target.url, kind, status, detail, noted);
         } catch (error) {
           if (signal.aborted) throw error;
+          if (error instanceof BlockedProviderReply) return blockedAttempt();
           markSoft(i);
           const kind = controller.signal.aborted ? "timeout" : "empty";
           noteSlot(i + 1, target.url, kind, kind === "timeout" ? 504 : 502, error instanceof Error ? error.message : kind, noted);
           last = {
             failed: true,
+            failureKind: kind === "timeout" ? "timeout" :
+              error instanceof Error && /^empty_provider_(stream|response)$/.test(error.message) ? "empty" : "unavailable",
             response: Response.json({ message: "Провайдер не ответил корректно" }, { status: 502 }),
           };
         } finally {
@@ -407,7 +425,9 @@ export function createProviderRouter(
       if (targets.length > 1) {
         return {
           failed: true,
-          response: Response.json({ message: "Ни один из провайдеров не ответил", detail }, { status: 502 }),
+          failureKind: last?.failureKind,
+          response: Response.json({ message: "Ни один из провайдеров не ответил", detail },
+            { status: last && [400, 401, 402, 403, 404, 429].includes(last.response.status) ? last.response.status : 502 }),
         };
       }
       return (
@@ -426,22 +446,27 @@ export function recoverChatStream(
   recover: () => Promise<ReadableStream<Uint8Array> | null>,
   signal: AbortSignal,
   terminalMessage = "Ответ прервался. Доступные провайдеры не смогли продолжить.",
+  onTerminal?: (failure: { message: string; kind?: RetryableChatFailure }) => void,
 ) {
   let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
   let cancelled = false;
   return new ReadableStream<Uint8Array>({
     async start(controller) {
       let stream = initial;
+      let recoveredOnce = false;
       while (!cancelled) {
         reader = stream.getReader();
         let failed = false;
+        let issue: { message?: string; kind?: RetryableChatFailure; terminal?: boolean } = {};
         try {
           while (!cancelled) {
             signal.throwIfAborted();
             const next = await reader.read();
             if (next.done) break;
             // normalizeSse emits one complete application event per chunk.
-            if (new TextDecoder().decode(next.value).startsWith("event: error\n")) {
+            const frame = new TextDecoder().decode(next.value);
+            if (frame.startsWith("event: error\n")) {
+              try { issue = JSON.parse(frame.split("\n", 2)[1]?.slice(6) ?? ""); } catch { /* no structured details */ }
               failed = true;
               break;
             }
@@ -459,7 +484,8 @@ export function recoverChatStream(
           return;
         }
         let resumed: ReadableStream<Uint8Array> | null = null;
-        if (!signal.aborted) {
+        if (!signal.aborted && !recoveredOnce && issue.terminal !== true) {
+          recoveredOnce = true;
           try {
             resumed = await recover();
           } catch {
@@ -470,9 +496,12 @@ export function recoverChatStream(
           stream = resumed;
           continue;
         }
+        const kind = issue.terminal ? undefined : signal.reason?.name === "TimeoutError" ? "timeout" : issue.kind;
+        const failure = { message: issue.terminal || issue.kind ? issue.message || terminalMessage : terminalMessage, kind };
+        onTerminal?.(failure);
         controller.enqueue(
           new TextEncoder().encode(
-            `event: error\ndata: ${JSON.stringify({ message: terminalMessage })}\n\nevent: done\ndata: {}\n\n`,
+            `event: error\ndata: ${JSON.stringify(failure)}\n\nevent: done\ndata: {}\n\n`,
           ),
         );
         controller.close();

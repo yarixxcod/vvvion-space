@@ -40,3 +40,33 @@ export function headerLatencyUpperBound(count: number, cumulative: readonly numb
   const index = cumulative.findIndex((n) => n >= Math.ceil(count * percentile));
   return headerLatencyBuckets[index] ?? ">30000";
 }
+
+
+/** Reported output tokens divided by the observed generation interval (not
+ * request latency). Buffered, partial and unmetered responses have no sample. */
+export function generationTokensPerSecond(tokens: number | undefined, firstMs: number, lastMs: number) {
+  const elapsed = lastMs - firstMs;
+  if (!tokens || elapsed < 25 || elapsed > 600_000 || !Number.isFinite(elapsed)) return undefined;
+  return tokens * 1000 / elapsed;
+}
+
+export function providerErrorCode(status?: number, error?: unknown): string {
+  if (status != null && Number.isInteger(status) && status >= 300 && status <= 599) return String(status);
+  return error instanceof Error && error.name === "TimeoutError" ? "timeout" : "network";
+}
+
+
+export function summarizeProviderErrors(buckets: Record<string, number>[], total: number) {
+  const classified = new Map<string, number>();
+  for (const bucket of buckets) {
+    for (const [code, count] of Object.entries(bucket)) {
+      if (!/^(?:[345]\d{2}|network|timeout|stream|empty)$/.test(code) || !Number.isSafeInteger(count) || count < 1) continue;
+      classified.set(code, (classified.get(code) ?? 0) + count);
+    }
+  }
+  const rows = Array.from(classified, ([code, count]) => ({ code, count }))
+    .sort((a, b) => b.count - a.count || a.code.localeCompare(b.code));
+  const unknown = total - rows.reduce((sum, row) => sum + row.count, 0);
+  if (unknown > 0) rows.push({ code: "unknown", count: unknown });
+  return rows;
+}

@@ -1,7 +1,7 @@
 import { FEED_MODERATION_MODEL } from "@/lib/ai/service-model";
 import { reasoningCapability, type ReasoningCapability } from "@/lib/ai/reasoning";
 import { MAX_MODEL_PROVIDERS } from "@/lib/ai/model-access";
-import { headerLatencyUpperBound } from "@/lib/ai/provider-usage";
+import { headerLatencyUpperBound, summarizeProviderErrors } from "@/lib/ai/provider-usage";
 import { createServerFn } from "@tanstack/react-start";
 import { getSql, withTransaction } from "@/lib/db";
 import { authMiddleware } from "@/lib/auth/middleware";
@@ -639,13 +639,17 @@ export type ChatStats = {
   tokens: number;
   days: { day: string; requests: number; tokens: number }[];
   models: { model: string; requests: number; tokens: number; icon: string }[];
+  modelSpeeds: { id: string; model: string; tokensPerSecond: number; samples: number }[];
   providerTotals: {
     requests: number; reportedUsage: number; promptTokens: number; completionTokens: number;
     cacheReported: number; cachedPromptTokens: number; pricedUsage: number; estimatedCostUsd: number;
   };
   providers: {
     model: string; id: string; slot: number; host: string; upstream: string; source: string;
+    modelId: string;
     requests: number; accepted: number; errors: number; avgMs: number;
+    errorCounts: { code: string; count: number }[];
+    tokensPerSecond: number | null; generationSamples: number;
     p50HeadersMs: ReturnType<typeof headerLatencyUpperBound>;
     p95HeadersMs: ReturnType<typeof headerLatencyUpperBound>;
     p50FailureMs: ReturnType<typeof headerLatencyUpperBound>;
@@ -741,9 +745,28 @@ export const chatStats = createServerFn({ method: "GET" })
         slot: entry.slot, host, upstream: entry.model_id?.trim() || entry.model_name,
       }];
     });
+    const activeData = JSON.stringify(active);
+    const modelSpeeds = await sql<{ id: string; model: string; rate: number; samples: number }>`
+      with active as (
+        select * from jsonb_to_recordset(${activeData}::jsonb)
+          as t(model_name text, model text, id text, slot int, host text, upstream text)
+      )
+      select cp.model_name as id, cp.model, sum(p.generation_samples)::bigint as samples,
+        sum(p.generation_rate_sum) / sum(p.generation_samples) as rate
+      from provider_usage_hourly p
+      join lateral (
+        select a.model_name,a.model from active a
+        where a.id=p.provider_id and a.host=p.provider_host and a.upstream=p.upstream_model
+        order by (a.model_name=p.model_name) desc,a.model_name,a.slot limit 1
+      ) cp on true
+      where p.bucket >= now()-interval '14 days' and p.generation_samples > 0
+      group by cp.model_name,cp.model
+      order by sum(p.generation_samples) desc,cp.model_name`;
     const providers = await sql<{
-      model: string; id: string; slot: number; host: string; upstream: string; source: string;
+      model_id: string; model: string; id: string; slot: number; host: string; upstream: string; source: string;
       requests: number; accepted: number; errors: number; avg_ms: number;
+      error_buckets: Record<string, number>[];
+      generation_samples: number; generation_rate_sum: number;
       sampled: number; h250: number; h1000: number; h3000: number; h10000: number; h30000: number;
       failed: number; f250: number; f1000: number; f3000: number; f10000: number; f30000: number;
       priced_usage: number; estimated_cost_usd: number | string;
@@ -751,11 +774,14 @@ export const chatStats = createServerFn({ method: "GET" })
       cache_reported: number; cached_prompt_tokens: number;
     }>`
       with active as (
-        select * from jsonb_to_recordset(${JSON.stringify(active)}::jsonb)
+        select * from jsonb_to_recordset(${activeData}::jsonb)
           as t(model_name text, model text, id text, slot int, host text, upstream text)
       )
-      select cp.model,p.provider_id as id,cp.slot,p.provider_host as host,p.upstream_model as upstream,p.source,
+      select cp.model_name as model_id,cp.model,p.provider_id as id,cp.slot,p.provider_host as host,p.upstream_model as upstream,p.source,
         sum(p.requests)::bigint as requests,sum(p.accepted)::bigint as accepted,sum(p.errors)::bigint as errors,
+        coalesce(jsonb_agg(p.error_counts) filter (where p.error_counts <> '{}'::jsonb), '[]'::jsonb) as error_buckets,
+        sum(p.generation_samples)::bigint as generation_samples,
+        sum(p.generation_rate_sum) as generation_rate_sum,
         (sum(p.elapsed_ms)/greatest(sum(p.requests),1))::int as avg_ms,
         sum(p.headers_measured)::bigint as sampled,sum(p.headers_le_250)::bigint as h250,
         sum(p.headers_le_1000)::bigint as h1000,sum(p.headers_le_3000)::bigint as h3000,
@@ -778,6 +804,7 @@ export const chatStats = createServerFn({ method: "GET" })
       order by sum(p.estimated_cost_usd) desc,sum(p.requests) desc limit 100`;
     const row = totals[0];
     return {
+      modelSpeeds: modelSpeeds.map(p => ({ id: p.id, model: p.model, tokensPerSecond: Number(p.rate), samples: Number(p.samples) })),
       providerTotals: {
         requests: Number(providerTotals?.requests ?? 0),
         reportedUsage: Number(providerTotals?.reported_usage ?? 0),
@@ -791,9 +818,13 @@ export const chatStats = createServerFn({ method: "GET" })
       providers: providers.map(p => {
         const samples = [p.h250,p.h1000,p.h3000,p.h10000,p.h30000].map(Number);
         const failures = [p.f250,p.f1000,p.f3000,p.f10000,p.f30000].map(Number);
+        const generationSamples = Number(p.generation_samples);
+        const errorCounts = summarizeProviderErrors(p.error_buckets, Number(p.errors));
         return {
-          model:p.model,id:p.id,slot:Number(p.slot),host:p.host,upstream:p.upstream,source:p.source,
+          modelId:p.model_id,model:p.model,id:p.id,slot:Number(p.slot),host:p.host,upstream:p.upstream,source:p.source,
           requests:Number(p.requests),accepted:Number(p.accepted),errors:Number(p.errors),avgMs:Number(p.avg_ms),
+          errorCounts,generationSamples,
+          tokensPerSecond:generationSamples > 0 ? Number(p.generation_rate_sum) / generationSamples : null,
           p50HeadersMs:headerLatencyUpperBound(Number(p.sampled), samples, 0.5),
           p95HeadersMs:headerLatencyUpperBound(Number(p.sampled), samples, 0.95),
           p50FailureMs:headerLatencyUpperBound(Number(p.failed), failures, 0.5),

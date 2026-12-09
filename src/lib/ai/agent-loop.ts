@@ -1,3 +1,4 @@
+import { providerBlocked, ProviderReplyDenied } from "./chat-response-failure.ts";
 import { acceptedReplyFinish, replyHitLimit } from "./reply-limit.ts";
 import { approxTextTokens as tokenEstimate } from "./chat-context.ts";
 import { agentTaskIndex, fitAgentRequest, type AgentWire } from "./agent-context.ts";
@@ -230,6 +231,7 @@ export async function readNativeAgentRound(
     }
     if (ended) throw new Error("data_after_agent_stream");
     const payload = object(JSON.parse(body));
+    if (providerBlocked?.(payload)) throw new ProviderReplyDenied();
     if (!payload || payload.error || payload.type === "error") throw new Error("invalid_agent_event");
     if (object(payload.usage)) usage = payload.usage;
     if (payload.choices !== undefined && !Array.isArray(payload.choices)) throw new Error("invalid_agent_event");
@@ -289,7 +291,7 @@ export async function readNativeAgentRound(
       dataLength += chunk.length;
       if (dataLength > MAX_SSE_BYTES || data.length >= 16_384) throw new Error("agent_event_too_large");
       data.push(chunk);
-    } else if (/^event:\s*error\s*$/i.test(line)) throw new Error("agent_provider_error");
+    }
   };
   const consume = (final = false) => {
     let cut = 0;
@@ -333,7 +335,7 @@ export async function readNativeAgentRound(
     return buildRound(text, reason, hadReason, finish, usage, calls, emittedText);
   } catch (error) {
     signal.throwIfAborted();
-    if (!emittedText) throw error;
+    if (!emittedText || error instanceof ProviderReplyDenied) throw error;
     // Never retry or execute an ambiguous batch after the answer is visible.
     return buildRound(emittedText, "", false, "length", usage, [], emittedText);
   } finally {
@@ -369,7 +371,7 @@ export async function runAgentLoop(options: {
   payload: Record<string, unknown>;
   send: (
     payload: Record<string, unknown>,
-  ) => Promise<{ failed: boolean; response: Response; plainTools?: boolean; secret?: string }>;
+  ) => Promise<{ failed: boolean; response: Response; plainTools?: boolean; secret?: string; blocked?: boolean }>;
   sendCloseout?: (payload: Record<string, unknown>) => ReturnType<typeof options.send>;
   initialEvidence?: string;
   invoke: (name: string, args: unknown) => Promise<string>;
@@ -549,6 +551,7 @@ export async function runAgentLoop(options: {
             });
             if (result.failed) {
               await result.response.body?.cancel().catch(() => undefined);
+              if (result.blocked) throw new ProviderReplyDenied();
               break;
             }
             options.onStep?.(result.secret);
@@ -560,7 +563,7 @@ export async function runAgentLoop(options: {
               const text = partial && !answer.startsWith(partial.trim()) ? partial + "\n\n" + answer : answer;
               return output({ text, reason, usage, ...(replyHitLimit(parsed) ? { truncated: true } : {}) });
             }
-          } catch { signal.throwIfAborted(); }
+          } catch (error) { if (error instanceof ProviderReplyDenied) throw error; signal.throwIfAborted(); }
           break;
         }
       }
@@ -610,27 +613,32 @@ export async function runAgentLoop(options: {
     let native: NativeRound | undefined;
     try {
       attempt = await options.send(sent);
+      if (attempt.blocked) throw new ProviderReplyDenied();
       if (attempt.failed && preferStream) {
         void attempt.response.body?.cancel().catch(() => undefined);
         const { stream_options: _streamOptions, ...retry } = sent;
         attempt = await options.send({ ...retry, stream: false });
+        if (attempt.blocked) throw new ProviderReplyDenied();
       }
       if (attempt.failed) break;
       if (preferStream && !attempt.plainTools && /text\/(?:event-stream|plain)/i.test(attempt.response.headers.get("content-type") ?? "")) {
         try {
           native = await readNativeAgentRound(attempt.response, signal,
             options.filesRequested || options.writeRequested || needsExpectedTool() ? undefined : options.onTextDelta);
-        } catch {
+        } catch (error) {
+          if (error instanceof ProviderReplyDenied) throw error;
           signal.throwIfAborted();
           options.onInvalidStream?.();
           const { stream_options: _streamOptions, ...retry } = sent;
           attempt = await options.send({ ...retry, stream: false });
+          if (attempt.blocked) throw new ProviderReplyDenied();
         }
       }
       if (attempt.failed) break;
       parsed = native?.parsed ?? (await attempt.response.json()) as Record<string, unknown>;
       if (native?.emittedText) emittedPrefix = native.emittedText;
     } catch (error) {
+      if (error instanceof ProviderReplyDenied) throw error;
       signal.throwIfAborted();
       const recovered = memoryAnswer();
       if (recovered) return output(recovered);

@@ -11,7 +11,7 @@ import { MessageAction, MessageActionMenu } from "@/components/yaronetic/message
 import {splitStickerContent} from "@/lib/stickers";
 import { SearchEvidence } from "./search-evidence";
 import { CatalogArt } from "@/components/yaronetic/catalog-art";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { AlertCircle, ArrowDown, Check, ChevronDown, Copy, FileSearch, FileText, FolderPlus, Globe, Pencil, Image as ImageIcon, Info, Loader2, Reply, RefreshCw, Search, Square, TextSelect, Trash2, Volume2 } from "lucide-react";
 import { loadableImageUrl } from "@/lib/social/disk-path";
@@ -74,6 +74,7 @@ export function Transcript({
   onQuote,
   onReact,
   onContinue,
+  footer,
 }: {
   onReact?: (id: string, reaction: ChatReaction) => void;
   messages: ChatMessage[];
@@ -91,6 +92,7 @@ export function Transcript({
   assistantName?: string;
   onQuote?: (text: string) => void;
   onContinue?: () => void;
+  footer?: ReactNode;
 }) {
   const scroller = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
@@ -343,6 +345,7 @@ export function Transcript({
               );
             })}
           </AnimatePresence>
+          {!readonly && !streaming ? footer : null}
         </div>
       </div>
       {away ? (

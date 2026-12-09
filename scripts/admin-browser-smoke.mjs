@@ -39,6 +39,16 @@ try {
         now() - ((60-i) * interval '1 minute'), true from generate_series(1,60) i`);
     await pg.exec(`insert into support_tickets(id,user_id,category,subject,status)
       values ('support-fixture','browser-member-60','other','Пробное обращение','open')`);
+    await pg.exec(`insert into catalog_models(name,display_name,base_url,api_key)
+      values ('fixture-observed','Тестовая модель','https://provider.example.invalid/v1','test-only-key');
+      insert into catalog_providers(model_name,slot,provider_id,base_url,api_key,model_id)
+      values ('fixture-observed',0,'fixture-provider','https://provider.example.invalid/v1','test-only-key','fixture-upstream');
+      insert into provider_usage_hourly
+        (bucket,model_name,provider_id,slot,provider_host,upstream_model,source,requests,accepted,errors,
+          generation_samples,generation_rate_sum,error_counts)
+      values (now(),'fixture-observed','fixture-provider',0,'provider.example.invalid','fixture-upstream','chat',
+        12,8,4,3,97.5,'{"403": 2, "529": 1}');`);
+
   } finally { await pg.close(); }
 
   // No production environment, credentials or third-party connections in this fixture.
@@ -99,7 +109,30 @@ try {
   await page.getByRole("button", { name: "Без ответственного", exact: true }).waitFor();
   await page.reload();
   await page.getByRole("button", { name: "Поддержка", exact: true, pressed: true }).waitFor();
-  if (process.env.ADMIN_SMOKE_SCREENSHOT) await page.screenshot({ path: process.env.ADMIN_SMOKE_SCREENSHOT });
+
+  await page.getByRole("button", { name: "Статистика", exact: true }).click();
+  await page.waitForURL("**/*adminTab=stats*");
+  const providers = page.locator("section").filter({ has: page.getByRole("heading", { name: "Модели и провайдеры", exact: true }) }).last();
+  const modelRate = providers.getByText("Тестовая модель", { exact: true }).locator("..");
+  await modelRate.getByText("32,5 ток/с", { exact: true }).waitFor();
+  await modelRate.getByText("Замеров: 3", { exact: true }).waitFor();
+  const errors = providers.locator("details").filter({ hasText: "Провайдер запретил доступ" });
+  await errors.getByText("403", { exact: true }).waitFor({ state: "hidden" });
+  await errors.locator("summary").click();
+  await errors.getByText("403", { exact: true }).locator("..").locator("..").getByText("2", { exact: true }).waitFor();
+  await errors.getByText("529", { exact: true }).locator("..").locator("..").getByText("1", { exact: true }).waitFor();
+  await errors.getByText("Старые ошибки без кода", { exact: true }).waitFor();
+  for (const width of [390, 1350]) {
+    await page.setViewportSize({ width, height: 844 });
+    assert.equal(await providers.evaluate(section => section.scrollWidth <= section.clientWidth + 1 &&
+      section.getBoundingClientRect().right <= innerWidth + 1), true, `analytics fit at ${width}px`);
+  }
+  console.log("Provider analytics: admin model rate, sample count, expandable 403/529/legacy counts, 390/1350 layout");
+  if (process.env.ADMIN_SMOKE_SCREENSHOT) {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await errors.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: process.env.ADMIN_SMOKE_SCREENSHOT });
+  }
   console.log("Admin smoke: mobile member pagination, target confirmation with cancel/Escape, deep link, real moderation queue");
 } finally {
   await browser?.close();

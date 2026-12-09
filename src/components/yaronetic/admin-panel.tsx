@@ -1238,7 +1238,7 @@ function Stats() {
           ))}
         </ul>
       </section>
-      <ProviderStats rows={row.providers || []} totals={row.providerTotals} />
+      <ProviderStats rows={row.providers || []} totals={row.providerTotals} modelSpeeds={row.modelSpeeds || []} />
     </div>
   );
 }

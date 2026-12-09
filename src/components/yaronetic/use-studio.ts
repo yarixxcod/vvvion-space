@@ -1,3 +1,4 @@
+import type { RetryableChatFailure } from "@/lib/ai/chat-response-failure";
 import { applyTheme } from "@/lib/appearance";
 import { useAssistantName } from "@/components/yaronetic/use-assistant-name";
 import { cleanAssistantName } from "@/lib/ai/assistant-name";
@@ -37,7 +38,7 @@ import { initialChat } from "@/lib/ai/chat-startup";
 import { cloudChatsStamp, deleteCloudChat, deleteAllCloudChats, listCloudChats } from "@/lib/ai/cloud";
 import { saveCloudChatNotice } from "@/lib/ai/cloud-notice";
 import { ACCOUNT_REQUIRED_MESSAGE } from "@/lib/ai/guest-limit";
-import { FreeChatQuotaError, streamChat } from "@/lib/ai/stream-client";
+import { ChatProviderFailure, FreeChatQuotaError, streamChat } from "@/lib/ai/stream-client";
 import { markResearchFollowup } from "@/lib/ai/research-followup";
 import { pluginNote } from "@/lib/ai/calc";
 import type { Chat, ChatFile, ChatMessage, ChatTurn, Provider, ThemeMode, Usage } from "@/lib/ai/types";
@@ -208,7 +209,7 @@ type DetachedWatch = {
   asstId: string;
   until: number;
   startedAt: number;
-  seen: number;
+  userMessageId?: string;
 };
 
 function isNetworkDrop(err: unknown): boolean {
@@ -241,13 +242,6 @@ function replyRichness(chat: Chat | undefined): number {
   const msg = chat ? lastAssistant(chat) : undefined;
   if (!msg) return 0;
   return msg.content.length + (msg.imageUrl ? 1_000_000 : 0);
-}
-
-function watchReady(chat: Chat, watch: DetachedWatch): boolean {
-  const msg = chat.messages.find((item) => item.id === watch.asstId) ?? lastAssistant(chat);
-  if (!msg || msg.live) return false;
-  if (!(msg.content.trim() || msg.error || msg.imageUrl || msg.stopped)) return false;
-  return chat.updatedAt > watch.startedAt || msg.content.length > watch.seen || Boolean(msg.imageUrl || msg.error || msg.stopped);
 }
 
 async function postStop(chatId: string) {
@@ -296,6 +290,7 @@ export function useStudio(
   const [chats, setChats] = useState<Chat[]>([]);
   const [activeChatId, setActiveChatIdState] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [chatFailure, setChatFailure] = useState<{ chatId: string; ownerEpoch: number; wipeEpoch: number; userMessageId: string; kind: RetryableChatFailure } | null>(null);
   const [, refreshRuns] = useState(0);
   const liveRuns = useRef(new Map<string, LiveRun>());
   const watches = useRef(new Map<string, DetachedWatch>());
@@ -929,6 +924,7 @@ export function useStudio(
       activeChatRef.current = chatId;
       setActiveChatIdState(chatId);
       setMsgs(nextMessages);
+      setChatFailure((previous) => previous?.chatId === chatId ? null : previous);
 
       if (!opts?.reuseUser && !opts?.voice) setAttachments([]);
       const controller = new AbortController();
@@ -987,6 +983,7 @@ export function useStudio(
       let reaction: ChatReaction | undefined;
       let usage: Usage | undefined;
       let error: string | undefined;
+      let transient: RetryableChatFailure | undefined;
       let freeQuota: ChatMessage["freeQuota"];
       let stopped = false;
       let truncated = false;
@@ -998,13 +995,13 @@ export function useStudio(
       let lastSave = 0;
       let lastPaint = 0;
 
-      const paint = (forceSave: boolean) => {
+      const paint = (forceSave: boolean, dropEmptyReply = false) => {
         if (!sameOwner()) return;
         const live = liveRuns.current.get(chatId);
         if (!live || live.asstId !== asstId) return;
         if (!chatsRef.current.some((item) => item.id === chatId)) return;
         const peeled = peelModelReaction(acc, true);
-        const updated = live.messages.map((item) => {
+        const updated = (dropEmptyReply ? live.messages.filter((item) => item.id !== asstId) : live.messages).map((item) => {
           if (item.id === asstId) {
             return {
                 ...item,
@@ -1114,8 +1111,9 @@ export function useStudio(
             onMeta(meta) {
               if (meta.truncated) truncated = true;
             },
-            onError(message) {
+            onError(message, kind) {
               error = message;
+              transient = kind;
             },
             onImage(url) {
               imageUrl = url;
@@ -1146,6 +1144,9 @@ export function useStudio(
         if (controller.signal.aborted || (err instanceof DOMException && err.name === "AbortError")) {
           if (abandonRef.current) left = true;
           else stopped = true;
+        } else if (err instanceof ChatProviderFailure) {
+          error = err.message;
+          transient = err.kind;
         } else if (err instanceof FreeChatQuotaError) {
           error = err.message;
           freeQuota = err.quota;
@@ -1171,13 +1172,12 @@ export function useStudio(
         }
         if (detached) {
           const have = chatsRef.current.find((item) => item.id === chatId);
-          const current = have?.messages.find((item) => item.id === asstId);
           watches.current.set(chatId, {
             chatId,
             asstId,
             until: Date.now() + 240_000,
             startedAt: have?.updatedAt ?? 0,
-            seen: current?.content.length ?? acc.length,
+            userMessageId: userMsg.id,
           });
           if (liveRuns.current.get(chatId)?.asstId === asstId) liveRuns.current.delete(chatId);
           markRuns();
@@ -1186,10 +1186,14 @@ export function useStudio(
         } else {
         const skip = left && Boolean(userIdRef.current);
         if (!skip) {
-          if (!peelModelReaction(acc, true).text.trim() && !reason.trim() && !imageUrl && !error && !stopped) {
+          const empty = !peelModelReaction(acc, true).text.trim() && !imageUrl;
+          if (empty && !error && !stopped) {
+            if (!wantImage) transient = "empty";
             error = wantImage ? "Картинка не пришла. Попробуйте ещё раз." : "Модель ничего не ответила. Попробуйте ещё раз.";
           }
-          paint(true);
+          const dropEmptyReply = Boolean(transient && empty && !stopped && !wantImage && !opts?.voice);
+          if (dropEmptyReply && transient) setChatFailure({ chatId, ownerEpoch: identityAtSend, wipeEpoch: wipeAtSend, userMessageId: userMsg.id, kind: transient });
+          paint(true, dropEmptyReply);
           if (opts?.voice) voiceReply = { text: peelQuestionLike(acc).text, error: error || (stopped ? "Ответ прерван" : undefined) };
           if (document.visibilityState === "visible" && !stopped && !left) {
             if (error && !acc.trim() && !imageUrl) haptic("error");
@@ -1198,7 +1202,7 @@ export function useStudio(
         }
         if (liveRuns.current.get(chatId)?.asstId === asstId) liveRuns.current.delete(chatId);
         markRuns();
-        if (nativeShell() && document.hidden && !stopped && !left) {
+        if (nativeShell() && document.hidden && !stopped && !left && (!error || acc.trim() || imageUrl)) {
           const chatTitle = showChatTitle(chatsRef.current.find((item) => item.id === chatId)?.title?.trim() || "");
           const preview = messagePreviewOn() ? plainText(peelModelReaction(acc, true).text).slice(0, 1500) : "";
           appNotify({
@@ -1473,7 +1477,7 @@ export function useStudio(
             asstId: last.id,
             until: Date.now() + 240_000,
             startedAt: pending.updatedAt,
-            seen: last.content.length,
+            userMessageId: last.replyToUserId,
           });
           markRuns();
         }
@@ -1522,7 +1526,7 @@ export function useStudio(
         lastStamp = stamp;
         return rows;
       };
-      void fetchChats()
+      void fetchChats().catch((): Chat[] => [])
         .then((remote) => {
           if (!remote) return;
           if (cancelled || epoch !== wipeEpoch.current) return;
@@ -1543,6 +1547,41 @@ export function useStudio(
             void saveChat(chat);
             changed = true;
           }
+          for (const currentWatch of watches.current.values()) {
+            let found = map.get(currentWatch.chatId);
+            const message = found?.messages.find((item) => item.id === currentWatch.asstId);
+            const arrived = Boolean(message && !message.live && (message.content.trim() || message.error || message.imageUrl || message.stopped));
+            const canonical = remote.find((item) => item.id === currentWatch.chatId);
+            const removedByServer = Boolean(currentWatch.userMessageId && canonical &&
+              canonical.updatedAt > currentWatch.startedAt && canonical.messages.at(-1)?.id === currentWatch.userMessageId &&
+              !canonical.messages.some((item) => item.id === currentWatch.asstId));
+            const expired = Date.now() > currentWatch.until;
+            if (!arrived && !removedByServer && !expired) continue;
+            watches.current.delete(currentWatch.chatId);
+            markRuns();
+            if (arrived) continue;
+            if (removedByServer && canonical) {
+              found = canonical;
+              map.set(currentWatch.chatId, canonical);
+              void saveChat(canonical);
+              changed = true;
+            } else if (found && message && found.messages.at(-1)?.id === message.id &&
+              !message.content.trim() && !message.error && !message.imageUrl && !message.stopped) {
+              // Only hide the local orphan at the safety deadline. Do not overwrite
+              // an in-flight remote turn that could still arrive on the next pull.
+              found = { ...found, messages: found.messages.filter((item) => item.id !== message?.id) };
+              map.set(currentWatch.chatId, found);
+              changed = true;
+            }
+            if (currentWatch.userMessageId && found?.messages.at(-1)?.id === currentWatch.userMessageId) {
+              setChatFailure({
+                chatId: currentWatch.chatId,
+                ownerEpoch: ownerEpoch.current, wipeEpoch: wipeEpoch.current,
+                userMessageId: currentWatch.userMessageId,
+                kind: removedByServer ? "unavailable" : "timeout",
+              });
+            } else toast("Связь прервалась. Проверьте, пришёл ли ответ.");
+          }
           if (changed) {
             const active = activeChatRef.current;
             const fresh = active && !liveRuns.current.has(active) ? map.get(active) : undefined;
@@ -1560,16 +1599,7 @@ export function useStudio(
             chatsRef.current = next;
             setChats(next);
           }
-          for (const currentWatch of watches.current.values()) {
-            const found = map.get(currentWatch.chatId);
-            if ((found && watchReady(found, currentWatch)) || Date.now() > currentWatch.until) {
-              watches.current.delete(currentWatch.chatId);
-              markRuns();
-              const msg = found?.messages.find((item) => item.id === currentWatch.asstId);
-              const arrived = Boolean(msg && !msg.live && (msg.content.trim() || msg.error || msg.imageUrl || msg.stopped));
-              if (!arrived) toast("Ответ ещё может дописаться. Если пусто — откройте диалог снова.");
-            }
-          }
+
         })
         .catch(() => undefined);
     };
@@ -1696,6 +1726,8 @@ export function useStudio(
     streaming,
     streamingChatId,
     continuingId,
+    retryableChatFailure: chatFailure?.chatId === activeChatId && chatFailure.ownerEpoch === ownerEpoch.current &&
+      chatFailure.wipeEpoch === wipeEpoch.current && messages.at(-1)?.id === chatFailure.userMessageId && !streaming ? chatFailure : null,
     draft,
     setDraft,
     guestLeft,
