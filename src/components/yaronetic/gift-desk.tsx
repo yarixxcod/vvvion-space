@@ -1,3 +1,4 @@
+import { VubleIcon } from "./vuble-coin";
 import { PageLoader } from "./page-loader";
 import { localizeKnownUiError } from "@/lib/public-ui-error";
 import { useEffect, useRef, useState } from "react";
@@ -123,7 +124,7 @@ export function GiftDesk({ balance, verified, onDone, onNeed }: { balance: numbe
             <p className="mt-3 text-base font-semibold leading-tight">{gift.title}</p>
             <p className="mt-1 text-xs text-muted">{gift.note}</p>
             <p className="mt-auto pt-3 text-sm font-semibold tabular-nums">
-              {gift.price.toLocaleString(locale)} вуб.<span className="mt-0.5 block text-xs font-normal text-faint">{fmtRubApprox(gift.price)}</span>
+              <span className="inline-flex items-center gap-1.5"><VubleIcon />{gift.price.toLocaleString(locale)} вуб.</span><span className="mt-0.5 block text-xs font-normal text-faint">{fmtRubApprox(gift.price)}</span>
             </p>
             <button type="button" className="press mt-3 min-h-11 w-full rounded-2xl border border-line-strong px-3 text-sm font-medium transition-colors hover:bg-subtle" onClick={() => setPick(gift)}>
               {self ? "Купить себе" : "Подарить"}
@@ -149,7 +150,7 @@ export function GiftDesk({ balance, verified, onDone, onNeed }: { balance: numbe
                       .then(({ amount }) => { toast.success(`Продано за ${amount} вублей`); onDone(); return load(); })
                       .catch((err: unknown) => toast.error(localizeKnownUiError(err, readUiLang()) ?? txNow({ ru: "Не удалось продать подарок", en: "Could not sell the gift", kk: "Сыйлықты сату мүмкін болмады" })))
                       .finally(() => setBusy(false));
-                  }}>Продать · {item.resaleValue.toLocaleString(locale)} вуб.</button>
+                  }}>Продать · <span className="inline-flex items-center gap-1.5"><VubleIcon />{item.resaleValue.toLocaleString(locale)} вуб.</span></button>
                 </div>
               </li>
             ))}

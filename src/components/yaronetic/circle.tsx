@@ -319,7 +319,7 @@ function Home({
   const title = ui(lang, titleKey);
   const order: CircleTab[] = ["chat", "feed", "play", "services", "disk", "bank", "shop", "apps"];
   const column =
-    tab === "feed" ? "max-w-3xl" : tab === "bank" || tab === "apps" ? "max-w-6xl" : tab === "disk" || tab === "shop" ? "max-w-[45rem]" : tab === "services" ? (calendarWide ? "max-w-[80rem]" : "max-w-[60rem]") : tab === "play" ? "max-w-[60rem]" : "max-w-none";
+    tab === "feed" ? "max-w-3xl" : tab === "bank" || tab === "apps" ? "max-w-6xl" : tab === "shop" ? "max-w-[64rem]" : tab === "disk" ? "max-w-[45rem]" : tab === "services" ? (calendarWide ? "max-w-[80rem]" : "max-w-[60rem]") : tab === "play" ? "max-w-[60rem]" : "max-w-none";
   const inService = tab === "services" && (nested || Boolean(serviceView(svc)));
   const moreLabel = tx({ ru: "Ещё", en: "More", kk: "Тағы" });
   const mainTabs: CircleTab[] = ["chat", "feed", "play", "services"];

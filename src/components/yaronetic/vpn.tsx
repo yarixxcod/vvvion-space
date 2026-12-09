@@ -1,3 +1,4 @@
+import { VubleIcon } from "./vuble-coin";
 import { PageLoader } from "./page-loader";
 import { useEffect, useRef, useState } from "react";
 import { ChevronLeft, Copy, ShieldCheck, RefreshCw, Smartphone } from "lucide-react";
@@ -501,7 +502,7 @@ export function VpnService({ onBack }: { onBack: () => void }) {
                           </span>
                         ) : null}
                       </div>
-                      <p className="mt-4 font-serif text-3xl">{amount(plan.price)}</p>
+                      <p className="mt-4 flex items-center gap-2 font-serif text-3xl"><VubleIcon />{amount(plan.price)}</p>
                       <p className="mt-2 text-sm text-muted">
                         {plan.days} {t("дней", "days", "күн")} · {gb(plan.trafficBytes)} ·{" "}
                         {plan.deviceCap} {t("устр.", "devices", "құрылғы")}

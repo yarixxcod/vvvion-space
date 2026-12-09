@@ -1,12 +1,15 @@
 import { SectionUnavailable } from "@/components/yaronetic/section-unavailable";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { ArrowDownLeft, ArrowUpRight, Banknote, Copy, Link2 } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, Banknote, Copy, Link2, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { PageLoader } from "@/components/yaronetic/page-loader";
 import { PersonFace } from "@/components/yaronetic/person-face";
 import { TopupSheet } from "@/components/yaronetic/topup-sheet";
-import { fmtRubApprox, fmtVub } from "@/lib/pay/format";
+import { BankCoin } from "@/components/yaronetic/bank-coin";
+import { VubleIcon } from "@/components/yaronetic/vuble-coin";
+import "./bank.css";
+import { fmtRubApprox } from "@/lib/pay/format";
 import { txNow, useTx } from "@/lib/lang";
 import { searchBankPeople, findCardOwner, getBank, repayLoan, settleLoan, takeLoan, transferWoobli, type BankCard, type BankPerson, type BankSnapshot } from "@/lib/social/bank";
 import { wholeVubles, repayHint, transferHint } from "@/lib/social/amount";
@@ -403,18 +406,39 @@ export function Bank() {
   if (!bank) return <PageLoader />;
 
   return (
-    <div className="h-full overflow-y-auto px-3 py-4 lg:px-6 lg:py-6">
-      <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 lg:grid lg:grid-cols-[minmax(16.5rem,22rem)_minmax(0,1fr)] lg:items-start lg:gap-x-8 lg:gap-y-4">
-      <section className="order-1 rounded-[1.7rem] border border-line bg-elev px-4 py-4 lg:order-none lg:col-start-2 lg:row-start-1 lg:px-5 lg:py-5">
-        <p className="text-xs tracking-[0.22em] text-faint uppercase">{tx({ ru: "Вубли", en: "Vubles", kk: "Вубль" })}</p>
-        <p className="mt-1 font-serif text-5xl leading-none tabular-nums">{bank.balance.toLocaleString(locale)}</p>
-        <p className="mt-2 text-xs text-muted">
-          {tx({ ru: "Карта", en: "Card", kk: "Карта" })} ··· {bank.card.pan.slice(-4)}
-          {bank.nextGrantAt > Date.now() ? <> · {tx({ ru: "ещё 100", en: "another 100", kk: "тағы 100" })} {waitLabel(bank.nextGrantAt, tx)}</> : null}
-          {bank.balance < 0 ? tx({ ru: " · баланс ниже нуля, траты закрыты", en: " · balance is below zero; spending is disabled", kk: " · баланс теріс, жұмсау мүмкін емес" }) : ""}
-        </p>
+    <div className="vv-bank-page h-full overflow-y-auto px-3 py-4 lg:px-6 lg:py-6">
+      <div className="mx-auto grid w-full max-w-6xl gap-4">
+      <div className="flex min-w-0 flex-col gap-4 lg:grid lg:grid-cols-[minmax(16.5rem,22rem)_minmax(0,1fr)] lg:items-start lg:gap-x-6">
+      <section className="vv-bank-hero order-1 lg:order-none lg:col-span-2">
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
+          <div className="min-w-0">
+            <p className="mb-2 text-[11px] font-semibold tracking-[0.24em] text-accent">VVVION</p>
+            <h2 className="text-xs font-semibold tracking-[0.14em] text-muted uppercase">
+              {tx({ ru: "Баланс вублей", en: "Vuble balance", kk: "Вубль балансы" })}
+            </h2>
+            <p className="vv-bank-balance mt-2 font-serif leading-none tracking-tight tabular-nums">{bank.balance.toLocaleString(locale)}</p>
+            <p className="mt-2 text-xs text-muted">{fmtRubApprox(bank.balance)}</p>
+          </div>
+          <BankCoin paused={topupOpen || (search.place === "bank" && Boolean(search.topup))} />
+        </div>
+        <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+          <button type="button" className="press inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-accent px-4 text-sm font-semibold text-accent-fg" onClick={() => setTopupOpen(true)}>
+            <Plus className="size-4 shrink-0" aria-hidden="true" />
+            {tx({ ru: "Пополнить вубли", en: "Top up Vubles", kk: "Вубль қорын толықтыру" })}
+          </button>
+          <span className="text-xs text-muted">{tx({ ru: "Карта", en: "Card", kk: "Карта" })} ··· {bank.card.pan.slice(-4)}</span>
+        </div>
+        {bank.balance < 0 ? (
+          <p className="mt-3 text-xs text-danger">{tx({ ru: "Баланс ниже нуля, траты закрыты", en: "Balance is below zero; spending is disabled", kk: "Баланс теріс, жұмсау мүмкін емес" })}</p>
+        ) : null}
+        {bank.nextGrantAt > Date.now() ? (
+          <p className="mt-3 flex min-w-0 items-center gap-2 border-t border-line pt-3 text-xs text-muted">
+            <VubleIcon className="shrink-0 text-accent" />
+            {tx({ ru: "ещё 100", en: "another 100", kk: "тағы 100" })} {waitLabel(bank.nextGrantAt, tx)}
+          </p>
+        ) : null}
         {bank.nextGrantAt <= Date.now() ? (
-          <div className="mt-3 space-y-2">
+          <div className="mt-3 space-y-2 border-t border-line pt-3">
             <HumanCheck resetKey={resetKey} onPayload={setProof} />
             <button
               type="button"
@@ -447,16 +471,12 @@ export function Bank() {
             </button>
           </div>
         ) : null}
-        <button type="button" className="press mt-3 min-h-11 rounded-xl border border-line-strong bg-transparent px-3 text-sm" onClick={() => setTopupOpen(true)}>
-          {tx({ ru: "Пополнить вубли", en: "Top up Vubles", kk: "Вубль қорын толықтыру" })}
-        </button>
-        <p className="mt-1 text-xs text-faint">{fmtVub(bank.balance)} · {fmtRubApprox(bank.balance)}</p>
       </section>
 
-      <div className="order-2 space-y-3 lg:sticky lg:top-4 lg:order-none lg:col-start-1 lg:row-start-1 lg:row-span-2">
+      <div className="order-2 min-w-0 space-y-3 lg:sticky lg:top-4 lg:order-none lg:col-start-1 lg:row-start-2">
         <WoobliCard card={bank.card} />
         <p className="text-center text-sm text-muted">{tx({ ru: "Нажмите карту — код на обороте", en: "Tap the card to see the code on the back", kk: "Артқы жағындағы кодты көру үшін картаны басыңыз" })}</p>
-        <div className="flex justify-center gap-6 lg:justify-between">
+        <div className="vv-bank-panel flex flex-wrap justify-evenly gap-2">
           <RoundButton label={tx({ ru: "Перевести", en: "Transfer", kk: "Аудару" })} pressed={desk === "pay"} onClick={() => setDesk((value) => (value === "pay" ? null : "pay"))}>
             <ArrowUpRight className="size-5" />
           </RoundButton>
@@ -469,10 +489,10 @@ export function Bank() {
         </div>
       </div>
 
-      <div className="order-3 flex min-w-0 flex-col gap-4 lg:order-none lg:col-start-2">
+      <div className="order-3 flex min-w-0 flex-col gap-4 lg:order-none lg:col-start-2 lg:row-start-2">
 
       {history.length ? (
-        <section className="rounded-3xl border border-line bg-bg px-4 py-4">
+        <section className="vv-bank-panel">
           <p className="text-xs tracking-[0.22em] text-faint">{tx({ ru: "История пополнений", en: "Top-up history", kk: "Толықтыру тарихы" })}</p>
           <ul className="mt-2 space-y-2 text-sm">
             {history.map((item) => (
@@ -497,8 +517,8 @@ export function Bank() {
       />
 
       {desk === "pay" ? (
-        <section className="rounded-3xl border border-line bg-bg p-3">
-          <div className="flex items-center justify-between gap-2">
+        <section className="vv-bank-panel">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-sm font-medium">{tx({ ru: "Перевод", en: "Transfer", kk: "Аударым" })}</h3>
             <div className="flex rounded-xl bg-subtle p-0.5 text-xs">
               <button
@@ -572,7 +592,7 @@ export function Bank() {
           ) : rail === "card" && pan.replace(/\D/g, "").length === 16 ? (
             <p className="mt-2 text-xs text-faint">{tx({ ru: "Такой карты нет", en: "Card not found", kk: "Карта табылмады" })}</p>
           ) : null}
-          <div className="mt-2 grid grid-cols-[7rem_1fr] gap-2">
+          <div className="mt-2 grid grid-cols-[minmax(5rem,7rem)_minmax(0,1fr)] gap-2">
             <label className="block text-xs text-faint">
               {tx({ ru: "Сумма", en: "Amount", kk: "Сома" })}
               <input
@@ -596,7 +616,7 @@ export function Bank() {
       ) : null}
 
       {desk === "loan" ? (
-        <section className="rounded-3xl border border-line bg-bg p-3">
+        <section className="vv-bank-panel">
           <h3 className="text-sm font-medium">{tx({ ru: "Кредит", en: "Loan", kk: "Несие" })}</h3>
           <p className="mt-1 text-[13px] text-muted">{tx({ ru: "500, 1000 или 2000 на 7 дней. Частями или целиком.", en: "Borrow 500, 1000 or 2000 for 7 days. Repay in parts or in full.", kk: "500, 1000 немесе 2000 вубльді 7 күнге алыңыз. Бөліп немесе толық қайтарыңыз." })}</p>
           {bank.loan ? (
@@ -605,7 +625,7 @@ export function Bank() {
               <p className="mt-1 text-xs text-muted">
                 {tx({ ru: `Осталось из ${bank.loan.principal}. Срок до ${when(bank.loan.dueAt, locale)}.`, en: `Remaining out of ${bank.loan.principal}. Due ${when(bank.loan.dueAt, locale)}.`, kk: `${bank.loan.principal} вубльден қалғаны. Мерзімі: ${when(bank.loan.dueAt, locale)}.` })}
               </p>
-              <div className="mt-3 flex gap-2">
+              <div className="mt-3 flex flex-wrap gap-2">
                 <input
                   className="field tabular-nums"
                   inputMode="numeric"
@@ -634,7 +654,7 @@ export function Bank() {
         </section>
       ) : null}
 
-      <section className="rounded-3xl border border-line bg-bg p-3">
+      <section className="vv-bank-panel">
         <div className="flex items-start justify-between gap-3">
           <div>
             <h3 className="text-sm font-medium">{tx({ ru: "Приглашения", en: "Invitations", kk: "Шақырулар" })}</h3>
@@ -663,7 +683,7 @@ export function Bank() {
         )}
       </section>
 
-      <section>
+      <section className="vv-bank-panel">
         <div className="flex items-center justify-between gap-2 px-1">
           <h3 className="text-sm font-medium">{tx({ ru: "Операции", en: "Activity", kk: "Операциялар" })}</h3>
           <div className="flex gap-1">
@@ -678,7 +698,7 @@ export function Bank() {
         {bank.history.length === 0 ? (
           <p className="mt-2 px-1 text-xs text-faint">{tx({ ru: "За этот срок переводов нет.", en: "No transfers in this window.", kk: "Осы мерзімде аударым жоқ." })}</p>
         ) : (
-          <ul className="mt-2 overflow-hidden rounded-3xl border border-line bg-bg">
+          <ul className="mt-2 overflow-hidden rounded-xl border border-line bg-bg">
             {bank.history.map((row) => (
               <li key={row.id} className="flex items-center gap-3 border-b border-line px-3 py-3 last:border-b-0">
                 <span className="grid size-9 shrink-0 place-items-center rounded-full bg-subtle text-muted" aria-hidden="true">
@@ -721,6 +741,7 @@ export function Bank() {
           </ul>
         )}
       </section>
+      </div>
       </div>
       </div>
     </div>

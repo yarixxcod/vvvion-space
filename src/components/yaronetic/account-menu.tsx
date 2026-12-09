@@ -1,3 +1,4 @@
+import { VubleIcon } from "./vuble-coin";
 import "./account-settings.css";
 import { ThemePicker } from "@/components/yaronetic/theme-picker";
 import { AppAbout, AppTools } from "@/components/yaronetic/system-app-tools";
@@ -641,7 +642,7 @@ function PremiumCard({ verified }: { verified: boolean | null }) {
             ? tx({ ru: `Подписка до ${untilText}. Продлить можно в магазине или здесь.`, en: `Subscribed until ${untilText}. Renew here or in the shop.`, kk: `Жазылым ${untilText} дейін жарамды. Осында немесе дүкенде ұзартыңыз.` })
             : tx({ ru: "Пока подписка действует: дневной лимит вдвое выше, если он задан, плюс 500 МБ на диске и все персонажи без отдельной покупки.", en: "While active: double the daily limits where applicable, plus 500 MB of disk space and all characters.", kk: "Жазылым белсенді кезде күндік лимит бар болса екі еселенеді. Дискіде 500 МБ және барлық кейіпкер қолжетімді." })}
         </p>
-        <p className="mt-3 font-serif text-2xl tabular-nums">{fmtVub(state?.price ?? 2500)}</p>
+        <p className="mt-3 flex items-center gap-1.5 font-serif text-2xl tabular-nums"><VubleIcon />{fmtVub(state?.price ?? 2500)}</p>
         <p className="text-xs text-muted">{fmtRubApprox(state?.price ?? 2500)}</p>
       </div>
       <ul className="space-y-2 px-4 py-4 text-sm leading-relaxed text-muted">

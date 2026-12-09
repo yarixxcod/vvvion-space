@@ -1,0 +1,67 @@
+.vv-bank-page {
+  scrollbar-gutter: stable;
+}
+.vv-bank-hero {
+  container-type: inline-size;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 1.65rem;
+  padding: clamp(1rem, 2.8vw, 1.65rem);
+  background: radial-gradient(ellipse at 92% 12%, color-mix(in srgb, var(--accent) 23%, transparent), transparent 55%), var(--elev);
+}
+.vv-bank-balance {
+  font-size: clamp(1.75rem, 12cqi, 4.25rem);
+  overflow-wrap: anywhere;
+}
+.vv-bank-coin-stage {
+  display: grid;
+  place-items: center;
+  position: relative;
+  width: clamp(3.5rem, 24cqi, 8.5rem);
+  aspect-ratio: 1;
+  align-self: center;
+  perspective: 32rem;
+}
+.vv-bank-coin-stage::before {
+  position: absolute;
+  inset: -8%;
+  border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--accent) 32%, transparent), transparent 70%);
+  content: "";
+}
+.vv-bank-coin-disc {
+  position: relative;
+  inline-size: 100%;
+  block-size: 100%;
+  transform-style: preserve-3d;
+  animation: vv-bank-vuble-turn 5s linear both;
+  animation-play-state: paused;
+}
+.vv-bank-coin-disc[data-spin="on"] { animation-play-state: running; }
+.vv-bank-coin-disc > * { position: absolute; inset: 0; width: 100%; height: 100%; }
+.vv-bank-coin-front, .vv-bank-coin-back {
+  backface-visibility: hidden;
+}
+.vv-bank-coin-front { transform: translateZ(3px); }
+.vv-bank-coin-back { transform: rotateY(180deg) translateZ(3px); }
+.vv-bank-coin-disc .vv-bank-coin-rim {
+  inset: 4%;
+  width: 92%;
+  height: 92%;
+  border-radius: 50%;
+  background: repeating-linear-gradient(90deg, #8b869b 0 2px, #b1acbf 2px 4px);
+}
+@keyframes vv-bank-vuble-turn {
+  from { transform: rotateY(-18deg) rotateZ(-8deg); }
+  to { transform: rotateY(342deg) rotateZ(-8deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vv-bank-coin-disc { animation: none; }
+}
+.vv-bank-panel {
+  min-width: 0;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: 1.4rem;
+  background: var(--elev);
+}

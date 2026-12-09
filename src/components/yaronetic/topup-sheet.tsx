@@ -3,6 +3,8 @@ import { createPortal } from "react-dom";
 import { pushBackLayer } from "@/lib/app-back";
 import { appHas } from "@/lib/app-bridge";
 import { fmtVub } from "@/lib/pay/format";
+import { VubleIcon } from "@/components/yaronetic/vuble-coin";
+import { useTx } from "@/lib/lang";
 import { haptic } from "@/lib/haptic";
 
 type Packages = {
@@ -70,6 +72,7 @@ export function TopupSheet({
   onPaid?: (balance?: number) => void;
 }) {
   const creating = useRef(false);
+  const tx = useTx();
   const attempt = useRef<{ rub: number; key: string } | null>(null);
   const [node, setNode] = useState<HTMLElement | null>(null);
   const [phase, setPhase] = useState<Phase>("choose");
@@ -222,24 +225,30 @@ export function TopupSheet({
         role="dialog"
         aria-modal="true"
         aria-labelledby="topup-title"
-        className="vv-sheet max-h-[92dvh] w-full overflow-y-auto px-4 pt-4 sm:max-w-md"
+        className="vv-sheet max-h-[92dvh] w-full overflow-y-auto px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:max-w-md"
         onClick={(event) => event.stopPropagation()}
       >
-        <h2 id="topup-title" className="font-serif text-2xl tracking-tight">Пополнить вубли</h2>
-        <p className="mt-1 text-sm text-muted">Вубли — внутренняя единица сервиса. На деньги не меняются и не возвращаются. Оплата в крипте через CryptoBot, счёт в рублях.</p>
+        <div className="flex items-center gap-3">
+          <span className="grid size-11 shrink-0 place-items-center rounded-2xl border border-line bg-subtle text-accent" aria-hidden="true">
+            <VubleIcon className="size-6" />
+          </span>
+          <h2 id="topup-title" className="font-serif text-2xl tracking-tight">Пополнить вубли</h2>
+        </div>
+        <p className="mt-3 text-sm leading-relaxed text-muted">Вубли — внутренняя единица сервиса. На деньги не меняются и не возвращаются. Оплата в крипте через CryptoBot, счёт в рублях.</p>
         <p className="sr-only" aria-live="polite">{statusText}</p>
 
         {phase === "choose" || phase === "creating" || phase === "error" ? (
           <div className="mt-4">
-            <div className="grid grid-cols-4 gap-2">
+            <div className="grid grid-cols-2 gap-2 min-[360px]:grid-cols-4">
               {(packages?.presets ?? []).map((preset) => (
                 <button
                   key={preset.rub}
                   type="button"
                   className={`press min-h-11 rounded-2xl border px-1 text-sm tabular-nums ${rub === preset.rub ? "border-line-strong bg-subtle" : "border-line bg-bg"}`}
+                  aria-pressed={rub === preset.rub}
                   onClick={() => setRub(preset.rub)}
                 >
-                  {preset.rub}
+                  {preset.rub} ₽
                 </button>
               ))}
             </div>
@@ -252,11 +261,14 @@ export function TopupSheet({
                 const next = Number(event.target.value.replace(/\D/g, "").slice(0, 6));
                 if (Number.isInteger(next)) setRub(next);
               }}
-              className="mt-1 min-h-11 w-full rounded-2xl border border-line bg-bg px-3 text-base tabular-nums"
+              className="field mt-1 tabular-nums"
             />
-            <p className="mt-3 font-serif text-3xl tabular-nums">{quote ? fmtVub(quote.vubliTotal) : "…"}</p>
-            <p className="text-sm text-faint">{quote?.label || (quote ? "курс без наценки" : "")}</p>
-            {packages && rub > 0 ? <p className="mt-1 text-xs text-muted">{hint(rub, packages.tiers)}</p> : null}
+            <div className="mt-3 rounded-2xl border border-line bg-subtle px-3 py-3">
+              <p className="text-xs font-medium text-muted">{tx({ ru: "К зачислению", en: "You’ll receive", kk: "Есепке түседі" })}</p>
+              <p className="mt-1 flex items-center gap-2 font-serif text-3xl tabular-nums"><VubleIcon className="shrink-0 text-accent" />{quote ? fmtVub(quote.vubliTotal) : "…"}</p>
+              <p className="text-sm text-faint">{quote?.label || (quote ? "курс без наценки" : "")}</p>
+              {packages && rub > 0 ? <p className="mt-1 text-xs text-muted">{hint(rub, packages.tiers)}</p> : null}
+            </div>
             {packages?.payment === "configuration_error" ? <p role="status" className="mt-3 rounded-xl border border-line bg-elev p-3 text-xs text-muted">CryptoBot отклонил подключение магазина. Администратору нужно проверить настройки Crypto Pay.</p> : packages?.payment === "unavailable" ? <p role="status" className="mt-3 text-xs text-muted">CryptoBot сейчас не отвечает. Можно повторить попытку позже.</p> : null}
             {note ? <p className="mt-2 text-sm text-danger">{note}</p> : null}
             {verify ? <p className="mt-1 text-sm text-muted">Кнопка «Подтвердить почту» есть на карточке товара.</p> : null}

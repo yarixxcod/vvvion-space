@@ -1,3 +1,4 @@
+import { VubleIcon } from "./vuble-coin";
 import { localizeKnownUiError } from "@/lib/public-ui-error";
 import { SectionUnavailable } from "@/components/yaronetic/section-unavailable";
 import { isNetworkError } from "@/lib/load-error";
@@ -631,11 +632,11 @@ export function MegaDisk() {
         {!view.active ? (
           view.verified ? (
             <button type="button" disabled={busy} className="press mt-3 h-10 rounded-xl bg-accent px-3 text-sm font-medium text-accent-fg disabled:opacity-40" onClick={() => void buy()}>
-              {`${view.until ? "Продлить" : "Купить"} за ${view.price} вуб.`}
+              <span className="inline-flex items-center gap-1.5"><VubleIcon />{`${view.until ? "Продлить" : "Купить"} за ${view.price} вуб.`}</span>
             </button>
           ) : (
             <div className="mt-3">
-              <p className="mb-2 text-sm tabular-nums">{view.price} вуб.</p>
+              <p className="mb-2 flex items-center gap-1.5 text-sm tabular-nums"><VubleIcon />{view.price} вуб.</p>
               <VerifyMailButton onVerified={() => void load(null)} />
             </div>
           )

@@ -1,3 +1,4 @@
+import { VubleIcon } from "./vuble-coin";
 import { useTx } from "@/lib/lang";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -62,7 +63,7 @@ export function PurchaseSheet({
           {title}
         </h2>
         <p className="mt-2 text-sm leading-relaxed text-muted">{detail}</p>
-        <p className="mt-3 font-serif text-3xl tabular-nums">{formatAmount(price)}</p>
+        <p className="mt-3 flex items-center gap-2 font-serif text-3xl tabular-nums"><VubleIcon />{formatAmount(price)}</p>
         <p className="text-sm text-faint">
           {fmtRubApprox(price)} · {tx({ ru: "на карте", en: "balance", kk: "баланс" })}{" "}
           {formatAmount(balance)}
