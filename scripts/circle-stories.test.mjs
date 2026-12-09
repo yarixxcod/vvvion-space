@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import { createServer } from "vite";
+import { createServer as createHttpServer } from "node:http";
+import { once } from "node:events";
 
 delete process.env.DATABASE_URL;
+for (const key of Object.keys(process.env))
+  if (key.startsWith("VVVION_S3_")) delete process.env[key];
 process.env.PGLITE_DATA_DIR = "memory";
 process.env.VITE_AUTH_ENABLED = "true";
 process.env.BETTER_AUTH_URL = "http://localhost:8080";
@@ -39,8 +43,13 @@ try {
   const { auth } = await vite.ssrLoadModule("/src/lib/auth/server.ts");
   const { getSql } = await vite.ssrLoadModule("/src/lib/db.ts");
   const { mirrorContext } = await vite.ssrLoadModule("/src/lib/mirror-identity.server.ts");
-  const { circleStories, circleStory, circleStoryViews, purgeExpiredCircleStories } =
-    await vite.ssrLoadModule("/src/lib/social/circle-stories.server.ts");
+  const {
+    circleStories,
+    circleStory,
+    circleStoryViews,
+    circleStoryRequestOriginOk,
+    purgeExpiredCircleStories,
+  } = await vite.ssrLoadModule("/src/lib/social/circle-stories.server.ts");
   const { validStoryMedia } = await vite.ssrLoadModule(
     "/src/lib/social/circle-story-media.server.ts",
   );
@@ -115,6 +124,51 @@ try {
     },
   });
   assert.equal((await upload(author, huge)).status, 413);
+
+  assert.equal(
+    circleStoryRequestOriginOk(
+      new Request("http://vvvion.space/api/circle/stories", {
+        method: "POST",
+        headers: {
+          host: "vvvion.space",
+          origin: "https://vvvion.space",
+          "sec-fetch-site": "same-origin",
+        },
+      }),
+    ),
+    true,
+  );
+  assert.equal(
+    circleStoryRequestOriginOk(
+      new Request("http://vvvion.space/api/circle/stories", {
+        method: "POST",
+        headers: {
+          host: "vvvion.space",
+          origin: "http://vvvion.space",
+          "sec-fetch-site": "same-origin",
+        },
+      }),
+    ),
+    false,
+  );
+  assert.equal(
+    circleStoryRequestOriginOk(
+      new Request("https://unrelated.example/api/circle/stories", {
+        method: "POST",
+        headers: { host: "vvvion.space", origin: "https://unrelated.example" },
+      }),
+    ),
+    false,
+  );
+  assert.equal(
+    circleStoryRequestOriginOk(
+      new Request("https://rus.vvvion.space/api/circle/stories", {
+        method: "POST",
+        headers: { host: "rus.vvvion.space", origin: "https://rus.vvvion.space" },
+      }),
+    ),
+    false,
+  );
 
   const published = await upload(author);
   assert.equal(published.status, 201, await published.clone().text());
@@ -221,8 +275,142 @@ try {
   await sql`update circle_story_quota set publications=12 where user_id=${reader.id}`;
   await sql`insert into circle_story_quota(user_id,reset_at,publications) values (${reader.id},now()+interval '1 hour',12) on conflict do nothing`;
   assert.equal((await upload(reader)).status, 429);
+  // Private local S3-compatible fixture receives real SDK requests and checks
+  // signed headers/ranges; it never connects to a cloud bucket.
+  const objects = new Map();
+  let readCalls = 0;
+  let failedPut = false;
+  let failedDelete = false;
+  let holdPut;
+  let observedPut;
+  const stub = createHttpServer(async (request, response) => {
+    assert.match(request.headers.authorization ?? "", /^AWS4-HMAC-SHA256 /);
+    const objectPath = new URL(request.url, "http://fixture.test").pathname;
+    assert.match(objectPath, /^\/test-bucket\/vvvion-circle-stories\/[a-f0-9-]+$/);
+    if (request.method === "PUT") {
+      assert.equal(request.headers["x-amz-acl"], undefined);
+      assert.equal(request.headers["cache-control"], "private, no-store");
+      const parts = [];
+      for await (const chunk of request) parts.push(chunk);
+      objects.set(objectPath, Buffer.concat(parts));
+      if (observedPut) observedPut(objectPath);
+      if (holdPut) await holdPut;
+      if (failedPut) {
+        response.writeHead(503).end();
+        return;
+      }
+      response.writeHead(200).end();
+      return;
+    }
+    if (request.method === "DELETE") {
+      if (failedDelete) {
+        response.writeHead(503).end();
+        return;
+      }
+      objects.delete(objectPath);
+      response.writeHead(204).end();
+      return;
+    }
+    if (request.method !== "GET") {
+      response.writeHead(405).end();
+      return;
+    }
+    readCalls++;
+    const object = objects.get(objectPath);
+    if (!object) {
+      response.writeHead(404).end();
+      return;
+    }
+    const [, first, last] = /^bytes=(\d+)-(\d+)$/.exec(request.headers.range);
+    const slice = object.subarray(Number(first), Number(last) + 1);
+    response
+      .writeHead(206, {
+        "content-range": `bytes ${first}-${last}/${object.length}`,
+        "content-length": slice.length,
+      })
+      .end(slice);
+  });
+  stub.listen(0, "127.0.0.1");
+  await once(stub, "listening");
+  try {
+    Object.assign(process.env, {
+      VVVION_S3_BUCKET: "test-bucket",
+      VVVION_S3_ACCESS_KEY_ID: "test-only-key",
+      VVVION_S3_SECRET_ACCESS_KEY: "test-only-secret",
+      VVVION_S3_ENDPOINT: `http://127.0.0.1:${stub.address().port}`,
+      VVVION_S3_REGION: "us-east-1",
+    });
+    const publisher = await member("Private");
+    let allowPut;
+    holdPut = new Promise((resolve) => {
+      allowPut = resolve;
+    });
+    const started = new Promise((resolve) => {
+      observedPut = resolve;
+    });
+    const uploadRequest = upload(publisher);
+    const pendingKey = await started;
+    const pendingId = pendingKey.split("/").pop();
+    assert.equal((await item(publisher, pendingId)).status, 404);
+    assert.ok(!(await feed(publisher)).stories.some((s) => s.id === pendingId));
+    allowPut();
+    holdPut = undefined;
+    observedPut = undefined;
+
+    const ready = await uploadRequest;
+    assert.equal(ready.status, 201, await ready.clone().text());
+    assert.equal((await ready.json()).id, pendingId);
+    assert.equal(
+      (await sql`select storage from circle_stories where id=${pendingId}`)[0].storage,
+      "s3",
+    );
+    assert.equal(
+      (await sql`select 1 from circle_story_media where story_id=${pendingId}`).length,
+      0,
+    );
+    assert.equal((await item(null, pendingId)).status, 401);
+    assert.equal((await item(publisher, pendingId, "HEAD")).status, 200);
+    assert.equal(readCalls, 0);
+    const s3Range = await item(other, pendingId, "GET", { range: "bytes=3-11" });
+    assert.equal(s3Range.status, 206);
+    assert.equal(s3Range.headers.get("content-type"), "image/png");
+    assert.equal(s3Range.headers.get("location"), null);
+    assert.deepEqual(Buffer.from(await s3Range.arrayBuffer()), png.subarray(3, 12));
+    await sql`insert into circle_blocks(blocker_id,blocked_id) values (${publisher.id},${other.id})`;
+    assert.equal((await item(other, pendingId)).status, 404);
+    assert.equal(readCalls, 1);
+    assert.equal((await item(publisher, pendingId, "DELETE")).status, 204);
+
+    // An upload can reach the bucket but time out/fail before success; retain
+    // its independently committed registry row for deterministic retry.
+    failedPut = true;
+    const unavailable = await upload(publisher);
+    assert.equal(unavailable.status, 503);
+    assert.equal((await unavailable.json()).code, "storage_unavailable");
+    failedPut = false;
+    assert.equal(objects.size, 2);
+    const due = await sql`select story_id from circle_story_objects`;
+    assert.equal(due.length, 2);
+    await sql`update circle_story_objects set retry_at=now()`;
+    failedDelete = true;
+    await purgeExpiredCircleStories();
+    assert.equal(objects.size, 2);
+    assert.equal(
+      (await sql`select 1 from circle_story_objects where attempts=1 and retry_at > now()`).length,
+      2,
+    );
+    failedDelete = false;
+    await sql`update circle_story_objects set retry_at=now()`;
+    await purgeExpiredCircleStories();
+    assert.equal(objects.size, 0);
+    assert.equal((await sql`select 1 from circle_story_objects`).length, 0);
+  } finally {
+    stub.closeAllConnections();
+    await new Promise((resolve) => stub.close(resolve));
+  }
+
   console.log(
-    "Stories: authenticated media and mirrors, upload bounds and duration, blocks and bans, owner views, dedup, Range/HEAD, streaming, quotas, expiry and cascade cleanup.",
+    "Stories: authenticated media and mirrors, upload bounds and duration, blocks and bans, owner views, dedup, Range/HEAD, private S3 publication and retries, streaming, quotas, expiry and cascade cleanup.",
   );
 } finally {
   await vite.close();

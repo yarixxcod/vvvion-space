@@ -1,5 +1,4 @@
-import { execFileSync } from "node:child_process";
-import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Plugin } from "vite";
 import { defineConfig } from "vite";
@@ -13,7 +12,7 @@ import { grokPwaPlugin } from "./scripts/grok-pwa-plugin.mjs";
 import { appEnvPlugin } from "./scripts/app-env-plugin.mjs";
 import { isMigrationFile } from "./scripts/migration-plan.mjs";
 // @ts-expect-error JS helper alongside the TS vite config
-import { slimYtdlp, slimPglite } from "./scripts/slim-function.mjs";
+import { slimPglite } from "./scripts/slim-function.mjs";
 
 /** The files `src/lib/db.ts` globs — same directory, same non-recursive scope. */
 function hasGlobbedMigrations(root: string): boolean {
@@ -87,34 +86,6 @@ function appAssetsManifestPlugin(): Plugin {
 
 /** ssh2 is required at runtime and is not traced into the Vercel function. */
 const SSH_RUNTIME = ["ssh2", "asn1", "bcrypt-pbkdf", "safer-buffer", "tweetnacl"];
-
-function ytdlpPlugin(): Plugin {
-  return {
-    name: "app-builder:ytdlp",
-    apply: "build",
-    buildStart() {
-      if (slimYtdlp(process.env)) return;
-      if (process.platform !== "linux" || process.arch !== "x64") return;
-      execFileSync(process.execPath, [join(process.cwd(), "scripts/prepare-ytdlp.mjs")], { stdio: "inherit" });
-    },
-    closeBundle() {
-      // Slim build: the function fetches yt-dlp into /tmp on first use instead.
-      if (slimYtdlp(process.env)) return;
-      const from = join(process.cwd(), ".bin", "yt-dlp");
-      if (!existsSync(from)) return;
-      const destinations = [
-        join(process.cwd(), ".vercel/output/functions/__server.func/yt-dlp"),
-        join(process.cwd(), ".output/yt-dlp"),
-        join(process.cwd(), ".output/server/yt-dlp"),
-      ];
-      for (const dest of destinations) {
-        if (!existsSync(join(dest, ".."))) continue;
-        copyFileSync(from, dest);
-        chmodSync(dest, 0o755);
-      }
-    },
-  };
-}
 
 function firebaseKeyPlugin(): Plugin {
   return {
@@ -330,7 +301,6 @@ export default defineConfig(({ command, isPreview }) => ({
           ssh2BundlePlugin(),
           appReleaseSeedPlugin(),
           firebaseKeyPlugin(),
-          ytdlpPlugin(),
         ]
       : []),
     viteReact(),

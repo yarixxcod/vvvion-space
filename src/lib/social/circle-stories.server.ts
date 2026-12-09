@@ -1,9 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { auth } from "@/lib/auth/server";
-import { getSql, withTransaction } from "@/lib/db";
+import { dbSource, getSql, withTransaction, type Sql } from "@/lib/db";
 import { byteRange } from "@/lib/http/byte-range";
 import { OPEN_RANGE_CAP } from "@/lib/http/db-blob";
 import { signedMirrorOrigin } from "@/lib/mirror-identity.server";
+import { MAIN_HOST, MAIN_ORIGIN, MIRROR_HOST } from "@/lib/site-hosts";
+import { circleStoryStore, drainCircleStoryObjects } from "./circle-story-store.server";
 import { assertActive } from "./access";
 import { STORY_LIMITS, validStoryMedia } from "./circle-story-media.server";
 
@@ -23,7 +25,7 @@ const noStore = {
 };
 
 // Query parameters are positional; this fragment consists only of fixed SQL.
-const visible = `s.expires_at > now() and not circle_has_block($1,s.author_id)
+export const circleStoryVisibleSql = `s.storage <> 'pending' and s.expires_at > now() and not circle_has_block($1,s.author_id)
   and not exists(select 1 from members m where m.user_id=s.author_id and m.banned_at is not null)
   and not exists(select 1 from account_limits a where a.user_id=s.author_id and a.suspended_until > now())`;
 const visibleViewer = `not circle_has_block($1,v.viewer_id)
@@ -42,17 +44,29 @@ function done() {
   return new Response(null, { status: 204, headers: noStore });
 }
 
-async function asMember(request: Request, fn: (id: string) => Promise<Response>) {
+export function circleStoryRequestOriginOk(request: Request) {
   const readOnly = request.method === "GET" || request.method === "HEAD";
   const site = request.headers.get("sec-fetch-site");
   const origin = request.headers.get("origin");
-  const expected = signedMirrorOrigin() ?? new URL(request.url).origin;
-  if (
-    (site && site !== "same-origin" && !(readOnly && site === "none")) ||
-    (!readOnly && !origin) ||
-    (origin && origin !== expected)
-  )
-    return fail(403, "wrong_origin");
+  const url = new URL(request.url);
+  const mirror = signedMirrorOrigin();
+  // Caddy can terminate TLS before Nitro sees it. Keep the expected Origin
+  // fixed to the canonical HTTPS site even when the internal URL uses HTTP.
+  // Never take an expected Origin from an unverified forwarded host/proto.
+  const host = request.headers.get("host");
+  const canonical = url.host === MAIN_HOST;
+  if (!mirror && (url.hostname === MIRROR_HOST || (host && host.toLowerCase() !== url.host)))
+    return false;
+  const expected = mirror ?? (canonical ? MAIN_ORIGIN : url.origin);
+  return (
+    !(site && site !== "same-origin" && !(readOnly && site === "none")) &&
+    (readOnly || Boolean(origin)) &&
+    (!origin || origin === expected)
+  );
+}
+
+async function asMember(request: Request, fn: (id: string) => Promise<Response>) {
+  if (!circleStoryRequestOriginOk(request)) return fail(403, "wrong_origin");
   try {
     const user = (await auth.api.getSession({ headers: request.headers }))?.user;
     if (!user) return fail(401, "auth_required");
@@ -67,7 +81,7 @@ async function asMember(request: Request, fn: (id: string) => Promise<Response>)
   }
 }
 
-function avatar(value: string | null): string | null {
+export function circleStoryAvatar(value: string | null): string | null {
   if (!value || value.length > 2048) return null;
   // Reuse already-stored avatar URLs; private media, SVG, data and scheme-relative input are never returned.
   if (/^\/api\/avatar\/[A-Za-z0-9_%.-]+(?:\?[A-Za-z0-9_=%&.-]+)?$/.test(value)) return value;
@@ -97,7 +111,7 @@ async function list(userId: string) {
     select s.id, s.author_id, u.name, u.image, s.mime, s.created_at, s.expires_at,
       (s.author_id = $1 or exists(select 1 from circle_story_views v where v.story_id=s.id and v.viewer_id=$1)) as seen
     from circle_stories s join "user" u on u.id = s.author_id
-    where ${visible}
+    where ${circleStoryVisibleSql}
     order by s.created_at desc, s.id desc limit ${MAX_ITEMS}
   `,
     [userId],
@@ -106,7 +120,7 @@ async function list(userId: string) {
     viewerId: userId,
     stories: rows.map((s) => ({
       id: s.id,
-      author: { id: s.author_id, name: s.name || "Участник", image: avatar(s.image) },
+      author: { id: s.author_id, name: s.name || "Участник", image: circleStoryAvatar(s.image) },
       kind: s.mime.startsWith("image/") ? "photo" : "video",
       createdAt: new Date(s.created_at).toISOString(),
       expiresAt: new Date(s.expires_at).toISOString(),
@@ -169,12 +183,31 @@ async function readUpload(request: Request, cap: number): Promise<Buffer> {
   }
 }
 
+async function expireStories(sql: Sql, limit: number) {
+  // Keep short-lived expiry markers for links/replies. Failed publication
+  // reservations were never visible, so they leave no expiry marker.
+  await sql`
+    with candidates as (
+      select id, storage, expires_at from circle_stories
+      where expires_at <= now() or (storage='pending' and created_at <= now()-interval '5 minutes')
+      order by expires_at, id limit ${limit} for update skip locked
+    ), remembered as (
+      insert into circle_story_expiry(id, expired_at)
+      select id,expires_at from candidates where storage <> 'pending'
+      on conflict do nothing returning id
+    )
+    delete from circle_stories s using candidates c where s.id=c.id
+  `;
+}
+
 async function publish(request: Request, userId: string) {
   const mime = request.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase() ?? "";
   if (!Object.hasOwn(STORY_LIMITS, mime)) return fail(415, "unsupported_media");
   if (activeUploads >= MAX_UPLOADS) return fail(503, "temporarily_unavailable");
   activeUploads++;
   try {
+    const store = circleStoryStore();
+    if (!store && dbSource !== "pglite") return fail(503, "storage_unavailable");
     const bytes = await readUpload(request, STORY_LIMITS[mime]);
     if (!validStoryMedia(mime, bytes)) return fail(422, "invalid_media");
     const id = randomUUID();
@@ -188,9 +221,13 @@ async function publish(request: Request, userId: string) {
             or exists(select 1 from circle_agent where user_id=${userId}) as forbidden`;
       if (deny.forbidden) return "forbidden";
       // Physically reap old payloads even on hosts without long-lived Nitro plugins.
-      await sql`delete from circle_stories where id in (
-        select id from circle_stories where expires_at <= now() order by expires_at limit 32
-      )`;
+      await expireStories(sql, 32);
+      if (store) {
+        const [objects] = await sql<{
+          count: number;
+        }>`select count(*)::int as count from circle_story_objects`;
+        if (objects.count >= 512) return "temporarily_unavailable";
+      }
       const [usage] = await sql<{ count: number; used: number; own: number }>`
         select count(*)::int as count, coalesce(sum(byte_size),0)::int as used,
           (count(*) filter (where author_id=${userId}))::int as own from circle_stories`;
@@ -206,12 +243,37 @@ async function publish(request: Request, userId: string) {
         where circle_story_quota.reset_at <= now() or circle_story_quota.publications < 12
         returning user_id`;
       if (!quota.length) return "story_limit";
-      await sql`insert into circle_stories(id, author_id, mime, byte_size) values (${id},${userId},${mime},${bytes.length})`;
-      await sql`insert into circle_story_media(story_id, data) values (${id},${bytes})`;
+      await sql`insert into circle_stories(id, author_id, mime, byte_size, storage)
+        values (${id},${userId},${mime},${bytes.length},${store ? "pending" : "db"})`;
+      if (store) await sql`insert into circle_story_objects(story_id) values (${id})`;
+      else await sql`insert into circle_story_media(story_id, data) values (${id},${bytes})`;
       return null;
     });
     if (result)
       return fail(result === "forbidden" ? 403 : result === "story_limit" ? 429 : 503, result);
+    if (store) {
+      const sql = await getSql();
+      try {
+        await store.put(id, bytes);
+        if (request.signal.aborted) throw new Error("Publication canceled");
+        // Hold no DB connection during upload. A successfully synchronized
+        // object becomes visible only when this short update commits.
+        const rows = await sql`update circle_stories set storage='s3' where id=${id}
+          and storage='pending' and expires_at > now()
+          and not exists(select 1 from members where user_id=${userId} and banned_at is not null)
+          and not exists(select 1 from account_limits where user_id=${userId}
+            and (posts_until > now() or suspended_until > now())) returning id`;
+        if (!rows.length) throw new Error("Publication canceled");
+      } catch {
+        // A failed/ambiguous put may have created the object; retain registry
+        // for retryable cleanup, discarding only the still-hidden reservation.
+        await sql`delete from circle_stories where id=${id} and storage='pending'`.catch(
+          () => undefined,
+        );
+        console.warn("[circle stories] object write unavailable");
+        return fail(503, "storage_unavailable");
+      }
+    }
     return success({ id }, 201);
   } catch (e) {
     if (e instanceof UploadError) return fail(e.status, e.code);
@@ -223,8 +285,8 @@ async function publish(request: Request, userId: string) {
 
 async function media(request: Request, userId: string, id: string) {
   const sql = await getSql();
-  const [row] = await sql.query<{ mime: string; byte_size: number }>(
-    `select s.mime,s.byte_size from circle_stories s where s.id=$2 and ${visible}`,
+  const [row] = await sql.query<{ mime: string; byte_size: number; storage: string }>(
+    `select s.mime,s.byte_size,s.storage from circle_stories s where s.id=$2 and ${circleStoryVisibleSql}`,
     [userId, id],
   );
   if (!row) return fail(404, "not_found");
@@ -250,6 +312,8 @@ async function media(request: Request, userId: string, id: string) {
   const status = part ? 206 : 200;
   if (part) headers.set("content-range", `bytes ${start}-${end}/${bytes}`);
   headers.set("content-length", String(length));
+  const store = row.storage === "s3" ? circleStoryStore() : null;
+  if (row.storage === "s3" && !store) return fail(503, "storage_unavailable");
   if (request.method === "HEAD") return new Response(null, { status, headers });
   // A broad GET/Range must not materialize the full file in Node. Limit
   // concurrent streams and read just one bounded SQL slice per pull.
@@ -257,16 +321,36 @@ async function media(request: Request, userId: string, id: string) {
   activeDownloads++;
   let releaseHere = true;
   let position = start;
+  const io = new AbortController();
+  const ioSignal = AbortSignal.any([io.signal, request.signal]);
   const read = async () => {
     const size = Math.min(CHUNK_SIZE, end - position + 1);
-    const [blob] = await sql.query<{ data: Uint8Array }>(
-      `select substring(m.data from $3::int for $4::int) as data from circle_story_media m
-        join circle_stories s on s.id=m.story_id where s.id=$2 and ${visible}`,
-      [userId, id, position + 1, size],
-    );
-    if (!blob || blob.data.byteLength !== size) return null;
+    let data: Uint8Array | null;
+    if (store) {
+      // Recheck access between chunks so a mid-flight block or expiry doesn't
+      // make the protected object link a reusable authorization token.
+      if (
+        position !== start &&
+        !(
+          await sql.query(
+            `select 1 from circle_stories s where s.id=$2 and ${circleStoryVisibleSql}`,
+            [userId, id],
+          )
+        ).length
+      )
+        return null;
+      data = await store.slice(id, position, size, bytes, ioSignal);
+    } else {
+      const [blob] = await sql.query<{ data: Uint8Array }>(
+        `select substring(m.data from $3::int for $4::int) as data from circle_story_media m
+          join circle_stories s on s.id=m.story_id where s.id=$2 and ${circleStoryVisibleSql}`,
+        [userId, id, position + 1, size],
+      );
+      data = blob?.data ?? null;
+    }
+    if (!data || data.byteLength !== size) return null;
     position += size;
-    return blob.data;
+    return data;
   };
   try {
     const first = await read();
@@ -280,6 +364,7 @@ async function media(request: Request, userId: string, id: string) {
       clearTimeout(timer);
       request.signal.removeEventListener("abort", abort);
       activeDownloads--;
+      io.abort();
       return true;
     }
     let streamController: ReadableStreamDefaultController<Uint8Array>;
@@ -324,8 +409,8 @@ async function media(request: Request, userId: string, id: string) {
 
 async function remove(userId: string, id: string) {
   const sql = await getSql();
-  const rows =
-    await sql`delete from circle_stories where id=${id} and author_id=${userId} returning id`;
+  const rows = await sql`delete from circle_stories where id=${id} and author_id=${userId}
+      and storage <> 'pending' and expires_at > now() returning id`;
   return rows.length ? done() : fail(404, "not_found");
 }
 
@@ -336,7 +421,7 @@ async function view(userId: string, id: string) {
   const [row] = await sql.query<{ found: boolean }>(
     `
     with allowed as (
-      select s.id, s.author_id from circle_stories s where s.id=$2 and ${visible}
+      select s.id, s.author_id from circle_stories s where s.id=$2 and ${circleStoryVisibleSql}
     ), record_view as (
       insert into circle_story_views(story_id, viewer_id)
       select id,$1 from allowed where author_id <> $1
@@ -364,7 +449,7 @@ async function views(userId: string, id: string) {
         where v.story_id=s.id and ${visibleViewer}
         order by v.viewed_at desc,v.viewer_id limit 50
       ) recent), '[]'::jsonb) as recent
-    from circle_stories s where s.id=$2 and s.author_id=$1 and s.expires_at > now()
+    from circle_stories s where s.id=$2 and s.author_id=$1 and s.expires_at > now() and s.storage <> 'pending'
   `,
     [userId, id],
   );
@@ -374,7 +459,7 @@ async function views(userId: string, id: string) {
         recent: row.recent.map((r) => ({
           id: r.id,
           name: r.name || "Участник",
-          image: avatar(r.image),
+          image: circleStoryAvatar(r.image),
           viewedAt: new Date(r.viewedAt).toISOString(),
         })),
       })
@@ -408,10 +493,13 @@ export function circleStoryViews(request: Request, storyId: string) {
 /** Periodic scan only on a long-lived host. Cascade deletes payloads and views. */
 export async function purgeExpiredCircleStories() {
   const sql = await getSql();
-  await sql`delete from circle_stories where id in (
-    select id from circle_stories where expires_at <= now() order by expires_at limit 64
+  await expireStories(sql, 64);
+  await sql`delete from circle_story_expiry where id in (
+    select id from circle_story_expiry where expired_at < now()-interval '7 days' order by expired_at limit 512
   )`;
   await sql`delete from circle_story_quota where user_id in (
     select user_id from circle_story_quota where reset_at <= now() order by reset_at limit 128
   )`;
+  const store = circleStoryStore();
+  if (store) await drainCircleStoryObjects(sql, store);
 }

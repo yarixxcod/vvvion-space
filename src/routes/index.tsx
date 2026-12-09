@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { adminTab, type AdminTabId } from "@/lib/admin-tab";
 import { App } from "@/components/yaronetic/app";
+import { storyLinkId } from "@/lib/app-nav";
 import { homeSeo, documentHeadLang, normalizeLang, placeCopy, type Lang } from "@/lib/i18n";
 import { useLang } from "@/lib/lang";
 import { isCircleTab, placePath, type CircleTab } from "@/lib/places";
@@ -24,10 +25,11 @@ function topupId(value: unknown) {
 }
 
 export const Route = createFileRoute("/")({
-  validateSearch: (search: Record<string, unknown>): { place?: CircleTab; lang?: Lang; chat?: string; room?: string; new?: boolean; topup?: string; s?: string; book?: string; view?: "read" | "watch" | "mega"; svc?: ServiceView; event?: string; desktop?: "account"; adminTab?: AdminTabId } => {
+  validateSearch: (search: Record<string, unknown>): { place?: CircleTab; lang?: Lang; chat?: string; room?: string; story?: string; new?: boolean; topup?: string; s?: string; book?: string; view?: "read" | "watch" | "mega"; svc?: ServiceView; event?: string; desktop?: "account"; adminTab?: AdminTabId } => {
     const lang = normalizeLang(search.lang);
     const chat = cleanId(search.chat);
-    const room = cleanId(search.room);
+    const story = search.place === "chat" ? storyLinkId(search.story) : undefined;
+    const room = story ? undefined : cleanId(search.room);
     const fresh = search.new === 1 || search.new === "1" || search.new === true || search.new === "true";
     const topup = topupId(search.topup);
     const section = typeof search.s === "string" && SHOP_SECTIONS.has(search.s) ? search.s : undefined;
@@ -39,6 +41,7 @@ export const Route = createFileRoute("/")({
       ...(lang ? { lang } : {}),
       ...(chat ? { chat } : {}),
       ...(room ? { room } : {}),
+      ...(story ? { story } : {}),
       ...(fresh ? { new: true } : {}),
       ...(topup ? { topup } : {}),
       ...(section ? { s: section } : {}),
@@ -55,7 +58,7 @@ export const Route = createFileRoute("/")({
   head: ({ match, matches }) => {
     const lang = documentHeadLang(match.search.lang, matches);
     const place = match.search.place;
-    if (place === "admin") {
+    if (place === "admin" || match.search.story) {
       return { meta: [{ title: "vvvion.space" }, { name: "robots", content: "noindex, nofollow" }] };
     }
     if (place) {

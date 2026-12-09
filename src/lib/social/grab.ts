@@ -4,8 +4,9 @@ import { authMiddleware } from "@/lib/auth/middleware";
 import { assertActive } from "@/lib/social/access";
 import { storeMegaBytes } from "@/lib/social/mega";
 import { clipHost, instagramTarget, pkToCode, rewriteInstagram, GRAB_HOSTS, type ClipHost, type InstagramTarget } from "./grab-url.ts";
-import { normalizeGrabUrl, youtubeId, type GrabMode } from "./grab-options.ts";
+import { normalizeGrabUrl, type GrabMode } from "./grab-options.ts";
 import { publicFetch } from "@/lib/security/net-guard";
+import { resolveYoutubeWithProvider } from "./grab-provider.server";
 
 export { clipHost, instagramTarget, pkToCode, rewriteInstagram };
 export type { ClipHost, InstagramTarget };
@@ -45,146 +46,6 @@ function unescapeUrl(value: string): string {
     .replace(/&/g, "&");
 }
 
-
-type YtFormat = { url?: string; mimeType?: string; height?: number };
-type YtPlayer = { playabilityStatus?: { status?: string; reason?: string }; videoDetails?: { title?: string }; streamingData?: { formats?: YtFormat[] } };
-
-function pickVideo(formats: YtFormat[] | undefined): string | null {
-  const ready = (formats ?? []).filter((item) => item.url?.startsWith("http"));
-  ready.sort((a, b) => (b.height || 0) - (a.height || 0));
-  const picked = ready.find((item) => (item.mimeType || "").includes("mp4")) || ready[0];
-  return picked?.url ?? null;
-}
-
-function playerOf(data: YtPlayer | null): { url: string; title: string } | null {
-  const url = pickVideo(data?.streamingData?.formats);
-  if (!url) return null;
-  return { url, title: data?.videoDetails?.title || "Ролик" };
-}
-
-function jsonAfter(html: string, marker: string): unknown | null {
-  const at = html.indexOf(marker);
-  if (at < 0) return null;
-  const start = html.indexOf("{", at);
-  if (start < 0) return null;
-  let depth = 0;
-  let inStr = false;
-  let esc = false;
-  const end = Math.min(html.length, start + 1_800_000);
-  for (let i = start; i < end; i++) {
-    const ch = html[i];
-    if (inStr) {
-      if (esc) esc = false;
-      else if (ch === "\\") esc = true;
-      else if (ch === '"') inStr = false;
-      continue;
-    }
-    if (ch === '"') inStr = true;
-    else if (ch === "{") depth += 1;
-    else if (ch === "}") {
-      depth -= 1;
-      if (depth === 0) {
-        try {
-          return JSON.parse(html.slice(start, i + 1));
-        } catch {
-          return null;
-        }
-      }
-    }
-  }
-  return null;
-}
-
-async function youtube(raw: string): Promise<{ url: string; title: string; referer: string }> {
-  const id = youtubeId(raw);
-  if (!id) clipFail(400, "Ссылка на YouTube не разобралась");
-  const clients = [
-    {
-      clientName: "IOS",
-      clientVersion: "19.45.4",
-      deviceMake: "Apple",
-      deviceModel: "iPhone16,2",
-      hl: "en",
-      gl: "US",
-      osName: "iPhone",
-      osVersion: "18.1.0.22B83",
-      userAgent: "com.google.ios.youtube/19.45.4 (iPhone16,2; U; CPU iOS 18_1 like Mac OS X)",
-    },
-    {
-      clientName: "ANDROID_VR",
-      clientVersion: "1.60.19",
-      deviceMake: "Oculus",
-      deviceModel: "Quest 3",
-      androidSdkVersion: 32,
-      osName: "Android",
-      osVersion: "12L",
-      hl: "en",
-      gl: "US",
-      userAgent: "com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12L; Quest 3) gzip",
-    },
-    {
-      clientName: "ANDROID",
-      clientVersion: "19.44.38",
-      androidSdkVersion: 30,
-      hl: "en",
-      gl: "US",
-      userAgent: "com.google.android.youtube/19.44.38 (Linux; U; Android 11) gzip",
-    },
-    {
-      clientName: "TVHTML5_SIMPLY_EMBEDDED_PLAYER",
-      clientVersion: "2.0",
-      hl: "en",
-      gl: "US",
-    },
-  ];
-  let title = "Ролик";
-  let blocked = "";
-  for (const client of clients) {
-    const ua = "userAgent" in client && client.userAgent ? client.userAgent : DESKTOP;
-    try {
-    const res = await fetch("https://www.youtube.com/youtubei/v1/player?prettyPrint=false", {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        "user-agent": ua,
-        origin: "https://www.youtube.com",
-        referer: "https://www.youtube.com/",
-      },
-      body: JSON.stringify({
-        videoId: id,
-        context: { client },
-        contentCheckOk: true,
-        racyCheckOk: true,
-      }),
-      signal: AbortSignal.timeout(12000),
-    });
-    const rawBody = await res.text();
-    let data: YtPlayer | null = null;
-    try {
-      data = JSON.parse(rawBody) as YtPlayer;
-    } catch {
-      data = null;
-    }
-    const status = data?.playabilityStatus?.status || "";
-    const reason = data?.playabilityStatus?.reason || "";
-    logGrab("youtube", res.status, `${client.clientName} ${status} ${reason}`.trim());
-    if (status === "LOGIN_REQUIRED" || /not a bot|робот/i.test(reason)) blocked = reason || status;
-    if (!res.ok || !data) continue;
-    if (data.videoDetails?.title) title = data.videoDetails.title;
-    const found = playerOf(data);
-    if (found) return { url: found.url, title: found.title || title, referer: "https://www.youtube.com/" };
-    } catch { logGrab("youtube", 0, `${client.clientName} unavailable`); }
-  }
-  try {
-    const { html } = await pageText(`https://www.youtube.com/watch?v=${id}&hl=en`);
-    const embedded = playerOf(jsonAfter(html, "ytInitialPlayerResponse") as YtPlayer | null);
-    if (embedded) return { url: embedded.url, title: embedded.title, referer: "https://www.youtube.com/" };
-  } catch (error) {
-    logGrab("youtube", 0, error instanceof Error ? error.message : "page");
-  }
-  if (blocked) clipFail(502, "Площадка не отдала ролик: просит проверку, что это не робот");
-  clipFail(502, "По этой ссылке ролик не открылся");
-}
 
 async function pageText(url: string, ua = DESKTOP): Promise<{ html: string; finalUrl: string }> {
   const res = await publicFetch(
@@ -451,11 +312,11 @@ async function vk(raw: string): Promise<{ url: string; title: string; referer: s
   clipFail(502, "По этой ссылке ничего не нашлось");
 }
 
-type Remote = { url: string; title: string; referer: string };
+type Remote = { url: string; title: string; referer: string; providerHost?: string };
 
-async function resolve(raw: string): Promise<Remote[]> {
+async function resolve(raw: string, mode: GrabMode, signal?: AbortSignal): Promise<Remote[]> {
   const host = clipHost(raw);
-  if (host === "youtube") return [await youtube(raw)];
+  if (host === "youtube") return [await resolveYoutubeWithProvider(raw, mode, signal)];
   if (host === "instagram") return instagram(raw);
   if (host === "tiktok") return [await tiktok(raw)];
   if (host === "pinterest") return [await pinterest(raw)];
@@ -463,18 +324,23 @@ async function resolve(raw: string): Promise<Remote[]> {
   clipFail(400, "Нужна ссылка из Instagram, YouTube, TikTok, Pinterest или VK");
 }
 
-async function takeBytes(url: string, referer: string): Promise<{ bytes: Uint8Array; mime: string }> {
+async function takeBytes({ url, referer, providerHost }: Remote, signal?: AbortSignal): Promise<{ bytes: Uint8Array; mime: string }> {
+  const deadline = AbortSignal.timeout(50_000);
   const res = await publicFetch(
     url,
-    { headers: { "user-agent": DESKTOP, referer, accept: "*/*" }, signal: AbortSignal.timeout(50000) },
-    { hops: 4 },
+    { headers: { "user-agent": DESKTOP, referer, accept: "*/*" }, signal: signal ? AbortSignal.any([signal, deadline]) : deadline },
+    providerHost ? { hops: 0, allowHosts: [providerHost] } : { hops: 4 },
   );
   if (!res.ok || !res.body) {
-    logGrab("file", res.status, url.slice(0, 120));
+    await res.body?.cancel().catch(() => undefined);
+    logGrab("file", res.status, "upstream rejected the download");
     clipFail(502, "Файл не скачался");
   }
   const announced = Number(res.headers.get("content-length") || 0);
-  if (announced > MAX) clipFail(413, "Файл слишком большой для временного файла");
+  if (announced > MAX) {
+    await res.body.cancel().catch(() => undefined);
+    clipFail(413, "Файл слишком большой для временного файла");
+  }
   const reader = res.body.getReader();
   const chunks: Uint8Array[] = [];
   let total = 0;
@@ -513,7 +379,7 @@ function sniff(bytes: Uint8Array): string {
 
 function fileName(title: string, mime: string): string {
   const clean = title.replace(/[^\p{L}\p{N}._ ()-]+/gu, " ").replace(/\s+/g, " ").trim().slice(0, 60);
-  const ext = mime.includes("png") ? "png" : mime.includes("webp") ? "webp" : mime.includes("gif") ? "gif" : mime.startsWith("image/") ? "jpg" : mime.includes("webm") ? "webm" : mime.startsWith("audio/") ? "m4a" : "mp4";
+  const ext = mime.includes("png") ? "png" : mime.includes("webp") ? "webp" : mime.includes("gif") ? "gif" : mime.startsWith("image/") ? "jpg" : mime.includes("webm") ? "webm" : mime === "audio/mpeg" || mime === "audio/mp3" ? "mp3" : mime.startsWith("audio/") ? "m4a" : "mp4";
   return `${clean || "Файл"}.${ext}`;
 }
 
@@ -525,28 +391,15 @@ export async function runGrab(userId: string, raw: string, onProgress?: (tick: G
   const link = clipHost(data) === "instagram" ? rewriteInstagram(data) : data;
   onProgress?.({ phase: "open", pct: 8, loaded: 0, total: 0 });
   try {
-    const { grabWithYtDlp } = await import("@/lib/social/ytdlp.server");
-    const via = await grabWithYtDlp(link, (tick) => onProgress?.(tick), mode, signal);
-    let files = via.files;
-    if (!files?.length) {
-      signal?.throwIfAborted();
-      if (mode !== "video") clipFail(502, via.note || "Этот формат сейчас недоступен. Попробуйте обычное видео.");
-      if (via.ran && clipHost(link) === "youtube") clipFail(502, via.note || "По этой ссылке ролик не открылся");
-      try {
-        onProgress?.({ phase: "fetch", pct: 30, loaded: 0, total: 0 });
-        files = await Promise.all((await resolve(link)).map(async (item) => ({ ...(await takeBytes(item.url, item.referer)), title: item.title })));
-      } catch (error) {
-        if (via.note) clipFail(/не отвечает|не отдал/.test(via.note) ? 503 : 502, via.note);
-        if (error instanceof Error && error.message) throw error;
-        throw error;
-      }
-    }
-    if (!files?.length) clipFail(502, via.note || "По этой ссылке ничего не нашлось");
-    signal?.throwIfAborted();
+    const remotes = (await resolve(link, mode, signal)).slice(0, 8);
+    if (!remotes.length) clipFail(502, "По этой ссылке ничего не нашлось");
     const saved: Grabbed[] = [];
-    for (const [index, file] of files.slice(0, 8).entries()) {
+    for (const [index, item] of remotes.entries()) {
       signal?.throwIfAborted();
-      onProgress?.({ phase: "save", pct: 90 + index, loaded: index, total: Math.min(files.length, 8) });
+      onProgress?.({ phase: "fetch", pct: 30 + Math.floor(index * 57 / remotes.length), loaded: index, total: remotes.length });
+      const file = { ...(await takeBytes(item, signal)), title: item.title };
+      signal?.throwIfAborted();
+      onProgress?.({ phase: "save", pct: 35 + Math.floor(index * 57 / remotes.length), loaded: index, total: remotes.length });
       try {
         const row = await storeMegaBytes(userId, fileName(file.title, file.mime), file.mime, file.bytes, TTL);
         saved.push({ id: row.id, name: row.name, bytes: file.bytes.byteLength, mime: file.mime });

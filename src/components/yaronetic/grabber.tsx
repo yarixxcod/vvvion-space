@@ -322,9 +322,9 @@ export function Grabber({ onBack }: { onBack: () => void }) {
             <p className="text-sm text-danger"><FriendlyErrorText error={error} /></p>
             <p className="mt-2 text-xs text-muted">
               {tx({
-                ru: "Ролик должен быть открытым. Для YouTube можно сменить формат и повторить.",
-                en: "The clip has to be public. On YouTube you can change the format and retry.",
-                kk: "Видео ашық болуы керек. YouTube форматын өзгертіп, қайталаңыз.",
+                ru: "Импортируйте открытые файлы, которые вам разрешено скачивать. Для YouTube нужен подключённый сервис; ему передаётся ссылка.",
+                en: "Import public files you have permission to download. YouTube requires a connected service, which receives the link.",
+                kk: "Жүктеуге рұқсатыңыз бар ашық файлдарды импорттаңыз. YouTube үшін сілтеме жіберілетін қызмет қосылуы керек.",
               })}
             </p>
           </div>

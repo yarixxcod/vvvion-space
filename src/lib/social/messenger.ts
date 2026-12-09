@@ -483,6 +483,33 @@ export const listRooms = createServerFn({ method: "GET" })
     }
   });
 
+/** For a trusted server caller with a transaction and the pair lock held.
+ * Return null for a non-friend; all callers share room identity and membership repair. */
+export async function openCircleDmLocked(sql: Sql, from: string, to: string): Promise<{ id: string } | null> {
+  if (from === to || !(await isFriend(sql, from, to))) return null;
+  const key = [from, to].sort().join("|");
+  const proposed = crypto.randomUUID();
+  const inserted = await sql<{ id: string }>`
+    insert into rooms (id, kind, dm_key, created_by)
+    values (${proposed}, 'dm', ${key}, ${from})
+    on conflict (dm_key) do nothing
+    returning id
+  `;
+  // Read in a separate statement, so READ COMMITTED sees a concurrent winner.
+  const existing = inserted.length ? inserted : await sql<{ id: string }>`
+    select id from rooms where dm_key = ${key} for update
+  `;
+  const id = existing[0]?.id;
+  if (!id) throw new Error("Переписка не найдена");
+  // Repair pre-transaction rooms whose membership insert was interrupted.
+  await sql`
+    insert into room_members (room_id, user_id)
+    values (${id}, ${from}), (${id}, ${to})
+    on conflict do nothing
+  `;
+  return { id };
+}
+
 export const openDm = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: unknown) => asId(input))
@@ -490,30 +517,11 @@ export const openDm = createServerFn({ method: "POST" })
     try {
       await assertActive(context.userId);
       if (data === context.userId) throw new Error("Себе писать не нужно");
-      const key = [context.userId, data].sort().join("|");
       return await withTransaction(async (sql) => {
         await lockCirclePair(sql, context.userId, data);
-        if (!(await isFriend(sql, context.userId, data))) throw new Error("Сначала добавьте человека в друзья");
-        const proposed = crypto.randomUUID();
-        const inserted = await sql<{ id: string }>`
-          insert into rooms (id, kind, dm_key, created_by)
-          values (${proposed}, 'dm', ${key}, ${context.userId})
-          on conflict (dm_key) do nothing
-          returning id
-        `;
-        // Read in a separate statement, so READ COMMITTED sees a concurrent winner.
-        const existing = inserted.length ? inserted : await sql<{ id: string }>`
-          select id from rooms where dm_key = ${key} for update
-        `;
-        const id = existing[0]?.id;
-        if (!id) throw new Error("Переписка не найдена");
-        // Repair pre-transaction rooms whose membership insert was interrupted.
-        await sql`
-          insert into room_members (room_id, user_id)
-          values (${id}, ${context.userId}), (${id}, ${data})
-          on conflict do nothing
-        `;
-        return { id };
+        const room = await openCircleDmLocked(sql, context.userId, data);
+        if (!room) throw new Error("Сначала добавьте человека в друзья");
+        return room;
       });
     } catch (err) {
       fail(err);
@@ -764,6 +772,29 @@ export const roomStamp = createServerFn({ method: "POST" })
 
 type OutFile = { name: string; mime: string; data: string };
 
+/** Call only after commit. Both normal messages and story replies use the same notification rules. */
+export function notifyCircleMessage(notificationsSql: Sql, roomId: string, from: string, body: string, kind: "dm" | "group", attached: boolean) {
+  void import("@/lib/social/push.server")
+    .then((mod) => mod.pushRoomMessage(roomId, from, body, attached))
+    .catch(() => undefined);
+  void import("@/lib/social/telegram.server")
+    .then(async ({ notifyUser, senderName }) => {
+      const members = await notificationsSql<{ user_id: string }>`
+        select user_id from room_members where room_id = ${roomId} and user_id <> ${from}
+      `;
+      if (!members.length) return;
+      const name = await senderName(from);
+      const preview = stickerCode(body) ? "Стикер" : body.trim() || (attached ? "Вложение" : "Сообщение");
+      const text = kind === "group" ? `${name} в группе:\n${preview}` : `Сообщение от ${name}:\n${preview}`;
+      await Promise.all(members.map((member) => notifyUser(member.user_id, text)));
+    })
+    .catch(() => undefined);
+  void grantAchievement(from, "hello");
+  void notificationsSql<{ n: number }>`select count(*)::int as n from room_messages where user_id = ${from}`
+    .then((rows) => (Number(rows[0]?.n ?? 0) >= 10 ? grantAchievement(from, "writer") : undefined))
+    .catch(() => undefined);
+}
+
 export const sendRoomMessage = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: unknown) => {
@@ -825,27 +856,7 @@ export const sendRoomMessage = createServerFn({ method: "POST" })
         await sql`update rooms set updated_at = greatest(updated_at, ${created[0].created_at}::timestamptz) where id = ${roomId}`;
         return { id, createdAt: created[0].created_at, kind: room.kind };
       });
-      const kind = sent.kind;
-      const attached = prepared.length > 0;
-      void import("@/lib/social/push.server")
-        .then((mod) => mod.pushRoomMessage(roomId, from, body, attached))
-        .catch(() => undefined);
-      void import("@/lib/social/telegram.server")
-        .then(async ({ notifyUser, senderName }) => {
-          const members = await notificationsSql<{ user_id: string }>`
-            select user_id from room_members where room_id = ${roomId} and user_id <> ${from}
-          `;
-          if (!members.length) return;
-          const name = await senderName(from);
-          const preview = stickerCode(body) ? "Стикер" : body.trim() || (attached ? "Вложение" : "Сообщение");
-          const text = kind === "group" ? `${name} в группе:\n${preview}` : `Сообщение от ${name}:\n${preview}`;
-          await Promise.all(members.map((member) => notifyUser(member.user_id, text)));
-        })
-        .catch(() => undefined);
-      void grantAchievement(context.userId, "hello");
-      void notificationsSql<{ n: number }>`select count(*)::int as n from room_messages where user_id = ${context.userId}`
-        .then((rows) => (Number(rows[0]?.n ?? 0) >= 10 ? grantAchievement(context.userId, "writer") : undefined))
-        .catch(() => undefined);
+      notifyCircleMessage(notificationsSql, roomId, from, body, sent.kind, prepared.length > 0);
       return { id: sent.id, createdAt: sent.createdAt };
     } catch (err) {
       fail(err);

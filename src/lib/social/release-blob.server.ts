@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
-import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
+import { configuredVvvionS3 } from "@/lib/storage/vvvion-s3.server";
 import type { Sql } from "@/lib/db";
 import { chunkCount, chunkSpan, RELEASE_CHUNK } from "@/lib/social/release-rules";
 
@@ -9,7 +10,6 @@ export type BlobStore = {
   remove(key: string): Promise<void>;
 };
 
-let client: S3Client | null = null;
 let override: BlobStore | null = null;
 
 export function useReleaseStore(store: BlobStore | null) {
@@ -33,22 +33,9 @@ export function releasePrefix(kind: "android" | "windows", slot: number, uploadI
 
 export function releaseStore(): BlobStore | null {
   if (override) return override;
-  const bucket = process.env.VVVION_S3_BUCKET?.trim();
-  const accessKeyId = process.env.VVVION_S3_ACCESS_KEY_ID?.trim();
-  const secretAccessKey = process.env.VVVION_S3_SECRET_ACCESS_KEY?.trim();
-  if (!bucket || !accessKeyId || !secretAccessKey) return null;
-  const endpoint = process.env.VVVION_S3_ENDPOINT?.trim() || "https://slc1.s3.yeapcloud.com";
-  const region = process.env.VVVION_S3_REGION?.trim() || "slc1";
-  client ??= new S3Client({
-    region,
-    endpoint,
-    forcePathStyle: true,
-    maxAttempts: 2,
-    requestChecksumCalculation: "WHEN_REQUIRED",
-    responseChecksumValidation: "WHEN_REQUIRED",
-    credentials: { accessKeyId, secretAccessKey },
-  });
-  const s3 = client;
+  const config = configuredVvvionS3();
+  if (!config) return null;
+  const { bucket, client: s3 } = config;
   return {
     async put(key, bytes) {
       try {

@@ -4,6 +4,10 @@ import {
   ChevronRight,
   Eye,
   ImagePlus,
+  Link2,
+  MessageCircle,
+  Send,
+  Share2,
   Pause,
   Play,
   Plus,
@@ -14,6 +18,9 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { pushBackLayer } from "@/lib/app-back";
+import { appHas, shareOut } from "@/lib/app-bridge";
+import { copyText } from "@/lib/copy-text";
+import { previewPathPrefix } from "@/lib/preview-path-prefix";
 import { useTx } from "@/lib/lang";
 import "./circle-stories.css";
 
@@ -38,7 +45,27 @@ type Story = {
 type Feed = { viewerId: string; stories: Story[] };
 type ViewerStats = { count: number; recent: (StoryFriend & { viewedAt: string })[] };
 type Reel = { stories: Story[]; index: number; key: number };
-type FileIssue = "format" | "size" | "duration" | "decode" | "limit" | "network";
+type FileIssue =
+  | "format"
+  | "size"
+  | "duration"
+  | "decode"
+  | "limit"
+  | "network"
+  | "session"
+  | "permission"
+  | "unavailable"
+  | "timeout"
+  | "slow";
+type LinkProps = {
+  linkedId?: string;
+  onDismissLink?: () => void;
+  onReply?: (roomId: string) => void;
+};
+type LinkResult =
+  | { state: "available"; story: Story; viewerId: string }
+  | { state: "expired" | "unavailable" | "loading" | "session" | "network" };
+
 type Tx = ReturnType<typeof useTx>;
 
 function path(story: Story) {
@@ -102,6 +129,36 @@ function showIssue(issue: FileIssue, tx: Tx) {
         en: "Story limit reached. Delete an old story or wait for it to expire.",
         kk: "Сторис шегіне жеттіңіз. Ескі стористі жойыңыз немесе оның өшуін күтіңіз.",
       });
+    case "session":
+      return tx({
+        ru: "Сессия закончилась. Войди снова, чтобы опубликовать сторис.",
+        en: "Your session expired. Sign in again to publish.",
+        kk: "Сессия аяқталды. Сторис жариялау үшін қайта кіріңіз.",
+      });
+    case "permission":
+      return tx({
+        ru: "Сейчас публикация недоступна для этого аккаунта.",
+        en: "This account cannot publish stories right now.",
+        kk: "Бұл аккаунт қазір сторис жариялай алмайды.",
+      });
+    case "unavailable":
+      return tx({
+        ru: "Сервис сторис временно недоступен. Файл остался выбранным, попробуй позже.",
+        en: "Stories are temporarily unavailable. Your file is still selected; try again later.",
+        kk: "Сторис уақытша қолжетімсіз. Файл таңдалған күйде қалды, кейінірек қайталаңыз.",
+      });
+    case "timeout":
+      return tx({
+        ru: "Загрузка заняла слишком много времени. Проверь интернет, прежде чем повторить.",
+        en: "The upload took too long. Check your connection before retrying.",
+        kk: "Жүктеу тым ұзақ болды. Қайталар алдында интернетті тексеріңіз.",
+      });
+    case "slow":
+      return tx({
+        ru: "Слишком много попыток. Подожди немного и повтори.",
+        en: "Too many attempts. Wait a moment and retry.",
+        kk: "Әрекеттер тым көп. Біраз күтіп, қайталаңыз.",
+      });
     default:
       return tx({
         ru: "Не удалось опубликовать сторис. Попробуй ещё раз.",
@@ -115,22 +172,28 @@ export function CircleStories({
   friends,
   onFriend,
   accountId,
+  ...links
 }: {
   friends: readonly StoryFriend[];
   onFriend: (id: string) => void;
   accountId?: string;
-}) {
+} & LinkProps) {
   // Keyed state: never retain the previous account's stories or open dialog.
-  return <StoryStrip key={accountId ?? "active"} friends={friends} onFriend={onFriend} />;
+  return (
+    <StoryStrip key={accountId ?? "active"} friends={friends} onFriend={onFriend} {...links} />
+  );
 }
 
 function StoryStrip({
   friends,
   onFriend,
+  linkedId,
+  onDismissLink,
+  onReply,
 }: {
   friends: readonly StoryFriend[];
   onFriend: (id: string) => void;
-}) {
+} & LinkProps) {
   const tx = useTx();
   const [feed, setFeed] = useState<Feed | null>(null);
   const [failed, setFailed] = useState(false);
@@ -221,6 +284,25 @@ function StoryStrip({
   };
   const newLabel = tx({ ru: "Добавить", en: "Add", kk: "Қосу" });
   const selfLabel = tx({ ru: "Моя сторис", en: "My story", kk: "Менің сторисім" });
+  const noteSeen = (id: string) => {
+    request.current?.abort();
+    setFeed((value) =>
+      value
+        ? {
+            ...value,
+            stories: value.stories.map((row) => (row.id === id ? { ...row, seen: true } : row)),
+          }
+        : null,
+    );
+  };
+  const noteDeleted = (id: string) => {
+    request.current?.abort();
+    setFeed((value) =>
+      value ? { ...value, stories: value.stories.filter((row) => row.id !== id) } : null,
+    );
+    setReel(null);
+    refresh();
+  };
   const current = reel?.stories[reel.index];
 
   return (
@@ -309,11 +391,30 @@ function StoryStrip({
           onCloseAutoFocus={restoreFocus}
         />
       ) : null}
-      {reel && current ? (
+      {linkedId && onDismissLink ? (
+        <LinkedStory
+          id={linkedId}
+          key={linkedId}
+          close={onDismissLink}
+          friendIds={friendIds}
+          onCloseAutoFocus={restoreFocus}
+          onSeen={noteSeen}
+          onDeleted={(id) => {
+            noteDeleted(id);
+            onDismissLink();
+          }}
+          onReply={onReply}
+        />
+      ) : reel && current ? (
         <StoryViewer
           clipKey={`${current.id}/${reel.key}`}
           story={current}
           owner={current.author.id === feed?.viewerId}
+          canReply={friendIds.has(current.author.id)}
+          onReply={(id) => {
+            setReel(null);
+            onReply?.(id);
+          }}
           index={reel.index}
           previous={
             reel.index > 0
@@ -333,30 +434,185 @@ function StoryStrip({
           count={reel.stories.length}
           close={() => setReel(null)}
           onCloseAutoFocus={restoreFocus}
-          onSeen={(id) => {
-            request.current?.abort();
-            setFeed((value) =>
-              value
-                ? {
-                    ...value,
-                    stories: value.stories.map((row) =>
-                      row.id === id ? { ...row, seen: true } : row,
-                    ),
-                  }
-                : null,
-            );
-          }}
-          onDeleted={(id) => {
-            request.current?.abort();
-            setFeed((value) =>
-              value ? { ...value, stories: value.stories.filter((row) => row.id !== id) } : null,
-            );
-            setReel(null);
-            refresh();
-          }}
+          onSeen={noteSeen}
+          onDeleted={noteDeleted}
         />
       ) : null}
     </section>
+  );
+}
+
+function LinkedStory({
+  id,
+  close,
+  friendIds,
+  onCloseAutoFocus,
+  onSeen,
+  onDeleted,
+  onReply,
+}: {
+  id: string;
+  close: () => void;
+  friendIds: ReadonlySet<string>;
+  onCloseAutoFocus: (event: Event) => void;
+  onSeen: (id: string) => void;
+  onDeleted: (id: string) => void;
+  onReply?: (roomId: string) => void;
+}) {
+  const tx = useTx();
+  const [state, setState] = useState<LinkResult>({ state: "loading" });
+  const [version, setVersion] = useState(0);
+  useEffect(() => {
+    const job = new AbortController();
+    const timeout = window.setTimeout(() => job.abort("timeout"), 8000);
+    setState({ state: "loading" });
+    void fetch(`${ROOT}/${encodeURIComponent(id)}/status`, {
+      cache: "no-store",
+      signal: job.signal,
+    })
+      .then(async (response) => {
+        if (job.signal.aborted) return;
+        if (response.status === 401) {
+          setState({ state: "session" });
+          return;
+        }
+        if (response.status === 403 || response.status === 404) {
+          setState({ state: "unavailable" });
+          return;
+        }
+        if (!response.ok) throw Error("story status");
+        const data: LinkResult = await response.json();
+        if (job.signal.aborted) return;
+        if (
+          data.state === "available" &&
+          data.story?.id === id &&
+          typeof data.viewerId === "string"
+        ) {
+          setState(Date.parse(data.story.expiresAt) > Date.now() ? data : { state: "expired" });
+        } else if (data.state === "expired") setState(data);
+        else setState({ state: "unavailable" });
+      })
+      .catch(() => {
+        if (!job.signal.aborted || job.signal.reason === "timeout") setState({ state: "network" });
+      })
+      .finally(() => window.clearTimeout(timeout));
+    return () => {
+      window.clearTimeout(timeout);
+      job.abort();
+    };
+  }, [id, version]);
+  if (state.state === "available") {
+    return (
+      <StoryViewer
+        clipKey={id}
+        story={state.story}
+        owner={state.story.author.id === state.viewerId}
+        canReply={friendIds.has(state.story.author.id)}
+        onReply={onReply}
+        index={0}
+        count={1}
+        previous={null}
+        next={close}
+        close={close}
+        onCloseAutoFocus={onCloseAutoFocus}
+        onSeen={onSeen}
+        onDeleted={onDeleted}
+      />
+    );
+  }
+  const copy =
+    state.state === "expired"
+      ? tx({ ru: "У сторис истёк срок", en: "This story expired", kk: "Сторис мерзімі аяқталды" })
+      : state.state === "loading"
+        ? tx({ ru: "Загружаем сторис…", en: "Loading story…", kk: "Сторис жүктелуде…" })
+        : tx({ ru: "Сторис недоступна", en: "Story unavailable", kk: "Сторис қолжетімсіз" });
+  const description =
+    state.state === "expired"
+      ? tx({
+          ru: "Сторис видна только 24 часа после публикации.",
+          en: "Stories are available for only 24 hours after publishing.",
+          kk: "Сторис жарияланғаннан кейін 24 сағат қана қолжетімді.",
+        })
+      : state.state === "session"
+        ? tx({
+            ru: "Войди в Круг, чтобы смотреть сторис.",
+            en: "Sign in to Circle to view stories.",
+            kk: "Стористі көру үшін Кругке кіріңіз.",
+          })
+        : state.state === "unavailable"
+          ? tx({
+              ru: "Эта сторис удалена или недоступна для твоего аккаунта.",
+              en: "This story was removed or isn't available to your account.",
+              kk: "Бұл сторис жойылған немесе аккаунтыңызға қолжетімсіз.",
+            })
+          : state.state === "network"
+            ? tx({
+                ru: "Не удалось загрузить сторис. Проверь подключение.",
+                en: "Couldn't load this story. Check your connection.",
+                kk: "Стористі жүктеу мүмкін болмады. Интернетті тексеріңіз.",
+              })
+            : undefined;
+  return (
+    <StoryLinkNotice
+      title={copy}
+      description={description}
+      close={close}
+      onCloseAutoFocus={onCloseAutoFocus}
+      retry={state.state === "network" ? () => setVersion((value) => value + 1) : undefined}
+    />
+  );
+}
+
+function StoryLinkNotice({
+  title,
+  description,
+  close,
+  onCloseAutoFocus,
+  retry,
+}: {
+  title: string;
+  description?: string;
+  close: () => void;
+  onCloseAutoFocus: (event: Event) => void;
+  retry?: () => void;
+}) {
+  const tx = useTx();
+  useModalBack(close);
+  return (
+    <Dialog.Root
+      open
+      onOpenChange={(open) => {
+        if (!open) close();
+      }}
+    >
+      <Dialog.Portal>
+        <Dialog.Overlay className="vv-story-scrim" />
+        <Dialog.Content
+          className="vv-sheet vv-story-composer"
+          data-no-swipe
+          onCloseAutoFocus={onCloseAutoFocus}
+          onEscapeKeyDown={(event) => event.stopPropagation()}
+        >
+          <div className="vv-story-head">
+            <Dialog.Title className="vv-story-title">{title}</Dialog.Title>
+            <Dialog.Close
+              className="press vv-story-icon"
+              aria-label={tx({ ru: "Закрыть", en: "Close", kk: "Жабу" })}
+            >
+              <X size={20} aria-hidden="true" />
+            </Dialog.Close>
+          </div>
+          <Dialog.Description className={description ? "vv-story-note" : "sr-only"}>
+            {description ?? title}
+          </Dialog.Description>
+          {retry ? (
+            <button type="button" className="press vv-story-primary" onClick={retry}>
+              {tx({ ru: "Повторить", en: "Retry", kk: "Қайталау" })}
+            </button>
+          ) : null}
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
   );
 }
 
@@ -503,6 +759,7 @@ function StoryComposer({
   const submit = async () => {
     if (!pick || upload.current || checking) return;
     const current = new AbortController();
+    const timeout = window.setTimeout(() => current.abort("timeout"), 28_000);
     upload.current = current;
     setIssue(null);
     setSaving(true);
@@ -514,33 +771,44 @@ function StoryComposer({
         signal: current.signal,
       });
       if (current.signal.aborted) return;
-      if (response.ok) {
-        const created = await response.json().catch(() => null);
-        if (!current.signal.aborted) {
-          if (typeof created?.id === "string") published();
-          else setIssue("network");
-        }
-      } else {
+      if (response.ok) published();
+      else {
         const body = await response.json().catch(() => null);
         const code = body?.code;
-        if (!current.signal.aborted)
+        if (!current.signal.aborted) {
           setIssue(
             code === "story_limit"
               ? "limit"
-              : response.status === 413
-                ? "size"
-                : code === "invalid_media"
-                  ? "decode"
-                  : code === "unsupported_media"
-                    ? "format"
-                    : "network",
+              : response.status === 401
+                ? "session"
+                : response.status === 403
+                  ? "permission"
+                  : response.status === 413 || code === "too_large"
+                    ? "size"
+                    : response.status === 415 || code === "unsupported_media"
+                      ? "format"
+                      : response.status === 408
+                        ? "timeout"
+                        : response.status === 429
+                          ? "slow"
+                          : response.status >= 500
+                            ? "unavailable"
+                            : code === "invalid_duration" || code === "video_too_long"
+                              ? "duration"
+                              : code === "invalid_media"
+                                ? "decode"
+                                : "network",
           );
+        }
       }
     } catch {
-      if (!current.signal.aborted) setIssue("network");
+      if (!current.signal.aborted || current.signal.reason === "timeout")
+        setIssue(current.signal.aborted ? "timeout" : "network");
     } finally {
+      window.clearTimeout(timeout);
       upload.current = null;
-      if (!current.signal.aborted) setSaving(false);
+      if (current.signal.reason === "timeout") setIssue("timeout");
+      if (!current.signal.aborted || current.signal.reason === "timeout") setSaving(false);
     }
   };
   return (
@@ -664,6 +932,8 @@ type StoryViewerProps = {
   clipKey: string;
   story: Story;
   owner: boolean;
+  canReply?: boolean;
+  onReply?: (roomId: string) => void;
   index: number;
   count: number;
   previous: (() => void) | null;
@@ -708,6 +978,8 @@ function StoryViewer({ clipKey, onCloseAutoFocus, ...props }: StoryViewerProps) 
 function StoryClip({
   story,
   owner,
+  canReply,
+  onReply,
   index,
   count,
   previous,
@@ -743,9 +1015,27 @@ function StoryClip({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState(false);
+  const [replyOpen, setReplyOpen] = useState(false);
+  const [replyText, setReplyText] = useState("");
+  const [replyError, setReplyError] = useState<null | "forbidden" | "gone" | "rate" | "network">(
+    null,
+  );
+  const [replySaving, setReplySaving] = useState(false);
+  const [shareLink, setShareLink] = useState("");
+  const [copied, setCopied] = useState(false);
+  const replyInput = useRef<HTMLTextAreaElement | null>(null);
+  const replyRequest = useRef<AbortController | null>(null);
   const isVideo = story.kind === "video";
   const file = path(story);
-  const running = !paused && !blocked && !hidden && !statsOpen && !confirmDelete && !error;
+  const running =
+    !paused &&
+    !blocked &&
+    !hidden &&
+    !statsOpen &&
+    !confirmDelete &&
+    !replyOpen &&
+    !shareLink &&
+    !error;
 
   useEffect(() => {
     nextRef.current = next;
@@ -843,6 +1133,69 @@ function StoryClip({
   }, [statsOpen, owner, file]);
   useEffect(() => () => operation.current?.abort(), []);
 
+  useEffect(() => () => replyRequest.current?.abort(), []);
+  useEffect(() => {
+    if (replyOpen) replyInput.current?.focus();
+  }, [replyOpen]);
+
+  function storyLink() {
+    const prefix = previewPathPrefix(location.hostname, location.pathname) ?? "";
+    const url = new URL(`${prefix}/`, location.origin);
+    url.searchParams.set("place", "chat");
+    url.searchParams.set("story", story.id);
+    return url.href;
+  }
+
+  async function copyLink() {
+    setPaused(true);
+    const url = storyLink();
+    const ok = await copyText(url, { notify: false });
+    setCopied(ok);
+    setShareLink(ok ? "" : url);
+  }
+
+  async function sendReply() {
+    const body = replyText.trim();
+    if (!body || body.length > 3900 || !canReply || owner || !onReply || replyRequest.current)
+      return;
+    const current = new AbortController();
+    const timeout = window.setTimeout(() => current.abort("timeout"), 15_000);
+    replyRequest.current = current;
+    setReplyError(null);
+    setReplySaving(true);
+    try {
+      const response = await fetch(`${file}/reply`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ body }),
+        signal: current.signal,
+      });
+      if (current.signal.aborted) return;
+      if (!response.ok) {
+        setReplyError(
+          response.status === 403
+            ? "forbidden"
+            : response.status === 404 || response.status === 410
+              ? "gone"
+              : response.status === 429
+                ? "rate"
+                : "network",
+        );
+        return;
+      }
+      const result = await response.json();
+      if (!current.signal.aborted && typeof result.roomId === "string" && result.roomId)
+        onReply(result.roomId);
+      else if (!current.signal.aborted) setReplyError("network");
+    } catch {
+      if (!current.signal.aborted || current.signal.reason === "timeout") setReplyError("network");
+    } finally {
+      window.clearTimeout(timeout);
+      replyRequest.current = null;
+      if (!current.signal.aborted || current.signal.reason === "timeout") setReplySaving(false);
+    }
+  }
+
   const remove = async () => {
     if (!owner || operation.current) return;
     const current = new AbortController();
@@ -876,7 +1229,7 @@ function StoryClip({
     } else setPaused((value) => !value);
   };
   const step = (forward: boolean) => {
-    if (deleting) return;
+    if (deleting || replySaving) return;
     if (forward) advance();
     else previous?.();
     requestAnimationFrame(() => closeButton.current?.focus());
@@ -900,6 +1253,7 @@ function StoryClip({
     <div
       className="vv-story-frame"
       onKeyDown={(event) => {
+        if ((event.target as Element).closest("textarea,input")) return;
         if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
           event.preventDefault();
           event.stopPropagation();
@@ -936,6 +1290,24 @@ function StoryClip({
             )}
           </button>
         ) : null}
+        {appHas("share") || typeof navigator.share === "function" ? (
+          <button
+            type="button"
+            className="press vv-story-icon"
+            disabled={error || replySaving}
+            aria-label={tx({ ru: "Поделиться", en: "Share story", kk: "Сториспен бөлісу" })}
+            onClick={() => {
+              setPaused(true);
+              void shareOut({ title, url: storyLink() })
+                .then((result) => {
+                  if (result === "copy") setCopied(true);
+                })
+                .catch(() => setShareLink(storyLink()));
+            }}
+          >
+            <Share2 size={18} aria-hidden="true" />
+          </button>
+        ) : null}
         <button
           ref={closeButton}
           type="button"
@@ -964,7 +1336,7 @@ function StoryClip({
             playsInline
             preload="metadata"
             aria-label={title}
-            onLoadedMetadata={() => setReady(true)}
+            onLoadedData={() => setReady(true)}
             onError={() => setError(true)}
             onPlaying={() => {
               setReady(true);
@@ -1007,6 +1379,116 @@ function StoryClip({
       </div>
 
       <footer className="vv-story-foot">
+        {shareLink || copied ? (
+          <div className="vv-story-owner-panel">
+            {copied ? (
+              <p role="status" className="vv-story-owner-label">
+                {tx({ ru: "Ссылка скопирована", en: "Link copied", kk: "Сілтеме көшірілді" })}
+              </p>
+            ) : (
+              <>
+                <p className="vv-story-owner-label">
+                  {tx({
+                    ru: "Скопируй ссылку вручную",
+                    en: "Copy the link manually",
+                    kk: "Сілтемені қолмен көшіріңіз",
+                  })}
+                </p>
+                <input
+                  className="field vv-story-copy"
+                  value={shareLink}
+                  readOnly
+                  dir="ltr"
+                  aria-label={tx({
+                    ru: "Ссылка на сторис",
+                    en: "Story link",
+                    kk: "Сторис сілтемесі",
+                  })}
+                  onFocus={(event) => event.currentTarget.select()}
+                />
+                <button
+                  type="button"
+                  className="press vv-story-action"
+                  onClick={() => setShareLink("")}
+                >
+                  {closeLabel}
+                </button>
+              </>
+            )}
+          </div>
+        ) : null}
+        {replyOpen ? (
+          <form
+            className="vv-story-reply"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void sendReply();
+            }}
+          >
+            <p className="vv-story-owner-label">
+              {tx({
+                ru: "Ответ в личный чат",
+                en: "Reply in a private chat",
+                kk: "Жеке чатқа жауап беру",
+              })}
+            </p>
+            <div className="vv-story-reply-actions">
+              <textarea
+                ref={replyInput}
+                className="field vv-story-reply-input"
+                rows={1}
+                maxLength={3900}
+                disabled={replySaving}
+                value={replyText}
+                onChange={(event) => {
+                  setReplyText(event.target.value);
+                  setReplyError(null);
+                }}
+                aria-label={tx({
+                  ru: "Ответить на сторис",
+                  en: "Reply to story",
+                  kk: "Сториске жауап беру",
+                })}
+                placeholder={tx({ ru: "Сообщение", en: "Message", kk: "Хабарлама" })}
+              />
+              <button
+                type="submit"
+                className="press vv-story-icon vv-story-send"
+                disabled={replySaving || !replyText.trim()}
+                aria-label={tx({ ru: "Отправить ответ", en: "Send reply", kk: "Жауапты жіберу" })}
+              >
+                <Send size={18} aria-hidden="true" />
+              </button>
+            </div>
+            {replyError ? (
+              <p className="vv-story-error" role="alert">
+                {replyError === "forbidden"
+                  ? tx({
+                      ru: "Ответы в личку доступны только друзьям.",
+                      en: "Only friends can reply privately.",
+                      kk: "Жеке жауап тек достарға қолжетімді.",
+                    })
+                  : replyError === "gone"
+                    ? tx({
+                        ru: "Сторис больше недоступна.",
+                        en: "This story is no longer available.",
+                        kk: "Бұл сторис енді қолжетімсіз.",
+                      })
+                    : replyError === "rate"
+                      ? tx({
+                          ru: "Слишком много попыток. Повтори чуть позже.",
+                          en: "Too many attempts. Try again shortly.",
+                          kk: "Әрекеттер тым көп. Біраздан кейін қайталаңыз.",
+                        })
+                      : tx({
+                          ru: "Ответ не удалось отправить. Текст сохранён в поле.",
+                          en: "Reply could not be sent. Your text is still here.",
+                          kk: "Жауапты жіберу мүмкін болмады. Мәтін өрісте сақталды.",
+                        })}
+              </p>
+            ) : null}
+          </form>
+        ) : null}
         {owner && (statsOpen || confirmDelete) ? (
           <div className="vv-story-owner-panel">
             {statsOpen ? (
@@ -1095,7 +1577,7 @@ function StoryClip({
             type="button"
             className="press vv-story-icon"
             aria-label={previousLabel}
-            disabled={!previous || deleting}
+            disabled={!previous || deleting || replySaving}
             onClick={() => step(false)}
           >
             <ChevronLeft size={21} aria-hidden="true" />
@@ -1104,7 +1586,7 @@ function StoryClip({
             type="button"
             className="press vv-story-icon"
             aria-label={pauseLabel}
-            disabled={error || statsOpen || confirmDelete}
+            disabled={error || statsOpen || confirmDelete || replyOpen || Boolean(shareLink)}
             onClick={togglePlay}
           >
             {running ? (
@@ -1121,12 +1603,37 @@ function StoryClip({
                 ? nextLabel
                 : tx({ ru: "Завершить просмотр", en: "Finish viewing", kk: "Қарауды аяқтау" })
             }
-            disabled={deleting}
+            disabled={deleting || replySaving}
             onClick={() => step(true)}
           >
             <ChevronRight size={21} aria-hidden="true" />
           </button>
-          {owner ? <div className="vv-story-control-spacer" /> : null}
+          <div className="vv-story-control-spacer" />
+          {!owner && canReply && onReply ? (
+            <button
+              type="button"
+              className="press vv-story-icon"
+              aria-pressed={replyOpen}
+              aria-label={tx({ ru: "Ответить", en: "Reply", kk: "Жауап беру" })}
+              disabled={error || replySaving}
+              onClick={() => setReplyOpen((value) => !value)}
+            >
+              <MessageCircle size={18} aria-hidden="true" />
+            </button>
+          ) : null}
+          <button
+            type="button"
+            className="press vv-story-icon"
+            disabled={error || replySaving}
+            aria-label={tx({
+              ru: "Скопировать ссылку",
+              en: "Copy story link",
+              kk: "Сілтемені көшіру",
+            })}
+            onClick={() => void copyLink()}
+          >
+            <Link2 size={18} aria-hidden="true" />
+          </button>
           {owner ? (
             <button
               className="press vv-story-action"

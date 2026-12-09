@@ -11,6 +11,7 @@ import { SourcePicker } from "@/components/yaronetic/source-picker";
 import { sizeLabel, UploadMeter, type UploadView } from "@/components/yaronetic/upload-meter";
 import { ArrowDown, ArrowLeft, AudioLines, BookOpen, Check, Library, MessageCircle, Mic, Newspaper, Paperclip, Pause, Pin, Search, Send, Smile, UserPlus, Users, UsersRound, X } from "lucide-react";
 import { CircleStories } from "./circle-stories";
+import { useNavigate, useSearch } from "@tanstack/react-router";
 import { CircleMessageReactions } from "./circle-message-reactions";
 import { CircleRoomSearch } from "./circle-room-search";
 import { BackButton } from "@/components/yaronetic/back-button";
@@ -110,6 +111,8 @@ function MessengerSession({ owner, openRoom, onThreadOpen }: { owner: string; op
   const lang = useLang();
   const tx = useTx();
   const openingDm = useRef(false);
+  const story = useSearch({ from: "/", select: (search) => search.story });
+  const navigate = useNavigate();
   const [openingPerson, setOpeningPerson] = useState<string | null>(null);
   const outbox = useRef(new Map<string, UnsentRoomItems>());
   const [loadedRooms, setRooms] = useState<RoomSummary[] | null>(null);
@@ -130,8 +133,13 @@ function MessengerSession({ owner, openRoom, onThreadOpen }: { owner: string; op
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (openRoom) setRoomId(openRoom);
-  }, [openRoom]);
+    if (story) setRoomId(null);
+    else if (openRoom) setRoomId(openRoom);
+  }, [openRoom, story]);
+
+  const dismissStory = () => {
+    if (story) void navigate({ to: "/", search: (prev) => ({ ...prev, story: undefined }), replace: true });
+  };
 
   useEffect(() => {
     if (!roomId) return;
@@ -337,7 +345,12 @@ function MessengerSession({ owner, openRoom, onThreadOpen }: { owner: string; op
             </div>
           ) : null}
           <div data-no-swipe>
-            <CircleStories friends={friends} onFriend={(id) => {
+            <CircleStories friends={friends} linkedId={story} onDismissLink={dismissStory}
+              onReply={(id) => {
+                dismissStory();
+                setRoomId(id);
+                void refreshLists();
+              }} onFriend={(id) => {
               const person = friends.find((friend) => friend.id === id);
               if (person) void startWith(person);
             }} />

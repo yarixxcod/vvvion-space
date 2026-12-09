@@ -5,6 +5,7 @@ export type AppSearch = {
   place?: CircleTab;
   chat?: string;
   room?: string;
+  story?: string;
   lang?: "ru" | "en" | "kk";
   svc?: ServiceView;
   event?: string;
@@ -12,6 +13,11 @@ export type AppSearch = {
 };
 
 const ID = /^[A-Za-z0-9_-]{8,80}$/;
+const STORY_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function storyLinkId(value: unknown): string | undefined {
+  return typeof value === "string" && STORY_ID.test(value) ? value.toLowerCase() : undefined;
+}
 const TABS = ["chat", "feed", "play", "services", "disk", "bank", "shop", "apps", "admin"] as const;
 type CircleTab = (typeof TABS)[number];
 
@@ -68,6 +74,8 @@ export function destinationFor(input: string): { to: "/"; search: AppSearch } | 
     if (params.get("desktop") === "account") search.desktop = "account";
     const place = params.get("place") || "";
     if (isTab(place)) search.place = place;
+    const story = place === "chat" && storyLinkId(params.get("story"));
+    if (story) search.story = story;
     return { to: "/", search };
   }
   return null;
@@ -88,6 +96,7 @@ export function circleUnderlay(href: string): string | null {
   const current = url.pathname + url.search;
   url.searchParams.delete("place");
   url.searchParams.delete("room");
+  url.searchParams.delete("story");
   url.searchParams.delete("svc");
   url.searchParams.delete("event");
   const next = url.pathname + url.search;

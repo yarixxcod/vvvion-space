@@ -76,9 +76,3 @@ export function normalizeGrabUrl(input: unknown): string {
   if (out.length > 2000) throw new Error("Ссылка слишком длинная");
   return out;
 }
-export function youtubeFormat(mode: GrabMode): string {
-  if (mode === "audio") return "ba[ext=m4a]/ba";
-  const height = mode === "small" ? 360 : 720;
-  // Single muxed format includes audio and works without an ffmpeg subprocess.
-  return `b[ext=mp4][height<=${height}]/b[height<=${height}]/b[ext=mp4]/b`;
-}

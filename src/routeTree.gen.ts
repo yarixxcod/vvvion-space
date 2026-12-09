@@ -106,6 +106,8 @@ import { Route as ApiPostShareTokenIdRouteImport } from './routes/api/post-share
 import { Route as ApiVpnTokenAccountRouteImport } from './routes/api/vpn/$token.account'
 import { Route as ApiVubliTopupIdRouteImport } from './routes/api/vubli/topup/$id'
 import { Route as ApiWebhooksCryptopaySecretRouteImport } from './routes/api/webhooks/cryptopay/$secret'
+import { Route as ApiCircleStoriesIdReplyRouteImport } from './routes/api/circle/stories/$id/reply'
+import { Route as ApiCircleStoriesIdStatusRouteImport } from './routes/api/circle/stories/$id/status'
 import { Route as ApiCircleStoriesIdViewRouteImport } from './routes/api/circle/stories/$id/view'
 import { Route as ApiCircleStoriesIdViewsRouteImport } from './routes/api/circle/stories/$id/views'
 import { Route as ApiMobileV1AppsWidgetsRouteImport } from './routes/api/mobile/v1/apps/widgets'
@@ -606,6 +608,17 @@ const ApiWebhooksCryptopaySecretRoute =
     path: '/api/webhooks/cryptopay/$secret',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiCircleStoriesIdReplyRoute = ApiCircleStoriesIdReplyRouteImport.update({
+  id: '/reply',
+  path: '/reply',
+  getParentRoute: () => ApiCircleStoriesIdRoute,
+} as any)
+const ApiCircleStoriesIdStatusRoute =
+  ApiCircleStoriesIdStatusRouteImport.update({
+    id: '/status',
+    path: '/status',
+    getParentRoute: () => ApiCircleStoriesIdRoute,
+  } as any)
 const ApiCircleStoriesIdViewRoute = ApiCircleStoriesIdViewRouteImport.update({
   id: '/view',
   path: '/view',
@@ -772,6 +785,8 @@ export interface FileRoutesByFullPath {
   '/api/vubli/topup/$id': typeof ApiVubliTopupIdRouteWithChildren
   '/api/webhooks/cryptopay/$secret': typeof ApiWebhooksCryptopaySecretRoute
   '/api/mobile/v1/play/books': typeof ApiMobileV1PlayBooksRouteRouteWithChildren
+  '/api/circle/stories/$id/reply': typeof ApiCircleStoriesIdReplyRoute
+  '/api/circle/stories/$id/status': typeof ApiCircleStoriesIdStatusRoute
   '/api/circle/stories/$id/view': typeof ApiCircleStoriesIdViewRoute
   '/api/circle/stories/$id/views': typeof ApiCircleStoriesIdViewsRoute
   '/api/mobile/v1/apps/widgets': typeof ApiMobileV1AppsWidgetsRoute
@@ -883,6 +898,8 @@ export interface FileRoutesByTo {
   '/api/vubli/topup/$id': typeof ApiVubliTopupIdRouteWithChildren
   '/api/webhooks/cryptopay/$secret': typeof ApiWebhooksCryptopaySecretRoute
   '/api/mobile/v1/play/books': typeof ApiMobileV1PlayBooksRouteRouteWithChildren
+  '/api/circle/stories/$id/reply': typeof ApiCircleStoriesIdReplyRoute
+  '/api/circle/stories/$id/status': typeof ApiCircleStoriesIdStatusRoute
   '/api/circle/stories/$id/view': typeof ApiCircleStoriesIdViewRoute
   '/api/circle/stories/$id/views': typeof ApiCircleStoriesIdViewsRoute
   '/api/mobile/v1/apps/widgets': typeof ApiMobileV1AppsWidgetsRoute
@@ -995,6 +1012,8 @@ export interface FileRoutesById {
   '/api/vubli/topup/$id': typeof ApiVubliTopupIdRouteWithChildren
   '/api/webhooks/cryptopay/$secret': typeof ApiWebhooksCryptopaySecretRoute
   '/api/mobile/v1/play/books': typeof ApiMobileV1PlayBooksRouteRouteWithChildren
+  '/api/circle/stories/$id/reply': typeof ApiCircleStoriesIdReplyRoute
+  '/api/circle/stories/$id/status': typeof ApiCircleStoriesIdStatusRoute
   '/api/circle/stories/$id/view': typeof ApiCircleStoriesIdViewRoute
   '/api/circle/stories/$id/views': typeof ApiCircleStoriesIdViewsRoute
   '/api/mobile/v1/apps/widgets': typeof ApiMobileV1AppsWidgetsRoute
@@ -1108,6 +1127,8 @@ export interface FileRouteTypes {
     | '/api/vubli/topup/$id'
     | '/api/webhooks/cryptopay/$secret'
     | '/api/mobile/v1/play/books'
+    | '/api/circle/stories/$id/reply'
+    | '/api/circle/stories/$id/status'
     | '/api/circle/stories/$id/view'
     | '/api/circle/stories/$id/views'
     | '/api/mobile/v1/apps/widgets'
@@ -1219,6 +1240,8 @@ export interface FileRouteTypes {
     | '/api/vubli/topup/$id'
     | '/api/webhooks/cryptopay/$secret'
     | '/api/mobile/v1/play/books'
+    | '/api/circle/stories/$id/reply'
+    | '/api/circle/stories/$id/status'
     | '/api/circle/stories/$id/view'
     | '/api/circle/stories/$id/views'
     | '/api/mobile/v1/apps/widgets'
@@ -1330,6 +1353,8 @@ export interface FileRouteTypes {
     | '/api/vubli/topup/$id'
     | '/api/webhooks/cryptopay/$secret'
     | '/api/mobile/v1/play/books'
+    | '/api/circle/stories/$id/reply'
+    | '/api/circle/stories/$id/status'
     | '/api/circle/stories/$id/view'
     | '/api/circle/stories/$id/views'
     | '/api/mobile/v1/apps/widgets'
@@ -2109,6 +2134,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiWebhooksCryptopaySecretRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/circle/stories/$id/reply': {
+      id: '/api/circle/stories/$id/reply'
+      path: '/reply'
+      fullPath: '/api/circle/stories/$id/reply'
+      preLoaderRoute: typeof ApiCircleStoriesIdReplyRouteImport
+      parentRoute: typeof ApiCircleStoriesIdRoute
+    }
+    '/api/circle/stories/$id/status': {
+      id: '/api/circle/stories/$id/status'
+      path: '/status'
+      fullPath: '/api/circle/stories/$id/status'
+      preLoaderRoute: typeof ApiCircleStoriesIdStatusRouteImport
+      parentRoute: typeof ApiCircleStoriesIdRoute
+    }
     '/api/circle/stories/$id/view': {
       id: '/api/circle/stories/$id/view'
       path: '/view'
@@ -2310,11 +2349,15 @@ const V1ResponsesRouteWithChildren = V1ResponsesRoute._addFileChildren(
 )
 
 interface ApiCircleStoriesIdRouteChildren {
+  ApiCircleStoriesIdReplyRoute: typeof ApiCircleStoriesIdReplyRoute
+  ApiCircleStoriesIdStatusRoute: typeof ApiCircleStoriesIdStatusRoute
   ApiCircleStoriesIdViewRoute: typeof ApiCircleStoriesIdViewRoute
   ApiCircleStoriesIdViewsRoute: typeof ApiCircleStoriesIdViewsRoute
 }
 
 const ApiCircleStoriesIdRouteChildren: ApiCircleStoriesIdRouteChildren = {
+  ApiCircleStoriesIdReplyRoute: ApiCircleStoriesIdReplyRoute,
+  ApiCircleStoriesIdStatusRoute: ApiCircleStoriesIdStatusRoute,
   ApiCircleStoriesIdViewRoute: ApiCircleStoriesIdViewRoute,
   ApiCircleStoriesIdViewsRoute: ApiCircleStoriesIdViewsRoute,
 }

@@ -424,3 +424,31 @@
     padding-inline: 0.45rem;
   }
 }
+
+.vv-story-copy {
+  height: 2.75rem;
+  font-size: 0.82rem;
+}
+.vv-story-reply {
+  margin: 0 0 0.6rem;
+  min-width: 0;
+}
+.vv-story-reply-actions {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.4rem;
+}
+.vv-story-reply-input.field {
+  min-height: 2.75rem;
+  max-height: 6.25rem;
+  padding: 0.52rem 0.6rem;
+  resize: vertical;
+  font-size: 1rem;
+}
+.vv-story-send:not(:disabled) {
+  color: var(--accent-fg);
+  background: var(--accent);
+}
+.vv-story-send:hover:not(:disabled) {
+  opacity: 0.85;
+}

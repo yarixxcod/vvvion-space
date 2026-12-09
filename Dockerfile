@@ -35,9 +35,7 @@ RUN if [ -n "$NPM_REGISTRY" ]; then npm config set registry "$NPM_REGISTRY"; fi 
   && npm ci --omit=dev
 # Verify the final image can load the migrator without a database or secrets.
 RUN node scripts/migrate.mjs
-COPY --from=build /app/.bin/yt-dlp /usr/local/bin/yt-dlp
-RUN chmod 755 /usr/local/bin/yt-dlp \
-  && apt-get update \
+RUN apt-get update \
   && apt-get install -y --no-install-recommends ca-certificates \
   && rm -rf /var/lib/apt/lists/*
 EXPOSE 8080

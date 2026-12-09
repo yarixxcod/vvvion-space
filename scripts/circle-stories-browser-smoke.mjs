@@ -22,6 +22,7 @@ const users = ["Alice", "Bob", "Carol"].map((name) => ({
 const cookieName = "__Host-grok-auth.session_token";
 const [alice, bob, carol] = users;
 const storyRoute = "/api/circle/stories";
+const expired = "95fae4c9-6e85-4106-8bba-b35f6d87c226";
 let browser;
 let server;
 let photoAuthor, viewerAccount;
@@ -39,6 +40,10 @@ try {
         await tx.query("insert into _migrations(name) values ($1)", [name]);
       });
     }
+    await pg.query(
+      "insert into circle_story_expiry(id, expired_at) values ($1, now()-interval '1 hour')",
+      [expired],
+    );
     for (const { id, name, token } of users) {
       await pg.query(`insert into "user" (id,name,email,"emailVerified") values ($1,$2,$3,true)`, [
         id,
@@ -269,6 +274,16 @@ try {
     (await (await a.ctx.request.get(base + `${storyRoute}/${photo}/views`)).json()).count,
     1,
   );
+  console.log("Opening a shared link and replying privately");
+  await b.page.goto(base + "/?place=chat&lang=en&story=" + photo);
+  await viewer(b.page).locator('img[src$="/' + photo + '"]').waitFor();
+  await viewer(b.page).getByRole("button", { name: "Reply", exact: true }).click();
+  await b.page.getByRole("textbox", { name: "Reply to story" }).fill("A private test story reply");
+  await b.page.getByRole("button", { name: "Send reply", exact: true }).click();
+  await b.page.getByText("A private test story reply", { exact: false }).first().waitFor();
+  await b.page.goto(base + "/?place=chat&lang=en&story=" + expired);
+  await b.page.getByText("This story expired", { exact: true }).waitFor();
+  assert.equal(await viewer(b.page).locator("img, video").count(), 0);
   await a.page.bringToFront();
   await a.page
     .getByRole("button", { name: /^Друзья/ })

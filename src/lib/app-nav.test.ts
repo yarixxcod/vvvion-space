@@ -21,6 +21,7 @@ test("a service deep link is not rewritten back to the services grid", () => {
   assert.equal(circleUnderlay("https://vvvion.space/?place=services&lang=en"), "/?lang=en");
   assert.equal(circleUnderlay("https://vvvion.space/?place=services&svc=nope"), "/");
   assert.equal(circleUnderlay("https://vvvion.space/?place=disk"), "/");
+  assert.equal(circleUnderlay("https://vvvion.space/?place=chat&story=68ca3729-e40d-412f-b906-79c50bc0020d&lang=kk"), "/?lang=kk");
 });
 
 test("only this site's absolute urls are accepted", () => {
@@ -29,4 +30,12 @@ test("only this site's absolute urls are accepted", () => {
   assert.equal(parseSitePath("https://ru.vvvion.space/disk"), null);
   assert.equal(parseSitePath("https://evil.example/disk"), null);
   assert.equal(parseSitePath("//evil.example/disk"), null);
+});
+
+
+test("story deep links survive app navigation only in Circle chat", () => {
+  const story = "68ca3729-e40d-412f-b906-79c50bc0020d";
+  assert.deepEqual(destinationFor(`/?place=chat&story=${story.toUpperCase()}`), { to: "/", search: { place: "chat", story } });
+  assert.deepEqual(destinationFor(`/?place=bank&story=${story}`), { to: "/", search: { place: "bank" } });
+  assert.deepEqual(destinationFor("/?place=chat&story=unknown"), { to: "/", search: { place: "chat" } });
 });
