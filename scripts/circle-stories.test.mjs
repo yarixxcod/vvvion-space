@@ -12,6 +12,7 @@ process.env.BETTER_AUTH_URL = "http://localhost:8080";
 
 const origin = "http://localhost:8080";
 const base = origin + "/api/circle/stories";
+const limit = 50 * 1024 * 1024;
 const png = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR2UAAAAASUVORK5CYII=",
   "base64",
@@ -113,12 +114,13 @@ try {
   assert.equal((await upload(author, Buffer.from("<svg/>"))).status, 422);
   assert.equal((await upload(author, mp4(19_000), { "content-type": "video/mp4" })).status, 422);
   assert.equal(
-    (await upload(author, png, { "content-length": String(4 * 1024 * 1024 + 1) })).status,
+    (await upload(author, png, { "content-length": String(limit + 1) })).status,
     413,
   );
   const huge = new ReadableStream({
     start(c) {
-      c.enqueue(new Uint8Array(4 * 1024 * 1024));
+      const part = new Uint8Array(1024 * 1024);
+      for (let i = 0; i < 50; i++) c.enqueue(part);
       c.enqueue(new Uint8Array(1));
       c.close();
     },
@@ -404,6 +406,31 @@ try {
     await purgeExpiredCircleStories();
     assert.equal(objects.size, 0);
     assert.equal((await sql`select 1 from circle_story_objects`).length, 0);
+
+    const boundaryUser = await member("Boundary");
+    const video = mp4(12_000);
+    const maxFile = Buffer.alloc(limit);
+    video.copy(maxFile);
+    maxFile.writeUInt32BE(limit - video.length, video.length);
+    maxFile.write("free", video.length + 4);
+    assert.equal(validStoryMedia("video/mp4", maxFile), true);
+    const photoSize = Buffer.alloc(limit);
+    png.copy(photoSize, 0, 0, png.length - 12);
+    png.copy(photoSize, limit - 12, png.length - 12);
+    // Synthetic boundary fixture, not a decoder test.
+    assert.equal(validStoryMedia("image/png", photoSize), true);
+    for (const [media, mime] of [[maxFile, "video/mp4"], [photoSize, "image/png"]]) {
+      const result = await upload(boundaryUser, media, {
+        "content-type": mime, "content-length": String(limit),
+      });
+      assert.equal(result.status, 201, await result.clone().text());
+      const { id } = await result.json();
+      assert.equal(objects.get(`/test-bucket/vvvion-circle-stories/${id}`).length, limit);
+      assert.deepEqual(
+        (await sql`select byte_size,storage from circle_stories where id=${id}`)[0],
+        { byte_size: limit, storage: "s3" },
+      );
+    }
   } finally {
     stub.closeAllConnections();
     await new Promise((resolve) => stub.close(resolve));

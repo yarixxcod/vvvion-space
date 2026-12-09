@@ -22,16 +22,19 @@ import { appHas, shareOut } from "@/lib/app-bridge";
 import { copyText } from "@/lib/copy-text";
 import { previewPathPrefix } from "@/lib/preview-path-prefix";
 import { useTx } from "@/lib/lang";
+import {
+  STORY_CLIENT_TIMEOUT_MS,
+  STORY_MAX_BYTES,
+  STORY_MAX_MIB,
+  STORY_VIDEO_SECONDS as VIDEO_SECONDS,
+} from "@/lib/social/circle-story-limits";
 import "./circle-stories.css";
 
 const ROOT = "/api/circle/stories";
 const PHOTO_MS = 5000;
-const VIDEO_SECONDS = 15;
 const PHOTO_MIME = ["image/jpeg", "image/png", "image/webp"];
 const VIDEO_MIME = ["video/mp4", "video/webm"];
 const FILE_TYPES = [...PHOTO_MIME, ...VIDEO_MIME].join(",");
-const MAX_PHOTO = 4 * 1024 * 1024;
-const MAX_VIDEO = 8 * 1024 * 1024;
 
 export type StoryFriend = { id: string; name: string; image?: string | null };
 type Story = {
@@ -107,9 +110,9 @@ function showIssue(issue: FileIssue, tx: Tx) {
       });
     case "size":
       return tx({
-        ru: "Фото должно быть до 4 МБ, видео — до 8 МБ.",
-        en: "Photos can be up to 4 MB and videos up to 8 MB.",
-        kk: "Фото 4 МБ-тан, видео 8 МБ-тан аспауы керек.",
+        ru: `Фото и видео должны быть не больше ${STORY_MAX_MIB} МБ.`,
+        en: `Photos and videos can be up to ${STORY_MAX_MIB} MB each.`,
+        kk: `Фото мен видеоның әрқайсысы ${STORY_MAX_MIB} МБ-тан аспауы керек.`,
       });
     case "duration":
       return tx({
@@ -630,7 +633,7 @@ function useModalBack(close: () => void) {
 async function checkFile(file: File, signal: AbortSignal): Promise<FileIssue | Blob> {
   const video = VIDEO_MIME.includes(file.type);
   if (!video && !PHOTO_MIME.includes(file.type)) return "format";
-  if (!file.size || file.size > (video ? MAX_VIDEO : MAX_PHOTO)) return "size";
+  if (!file.size || file.size > STORY_MAX_BYTES) return "size";
   if (signal.aborted) return "decode";
   const url = URL.createObjectURL(file);
   const media = video ? document.createElement("video") : document.createElement("img");
@@ -689,14 +692,14 @@ async function preparePhoto(source: HTMLImageElement) {
     new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, mime, quality));
   try {
     const blob = await capture("image/webp", 0.86);
-    if (blob && blob.size <= MAX_PHOTO && PHOTO_MIME.includes(blob.type)) return blob;
+    if (blob && blob.size <= STORY_MAX_BYTES && PHOTO_MIME.includes(blob.type)) return blob;
     // WebKit can return a PNG when WebP encoding is unavailable. Save huge
     // photographs as JPEG with a dark matte, rather than uploading raw EXIF.
     context.globalCompositeOperation = "destination-over";
     context.fillStyle = "#100e15";
     context.fillRect(0, 0, canvas.width, canvas.height);
     const fallback = await capture("image/jpeg", 0.86);
-    return fallback && fallback.size <= MAX_PHOTO && PHOTO_MIME.includes(fallback.type)
+    return fallback && fallback.size <= STORY_MAX_BYTES && PHOTO_MIME.includes(fallback.type)
       ? fallback
       : null;
   } finally {
@@ -759,7 +762,7 @@ function StoryComposer({
   const submit = async () => {
     if (!pick || upload.current || checking) return;
     const current = new AbortController();
-    const timeout = window.setTimeout(() => current.abort("timeout"), 28_000);
+    const timeout = window.setTimeout(() => current.abort("timeout"), STORY_CLIENT_TIMEOUT_MS);
     upload.current = current;
     setIssue(null);
     setSaving(true);
@@ -900,9 +903,9 @@ function StoryComposer({
               </strong>
               <small>
                 {tx({
-                  ru: "Видео до 15 сек · Фото до 4 МБ · Видео до 8 МБ",
-                  en: "Up to 15s · Photo up to 4 MB · Video up to 8 MB",
-                  kk: "Видео: 15 сек · Фото: 4 МБ дейін · Видео: 8 МБ дейін",
+                  ru: `Фото и видео до ${STORY_MAX_MIB} МБ · Видео до ${VIDEO_SECONDS} сек`,
+                  en: `Photos and videos up to ${STORY_MAX_MIB} MB · Videos up to ${VIDEO_SECONDS}s`,
+                  kk: `Фото мен видео ${STORY_MAX_MIB} МБ-қа дейін · Видео ${VIDEO_SECONDS} сек-қа дейін`,
                 })}
               </small>
             </span>
