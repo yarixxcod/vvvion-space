@@ -1,7 +1,7 @@
 import { PageLoader } from "./page-loader";
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
-import { ArrowLeft, Copy, EyeOff, Flag, Forward, History, Pencil, Reply, Shield, Trash2, Users, X } from "lucide-react";
+import { ArrowLeft, Copy, Ellipsis, EyeOff, Flag, Forward, History, Pencil, Reply, Shield, ShieldOff, Trash2, UserMinus, Users, X } from "lucide-react";
 import { toast } from "sonner";
 import { pushBackLayer } from "@/lib/app-back";
 import { copyText } from "@/lib/copy-text";
@@ -21,8 +21,9 @@ const iconButton = "press inline-grid size-10 shrink-0 place-items-center rounde
 const control = "press flex min-h-11 items-center gap-2 rounded-xl border border-line px-3 text-sm hover:bg-subtle disabled:opacity-50";
 type Change = () => void;
 
-function Controls({ title, icon, open, onOpen, children }: {
+function Controls({ title, icon, open, onOpen, children, triggerLabel, triggerClass, triggerContent }: {
   title: string; icon: ReactNode; open: boolean; onOpen: (open: boolean) => void; children: ReactNode;
+  triggerLabel?: string; triggerClass?: string; triggerContent?: ReactNode;
 }) {
   const tx = useTx();
   useEffect(() => {
@@ -30,7 +31,7 @@ function Controls({ title, icon, open, onOpen, children }: {
   }, [open, onOpen]);
   return (
     <Dialog.Root open={open} onOpenChange={onOpen}>
-      <Dialog.Trigger type="button" className={iconButton} aria-label={title} title={title}>{icon}</Dialog.Trigger>
+      <Dialog.Trigger type="button" className={triggerClass ?? iconButton} aria-label={triggerLabel ?? title} title={triggerLabel ?? title}>{icon}{triggerContent}</Dialog.Trigger>
       <Dialog.Portal>
         <Dialog.Overlay className="vv-sheet-scrim fixed inset-0 z-[115]" />
         <Dialog.Content aria-describedby={undefined} className="vv-sheet fixed bottom-0 left-1/2 z-[116] max-h-[85dvh] w-full max-w-md -translate-x-1/2 overflow-y-auto px-4 pt-3 sm:bottom-auto sm:top-1/2 sm:-translate-y-1/2">
@@ -51,51 +52,122 @@ function showError(error: unknown, fallback: string) {
     ?? (lang === "ru" && error instanceof Error && error.message ? error.message : fallback));
 }
 
-export function CircleContacts({ peerId, onChanged, historyAction }: { peerId?: string; onChanged: Change; historyAction?: ReactNode }) {
+export function CircleContacts({ peerId, peerName, onChanged, historyAction, showLabel = false }: {
+  peerId?: string; peerName?: string; onChanged: Change; historyAction?: ReactNode; showLabel?: boolean;
+}) {
   const tx = useTx();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [blocked, setBlocked] = useState<Person[] | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [confirm, setConfirm] = useState<"remove" | "block" | null>(null);
+  const confirmTitle = useId();
+  const confirmCancel = useRef<HTMLButtonElement>(null);
+  const removeAction = useRef<HTMLButtonElement>(null);
+  const blockAction = useRef<HTMLButtonElement>(null);
+  const inFlight = useRef(false);
+  const loadToken = useRef(0);
   const failed = tx({ ru: "Действие не выполнено", en: "Could not complete the action", kk: "Әрекет орындалмады" });
+  const title = peerId
+    ? (peerName || tx({ ru: "Управление контактом", en: "Manage contact", kk: "Контактіні басқару" }))
+    : tx({ ru: "Заблокированные", en: "Blocked people", kk: "Бұғатталғандар" });
+  const triggerLabel = peerName
+    ? tx({ ru: `Действия: ${peerName}`, en: `Actions: ${peerName}`, kk: `Әрекеттер: ${peerName}` }) : title;
+  function loadBlocked() {
+    const token = ++loadToken.current;
+    setBlocked(null);
+    setLoadFailed(false);
+    void listCircleBlocked().then((list) => {
+      if (token === loadToken.current) setBlocked(list);
+    }).catch((error) => {
+      if (token !== loadToken.current) return;
+      setLoadFailed(true);
+      showError(error, failed);
+    });
+  }
   function opened(next: boolean) {
     setOpen(next);
-    if (!next || peerId) return;
-    setBlocked(null);
-    void listCircleBlocked().then(setBlocked).catch((error) => showError(error, failed));
+    setConfirm(null);
+    if (!next) loadToken.current++;
+    if (next && !peerId) loadBlocked();
   }
+  useEffect(() => {
+    if (confirm) confirmCancel.current?.focus();
+  }, [confirm]);
+
   async function change(personId: string, action: "remove" | "block" | "unblock") {
-    if (busy) return;
-    if (action === "block" && !window.confirm(tx({
-      ru: "Заблокировать этого человека? Дружба и заявки будут удалены.",
-      en: "Block this person? This removes friendship and any requests.",
-      kk: "Бұл адамды бұғаттайсыз ба? Достық пен сұраныстар жойылады.",
-    }))) return;
-    if (action === "remove" && !window.confirm(tx({
-      ru: "Удалить из друзей?", en: "Remove this friend?", kk: "Достар тізімінен өшіру керек пе?",
-    }))) return;
+    if (inFlight.current) return;
+    inFlight.current = true;
     setBusy(true);
     try {
       await updateCircleContact({ data: { personId, action } });
       if (action === "unblock") setBlocked((list) => list?.filter((person) => person.id !== personId) ?? null);
-      else setOpen(false);
+      else {
+        setConfirm(null);
+        setOpen(false);
+      }
       onChanged();
+      window.dispatchEvent(new Event("vv-circle-contacts-updated"));
+      toast.success(action === "block"
+        ? tx({ ru: "Контакт заблокирован", en: "Contact blocked", kk: "Контакт бұғатталды" })
+        : action === "remove"
+          ? tx({ ru: "Контакт удалён из друзей", en: "Friend removed", kk: "Контакт достар тізімінен өшірілді" })
+          : tx({ ru: "Контакт разблокирован", en: "Contact unblocked", kk: "Контакт бұғаттан шығарылды" }));
     } catch (error) { showError(error, failed); }
-    finally { setBusy(false); }
+    finally { inFlight.current = false; setBusy(false); }
   }
+
+  const isBlock = confirm === "block";
   return (
-    <Controls title={peerId ? tx({ ru: "Управление контактом", en: "Manage contact", kk: "Контактіні басқару" }) : tx({ ru: "Заблокированные", en: "Blocked people", kk: "Бұғатталғандар" })}
-      icon={<Shield className="size-4" />} open={open} onOpen={opened}>
+    <Controls title={title} triggerLabel={triggerLabel}
+      triggerClass={showLabel ? "press inline-flex min-h-11 max-w-full items-center gap-1.5 rounded-xl border border-line px-2.5 text-xs text-muted hover:bg-subtle" : iconButton + " min-h-11"}
+      triggerContent={showLabel ? <span className="truncate">{title}</span> : null}
+      icon={peerName ? <Ellipsis className="size-4 shrink-0" aria-hidden /> : <Shield className="size-4 shrink-0" aria-hidden />}
+      open={open} onOpen={opened}>
       {peerId ? (
         <div className="grid gap-2">
-          <button type="button" className={control} disabled={busy} onClick={() => void change(peerId, "remove")}>{tx({ ru: "Удалить из друзей", en: "Remove friend", kk: "Достар тізімінен өшіру" })}</button>
-          <button type="button" className={control + " text-danger"} disabled={busy} onClick={() => void change(peerId, "block")}>{tx({ ru: "Заблокировать", en: "Block", kk: "Бұғаттау" })}</button>
-          {historyAction}
+          <div hidden={Boolean(confirm)}>
+            <div className="grid gap-2">
+              <button type="button" ref={removeAction} className={control} onClick={() => setConfirm("remove")}><UserMinus className="size-4" aria-hidden />{tx({ ru: "Удалить из друзей", en: "Remove friend", kk: "Достар тізімінен өшіру" })}</button>
+              <button type="button" ref={blockAction} className={control + " text-danger"} onClick={() => setConfirm("block")}><ShieldOff className="size-4" aria-hidden />{tx({ ru: "Заблокировать", en: "Block", kk: "Бұғаттау" })}</button>
+              {historyAction}
+            </div>
+          </div>
+          {confirm ? (
+            <div role="group" aria-labelledby={confirmTitle} className="rounded-2xl border border-line bg-bg p-3">
+              <h3 id={confirmTitle} className="text-sm font-semibold">{isBlock
+                ? tx({ ru: "Заблокировать контакт?", en: "Block this contact?", kk: "Контактіні бұғаттайсыз ба?" })
+                : tx({ ru: "Удалить из друзей?", en: "Remove this friend?", kk: "Достар тізімінен өшіресіз бе?" })}
+              </h3>
+              <p className="mt-1 text-sm text-muted">{isBlock
+                ? tx({ ru: "Дружба и заявки будут удалены. Снять блокировку можно в списке «Заблокированные».", en: "Friendship and requests will be removed. You can undo the block in Blocked people.", kk: "Достық пен сұраулар жойылады. Бұғатты «Бұғатталғандар» бөлімінен ала аласыз." })
+                : tx({ ru: "История переписки сохранится. Чтобы снова писать друг другу, понадобится новая заявка в друзья.", en: "Chat history stays. To message each other again, send a new friend request.", kk: "Чат тарихы сақталады. Қайта хабарласу үшін жаңа достық сұрауы қажет." })}
+              </p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button ref={confirmCancel} type="button" className={control} disabled={busy} onClick={() => {
+                  setConfirm(null);
+                  const trigger = isBlock ? blockAction : removeAction;
+                  requestAnimationFrame(() => trigger.current?.focus());
+                }}>{tx({ ru: "Отмена", en: "Cancel", kk: "Бас тарту" })}</button>
+                <button type="button" className={control + " border-danger/30 text-danger"} disabled={busy}
+                  onClick={() => void change(peerId, confirm)}>{isBlock
+                    ? tx({ ru: "Да, заблокировать", en: "Yes, block", kk: "Иә, бұғаттау" })
+                    : tx({ ru: "Да, удалить", en: "Yes, remove", kk: "Иә, өшіру" })}
+                </button>
+              </div>
+            </div>
+          ) : null}
+        </div>
+      ) : loadFailed ? (
+        <div className="grid gap-2">
+          <p role="status" className="text-sm text-muted">{tx({ ru: "Не удалось загрузить список", en: "Could not load the list", kk: "Тізім жүктелмеді" })}</p>
+          <button type="button" className={control} onClick={loadBlocked}>{tx({ ru: "Повторить", en: "Retry", kk: "Қайталау" })}</button>
         </div>
       ) : blocked === null ? (
         <PageLoader compact />
       ) : blocked.length ? (
         <ul className="grid gap-2">
-          {blocked.map((person) => <li key={person.id} className="flex items-center justify-between gap-2">
+          {blocked.map((person) => <li key={person.id} className="flex items-center justify-between gap-2 rounded-2xl border border-line bg-bg p-2">
             <span className="min-w-0 break-words text-sm">{person.name}</span>
             <button type="button" className={control} disabled={busy} onClick={() => void change(person.id, "unblock")}>{tx({ ru: "Разблокировать", en: "Unblock", kk: "Бұғаттан шығару" })}</button>
           </li>)}

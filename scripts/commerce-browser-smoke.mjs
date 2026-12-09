@@ -219,6 +219,12 @@ try {
         await disc.evaluate((el) => getComputedStyle(el).animationName),
         motion === "reduce" ? "none" : "vv-bank-vuble-turn",
       );
+      if (motion !== "reduce") {
+        assert.equal(
+          await disc.evaluate((el) => getComputedStyle(el).animationIterationCount),
+          "infinite",
+        );
+      }
 
       if (process.env.COMMERCE_SCREENSHOTS) {
         await page.screenshot({
@@ -230,6 +236,12 @@ try {
       await dialog.waitFor();
       await geometry(dialog);
       await panel.locator('.vv-bank-coin-disc[data-spin="off"]').waitFor();
+      if (motion !== "reduce") {
+        assert.equal(
+          await disc.evaluate((el) => getComputedStyle(el).animationPlayState),
+          "paused",
+        );
+      }
 
       const quote = page.waitForResponse(
         (response) =>

@@ -34,7 +34,7 @@
   inline-size: 100%;
   block-size: 100%;
   transform-style: preserve-3d;
-  animation: vv-bank-vuble-turn 5s linear both;
+  animation: vv-bank-vuble-turn 7s linear infinite;
   animation-play-state: paused;
 }
 .vv-bank-coin-disc[data-spin="on"] { animation-play-state: running; }

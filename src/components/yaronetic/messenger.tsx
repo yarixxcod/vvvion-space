@@ -6,10 +6,11 @@ import { pastedFiles } from "@/lib/clipboard-images";
 import { ChatImage, ImageViewer } from "./chat-image";
 import {StickerPicker, StickerImage} from "@/components/yaronetic/sticker-picker";
 import {setRoomMessageLike} from "@/lib/social/messenger";
-import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import { SourcePicker } from "@/components/yaronetic/source-picker";
 import { sizeLabel, UploadMeter, type UploadView } from "@/components/yaronetic/upload-meter";
-import { ArrowDown, ArrowLeft, AudioLines, BookOpen, Check, Library, Mic, Newspaper, Paperclip, Pause, Plus, Send, Smile, X } from "lucide-react";
+import { ArrowDown, ArrowLeft, AudioLines, BookOpen, Check, Library, MessageCircle, Mic, Newspaper, Paperclip, Pause, Pin, Search, Send, Smile, UserPlus, Users, UsersRound, X } from "lucide-react";
+import { CircleStories } from "./circle-stories";
 import { CircleMessageReactions } from "./circle-message-reactions";
 import { CircleRoomSearch } from "./circle-room-search";
 import { BackButton } from "@/components/yaronetic/back-button";
@@ -116,6 +117,12 @@ function MessengerSession({ owner, openRoom, onThreadOpen }: { owner: string; op
   const [agent, setAgent] = useState<Awaited<ReturnType<typeof readAgentProfile>>>(null);
   const [friends, setFriends] = useState<Person[]>([]);
   const [requests, setRequests] = useState<Person[]>([]);
+  const [pendingRequests, setPendingRequests] = useState<ReadonlySet<string>>(() => new Set());
+  const requestLocks = useRef(new Set<string>());
+  const [pane, setPane] = useState<"chats" | "friends">("chats");
+  const [searchOpen, setSearchOpen] = useState(false);
+  const searchInput = useRef<HTMLInputElement>(null);
+  const searchButton = useRef<HTMLButtonElement>(null);
   const [query, setQuery] = useState("");
   const [found, setFound] = useState<FoundPerson[] | null>(null);
   const [roomId, setRoomId] = useState<string | null>(openRoom);
@@ -146,18 +153,25 @@ function MessengerSession({ owner, openRoom, onThreadOpen }: { owner: string; op
   useEffect(() => { onThreadOpen?.(Boolean(roomId)); }, [onThreadOpen, roomId]);
   useEffect(() => () => { onThreadOpen?.(false); }, [onThreadOpen]);
 
+  const listVersion = useRef(0);
+  const appliedListVersion = useRef(0);
   const refreshLists = useCallback(async () => {
+    const version = ++listVersion.current;
     try {
       const [nextRooms, nextFriends, nextRequests] = await Promise.all([
         listRooms(),
         listFriends(),
         listRequests(),
       ]);
+      if (version < appliedListVersion.current) return;
+      appliedListVersion.current = version;
       setRooms(nextRooms);
       setFriends(nextFriends);
       setRequests(nextRequests);
       setError(null);
     } catch (err) {
+      if (version < appliedListVersion.current) return;
+      appliedListVersion.current = version;
       setError(threadError(err, txNow({ ru: "Круг недоступен", en: "Circle is unavailable", kk: "Круг қолжетімсіз" })));
     }
   }, []);
@@ -215,6 +229,8 @@ function MessengerSession({ owner, openRoom, onThreadOpen }: { owner: string; op
       const room = await openDm({ data: person.id });
       setQuery("");
       setFound(null);
+      setSearchOpen(false);
+      setPane("chats");
       setRoomId(room.id);
       void refreshLists();
     } catch (err) {
@@ -225,33 +241,113 @@ function MessengerSession({ owner, openRoom, onThreadOpen }: { owner: string; op
     }
   }
 
+  async function updateFriend(person: Person, action: "request" | "accept" | "decline") {
+    const pending = requestLocks.current;
+    if (pending.has(person.id)) return;
+    pending.add(person.id);
+    setPendingRequests(new Set(pending));
+    try {
+      if (action === "request") {
+        await requestFriend({ data: person.id });
+        toast(tx({ ru: "Заявка отправлена", en: "Friend request sent", kk: "Достық сұрауы жіберілді" }));
+      } else {
+        await respondFriend({ data: { id: person.id, accept: action === "accept" } });
+        setRequests((list) => list.filter((request) => request.id !== person.id));
+      }
+      setFound((current) => current?.map((item) => item.id === person.id
+        ? { ...item, relation: action === "request" ? "pending-out" : action === "accept" ? "friend" : "none" }
+        : item) ?? null);
+      void refreshLists();
+    } catch (err) {
+      toast.error(threadError(err, tx({ ru: "Не удалось", en: "Could not complete the action", kk: "Әрекет орындалмады" })));
+    } finally {
+      pending.delete(person.id);
+      setPendingRequests(new Set(pending));
+    }
+  }
+
   const active = rooms.find((room) => room.id === roomId) ?? null;
+  const personal = rooms.filter((room) => room.kind === "dm");
+  const groups = rooms.filter((room) => room.kind === "group");
+  const searchLabel = tx({ ru: "Найти друга", en: "Find a friend", kk: "Дос табу" });
+  const roomsLabel = tx({ ru: "Диалоги", en: "Chats", kk: "Чаттар" });
+  const friendsLabel = tx({ ru: "Друзья", en: "Friends", kk: "Достар" });
+  const focusSearch = () => {
+    setSearchOpen(true);
+    if (searchOpen) searchInput.current?.focus();
+  };
+  const closeSearch = () => {
+    setSearchOpen(false);
+    setQuery("");
+    setFound(null);
+    searchButton.current?.focus();
+  };
+  useEffect(() => { if (searchOpen) searchInput.current?.focus(); }, [searchOpen]);
+  const selectPane = (next: "chats" | "friends") => {
+    if (next === pane) return;
+    haptic("selection");
+    setPane(next);
+    setSearchOpen(false);
+    setQuery("");
+    setFound(null);
+  };
+  const selectRoom = (id: string) => {
+    haptic("selection");
+    setRoomId(id);
+  };
 
   return (
     <div className="relative flex h-full min-h-0">
-      <div className={cn("flex min-h-0 w-full flex-col lg:w-72 lg:shrink-0 lg:border-r lg:border-line xl:w-80", roomId && "hidden lg:flex")}>
-        <div className="flex items-center gap-2 px-3 pt-3">
-          <input
-            id="circle-people"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder={tx({ ru: "Имя или почта друга", en: "Friend’s name or email", kk: "Достың аты немесе поштасы" })}
-            className="field"
-          />
-          <button
-            type="button"
-            className="press inline-flex size-11 shrink-0 items-center justify-center rounded-2xl border border-line text-muted"
-            aria-label={tx({ ru: "Новая группа", en: "New group", kk: "Жаңа топ" })}
-            onClick={() => setGroupOpen(true)}
-          >
-            <Plus className="size-4" />
-          </button>
-        </div>
-        <div className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
+      <div className={cn("flex min-h-0 w-full flex-col lg:w-[20rem] lg:shrink-0 lg:border-r lg:border-line xl:w-[23rem]", roomId && "hidden lg:flex")}>
+        <header className="shrink-0 border-b border-line bg-elev">
+          <div className="flex items-center gap-1.5 px-3 pt-3">
+            <div role="group" aria-label={tx({ ru: "Вкладки чата", en: "Chat views", kk: "Чат қойындылары" })} className="grid min-w-0 flex-1 grid-cols-2 gap-0.5 rounded-2xl border border-line bg-bg p-0.5">
+              {([{ id: "chats", label: roomsLabel, count: rooms.length + 1 }, { id: "friends", label: friendsLabel, count: friends.length }] as const).map(({ id, label, count }) => (
+                <button key={id} type="button" aria-pressed={pane === id} onClick={() => selectPane(id)}
+                  className={cn("press flex min-h-10 min-w-0 items-center justify-center gap-1 rounded-[0.85rem] px-1 text-[13px] font-medium", pane === id ? "bg-subtle text-fg shadow-sm" : "text-muted hover:text-fg")}>
+                  <span className="truncate">{label}</span>
+                  <span aria-hidden="true" className="shrink-0 text-[10px] tabular-nums text-muted">· {count > 99 ? "99+" : count}</span>
+                  <span className="sr-only">: {count}</span>
+                </button>
+              ))}
+            </div>
+            <button ref={searchButton} type="button" className={circleIcon} aria-label={searchLabel} title={searchLabel} aria-expanded={searchOpen} onClick={() => searchOpen ? closeSearch() : focusSearch()}>
+              <Search className="size-4" aria-hidden />
+            </button>
+            <button type="button" className={circleIcon}
+              aria-label={tx({ ru: "Новая группа", en: "New group", kk: "Жаңа топ" })}
+              title={tx({ ru: "Новая группа", en: "New group", kk: "Жаңа топ" })}
+              onClick={() => setGroupOpen(true)}>
+              <UsersRound className="size-4" aria-hidden />
+            </button>
+          </div>
+          {searchOpen ? (
+            <div className="flex gap-1.5 px-3 pt-2 pb-0.5">
+              <input
+                id="circle-people" ref={searchInput} value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                aria-label={searchLabel}
+                placeholder={tx({ ru: "Имя, @ник или почта", en: "Name, @handle or email", kk: "Аты, @лақап аты немесе пошта" })}
+                className="field min-w-0 flex-1"
+                onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); closeSearch(); } }}
+              />
+              <button type="button" className={circleIcon}
+                aria-label={tx({ ru: "Закрыть поиск", en: "Close search", kk: "Іздеуді жабу" })}
+                onClick={closeSearch}><X className="size-4" aria-hidden /></button>
+            </div>
+          ) : null}
+          <div data-no-swipe>
+            <CircleStories friends={friends} onFriend={(id) => {
+              const person = friends.find((friend) => friend.id === id);
+              if (person) void startWith(person);
+            }} />
+          </div>
+        </header>
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-3 py-3">
           {error && isNetworkError(error) ? <SectionUnavailable retry={() => void refreshLists()} /> : error ? <p className="px-2 py-2 text-sm text-danger">{loadError(error, txNow({ ru: "Круг недоступен", en: "Circle is unavailable", kk: "Круг қолжетімсіз" }))}</p> : null}
           {found ? (
-            <section className="mb-3">
-              <p className="px-2 py-1 text-xs text-faint">{tx({ ru: "Люди", en: "People", kk: "Адамдар" })}</p>
+            <section aria-label={tx({ ru: "Люди", en: "People", kk: "Адамдар" })}>
+              <CircleListLabel>{tx({ ru: "Люди", en: "People", kk: "Адамдар" })}</CircleListLabel>
               {found.length === 0 ? (
                 <p className="px-2 py-2 text-sm text-muted">{tx({ ru: "Никого не нашли.", en: "No people found.", kk: "Ешкім табылмады." })}</p>
               ) : (
@@ -268,31 +364,11 @@ function MessengerSession({ owner, openRoom, onThreadOpen }: { owner: string; op
                             ? tx({ ru: "Принять", en: "Accept", kk: "Қабылдау" })
                             : tx({ ru: "Добавить", en: "Add", kk: "Қосу" })
                     }
-                    disabled={person.relation === "pending-out" || (person.relation === "friend" && openingPerson !== null)}
+                    disabled={pendingRequests.has(person.id) || person.relation === "pending-out" || (person.relation === "friend" && openingPerson !== null)}
                     onClick={() => {
                       if (person.relation === "friend") void startWith(person);
-                      else if (person.relation === "pending-in") {
-                        void respondFriend({ data: { id: person.id, accept: true } })
-                          .then(() => {
-                            setFound((current) =>
-                              current?.map((item) => (item.id === person.id ? { ...item, relation: "friend" } : item)) ?? null,
-                            );
-                            return refreshLists();
-                          })
-                          .catch((err) => toast.error(threadError(err, txNow({ ru: "Не удалось", en: "Could not complete the action", kk: "Әрекет орындалмады" }))));
-                      } else if (person.relation === "none") {
-                        void requestFriend({ data: person.id })
-                          .then(() => {
-                            toast(txNow({ ru: "Заявка отправлена", en: "Friend request sent", kk: "Достық сұрауы жіберілді" }));
-                            setFound((current) =>
-                              current?.map((item) =>
-                                item.id === person.id ? { ...item, relation: "pending-out" } : item,
-                              ) ?? null,
-                            );
-                            void refreshLists();
-                          })
-                          .catch((err) => toast.error(threadError(err, txNow({ ru: "Не удалось", en: "Could not complete the action", kk: "Әрекет орындалмады" }))));
-                      }
+                      else if (person.relation === "pending-in") void updateFriend(person, "accept");
+                      else if (person.relation === "none") void updateFriend(person, "request");
                     }}
                   />
                 ))
@@ -300,35 +376,29 @@ function MessengerSession({ owner, openRoom, onThreadOpen }: { owner: string; op
             </section>
           ) : null}
           {requests.length > 0 ? (
-            <section className="mb-3">
-              <p className="px-2 py-1 text-xs text-faint">{tx({ ru: "Заявки в друзья", en: "Friend requests", kk: "Достық сұраулары" })}</p>
+            <section aria-label={tx({ ru: "Заявки в друзья", en: "Friend requests", kk: "Достық сұраулары" })} className="space-y-1.5">
+              <CircleListLabel>{tx({ ru: "Заявки в друзья", en: "Friend requests", kk: "Достық сұраулары" })}</CircleListLabel>
               {requests.map((person) => (
-                <div key={person.id} className="flex items-center gap-1 px-1">
+                <div key={person.id} className="flex items-center gap-2 rounded-2xl border border-line bg-bg px-2 py-1">
                   <Avatar name={person.name} image={person.image} userId={person.id} />
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm">{person.name}</p>
                   </div>
                   <button
                     type="button"
-                    className="press inline-flex size-9 items-center justify-center rounded-xl bg-accent text-accent-fg"
+                    className="press inline-flex size-11 shrink-0 items-center justify-center rounded-xl bg-accent text-accent-fg disabled:opacity-40"
                     aria-label={tx({ ru: "Принять", en: "Accept", kk: "Қабылдау" })}
-                    onClick={() =>
-                      void respondFriend({ data: { id: person.id, accept: true } })
-                        .then(() => refreshLists())
-                        .catch((err) => toast.error(threadError(err, txNow({ ru: "Не удалось", en: "Could not complete the action", kk: "Әрекет орындалмады" }))))
-                    }
+                    disabled={pendingRequests.has(person.id)}
+                    onClick={() => void updateFriend(person, "accept")}
                   >
                     <Check className="size-4" />
                   </button>
                   <button
                     type="button"
-                    className="press inline-flex size-9 items-center justify-center rounded-xl text-muted"
+                    className="press inline-flex size-11 shrink-0 items-center justify-center rounded-xl text-muted disabled:opacity-40"
                     aria-label={tx({ ru: "Отклонить", en: "Decline", kk: "Қабылдамау" })}
-                    onClick={() =>
-                      void respondFriend({ data: { id: person.id, accept: false } })
-                        .then(() => refreshLists())
-                        .catch((err) => toast.error(threadError(err, txNow({ ru: "Не удалось", en: "Could not complete the action", kk: "Әрекет орындалмады" }))))
-                    }
+                    disabled={pendingRequests.has(person.id)}
+                    onClick={() => void updateFriend(person, "decline")}
                   >
                     <X className="size-4" />
                   </button>
@@ -336,69 +406,91 @@ function MessengerSession({ owner, openRoom, onThreadOpen }: { owner: string; op
               ))}
             </section>
           ) : null}
-          <section>
-            <p className="px-2 py-1 text-xs text-faint">{tx({ ru: "Диалоги", en: "Chats", kk: "Чаттар" })}</p>
-            <button type="button" className={cn("press mb-1 flex w-full items-center gap-2 rounded-2xl px-2 py-2 text-left hover:bg-subtle", roomId === AGENT_ROOM_ID && "bg-subtle")} onClick={() => setRoomId(AGENT_ROOM_ID)}>
-              <span className="shrink-0">
-                <PersonFace name="VVVion Agent" image={agent?.image} userId={agent?.id} size={40} pressable={false} />
-              </span>
-              <span>
-                <span className="block text-sm font-medium">VVVion Agent</span>
-                <span className="block text-xs text-faint">{tx({ ru: "Объявления и уведомления", en: "Announcements and notifications", kk: "Хабарландырулар мен ескертулер" })}</span>
-              </span>
-            </button>
-            {rooms.length === 0 ? (
-              <p className="px-2 py-3 text-sm text-muted">
-                {tx({ ru: "Найдите друга по имени или почте, примите заявку — и можно писать, слать фото, стикеры и голосовые.", en: "Find friends by name or email to send messages, photos, stickers and voice notes.", kk: "Хабарлама, фото, стикер және дауыстық жазба жіберу үшін достарыңызды аты немесе поштасы арқылы табыңыз." })}
-              </p>
-            ) : (
-              rooms.map((room) => (
-                <button
-                  key={room.id}
-                  type="button"
-                  onClick={() => {
-                    haptic("selection");
-                    setRoomId(room.id);
-                  }}
-                  className={cn(
-                    "press flex w-full items-center gap-2 rounded-2xl px-2 py-2 text-left",
-                    room.id === roomId ? "bg-subtle" : "hover:bg-subtle",
-                  )}
-                >
-                  <Avatar name={room.title} image={room.image} userId={room.peerId} />
-                  <span className="min-w-0 flex-1">
-                    <span className="flex items-baseline gap-2">
-                      <span className="truncate text-sm font-medium">{room.title}</span>
-                      <span className="ml-auto shrink-0 text-xs text-faint">{threadDate(room.at, lang, "list")}</span>
-                    </span>
-                    <span className="block truncate text-xs text-faint">{room.preview}</span>
+          {!found && pane === "chats" ? (
+            <>
+              <section className="space-y-2" aria-label={tx({ ru: "Закреплено", en: "Pinned", kk: "Бекітілген" })}>
+                <CircleListLabel><Pin className="size-3.5" aria-hidden />{tx({ ru: "Закреплено", en: "Pinned", kk: "Бекітілген" })}</CircleListLabel>
+                <button type="button" aria-current={roomId === AGENT_ROOM_ID ? "true" : undefined}
+                  className={cn("press flex min-h-16 w-full items-center gap-2.5 rounded-[1.25rem] border border-line bg-bg px-2.5 py-2 text-start hover:bg-subtle", roomId === AGENT_ROOM_ID && "border-accent/50 bg-accent/10")}
+                  onClick={() => selectRoom(AGENT_ROOM_ID)}>
+                  <span className="grid size-11 shrink-0 place-items-center rounded-full border border-accent/65 bg-accent/12 text-sm font-semibold text-accent" aria-hidden="true">
+                    {agent?.image ? <PersonFace name="VVVion Agent" image={agent.image} size={39} pressable={false} /> : "AI"}
                   </span>
-                  {room.unread > 0 ? (
-                    <span className="grid min-w-5 place-items-center rounded-full bg-accent px-1.5 text-xs font-medium text-accent-fg">
-                      {room.unread > 9 ? "9+" : room.unread}
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-semibold">VVVion Agent</span>
+                    <span className="mt-0.5 block text-xs leading-snug text-muted">
+                      {tx({ ru: "Объявления и уведомления", en: "Announcements and notifications", kk: "Хабарландырулар мен ескертулер" })}
                     </span>
-                  ) : null}
+                  </span>
+                  <span className="max-w-[7rem] shrink-0 truncate rounded-full bg-accent/12 px-2 py-0.5 text-[10px] font-semibold text-accent">
+                    {tx({ ru: "Система", en: "System", kk: "Жүйе" })}
+                  </span>
                 </button>
-              ))
-            )}
-          </section>
-          {!found ? (
-            <section className="mt-3">
-              <div className="flex items-center justify-between px-2">
-                <p className="py-1 text-xs text-faint">{tx({ ru: "Друзья", en: "Friends", kk: "Достар" })}</p>
-                <CircleContacts onChanged={() => void refreshLists()} />
+              </section>
+              {([[personal, tx({ ru: "Личные чаты", en: "Direct chats", kk: "Жеке чаттар" })], [groups, tx({ ru: "Группы", en: "Groups", kk: "Топтар" })]] as const).map(([list, label]) => (
+                list.length > 0 ? <section className="space-y-2" aria-label={label} key={label}>
+                  <CircleListLabel>{label}</CircleListLabel>
+                  <ul className="space-y-1.5">
+                    {list.map((room) => (
+                      <li key={room.id}>
+                        <button type="button" onClick={() => selectRoom(room.id)} aria-current={room.id === roomId ? "true" : undefined}
+                          className={cn("press flex min-h-16 w-full items-center gap-2.5 rounded-[1.25rem] border border-line bg-bg px-2.5 py-2 text-start hover:bg-subtle",
+                            room.id === roomId ? "border-accent/55 bg-accent/10" : room.unread > 0 && "border-accent/35 bg-accent/6")}>
+                          <span className="shrink-0"><PersonFace name={room.title} image={room.image} userId={room.peerId} size={40} pressable={false} /></span>
+                          <span className="min-w-0 flex-1">
+                            <span className="flex items-baseline gap-1.5">
+                              <span className="min-w-0 flex-1 truncate text-sm font-semibold">{room.title}</span>
+                              <span className="shrink-0 text-[11px] text-muted">{threadDate(room.at, lang, "list")}</span>
+                            </span>
+                            <span className="mt-0.5 flex min-w-0 items-center gap-2">
+                              <span className="flex-1 truncate text-xs text-muted">{room.preview}</span>
+                              {room.unread > 0 ? <span className="size-2 shrink-0 rounded-full bg-accent" aria-hidden="true" /> : null}
+                            </span>
+                          </span>
+                          {room.unread > 0 ? <span className="sr-only">
+                            {tx({ ru: `Непрочитанных: ${room.unread}`, en: `Unread: ${room.unread}`, kk: `Оқылмаған: ${room.unread}` })}
+                          </span> : null}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </section> : null
+              ))}
+              {rooms.length === 0 && loadedRooms && !error ? (
+                <div className="rounded-[1.25rem] border border-dashed border-line px-3 py-4 text-center">
+                  <MessageCircle className="mx-auto mb-1.5 size-5 text-muted" aria-hidden />
+                  <p className="text-sm font-medium">{tx({ ru: "Личных чатов пока нет", en: "No chats yet", kk: "Әзірге чат жоқ" })}</p>
+                  <button type="button" className="press mt-1 min-h-11 rounded-xl px-2 text-xs font-semibold text-accent" onClick={focusSearch}>{searchLabel}</button>
+                </div>
+              ) : null}
+            </>
+          ) : null}
+          {!found && pane === "friends" ? (
+            <section aria-label={friendsLabel} className="space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-1.5">
+                <CircleListLabel><Users className="size-3.5" aria-hidden />{friendsLabel}</CircleListLabel>
+                <CircleContacts showLabel onChanged={() => void refreshLists()} />
               </div>
               {friends.map((person) => (
-                <div key={person.id} className="flex items-center gap-1 pr-1">
+                <div key={person.id} className="flex items-center gap-1 rounded-[1.25rem] border border-line bg-bg pr-1">
                   <div className="min-w-0 flex-1">
                     <PersonRow person={person} action={openingPerson === person.id ? tx({ ru: "Открываем…", en: "Opening…", kk: "Ашылуда…" }) : tx({ ru: "Написать", en: "Message", kk: "Жазу" })} disabled={openingPerson !== null} onClick={() => void startWith(person)} />
                   </div>
-                  <CircleContacts peerId={person.id} onChanged={() => {
-                    if (rooms.find(r => r.id === roomId)?.peerId === person.id) closeRoom();
+                  <CircleContacts peerId={person.id} peerName={person.name} onChanged={() => {
+                    if (active?.peerId === person.id) closeRoom();
                     else void refreshLists();
                   }} />
                 </div>
               ))}
+              {friends.length === 0 && loadedRooms && !error ? (
+                <div className="rounded-[1.25rem] border border-dashed border-line px-3 py-4 text-center">
+                  <p className="text-sm font-medium">{tx({ ru: "Здесь будут ваши друзья", en: "Your friends will appear here", kk: "Достарыңыз осы жерде көрінеді" })}</p>
+                  <p className="mt-1 text-xs leading-relaxed text-muted">{tx({ ru: "Найдите человека и отправьте заявку", en: "Find someone and send a request", kk: "Адамды тауып, сұрау жіберіңіз" })}</p>
+                </div>
+              ) : null}
+              <button type="button" className="press flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl border border-line px-3 text-xs font-semibold text-accent hover:bg-subtle" onClick={focusSearch}>
+                <UserPlus className="size-4" aria-hidden />{searchLabel}
+              </button>
             </section>
           ) : null}
         </div>
@@ -457,6 +549,12 @@ function MessengerSession({ owner, openRoom, onThreadOpen }: { owner: string; op
   );
 }
 
+const circleIcon = "press inline-grid size-11 shrink-0 place-items-center rounded-2xl border border-line text-muted hover:bg-subtle";
+
+function CircleListLabel({ children }: { children: ReactNode }) {
+  return <h2 className="flex items-center gap-1.5 px-0.5 text-[10px] font-semibold tracking-[0.15em] text-muted uppercase">{children}</h2>;
+}
+
 function PersonRow({
   person,
   action,
@@ -478,7 +576,7 @@ function PersonRow({
       <button
         type="button"
         disabled={disabled}
-        className="press h-9 shrink-0 rounded-xl border border-line px-2.5 text-xs text-muted disabled:opacity-40"
+        className="press min-h-11 shrink-0 rounded-xl border border-line px-2 text-xs text-muted hover:bg-subtle disabled:opacity-40"
         onClick={onClick}
       >
         {action}

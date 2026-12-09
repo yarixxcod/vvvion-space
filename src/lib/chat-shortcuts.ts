@@ -21,6 +21,9 @@ export function useChatShortcuts(api: Api) {
       const typing = !!target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable);
       const composer = target?.id === "composer";
       if (event.key === "Escape") {
+        // Modal libraries can already dismiss their topmost layer during
+        // document capture. Do not pop the containing Circle on that same key.
+        if (event.defaultPrevented) return;
         if (closeTopLayer()) {
           event.preventDefault();
           return;

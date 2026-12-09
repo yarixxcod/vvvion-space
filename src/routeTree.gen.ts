@@ -66,6 +66,7 @@ import { Route as ApiCalendarParseRouteImport } from './routes/api/calendar/pars
 import { Route as ApiCalendarPrefsRouteImport } from './routes/api/calendar/prefs'
 import { Route as ApiCalendarSearchRouteImport } from './routes/api/calendar/search'
 import { Route as ApiCircleFileIdRouteImport } from './routes/api/circle-file/$id'
+import { Route as ApiCircleStoriesRouteImport } from './routes/api/circle/stories'
 import { Route as ApiCronCryptopayReconcileRouteImport } from './routes/api/cron/cryptopay-reconcile'
 import { Route as ApiDiskIdRouteImport } from './routes/api/disk/$id'
 import { Route as ApiMegaIdRouteImport } from './routes/api/mega/$id'
@@ -89,6 +90,7 @@ import { Route as V1MessagesCount_tokensRouteImport } from './routes/v1/messages
 import { Route as V1ResponsesIdRouteImport } from './routes/v1/responses/$id'
 import { Route as ApiBooksSharedTokenRouteImport } from './routes/api/books/shared/$token'
 import { Route as ApiCalendarEventsIdRouteImport } from './routes/api/calendar/events/$id'
+import { Route as ApiCircleStoriesIdRouteImport } from './routes/api/circle/stories/$id'
 import { Route as ApiDTokenIdRouteImport } from './routes/api/d/$token/$id'
 import { Route as ApiMobileV1BankRouteImport } from './routes/api/mobile/v1/bank'
 import { Route as ApiMobileV1ChatRouteImport } from './routes/api/mobile/v1/chat'
@@ -104,6 +106,8 @@ import { Route as ApiPostShareTokenIdRouteImport } from './routes/api/post-share
 import { Route as ApiVpnTokenAccountRouteImport } from './routes/api/vpn/$token.account'
 import { Route as ApiVubliTopupIdRouteImport } from './routes/api/vubli/topup/$id'
 import { Route as ApiWebhooksCryptopaySecretRouteImport } from './routes/api/webhooks/cryptopay/$secret'
+import { Route as ApiCircleStoriesIdViewRouteImport } from './routes/api/circle/stories/$id/view'
+import { Route as ApiCircleStoriesIdViewsRouteImport } from './routes/api/circle/stories/$id/views'
 import { Route as ApiMobileV1AppsWidgetsRouteImport } from './routes/api/mobile/v1/apps/widgets'
 import { Route as ApiMobileV1ChatStopRouteImport } from './routes/api/mobile/v1/chat/stop'
 import { Route as ApiMobileV1ConnectConfigRouteImport } from './routes/api/mobile/v1/connect/config'
@@ -400,6 +404,11 @@ const ApiCircleFileIdRoute = ApiCircleFileIdRouteImport.update({
   path: '/$id',
   getParentRoute: () => ApiCircleFileRoute,
 } as any)
+const ApiCircleStoriesRoute = ApiCircleStoriesRouteImport.update({
+  id: '/api/circle/stories',
+  path: '/api/circle/stories',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiCronCryptopayReconcileRoute =
   ApiCronCryptopayReconcileRouteImport.update({
     id: '/api/cron/cryptopay-reconcile',
@@ -516,6 +525,11 @@ const ApiCalendarEventsIdRoute = ApiCalendarEventsIdRouteImport.update({
   path: '/$id',
   getParentRoute: () => ApiCalendarEventsRouteRoute,
 } as any)
+const ApiCircleStoriesIdRoute = ApiCircleStoriesIdRouteImport.update({
+  id: '/$id',
+  path: '/$id',
+  getParentRoute: () => ApiCircleStoriesRoute,
+} as any)
 const ApiDTokenIdRoute = ApiDTokenIdRouteImport.update({
   id: '/api/d/$token/$id',
   path: '/api/d/$token/$id',
@@ -592,6 +606,16 @@ const ApiWebhooksCryptopaySecretRoute =
     path: '/api/webhooks/cryptopay/$secret',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiCircleStoriesIdViewRoute = ApiCircleStoriesIdViewRouteImport.update({
+  id: '/view',
+  path: '/view',
+  getParentRoute: () => ApiCircleStoriesIdRoute,
+} as any)
+const ApiCircleStoriesIdViewsRoute = ApiCircleStoriesIdViewsRouteImport.update({
+  id: '/views',
+  path: '/views',
+  getParentRoute: () => ApiCircleStoriesIdRoute,
+} as any)
 const ApiMobileV1AppsWidgetsRoute = ApiMobileV1AppsWidgetsRouteImport.update({
   id: '/api/mobile/v1/apps/widgets',
   path: '/api/mobile/v1/apps/widgets',
@@ -707,6 +731,7 @@ export interface FileRoutesByFullPath {
   '/api/calendar/prefs': typeof ApiCalendarPrefsRoute
   '/api/calendar/search': typeof ApiCalendarSearchRoute
   '/api/circle-file/$id': typeof ApiCircleFileIdRoute
+  '/api/circle/stories': typeof ApiCircleStoriesRouteWithChildren
   '/api/cron/cryptopay-reconcile': typeof ApiCronCryptopayReconcileRoute
   '/api/disk/$id': typeof ApiDiskIdRoute
   '/api/mega/$id': typeof ApiMegaIdRoute
@@ -731,6 +756,7 @@ export interface FileRoutesByFullPath {
   '/api/mobile/v1/feed': typeof ApiMobileV1FeedRouteRouteWithChildren
   '/api/books/shared/$token': typeof ApiBooksSharedTokenRoute
   '/api/calendar/events/$id': typeof ApiCalendarEventsIdRoute
+  '/api/circle/stories/$id': typeof ApiCircleStoriesIdRouteWithChildren
   '/api/d/$token/$id': typeof ApiDTokenIdRoute
   '/api/mobile/v1/bank': typeof ApiMobileV1BankRoute
   '/api/mobile/v1/chat': typeof ApiMobileV1ChatRouteWithChildren
@@ -746,6 +772,8 @@ export interface FileRoutesByFullPath {
   '/api/vubli/topup/$id': typeof ApiVubliTopupIdRouteWithChildren
   '/api/webhooks/cryptopay/$secret': typeof ApiWebhooksCryptopaySecretRoute
   '/api/mobile/v1/play/books': typeof ApiMobileV1PlayBooksRouteRouteWithChildren
+  '/api/circle/stories/$id/view': typeof ApiCircleStoriesIdViewRoute
+  '/api/circle/stories/$id/views': typeof ApiCircleStoriesIdViewsRoute
   '/api/mobile/v1/apps/widgets': typeof ApiMobileV1AppsWidgetsRoute
   '/api/mobile/v1/chat/stop': typeof ApiMobileV1ChatStopRoute
   '/api/mobile/v1/connect/config': typeof ApiMobileV1ConnectConfigRoute
@@ -814,6 +842,7 @@ export interface FileRoutesByTo {
   '/api/calendar/prefs': typeof ApiCalendarPrefsRoute
   '/api/calendar/search': typeof ApiCalendarSearchRoute
   '/api/circle-file/$id': typeof ApiCircleFileIdRoute
+  '/api/circle/stories': typeof ApiCircleStoriesRouteWithChildren
   '/api/cron/cryptopay-reconcile': typeof ApiCronCryptopayReconcileRoute
   '/api/disk/$id': typeof ApiDiskIdRoute
   '/api/mega/$id': typeof ApiMegaIdRoute
@@ -838,6 +867,7 @@ export interface FileRoutesByTo {
   '/api/mobile/v1/feed': typeof ApiMobileV1FeedRouteRouteWithChildren
   '/api/books/shared/$token': typeof ApiBooksSharedTokenRoute
   '/api/calendar/events/$id': typeof ApiCalendarEventsIdRoute
+  '/api/circle/stories/$id': typeof ApiCircleStoriesIdRouteWithChildren
   '/api/d/$token/$id': typeof ApiDTokenIdRoute
   '/api/mobile/v1/bank': typeof ApiMobileV1BankRoute
   '/api/mobile/v1/chat': typeof ApiMobileV1ChatRouteWithChildren
@@ -853,6 +883,8 @@ export interface FileRoutesByTo {
   '/api/vubli/topup/$id': typeof ApiVubliTopupIdRouteWithChildren
   '/api/webhooks/cryptopay/$secret': typeof ApiWebhooksCryptopaySecretRoute
   '/api/mobile/v1/play/books': typeof ApiMobileV1PlayBooksRouteRouteWithChildren
+  '/api/circle/stories/$id/view': typeof ApiCircleStoriesIdViewRoute
+  '/api/circle/stories/$id/views': typeof ApiCircleStoriesIdViewsRoute
   '/api/mobile/v1/apps/widgets': typeof ApiMobileV1AppsWidgetsRoute
   '/api/mobile/v1/chat/stop': typeof ApiMobileV1ChatStopRoute
   '/api/mobile/v1/connect/config': typeof ApiMobileV1ConnectConfigRoute
@@ -922,6 +954,7 @@ export interface FileRoutesById {
   '/api/calendar/prefs': typeof ApiCalendarPrefsRoute
   '/api/calendar/search': typeof ApiCalendarSearchRoute
   '/api/circle-file/$id': typeof ApiCircleFileIdRoute
+  '/api/circle/stories': typeof ApiCircleStoriesRouteWithChildren
   '/api/cron/cryptopay-reconcile': typeof ApiCronCryptopayReconcileRoute
   '/api/disk/$id': typeof ApiDiskIdRoute
   '/api/mega/$id': typeof ApiMegaIdRoute
@@ -946,6 +979,7 @@ export interface FileRoutesById {
   '/api/mobile/v1/feed': typeof ApiMobileV1FeedRouteRouteWithChildren
   '/api/books/shared/$token': typeof ApiBooksSharedTokenRoute
   '/api/calendar/events/$id': typeof ApiCalendarEventsIdRoute
+  '/api/circle/stories/$id': typeof ApiCircleStoriesIdRouteWithChildren
   '/api/d/$token/$id': typeof ApiDTokenIdRoute
   '/api/mobile/v1/bank': typeof ApiMobileV1BankRoute
   '/api/mobile/v1/chat': typeof ApiMobileV1ChatRouteWithChildren
@@ -961,6 +995,8 @@ export interface FileRoutesById {
   '/api/vubli/topup/$id': typeof ApiVubliTopupIdRouteWithChildren
   '/api/webhooks/cryptopay/$secret': typeof ApiWebhooksCryptopaySecretRoute
   '/api/mobile/v1/play/books': typeof ApiMobileV1PlayBooksRouteRouteWithChildren
+  '/api/circle/stories/$id/view': typeof ApiCircleStoriesIdViewRoute
+  '/api/circle/stories/$id/views': typeof ApiCircleStoriesIdViewsRoute
   '/api/mobile/v1/apps/widgets': typeof ApiMobileV1AppsWidgetsRoute
   '/api/mobile/v1/chat/stop': typeof ApiMobileV1ChatStopRoute
   '/api/mobile/v1/connect/config': typeof ApiMobileV1ConnectConfigRoute
@@ -1031,6 +1067,7 @@ export interface FileRouteTypes {
     | '/api/calendar/prefs'
     | '/api/calendar/search'
     | '/api/circle-file/$id'
+    | '/api/circle/stories'
     | '/api/cron/cryptopay-reconcile'
     | '/api/disk/$id'
     | '/api/mega/$id'
@@ -1055,6 +1092,7 @@ export interface FileRouteTypes {
     | '/api/mobile/v1/feed'
     | '/api/books/shared/$token'
     | '/api/calendar/events/$id'
+    | '/api/circle/stories/$id'
     | '/api/d/$token/$id'
     | '/api/mobile/v1/bank'
     | '/api/mobile/v1/chat'
@@ -1070,6 +1108,8 @@ export interface FileRouteTypes {
     | '/api/vubli/topup/$id'
     | '/api/webhooks/cryptopay/$secret'
     | '/api/mobile/v1/play/books'
+    | '/api/circle/stories/$id/view'
+    | '/api/circle/stories/$id/views'
     | '/api/mobile/v1/apps/widgets'
     | '/api/mobile/v1/chat/stop'
     | '/api/mobile/v1/connect/config'
@@ -1138,6 +1178,7 @@ export interface FileRouteTypes {
     | '/api/calendar/prefs'
     | '/api/calendar/search'
     | '/api/circle-file/$id'
+    | '/api/circle/stories'
     | '/api/cron/cryptopay-reconcile'
     | '/api/disk/$id'
     | '/api/mega/$id'
@@ -1162,6 +1203,7 @@ export interface FileRouteTypes {
     | '/api/mobile/v1/feed'
     | '/api/books/shared/$token'
     | '/api/calendar/events/$id'
+    | '/api/circle/stories/$id'
     | '/api/d/$token/$id'
     | '/api/mobile/v1/bank'
     | '/api/mobile/v1/chat'
@@ -1177,6 +1219,8 @@ export interface FileRouteTypes {
     | '/api/vubli/topup/$id'
     | '/api/webhooks/cryptopay/$secret'
     | '/api/mobile/v1/play/books'
+    | '/api/circle/stories/$id/view'
+    | '/api/circle/stories/$id/views'
     | '/api/mobile/v1/apps/widgets'
     | '/api/mobile/v1/chat/stop'
     | '/api/mobile/v1/connect/config'
@@ -1245,6 +1289,7 @@ export interface FileRouteTypes {
     | '/api/calendar/prefs'
     | '/api/calendar/search'
     | '/api/circle-file/$id'
+    | '/api/circle/stories'
     | '/api/cron/cryptopay-reconcile'
     | '/api/disk/$id'
     | '/api/mega/$id'
@@ -1269,6 +1314,7 @@ export interface FileRouteTypes {
     | '/api/mobile/v1/feed'
     | '/api/books/shared/$token'
     | '/api/calendar/events/$id'
+    | '/api/circle/stories/$id'
     | '/api/d/$token/$id'
     | '/api/mobile/v1/bank'
     | '/api/mobile/v1/chat'
@@ -1284,6 +1330,8 @@ export interface FileRouteTypes {
     | '/api/vubli/topup/$id'
     | '/api/webhooks/cryptopay/$secret'
     | '/api/mobile/v1/play/books'
+    | '/api/circle/stories/$id/view'
+    | '/api/circle/stories/$id/views'
     | '/api/mobile/v1/apps/widgets'
     | '/api/mobile/v1/chat/stop'
     | '/api/mobile/v1/connect/config'
@@ -1343,6 +1391,7 @@ export interface RootRouteChildren {
   ApiAvatarUserIdRoute: typeof ApiAvatarUserIdRoute
   ApiBackupManifestRoute: typeof ApiBackupManifestRoute
   ApiBackupReportRoute: typeof ApiBackupReportRoute
+  ApiCircleStoriesRoute: typeof ApiCircleStoriesRouteWithChildren
   ApiCronCryptopayReconcileRoute: typeof ApiCronCryptopayReconcileRoute
   ApiPostFileIdRoute: typeof ApiPostFileIdRoute
   ApiPushCronRoute: typeof ApiPushCronRoute
@@ -1780,6 +1829,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiCircleFileIdRouteImport
       parentRoute: typeof ApiCircleFileRoute
     }
+    '/api/circle/stories': {
+      id: '/api/circle/stories'
+      path: '/api/circle/stories'
+      fullPath: '/api/circle/stories'
+      preLoaderRoute: typeof ApiCircleStoriesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/cron/cryptopay-reconcile': {
       id: '/api/cron/cryptopay-reconcile'
       path: '/api/cron/cryptopay-reconcile'
@@ -1941,6 +1997,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiCalendarEventsIdRouteImport
       parentRoute: typeof ApiCalendarEventsRouteRoute
     }
+    '/api/circle/stories/$id': {
+      id: '/api/circle/stories/$id'
+      path: '/$id'
+      fullPath: '/api/circle/stories/$id'
+      preLoaderRoute: typeof ApiCircleStoriesIdRouteImport
+      parentRoute: typeof ApiCircleStoriesRoute
+    }
     '/api/d/$token/$id': {
       id: '/api/d/$token/$id'
       path: '/api/d/$token/$id'
@@ -2045,6 +2108,20 @@ declare module '@tanstack/react-router' {
       fullPath: '/api/webhooks/cryptopay/$secret'
       preLoaderRoute: typeof ApiWebhooksCryptopaySecretRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/api/circle/stories/$id/view': {
+      id: '/api/circle/stories/$id/view'
+      path: '/view'
+      fullPath: '/api/circle/stories/$id/view'
+      preLoaderRoute: typeof ApiCircleStoriesIdViewRouteImport
+      parentRoute: typeof ApiCircleStoriesIdRoute
+    }
+    '/api/circle/stories/$id/views': {
+      id: '/api/circle/stories/$id/views'
+      path: '/views'
+      fullPath: '/api/circle/stories/$id/views'
+      preLoaderRoute: typeof ApiCircleStoriesIdViewsRouteImport
+      parentRoute: typeof ApiCircleStoriesIdRoute
     }
     '/api/mobile/v1/apps/widgets': {
       id: '/api/mobile/v1/apps/widgets'
@@ -2232,6 +2309,30 @@ const V1ResponsesRouteWithChildren = V1ResponsesRoute._addFileChildren(
   V1ResponsesRouteChildren,
 )
 
+interface ApiCircleStoriesIdRouteChildren {
+  ApiCircleStoriesIdViewRoute: typeof ApiCircleStoriesIdViewRoute
+  ApiCircleStoriesIdViewsRoute: typeof ApiCircleStoriesIdViewsRoute
+}
+
+const ApiCircleStoriesIdRouteChildren: ApiCircleStoriesIdRouteChildren = {
+  ApiCircleStoriesIdViewRoute: ApiCircleStoriesIdViewRoute,
+  ApiCircleStoriesIdViewsRoute: ApiCircleStoriesIdViewsRoute,
+}
+
+const ApiCircleStoriesIdRouteWithChildren =
+  ApiCircleStoriesIdRoute._addFileChildren(ApiCircleStoriesIdRouteChildren)
+
+interface ApiCircleStoriesRouteChildren {
+  ApiCircleStoriesIdRoute: typeof ApiCircleStoriesIdRouteWithChildren
+}
+
+const ApiCircleStoriesRouteChildren: ApiCircleStoriesRouteChildren = {
+  ApiCircleStoriesIdRoute: ApiCircleStoriesIdRouteWithChildren,
+}
+
+const ApiCircleStoriesRouteWithChildren =
+  ApiCircleStoriesRoute._addFileChildren(ApiCircleStoriesRouteChildren)
+
 interface ApiVpnTokenRouteChildren {
   ApiVpnTokenAccountRoute: typeof ApiVpnTokenAccountRoute
 }
@@ -2355,6 +2456,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAvatarUserIdRoute: ApiAvatarUserIdRoute,
   ApiBackupManifestRoute: ApiBackupManifestRoute,
   ApiBackupReportRoute: ApiBackupReportRoute,
+  ApiCircleStoriesRoute: ApiCircleStoriesRouteWithChildren,
   ApiCronCryptopayReconcileRoute: ApiCronCryptopayReconcileRoute,
   ApiPostFileIdRoute: ApiPostFileIdRoute,
   ApiPushCronRoute: ApiPushCronRoute,
