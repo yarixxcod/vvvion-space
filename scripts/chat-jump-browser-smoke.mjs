@@ -1,0 +1,58 @@
+// Loopback only; seed a long response without calling any model provider.
+import assert from "node:assert/strict";
+import { chromium } from "playwright";
+import { checkedUrl } from "./browser-guard.mjs";
+
+const base = new URL(checkedUrl(process.argv[2] || "http://127.0.0.1:8080/"));
+assert.ok(["127.0.0.1", "localhost", "[::1]"].includes(base.hostname));
+const browser = await chromium.launch({
+  executablePath: process.env.CHROMIUM_PATH || undefined,
+  args: ["--no-sandbox", "--disable-dev-shm-usage"],
+});
+
+try {
+  const colors = [];
+  for (const [colorScheme, reducedMotion] of [["dark", "reduce"], ["light", "no-preference"]]) {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme, reducedMotion, serviceWorkers: "block" });
+    await ctx.addInitScript(theme => localStorage.setItem("yaronetic.theme", theme), colorScheme);
+    await ctx.route("**/*", route => {
+      const req = route.request();
+      const url = new URL(req.url());
+      if (url.origin !== base.origin) return route.abort();
+      if (url.pathname !== "/api/chat") return route.continue();
+      if (req.method() !== "POST") return route.fulfill({ json: { ok: true, limited: true, remaining: 3 } });
+      const answer = Array.from({ length: 70 }, (_, i) => `Абзац ${i + 1}. Проверка прокрутки.`).join("\n\n");
+      return route.fulfill({ contentType: "text/event-stream", body: `event: delta\ndata: ${JSON.stringify({ text: answer })}\n\nevent: done\ndata: {}\n\n` });
+    });
+    const page = await ctx.newPage();
+    await page.goto(new URL("/?lang=ru", base).href);
+    await page.locator("#composer").fill("Проверка указателя");
+    await page.getByRole("button", { name: "Отправить", exact: true }).filter({ visible: true }).click();
+    await page.getByText("Абзац 70. Проверка прокрутки.", { exact: true }).waitFor();
+    const transcript = page.locator("[data-chat-transcript]");
+    const jump = page.getByRole("button", { name: "К последнему", exact: true });
+    await transcript.focus();
+    await page.keyboard.press("Home");
+    await jump.waitFor({ state: "visible" });
+    const glass = await jump.evaluate((button) => {
+      const css = getComputedStyle(button);
+      return { color: css.color, background: css.backgroundColor, blur: css.backdropFilter, height: button.getBoundingClientRect().height };
+    });
+    assert.ok(glass.height >= 48);
+    assert.match(glass.blur, /blur/);
+    colors.push(glass.color);
+    await jump.focus();
+    await page.keyboard.press("Enter");
+    await jump.waitFor({ state: "hidden" });
+    assert.equal(await transcript.evaluate(node => node === document.activeElement), true);
+    await page.waitForFunction(() => {
+      const node = document.querySelector("[data-chat-transcript]");
+      return node && node.scrollHeight - node.clientHeight - node.scrollTop <= 4;
+    });
+    await ctx.close();
+  }
+  assert.notEqual(colors[0], colors[1]);
+  console.log("Jump to latest: mobile glass in light/dark, 48px target, keyboard focus, reduced/smooth scroll passed.");
+} finally {
+  await browser.close();
+}

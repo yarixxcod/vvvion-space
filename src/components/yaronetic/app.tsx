@@ -699,7 +699,7 @@ export function App({
                 value={studio.draft}
                 onChange={studio.setDraft}
                 streaming={streamingHere}
-                disabled={builtinLocked || (studio.guestQuotaExhausted && !streamingHere)}
+                disabled={isPending || !studio.draftReady || builtinLocked || (studio.guestQuotaExhausted && !streamingHere)}
                 imageMode={studio.imageMode}
                 webMode={studio.webMode}
                 scenarioMode={studio.scenarioMode}
@@ -717,7 +717,7 @@ export function App({
                 onReasoning={studio.setReasoning}
                 ask={studio.askMode}
                 onAsk={studio.setAskMode}
-                modelSlot={<MobileModel studio={studio} plain />}
+                modelSlot={(badge) => <MobileModel studio={studio} settings={{ badge }} />}
                 sectionOpen={circle}
                 roleLabel={personaShop?.items.find(item=>item.id===personaShop.activeId)?.name}
                 roleSlot={(close, roomy) => <RolePicker roomy={roomy} items={personaShop?.items ?? []} activeId={personaShop?.activeId ?? null} onShop={() => { close(); openPlace("shop"); }} onSelect={user ? async (id) => { try { const shop = await setActivePersona({ data: id ?? "" }); setPersonaShop(shop); writeLivePersona(shop.activeId); close(); } catch (err) { toast.error(err instanceof Error ? err.message : ui(lang, "personaFailed")); } } : undefined} />}
@@ -740,7 +740,7 @@ export function App({
                     />
                   </span>
                 }
-                onSend={() => void studio.send(studio.draft, { image: studio.imageMode, web: studio.webMode, ask: studio.askMode, scenario: studio.scenarioMode })}
+                onSend={() => void studio.send(studio.draft, { image: studio.imageMode, web: studio.webMode, ask: studio.askMode, scenario: studio.scenarioMode, consumeDraft: true })}
                 onSticker={(body) => void studio.send(body, { image: false, web: false, ask: false, scenario:false })}
                 onCall={() => setVoiceCall(true)}
                 captureFiles={!circle}
@@ -972,18 +972,20 @@ function SoundBridge() {
   return null;
 }
 
-function MobileModel({ studio, fieldId = "model-mobile", plain = false, triggerLabel }: {
+function MobileModel({ studio, fieldId = "model-mobile", plain = false, triggerLabel, settings }: {
   studio: ReturnType<typeof useStudio>;
   fieldId?: string;
   plain?: boolean;
   triggerLabel?: string;
+  settings?: { badge?: string };
 }) {
   const navigate = useNavigate();
+  const lang = useLang();
   if (!triggerLabel && studio.imageMode && studio.activeProvider.kind === "custom") {
-    return (
+    const input = (
       <input
         id={fieldId}
-        aria-label="Модель картинки"
+        aria-label={ui(lang, "composerModel")}
         className="field"
         value={studio.activeProvider.imageModel ?? ""}
         placeholder="dall-e-3"
@@ -991,12 +993,14 @@ function MobileModel({ studio, fieldId = "model-mobile", plain = false, triggerL
         onChange={(event) => studio.updateProvider(studio.activeProvider.id, { imageModel: event.target.value.slice(0, 120) })}
       />
     );
+    return settings ? <label className="cs-custom-model"><span className="cs-context-label">{ui(lang, "composerModel")}</span>{input}</label> : input;
   }
   if (!triggerLabel && studio.imageMode) {
     return (
       <ModelMenu
         id={fieldId}
         plain={plain}
+        settings={settings}
         value={(studio.imageModels.some((item) => item.name === studio.activeProvider.imageModel) ? studio.activeProvider.imageModel : studio.imageModels[0]?.name) || "grok-imagine-image"}
         options={(studio.imageModels.length ? studio.imageModels : [{ name: "grok-imagine-image", displayName: "Grok Imagine" }]).map((model) => ({
           value: model.name,
@@ -1011,6 +1015,7 @@ function MobileModel({ studio, fieldId = "model-mobile", plain = false, triggerL
     <ModelMenu
       id={fieldId}
       plain={plain}
+      settings={settings}
       value={studio.activeProvider.model}
       triggerLabel={triggerLabel}
       benchmark={studio.activeProvider.kind === "builtin"}

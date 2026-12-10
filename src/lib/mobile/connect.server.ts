@@ -1,9 +1,9 @@
-import { isIP } from "node:net";
 import { assertActive } from "@/lib/social/access";
 import { ConnectIssueError, issueMobileConnectConfig, readMobileConnectStatus } from "@/lib/social/vpn";
 import { mirrorContext } from "@/lib/mirror-identity.server";
 import { MAIN_HOST, MAIN_ORIGIN } from "@/lib/site-hosts";
 import { MobileFailure, mobileActor, mobileMutationAllowed, readMobileJson } from "./http.server";
+import { isBackendRequest, secureBackendTransport, trustedMobileTlsProxy } from "./backend-host.ts";
 
 const errorDetails = {
   subscription_missing: [403, "У аккаунта нет подписки Connect"],
@@ -27,28 +27,20 @@ function error(status: number, code: string, message: string) {
   return reply({ code, message }, status);
 }
 
-function trustedTlsProxy(request: Request) {
-  // Srvx exposes the TCP peer independently of all forwarded headers.
-  const incoming = request as Request & { runtime?: { node?: { req?: { socket?: { remoteAddress?: string } } } } };
-  const normalize = (ip: string) => ip.trim().replace(/^::ffff:(?=\d+\.)/i, "");
-  const peer = normalize(incoming.runtime?.node?.req?.socket?.remoteAddress ?? "");
-  if (peer === "127.0.0.1" || peer === "::1") return true;
-  return Boolean(isIP(peer) && (process.env.CONNECT_TLS_PROXY_IPS ?? "").split(",")
-    .map(normalize).some(ip => ip === peer));
-}
-
 function canonicalRequest(request: Request) {
   const url = new URL(request.url);
-  if (url.host !== MAIN_HOST || mirrorContext.getStore()) return false;
+  const backend = isBackendRequest(request);
+  if (mirrorContext.getStore()) return false;
+  if (backend ? !secureBackendTransport(request) : url.host !== MAIN_HOST) return false;
   const { headers } = request;
   for (const name of headers.keys()) if (name.startsWith("x-vvvion-mirror-")) return false;
-  for (const name of ["host", "x-forwarded-host"]) {
+  if (!backend) for (const name of ["host", "x-forwarded-host"]) {
     const value = headers.get(name);
     if (value !== null && value !== MAIN_HOST) return false;
   }
   const proto = headers.get("x-forwarded-proto");
   if (proto !== null && proto !== "https") return false;
-  if (url.origin !== MAIN_ORIGIN && !(url.protocol === "http:" && proto === "https" && trustedTlsProxy(request))) return false;
+  if (!backend && url.origin !== MAIN_ORIGIN && !(url.protocol === "http:" && proto === "https" && trustedMobileTlsProxy(request))) return false;
   const origin = headers.get("origin");
   if (origin !== null && origin !== MAIN_ORIGIN) return false;
   const fetchSite = headers.get("sec-fetch-site");
@@ -63,7 +55,7 @@ function canonicalRequest(request: Request) {
 
 async function connectRequest(request: Request, config: boolean) {
   // Check before touching credentials, the request body or the database.
-  if (!canonicalRequest(request)) return error(403, "canonical_required", "Connect API доступен только на https://vvvion.space");
+  if (!canonicalRequest(request)) return error(403, "canonical_required", "Connect API доступен только на проверенном HTTPS-адресе VVVion");
   if (new URL(request.url).search) return error(400, "bad_request", "Параметры URL для Connect не поддерживаются");
   if (config && !mobileMutationAllowed(request))
     return error(403, "invalid_origin", "Запрос не с доверенного адреса приложения");

@@ -4,6 +4,7 @@ import { auth, authConfigured } from "@/lib/auth/server";
 import { gateIdentityEnabled } from "@/lib/auth/gate-identity.server";
 import { getSql } from "@/lib/db";
 import { assertActive } from "@/lib/social/access";
+import { isBackendRequest, secureBackendTransport } from "./backend-host.ts";
 
 export type MobileActor = { id: string; name?: string; image?: string | null; email?: string | null };
 type Mode = "public" | "personal" | "optional";
@@ -24,13 +25,26 @@ export async function mobileActor(request: Request): Promise<MobileActor | null>
   if (!authConfigured && !gateIdentityEnabled()) return null;
   const headers = new Headers(request.headers);
   const authorization = headers.get("authorization");
+  const backend = isBackendRequest(request);
+  if (backend && (!secureBackendTransport(request) || authorization === null)) return null;
   if (authorization != null) {
     if (!/^Bearer [^\s,]{1,2048}$/i.test(authorization)) return null;
     // Better Auth's Bearer plugin sees only this credential: never fall back to
     // a cookie from another account after an invalid/stale bearer token.
     headers.delete("cookie");
   }
-  const session = await auth.api.getSession({ headers });
+  if (backend) {
+    // Only the existing session verifier uses canonical auth metadata. No
+    // additional Better Auth Host/Origin, cookie scope, or login endpoint.
+    headers.set("host", "vvvion.space");
+    headers.set("x-forwarded-host", "vvvion.space");
+    headers.set("x-forwarded-proto", "https");
+    headers.delete("forwarded");
+    headers.delete("x-grok-identity");
+  }
+  const session = await auth.api.getSession(backend
+    ? { headers, query: { disableCookieCache: true, disableRefresh: true } }
+    : { headers });
   const user = session?.user;
   return user ? { id: user.id, name: user.name, image: user.image ?? null, email: user.email ?? null } : null;
 }

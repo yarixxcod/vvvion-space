@@ -453,7 +453,9 @@ test("mobile Connect binds status and each configuration request to the canonica
     let sessionReads = 0;
     let signedMirror = false;
     const access = { assertActive: async () => {} };
+    const backendHost = load("src/lib/mobile/backend-host.ts", { "node:net": net });
     const http = load("src/lib/mobile/http.server.ts", {
+      "./backend-host.ts": backendHost,
       "node:crypto": crypto,
       "node:zlib": { gzipSync: () => { throw new Error("Secret response must not be compressed"); } },
       "@/lib/auth/server": { authConfigured: true, auth: { api: {
@@ -470,7 +472,7 @@ test("mobile Connect binds status and each configuration request to the canonica
       "@/lib/social/access": access,
     });
     const api = load("src/lib/mobile/connect.server.ts", {
-      "node:net": net,
+      "./backend-host.ts": backendHost,
       "@/lib/social/access": access,
       "@/lib/social/vpn": vpn,
       "@/lib/mirror-identity.server": { mirrorContext: { getStore: () => signedMirror ? { host: "rus.vvvion.space" } : undefined } },
@@ -522,6 +524,20 @@ test("mobile Connect binds status and each configuration request to the canonica
     await expectError(status(null), "unauthorized", 401);
     await expectError(config(null), "unauthorized", 401);
     await expectError(config("invalid", undefined, host, { cookie: "session=alice" }), "unauthorized", 401);
+
+    const backend = "https://backend.vvvion.space";
+    await expectError(status(null, backend, { cookie: "session=alice" }), "unauthorized", 401);
+    await expectError(config("invalid", undefined, backend, { cookie: "session=alice" }), "unauthorized", 401);
+    await expectError(config("alice-session", undefined, backend, { origin: backend }), "canonical_required", 403);
+    await expectError(status("alice-session", backend, { "sec-fetch-site": "same-site" }), "canonical_required", 403);
+    assert.equal((await status("alice-session", backend)).status, 200);
+    const aliasConfig = await config("alice-session", undefined, backend);
+    assert.equal(aliasConfig.status, 200);
+    assert.match(aliasConfig.headers.get("cache-control"), /no-store/);
+    assert.equal(aliasConfig.headers.has("set-cookie"), false);
+    assert.match(Buffer.from((await aliasConfig.json()).profileBase64, "base64").toString(), new RegExp(aliceKey));
+    // The successful issuance above legitimately writes one pull record.
+    await sql`delete from vpn_pulls`;
 
     const noPass = await (await status("bob-session")).json();
     assert.deepEqual(noPass, { status: "missing", plan: null, expiresAt: null, quota: null, servers: [] });

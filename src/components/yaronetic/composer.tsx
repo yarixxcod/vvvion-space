@@ -3,9 +3,11 @@ import { availableReasoning, type ReasoningCapability, type ReasoningChoice } fr
 import { pastedFiles } from "@/lib/clipboard-images";
 import { StickerPicker } from "@/components/yaronetic/sticker-picker";
 import { stickerBody } from "@/lib/stickers";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import {
+  AlignLeft,
+  ArrowLeft,
   Clapperboard,
   Smile,
   ArrowUp,
@@ -13,6 +15,7 @@ import {
   Brain,
   Check,
   ChevronDown,
+  ChevronRight,
   Globe,
   ImageIcon,
   MessageCircleQuestion,
@@ -34,6 +37,14 @@ import { ui, type Lang } from "@/lib/i18n";
 import { useLang } from "@/lib/lang";
 import { pushBackLayer } from "@/lib/app-back";
 import { haptic } from "@/lib/haptic";
+import "./composer-settings.css";
+
+const SETTINGS = {
+  ru: { title: "Настройки чата", context: "Контекст", format: "Формат ответа", defaultRole: "По умолчанию", choose: "Выбрать" },
+  en: { title: "Chat settings", context: "Context", format: "Response format", defaultRole: "Default", choose: "Choose" },
+  kk: { title: "Чат баптаулары", context: "Мәтінмән", format: "Жауап пішімі", defaultRole: "Әдепкі", choose: "Таңдау" },
+};
+
 
 const REASONING_LABELS = {
   ru: { title: "Рассуждение", auto: "Авто", off: "Выкл.", low: "Низкий", medium: "Средний", high: "Высокий", xhigh: "Очень высокий", max: "Максимум", unsupported: "Уровень недоступен" },
@@ -41,9 +52,13 @@ const REASONING_LABELS = {
   kk: { title: "Ойлау", auto: "Авто", off: "Өшірулі", low: "Төмен", medium: "Орташа", high: "Жоғары", xhigh: "Өте жоғары", max: "Ең жоғары", unsupported: "Деңгейді таңдау қолжетімсіз" },
 };
 
-function ReasoningSelect({ lang, capability, value, onChange, disabled }: {
+function chatReasoningBadge(lang: Lang, choice: ReasoningChoice): string {
+  return choice === "off" ? { ru: "Быстрая", en: "Quick", kk: "Жылдам" }[lang] : REASONING_LABELS[lang][choice];
+}
+
+function ReasoningSelect({ lang, capability, value, onChange, disabled, sheet = false }: {
   lang: Lang; capability: ReasoningCapability; value: ReasoningChoice;
-  onChange: (value: ReasoningChoice) => void; disabled: boolean;
+  onChange: (value: ReasoningChoice) => void; disabled: boolean; sheet?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const labels = REASONING_LABELS[lang];
@@ -56,9 +71,9 @@ function ReasoningSelect({ lang, capability, value, onChange, disabled }: {
       <DropdownMenu.Trigger asChild>
         <button type="button" disabled={disabled || choices.length < 2}
           aria-label={`${labels.title} · ${choices.length ? labels[value] : labels.unsupported}`}
-          className="press flex h-11 min-w-0 items-center gap-1.5 rounded-xl border border-line bg-bg px-2.5 text-sm text-fg hover:bg-subtle data-[state=open]:border-accent/55 data-[state=open]:bg-accent/10 disabled:opacity-55">
-          <Brain aria-hidden="true" className="size-4 shrink-0 text-accent" />
-          <span className="min-w-0 flex-1 truncate text-left">{choices.length ? labels[value] : labels.unsupported}</span>
+          className={cn(sheet ? "press cs-action cs-action--reasoning" : "press flex h-11 min-w-0 items-center gap-1.5 rounded-xl border border-line bg-bg px-2.5 text-sm text-fg hover:bg-subtle data-[state=open]:border-accent/55 data-[state=open]:bg-accent/10 disabled:opacity-55")}>
+          <Brain aria-hidden="true" className={cn("size-4 shrink-0", !sheet && "text-accent")} />
+          <span className={cn("min-w-0 truncate", !sheet && "flex-1 text-left")}>{choices.length ? labels[value] : labels.unsupported}</span>
           <ChevronDown aria-hidden="true" className="size-3.5 shrink-0 text-muted" />
         </button>
       </DropdownMenu.Trigger>
@@ -135,7 +150,7 @@ export function Composer({
   reasoningCapability?: ReasoningCapability;
   ask?: boolean;
   onAsk?: (value: boolean) => void;
-  modelSlot?: ReactNode;
+  modelSlot?: ReactNode | ((badge: string | undefined) => ReactNode);
   sectionOpen?: boolean;
   roleSlot?: ReactNode | ((close: () => void, roomy?: boolean) => ReactNode);
   roleLabel?: string;
@@ -178,6 +193,8 @@ export function Composer({
   useEffect(() => { if (sectionOpen) setMore(false); }, [sectionOpen]);
   const [roles, setRoles] = useState(false);
   const [roleView, setRoleView] = useState(false);
+  const closeMore = useCallback(() => setMore(false), []);
+  const exitRoleView = useCallback(() => setRoleView(false), []);
   const [stickers, setStickers] = useState(false);
   useEffect(() => {
     if (!roles) return;
@@ -473,7 +490,8 @@ export function Composer({
               type="button"
               data-tour="composer-add"
               className="press inline-flex size-11 shrink-0 items-center justify-center rounded-2xl border border-line text-muted"
-              aria-label={ui(lang,"composerMore")}
+              aria-label={SETTINGS[lang].title}
+              aria-haspopup="dialog"
               aria-expanded={more}
               onClick={() => {
                 setRoles(false);
@@ -639,31 +657,51 @@ export function Composer({
         />
       ) : null}
       {more && !sectionOpen ? (
-        <MoreSheet onClose={() => setMore(false)}>
-          {roleView ? <>
-            <button type="button" className="press min-h-11 px-3 text-sm text-accent" onClick={() => setRoleView(false)}>{ui(lang,"composerBack")}</button>
-            {typeof roleSlot === "function" ? roleSlot(() => setMore(false)) : roleSlot}
-          </> : <div className="space-y-3 px-1 pb-1" data-composer-sheet>
-            {modelSlot ? <section><p className="px-2 text-[11px] font-medium tracking-widest text-faint uppercase">{ui(lang,"composerModel")}</p>{modelSlot}</section> : null}
-            <div className="grid grid-cols-2 gap-2">
-              {!imageMode ? <SheetButton icon={<Paperclip className="size-5"/>} label={ui(lang,"composerFile")} disabled={attachLocked || !captureFiles || files.length >= CHAT_FILE_COUNT} onClick={() => {setMore(false);fileRef.current?.click();}}/> : null}
-              {onCall ? <SheetButton icon={<AudioLines className="size-5"/>} label={ui(lang,"composerCall")} disabled={locked} onClick={() => {setMore(false);onCall();}}/> : null}
-            </div>
-            <section>
-              <p className="mb-1.5 px-2 text-[11px] font-medium tracking-widest text-faint uppercase">{ui(lang,"composerResponse")}</p>
-              <div className="grid grid-cols-3 gap-1 rounded-2xl border border-line bg-bg p-1">
-                <SheetButton label={ui(lang,"composerText")} pressed={!imageMode && !scenarioMode} disabled={locked} onClick={()=>{onImageMode(false);onScenarioMode?.(false);}}/>
-                <SheetButton icon={<ImageIcon className="size-4"/>} label={ui(lang,"image")} pressed={imageMode} disabled={locked} onClick={()=>{onScenarioMode?.(false);onImageMode(true);}}/>
-                {onScenarioMode?<SheetButton icon={<Clapperboard className="size-4"/>} label={ui(lang,"scenario")} pressed={scenarioMode} disabled={locked} onClick={()=>{onImageMode(false);onScenarioMode(true);}}/>:null}
+        <MoreSheet onClose={closeMore} onBack={roleView ? exitRoleView : undefined}>
+          {roleView ? (
+            typeof roleSlot === "function" ? roleSlot(() => setMore(false), true) : roleSlot
+          ) : (
+            <div className="cs-body" data-composer-sheet>
+              {(!imageMode && captureFiles) || onCall ? (
+                <div className="cs-shortcuts">
+                  {!imageMode && captureFiles ? <SheetButton icon={<Paperclip />} label={ui(lang, "composerFile")} disabled={attachLocked || files.length >= CHAT_FILE_COUNT} onClick={() => { setMore(false); fileRef.current?.click(); }} /> : null}
+                  {onCall ? <SheetButton icon={<AudioLines />} label={ui(lang, "composerCall")} disabled={locked} onClick={() => { setMore(false); onCall(); }} /> : null}
+                </div>
+              ) : null}
+              {modelSlot || roleSlot ? (
+                <section aria-label={SETTINGS[lang].context}>
+                  <h3 className="cs-caption">{SETTINGS[lang].context}</h3>
+                  <div className="cs-context">
+                    {typeof modelSlot === "function" ? modelSlot(!imageMode && reasoningCapability && availableReasoning(reasoningCapability).length > 0 ? chatReasoningBadge(lang, reasoning ?? "auto") : undefined) : modelSlot}
+                    {roleSlot ? (
+                      <button data-cs-role type="button" className="press cs-context-row" disabled={locked} onClick={() => setRoleView(true)}>
+                        <span className="cs-context-icon"><UserRound aria-hidden="true" /></span>
+                        <span className="cs-context-main">
+                          <span className="cs-context-label">{ui(lang, "composerRole")}</span>
+                          <strong>{roleLabel || SETTINGS[lang].defaultRole}</strong>
+                        </span>
+                        <span className="cs-context-hint">{SETTINGS[lang].choose}</span>
+                        <ChevronRight aria-hidden="true" className="cs-chevron" />
+                      </button>
+                    ) : null}
+                  </div>
+                </section>
+              ) : null}
+              <section aria-label={SETTINGS[lang].format}>
+                <h3 className="cs-caption">{SETTINGS[lang].format}</h3>
+                <div className="cs-segments" role="group" aria-label={SETTINGS[lang].format}>
+                  <SheetButton icon={<AlignLeft />} label={ui(lang, "composerText")} pressed={!imageMode && !scenarioMode} disabled={locked} onClick={() => { onImageMode(false); onScenarioMode?.(false); }} />
+                  <SheetButton icon={<ImageIcon />} label={ui(lang, "image")} pressed={imageMode} disabled={locked} onClick={() => { onScenarioMode?.(false); onImageMode(true); }} />
+                  {onScenarioMode ? <SheetButton icon={<Clapperboard />} label={ui(lang, "scenario")} pressed={scenarioMode} disabled={locked} onClick={() => { onImageMode(false); onScenarioMode(true); }} /> : null}
+                </div>
+              </section>
+              <div className="cs-toggles">
+                <SheetButton icon={<Globe />} label={ui(lang, "composerSearch")} ariaLabel={ui(lang, "webSearch")} pressed={webMode} disabled={locked} onClick={() => onWebMode(!webMode)} />
+                {onReasoning && reasoningCapability ? <ReasoningSelect sheet lang={lang} capability={reasoningCapability} value={reasoning ?? "auto"} onChange={onReasoning} disabled={locked} /> : null}
+                {onAsk ? <SheetButton icon={<MessageCircleQuestion />} label={ui(lang, "composerQuestions")} ariaLabel={ui(lang, ask ? "askOn" : "askOff")} pressed={Boolean(ask)} disabled={locked} onClick={() => onAsk(!ask)} /> : null}
               </div>
-            </section>
-            <div className="grid grid-cols-3 gap-1.5">
-              <SheetButton icon={<Globe className="size-4"/>} label={ui(lang,"composerSearch")} ariaLabel={ui(lang,"webSearch")} pressed={webMode} disabled={locked} onClick={()=>onWebMode(!webMode)}/>
-              {onReasoning && reasoningCapability ? <ReasoningSelect lang={lang} capability={reasoningCapability} value={reasoning ?? "auto"} onChange={onReasoning} disabled={locked} /> : null}
-              {onAsk?<SheetButton icon={<MessageCircleQuestion className="size-4"/>} label={ui(lang,"composerQuestions")} ariaLabel={ui(lang,ask?"askOn":"askOff")} pressed={Boolean(ask)} disabled={locked} onClick={()=>onAsk(!ask)}/>:null}
             </div>
-            {roleSlot?<button type="button" className="press flex min-h-12 w-full items-center gap-2 rounded-2xl border border-line px-3 text-sm" disabled={locked} onClick={()=>setRoleView(true)}><UserRound className="size-4 text-accent"/><span className="flex-1 text-left">{ui(lang,"composerRoles")}</span><span className="max-w-[60%] truncate text-muted">{roleLabel || ui(lang,"composerRole")}</span></button>:null}
-          </div>}
+          )}
         </MoreSheet>
       ) : null}
     </form>
@@ -671,10 +709,10 @@ export function Composer({
 }
 
 function SheetButton({icon,label,ariaLabel,pressed,disabled,onClick}:{icon?:ReactNode;label:string;ariaLabel?:string;pressed?:boolean;disabled?:boolean;onClick:()=>void}) {
-  return <button type="button" aria-label={ariaLabel || label} aria-pressed={pressed} disabled={disabled} onClick={onClick} className={cn("press flex min-h-11 min-w-0 items-center justify-center gap-1.5 rounded-xl px-1.5 text-xs font-medium disabled:opacity-40",pressed?"bg-accent text-accent-fg":"bg-subtle text-fg")}>{icon?<span className="shrink-0">{icon}</span>:null}<span>{label}</span></button>;
+  return <button type="button" aria-label={ariaLabel || label} aria-pressed={pressed} disabled={disabled} onClick={onClick} className="press cs-action">{icon ? <span aria-hidden="true" className="cs-action-icon">{icon}</span> : null}<span>{label}</span></button>;
 }
 
-function MoreSheet({ onClose, children }: { onClose: () => void; children: ReactNode }) {
+function MoreSheet({ onClose, onBack, children }: { onClose: () => void; onBack?: () => void; children: ReactNode }) {
   const lang = useLang();
   const [node, setNode] = useState<HTMLElement | null>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
@@ -689,30 +727,49 @@ function MoreSheet({ onClose, children }: { onClose: () => void; children: React
     sheetRef.current?.querySelector<HTMLElement>("button")?.focus();
     return () => previous?.focus();
   }, [node]);
+  const hasBack = Boolean(onBack);
+  const previousBack = useRef(false);
   useEffect(() => {
+    if (hasBack) sheetRef.current?.querySelector<HTMLElement>("[data-cs-back]")?.focus();
+    else if (previousBack.current) sheetRef.current?.querySelector<HTMLElement>("[data-cs-role]")?.focus();
+    previousBack.current = hasBack;
+  }, [hasBack]);
+  useEffect(() => {
+    if (!node) return;
+    const goBack = onBack ?? onClose;
+    const popLayer = pushBackLayer(goBack);
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !event.defaultPrevented &&
-          !(event.target instanceof Element && event.target.closest("[data-reasoning-menu]"))) onClose();
+      if (event.defaultPrevented || document.querySelector("[data-cs-model-popup], [data-reasoning-menu]")) return;
+      if (event.key === "Escape") { event.preventDefault(); goBack(); }
+      if (event.key !== "Tab") return;
+      const items = Array.from(sheetRef.current?.querySelectorAll<HTMLElement>('button:not(:disabled),a[href],input:not(:disabled),select:not(:disabled),[tabindex="0"]') ?? [])
+        .filter((element) => element.getClientRects().length > 0);
+      const ends = [items[0], items.at(-1)];
+      const edge = ends[event.shiftKey ? 0 : 1];
+      if (edge && (document.activeElement === edge || !sheetRef.current?.contains(document.activeElement))) {
+        event.preventDefault();
+        ends[event.shiftKey ? 1 : 0]?.focus();
+      }
     };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+    return () => { popLayer(); window.removeEventListener("keydown", onKey); };
+  }, [node, onBack, onClose]);
   if (!node) return null;
   return createPortal(
     <div
-      className="vv-sheet-scrim fixed inset-0 z-[80] flex items-end lg:justify-end lg:p-5"
+      className="vv-sheet-scrim cs-scrim"
       onClick={onClose}
     >
       <div
         ref={sheetRef}
         role="dialog"
         aria-modal="true"
-        aria-label={ui(lang,"composerMore")}
-        className="vv-sheet vv-enter relative max-h-[min(80dvh,32rem)] w-full overflow-y-auto px-2 pt-2 lg:max-h-[85dvh] lg:max-w-md"
+        aria-label={onBack ? ui(lang, "composerRoleTitle") : SETTINGS[lang].title}
+        className="vv-sheet vv-enter cs-panel"
         onClick={(event) => event.stopPropagation()}
       >
         <div
-          className="flex touch-none justify-center py-1.5"
+          className="cs-grip" aria-hidden="true"
           onPointerDown={(event) => {
             if (event.button !== 0) return;
             try {
@@ -738,13 +795,14 @@ function MoreSheet({ onClose, children }: { onClose: () => void; children: React
             dragging.current = false;
           }}
         >
-          <span className="h-1 w-10 rounded-full bg-line-strong" />
+          <span />
         </div>
-        <div className="mb-1 flex items-center justify-between px-1.5">
-          <p className="text-[11px] font-medium tracking-[0.16em] text-faint uppercase">{ui(lang,"composerMore")}</p>
+        <div className="cs-header">
+          {onBack ? <button type="button" className="press cs-close" data-cs-back aria-label={ui(lang, "composerBack")} onClick={onBack}><ArrowLeft aria-hidden="true" /></button> : null}
+          <h2>{onBack ? ui(lang, "composerRoleTitle") : SETTINGS[lang].title}</h2>
           <button
             type="button"
-            className="press grid size-11 place-items-center rounded-xl text-muted"
+            className="press cs-close"
             aria-label={ui(lang,"close")}
             onClick={onClose}
           >

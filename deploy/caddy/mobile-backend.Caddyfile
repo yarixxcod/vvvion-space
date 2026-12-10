@@ -1,0 +1,50 @@
+# Managed VVVion mobile API: expose only the explicit routes at this name.
+(vvvion_backend_mobile_upstream) {
+	reverse_proxy 127.0.0.1:18080 {
+		header_up Host backend.vvvion.space
+		header_up X-Forwarded-Host backend.vvvion.space
+		header_up X-Forwarded-Proto https
+		header_up X-Vvvion-Client-IP {remote_host}
+		header_up -X-Vvvion-Mirror-Host
+		header_up -X-Vvvion-Mirror-Time
+		header_up -X-Vvvion-Mirror-Nonce
+		header_up -X-Vvvion-Mirror-Signature
+		header_up -X-Vvvion-Mirror-IP
+		header_up -X-Vvvion-Mirror-Country
+	}
+}
+
+backend.vvvion.space {
+	header {
+		Strict-Transport-Security "max-age=300"
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy no-referrer
+	}
+
+	@read {
+		method GET HEAD
+		path_regexp vvvion_mobile_read ^/api/mobile/v1/(apps/widgets|bank|config|disk|feed|me|models|play/books|services|shop|sync|play/books/[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}/cover)$
+	}
+	@connectStatus {
+		method GET
+		path /api/mobile/v1/connect/status
+	}
+	@write {
+		method POST
+		path_regexp vvvion_mobile_write ^/api/mobile/v1/(chat|chat/stop|connect/config|feed/[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}/(comments|like))$
+	}
+
+	handle @read {
+		import vvvion_backend_mobile_upstream
+	}
+	handle @connectStatus {
+		import vvvion_backend_mobile_upstream
+	}
+	handle @write {
+		import vvvion_backend_mobile_upstream
+	}
+	handle {
+		respond 404
+	}
+}

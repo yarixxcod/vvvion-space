@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import * as crypto from "node:crypto";
+import * as net from "node:net";
 import * as zlib from "node:zlib";
 import { PGlite } from "@electric-sql/pglite";
 import ts from "typescript";
@@ -20,12 +21,21 @@ function fixture(path, deps) {
 
 function transport(db) {
   return fixture("src/lib/mobile/http.server.ts", {
+    "./backend-host.ts": fixture("src/lib/mobile/backend-host.ts", { "node:net": net }),
     "node:crypto": crypto, "node:zlib": zlib,
     "@/lib/auth/server": {
       authConfigured: true,
-      auth: { api: { getSession: async ({headers}) => {
+      auth: { api: { getSession: async ({headers, query}) => {
         if (headers.get("authorization")) {
           assert.equal(headers.has("cookie"), false);
+          if (headers.has("host")) {
+            assert.equal(headers.get("host"), "vvvion.space");
+            assert.equal(headers.get("x-forwarded-host"), "vvvion.space");
+            assert.equal(headers.get("x-forwarded-proto"), "https");
+            assert.equal(headers.has("forwarded"), false);
+            assert.equal(headers.has("x-grok-identity"), false);
+            assert.deepEqual(query, { disableCookieCache: true, disableRefresh: true });
+          }
           return headers.get("authorization") === "Bearer good" ? { user: { id: "bearer-user" } } : null;
         }
         const cookie = headers.get("cookie");
@@ -63,6 +73,25 @@ test("mobile headers: public ETag/304 + HEAD and gzip, personal data never publi
   assert.match(verified.headers.get("vary"),/Cookie, Authorization, X-VVVion-App/);
   assert.deepEqual(await verified.json(),{id:"bearer-user"});
 });
+test("backend account reads accept only verified Bearer; legacy cookies still work", async () => {
+  const { mobileGet, mobileMutationAllowed } = transport();
+  const alias = "https://backend.vvvion.space/api/mobile/v1/me";
+  const me = (headers, origin = alias) => mobileGet(new Request(origin, { headers }), "personal",
+    actor => ({ id: actor.id }));
+  assert.equal((await me({ cookie: "old-session" })).status, 401);
+  assert.equal((await me({ cookie: "old-session", authorization: "Bearer broken" })).status, 401);
+  const own = await me({ cookie: "other-session", authorization: "Bearer good", "x-grok-identity": "ignored" });
+  assert.equal(own.status, 200);
+  assert.deepEqual(await own.json(), { id: "bearer-user" });
+  assert.equal((await me({ cookie: "old-session" }, url)).status, 200);
+  assert.equal(mobileMutationAllowed(new Request(alias, {
+    method: "POST", headers: { origin: "https://backend.vvvion.space", "x-vvvion-app": "1" },
+  })), false);
+  assert.equal(mobileMutationAllowed(new Request(alias, {
+    method: "POST", headers: { origin: "https://vvvion.space", "x-vvvion-app": "1" },
+  })), true);
+});
+
 test("mobile POST checks origin and deduplicates actor-scoped mutations in SQL", async t => {
   const db = new PGlite();
   t.after(() => db.close());

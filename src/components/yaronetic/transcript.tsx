@@ -30,6 +30,7 @@ import { useGestureSurface } from "@/lib/app-back";
 import { useSwipe } from "@/lib/gestures/use-swipe";
 import { toast } from "sonner";
 import { haptic } from "@/lib/haptic";
+import "./jump-to-latest.css";
 
 function clock(ts: number) {
   return formatTime(ts);
@@ -103,6 +104,7 @@ export function Transcript({
   const [editing, setEditing] = useState<string | null>(null);
   const [editText, setEditText] = useState("");
   const reduce = useReducedMotion();
+  const tx = useTx();
   const modelReactions = new Map<string, ChatReaction>();
   for (const item of messages) {
     if (item.role === "assistant" && item.replyToUserId && item.modelReaction && !item.live && !item.error && !item.stopped) {
@@ -255,13 +257,14 @@ export function Transcript({
     }
   }, [lastUserId]);
 
-  function jump() {
+  function jump(restoreFocus: boolean) {
     const el = scroller.current;
     if (!el) return;
     stick.current = true;
     setAway(false);
     el.style.overflowAnchor = "none";
-    jumping.current = !reduce && el.scrollHeight - el.clientHeight - el.scrollTop > 4;
+    if (restoreFocus) el.focus({ preventScroll: true });
+    jumping.current = !reduce && !motionReduced() && el.scrollHeight - el.clientHeight - el.scrollTop > 4;
     el.scrollTo({ top: el.scrollHeight, behavior: jumping.current ? "smooth" : "instant" });
   }
 
@@ -351,11 +354,11 @@ export function Transcript({
       {away ? (
         <button
           type="button"
-          className="press absolute bottom-3 left-1/2 inline-flex h-10 -translate-x-1/2 items-center gap-2 rounded-full border border-line bg-elev px-3 text-sm shadow-[var(--shadow)]"
-          onClick={jump}
+          className="vv-jump-latest"
+          onClick={(event) => jump(event.detail === 0)}
         >
-          <ArrowDown className="size-4" />
-          К последнему
+          <ArrowDown aria-hidden="true" />
+          {tx({ ru: "К последнему", en: "Jump to latest", kk: "Соңғы хабарға" })}
         </button>
       ) : null}
     </div>

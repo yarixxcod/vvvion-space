@@ -8,7 +8,7 @@ import { getPremium } from "@/lib/social/premium";
 import { VOICE_PROMPT } from "@/lib/ai/voice-turn";
 import {stickerMeaning} from "@/lib/stickers";
 import { chatReactions, isChatReaction, peelModelReaction, peelQuestionLike, type ChatReaction } from "@/lib/ai/question-like";
-import { readDraft, writeDraft } from "@/lib/ai/drafts";
+import { boundDraft, clearDraftIfUnchanged, clearOwnerDrafts, focusDraft, readDraft, resumeDraftContext, writeDraft } from "@/lib/ai/drafts";
 import { editUserTurn, finishUnstartedReply, waitForChatPreparation } from "@/lib/ai/chat-preparation";
 import { factsFromUserText, forgetNeedle, isAboutUser, memoryActive, memoryForChat, moveNewChatMemory, readMemory, upsertMemoryFacts, writeMemory } from "@/lib/ai/memory";
 import { flushOwner, noteConfirmed } from "@/lib/ai/memory-remote";
@@ -303,7 +303,12 @@ export function useStudio(
   const streamingChatId = runningHere ? activeChatId : null;
   const streaming = Boolean(runningHere);
   const continuingId = activeChatId && watches.current.has(activeChatId) ? activeChatId : null;
-  const [draft, setDraftState] = useState("");
+  const [draftSnapshot, setDraftSnapshot] = useState<{ owner: string | null; chat: string | null; text: string }>();
+  const draftRef = useRef(draftSnapshot);
+  const draftOwner = isPending ? undefined : user?.id ?? null;
+  const draftMatches = draftSnapshot && draftSnapshot.owner === draftOwner && draftSnapshot.chat === activeChatId;
+  const draft = draftMatches ? draftSnapshot.text : "";
+  const draftReady = Boolean(draftMatches && loadedHistoryOwner === (draftOwner ?? GUEST_OWNER));
   const [guestLeft, setGuestLeft] = useState<number | null>(null);
   const [needAccount, setNeedAccount] = useState(false);
   const dismissAccountGate = useCallback(() => setNeedAccount(false), []);
@@ -354,16 +359,33 @@ export function useStudio(
   const readyRef = useRef(true);
   const userIdRef = useRef<string | null>(null);
   const draftWarning = useRef(false);
-  const setDraft = useCallback((text: string) => {
-    setDraftState(text);
-    const saved = writeDraft(userIdRef.current, activeChatRef.current, text);
-    if (!saved && !draftWarning.current) toast.error("Не удалось сохранить черновик. Пока он останется только в открытом окне.");
-    draftWarning.current = !saved;
+  const publishDraft = useCallback((owner: string | null, chat: string | null, text: string) => {
+    const snapshot = { owner, chat, text };
+    draftRef.current = snapshot;
+    setDraftSnapshot(snapshot);
   }, []);
+  const setDraft = useCallback((value: string) => {
+    if (draftOwner === undefined || !draftReady) return;
+    const chat = activeChatRef.current;
+    const text = boundDraft(value);
+    if (text) manualChatChoice.current = true;
+    publishDraft(draftOwner, chat, text);
+    const saved = writeDraft(draftOwner, chat, text);
+    if (!saved && !draftWarning.current) {
+      toast.error(txNow({
+        ru: "Не удалось сохранить черновик. Он останется только в открытом окне.",
+        en: "Couldn't save the draft. It will stay in this open window only.",
+        kk: "Нобайды сақтау мүмкін болмады. Ол осы ашық терезеде ғана қалады.",
+      }));
+    }
+    draftWarning.current = !saved;
+  }, [draftOwner, draftReady, publishDraft]);
   useEffect(() => {
-    if (isPending) return;
-    setDraftState(readDraft(user?.id ?? null, activeChatId));
-  }, [user?.id, isPending, activeChatId]);
+    if (draftOwner === undefined) return;
+    const current = draftRef.current;
+    if (current && current.owner === draftOwner && current.chat === activeChatId) return;
+    publishDraft(draftOwner, activeChatId, readDraft(draftOwner, activeChatId));
+  }, [draftOwner, activeChatId, publishDraft]);
   const guestLeftRef = useRef<number | null>(null);
   const attachmentsRef = useRef<ChatFile[]>([]);
 
@@ -635,9 +657,9 @@ export function useStudio(
       if (chat.unread) {
         void persistRef.current({ ...chat, unread: false, messages, updatedAt: Date.now() }, true);
       }
-      setDraftState(readDraft(userIdRef.current, id));
+      if (draftOwner !== undefined) focusDraft(draftOwner, id);
     },
-    [],
+    [draftOwner],
   );
 
   const newChat = useCallback(() => {
@@ -654,9 +676,9 @@ export function useStudio(
     setActiveChatIdState(null);
     try { localStorage.removeItem(PREF_CHAT); } catch { /* optional */ }
     setMsgs([]);
-    setDraftState(readDraft(userIdRef.current, null));
+    if (draftOwner !== undefined) focusDraft(draftOwner, null);
     setAttachments([]);
-  }, [setMsgs]);
+  }, [draftOwner, setMsgs]);
 
   const renameChat = useCallback(async (id: string, title: string) => {
     const clean = title.trim().slice(0, 80);
@@ -699,6 +721,7 @@ export function useStudio(
         if (settled) return;
         settled = true;
         void deleteChat(id);
+        writeDraft(owner, id, "");
         if (owner && userIdRef.current === owner) void deleteCloudChat({ data: id }).catch(() => undefined);
       };
       // The undo window starts only once the notification leaves the queue.
@@ -726,6 +749,10 @@ export function useStudio(
   );
 
   const removeAllChats = useCallback(async () => {
+    if (draftOwner !== undefined) {
+      clearOwnerDrafts(draftOwner);
+      publishDraft(draftOwner, null, "");
+    }
     wipeEpoch.current += 1;
     const epoch = wipeEpoch.current;
     const running = [...liveRuns.current.keys(), ...watches.current.keys()];
@@ -748,7 +775,7 @@ export function useStudio(
     if (userIdRef.current) await Promise.all(running.map(id => postStop(id).catch(() => undefined)));
     if (wipeEpoch.current !== epoch || !userIdRef.current) return;
     await deleteAllCloudChats().catch(() => undefined);
-  }, [setMsgs]);
+  }, [draftOwner, publishDraft, setMsgs]);
 
   const persistChat = useCallback((chat: Chat, cloudNow = false): Promise<void> => {
     const wipe = wipeEpoch.current;
@@ -789,7 +816,7 @@ export function useStudio(
   persistRef.current = persistChat;
 
   const send = useCallback(
-    async (text: string, opts?: { history?: ChatMessage[]; reuseUser?: ChatMessage; image?: boolean; web?: boolean; ask?: boolean; scenario?: boolean; voice?: boolean }) => {
+    async (text: string, opts?: { history?: ChatMessage[]; reuseUser?: ChatMessage; image?: boolean; web?: boolean; ask?: boolean; scenario?: boolean; voice?: boolean; consumeDraft?: boolean }) => {
       const trimmed = text.trim();
       const pending = opts?.voice ? [] : opts?.reuseUser ? opts.reuseUser.files ?? [] : attachmentsRef.current;
       let voiceReply: { text: string; error?: string } | undefined;
@@ -834,6 +861,10 @@ export function useStudio(
       let pendingRun: LiveRun | undefined;
       let streamingStarted = false;
       const pendingDraftChat = activeChatRef.current;
+      const visibleDraft = draftRef.current;
+      const submittedDraft = opts?.consumeDraft && visibleDraft?.owner === ownerAtSend
+        && visibleDraft.chat === pendingDraftChat && visibleDraft.text.trim() === trimmed
+        ? visibleDraft.text : undefined;
       try {
       const provider =
         providersRef.current.find((item) => item.id === activeProviderId) ?? providersRef.current[0];
@@ -923,6 +954,17 @@ export function useStudio(
       chatLinkRef.current.handled = true;
       activeChatRef.current = chatId;
       setActiveChatIdState(chatId);
+      let displayForSubmission = visibleDraft;
+      if (draftOrigin !== chatId && submittedDraft !== undefined) {
+        const current = draftRef.current;
+        if (current && current.owner === ownerAtSend && current.chat === draftOrigin) {
+          if (current.text !== submittedDraft && current.text && writeDraft(ownerAtSend, chatId, current.text)) {
+            clearDraftIfUnchanged(ownerAtSend, draftOrigin, current.text);
+          }
+          publishDraft(ownerAtSend, chatId, current.text);
+          if (current === visibleDraft) displayForSubmission = draftRef.current;
+        }
+      }
       setMsgs(nextMessages);
       setChatFailure((previous) => previous?.chatId === chatId ? null : previous);
 
@@ -939,13 +981,17 @@ export function useStudio(
         unread: false,
       };
       const clearSubmittedDraft = () => {
-        if (opts?.voice || opts?.reuseUser) return;
-        // Allow the user to start a new draft while this request is preparing.
-        const origins = draftOrigin === chatId ? [chatId] : [draftOrigin, chatId];
-        for (const origin of origins) {
-          if (readDraft(ownerAtSend, origin).trim() === trimmed) writeDraft(ownerAtSend, origin, "");
+        if (!submittedDraft) return;
+        const current = draftRef.current;
+        if (current && current === displayForSubmission && current.text === submittedDraft) {
+          publishDraft(ownerAtSend, current.chat, "");
+        } else if (current && current.owner === ownerAtSend && current.chat === draftOrigin) {
+          // This editor changed even if the new text happens to be identical.
+          return;
         }
-        if (activeChatRef.current === chatId) setDraftState((current) => current.trim() === trimmed ? "" : current);
+        // Only compare the original scope. A second turn can already be typed
+        // in the new chat, or another tab can have edited the original text.
+        clearDraftIfUnchanged(ownerAtSend, draftOrigin, submittedDraft);
       };
       pendingRun = { chatId, asstId, base: chatBase, messages: nextMessages, controller, requestStarted: false };
       liveRuns.current.set(chatId, pendingRun);
@@ -960,12 +1006,9 @@ export function useStudio(
         const listed = chatsRef.current.find((chat) => chat.id === chatId);
         if (!listed) return;
         const finished = finishUnstartedReply({ ...listed, messages: pendingRun.messages }, asstId, stopped ? "stopped" : { error: message }, Date.now());
-        if (activeChatRef.current === chatId) {
-          setMsgs(finished.messages);
-          // The submitted text and media are now in the transcript. Retry it there
-          // rather than restoring a second independent copy in the composer.
-        }
-        clearSubmittedDraft();
+        if (activeChatRef.current === chatId) setMsgs(finished.messages);
+        // Persistence did not acknowledge the turn. Keep the original draft
+        // rather than discarding text that may be lost with a page reload.
         void persistChat(finished, true).catch(() => undefined);
         if (!stopped) { toast.error(message); haptic("error"); }
         return opts?.voice ? { text: "", error: message } : undefined;
@@ -1233,8 +1276,6 @@ export function useStudio(
       }
       } catch (err) {
         if (!streamingStarted && sameOwner() && !abandonRef.current && activeChatRef.current === pendingDraftChat) {
-          setDraftState(readDraft(ownerAtSend, pendingDraftChat));
-
           toast.error(err instanceof Error ? err.message : "Не удалось отправить");
           haptic("error");
         }
@@ -1247,7 +1288,7 @@ export function useStudio(
       }
       return voiceReply;
     },
-    [activeProviderId, persistChat, setMsgs, premiumActive, markRuns],
+    [activeProviderId, persistChat, publishDraft, setMsgs, premiumActive, markRuns],
   );
 
   const stop = useCallback(() => {
@@ -1367,11 +1408,14 @@ export function useStudio(
     const userId = user?.id ?? null;
     const openInitial = (rows: Chat[]) => {
       const link = chatLinkRef.current;
-      const open = initialChat(rows, {
-        linkedId: link.handled ? undefined : link.id,
-        userChose: manualChatChoice.current,
-        active: busyRef.current || Boolean(activeChatRef.current) || messagesRef.current.length > 0,
-      });
+      const linkedId = link.handled ? undefined : link.id;
+      const userChose = manualChatChoice.current;
+      const active = busyRef.current || Boolean(activeChatRef.current) || messagesRef.current.length > 0;
+      const prefer = !userChose && !active ? resumeDraftContext(userId, rows, linkedId) : undefined;
+      // null explicitly means the draft in a new chat. Do not replace it with
+      // the latest transcript while asynchronously loading the history.
+      if (prefer === null) return;
+      const open = initialChat(rows, { linkedId: prefer ?? linkedId, userChose, active });
       if (!open) return;
       if (link.id === open.id) link.handled = true;
       activeChatRef.current = open.id;
@@ -1652,6 +1696,10 @@ export function useStudio(
     liveRuns.current.clear();
     watches.current.clear();
     markRuns();
+    if (draftOwner !== undefined) {
+      clearOwnerDrafts(draftOwner);
+      publishDraft(draftOwner, null, "");
+    }
     await wipeDatabase();
     try {
       for (const key of [PREF_CHAT, PREF_CHAT_OWNER, PREF_NAME, PREF_PROVIDER, PREF_FACE, PREF_SEARCH, PREF_REASON, PREF_SCENARIO]) localStorage.removeItem(key);
@@ -1680,7 +1728,7 @@ export function useStudio(
       return;
     }
     toast("Локальные данные очищены");
-  }, [setMsgs, setFace, setSearchEngine, setReasoning]);
+  }, [draftOwner, publishDraft, setMsgs, setFace, setSearchEngine, setReasoning]);
 
   function reactToMessage(messageId: string, reaction: ChatReaction) {
     const target = messagesRef.current.find((item) => item.id === messageId);
@@ -1729,6 +1777,7 @@ export function useStudio(
     retryableChatFailure: chatFailure?.chatId === activeChatId && chatFailure.ownerEpoch === ownerEpoch.current &&
       chatFailure.wipeEpoch === wipeEpoch.current && messages.at(-1)?.id === chatFailure.userMessageId && !streaming ? chatFailure : null,
     draft,
+    draftReady,
     setDraft,
     guestLeft,
     needAccount,

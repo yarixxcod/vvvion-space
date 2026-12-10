@@ -2,11 +2,12 @@ import { toast } from "sonner";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { createPortal } from "react-dom";
-import { Check, ChevronDown, Crown, Flame, LockKeyhole } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, Cpu, Crown, Flame, LockKeyhole, X, Zap } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { haptic } from "@/lib/haptic";
 import { pushBackLayer } from "@/lib/app-back";
 import { useLang } from "@/lib/lang";
+import { ui } from "@/lib/i18n";
 import { benchContext, benchRating, benchRelease, ratingSourceLabel } from "@/lib/ai/bench-rating";
 import { benchModelOptions, type ModelOrder, type ModelPlan } from "@/lib/ai/bench-selector";
 import { useAiBenchCatalog } from "@/lib/ai/use-bench-catalog";
@@ -36,6 +37,7 @@ export function ModelMenu({
   benchmark = false,
   onLocked,
   triggerLabel,
+  settings,
 }: {
   id: string;
   value: string;
@@ -45,6 +47,7 @@ export function ModelMenu({
   benchmark?: boolean;
   onLocked?: () => void;
   triggerLabel?: string;
+  settings?: { badge?: string };
 }) {
   const lang = useLang();
   const labels = {
@@ -60,6 +63,7 @@ export function ModelMenu({
   const popularLabel = { ru: "Топ‑3 за 14 дней", en: "Top 3 over 14 days", kk: "14 күндегі үздік 3" }[lang];
   const [open, setOpen] = useState(false);
   const [narrow, setNarrow] = useState(false);
+  const asSheet = narrow || Boolean(settings);
   const [query, setQuery] = useState("");
   const [order, setOrder] = useState<ModelOrder>("strength");
   const [plan, setPlan] = useState<ModelPlan>("all");
@@ -90,13 +94,13 @@ export function ModelMenu({
   }, [open]);
 
   useEffect(() => {
-    if (!open || narrow) return;
+    if (!open || asSheet) return;
     function onDoc(event: PointerEvent) {
       if (!root.current?.contains(event.target as Node)) setOpen(false);
     }
     document.addEventListener("pointerdown", onDoc);
     return () => document.removeEventListener("pointerdown", onDoc);
-  }, [open, narrow]);
+  }, [open, asSheet]);
 
   useEffect(() => {
     if (!open) return;
@@ -124,6 +128,12 @@ export function ModelMenu({
   }, [open]);
 
   if (!current) {
+    if (settings) return (
+      <button id={id} type="button" disabled className="cs-context-row">
+        <span className="cs-context-icon"><Cpu aria-hidden="true" /></span>
+        <span className="cs-context-main"><span className="cs-context-label">{ui(lang, "composerModel")}</span><strong>{labels.unavailable}</strong></span>
+      </button>
+    );
     return (
       <button
         id={id}
@@ -153,7 +163,7 @@ export function ModelMenu({
     if (next !== value) haptic("selection");
     onChange(next);
     setOpen(false);
-    if (triggerLabel) root.current?.querySelector<HTMLElement>("button")?.focus({ preventScroll: true });
+    if (triggerLabel || settings) root.current?.querySelector<HTMLElement>("button")?.focus({ preventScroll: true });
   }
 
   const settingsClass = cn("min-w-0 w-full rounded-xl border border-line-strong bg-bg px-2 text-xs text-fg",
@@ -306,11 +316,11 @@ export function ModelMenu({
         aria-expanded={open}
         aria-controls={open ? `${id}-options` : undefined}
         className={cn(
-          "press inline-flex w-full min-w-0 items-center gap-1.5 text-left text-sm",
-          triggerLabel ? "min-h-11 rounded-xl border border-line px-3 font-semibold hover:bg-subtle" : plain
+          settings ? "press cs-context-row" : "press inline-flex w-full min-w-0 items-center gap-1.5 text-left text-sm",
+          !settings && (triggerLabel ? "min-h-11 rounded-xl border border-line px-3 font-semibold hover:bg-subtle" : plain
             ? "h-12 rounded-2xl px-2 hover:bg-subtle"
-            : "rounded-xl border border-line bg-elev px-3",
-          !triggerLabel && !plain && (narrow ? "min-h-14" : "h-10"),
+            : "rounded-xl border border-line bg-elev px-3"),
+          !settings && !triggerLabel && !plain && (narrow ? "min-h-14" : "h-10"),
         )}
         onClick={() => setOpen((value) => !value)}
         onKeyDown={(event) => {
@@ -320,6 +330,17 @@ export function ModelMenu({
           }
         }}
       >
+        {settings ? <>
+          <span className="cs-context-icon">
+            {modelIcon(current.icon) ? <img src={modelIcon(current.icon)} alt="" /> : <Cpu aria-hidden="true" />}
+          </span>
+          <span className="cs-context-main">
+            <span className="cs-context-label">{ui(lang, "composerModel")}</span>
+            <strong>{current.label}</strong>
+          </span>
+          {settings.badge ? <span className="cs-context-badge"><Zap aria-hidden="true" /><span>{settings.badge}</span></span> : null}
+          <ChevronRight aria-hidden="true" className="cs-chevron" />
+        </> : <>
         <span className="inline-flex min-w-0 flex-1 items-center gap-2">
           {!triggerLabel && modelIcon(current.icon) ? (
             <img
@@ -337,8 +358,9 @@ export function ModelMenu({
         <ChevronDown
           className={cn("size-4 shrink-0 text-muted transition", open && "rotate-180")}
         />
+        </>}
       </button>
-      {open && !narrow ? (
+      {open && !asSheet ? (
         <div
           style={{ background: "var(--elev)" }}
           className={cn("vv-enter absolute bottom-full left-0 z-30 mb-1 max-h-[min(26rem,75dvh)] min-w-[16rem] max-w-[80vw] overflow-y-auto rounded-2xl border border-line bg-elev p-1 shadow-[var(--shadow)]",
@@ -347,15 +369,28 @@ export function ModelMenu({
           {list}
         </div>
       ) : null}
-      {open && narrow && typeof document !== "undefined"
+      {open && asSheet && typeof document !== "undefined"
         ? createPortal(
             <div
-              className="vv-sheet-scrim fixed inset-0 z-[80] flex items-end"
-              onClick={() => setOpen(false)}
+              className={settings ? "vv-sheet-scrim cs-scrim cs-scrim--nested" : "vv-sheet-scrim fixed inset-0 z-[80] flex items-end"}
+              onClick={() => { setOpen(false); if (settings) root.current?.querySelector("button")?.focus({ preventScroll: true }); }}
             >
               <div
-                className="vv-sheet vv-enter max-h-[82dvh] w-full overflow-y-auto px-2 pt-2"
+                className={settings ? "vv-sheet vv-enter cs-panel cs-model-popup" : "vv-sheet vv-enter max-h-[82dvh] w-full overflow-y-auto px-2 pt-2"}
+                data-cs-model-popup={settings ? "" : undefined}
+                role={settings ? "dialog" : undefined}
+                aria-modal={settings ? true : undefined}
+                aria-label={settings ? ui(lang, "composerModel") : undefined}
                 onClick={(event) => event.stopPropagation()}
+                onKeyDown={settings ? (event) => {
+                  if (event.key !== "Tab") return;
+                  const items = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled),a[href],input:not(:disabled),select:not(:disabled),[tabindex="0"]'));
+                  const edge = event.shiftKey ? items[0] : items.at(-1);
+                  if (edge && document.activeElement === edge) {
+                    event.preventDefault();
+                    (event.shiftKey ? items.at(-1) : items[0])?.focus();
+                  }
+                } : undefined}
               >
                 <div
                   className="mb-2 flex touch-none justify-center py-2"
@@ -386,6 +421,13 @@ export function ModelMenu({
                 >
                   <span className="h-1.5 w-10 rounded-full bg-line" />
                 </div>
+                {settings ? <div className="cs-header">
+                  <h2>{ui(lang, "composerModel")}</h2>
+                  <button type="button" className="press cs-close" aria-label={ui(lang, "close")} onClick={() => {
+                    setOpen(false);
+                    root.current?.querySelector("button")?.focus({ preventScroll: true });
+                  }}><X aria-hidden="true" /></button>
+                </div> : null}
                 {list}
               </div>
             </div>,

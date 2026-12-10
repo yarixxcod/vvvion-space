@@ -1,0 +1,67 @@
+import { isIP } from "node:net";
+
+export const MOBILE_BACKEND_HOST = "backend.vvvion.space";
+export const MOBILE_BACKEND_ORIGIN = "https://" + MOBILE_BACKEND_HOST;
+
+export function isBackendHost(value: string | null | undefined) {
+  return value?.toLowerCase().replace(/\.$/, "").replace(/:\d+$/, "").replace(/\.$/, "") === MOBILE_BACKEND_HOST;
+}
+
+export function isBackendRequest(request: Request) {
+  return isBackendHost(new URL(request.url).hostname) || isBackendHost(request.headers.get("host"));
+}
+
+function socketOf(request: Request) {
+  const incoming = request as Request & { runtime?: { node?: { req?: {
+    socket?: { remoteAddress?: string; encrypted?: boolean }
+  } } } };
+  return incoming.runtime?.node?.req?.socket;
+}
+
+export function trustedMobileTlsProxy(request: Request) {
+  // Srvx provides the actual socket independently of spoofable HTTP headers.
+  const normalize = (ip: string) => ip.trim().replace(/^::ffff:(?=\d+\.)/i, "");
+  const peer = normalize(socketOf(request)?.remoteAddress ?? "");
+  return peer === "127.0.0.1" || peer === "::1" ||
+    Boolean(isIP(peer) && (process.env.CONNECT_TLS_PROXY_IPS ?? "").split(",").map(normalize).includes(peer));
+}
+
+export function secureBackendTransport(request: Request) {
+  const url = new URL(request.url);
+  const forwarded = request.headers.get("x-forwarded-proto");
+  const host = request.headers.get("host");
+  const forwardedHost = request.headers.get("x-forwarded-host");
+  // Neither a header-only alias nor a non-standard port is allowed to select
+  // the mobile transport. Caddy preserves the real, public backend hostname.
+  if (url.host !== MOBILE_BACKEND_HOST ||
+    (host !== null && host.toLowerCase() !== MOBILE_BACKEND_HOST) ||
+    (forwardedHost !== null && forwardedHost.toLowerCase() !== MOBILE_BACKEND_HOST) ||
+    (forwarded !== null && forwarded !== "https")) return false;
+  for (const name of request.headers.keys()) if (name.startsWith("x-vvvion-mirror-")) return false;
+  const socket = socketOf(request);
+  const localTls = url.origin === MOBILE_BACKEND_ORIGIN && (!socket || socket.encrypted === true);
+  return localTls || (forwarded === "https" &&
+    (url.protocol === "http:" || url.protocol === "https:") && trustedMobileTlsProxy(request));
+}
+
+const MOBILE_READ_PATHS = new Set([
+  "/apps/widgets", "/bank", "/config", "/disk", "/feed", "/me", "/models",
+  "/play/books", "/services", "/shop", "/sync",
+]);
+const MOBILE_WRITE_PATHS = new Set(["/chat", "/chat/stop", "/connect/config"]);
+const PREFIX = "/api/mobile/v1";
+const UUID_PATH = "[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}";
+const BOOK_COVER = new RegExp(`^/play/books/${UUID_PATH}/cover$`);
+const FEED_WRITE = new RegExp(`^/feed/${UUID_PATH}/(?:comments|like)$`);
+
+export function backendRouteAllowed(path: string, method: string) {
+  if (!path.startsWith(PREFIX + "/")) return false;
+  const route = path.slice(PREFIX.length);
+  if (method === "GET" || method === "HEAD") {
+    return MOBILE_READ_PATHS.has(route) ||
+      BOOK_COVER.test(route) ||
+      (method === "GET" && route === "/connect/status");
+  }
+  return method === "POST" && (MOBILE_WRITE_PATHS.has(route) ||
+    FEED_WRITE.test(route));
+}
