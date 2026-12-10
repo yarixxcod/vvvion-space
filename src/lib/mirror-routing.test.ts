@@ -4,6 +4,7 @@ import test from "node:test";
 import regionalMirror from "../../server/middleware/00-regional-mirror.ts";
 import { clientAddress, mirrorAuthRequest, mirrorContext, verifyMirror } from "./mirror-identity.server.ts";
 import { regionalDocument } from "./region-routing.ts";
+import { observeRegionHold, regionAccessHeld } from "./region-hold.server.ts";
 import { mirrorRedirect } from "./site-hosts.ts";
 
 const secret = "test-only-secret-for-regional-mirror";
@@ -121,7 +122,14 @@ test("middleware permits signed navigations from a Russian proxy and caches read
   assert.equal(forged.status, 307);
   through.headers.set("cookie", "__Host-vvvion_region=main");
   const manual = await regionalMirror({ url, req: through }, view) as Response;
-  assert.equal(await manual.text(), "direct");
+  assert.equal(manual.status, 307);
+  assert.equal(manual.headers.get("location"), "https://rus.vvvion.space/?place=disk");
+  assert.match(manual.headers.get("set-cookie") || "", /__Host-vvvion_region_hold=/);
+  const oddQuery = await regionalMirror({ url: new URL("/?random=private", url), req: through }, view) as Response;
+  assert.equal(oddQuery.status, 307);
+  assert.equal(oddQuery.headers.get("location"), "https://rus.vvvion.space/");
+  const callback = await regionalMirror({ url: new URL("/?token=private", url), req: through }, view) as Response;
+  assert.equal(callback.status, 200);
   const addressBar = new Headers(browser);
   addressBar.set("sec-fetch-site", "none");
   addressBar.set("x-vercel-ip-country", "KZ");
@@ -142,6 +150,7 @@ test("middleware permits signed navigations from a Russian proxy and caches read
   assert.equal(mirrorResetResult.headers.get("location"), "/?place=disk");
   assert.match(mirrorResetResult.headers.get("set-cookie") || "", /__Host-vvvion_region=auto;.*Max-Age=0/);
 
+  addressBar.set("x-vercel-ip-country", "DE");
   const fallback = await regionalMirror({
     url, req: { method: "GET", headers: addressBar },
   }, () => new Response("main", { headers: { "content-type": "text/html", "cache-control": "public" } })) as Response;
@@ -201,4 +210,41 @@ test("Oracle redirects eligible browser traffic from CIS IPs only", {
     const untouched = await regionalMirror({ url: callback, req: { method: "GET", headers } }, view) as Response;
     assert.equal(untouched.status, 200);
   }
+});
+
+test("regional hold releases after 72 hours of observations, resets on gaps/CIS/unknown", async (t) => {
+  const saved = process.env;
+  t.after(() => { process.env = saved; });
+  process.env = { ...process.env,
+    ORACLE_GEOIP_DB: "",
+    MIRROR_PROXY_SECRET: secret, VERCEL_ENV: "production",
+    REGIONAL_MIRROR_ENABLED: "true", GEO_REDIRECT_ENABLED: "true", REGIONAL_COUNTRIES: "KZ,RU",
+  };
+  const day = 86_400_000;
+  const headers = new Headers({ "x-vercel-ip-country": "KZ" });
+  const apply = async (time: number, country: string) => {
+    headers.set("x-vercel-ip-country", country);
+    const reply = await observeRegionHold(headers, time);
+    if (reply.setCookie) headers.set("cookie", reply.setCookie.split(";")[0]);
+    return reply;
+  };
+  assert.equal((await apply(now, "KZ")).held, true);
+  assert.equal(await regionAccessHeld(headers), true);
+  assert.equal((await apply(now, "DE")).held, true);
+  assert.equal((await apply(now + day, "DE")).held, true);
+  assert.equal((await apply(now + 2 * day, "US")).held, true);
+  assert.equal((await apply(now + 3 * day - 1, "DE")).held, true);
+  assert.match((await apply(now + 3 * day, "DE")).setCookie || "", /Max-Age=0/);
+  assert.equal(await regionAccessHeld(headers), false);
+
+  await apply(now, "RU");
+  await apply(now, "DE");
+  assert.equal((await apply(now + day + 1, "DE")).held, true);
+  assert.equal((await apply(now + 2 * day, "XX")).held, true);
+  await apply(now + 2 * day, "DE");
+  await apply(now + 3 * day, "DE");
+  assert.equal((await apply(now + 4 * day, "DE")).held, true);
+  assert.equal((await apply(now + 5 * day, "KZ")).held, true);
+  headers.set("x-vercel-ip-country", "DE");
+  assert.equal(await regionAccessHeld(headers), true);
 });

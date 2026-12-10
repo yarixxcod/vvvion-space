@@ -42,6 +42,7 @@ import { getSql } from "@/lib/db";
 import { emailAndPasswordEnabled } from "./email-password";
 import { sessionEpoch } from "@/lib/security/epoch.server";
 import { vvvionGuard } from "./guard.server";
+import { googleConfig, vvvionGoogle } from "./google-oidc.server";
 import { desktopQrLogin } from "./desktop-qr.server";
 import { GATE_PROVIDER_ID, gateIdentitySessions } from "./gate-session.server";
 import { GROK_PROVIDERS } from "./providers";
@@ -173,6 +174,7 @@ export const SESSION_TOKEN_COOKIE = "__Host-grok-auth.session_token";
 
 // Built separately so the `betterAuth({...})` call stays easy to edit without
 // breaking brackets (models often trip on the conditional plugin spread).
+const directGoogle = googleConfig(authConfigured);
 const grokOAuthPlugin = authConfigured
   ? genericOAuth({
       config: GROK_PROVIDERS.map(({ providerId, idp }) => ({
@@ -185,6 +187,9 @@ const grokOAuthPlugin = authConfigured
         tokenUrl: grokTokenUrl,
         userInfoUrl: grokUserInfoUrl,
         scopes: ["openid", "profile", "email"],
+        // Keep legacy broker-linked sign-ins, but new Google users must go
+        // through the direct provider and VVVion's mailbox challenge.
+        disableSignUp: idp === "google" && Boolean(directGoogle),
         // `prompt: "login"` forces the broker to re-authenticate against the
         // upstream on every sign-in instead of silently reusing an existing
         // broker session. Combined with the broker sending Google
@@ -334,6 +339,7 @@ export const auth = betterAuth({
     // fires when an Authorization header is present, so the cookie path
     // (deployed apps) is unaffected.
     bearer(),
+    vvvionGoogle(directGoogle),
     ...(authConfigured ? [desktopQrLogin()] : []),
 
     // Bridges Better Auth's Set-Cookie into TanStack Start responses. MUST be

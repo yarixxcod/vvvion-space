@@ -8,6 +8,8 @@ import { txNow, useLang } from "@/lib/lang";
 import { SecretInput } from "@/components/yaronetic/secret-input";
 import { LegalDialog } from "@/components/yaronetic/legal-document";
 import { listPublicLegal, type LegalCopy } from "@/lib/legal/documents";
+import { GoogleEntry } from "@/components/yaronetic/google-entry";
+import { useGoogleEntry } from "@/lib/auth/use-google-oidc";
 import { HumanCheck } from "@/components/yaronetic/human-check";
 import { confirmMailCode, confirmPasswordCode, requestPasswordCode, sendConfirmCode } from "@/lib/mail/codes";
 
@@ -62,6 +64,8 @@ export function AuthForm({
   onComplete?: () => void;
   redirectTo?: string;
 }) {
+  const google = useGoogleEntry();
+  const [showGooglePending, setShowGooglePending] = useState(true);
   const [documents, setDocuments] = useState<LegalCopy | null | undefined>(undefined);
   const [legalError, setLegalError] = useState(false);
   const [legalRequest, setLegalRequest] = useState(0);
@@ -349,6 +353,10 @@ export function AuthForm({
     );
   }
 
+  if (google.pending && showGooglePending) {
+    return <GoogleEntry status={google} register={mode === "up"} legal={null} onCancel={() => setShowGooglePending(false)} />;
+  }
+
   return (
     <div className="flex flex-col gap-4">
       <div>
@@ -417,6 +425,14 @@ export function AuthForm({
           {busy ? ui(lang, "wait") : mode === "up" ? ui(lang, "createAccount") : ui(lang, "enter")}
         </button>
       </form>
+      <GoogleEntry
+        status={{ ...google, pending: false }}
+        register={mode === "up"}
+        legal={documents?.id ?? null}
+        next={redirectTo ?? (typeof window !== "undefined" ? window.location.pathname + window.location.search + window.location.hash : undefined)}
+        disabled={busy || (mode === "up" && (documents === undefined || Boolean(documents && !agreed)))}
+        onLegalChanged={() => { setAgreed(false); setDocuments(undefined); setLegalRequest((value) => value + 1); }}
+      />
       {documentOpen && documents ? (
         <LegalDialog title={legalCopy[documentOpen]} html={documentOpen === "privacy" ? documents.privacyHtml : documents.termsHtml} date={documents.publishedAt} onClose={() => setDocumentOpen(null)} />
       ) : null}

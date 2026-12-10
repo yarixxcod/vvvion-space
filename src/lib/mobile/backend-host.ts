@@ -27,19 +27,24 @@ export function trustedMobileTlsProxy(request: Request) {
 }
 
 export function secureBackendTransport(request: Request) {
+  return secureFirstPartyTransport(request, MOBILE_BACKEND_HOST);
+}
+
+/** Validate the real host and TLS (including the configured Caddy peer). */
+export function secureFirstPartyTransport(request: Request, expectedHost: string) {
   const url = new URL(request.url);
   const forwarded = request.headers.get("x-forwarded-proto");
   const host = request.headers.get("host");
   const forwardedHost = request.headers.get("x-forwarded-host");
   // Neither a header-only alias nor a non-standard port is allowed to select
   // the mobile transport. Caddy preserves the real, public backend hostname.
-  if (url.host !== MOBILE_BACKEND_HOST ||
-    (host !== null && host.toLowerCase() !== MOBILE_BACKEND_HOST) ||
-    (forwardedHost !== null && forwardedHost.toLowerCase() !== MOBILE_BACKEND_HOST) ||
+  if (url.host !== expectedHost ||
+    (host !== null && host.toLowerCase() !== expectedHost) ||
+    (forwardedHost !== null && forwardedHost.toLowerCase() !== expectedHost) ||
     (forwarded !== null && forwarded !== "https")) return false;
   for (const name of request.headers.keys()) if (name.startsWith("x-vvvion-mirror-")) return false;
   const socket = socketOf(request);
-  const localTls = url.origin === MOBILE_BACKEND_ORIGIN && (!socket || socket.encrypted === true);
+  const localTls = url.origin === "https://" + expectedHost && (!socket || socket.encrypted === true);
   return localTls || (forwarded === "https" &&
     (url.protocol === "http:" || url.protocol === "https:") && trustedMobileTlsProxy(request));
 }

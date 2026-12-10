@@ -18,7 +18,7 @@ export function regionalPage(pathname: string): boolean {
   return /^\/(?:|(?:about|ai-bench|login|updates|disk|legal)\/?|(?:c|chat|messages)\/[A-Za-z0-9_-]+\/?)$/.test(pathname);
 }
 
-export function regionalDocument(method: string, headers: Headers, url: URL): boolean {
+function browserDocument(method: string, headers: Headers, url: URL): boolean {
   const ua = headers.get("user-agent") || "";
   if (method !== "GET" || headers.get("sec-fetch-mode") !== "navigate" ||
       headers.get("sec-fetch-dest") !== "document" || !headers.get("accept")?.includes("text/html") ||
@@ -27,9 +27,23 @@ export function regionalDocument(method: string, headers: Headers, url: URL): bo
       /prefetch|prerender/i.test((headers.get("sec-purpose") || "") + " " + (headers.get("purpose") || ""))) {
     return false;
   }
-  if (!regionalPage(url.pathname)) return false;
-  const keys = new Set(["place", "lang", "chat", "room", "new", "s", "book", "view", "svc", "event", "region"]);
+  return regionalPage(url.pathname);
+}
+
+export function regionalDocument(method: string, headers: Headers, url: URL): boolean {
+  if (!browserDocument(method, headers, url)) return false;
+  const keys = new Set(["place", "lang", "chat", "room", "new", "s", "book", "view", "svc", "event", "region", "google"]);
   return [...url.searchParams].every(([key, value]) => keys.has(key) && /^[A-Za-z0-9_-]{0,128}$/.test(value));
+}
+
+/** A held browser cannot avoid routing by appending an arbitrary query.
+ * Never copy unknown parameters to the mirror; preserve explicit secret/
+ * payment return paths instead of transferring them across origins.
+ */
+export function regionalHoldDocument(method: string, headers: Headers, url: URL): boolean {
+  if (!browserDocument(method, headers, url)) return false;
+  return ![...url.searchParams.keys()].some((key) =>
+    /token|password|signature|secret|^(?:topup|checkout|payment|status|code|state|install|platform)$/i.test(key));
 }
 
 export function directMainHost(host: string): boolean {
