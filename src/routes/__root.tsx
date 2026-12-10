@@ -57,13 +57,13 @@ export const Route = createRootRoute({
 
 function RootDocument() {
   const preferences = Route.useLoaderData();
-  return <LangProvider {...preferences}><DocumentShell regional={preferences.regional} regionPreference={preferences.regionPreference} /></LangProvider>;
+  return <LangProvider {...preferences}><DocumentShell regional={preferences.regional} regionPreference={preferences.regionPreference} yandexMetrica={preferences.yandexMetrica} /></LangProvider>;
 }
 
-function DocumentShell({ regional, regionPreference }: { regional: boolean; regionPreference: RegionPreference }) {
+function DocumentShell({ regional, regionPreference, yandexMetrica }: { regional: boolean; regionPreference: RegionPreference; yandexMetrica: boolean }) {
   const lang = useLang();
   return (
-    <html lang={lang} data-regional={regional} data-region-preference={regionPreference} suppressHydrationWarning>
+    <html lang={lang} data-regional={regional} data-region-preference={regionPreference} data-yandex-metrica={yandexMetrica || undefined} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: apiHostBoot }} />
         <HeadContent />

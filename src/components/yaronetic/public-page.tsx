@@ -4,6 +4,7 @@ import { ChevronLeft } from "lucide-react";
 import { toast } from "sonner";
 import { Mark } from "@/components/yaronetic/mark";
 import { Wordmark } from "@/components/yaronetic/wordmark";
+import { PublicPageMetrica } from "@/components/yaronetic/yandex-metrica";
 import { homeSeo, ui } from "@/lib/i18n";
 import { LangSwitch, useLang } from "@/lib/lang";
 import { absoluteUrl } from "@/lib/places";
@@ -126,6 +127,7 @@ export function PublicPage({
         <h1 className="font-serif text-4xl tracking-tight">{title}</h1>
         <p className={`mt-3 leading-relaxed text-muted ${path === "/about" ? "text-base" : "text-sm"}`}>{description}</p>
         <div className="mt-4">{children}</div>
+        <PublicPageMetrica path={path} />
       </main>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(data) }} />
     </div>
