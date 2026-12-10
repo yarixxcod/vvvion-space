@@ -47,7 +47,7 @@ export function ModelMenu({
   benchmark?: boolean;
   onLocked?: () => void;
   triggerLabel?: string;
-  settings?: { badge?: string };
+  settings?: { badge?: string; desktop?: boolean };
 }) {
   const lang = useLang();
   const labels = {
@@ -372,11 +372,12 @@ export function ModelMenu({
       {open && asSheet && typeof document !== "undefined"
         ? createPortal(
             <div
-              className={settings ? "vv-sheet-scrim cs-scrim cs-scrim--nested" : "vv-sheet-scrim fixed inset-0 z-[80] flex items-end"}
+              data-dc-nested={settings?.desktop ? "" : undefined}
+              className={settings ? cn("vv-sheet-scrim cs-scrim cs-scrim--nested", settings.desktop && "dc-model-scrim") : "vv-sheet-scrim fixed inset-0 z-[80] flex items-end"}
               onClick={() => { setOpen(false); if (settings) root.current?.querySelector("button")?.focus({ preventScroll: true }); }}
             >
               <div
-                className={settings ? "vv-sheet vv-enter cs-panel cs-model-popup" : "vv-sheet vv-enter max-h-[82dvh] w-full overflow-y-auto px-2 pt-2"}
+                className={settings ? cn("vv-sheet vv-enter cs-panel cs-model-popup", settings.desktop && "dc-model-picker") : "vv-sheet vv-enter max-h-[82dvh] w-full overflow-y-auto px-2 pt-2"}
                 data-cs-model-popup={settings ? "" : undefined}
                 role={settings ? "dialog" : undefined}
                 aria-modal={settings ? true : undefined}

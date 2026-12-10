@@ -40,7 +40,7 @@ import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { installClickFallback } from "@/lib/click-fallback";
 import { SignalPing } from "@/components/yaronetic/signal";
 import { playSound } from "@/lib/sounds";
-import { fill, ui } from "@/lib/i18n";
+import { fill, ui, type Lang } from "@/lib/i18n";
 import { useLang, useTx } from "@/lib/lang";
 import { APPEARANCE_EVENT, type Appearance } from "@/lib/appearance";
 import { isPaper } from "@/lib/ai/paper";
@@ -681,8 +681,8 @@ export function App({
               />
             </Suspense>
           )}
-          <div className="composer-dock relative z-10 border-t border-line bg-bg px-3 pt-2 sm:px-4">
-            <div className="mx-auto w-full max-w-xl lg:max-w-3xl">
+          <div className="composer-dock dc-dock relative z-10 border-t border-line bg-bg px-3 pt-2 sm:px-4">
+            <div className="mx-auto w-full max-w-xl lg:max-w-[min(60rem,100%)]">
               {builtinLocked ? (
                 <p className="mb-2 rounded-2xl border border-line bg-elev px-3 py-2 text-sm text-danger">
                   {ui(lang, "bannedBuiltin")}
@@ -717,28 +717,22 @@ export function App({
                 onReasoning={studio.setReasoning}
                 ask={studio.askMode}
                 onAsk={studio.setAskMode}
-                modelSlot={(badge) => <MobileModel studio={studio} settings={{ badge }} />}
+                modelSlot={(badge, desktop) => <MobileModel studio={studio} fieldId={desktop ? "model-desktop" : undefined} settings={{ badge, desktop }} />}
+                desktopModelLabel={composerModelLabel(studio, lang)}
                 sectionOpen={circle}
                 roleLabel={personaShop?.items.find(item=>item.id===personaShop.activeId)?.name}
                 roleSlot={(close, roomy) => <RolePicker roomy={roomy} items={personaShop?.items ?? []} activeId={personaShop?.activeId ?? null} onShop={() => { close(); openPlace("shop"); }} onSelect={user ? async (id) => { try { const shop = await setActivePersona({ data: id ?? "" }); setPersonaShop(shop); writeLivePersona(shop.activeId); close(); } catch (err) { toast.error(err instanceof Error ? err.message : ui(lang, "personaFailed")); } } : undefined} />}
 
-                endSlot={
-                  <span className="flex min-w-0 items-center gap-1">
-                    <span className="min-w-0 flex-1">
-                      <MobileModel studio={studio} fieldId="model" />
-                    </span>
-                    <SignalPing
-                      kind={studio.activeProvider.kind}
-                      baseUrl={studio.activeProvider.baseUrl}
-                      model={studio.activeProvider.model}
-                      image={studio.imageMode}
-                      imageModel={
-                        studio.imageMode && studio.activeProvider.kind === "builtin"
-                          ? studio.activeProvider.imageModel || studio.imageModels[0]?.name || "grok-imagine-image"
-                          : studio.activeProvider.imageModel || ""
-                      }
-                    />
-                  </span>
+                statusSlot={
+                  <SignalPing
+                    kind={studio.activeProvider.kind}
+                    baseUrl={studio.activeProvider.baseUrl}
+                    model={studio.activeProvider.model}
+                    image={studio.imageMode}
+                    imageModel={studio.imageMode && studio.activeProvider.kind === "builtin"
+                      ? studio.activeProvider.imageModel || studio.imageModels[0]?.name || "grok-imagine-image"
+                      : studio.activeProvider.imageModel || ""}
+                  />
                 }
                 onSend={() => void studio.send(studio.draft, { image: studio.imageMode, web: studio.webMode, ask: studio.askMode, scenario: studio.scenarioMode, consumeDraft: true })}
                 onSticker={(body) => void studio.send(body, { image: false, web: false, ask: false, scenario:false })}
@@ -972,12 +966,23 @@ function SoundBridge() {
   return null;
 }
 
+function composerModelLabel(studio: ReturnType<typeof useStudio>, lang: Lang) {
+  const provider = studio.activeProvider;
+  if (studio.imageMode) {
+    if (provider.kind === "custom") return provider.imageModel || ui(lang, "composerModel");
+    const image = studio.imageModels.find((item) => item.name === provider.imageModel) ?? studio.imageModels[0];
+    return image?.displayName || image?.name || "Grok Imagine";
+  }
+  const id = provider.models.includes(provider.model) ? provider.model : provider.models[0];
+  return id ? studio.modelLabels[id] || id : ui(lang, "composerModel");
+}
+
 function MobileModel({ studio, fieldId = "model-mobile", plain = false, triggerLabel, settings }: {
   studio: ReturnType<typeof useStudio>;
   fieldId?: string;
   plain?: boolean;
   triggerLabel?: string;
-  settings?: { badge?: string };
+  settings?: { badge?: string; desktop?: boolean };
 }) {
   const navigate = useNavigate();
   const lang = useLang();
