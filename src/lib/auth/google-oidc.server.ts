@@ -10,7 +10,7 @@ import { MAIN_HOST, MAIN_ORIGIN, MIRROR_HOST } from "@/lib/site-hosts";
 import { secureFirstPartyTransport } from "@/lib/mobile/backend-host";
 import { mailHtml, mailSubject, mailText } from "@/lib/mail/template.server";
 import { sendMail } from "@/lib/mail/smtp.server";
-import { GOOGLE_CALLBACK, GOOGLE_MAIL_CODE, googleCanonicalRequest, googleClaims } from "./google-oidc-policy";
+import { GOOGLE_CALLBACK, GOOGLE_MAIL_CODE, googleAudience, googleCanonicalRequest, googleClaims, googleEmailAllowed, type GoogleAudience } from "./google-oidc-policy";
 import { safeAppPath } from "./safe-path";
 
 const cookie = "__Host-vvvion-google-oidc";
@@ -25,7 +25,7 @@ const keys = createRemoteJWKSet(new URL("https://www.googleapis.com/oauth2/v3/ce
 const tokenShape = /^[A-Za-z0-9_-]{43}$/;
 const structuredError = (status: "BAD_REQUEST" | "FORBIDDEN" | "CONFLICT" | "NOT_FOUND" | "TOO_MANY_REQUESTS" | "SERVICE_UNAVAILABLE", message: string) => new APIError(status, { message });
 
-type StartConfig = { clientId: string; clientSecret: string; mailKey: string };
+type StartConfig = { clientId: string; clientSecret: string; mailKey: string; audience: GoogleAudience };
 type Pending = {
   id: string; next_path: string; register: boolean; legal_version: string | null;
   subject: string; email: string; name: string;
@@ -37,8 +37,9 @@ export function googleConfig(authEnabled: boolean): StartConfig | null {
   const clientId = process.env.GOOGLE_OAUTH_CLIENT_ID?.trim();
   const clientSecret = process.env.GOOGLE_OAUTH_CLIENT_SECRET?.trim();
   const mailKey = process.env.BETTER_AUTH_SECRET?.trim();
-  return authEnabled && clientId && clientSecret && mailKey && process.env.RESEND_API_KEY?.trim()
-    ? { clientId, clientSecret, mailKey }
+  const audience = googleAudience(process.env.GOOGLE_OAUTH_TEST_EMAILS, process.env.GOOGLE_OAUTH_PUBLIC_ENABLED === "true");
+  return authEnabled && clientId && clientSecret && mailKey && audience && process.env.RESEND_API_KEY?.trim()
+    ? { clientId, clientSecret, mailKey, audience }
     : null;
 }
 
@@ -83,7 +84,9 @@ async function linkedUser(subject: string) {
   return account?.user_id;
 }
 
-async function sendVerification(id: string, email: string, key: string, deliver: typeof sendMail) {
+async function sendVerification(id: string, email: string, config: StartConfig, deliver: typeof sendMail) {
+  if (!googleEmailAllowed(config.audience, email)) throw structuredError("FORBIDDEN", "GOOGLE_PILOT_ONLY");
+  const key = config.mailKey;
   const sql = await getSql();
   const code = String(randomInt(1_000_000)).padStart(6, "0");
   const codeHash = keyed(key, "google-code", id, code);
@@ -136,8 +139,8 @@ async function exchange(code: string, flow: BeforeExchange, config: StartConfig)
   return googleClaims(payload, flow.nonce, config.clientId);
 }
 
-async function redeem(id: string, code: string, key: string) {
-  const codeHash = keyed(key, "google-code", id, code);
+async function redeem(id: string, code: string, config: StartConfig) {
+  const codeHash = keyed(config.mailKey, "google-code", id, code);
   return withTransaction(async (sql) => {
     // Wrong-code attempts commit. Any successful account mutation and code
     // consumption share the same transaction; no partial new account.
@@ -146,7 +149,7 @@ async function redeem(id: string, code: string, key: string) {
       where id = ${id} and expires_at > now() and attempts < 5 and code_hash is not null
       returning id, next_path, register, legal_version, subject, email, name, code_hash = ${codeHash} as correct
     `;
-    if (!row?.correct) return null;
+    if (!row?.correct || !googleEmailAllowed(config.audience, row.email)) return null;
     const [known] = await sql<{ user_id: string }>`
       select "userId" as user_id from account where "providerId" = ${provider} and "accountId" = ${row.subject}
     `;
@@ -272,6 +275,11 @@ export function vvvionGoogle(config: StartConfig | null, deps = { exchange, deli
         if (!flow) throw login("restart");
         const identity = await deps.exchange(ctx.query.code, flow, config).catch(() => null);
         if (!identity) throw login("failed");
+        if (!googleEmailAllowed(config.audience, identity.email)) {
+          await sql`delete from google_oidc_pending where id = ${id}`;
+          ctx.setCookie(cookie, "", { ...cookieOptions, maxAge: 0 });
+          throw login("pilot");
+        }
         const userId = await linkedUser(identity.subject);
         if (userId) {
           const user = await ctx.context.internalAdapter.findUserById(userId);
@@ -293,7 +301,7 @@ export function vvvionGoogle(config: StartConfig | null, deps = { exchange, deli
         `;
         ctx.setCookie(cookie, ctx.getCookie(cookie)!, { ...cookieOptions, maxAge: 900 });
         try {
-          await sendVerification(id, identity.email, config.mailKey, deps.deliver);
+          await sendVerification(id, identity.email, config, deps.deliver);
         } catch {
           throw login("mail");
         }
@@ -307,14 +315,14 @@ export function vvvionGoogle(config: StartConfig | null, deps = { exchange, deli
           select email from google_oidc_pending where id = ${id} and subject is not null and attempts < 5 and expires_at > now()
         `;
         if (!row) throw structuredError("NOT_FOUND", "GOOGLE_RESTART");
-        await sendVerification(id, row.email, config.mailKey, deps.deliver);
+        await sendVerification(id, row.email, config, deps.deliver);
         return ctx.json({ sent: true });
       }),
       googleWebVerify: createAuthEndpoint("/vvvion-google/verify", { ...post, body: z.object({ code: z.string().regex(GOOGLE_MAIL_CODE) }) }, async (ctx) => {
         await assertAllowed(ctx);
         if (!config) throw structuredError("NOT_FOUND", "GOOGLE_UNAVAILABLE");
         if (await getAuthoritativeSessionFromCtx(ctx)) throw structuredError("CONFLICT", "GOOGLE_ALREADY_SIGNED_IN");
-        const result = await redeem(browserId(ctx), ctx.body.code, config.mailKey).catch((error: unknown) => {
+        const result = await redeem(browserId(ctx), ctx.body.code, config).catch((error: unknown) => {
           if ((error as { code?: string }).code === "23505") throw structuredError("CONFLICT", "GOOGLE_ACCOUNT_CONFLICT");
           throw structuredError("SERVICE_UNAVAILABLE", "GOOGLE_RESTART");
         });

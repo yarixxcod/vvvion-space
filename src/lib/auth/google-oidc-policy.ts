@@ -20,3 +20,19 @@ export function googleClaims(claims: Record<string, unknown>, nonce: string, cli
   const name = typeof claims.name === "string" ? claims.name.trim().slice(0, 40) : "";
   return { subject: claims.sub, email, name: name || email.split("@")[0].slice(0, 40) };
 }
+
+export type GoogleAudience = { mode: "public" } | { mode: "pilot"; emails: ReadonlySet<string> };
+
+export function googleAudience(rawEmails: string | undefined, publicEnabled: boolean): GoogleAudience | null {
+  if (rawEmails?.trim()) {
+    const emails = rawEmails.split(",").map((email) => email.trim().toLowerCase());
+    if (emails.length > 100 || emails.some((email) =>
+      email.length > 120 || !/^[^\s@*,]+@[^\s@*,]+\.[^\s@*,]+$/.test(email))) return null;
+    return { mode: "pilot", emails: new Set(emails) };
+  }
+  return publicEnabled ? { mode: "public" } : null;
+}
+
+export function googleEmailAllowed(audience: GoogleAudience, email: string) {
+  return audience.mode === "public" || audience.emails.has(email);
+}

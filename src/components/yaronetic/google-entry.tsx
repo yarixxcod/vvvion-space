@@ -105,7 +105,9 @@ export function GoogleEntry({ status, register, legal, next, disabled, onLegalCh
 
   const notice = message === "signup"
     ? tx({ ru: "Для нового аккаунта выберите регистрацию через Google.", en: "To create an account, choose Sign up with Google.", kk: "Жаңа аккаунт үшін Google арқылы тіркелуді таңдаңыз." })
-    : ["failed", "restart", "unavailable"].includes(message)
+    : message === "pilot"
+      ? tx({ ru: "Вход через Google пока открыт только тестировщикам.", en: "Google sign-in is currently open to testers only.", kk: "Google арқылы кіру әзірге тек тестілеушілерге ашық." })
+      : ["failed", "restart", "unavailable"].includes(message)
       ? tx({ ru: "Не удалось войти через Google. Попробуйте ещё раз.", en: "Google sign-in did not complete. Try again.", kk: "Google арқылы кіру аяқталмады. Қайта көріңіз." }) : "";
   return (
     <div className="flex flex-col gap-2">

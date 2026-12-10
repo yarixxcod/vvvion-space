@@ -51,6 +51,7 @@ test("direct Google flow requires a mailbox code before creating a user and pres
   let identity = { subject: "google-fixture-1", email: "fixture@example.org", name: "Test User" };
   const plugin = vvvionGoogle({
     clientId: "test-client", clientSecret: "fake-client-secret", mailKey: "this-key-is-only-for-a-test-fixture",
+    audience: { mode: "pilot", emails: new Set(["fixture@example.org", "existing@example.org", "pending@example.org"]) },
   }, {
     exchange: async () => { exchanges++; return identity; },
     deliver: async (message) => { mail.push(message); },
@@ -91,6 +92,16 @@ test("direct Google flow requires a mailbox code before creating a user and pres
 
   const db = await getSql();
   t.after(async () => { await (await getPglite()).close(); });
+  const original = identity;
+  identity = { subject: "google-fixture-outsider", email: "outsider@example.org", name: "Outside Pilot" };
+  const outsider = await start(true);
+  const deniedPilot = await call(outsider.callback, { jar: outsider.jar });
+  assert.equal(deniedPilot.headers.get("location"), main + "/login?google=pilot");
+  assert.doesNotMatch(deniedPilot.headers.get("set-cookie") || "", /session_token=/);
+  assert.equal(mail.length, 0);
+  assert.equal((await db`select id from "user" where email = ${identity.email}`).length, 0);
+  identity = original;
+  exchanges = 0;
   const first = await start(true);
   const callback = await call(first.callback, { jar: first.jar });
   assert.equal(callback.status, 302);

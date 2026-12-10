@@ -187,9 +187,9 @@ const grokOAuthPlugin = authConfigured
         tokenUrl: grokTokenUrl,
         userInfoUrl: grokUserInfoUrl,
         scopes: ["openid", "profile", "email"],
-        // Keep legacy broker-linked sign-ins, but new Google users must go
-        // through the direct provider and VVVion's mailbox challenge.
-        disableSignUp: idp === "google" && Boolean(directGoogle),
+        // The closed pilot must not change legacy broker sign-up. Once
+        // public Google is active, new users take the mailbox challenge.
+        disableSignUp: idp === "google" && directGoogle?.audience.mode === "public",
         // `prompt: "login"` forces the broker to re-authenticate against the
         // upstream on every sign-in instead of silently reusing an existing
         // broker session. Combined with the broker sending Google

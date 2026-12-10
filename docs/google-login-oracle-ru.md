@@ -14,7 +14,12 @@ Google-аккаунта VVVion проверяет адрес Google, затем 
    название VVVion Space, поддержку, главную страницу, актуальные ссылки
    на правила и политику и авторизованный домен `vvvion.space`.
 2. [Audience](https://console.cloud.google.com/auth/audience): тип External.
-   Для запуска оставьте Testing и добавьте Google-адреса тестировщиков.
+   Для запуска оставьте Testing. Для наших базовых OAuth-разрешений
+   Google не ограничивает вход списком Test users, поэтому пилот
+   ограничивает сам VVVion: настройте `GOOGLE_OAUTH_TEST_EMAILS`
+   (точные адреса через запятую) и оставьте
+   `GOOGLE_OAUTH_PUBLIC_ENABLED=false`.
+   [Исключение Google для базовых разрешений](https://support.google.com/cloud/answer/15549945?hl=en)
 3. [Clients](https://console.cloud.google.com/auth/clients): OAuth client ID,
    тип **Web application**. В **Authorized redirect URIs** ровно
    `https://vvvion.space/api/auth/vvvion-google/callback`.
@@ -31,7 +36,9 @@ Google-аккаунта VVVion проверяет адрес Google, затем 
    `CONNECT_TLS_PROXY_IPS`. Не добавляйте в этот список публичные адреса.
 7. Выкатите образ с миграцией `0093_google_oidc.sql` и пересоздайте web с
    обновлённым окружением. Только после реального теста почты и повторного
-   входа переключайте Audience на Production. Отдельного APK OAuth-клиента
+   входа переключайте Audience на Production, очищайте список пилота
+   и явно ставьте `GOOGLE_OAUTH_PUBLIC_ENABLED=true`. Без списка и
+   этого флага кнопка скрыта. Отдельного APK OAuth-клиента
    эта настройка не создаёт.
 
 ## Проверка после выкладки
