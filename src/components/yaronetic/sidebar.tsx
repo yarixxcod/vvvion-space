@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as AlertDialog from "@radix-ui/react-alert-dialog";
-import { Download, FileJson, MoreHorizontal, Pencil, Pin, Plus, Search, Trash2, X } from "lucide-react";
+import { Download, FileJson, Flame, MoreHorizontal, Pencil, Pin, Plus, Search, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import type { Chat } from "@/lib/ai/types";
 import { showChatTitle } from "@/lib/ai/defaults";
@@ -59,6 +59,7 @@ export function Sidebar({
   activeId,
   onSelect,
   onNew,
+  onForge,
   onRename,
   onDelete,
   onDeleteAll,
@@ -71,6 +72,7 @@ export function Sidebar({
   activeId: string | null;
   onSelect: (id: string) => void;
   onNew: () => void;
+  onForge?: () => void;
   onRename: (id: string, title: string) => void;
   onDelete: (id: string) => void;
   onDeleteAll: () => void;
@@ -219,6 +221,12 @@ export function Sidebar({
             </button>
           ) : null}
         </div>
+        {onForge && (
+          <button type="button" className="press mx-3 mb-3 flex min-h-12 items-center gap-3 rounded-2xl border border-line bg-bg px-3 text-left" onClick={onForge}>
+            <Flame className="size-4 shrink-0" aria-hidden />
+            <span className="min-w-0"><span className="block truncate text-sm font-semibold">VVVion Forge</span><span className="block truncate text-xs text-muted">{lang === "ru" ? "Лаборатория кода" : lang === "kk" ? "Код зертханасы" : "Code lab"}</span></span>
+          </button>
+        )}
         <label className="relative mx-3 mb-2 block">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-faint" />
           <input

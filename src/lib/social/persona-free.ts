@@ -1,3 +1,5 @@
+import type { Lang } from "../i18n";
+
 /** Roles everyone can turn on without paying. The rest stay in the shop. */
 export const FREE_ROLES = [
   { id: "psych", name: "Психолог", role: "Спокойный разбор чувств" },
@@ -30,4 +32,17 @@ export function nickOf(name: string | null | undefined): string {
   if (!raw || raw.includes("@")) return "";
   const word = raw.split(" ")[0] || "";
   return Array.from(word).slice(0, 24).join("");
+}
+
+const GUEST_WELCOME_NAME: Record<Lang, string> = {
+  ru: "незнакомец",
+  en: "stranger",
+  kk: "бейтаныс",
+};
+
+/** Share the same greeting for all viewers, without exposing email as a name. */
+export function welcomeName(lang: Lang, viewer: "pending" | "account" | "guest", displayName?: string | null): string {
+  if (viewer === "pending") return "";
+  if (viewer === "guest") return GUEST_WELCOME_NAME[lang];
+  return nickOf(displayName);
 }

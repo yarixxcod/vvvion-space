@@ -7,6 +7,7 @@ import type { ChatTurn, Source, Usage } from "@/lib/ai/types";
 import { getBearerToken } from "@/lib/auth/client";
 
 export type StreamPayload = {
+  scope?: "forge";
   kind: "builtin" | "custom";
   baseUrl: string;
   apiKey: string;

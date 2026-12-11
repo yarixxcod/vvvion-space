@@ -1,3 +1,4 @@
+import { FORGE_SYSTEM, readForgeSnapshot } from "@/lib/forge-project";
 import { CHAT_REACTION_PROMPT, peelModelReaction, type ChatReaction } from "@/lib/ai/question-like";
 import { modelReactionStream } from "@/lib/ai/model-reaction-stream";
 import { providerBlocked, ProviderReplyDenied, type RetryableChatFailure } from "@/lib/ai/chat-response-failure";
@@ -58,6 +59,7 @@ import type { ChatPart, Source, Usage } from "@/lib/ai/types";
 type HeaderIn = { name?: string; value?: string };
 type MessageIn = { role?: string; content?: unknown };
 type ChatBody = {
+  scope?: unknown;
   scenario?: unknown;
   kind?: unknown;
   mode?: unknown;
@@ -108,7 +110,7 @@ const CHAT_ROUTE_LIMIT_CONFIG: unknown = (() => {
   try { return JSON.parse(process.env.VVVION_CHAT_ROUTE_LIMITS || "{}"); }
   catch { return {}; }
 })();
-type CatalogChat = { name?: string; premiumOnly?: boolean; prompt: string; providers: CatalogProvider[] };
+type CatalogChat = { listed?: boolean; name?: string; premiumOnly?: boolean; prompt: string; providers: CatalogProvider[] };
 
 const BUILTIN_BASE = "https://api.x.ai/v1";
 const BUILTIN_IMAGE_MODEL = "grok-imagine-image";
@@ -705,6 +707,7 @@ async function loadCatalog(model: string): Promise<CatalogChat> {
 		model: item && "model_id" in item ? item.model_id?.trim() || "" : ""
 	}));
 	return {
+		listed: Boolean(row && direct[0]),
 		prompt: row?.system_prompt?.trim().slice(0, 8e3) || "",
 		providers, name: model, premiumOnly: Boolean(row?.premium_only)
 	};
@@ -1170,6 +1173,19 @@ async function handleChatRequest(request: Request, verified?: { mobileActorId: s
 	} catch (error) {
 		return json(400, { message: error instanceof Error ? error.message : "Плохой запрос" });
 	}
+	const forge = body.scope === "forge";
+	if (forge) {
+		// Forge is account-only and cannot use chat tools, BYOK or user file writes.
+		// Keep the same builtin rate limit, entitlement and quota path.
+		const actor = verified ? verified.mobileActorId : (await getSessionUser())?.id;
+		if (!actor) return json(401, { message: "Войдите в VVVion, чтобы открыть Forge." });
+		const turn = Array.isArray(body.messages) && body.messages.length === 1 ? body.messages[0] as MessageIn | null : null;
+		const snapshot = turn?.role === "user" ? readForgeSnapshot(turn.content) : null;
+		if (!snapshot) return json(400, { message: "Некорректный снимок проекта Forge." });
+		body = { kind: "builtin", model: body.model, maxTokens: 8192, temperature: 0.2,
+			messages: [{ role: "user", content: snapshot }],
+			reasoningChoice: "off", agent: { autonomy: "ask", web: false, image: false, files: false } };
+	}
 	const kind = readKind(body.kind);
 	if (body.mode === "stop") return handleStop(request, body);
 	if (body.mode === "image") return handleImage(request, body, kind);
@@ -1184,6 +1200,7 @@ async function handleChatRequest(request: Request, verified?: { mobileActorId: s
 	try {
 		const model = modelName(body.model);
 		const catalog = kind === "builtin" ? await loadCatalog(model) : null;
+		if (forge && !catalog?.listed) return json(404, { message: "Модель не найдена в каталоге VVVion." });
 		if (kind === "builtin") {
       const access = verified
         ? await assertModelEntitlement(catalog?.name || model, verified.mobileActorId)
@@ -1309,13 +1326,13 @@ async function handleChatRequest(request: Request, verified?: { mobileActorId: s
 		}), request);
 		try {
 		const runSignal = armRun(actorUser, track, request, 24e4);
-        const signal = verified ? AbortSignal.any([runSignal, request.signal]) : runSignal;
+        const signal = verified || forge ? AbortSignal.any([runSignal, request.signal]) : runSignal;
         const agent = readAgent(body);
         // Account preferences are policy gates; a bounded, no-tool model call
         // decides which single capability lane applies to the current task.
-        const privateInput = typeof lastUser?.content !== "string" || fullAsk !== contentToText(lastUser?.content).trim() || fullAsk.length > 4_000;
-        const directSave = directDiskSave(userAsk);
-        const quickResearch = directResearchSave(messages, userAsk, directSave);
+        const privateInput = forge || typeof lastUser?.content !== "string" || fullAsk !== contentToText(lastUser?.content).trim() || fullAsk.length > 4_000;
+        const directSave = forge ? null : directDiskSave(userAsk);
+        const quickResearch = forge ? null : directResearchSave(messages, userAsk, directSave);
         const scenario = readScenarioFlag(body) && !quickResearch;
         const imageScope = actorUser ? { actor: actorUser, chat: track?.chatId || "" } : null;
         const selection = imageScope && !privateInput && !scenario ? readImageQuestion(imageScope, messages) : null;
@@ -1324,16 +1341,16 @@ async function handleChatRequest(request: Request, verified?: { mobileActorId: s
         )));
         if (selection?.kind === "cancelled") return replyImmediately(tx("Генерация отменена.", "Generation cancelled.", "Генерация тоқтатылды."));
         if (selection?.kind === "expired") return replyImmediately(tx("Выбор модели устарел. Отправьте описание снова.", "This model picker expired. Send the image description again.", "Модель таңдау мерзімі өтті. Сипаттаманы қайта жіберіңіз."));
-        const quickImage = !scenario && !selection ? quickImageIntent(userAsk, privateInput) : null;
+        const quickImage = !forge && !scenario && !selection ? quickImageIntent(userAsk, privateInput) : null;
         const quickDisk = !scenario && !selection && !quickImage ? quickResearch ?? directSave : null;
-        const quickPage = !scenario && !selection && !quickImage && !quickDisk ? directPublicPage(userAsk, privateInput) : null;
+        const quickPage = !forge && !scenario && !selection && !quickImage && !quickDisk ? directPublicPage(userAsk, privateInput) : null;
         const priorReply = lastUser ? messages[messages.lastIndexOf(lastUser) - 1] : undefined;
         const priorResearchReply = priorReply?.role === "assistant" && typeof priorReply.content === "string" &&
           /(?:Сохранил проверенные фрагменты и ссылки|I saved the verified excerpts and links|Тексерілген үзінділер мен сілтемелер сақталды|Сохранил таблицу с проверенными вариантами|I saved a table of verified options|Расталған нұсқалар мен сілтемелер кестесі|VVVion-источники-)/u.test(priorReply.content);
         const researchFollowup = !privateInput && !scenario && !selection && !quickImage && !quickDisk && !quickPage &&
           (body.researchFollowup === true || priorResearchReply)
           ? resolveResearchFollowup(messages, userAsk) : null;
-        const quickLookup = !scenario && !selection && !quickImage && !quickDisk && !quickPage
+        const quickLookup = !forge && !scenario && !selection && !quickImage && !quickDisk && !quickPage
           ? (researchFollowup ? { lane: "web" as const, brief: researchFollowup.query, target: "" }
             : guardPublicSearchIntent(messages, userAsk, { privateInput })) : null;
         // A clear public lookup or explicit generation doesn't depend on a model
@@ -1342,14 +1359,14 @@ async function handleChatRequest(request: Request, verified?: { mobileActorId: s
           ? { lane: "image", brief: selection.prompt, target: selection.id } : quickImage ?? quickDisk ?? quickPage ?? quickLookup;
         // The template can be read while the optional semantic planner runs;
         // it is fresh per turn and no tool authorization is changed.
-        const engineeringPending = kind === "builtin" ? readEngineeringOverride().catch(() => {
+        const engineeringPending = kind === "builtin" && !forge ? readEngineeringOverride().catch(() => {
           console.error("[chat] engineering prompt unavailable; using default");
           return undefined;
         }) : undefined;
         const registeredMcp = actorUser && !privateInput && !scenario && !firstParty ? await loadAccountMcp(actorUser).catch(() => []) : [];
         let plan: SemanticPlan = firstParty ?? { lane: "reply", brief: "", target: "" };
         let plannerUnavailable = false;
-        const shouldPlan = Boolean(userAsk && (body.agent || body.diskAccess === true || body.webSearch === true || memoryOn || scenario || registeredMcp.length));
+        const shouldPlan = !forge && Boolean(userAsk && (body.agent || body.diskAccess === true || body.webSearch === true || memoryOn || scenario || registeredMcp.length));
         const refineResearch = Boolean(quickDisk && needsPublicEvidence(userAsk) && !privateInput && safeResearchText(userAsk));
         if (shouldPlan && !scenario && (!firstParty || refineResearch)) {
           const started = Date.now();
@@ -1513,7 +1530,7 @@ async function handleChatRequest(request: Request, verified?: { mobileActorId: s
           userPrompt: catalogPrompt ? "" : userPrompt,
           persona: [personaText, toolNote].filter(Boolean).join("\n\n"),
         };
-        const builtPrompt = buildSystemPrompt({
+        const builtPrompt = forge ? { text: FORGE_SYSTEM, cut: false, limit: FORGE_SYSTEM.length } : buildSystemPrompt({
           scenario: scenario ? SCENARIO_PROMPT : undefined,
           core: chatCore,
           ...modelStyle,
