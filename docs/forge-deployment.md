@@ -4,6 +4,10 @@ Forge lives in chat history. The editor keeps state only in the current tab and 
 
 The built-in static preview renders a small HTML tag allowlist and styles.css, strips navigation, forms, active content and URL attributes, and uses a sandboxed no-network iframe. Download project JSON for source round trips, or the sanitized standalone index.html to publish a static page.
 
+## Model access
+
+Every model starts disabled for Forge. In Admin → Models, turn on **Allow in VVVion Forge** on each saved chat model you choose. The switch saves immediately and does not affect ordinary chat, the public model API, or Premium rules. Opening Forge refreshes the list. The server rejects a direct request for a disabled, unknown or service model before contacting a provider. If no usable model is enabled, manual editing, preview and export remain available.
+
 ## Recommended next step: managed static publishing
 
 For the manual pilot use a fresh folder containing only the exported `index.html` and a new Layero project on its own hostname. [Layero CLI](https://docs.layero.ru/cli/deploy) supports folder deployments without Git; run `npx layero@latest deploy --dry-run` first. A real deployment to a project without Git replaces its main URL, so do not reuse a live project or vvvion.space. Check access from target networks before committing to the host.

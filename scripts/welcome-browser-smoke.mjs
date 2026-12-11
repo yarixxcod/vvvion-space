@@ -16,7 +16,7 @@ const data = await mkdtemp(join(tmpdir(), "vv-welcome-forge-browser-"));
 const port = Number(process.env.WELCOME_FORGE_SMOKE_PORT || "4380");
 const base = `http://127.0.0.1:${port}`;
 const secret = "local-welcome-forge-browser-fixture-not-for-deployment";
-const accounts = ["user"].map(id => ({ id: "circle-profile-" + id, session: randomUUID() }));
+const accounts = ["user","admin"].map(id => ({ id: "circle-profile-" + id, session: randomUUID() }));
 const cookieName = "__Host-grok-auth.session_token";
 let browser;
 let server;
@@ -37,6 +37,7 @@ try {
       await pg.query(`insert into "session" (id,"userId",token,"expiresAt","updatedAt") values ($1,$1,$2,now()+interval '1 hour',now())`, [id, session]);
       await pg.query("insert into user_interests (user_id,topics,tone,skipped) values ($1,'','clear',true)", [id]);
     }
+    await pg.query("insert into members (user_id, role) values ($1,'admin')", [accounts[1].id]);
   } finally { await pg.close(); }
 
   const dev = process.argv.includes("--dev");
@@ -78,11 +79,22 @@ try {
   assert.equal((await post(payload)).status, 401, "Forge rejects guest access");
   assert.equal((await post({...payload,messages:[{role:"system",content:"arbitrary"}]}, true)).status, 400, "Forge validates input before model access");
   assert.equal((await post(payload,true)).status, 404, "Forge refuses models outside the builtin catalog");
-  console.log("PASS Forge API gates (guest, malformed request, unknown model)");
+  assert.equal((await post({...payload,model:"forge-fixture"},true)).status, 404, "Existing catalog model is disabled by default");
+  console.log("PASS Forge API gates (guest, malformed request, unknown model, default off)");
   if (process.argv.includes("--http-only")) process.exitCode = 0;
   else {
   browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined,
     args: ["--no-sandbox", "--disable-dev-shm-usage"] });
+  const admin = await browser.newContext({ viewport:{width:390,height:844}, serviceWorkers:"block", reducedMotion:"reduce" });
+  await admin.route("**/*", route => new URL(route.request().url()).origin === base ? route.continue() : route.abort());
+  const adminSigned = await serializeSignedCookie(cookieName, accounts[1].session, secret);
+  await admin.addCookies([{name:cookieName,value:adminSigned.split(";")[0].slice(cookieName.length+1),domain:"127.0.0.1",path:"/",secure:true,httpOnly:true,sameSite:"Lax"}]);
+  const adminPage = await admin.newPage();
+  await adminPage.goto(base + "/?place=admin&adminTab=models&lang=en");
+  const flag = adminPage.getByRole("heading",{name:"Forge fixture",exact:true}).locator("..").getByRole("checkbox",{name:/Allow in VVVion Forge/});
+  await flag.waitFor({timeout:25_000});
+  assert.equal(await flag.isChecked(),false);
+  let toggleRequest;
   for (const [lang, guestName, width] of [["ru","незнакомец",390],["en","stranger",1280],["kk","бейтаныс",820]]) {
     const result = [];
     for (const logged of [false,true]) {
@@ -114,6 +126,20 @@ try {
           } else {
             const studio = page.getByRole("dialog", {name:"VVVion Forge"});
             await studio.waitFor();
+            const empty = studio.getByText("No models available in Forge yet", {exact:true});
+            await empty.waitFor();
+            assert.equal(await studio.getByRole("combobox").count(),0);
+            assert.equal(await studio.getByRole("button",{name:"Propose changes",exact:true}).count(),0);
+            const mutation = adminPage.waitForRequest(req => req.method() === "POST" && req.url().includes("/_serverFn/"));
+            await flag.click();
+            toggleRequest = await mutation;
+            await adminPage.getByText("Forge access updated",{exact:true}).waitFor();
+            const replay = await context.request.post(toggleRequest.url(), {headers:{"content-type":toggleRequest.headers()["content-type"],origin:base,"x-tsr-serverfn":"true"},data:toggleRequest.postData()});
+            const replayBody = await replay.text();
+            assert.ok(replay.status() >= 400 || replayBody.includes("Недостаточно прав"), "Non-admin cannot modify model access");
+            await studio.getByRole("button",{name:"Check again",exact:true}).click();
+            await studio.getByRole("combobox").getByRole("option",{name:"Forge fixture",exact:true}).waitFor({state:"attached"});
+            assert.equal(await studio.getByRole("combobox").getByRole("option").count(),1);
             const editor = studio.getByRole("textbox",{name:"index.html"});
             await editor.fill('<main><h1>Safe site</h1><script>window.top.location="https://outside.invalid"</script><form>Hidden form</form><img src="https://outside.invalid/p.png"></main>');
             await studio.getByRole("button",{name:"Preview",exact:true}).click();
@@ -137,6 +163,17 @@ try {
             await iframe.contentFrame().getByRole("heading",{name:"Better site"}).waitFor();
             await studio.getByRole("button",{name:"Undo changes",exact:true}).click();
             await iframe.contentFrame().getByRole("heading",{name:"Safe site"}).waitFor();
+            await Promise.all([
+              adminPage.waitForResponse(res => res.request().method() === "POST" && res.url() === toggleRequest.url()),
+              flag.click(),
+            ]);
+            await adminPage.getByRole("heading",{name:"Forge fixture",exact:true}).locator("..").locator("input[type=checkbox]:not(:checked):not(:disabled)").last().waitFor();
+            await studio.getByRole("button",{name:"Close",exact:true}).click();
+            if (!(await button.isVisible())) await page.locator('[data-tour="history"]').click();
+            await button.click();
+            await empty.waitFor();
+            assert.equal((await post({...payload,model:"forge-fixture"},true)).status,404);
+            console.log("PASS Forge flag (admin on/off, no model placeholder, server blocks disabled model)");
             await page.keyboard.press("Escape");
             await studio.waitFor({state:"hidden"});
           }
@@ -146,6 +183,7 @@ try {
     assert.deepEqual(result[0],result[1]);
     console.log("PASS welcome",lang,width);
   }
+  await admin.close();
   }
 } finally {
   if (browser) await browser.close();

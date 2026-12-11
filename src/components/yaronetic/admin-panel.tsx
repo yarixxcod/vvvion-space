@@ -41,6 +41,7 @@ import {
   removeTtsModel,
   saveImageModel,
   saveModel,
+  setForgeModelEnabled,
   saveTtsModel,
   setBan,
   setMemberPremium,
@@ -624,6 +625,7 @@ function ModelCard({ model, onSaved, onRemoved }: { model: AdminModel; onSaved: 
       draft={draft}
       onChange={(patch) => setDraft((current) => ({ ...current, ...patch, providers: patch.providers ?? current.providers }))}
       onSaved={onSaved}
+      forgeToggle={draft.purpose === "chat" && !model.name.toLowerCase().startsWith("service:") ? <ForgeModelToggle name={model.name} enabled={model.forgeEnabled} /> : null}
       onRemove={async () => {
         if (!window.confirm(`Удалить «${model.displayName || model.name}»?`)) return;
         onRemoved(await removeModel({ data: model.name }));
@@ -633,18 +635,46 @@ function ModelCard({ model, onSaved, onRemoved }: { model: AdminModel; onSaved: 
   );
 }
 
+function ForgeModelToggle({ name, enabled }: { name: string; enabled: boolean }) {
+  const tx = useTx();
+  const [checked, setChecked] = useState(enabled);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => setChecked(enabled), [name, enabled]);
+  async function change(next: boolean) {
+    if (busy) return;
+    setBusy(true);
+    try {
+      setChecked(await setForgeModelEnabled({ data: { name, enabled: next } }));
+      toast.success(tx({ ru: "Доступ к Forge обновлён", en: "Forge access updated", kk: "Forge рұқсаты жаңартылды" }));
+    } catch (error) {
+      toast.error(messageOf(error, tx({ ru: "Не удалось изменить доступ к Forge", en: "Couldn't update Forge access", kk: "Forge рұқсатын өзгерту мүмкін болмады" })));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return <label className="mt-3 flex items-start gap-3 rounded-2xl border border-line bg-bg p-4">
+    <input type="checkbox" className="mt-1 size-5 accent-[var(--accent)]" checked={checked} disabled={busy} onChange={event => void change(event.target.checked)} />
+    <span>
+      <span className="block text-sm font-semibold">{tx({ ru: "Разрешить в VVVion Forge", en: "Allow in VVVion Forge", kk: "VVVion Forge ішінде рұқсат беру" })}</span>
+      <span className="mt-1 block text-xs text-muted">{tx({ ru: "Применяется сразу. Доступ в обычном чате и правила Premium не меняются.", en: "Applies immediately. Regular chat access and Premium rules stay unchanged.", kk: "Бірден қолданылады. Кәдімгі чат пен Premium ережелері өзгермейді." })}</span>
+    </span>
+  </label>;
+}
+
 function ModelForm({
   title,
   draft,
   onChange,
   onSaved,
   onRemove,
+  forgeToggle,
 }: {
   title: string;
   draft: ModelDraft;
   onChange: (patch: Partial<ModelDraft>) => void;
   onSaved: (rows: AdminModel[]) => void;
   onRemove?: () => Promise<void>;
+  forgeToggle?: React.ReactNode;
 }) {
   const tx = useTx();
   const [busy, setBusy] = useState(false);
@@ -757,6 +787,7 @@ function ModelForm({
         <input type="checkbox" className="mt-1 size-5 accent-[var(--accent)]" checked={draft.premiumOnly} onChange={event => onChange({ premiumOnly: event.target.checked })} />
         <span><span className="block text-sm font-semibold">Только VVVion Premium</span><span className="mt-1 block text-xs text-muted">Модель видна всем. Общение доступно только с действующей подпиской.</span></span>
       </label>
+      {forgeToggle}
       </>:null}
       <p className="mt-4 text-sm font-medium">Провайдеры · {draft.providers.length} / {MAX_MODEL_PROVIDERS}</p>
       <p className="mt-1 text-xs text-muted">Новые запросы по очереди начинают с разных провайдеров. При ошибке запрос переходит к следующему в списке.</p>

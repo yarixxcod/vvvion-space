@@ -110,7 +110,7 @@ const CHAT_ROUTE_LIMIT_CONFIG: unknown = (() => {
   try { return JSON.parse(process.env.VVVION_CHAT_ROUTE_LIMITS || "{}"); }
   catch { return {}; }
 })();
-type CatalogChat = { listed?: boolean; name?: string; premiumOnly?: boolean; prompt: string; providers: CatalogProvider[] };
+type CatalogChat = { name?: string; premiumOnly?: boolean; prompt: string; providers: CatalogProvider[] };
 
 const BUILTIN_BASE = "https://api.x.ai/v1";
 const BUILTIN_IMAGE_MODEL = "grok-imagine-image";
@@ -707,7 +707,6 @@ async function loadCatalog(model: string): Promise<CatalogChat> {
 		model: item && "model_id" in item ? item.model_id?.trim() || "" : ""
 	}));
 	return {
-		listed: Boolean(row && direct[0]),
 		prompt: row?.system_prompt?.trim().slice(0, 8e3) || "",
 		providers, name: model, premiumOnly: Boolean(row?.premium_only)
 	};
@@ -1199,8 +1198,15 @@ async function handleChatRequest(request: Request, verified?: { mobileActorId: s
     sink.lang = uiLang === "en" || uiLang === "kk" ? uiLang : "ru";
 	try {
 		const model = modelName(body.model);
+		if (forge) {
+			const sql = await getSql();
+			const [enabled] = await sql<{ name: string }>`
+				select name from catalog_models where name = ${model}
+				  and forge_enabled and lower(name) not like 'service:%'
+			`;
+			if (!enabled) return json(404, { message: "Эта модель сейчас недоступна в VVVion Forge." });
+		}
 		const catalog = kind === "builtin" ? await loadCatalog(model) : null;
-		if (forge && !catalog?.listed) return json(404, { message: "Модель не найдена в каталоге VVVion." });
 		if (kind === "builtin") {
       const access = verified
         ? await assertModelEntitlement(catalog?.name || model, verified.mobileActorId)

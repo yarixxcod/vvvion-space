@@ -3,9 +3,10 @@ import { reasoningCapability, type ReasoningCapability } from "@/lib/ai/reasonin
 import { MAX_MODEL_PROVIDERS } from "@/lib/ai/model-access";
 import { headerLatencyUpperBound, summarizeProviderErrors } from "@/lib/ai/provider-usage";
 import { createServerFn } from "@tanstack/react-start";
+import { setResponseHeader } from "@tanstack/react-start/server";
 import { getSql, withTransaction } from "@/lib/db";
 import { authMiddleware } from "@/lib/auth/middleware";
-import { assertAdmin, loadAccess, type Access } from "@/lib/social/access";
+import { assertActive, assertAdmin, loadAccess, type Access } from "@/lib/social/access";
 import { lockMemberAdministration } from "@/lib/social/admin-members.server";
 import { grantPremium, revokePremium } from "@/lib/social/premium";
 
@@ -34,6 +35,7 @@ export type AdminModel = {
   icon: string;
   prompt: string;
   premiumOnly: boolean;
+  forgeEnabled: boolean;
   providers: AdminProvider[];
 };
 
@@ -230,8 +232,9 @@ async function readAdminModels(): Promise<AdminModel[]> {
     has_key: boolean;
     system_prompt: string | null;
     premium_only: boolean;
+    forge_enabled: boolean;
   }>`
-    select name, display_name, icon, base_url, coalesce(btrim(api_key), '') <> '' as has_key, system_prompt, premium_only
+    select name, display_name, icon, base_url, coalesce(btrim(api_key), '') <> '' as has_key, system_prompt, premium_only, forge_enabled
     from catalog_models
     order by created_at asc, name asc
   `;
@@ -258,6 +261,7 @@ async function readAdminModels(): Promise<AdminModel[]> {
       displayName: row.display_name || row.name,
       icon: publicIcon(row.icon),
       premiumOnly: Boolean(row.premium_only),
+      forgeEnabled: Boolean(row.forge_enabled) && !row.name.toLowerCase().startsWith("service:"),
       prompt: row.system_prompt || "",
       providers: stored.length ? stored : [{ baseUrl: row.base_url || "https://api.x.ai/v1", hasKey: Boolean(row.has_key), model: "" }],
     };
@@ -362,6 +366,41 @@ export const listModels = createServerFn({ method: "GET" }).handler(async (): Pr
   return readPublicModels();
 });
 
+export const listForgeModels = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }) => {
+    setResponseHeader("Cache-Control", "private, no-store");
+    await assertActive(context.userId);
+    const sql = await getSql();
+    const enabled = await sql<{ name: string }>`
+      select name from catalog_models where forge_enabled and lower(name) not like 'service:%'
+    `;
+    if (enabled.length === 0) return [];
+    const names = new Set(enabled.map(row => row.name));
+    return (await readPublicModels()).filter(row => names.has(row.name))
+      .map(({ name, displayName, premiumOnly }) => ({ name, displayName, premiumOnly }));
+  });
+
+export const setForgeModelEnabled = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => {
+    const data = input as { name?: unknown; enabled?: unknown } | null;
+    if (typeof data?.enabled !== "boolean") throw new Error("Некорректное состояние Forge");
+    return { name: modelName(data.name), enabled: data.enabled };
+  })
+  .handler(async ({ context, data }) => {
+    setResponseHeader("Cache-Control", "private, no-store");
+    await assertAdmin(context.userId);
+    const sql = await getSql();
+    const [model] = await sql<{ forge_enabled: boolean }>`
+      update catalog_models set forge_enabled = ${data.enabled}
+      where name = ${data.name} and lower(name) not like 'service:%'
+      returning forge_enabled
+    `;
+    if (!model) throw new Error("Модель для Forge не найдена");
+    return model.forge_enabled;
+  });
+
 export const listAdminModels = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .handler(async ({ context }): Promise<AdminModel[]> => {
@@ -401,7 +440,8 @@ export const saveModel = createServerFn({ method: "POST" })
           update catalog_models
           set name = ${data.name}, display_name = ${data.displayName}, system_prompt = ${data.prompt},
             icon = ${data.icon}, premium_only = coalesce(${data.premiumOnly ?? null}, premium_only),
-            api_enabled = case when ${isService} then false when ${wasService} then true else api_enabled end
+            api_enabled = case when ${isService} then false when ${wasService} then true else api_enabled end,
+            forge_enabled = case when ${isService} or ${wasService} then false else forge_enabled end
           where name = ${previous}
         `;
       }
