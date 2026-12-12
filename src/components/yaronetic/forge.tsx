@@ -281,12 +281,12 @@ export function Forge({ open, owner, onOpenChange }: { open: boolean; owner: str
               </form>
               <p className="forge-privacy">{ui.privacy}</p>
             </section>
-            <section className="forge-editor">
-              <nav className="forge-tabs" aria-label={t.tag}>
+            <nav className="forge-tabs" aria-label={t.tag}>
                 <button type="button" className={control} aria-pressed={view === "source"} onClick={() => setView("source")}>{t.source}</button>
                 <button type="button" className={control} aria-pressed={view === "diff"} onClick={() => setView("diff")}>{ui.diff}{proposal ? " (" + proposal.files.length + ")" : ""}</button>
                 <button type="button" className={control + " forge-mobile-only"} aria-pressed={view === "preview"} onClick={() => setView("preview")}><Eye aria-hidden />{t.preview}</button>
-              </nav>
+            </nav>
+            <section className="forge-editor">
               {view !== "diff" ? <>
                 <div className="forge-file-actions">
                   <code title={current.path}>{current.path}</code>

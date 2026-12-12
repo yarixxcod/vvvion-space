@@ -134,8 +134,13 @@ try {
             await studio.getByRole("button",{name:".zip",exact:true}).click();
             const downloaded = await zipDownload;
             assert.equal(downloaded.suggestedFilename(),"vvvion-forge.zip");
-            await studio.locator('input[type=file]').setInputFiles(await downloaded.path());
-            await studio.getByRole("textbox",{name:"index.html"}).waitFor();
+            const initialEditor = studio.getByRole("textbox",{name:"index.html"});
+            await initialEditor.fill("<h1>Before importing ZIP</h1>");
+            await studio.locator('input[type=file]').setInputFiles({
+              name:"vvvion-forge.zip", mimeType:"application/zip", buffer:await readFile(await downloaded.path()),
+            });
+            await page.waitForFunction(() => document.querySelector('textarea[aria-label="index.html"]')?.value.includes("Hello, Forge."));
+            assert.equal(await studio.getByRole("alert").count(),0);
             await page.setViewportSize({width:390,height:844});
             await studio.getByRole("button",{name:"Preview",exact:true}).click();
             await studio.locator("iframe").contentFrame().getByRole("heading",{name:"Hello, Forge."}).waitFor();
