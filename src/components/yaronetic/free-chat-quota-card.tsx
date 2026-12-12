@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { Clock3 } from "lucide-react";
+import { ArrowUpRight, Clock3, Plus } from "lucide-react";
+import { Link } from "@tanstack/react-router";
 import { freeQuotaTime, type FreeChatQuota } from "@/lib/ai/free-chat-quota";
 import { useLang, useTx } from "@/lib/lang";
 import { uiLocale } from "@/lib/ui-format";
@@ -41,16 +42,14 @@ export function FreeChatQuotaCard({
   const time = freeQuotaTime(resetAt, now ?? resetAt ?? 0);
   const elapsed = now !== null && time.kind === "elapsed";
   const title = elapsed
-    ? tx({
-        ru: "Можно попробовать снова",
-        en: "You can try again",
-        kk: "Қайта байқап көріңіз",
-      })
-    : tx({
-        ru: "Лимит бесплатного чата исчерпан",
-        en: "Free chat limit reached",
-        kk: "Тегін чат лимиті аяқталды",
-      });
+    ? tx({ ru: "Можно попробовать снова", en: "You can try again", kk: "Қайта байқап көріңіз" })
+    : quota.plan === "premium"
+      ? tx({ ru: "Лимит Premium исчерпан", en: "Premium limit reached", kk: "Premium лимиті аяқталды" })
+      : tx({
+          ru: "Лимит бесплатного чата исчерпан",
+          en: "Free chat limit reached",
+          kk: "Тегін чат лимиті аяқталды",
+        });
   const format = (value: number, unit: "hour" | "minute") =>
     new Intl.NumberFormat(locale, { style: "unit", unit, unitDisplay: "short" }).format(value);
   const remaining =
@@ -113,11 +112,23 @@ export function FreeChatQuotaCard({
             })
           )}
         </p>
-        {elapsed && onRetry ? (
+        {!elapsed ? (
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <Link to="/" search={(prev) => ({ ...prev, place: "shop", s: "ai" })} className="press inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-line bg-bg px-3 text-sm font-semibold">
+              <Plus className="size-4" aria-hidden="true" />{tx({ ru: "Докупить за вубли", en: "Get a limit pack", kk: "Лимит сатып алу" })}
+            </Link>
+            {quota.plan !== "premium" ? (
+              <Link to="/" search={(prev) => ({ ...prev, place: "shop", s: "subs" })} className="press inline-flex min-h-11 items-center gap-1.5 rounded-xl px-2 text-sm font-semibold text-accent">
+                {tx({ ru: "Сравнить с Premium", en: "Compare with Premium", kk: "Premium-мен салыстыру" })}<ArrowUpRight className="size-4" aria-hidden="true" />
+              </Link>
+            ) : null}
+          </div>
+        ) : null}
+        {onRetry ? (
           <button
             type="button"
             onClick={onRetry}
-            className="press mt-2 min-h-11 rounded-xl border border-line px-3 text-sm font-semibold"
+            className="press mt-2 min-h-11 rounded-xl px-2 text-sm font-semibold text-muted hover:text-fg"
           >
             {tx({ ru: "Повторить запрос", en: "Try again", kk: "Қайталап көру" })}
           </button>

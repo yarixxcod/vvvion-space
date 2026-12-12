@@ -16,7 +16,7 @@ const data = await mkdtemp(join(tmpdir(), "vv-welcome-forge-browser-"));
 const port = Number(process.env.WELCOME_FORGE_SMOKE_PORT || "4380");
 const base = `http://127.0.0.1:${port}`;
 const secret = "local-welcome-forge-browser-fixture-not-for-deployment";
-const accounts = ["user","admin"].map(id => ({ id: "circle-profile-" + id, session: randomUUID() }));
+const accounts = ["user","admin","free"].map(id => ({ id: "circle-profile-" + id, session: randomUUID() }));
 const cookieName = "__Host-grok-auth.session_token";
 let browser;
 let server;
@@ -80,6 +80,9 @@ try {
   const ordinary = await serializeSignedCookie(cookieName, accounts[1].session, secret);
   const denied = await fetch(base + "/api/chat",{method:"POST",headers:{"content-type":"application/json",origin:base,cookie:ordinary.split(";")[0]},body:JSON.stringify(payload)});
   assert.equal(denied.status,403,"Admin without Premium cannot bypass Forge access");
+  const freeSigned = await serializeSignedCookie(cookieName, accounts[2].session, secret);
+  const freeDenied = await fetch(base + "/api/chat", {method:"POST",headers:{"content-type":"application/json",origin:base,cookie:freeSigned.split(";")[0]},body:JSON.stringify(payload)});
+  assert.equal(freeDenied.status,403,"A signed-in Free user cannot access Forge");
   assert.equal((await post(payload)).status, 401, "Forge rejects guest access");
   assert.equal((await post({...payload,messages:[{role:"system",content:"arbitrary"}]}, true)).status, 400, "Forge validates input before model access");
   assert.equal((await post(payload,true)).status, 404, "Forge refuses models outside the builtin catalog");
@@ -98,6 +101,25 @@ try {
   const flag = adminPage.getByRole("heading",{name:"Forge fixture",exact:true}).locator("..").getByRole("checkbox",{name:/Allow in VVVion Forge/});
   await flag.waitFor({timeout:25_000});
   assert.equal(await flag.isChecked(),false);
+  const free = await browser.newContext({ viewport:{width:1280,height:800}, serviceWorkers:"block", reducedMotion:"reduce" });
+  try {
+    await free.route("**/*", route => new URL(route.request().url()).origin === base ? route.continue() : route.abort());
+    await free.addCookies([{name:cookieName,value:freeSigned.split(";")[0].slice(cookieName.length+1),domain:"127.0.0.1",path:"/",secure:true,httpOnly:true,sameSite:"Lax"}]);
+    const page = await free.newPage();
+    await page.goto(base + "/?lang=en");
+    await page.getByRole("heading",{level:1}).filter({hasText:/, Fixture$/}).waitFor();
+    const button = page.getByRole("button", {name:/VVVion Forge/});
+    if (!(await button.isVisible())) await page.locator('[data-tour="history"]').click();
+    await button.click();
+    await page.getByText("Forge requires VVVion Premium",{exact:true}).waitFor();
+    assert.equal(await page.getByRole("dialog", {name:"VVVion Forge"}).count(), 0);
+    console.log("PASS Forge Premium gate in the Free user's sidebar");
+  } finally { await free.close(); }
+  const studyStarts = {
+    ru: ["Учиться в чате", "Научи меня: "],
+    en: ["Learn in chat", "Teach me about "],
+    kk: ["Чатта оқу", "Маған мына тақырыпты түсіндір: "],
+  };
   let toggleRequest;
   for (const [lang, guestName, width] of [["ru","незнакомец",390],["en","stranger",1280],["kk","бейтаныс",820]]) {
     const result = [];
@@ -118,9 +140,28 @@ try {
         const headline = page.getByRole("heading",{level:1}).filter({hasText:new RegExp(", " + name + "$","i")});
         await headline.waitFor({timeout:25_000});
         const visible = await headline.evaluate(el => Array.from(el.parentElement.children).map(c => c.tagName));
-        assert.ok(await page.locator("#composer").isVisible());
+        const composer = page.locator("#composer");
+        assert.ok(await composer.isVisible());
+        const [studyLabel, studyPrompt] = studyStarts[lang];
+        const study = page.getByRole("button",{name:studyLabel,exact:true});
+        let studyRequests = 0;
+        const trackStudy = request => {
+          if (request.method() === "POST" && new URL(request.url()).pathname === "/api/chat") studyRequests++;
+        };
+        page.on("request", trackStudy);
+        await study.click();
+        await page.waitForFunction(expected => {
+          const composer = document.getElementById("composer");
+          return composer === document.activeElement && composer.value === expected && composer.selectionStart === expected.length;
+        }, studyPrompt);
+        await composer.fill("Existing draft");
+        await study.click();
+        assert.equal(await composer.inputValue(),"Existing draft");
+        assert.equal(studyRequests,0,"Study starter edits a draft but never submits it");
+        page.off("request", trackStudy);
+        await composer.fill("");
         result.push(visible);
-        if (lang === "en") {
+        if (lang === "en" && !process.argv.includes("--welcome-only")) {
           const button = page.getByRole("button", {name:/VVVion Forge/});
           if (!(await button.isVisible())) await page.locator('[data-tour="history"]').click();
           await button.click();
@@ -140,10 +181,14 @@ try {
             assert.equal(downloaded.suggestedFilename(),"vvvion-forge.zip");
             const initialEditor = studio.getByRole("textbox",{name:"index.html"});
             await initialEditor.fill("<h1>Before importing ZIP</h1>");
+            assert.equal(await initialEditor.inputValue(),"<h1>Before importing ZIP</h1>");
             await studio.locator('input[type=file]').setInputFiles({
               name:"vvvion-forge.zip", mimeType:"application/zip", buffer:await readFile(await downloaded.path()),
             });
-            await page.waitForFunction(() => document.querySelector('textarea[aria-label="index.html"]')?.value.includes("Hello, Forge."));
+            await page.waitForFunction(() => {
+              const input = document.querySelector('textarea[aria-label="index.html"]');
+              return input && !input.readOnly && input.value.includes("Hello, Forge.");
+            });
             assert.equal(await studio.getByRole("alert").count(),0);
             await page.setViewportSize({width:390,height:844});
             const action = name => studio.getByRole("button",{name,exact:true});

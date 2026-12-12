@@ -378,7 +378,7 @@ export function Forge({ open, owner, onOpenChange }: { open: boolean; owner: str
           onKeyDown={event => {
             if (!(event.ctrlKey || event.metaKey) || panel || expanded || view === "diff") return;
             const key = event.key.toLowerCase();
-            if (key === "f" && view === "source") {
+            if (key === "f" && view === "source" && !importing && !book.loading) {
               event.preventDefault();
               setSearching(true);
               requestAnimationFrame(() => findInput.current?.select());
@@ -442,7 +442,7 @@ export function Forge({ open, owner, onOpenChange }: { open: boolean; owner: str
             <section className="forge-editor">
               {view !== "diff" ? <>
                 <div className="forge-file-actions">
-                  <button type="button" className={control} title={copy.find} aria-label={copy.find} aria-pressed={searching} onClick={() => setSearching(!searching)}><Search aria-hidden /></button>
+                  <button type="button" className={control} title={copy.find} aria-label={copy.find} aria-pressed={searching} disabled={importing || book.loading} onClick={() => setSearching(value => !value)}><Search aria-hidden /></button>
                   <code title={current.path}>{current.path}</code>
                   <button type="button" className={control} disabled={locked} onClick={() => {setRenaming(true);setFileName(current.path);}}>{ui.rename}</button>
                   <button type="button" className={control} title={t.remove} aria-label={t.remove} disabled={locked || files.length < 2} onClick={() => write(files.filter(file => file.path !== current.path))}><Trash2 aria-hidden /></button>

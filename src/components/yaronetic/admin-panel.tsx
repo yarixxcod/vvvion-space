@@ -598,7 +598,7 @@ function Limits({ policy, onChange }: { policy: UsagePolicy | null; onChange: (r
   return (
     <section className="rounded-2xl border border-line bg-elev p-3">
       <h4 className="text-sm font-medium">Дневные лимиты</h4>
-      <p className="mt-1 text-[13px] text-muted">Пустое поле — без потолка. С Premium лимит вдвое выше. Купленные запросы добавляются сверху.</p>
+      <p className="mt-1 text-[13px] text-muted">Здесь базовые лимиты Free за последние 24 часа. Пустое поле отключает соответствующий лимит. С Premium общий предел запросов в 4 раза выше, токенов — в 5 раз. Купленные пакеты добавляются сверху.</p>
       <div className="mt-3 grid gap-2 sm:grid-cols-2">
         <label className="block text-xs text-faint">
           Запросов в сутки

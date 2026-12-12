@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 import ts from "typescript";
+import * as plan from "../src/lib/social/ai-plan.ts";
 import * as chatFailure from "../src/lib/ai/chat-response-failure.ts";
 import { freeQuotaTime, readFreeChatQuota } from "../src/lib/ai/free-chat-quota.ts";
 
@@ -18,23 +19,50 @@ function load(path, imports) {
   return module.exports;
 }
 
-test("daily quota reset uses both rolling budgets and actual request boost expiration", async (t) => {
+function sqlFor(db) {
+  const sql = async (strings, ...values) => sql.query(
+    strings.reduce((acc, part, i) => acc + (i ? "$" + i : "") + part, ""), values);
+  sql.query = async (query, values) => (await db.query(query, values)).rows;
+  return sql;
+}
+
+async function fixture(t) {
   const db = new PGlite();
   t.after(() => db.close());
-  await db.exec(`create table usage_policy (id integer primary key, daily_requests int, daily_tokens int);
-                insert into usage_policy values (1, 2, 30);
-                create table chat_attempts(user_id text, ok bool, created_at timestamptz, total_tokens int);
-                create table limit_boosts(user_id text, expires_at timestamptz, extra_requests int);`);
+  await db.exec(`
+    create table "user" (id text primary key);
+    insert into "user" values ('member'),('premium'),('other');
+    create table usage_policy (id integer primary key, daily_requests int, daily_tokens int);
+    insert into usage_policy values (1, null, null);
+  `);
+  for (const file of ["0008_attempts.sql","0015_profile_limits.sql","0019_bank.sql","0045_wallet_pay.sql","0097_ai_plan_limits.sql"]) {
+    await db.exec(readFileSync("migrations/" + file, "utf8"));
+  }
+  const sql = sqlFor(db);
+  const context = { getSql: async () => sql, withTransaction: (fn) => db.transaction(tx => fn(sqlFor(tx))) };
+  const getBuilder = () => ({ middleware: getBuilder, validator: getBuilder, handler: (fn) => fn });
+  const limits = load("src/lib/social/limits.ts", {
+    "@tanstack/react-start": { createServerFn: getBuilder },
+    "@tanstack/react-start/server": { setResponseHeader: () => {} },
+    "@/lib/auth/middleware": { authMiddleware: {} },
+    "@/lib/db": context,
+    "@/lib/social/access": { assertActive: async () => {}, assertAdmin: async () => {} },
+    "@/lib/social/premium": { isPremium: async (id) => id === "premium" },
+    "@/lib/social/ai-plan": plan,
+  });
+  const boost = load("src/lib/social/ai-boost.server.ts", {
+    "@/lib/db": context,
+    "@/lib/social/ai-plan": plan,
+  });
+  return { db, sql, limits, boost };
+}
+
+test("daily quota reset uses both rolling budgets and actual boost expiration", async (t) => {
+  const { db, limits } = await fixture(t);
+  await db.exec("update usage_policy set daily_requests=2, daily_tokens=30");
   const now = Date.now();
   const hour = 3_600_000;
   const iso = (time) => new Date(time).toISOString();
-  const sql = async (strings, ...values) =>
-    (
-      await db.query(
-        strings.reduce((s, part, i) => s + (i ? "$" + i : "") + part, ""),
-        values,
-      )
-    ).rows;
   for (const [owner, ok, time, tokens] of [
     ["member", true, now - 23 * hour, 15],
     ["member", true, now - 20 * hour, 15],
@@ -44,21 +72,13 @@ test("daily quota reset uses both rolling budgets and actual request boost expir
     ["member", true, now - 25 * hour, 999],
     ["other", true, now - hour, 999],
   ])
-    await db.query("insert into chat_attempts values ($1,$2,$3,$4)", [
-      owner,
+    await db.query("insert into chat_attempts(id,user_id,model,kind,mode,ok,created_at,total_tokens) values ($1,$2,'test','builtin','chat',$3,$4,$5)", [
+      crypto.randomUUID(), owner,
       ok,
       iso(time),
       tokens,
     ]);
-  await db.query("insert into limit_boosts values ('member',$1,1)", [iso(now + 2 * hour)]);
-  const getBuilder = () => ({ middleware: getBuilder, validator: getBuilder, handler: (fn) => fn });
-  const limits = load("src/lib/social/limits.ts", {
-    "@tanstack/react-start": { createServerFn: getBuilder },
-    "@/lib/auth/middleware": { authMiddleware: {} },
-    "@/lib/db": { getSql: async () => sql },
-    "@/lib/social/access": { assertAdmin: async () => {} },
-    "@/lib/social/premium": { isPremium: async (id) => id === "premium" },
-  });
+  await db.query("insert into limit_boosts(id,user_id,expires_at,extra_requests,extra_tokens) values ('one','member',$1,1,3)", [iso(now + 2 * hour)]);
   assert.equal(await limits.nextFreeChatReset("member", 2, 30), now + 6 * hour);
   assert.equal(await limits.nextFreeChatReset("member", null, 30), now + 4 * hour);
   assert.equal(await limits.nextFreeChatReset("member", 2, null), now + 6 * hour);
@@ -66,10 +86,10 @@ test("daily quota reset uses both rolling budgets and actual request boost expir
   const blocked = await limits.enforceDailyLimit("member");
   assert.equal(blocked.blocked, true);
   assert.deepEqual(blocked.freeQuota, { resetAt: now + 6 * hour });
-  await db.query("insert into chat_attempts values ('premium',true,$1,999)", [iso(now)]);
+  await db.query("insert into chat_attempts(id,user_id,model,kind,mode,ok,created_at,total_tokens) values ('p','premium','test','builtin','chat',true,$1,999)", [iso(now)]);
   const premium = await limits.enforceDailyLimit("premium");
   assert.equal(premium.blocked, true);
-  assert.equal(premium.freeQuota, undefined);
+  assert.deepEqual(premium.freeQuota, { resetAt: now + 24 * hour, plan: "premium" });
 });
 
 test("typed free limit is separate from provider rate limits and malformed timestamps", async (t) => {
@@ -111,4 +131,60 @@ test("typed free limit is separate from provider rate limits and malformed times
   });
   assert.deepEqual(freeQuotaTime(body.quota.resetAt, body.quota.resetAt), { kind: "elapsed" });
   assert.deepEqual(freeQuotaTime(null, 0), { kind: "unknown" });
+});
+
+
+test("Free defaults, larger Premium budgets, actual request slots and policy overrides are enforced", async (t) => {
+  const { db, limits } = await fixture(t);
+  assert.deepEqual(await limits.readUsagePolicy(), { dailyRequests: 30, dailyTokens: 120_000 });
+  assert.deepEqual(await limits.readEffectiveChatQuota("premium"), {
+    premium: true,
+    requests: { base: 120, extra: 0, used: 0, limit: 120 },
+    tokens: { base: 600_000, extra: 0, used: 0, limit: 600_000 },
+  });
+  await db.exec("update usage_policy set daily_requests=1, daily_tokens=null");
+  const results = await Promise.all(Array.from({length:8}, () => limits.enforceDailyLimit("member")));
+  assert.equal(results.filter(result => !result.blocked).length, 1);
+  assert.equal((await limits.readEffectiveChatQuota("member")).requests.used,1);
+  assert.equal((await limits.readEffectiveChatQuota("premium")).requests.used,0);
+  // A telemetry completion accompanying an admitted turn cannot double-count it.
+  await db.exec("insert into chat_attempts(id,user_id,model,kind,mode,ok,total_tokens) values ('completed','member','test','builtin','chat',true,21), ('byok','member','test','custom','chat',true,300)");
+  const quota = await limits.readEffectiveChatQuota("member");
+  assert.equal(quota.requests.used,1);
+  assert.equal(quota.tokens.used,21);
+  assert.equal(quota.tokens.limit,null);
+  // The seed path must not override one explicitly configured cap.
+  await db.exec(readFileSync("migrations/0097_ai_plan_limits.sql","utf8"));
+  assert.deepEqual(await limits.readUsagePolicy(), {dailyRequests:1,dailyTokens:null});
+});
+
+test("Vubles pack covers both limits, expires and has exact wallet journal/receipt under replay", async (t) => {
+  const { db, limits, boost } = await fixture(t);
+  await db.exec("insert into wallets(user_id,balance) values ('member',1500),('other',1000),('premium',1000)");
+  const idem = "9e148c8d-1e5f-4d64-890c-58869e81f148";
+  const grants = await Promise.all(Array.from({length:4}, () => boost.grantAiBoost("member",idem,1000)));
+  assert.equal(grants.filter(grant => !grant.replay).length,1);
+  assert.ok(await boost.hasAiBoostPurchase("member",idem));
+  assert.equal((await db.query("select balance from wallets where user_id='member'")).rows[0].balance,500);
+  assert.equal((await db.query("select count(*)::int as n from wallet_transfers where from_id='member'")).rows[0].n,1);
+  const [ledger] = (await db.query("select amount::int, balance_after::int from wallet_ledger where user_id='member'")).rows;
+  assert.deepEqual(ledger,{amount:-1000,balance_after:500});
+  assert.equal((await limits.readEffectiveChatQuota("member")).requests.limit,130);
+  assert.equal((await limits.readEffectiveChatQuota("member")).tokens.limit,520_000);
+  assert.equal((await boost.grantAiBoost("other",idem,1000)).replay,false);
+  await assert.rejects(boost.grantAiBoost("member",crypto.randomUUID(),1000),/Нужно/);
+  await db.exec("update limit_boosts set expires_at=now() where user_id='member'");
+  assert.equal((await limits.readEffectiveChatQuota("member")).tokens.extra,0);
+  await db.exec("update usage_policy set daily_requests=null,daily_tokens=null");
+  await assert.rejects(boost.grantAiBoost("premium",crypto.randomUUID(),1000),/недоступен/);
+  assert.equal((await db.query("select balance from wallets where user_id='premium'")).rows[0].balance,1000);
+});
+
+test("a journal write failure also rolls back the credit and coin debit", async (t) => {
+  const { db, boost } = await fixture(t);
+  await db.exec("insert into wallets(user_id,balance) values ('member',1000); alter table wallet_ledger add constraint unavailable_fixture check (kind <> 'shop_boost')");
+  await assert.rejects(boost.grantAiBoost("member",crypto.randomUUID(),1000));
+  assert.equal((await db.query("select balance from wallets where user_id='member'")).rows[0].balance,1000);
+  assert.equal((await db.query("select count(*)::int as n from limit_boosts")).rows[0].n,0);
+  assert.equal((await db.query("select count(*)::int as n from wallet_transfers")).rows[0].n,0);
 });

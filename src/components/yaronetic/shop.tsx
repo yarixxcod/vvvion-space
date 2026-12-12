@@ -1,4 +1,4 @@
-import { ChevronRight, Plus } from "lucide-react";
+import { ArrowUpRight, ChevronRight, Crown, Plus, Sparkles } from "lucide-react";
 import { VubleIcon } from "./vuble-coin";
 import { SectionUnavailable } from "@/components/yaronetic/section-unavailable";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -25,6 +25,9 @@ import { localizePersona } from "@/lib/social/persona-label";
 import { txNow, useLang, useTx } from "@/lib/lang";
 import { haptic } from "@/lib/haptic";
 import { isNetworkError, loadError } from "@/lib/load-error";
+import { getMyChatQuota } from "@/lib/social/limits";
+import { AI_BOOST_REQUESTS, AI_BOOST_TOKENS } from "@/lib/social/ai-plan";
+import { PremiumBenefits, type ChatQuotaSnapshot } from "@/components/yaronetic/premium-benefits";
 
 const SECTIONS = [
   ["main", { ru: "Главное", en: "Featured", kk: "Басты" }],
@@ -59,6 +62,7 @@ export function Shop() {
   const search = useSearch({ from: "/" });
   const [bank, setBank] = useState<BankSnapshot | null>(null);
   const [premium, setPremium] = useState<PremiumState | null>(null);
+  const [quota, setQuota] = useState<ChatQuotaSnapshot | null>(null);
   const [vpn, setVpn] = useState<VpnShowcase | null>(null);
   const [mega, setMega] = useState<MegaOffer | null>(null);
   const [shop, setShop] = useState<PersonaShop | null>(null);
@@ -81,13 +85,14 @@ export function Shop() {
   }, [people]);
 
   async function load() {
-    const [nextBank, nextPremium, nextShop, nextVpn, nextMega, nextShelf] = await Promise.all([
+    const [nextBank, nextPremium, nextShop, nextVpn, nextMega, nextShelf, nextQuota] = await Promise.all([
       getBank(),
       getPremium(),
       getPersonaShop(),
       getVpnShowcase(),
       getMegaOffer(),
       getShopShelf(),
+      getMyChatQuota().catch(() => null),
     ]);
     setBank(nextBank);
     setPremium(nextPremium);
@@ -95,6 +100,7 @@ export function Shop() {
     setVpn(nextVpn);
     setMega(nextMega);
     setShelf(nextShelf);
+    setQuota(nextQuota);
     setError(null);
   }
 
@@ -138,11 +144,12 @@ export function Shop() {
       const body = (await res.json().catch(() => ({}))) as { message?: string; balance?: number };
       if (!res.ok) throw new Error(body.message || tx({ ru: "Покупка не прошла", en: "Purchase failed", kk: "Сатып алу сәтсіз аяқталды" }));
       keys.current.delete(intent.sku);
-      await load();
       if (intent.sku === "premium") refreshFaceMarks();
+      setIntent(null);
+      window.dispatchEvent(new Event("vv-wallet-refresh"));
+      if (intent.sku === "premium") window.dispatchEvent(new Event("vv-premium-refresh"));
       haptic("success");
       toast(tx({ ru: "Покупка оформлена", en: "Purchase complete", kk: "Сатып алу аяқталды" }));
-      setIntent(null);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : tx({ ru: "Покупка не прошла", en: "Purchase failed", kk: "Сатып алу сәтсіз аяқталды" }));
       haptic("error");
@@ -288,12 +295,23 @@ export function Shop() {
     ...(shop?.items.filter((item) => item.owned && !item.free).map((item) => item.name) ?? []),
   ].filter(Boolean))];
 
-  const premiumPerks = [
-    tx({ ru: "Лимит ×2, если задан", en: "Double any daily cap", kk: "Лимит болса, ×2" }),
-    tx({ ru: "+500 МБ на диске", en: "+500 MB Disk", kk: "+500 МБ диск" }),
-    tx({ ru: "Все персонажи", en: "All characters", kk: "Барлық кейіпкер" }),
-    tx({ ru: "Сиреневая рамка", en: "Lilac border", kk: "Күлгін жиек" }),
-  ];
+  const number = new Intl.NumberFormat(locale);
+  const hasRequestCap = quota ? quota.requests.base !== null : false;
+  const hasTokenCap = quota ? quota.tokens.base !== null : false;
+  const packUnits = [
+    hasRequestCap ? tx({
+      ru: `+${number.format(AI_BOOST_REQUESTS)} запросов`,
+      en: `+${number.format(AI_BOOST_REQUESTS)} requests`,
+      kk: `+${number.format(AI_BOOST_REQUESTS)} сұрау`,
+    }) : "",
+    hasTokenCap ? tx({
+      ru: `+${number.format(AI_BOOST_TOKENS)} токенов`,
+      en: `+${number.format(AI_BOOST_TOKENS)} tokens`,
+      kk: `+${number.format(AI_BOOST_TOKENS)} токен`,
+    }) : "",
+  ].filter(Boolean);
+  const boostTitle = tx({ ru: "Пакет лимитов ИИ", en: "AI limit pack", kk: "ЖИ лимит пакеті" });
+  const boostTerm = tx({ ru: "на 24 часа с момента покупки", en: "for 24 hours from purchase", kk: "сатып алған сәттен бастап 24 сағатқа" });
 
   return (
     <div className="h-full overflow-y-auto px-3 pt-3 pb-8 md:px-6">
@@ -342,42 +360,39 @@ export function Shop() {
           </section>
         ) : null}
 
-        {/* VVVION PREMIUM Hero Card (2-column split on desktop) */}
         {show("subs") ? (
           <section className="mt-4 overflow-hidden rounded-3xl border border-line bg-elev shadow-sm">
-            <div className="grid md:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
-              <div className="bg-elev bg-[radial-gradient(ellipse_at_top_left,color-mix(in_oklab,var(--accent)_26%,transparent),transparent_84%)] px-5 py-5">
-                <p className="text-[11px] font-semibold tracking-[0.22em] text-accent uppercase">VVVION PREMIUM</p>
-                <h3 className="mt-1.5 font-serif text-3xl tracking-tight md:text-4xl">
-                  {premium.active ? tx({ ru: "Действует", en: "Active", kk: "Белсенді" }) : tx({ ru: `${premium.days} дней`, en: `${premium.days} days`, kk: `${premium.days} күн` })}
+            <div className="grid border-b border-line md:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
+              <div className="bg-[radial-gradient(ellipse_at_top_left,color-mix(in_oklab,var(--accent)_26%,transparent),transparent_84%)] px-5 py-6 sm:px-6">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <span className="grid size-8 shrink-0 place-items-center rounded-lg border border-accent/25 bg-accent/12 text-accent"><Crown size={17} aria-hidden="true" /></span>
+                  <p className="text-[11px] font-semibold tracking-[0.2em] text-accent uppercase">VVVion Premium</p>
+                  {premium.active ? <span className="rounded-full bg-accent/14 px-2.5 py-1 text-xs font-semibold text-accent">{tx({ ru: "Активна", en: "Active", kk: "Белсенді" })}</span> : null}
+                </div>
+                <h3 className="mt-3 max-w-md font-serif text-3xl leading-[1.08] tracking-tight text-fg md:text-4xl">
+                  {tx({ ru: "Больше задач с ИИ. Своя студия кода.", en: "More room for AI. Your own code studio.", kk: "ЖИ-мен көбірек жұмыс. Жеке код студиясы." })}
                 </h3>
-                <p className="mt-2 text-sm leading-relaxed text-muted">
-                  {premium.active
-                    ? tx({ ru: `До ${untilLabel(premium.until)}. Продление добавит ещё ${premium.days} дней.`, en: `Until ${untilLabel(premium.until)}. Renew to add ${premium.days} more days.`, kk: `${untilLabel(premium.until)} дейін. Ұзартсаңыз, тағы ${premium.days} күн қосылады.` })
-                    : tx({ ru: "Двойной дневной лимит, если он задан. Плюс 500 МБ на диске, пока подписка жива. Все персонажи без отдельной покупки. Сиреневая окантовка аватарки.", en: "Double your daily limit, if set. Get 500 MB of extra storage while subscribed, all characters without separate purchases, and a lilac avatar border.", kk: "Күндік лимит болса, ол екі еселенеді. Жазылым кезінде дискіге 500 МБ қосылады, барлық кейіпкер қолжетімді, ал аватарға күлгін жиек беріледі." })}
+                <p className="mt-3 max-w-md text-sm leading-relaxed text-muted">
+                  {tx({ ru: "Используйте модели Premium и Forge, чтобы писать код, проверять правки и сохранять проекты на обычном диске VVVion.", en: "Use Premium models and Forge to write code, review changes and save projects to your VVVion Disk.", kk: "Код жазу, өзгерістерді тексеру және жобаларды VVVion дискісінде сақтау үшін Premium модельдері мен Forge-ты пайдаланыңыз." })}
                 </p>
-                <div className="mt-3.5 flex flex-wrap gap-1.5">
-                  {premiumPerks.map((perk) => (
-                    <span key={perk} className="rounded-full border border-line-strong/40 bg-bg/50 px-2.5 py-1 text-[11px] font-medium text-fg">
-                      {perk}
-                    </span>
-                  ))}
-                </div>
               </div>
-              <div className="flex flex-col justify-between border-t border-line bg-elev px-5 py-5 md:border-t-0 md:border-s">
-                <div>
-                  <p className="text-xs uppercase tracking-[0.18em] text-faint">{tx({ ru: "Стоимость", en: "Price", kk: "Бағасы" })}</p>
-                  <p className="mt-1 font-serif text-3xl tabular-nums"><VublePrice amount={premium.price} /></p>
-                  <p className="mt-0.5 text-xs text-muted">{fmtRubApprox(premium.price)}</p>
-                </div>
-                <div className="mt-4">
+              <div className="flex flex-col justify-center border-t border-line bg-bg/40 px-5 py-5 md:border-t-0 md:border-s md:px-6">
+                <p className="text-xs font-semibold tracking-wider text-muted uppercase">
+                  {tx({ ru: `За ${premium.days} дней`, en: `For ${premium.days} days`, kk: `${premium.days} күнге` })}
+                </p>
+                <p className="mt-1 font-serif text-3xl tabular-nums"><VublePrice amount={premium.price} /></p>
+                <p className="mt-1 text-xs text-muted">{fmtRubApprox(premium.price)}</p>
+                <p className="mt-2 text-xs leading-relaxed text-muted">{premium.active
+                  ? tx({ ru: `Действует до ${untilLabel(premium.until)}. Продление добавит ${premium.days} дней.`, en: `Active until ${untilLabel(premium.until)}. Renew for ${premium.days} more days.`, kk: `${untilLabel(premium.until)} дейін белсенді. Ұзартсаңыз, ${premium.days} күн қосылады.` })
+                  : tx({ ru: "Разовая оплата вублями, без автопродления.", en: "One-time payment in Vubli, no auto-renewal.", kk: "Вублимен бір реттік төлем, автожаңарту жоқ." })}</p>
+                <div className="mt-3">
                   {premium.verified ? (
                     <button
                       type="button"
-                      className="press min-h-11 w-full rounded-2xl bg-accent text-sm font-semibold text-accent-fg"
-                      onClick={() => ask({ sku: "premium", title: "Premium", price: premium.price, detail: tx({ ru: `Подписка продлится на ${premium.days} дней.`, en: `Extend the subscription by ${premium.days} days.`, kk: `Жазылым ${premium.days} күнге ұзартылады.` }) })}
+                      className="press flex min-h-11 w-full items-center justify-center gap-1.5 rounded-2xl bg-accent px-3 text-sm font-semibold text-accent-fg"
+                      onClick={() => ask({ sku: "premium", title: "VVVion Premium", price: premium.price, detail: tx({ ru: `Срок подписки: ${premium.days} дн. Автопродления нет.`, en: `Subscription length: ${premium.days} days. No auto-renewal.`, kk: `Жазылым мерзімі: ${premium.days} күн. Автожаңарту жоқ.` }) })}
                     >
-                      {premium.active ? tx({ ru: "Продлить", en: "Renew", kk: "Ұзарту" }) : tx({ ru: "Открыть", en: "Activate", kk: "Іске қосу" })}
+                      {premium.active ? tx({ ru: "Продлить Premium", en: "Renew Premium", kk: "Premium-ды ұзарту" }) : tx({ ru: "Подключить Premium", en: "Get Premium", kk: "Premium-ға қосылу" })}<ArrowUpRight size={15} aria-hidden="true" />
                     </button>
                   ) : (
                     <VerifyMailButton onVerified={() => void load()} />
@@ -385,6 +400,7 @@ export function Shop() {
                 </div>
               </div>
             </div>
+            <PremiumBenefits quota={quota} />
           </section>
         ) : null}
 
@@ -428,14 +444,28 @@ export function Shop() {
 
           {show("ai") ? (
             <Goods
-              kicker={tx({ ru: "ИИ", en: "AI", kk: "ЖИ" })}
-              title={tx({ ru: "Сутки подлиннее", en: "Daily limit boost", kk: "Күндік лимитті арттыру" })}
-              body={tx({ ru: "Плюс 100 запросов к дневному лимиту на 24 часа, если лимит задан. Оплата сверх лимита поштучно выключена.", en: "Add 100 requests to your daily limit for 24 hours, if a limit is set. Pay-per-request overages are disabled.", kk: "Күндік лимит болса, 24 сағатқа 100 сұрау қосылады. Лимиттен асқан сұрауларға жеке төлем өшірулі." })}
-              price={shelf.boost}
+              kicker={tx({ ru: "ИИ · ДОПОЛНИТЕЛЬНЫЙ ПАКЕТ", en: "AI · EXTRA PACK", kk: "ЖИ · ҚОСЫМША ПАКЕТ" })}
+              title={boostTitle}
+              body={packUnits.length
+                ? tx({
+                    ru: `${packUnits.join(" · ")} ${boostTerm}. Доступно и на Free, и на Premium. Пакет не открывает функции Premium.`,
+                    en: `${packUnits.join(" · ")} ${boostTerm}. Available on Free and Premium. It does not unlock Premium features.`,
+                    kk: `${packUnits.join(" · ")} ${boostTerm}. Free және Premium жоспарларында қолжетімді. Premium мүмкіндіктерін ашпайды.`,
+                  })
+                : quota
+                  ? tx({ ru: "Сейчас у встроенного ИИ нет заданных лимитов: пакет не нужен.", en: "Built-in AI has no configured limits right now, so there’s no need for a pack.", kk: "Кірістірілген ЖИ үшін лимит орнатылмаған. Пакет қажет емес." })
+                  : tx({ ru: "Не удалось загрузить лимиты. Обновите раздел, чтобы проверить пакет.", en: "Limits couldn’t be loaded. Refresh this section to check availability.", kk: "Лимиттер жүктелмеді. Қолжетімділікті тексеру үшін бөлімді жаңартыңыз." })}
+              price={packUnits.length ? shelf.boost : undefined}
+              usage={quota && packUnits.length ? [
+                ...(quota.requests.limit === null ? [] : [{title: tx({ ru: "Запросы", en: "Requests", kk: "Сұраулар" }), ...quota.requests, limit: quota.requests.limit}]),
+                ...(quota.tokens.limit === null ? [] : [{title: tx({ ru: "Токены", en: "Tokens", kk: "Токендер" }), ...quota.tokens, limit: quota.tokens.limit}]),
+              ] : []}
               action={
-                <button type="button" className="press min-h-11 rounded-xl border border-line-strong bg-transparent px-4 text-sm font-medium hover:bg-subtle" onClick={() => ask({ sku: "boost", title: tx({ ru: "Сутки подлиннее", en: "Daily limit boost", kk: "Күндік лимитті арттыру" }), price: shelf.boost, detail: tx({ ru: "К дневному лимиту запросов добавится 100 на сутки.", en: "Adds 100 requests to the daily limit for 24 hours.", kk: "Күндік лимитке 24 сағатқа 100 сұрау қосылады." }) })}>
-                  {tx({ ru: "Купить", en: "Buy", kk: "Сатып алу" })}
-                </button>
+                packUnits.length ? (
+                  <button type="button" className="press inline-flex min-h-11 items-center gap-2 rounded-xl border border-line-strong bg-transparent px-4 text-sm font-medium hover:bg-subtle" onClick={() => ask({ sku: "boost", title: boostTitle, price: shelf.boost, detail: `${packUnits.join(" · ")} ${boostTerm}.` })}>
+                    <Sparkles size={16} aria-hidden="true" />{tx({ ru: "Докупить лимит", en: "Get a pack", kk: "Лимит сатып алу" })}
+                  </button>
+                ) : undefined
               }
             />
           ) : null}
@@ -488,21 +518,42 @@ export function Shop() {
   );
 }
 
-function Goods({ kicker, title, body, price, action }: { kicker: string; title: string; body: string; price: number; action: ReactNode }) {
+function Goods({ kicker, title, body, price, usage, action }: {
+  kicker: string;
+  title: string;
+  body: string;
+  price?: number;
+  usage?: { title: string; used: number; limit: number; extra: number }[];
+  action: ReactNode;
+}) {
+  const tx = useTx();
+  const number = new Intl.NumberFormat(tx({ ru: "ru-RU", en: "en-GB", kk: "kk-KZ" }));
   return (
     <section className="catalog-card flex flex-col justify-between rounded-3xl border border-line bg-elev/60 px-5 py-4">
       <div>
         <p className="text-[11px] font-medium tracking-[0.2em] text-faint uppercase">{kicker}</p>
         <h3 className="mt-1 font-serif text-2xl tracking-tight">{title}</h3>
         <p className="mt-2 text-sm leading-relaxed text-muted">{body}</p>
+        {usage?.length ? (
+          <dl className="mt-4 grid gap-2 rounded-2xl border border-line bg-bg/50 p-3">
+            {usage.map(({ title: label, used, limit, extra }) => (
+              <div key={label} className="flex flex-wrap justify-between gap-x-2 gap-y-1 text-xs">
+                <dt className="text-muted">{label}</dt>
+                <dd className="text-right font-semibold tabular-nums">{number.format(used)} / {number.format(limit)}
+                  {extra > 0 ? <span className="ms-1.5 font-medium text-accent">(+{number.format(extra)} {tx({ ru: "из пакетов", en: "from packs", kk: "пакеттен" })})</span> : null}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        ) : null}
       </div>
-      <div className="mt-4 flex flex-wrap items-end justify-between gap-x-3 gap-y-2 border-t border-line pt-3.5">
+      {price !== undefined ? <div className="mt-4 flex flex-wrap items-end justify-between gap-x-3 gap-y-2 border-t border-line pt-3.5">
         <div>
           <p className="font-serif text-xl leading-none tabular-nums"><VublePrice amount={price} /></p>
           <p className="mt-1 text-xs text-faint">{fmtRubApprox(price)}</p>
         </div>
         <div>{action}</div>
-      </div>
+      </div> : null}
     </section>
   );
 }

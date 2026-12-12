@@ -272,8 +272,16 @@ export function useStudio(
     setPremiumActive(false);
     if (!premiumUserId) return;
     const refresh = () => { if (document.hidden) return; void getPremium().then(value => { if(!dead) setPremiumActive(value.active); }).catch(() => { if(!dead) setPremiumActive(false); }); };
-    refresh(); const timer=window.setInterval(refresh,60_000); window.addEventListener("focus",refresh);
-    return () => { dead=true; window.clearInterval(timer); window.removeEventListener("focus",refresh); };
+    refresh();
+    const timer = window.setInterval(refresh, 60_000);
+    window.addEventListener("focus", refresh);
+    window.addEventListener("vv-premium-refresh", refresh);
+    return () => {
+      dead = true;
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+      window.removeEventListener("vv-premium-refresh", refresh);
+    };
   }, [premiumUserId]);
   const [ready, setReady] = useState(false);
   const [loadedHistoryOwner, setLoadedHistoryOwner] = useState<string | null>(null);

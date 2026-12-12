@@ -5,12 +5,8 @@ import { wholeVubles } from "@/lib/social/amount";
 import { authMiddleware } from "@/lib/auth/middleware";
 import { getSql } from "@/lib/db";
 import { assertActive } from "@/lib/social/access";
-import { isUniqueViolation } from "@/lib/social/sql-error";
-import { priceOf } from "@/lib/social/prices";
 
 const START = 1000;
-const SHOP_COST = 1000;
-const SHOP_EXTRA = 100;
 const REFERRAL = 1000;
 
 export type BankMove = {
@@ -53,6 +49,7 @@ export type BankSnapshot = {
   balance: number;
   nextGrantAt: number;
   boostRequests: number;
+  boostTokens: number;
   boostUntil: number | null;
   card: BankCard;
   history: BankMove[];
@@ -187,7 +184,7 @@ async function ensureCard(userId: string) {
   `;
 }
 
-async function ensureWallet(userId: string) {
+export async function ensureWallet(userId: string) {
   const sql = await getSql();
   await sql`
     insert into wallets (user_id, balance, last_grant_at)
@@ -275,8 +272,9 @@ async function readBank(userId: string, days: 5 | 30 = 5): Promise<BankSnapshot>
     left join "user" u on u.id = w.user_id
     where w.user_id = ${userId}
   `;
-  const boost = await sql<{ extra: number; until_ms: number | string | null }>`
-    select coalesce(sum(extra_requests), 0)::int as extra,
+  const boost = await sql<{ extra: number; extra_tokens: number; until_ms: number | string | null }>`
+    select coalesce(sum(extra_requests), 0) as extra,
+           coalesce(sum(extra_tokens), 0) as extra_tokens,
            max(extract(epoch from expires_at) * 1000) as until_ms
     from limit_boosts
     where user_id = ${userId}
@@ -309,6 +307,7 @@ async function readBank(userId: string, days: 5 | 30 = 5): Promise<BankSnapshot>
     balance: Number(row?.balance ?? 0),
     nextGrantAt: grantMs + 24 * 60 * 60 * 1000,
     boostRequests: Number(boost[0]?.extra ?? 0),
+    boostTokens: Number(boost[0]?.extra_tokens ?? 0),
     boostUntil: until && Number.isFinite(until) ? until : null,
     card: {
       holder: (row?.holder || "Участник").slice(0, 42),
@@ -438,54 +437,6 @@ export const transferWoobli = createServerFn({ method: "POST" })
       })
       .catch(() => undefined);
     return readBank(context.userId);
-  });
-
-export async function purchaseLimitBoost(userId: string, idem?: string): Promise<BankSnapshot> {
-  await ensureWallet(userId);
-  const price = await priceOf("boost", SHOP_COST);
-  const sql = await getSql();
-  const id = idem ? `boost-${idem}` : crypto.randomUUID();
-  if (idem) {
-    const prev = await sql<{ id: string }>`select id from limit_boosts where id = ${id} and user_id = ${userId}`;
-    if (prev.length) return readBank(userId);
-  }
-  let done: { id: string }[];
-  try {
-    done = await sql<{ id: string }>`
-      with debit as (
-        update wallets
-        set balance = balance - ${price}
-        where user_id = ${userId} and balance >= ${price}
-        returning user_id
-      )
-      insert into limit_boosts (id, user_id, extra_requests, expires_at)
-      select ${id}, ${userId}, ${SHOP_EXTRA}, now() + interval '24 hours'
-      where exists (select 1 from debit)
-      returning id
-    `;
-  } catch (err) {
-    if (idem && isUniqueViolation(err)) return readBank(userId);
-    throw err;
-  }
-  if (!done.length) throw new Error(`Нужно ${price} вублей`);
-  void import("@/lib/social/push.server")
-    .then((mod) =>
-      mod.pushNotice(userId, "money", {
-        id: `shop:${id}`,
-        title: "Покупка оформлена",
-        body: "Дополнительный лимит на сутки",
-        url: "/c/shop",
-      }),
-    )
-    .catch(() => undefined);
-  return readBank(userId);
-}
-
-export const buyLimitBoost = createServerFn({ method: "POST" })
-  .middleware([authMiddleware])
-  .handler(async ({ context }): Promise<BankSnapshot> => {
-    await assertActive(context.userId);
-    return purchaseLimitBoost(context.userId);
   });
 
 export const claimReferral = createServerFn({ method: "POST" })

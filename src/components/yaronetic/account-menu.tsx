@@ -28,6 +28,8 @@ import { changeAccountPassword } from "@/lib/mail/codes";
 import { listOwnSessions, revokeEverySession, revokeOwnSession, type OwnSession } from "@/lib/auth/sessions";
 import { getPremium, type PremiumState } from "@/lib/social/premium";
 import { getBank } from "@/lib/social/bank";
+import { getMyChatQuota } from "@/lib/social/limits";
+import { PremiumBenefits, type ChatQuotaSnapshot } from "@/components/yaronetic/premium-benefits";
 import { PurchaseSheet } from "@/components/yaronetic/purchase-sheet";
 import { TopupSheet } from "@/components/yaronetic/topup-sheet";
 import { VerifyMailButton } from "@/components/yaronetic/verify-mail";
@@ -617,6 +619,7 @@ function PremiumCard({ verified }: { verified: boolean | null }) {
   const tx = useTx();
   const locale = uiLocale(useLang());
   const [state, setState] = useState<PremiumState | null>(null);
+  const [quota, setQuota] = useState<ChatQuotaSnapshot | null>(null);
   const [balance, setBalance] = useState(0);
   const [open, setOpen] = useState(false);
   const [fill, setFill] = useState(false);
@@ -625,6 +628,7 @@ function PremiumCard({ verified }: { verified: boolean | null }) {
   const key = useRef<string | null>(null);
   function reload() {
     void getPremium().then(setState).catch(() => setState(null));
+    void getMyChatQuota().then(setQuota).catch(() => setQuota(null));
     void getBank().then((bank) => setBalance(bank.balance)).catch(() => undefined);
   }
   useEffect(() => {
@@ -636,23 +640,20 @@ function PremiumCard({ verified }: { verified: boolean | null }) {
     <section className="mt-4 overflow-hidden rounded-3xl border border-line bg-elev">
       <div className="border-b border-line bg-[color-mix(in_oklab,#6e5ad6_18%,var(--elev))] px-4 py-4">
         <p className="text-xs tracking-[0.22em] text-muted">VVVION PREMIUM</p>
-        <h3 className="mt-1 font-serif text-3xl tracking-tight">{state?.active ? tx({ ru: "Действует", en: "Active", kk: "Белсенді" }) : tx({ ru: "30 дней", en: "30 days", kk: "30 күн" })}</h3>
+        <h3 className="mt-1 font-serif text-3xl tracking-tight">{tx({ ru: "Больше возможностей с ИИ", en: "More room for AI", kk: "ЖИ-мен көбірек мүмкіндік" })}</h3>
         <p className="mt-2 text-sm leading-relaxed text-muted">
           {state?.active
             ? tx({ ru: `Подписка до ${untilText}. Продлить можно в магазине или здесь.`, en: `Subscribed until ${untilText}. Renew here or in the shop.`, kk: `Жазылым ${untilText} дейін жарамды. Осында немесе дүкенде ұзартыңыз.` })
-            : tx({ ru: "Пока подписка действует: дневной лимит вдвое выше, если он задан, плюс 500 МБ на диске и все персонажи без отдельной покупки.", en: "While active: double the daily limits where applicable, plus 500 MB of disk space and all characters.", kk: "Жазылым белсенді кезде күндік лимит бар болса екі еселенеді. Дискіде 500 МБ және барлық кейіпкер қолжетімді." })}
+            : tx({ ru: "Выше лимиты встроенного ИИ, доступ к Forge и моделям Premium. Разовая оплата, без автопродления.", en: "Higher built-in AI limits, plus access to Forge and Premium models. One-time payment, no auto-renewal.", kk: "Кірістірілген ЖИ лимиттері жоғары, Forge пен Premium модельдері қолжетімді. Бір реттік төлем, автожаңарту жоқ." })}
         </p>
-        <p className="mt-3 flex items-center gap-1.5 font-serif text-2xl tabular-nums"><VubleIcon />{fmtVub(state?.price ?? 2500)}</p>
-        <p className="text-xs text-muted">{fmtRubApprox(state?.price ?? 2500)}</p>
+        {state ? <>
+          <p className="mt-3 flex items-center gap-1.5 font-serif text-2xl tabular-nums"><VubleIcon />{fmtVub(state.price)}</p>
+          <p className="text-xs text-muted">{fmtRubApprox(state.price)} · {tx({ ru: `${state.days} дн.`, en: `${state.days} days`, kk: `${state.days} күн` })}</p>
+        </> : null}
       </div>
-      <ul className="space-y-2 px-4 py-4 text-sm leading-relaxed text-muted">
-        <li>{tx({ ru: "Двойной дневной лимит запросов и токенов.", en: "Double the daily request and token limits.", kk: "Сұраулар мен токендердің күндік лимиті екі есе жоғары." })}</li>
-        <li>{tx({ ru: "500 МБ на диске, пока подписка не кончилась.", en: "500 MB of disk space while the plan is active.", kk: "Жазылым белсенді кезде дискіде 500 МБ." })}</li>
-        <li>{tx({ ru: "Персонажи из магазина доступны без покупки.", en: "Shop characters at no extra cost.", kk: "Дүкен кейіпкерлері қосымша төлемсіз қолжетімді." })}</li>
-        <li>{tx({ ru: "Сиреневая окантовка аватарки в круге.", en: "A lilac avatar border in Circle.", kk: "Шеңбердегі аватардың ақшыл күлгін жиегі." })}</li>
-      </ul>
+      <PremiumBenefits quota={quota} compact />
       <div className="px-4 pb-4">
-        {verified === false ? (
+        {verified === false || state?.verified === false ? (
           <VerifyMailButton onVerified={reload} label={tx({ ru: "Подтвердить почту", en: "Verify email", kk: "Поштаны растау" })} />
         ) : (
           <button
@@ -693,6 +694,8 @@ function PremiumCard({ verified }: { verified: boolean | null }) {
               key.current = null;
               reload();
               refreshFaceMarks();
+              window.dispatchEvent(new Event("vv-wallet-refresh"));
+              window.dispatchEvent(new Event("vv-premium-refresh"));
               toast(tx({ ru: "Подписка открыта", en: "Subscription activated", kk: "Жазылым қосылды" }));
               setOpen(false);
             })

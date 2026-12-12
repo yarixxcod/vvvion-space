@@ -36,10 +36,11 @@ import { directDiskSave, plannerMessages, runSemanticPlanner, safeResearchText, 
 import { fitChatContext, rejectsContextLength, resolveChatTokenBudget, verifiedRouteCaps } from "@/lib/ai/chat-context";
 import { peekBenchContext } from "@/lib/ai/bench.server";
 import { CHAT_CARD_GUIDE, CHAT_MATH_GUIDE } from "@/lib/ai/chat-format-guide";
+import { STUDY_PROMPT } from "@/lib/ai/study";
 import { checkChatRate } from "@/lib/ai/chat-rate.server";
 import { isBlockedHost, publicFetch } from "@/lib/security/net-guard";
 import { ownedPersonaPrompt } from "@/lib/social/personas";
-import { enforceDailyLimit } from "@/lib/social/limits";
+import { enforceDailyLimit, type LimitDecision } from "@/lib/social/limits";
 import { finishCloudReply } from "@/lib/ai/cloud";
 import { acceptedReplyFinish, replyHitLimit, replyPermitsReaction } from "@/lib/ai/reply-limit";
 import { waitUntil } from "@vercel/functions";
@@ -1160,6 +1161,11 @@ export async function handleChat(request: Request, verified?: { mobileActorId: s
   if (response.status >= 400) console.warn("[chat-denied]", { requestId, status: response.status });
   return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
 }
+function dailyQuotaResponse(limit: LimitDecision) {
+  const response = json(429, { message: limit.message, quota: limit.freeQuota });
+  if (limit.freeQuota) response.headers.set("x-vvvion-free-chat-quota", "1");
+  return response;
+}
 function chatRateFailure(rate: 429 | 503) {
   return rateFailure(rate, 600, rate === 429 ? "Слишком много запросов. Попробуйте позже." : "Чат временно недоступен.");
 }
@@ -1189,7 +1195,7 @@ async function handleChatRequest(request: Request, verified?: { mobileActorId: s
 	}
 	const kind = readKind(body.kind);
 	if (body.mode === "stop") return handleStop(request, body);
-	if (body.mode === "image") return handleImage(request, body, kind);
+	if (body.mode === "image") return handleImage(request, body, kind, verified);
 	const rate = await checkChatRate(`${kind}:${await chatRateKey(request, verified)}`, kind === "builtin" ? 24 : 60);
 	if (rate !== 200) return chatRateFailure(rate);
 	let secret = "";
@@ -1299,9 +1305,7 @@ async function handleChatRequest(request: Request, verified?: { mobileActorId: s
 					mode: "chat",
 					ok: false
 				});
-                const response = json(429, { message: limit.message, quota: limit.freeQuota });
-                if (limit.freeQuota) response.headers.set("x-vvvion-free-chat-quota", "1");
-                return seal(response);
+                return seal(dailyQuotaResponse(limit));
 			}
 			if (limit.remainingPct != null && limit.remainingPct <= 50) limitNotice = { remainingPct: limit.remainingPct };
 		}
@@ -1544,7 +1548,7 @@ async function handleChatRequest(request: Request, verified?: { mobileActorId: s
           ...modelStyle,
           protocols: [outputProtocol, stickerNote,
             plannerUnavailable && !rawQuery ? "В этом запросе не удалось автоматически выбрать инструмент. Поиск и другие инструменты не запускались. Дай полезный ответ в пределах доступных данных; не выдумывай свежие цены, наличие, источник или выполненное действие. Если без проверки ответить нельзя, ясно скажи, что не смог подтвердить сведения именно в этом запросе. Не утверждай, что в чате вообще нет инструментов." : "",
-            plan.lane === "study" ? "Учебный режим в этом чате: подстройся под уровень пользователя, разбей тему на короткие шаги, объясняй на примерах и предложи одно упражнение. Не утверждай, что переключил интерфейс или записал пользователя на курс." : "",
+            plan.lane === "study" ? STUDY_PROMPT : "",
             plan.lane === "mcp" && !mcpEndpoints.length ? "Внешнее подключение MCP не доступно для этого запроса. Предложи открыть настройки MCP, включить нужное подключение или назвать его. Не заявляй, что вызвал MCP." : "",
             diskNeedsFile && wantDisk ? "Пользователь просит сохранение. Используй содержание текущего запроса и недавних реплик. Для обычной заметки вызови save_my_text с осмысленным именем .md; для нескольких файлов вызови save_files. Подтверди только то, что инструмент действительно сохранил." : "",
             (plan.lane === "disk_read" || plan.lane === "disk_write") && !wantDisk ? "Доступ к Диску выключен либо нет входа. Подскажи: Настройки ИИ-чата → ИИ-агент → Доступ к Диску и Мегадиску. Не утверждай, что читал, создал или изменил файл." : "",
@@ -2216,10 +2220,10 @@ async function handleChatRequest(request: Request, verified?: { mobileActorId: s
 		return seal(json(400, { message: sink.publicFailure || sanitize(message, secret) }));
 	}
 }
-async function handleImage(request: Request, body: ChatBody, kind: "builtin" | "custom") {
+async function handleImage(request: Request, body: ChatBody, kind: "builtin" | "custom", verified?: { mobileActorId: string | null }) {
 	let guestSeal: string | null = null;
 	const seal = (response: Response) => withGuestCookie(response, guestSeal);
-	const rate = await checkChatRate(`image:${kind}:${await chatRateKey(request)}`, kind === "builtin" ? 8 : 20);
+	const rate = await checkChatRate(`image:${kind}:${await chatRateKey(request, verified)}`, kind === "builtin" ? 8 : 20);
 	if (rate !== 200) return json(rate, { message: rate === 429 ? "Слишком много картинок. Подождите пару минут." : "Генерация временно недоступна." });
 	let secret = "";
 	let userId: string | null = null;
@@ -2254,12 +2258,11 @@ async function handleImage(request: Request, body: ChatBody, kind: "builtin" | "
             }
 			secret = picked.apiKey;
 			if (!secret) return json(503, { message: "Встроенная модель сейчас недоступна" });
-			const user = await getSessionUser();
-			if (user) {
-				userId = user.id;
-				if ((await loadAccess(user.id)).banned) return json(403, { message: "Аккаунт заблокирован" });
+			userId = verified ? verified.mobileActorId : (await getSessionUser())?.id ?? null;
+			if (userId) {
+				if ((await loadAccess(userId)).banned) return json(403, { message: "Аккаунт заблокирован" });
 			} else {
-				const gate = await chargeBuiltinGuest(request);
+				const gate = await chargeBuiltinGuest(request, verified);
 				guestSeal = gate.seal;
 				guestId = gate.guestId;
 				if (gate.blocked) {
@@ -2277,7 +2280,7 @@ async function handleImage(request: Request, body: ChatBody, kind: "builtin" | "
 			}
 			if (userId) {
 				const limit = await enforceDailyLimit(userId);
-				if (limit.blocked) return seal(json(429, { message: limit.message }));
+				if (limit.blocked) return seal(dailyQuotaResponse(limit));
 				if (limit.remainingPct != null && limit.remainingPct <= 50) imageLimit = { remainingPct: limit.remainingPct };
 			}
 			url = joinParsed(adminBase(picked.baseUrl || BUILTIN_BASE), typeof imageConfig.path === "string" ? imageConfig.path : "/images/generations");
@@ -2289,7 +2292,7 @@ async function handleImage(request: Request, body: ChatBody, kind: "builtin" | "
 			model = imageModelName(body.imageModel);
 			url = joinUrl(baseUrl, "/images/generations");
 			headers.set("authorization", `Bearer ${secret}`);
-			userId = (await getSessionUser())?.id ?? null;
+			userId = verified ? verified.mobileActorId : (await getSessionUser())?.id ?? null;
 			for (const header of extraHeaderList(body.extraHeaders)) headers.set(header.name, header.value);
 		}
 		track = userId ? readTrack(body) : null;

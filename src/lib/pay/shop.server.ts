@@ -1,6 +1,8 @@
 import { getSql } from "@/lib/db";
 import { isUniqueViolation } from "@/lib/social/sql-error";
-import { purchaseLimitBoost } from "@/lib/social/bank";
+import { ensureWallet } from "@/lib/social/bank";
+import { grantAiBoost, hasAiBoostPurchase } from "@/lib/social/ai-boost.server";
+import { AI_BOOST_COST, AI_BOOST_REQUESTS, AI_BOOST_TOKENS } from "@/lib/social/ai-plan";
 import { purchaseDiskSpace } from "@/lib/social/disk.fn";
 import { purchaseMega } from "@/lib/social/mega";
 import { PERSONAS } from "@/lib/social/persona-data";
@@ -22,7 +24,7 @@ async function parseSku(sku: string): Promise<Sku | null> {
   if (sku === "premium") return { sku, kind: "premium", price: await priceOf("premium", PREMIUM_PRICE), ledger: "shop_premium" };
   if (sku === "vpn") return { sku, kind: "vpn", price: await priceOf("vpn", VPN_PRICE), ledger: "shop_vpn" };
   if (sku === "mega") return { sku, kind: "mega", price: await priceOf("mega", MEGA_PRICE), ledger: "shop_mega" };
-  if (sku === "boost") return { sku, kind: "boost", price: await priceOf("boost", 1000), ledger: "shop_boost" };
+  if (sku === "boost") return { sku, kind: "boost", price: await priceOf("boost", AI_BOOST_COST), ledger: "shop_boost" };
   if (sku === "disk") return { sku, kind: "disk", price: await priceOf("disk", DISK_COST), ledger: "shop_disk" };
   if (sku.startsWith("persona:")) {
     const id = sku.slice("persona:".length);
@@ -44,10 +46,7 @@ function httpError(err: unknown): { status: number; body: Record<string, unknown
 
 async function sideEffect(userId: string, sku: Sku, idem: string): Promise<boolean> {
   const sql = await getSql();
-  if (sku.kind === "boost") {
-    const rows = await sql.query(`select id from limit_boosts where id = $1 and user_id = $2`, [`boost-${idem}`, userId]);
-    return rows.length > 0;
-  }
+  if (sku.kind === "boost") return hasAiBoostPurchase(userId, idem);
   const transfer =
     sku.kind === "premium"
       ? `prem-${idem}`
@@ -70,7 +69,15 @@ async function perform(userId: string, sku: Sku, idem: string): Promise<void> {
   if (sku.kind === "premium") await purchasePremium(userId, idem);
   else if (sku.kind === "vpn") await purchaseVpn(userId, idem);
   else if (sku.kind === "mega") await purchaseMega(userId, idem);
-  else if (sku.kind === "boost") await purchaseLimitBoost(userId, idem);
+  else if (sku.kind === "boost") {
+    await ensureWallet(userId);
+    const { id, replay } = await grantAiBoost(userId, idem, sku.price);
+    if (!replay) void import("@/lib/social/push.server")
+      .then(mod => mod.pushNotice(userId, "money", {
+        id: `shop:${id}`, title: "Покупка оформлена", body: "Дополнительный лимит ИИ на 24 часа", url: "/c/shop",
+      }))
+      .catch(() => undefined);
+  }
   else await purchaseDiskSpace(userId, idem);
 }
 
@@ -129,7 +136,7 @@ export async function purchaseSku(userId: string, skuRaw: string, idem: string):
   }
   try {
     await perform(userId, sku, idem);
-    await remember(userId, sku, idem).catch((err) => {
+    if (sku.kind !== "boost") await remember(userId, sku, idem).catch((err) => {
       console.error("[shop] ledger", err instanceof Error ? err.name : "error");
     });
     await sql.query(`update shop_orders set status = 'done', result = $3::jsonb where user_id = $1 and idem_key = $2`, [
@@ -152,7 +159,7 @@ export async function shopCatalog() {
       { sku: "premium", title: "Premium", price: cost("premium", PREMIUM_PRICE), section: "subs", note: `${PREMIUM_DAYS} дней` },
       { sku: "vpn", title: "Connect", price: cost("vpn", VPN_PRICE), section: "subs", note: "30 дней" },
       { sku: "mega", title: "Мегадиск", price: cost("mega", MEGA_PRICE), section: "storage", note: "2 ГБ, 30 дней" },
-      { sku: "boost", title: "Сутки подлиннее", price: cost("boost", 1000), section: "ai", note: "+100 запросов на 24 часа" },
+      { sku: "boost", title: "Дополнительный лимит ИИ", price: cost("boost", AI_BOOST_COST), section: "ai", note: `+${AI_BOOST_REQUESTS} запросов и +${AI_BOOST_TOKENS / 1_000} тыс. токенов на 24 часа` },
       { sku: "disk", title: "Место на диске", price: cost("disk", DISK_COST), section: "storage", note: "+100 МБ" },
       ...PERSONAS.map((persona) => ({
         sku: `persona:${persona.id}`,

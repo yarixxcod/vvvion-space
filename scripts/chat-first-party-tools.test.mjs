@@ -1,4 +1,5 @@
 import * as agentPrompt from "../src/lib/ai/agent-prompt.ts";
+import * as study from "../src/lib/ai/study.ts";
 import assert from "node:assert/strict";
 import * as researchReport from "../src/lib/ai/research-report.ts";
 import * as researchDelivery from "../src/lib/ai/research-delivery.ts";
@@ -160,6 +161,8 @@ test("real chat handler routes contextual photo, generation and web through boun
   let routerAttempts = 0;
   const received = [];
   let engineering = "First engineering template";
+  const lesson = "Научи меня: правила сложения дробей";
+  const exercise = "Думаю, будет 2/5. Где я ошибся?";
   const sql = async (query) => {
     const fragment = String(query[0]);
     if (fragment.includes("from image_models")) return [{ name: "fixture-image", api_key: "local-fixture-not-a-real-key", base_url: "https://image.example.test/v1" }];
@@ -185,6 +188,7 @@ test("real chat handler routes contextual photo, generation and web through boun
     "@/lib/ai/model-reaction-stream": { modelReactionStream: stream => stream },
     "@/lib/ai/model-profile": { modelProfile: () => ({ tools: "plain", core: "lite" }) },
     "@/lib/ai/agent-prompt": agentPrompt,
+    "@/lib/ai/study": study,
     "@/lib/ai/engineering-prompt.server": { readEngineeringOverride: async () => engineering },
     "@/lib/ai/model-access": { MAX_MODEL_PROVIDERS: 10 },
     "@/lib/social/access": { assertBuiltinChat: async () => ({ role: "admin" }), assertModelEntitlement: async () => ({ role: "admin" }) },
@@ -296,6 +300,11 @@ test("real chat handler routes contextual photo, generation and web through boun
           }
           routerAttempts++;
           const { current, conversation } = JSON.parse(body.messages[1].content);
+          if (current === exercise) {
+            assert.match(body.messages[0].content, /Keep study for clearly related follow-ups/);
+            assert.match(body.messages[0].content, /do not keep study after the user switches to a different task/);
+            assert.ok(conversation.some(turn => turn.text === lesson));
+          }
           if (current === "fixture planner failed") return Response.json({ choices:[{ message:{ content:"invalid plan" } }] });
           if (current === "Какие из них есть в Алматы?") {
             if (!body.stream) return Response.json({ choices: [{ message: { content: "", reasoning_content: "Too long" }, finish_reason: "length" }] });
@@ -315,7 +324,9 @@ test("real chat handler routes contextual photo, generation and web through boun
             : current === "Теперь это отдельным файлом" && conversation.some(turn => turn.text === "Научный факт")
               ? { lane: "disk_write", target: "file", authorization: current }
             : current.includes("SSD") ? {lane:"web",brief:"актуальные цены на SSD"}
-            : {lane:"reply"};
+            : (current === lesson || (current === exercise && conversation.some(turn => turn.text === lesson)))
+              ? { lane:"study" }
+              : {lane:"reply"};
           return Response.json({ choices:[{ message:{ content:JSON.stringify(plan) } }] });
         }
         assert.equal(url, "https://image.example.test/v1/images/generations");
@@ -480,6 +491,23 @@ test("real chat handler routes contextual photo, generation and web through boun
   await run(askRole, undefined);
   const external = received.at(-1).messages[0].content;
   assert.doesNotMatch(external, /engineering template|sarcastic librarian/);
+
+  // Exercise feedback stays in Study; it does not run another agent tool.
+  const callsBeforeStudy = calls.length;
+  await run([lesson], enabled);
+  const lessonPrompt = received.at(-1).messages[0].content;
+  assert.ok(lessonPrompt.includes(study.STUDY_PROMPT));
+  assert.match(lessonPrompt, /ход решения.*результат/);
+  assert.match(lessonPrompt, /если просят только подсказку, не выдавай решение/);
+  await run([lesson, { role: "assistant", content: "Задача: чему равно 1/2 + 1/3?" }, exercise], enabled);
+  const followUp = received.at(-1);
+  assert.match(followUp.messages[0].content, /не начинай урок заново/i);
+  assert.ok(followUp.messages.some(row => row.role === "user" && row.content === exercise));
+  assert.equal(followUp.tools, undefined);
+  assert.deepEqual(calls.slice(callsBeforeStudy), [["answer"], ["answer"]]);
+
+  await run([lesson, { role: "assistant", content: "Возьмём общий знаменатель." }, "Сколько секунд в часе?"], enabled);
+  assert.doesNotMatch(received.at(-1).messages[0].content, /Учебный режим в этом чате/);
 
 });
 

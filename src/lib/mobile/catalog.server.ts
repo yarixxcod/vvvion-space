@@ -1,7 +1,7 @@
 import { getSql } from "@/lib/db";
 import { readWalletBalance } from "@/lib/pay/topup.server";
 import { readPublicModels, readImageModels } from "@/lib/social/admin";
-import { readUsagePolicy } from "@/lib/social/limits";
+import { readEffectiveChatQuota } from "@/lib/social/limits";
 import { readPremium } from "@/lib/social/premium";
 import { peekBenchContext } from "@/lib/ai/bench.server";
 import type { MobileActor } from "./http.server";
@@ -40,22 +40,17 @@ export async function loadMobileModels() {
 
 export async function loadMobileMe(actor: MobileActor) {
   const sql = await getSql();
-  const [publicIdentity, premium, policy, balance] = await Promise.all([
-    sql<{ handle: string | null; chat_today: number; boost: number }>`
-      select (select handle from user_handles where user_id = ${actor.id}) as handle,
-        (select count(*)::int from chat_attempts where user_id = ${actor.id} and ok = true
-          and created_at > now() - interval '24 hours') as chat_today,
-        (select coalesce(sum(extra_requests), 0)::int from limit_boosts where user_id = ${actor.id}
-          and expires_at > now()) as boost`,
+  const [publicIdentity, premium, quota, balance] = await Promise.all([
+    sql<{ handle: string | null }>`select handle from user_handles where user_id = ${actor.id}`,
     readPremium(actor.id),
-    readUsagePolicy(),
+    readEffectiveChatQuota(actor.id),
     readWalletBalance(actor.id),
   ]);
   const row = publicIdentity[0];
   return {
     user: { id: actor.id, name: actor.name || "", handle: row?.handle ?? null, avatar: actor.image ?? null },
     vubli: { balance: balance },
-    limits: { chatToday: Number(row?.chat_today ?? 0), chatLimit: policy.dailyRequests == null ? null : policy.dailyRequests * (premium.active ? 2 : 1) + Number(row?.boost ?? 0), guestLeft: null },
+    limits: { chatToday: quota.requests.used, chatLimit: quota.requests.limit, tokenToday: quota.tokens.used, tokenLimit: quota.tokens.limit, guestLeft: null },
     premium: { active: premium.active, until: premium.until },
   };
 }

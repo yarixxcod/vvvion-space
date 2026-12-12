@@ -14,46 +14,67 @@
   overflow-wrap: anywhere;
 }
 .vv-bank-coin-stage {
+  --coin-size: clamp(4.25rem, 25cqi, 9.25rem);
+  --coin-depth: calc(var(--coin-size) * .115);
+  --coin-edge: calc(var(--coin-size) * .456);
   display: grid;
   place-items: center;
   position: relative;
-  width: clamp(3.5rem, 24cqi, 8.5rem);
+  width: var(--coin-size);
   aspect-ratio: 1;
   align-self: center;
   perspective: 32rem;
 }
-.vv-bank-coin-stage::before {
+.vv-bank-coin-stage::before,
+.vv-bank-coin-stage::after {
   position: absolute;
-  inset: -8%;
   border-radius: 50%;
-  background: radial-gradient(circle, color-mix(in srgb, var(--accent) 32%, transparent), transparent 70%);
+  pointer-events: none;
   content: "";
+}
+.vv-bank-coin-stage::before {
+  inset: -12%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--accent) 35%, transparent), transparent 70%);
+}
+.vv-bank-coin-stage::after {
+  z-index: -1;
+  inset: 90% 15% -7%;
+  background: radial-gradient(ellipse, rgb(22 12 43 / .38), transparent 67%);
 }
 .vv-bank-coin-disc {
   position: relative;
   inline-size: 100%;
   block-size: 100%;
   transform-style: preserve-3d;
-  animation: vv-bank-vuble-turn 7s linear infinite;
+  transform: rotateX(12deg) rotateY(-20deg) rotateZ(-9deg);
+  animation: vv-bank-vuble-turn 9s linear infinite;
   animation-play-state: paused;
 }
 .vv-bank-coin-disc[data-spin="on"] { animation-play-state: running; }
-.vv-bank-coin-disc > * { position: absolute; inset: 0; width: 100%; height: 100%; }
-.vv-bank-coin-front, .vv-bank-coin-back {
+.vv-bank-coin-front,
+.vv-bank-coin-back {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   backface-visibility: hidden;
 }
-.vv-bank-coin-front { transform: translateZ(3px); }
-.vv-bank-coin-back { transform: rotateY(180deg) translateZ(3px); }
-.vv-bank-coin-disc .vv-bank-coin-rim {
-  inset: 4%;
-  width: 92%;
-  height: 92%;
-  border-radius: 50%;
-  background: repeating-linear-gradient(90deg, #8b869b 0 2px, #b1acbf 2px 4px);
+.vv-bank-coin-front { transform: translateZ(calc(var(--coin-depth) / 2)); }
+.vv-bank-coin-back { transform: rotateY(180deg) translateZ(calc(var(--coin-depth) / 2)); }
+.vv-bank-coin-rim {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 9.3%;
+  height: var(--coin-depth);
+  backface-visibility: hidden;
+  transform: translate(-50%, -50%) rotateZ(var(--panel-angle)) translateY(calc(-1 * var(--coin-edge))) rotateX(90deg);
+  background: repeating-linear-gradient(90deg, transparent 0 2px, rgb(27 19 47 / .43) 2px 3px),
+    linear-gradient(180deg, #7e709c 0%, #dcd2ee 17%, #b3a2cb 34%, #66577e 54%, #9681b5 76%, #392d50 100%);
 }
 @keyframes vv-bank-vuble-turn {
-  from { transform: rotateY(-18deg) rotateZ(-8deg); }
-  to { transform: rotateY(342deg) rotateZ(-8deg); }
+  from { transform: rotateX(12deg) rotateY(-20deg) rotateZ(-9deg); }
+  to { transform: rotateX(12deg) rotateY(340deg) rotateZ(-9deg); }
 }
 @media (prefers-reduced-motion: reduce) {
   .vv-bank-coin-disc { animation: none; }

@@ -32,6 +32,7 @@ import { useCircleUnread } from "@/components/yaronetic/use-circle-unread";
 import { GUEST_QUESTION_LIMIT } from "@/lib/ai/guest-limit";
 import { personalSuggestions, topicLabel } from "@/lib/ai/interest-topics";
 import { suggestionsFor, showChatTitle } from "@/lib/ai/defaults";
+import { STUDY_START } from "@/lib/ai/study";
 import { effectiveReasoning, reasoningCapability, type ReasoningCapability } from "@/lib/ai/reasoning";
 import { getInterests, type InterestProfile } from "@/lib/ai/interests";
 import { getMailStatus } from "@/lib/mail/codes";
@@ -648,6 +649,17 @@ export function App({
               activeRole={personaShop?.activeId ?? null}
               onRole={(id) => void pickRole(id)}
               onTour={() => setTour(0)}
+              studyDisabled={isPending || !studio.draftReady || builtinLocked || studio.guestQuotaExhausted || streamingHere}
+              onStudy={() => {
+                if (!studio.draft.trim()) studio.setDraft(STUDY_START[lang].prompt);
+                requestAnimationFrame(() => {
+                  const input = document.getElementById("composer");
+                  if (input instanceof HTMLTextAreaElement) {
+                    input.focus({ preventScroll: true });
+                    input.setSelectionRange(input.value.length, input.value.length);
+                  }
+                });
+              }}
               onPick={(prompt) => void studio.send(prompt)}
             />
           ) : (
@@ -1124,6 +1136,8 @@ function EmptyChat({
   onPick,
   onRole,
   onTour,
+  onStudy,
+  studyDisabled,
   disabled,
   suggestions,
   personal,
@@ -1133,6 +1147,8 @@ function EmptyChat({
   onPick: (prompt: string) => void;
   onRole: (id: string) => void;
   onTour: () => void;
+  onStudy: () => void;
+  studyDisabled: boolean;
   disabled?: boolean;
   suggestions: readonly { title: string; prompt: string }[];
   personal: boolean;
@@ -1199,9 +1215,14 @@ function EmptyChat({
             ))}
           </div>
         )}
-        <button type="button" className="press mt-3 inline-flex min-h-11 items-center rounded-xl px-3 text-sm text-muted underline-offset-4 hover:bg-elev hover:text-fg hover:underline" onClick={onTour}>
-          {ui(lang, "tourStart")}
-        </button>
+        <div className="mt-3 flex flex-wrap justify-center gap-2">
+          <button type="button" disabled={studyDisabled} className="press inline-flex min-h-11 items-center rounded-xl border border-line bg-elev px-3 text-sm hover:bg-subtle disabled:opacity-40" onClick={onStudy}>
+            {STUDY_START[lang].label}
+          </button>
+          <button type="button" className="press inline-flex min-h-11 items-center rounded-xl px-3 text-sm text-muted underline-offset-4 hover:bg-elev hover:text-fg hover:underline" onClick={onTour}>
+            {ui(lang, "tourStart")}
+          </button>
+        </div>
       </div>
     </div>
   );

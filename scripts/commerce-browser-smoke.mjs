@@ -172,6 +172,16 @@ try {
         await pick(label);
         await geometry(panel);
       }
+      await pick(categories[1]);
+      const compare = panel.getByRole("table", {
+        name: { ru: "Сравнение тарифов Free и Premium", en: "Free and Premium plan comparison", kk: "Free және Premium тарифтерін салыстыру" }[lang],
+      });
+      await compare.waitFor();
+      const requests = compare.getByRole("row").filter({ hasText: { ru: "Запросы к ИИ", en: "AI requests", kk: "ЖИ сұраулары" }[lang] });
+      assert.deepEqual(await requests.getByRole("cell").allTextContents(), ["30", "120"]);
+      const tokens = compare.getByRole("row").filter({ hasText: { ru: "Токены ИИ", en: "AI tokens", kk: "ЖИ токендері" }[lang] });
+      assert.deepEqual((await tokens.getByRole("cell").allTextContents()).map((v) => v.replace(/[\s,]/g, "")), ["120000", "600000"]);
+      await geometry(compare);
       await pick(categories[2]);
       await panel
         .getByText(/1[\s\u00a0\u202f]275/)
@@ -179,11 +189,13 @@ try {
         .waitFor();
       if (lang === "ru") {
         await panel
-          .getByRole("button", { name: /Купить/ })
+          .getByRole("button", { name: "Докупить лимит", exact: true })
           .first()
           .click();
         const buy = page.locator('[aria-labelledby="purchase-title"]');
         await buy.waitFor();
+        await buy.getByRole("heading", { name: "Пакет лимитов ИИ" }).waitFor();
+        assert.match((await buy.textContent()).replace(/\s/g, ""), /\+100запросов·\+400000токеновна24часа/);
         assert.equal(
           await buy
             .getByText(/1[\s\u00a0\u202f]275/)
@@ -207,11 +219,17 @@ try {
       await geometry(panel);
       const disc = panel.locator(".vv-bank-coin-disc");
       const face = panel.locator(".vv-bank-coin-front");
-      await face.waitFor();
-      assert.equal(
-        await face.evaluate((img) => img.decode().then(() => img.naturalWidth > 0)),
-        true,
-      );
+      const reverse = panel.locator(".vv-bank-coin-back");
+      for (const [side, asset] of [[face, "bank-front.svg"], [reverse, "bank-back.svg"]]) {
+        await side.waitFor();
+        assert.equal(await side.getAttribute("src"), `/images/vuble/${asset}`);
+        assert.equal(await side.evaluate((img) => img.decode().then(() => img.naturalWidth > 0)), true);
+      }
+      assert.equal(await disc.locator(".vv-bank-coin-rim").count(), 32);
+      const relief = async (side) => side.evaluate((element) =>
+        new DOMMatrixReadOnly(getComputedStyle(element).transform).m43);
+      assert.ok(await relief(face) >= 3, "front is raised off the center plane");
+      assert.ok(await relief(reverse) <= -3, "reverse closes the opposite edge of the coin");
       await panel
         .locator(`.vv-bank-coin-disc[data-spin="${motion === "reduce" ? "off" : "on"}"]`)
         .waitFor();
@@ -224,6 +242,12 @@ try {
           await disc.evaluate((el) => getComputedStyle(el).animationIterationCount),
           "infinite",
         );
+        assert.equal(await disc.evaluate((el) => {
+          const [start, end] = el.getAnimations()[0].effect.getKeyframes();
+          const first = new DOMMatrix(start.transform).toFloat64Array();
+          const last = new DOMMatrix(end.transform).toFloat64Array();
+          return first.every((value, i) => Math.abs(value - last[i]) < 1e-6);
+        }), true, "the 360° rotation has no discontinuity at the loop seam");
       }
 
       if (process.env.COMMERCE_SCREENSHOTS) {
@@ -260,7 +284,7 @@ try {
         "opening purchase or top-up and editing amount must not write or charge",
       );
       console.log(
-        `Commerce browser: ${width}px ${lang} ${theme}, catalog, shop tabs and Bank quote passed`,
+        `Commerce browser: ${width}px ${lang} ${theme}, catalog, plan limits, boost confirmation and Bank quote passed`,
       );
     } finally {
       await context.close();
