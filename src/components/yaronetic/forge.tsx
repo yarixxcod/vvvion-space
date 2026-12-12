@@ -370,6 +370,10 @@ export function Forge({ open, owner, onOpenChange }: { open: boolean; owner: str
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-[110] bg-black/65" />
         <Dialog.Content className="forge-studio" data-view={view} data-expanded={expanded}
+          onMouseDown={event => {
+            if (event.button === 0 && event.target instanceof Element && event.target.closest("button.forge-button")
+              && document.activeElement?.matches(".forge-code textarea, .forge-search input")) event.preventDefault();
+          }}
           onEscapeKeyDown={event => {
             if (panel) { event.preventDefault(); setPanel(false); }
             else if (expanded) { event.preventDefault(); setExpanded(false); }

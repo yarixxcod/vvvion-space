@@ -55,6 +55,10 @@ test("Forge renders after portal mount, tablet resize, template switch and Auto 
     await page.addScriptTag({type:"module",content:js});
     const button = name => page.getByRole("button",{name,exact:true});
     page.setDefaultTimeout(6000);
+    await page.getByRole("textbox",{name:"index.html",exact:true}).click();
+    await button("Find in file").click();
+    await page.getByRole("textbox",{name:"Find in file",exact:true}).fill("Forge");
+    await button("Find in file").click();
     await button("Preview").click();
     const heading = name => page.frameLocator("iframe").getByRole("heading",{name}).waitFor();
     await heading("Hello, Forge.");
