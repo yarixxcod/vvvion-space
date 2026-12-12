@@ -74,9 +74,14 @@ test("Forge renders after portal mount, tablet resize, template switch and Auto 
     await heading("step 2");
     await button("Undo changes").click();
     await heading("Hello, Forge.");
+    await page.getByRole("textbox",{name:"index.html",exact:true}).fill('<!doctype html><html><head><style>.brand{color:rgb(42, 71, 92)}</style></head><body><header><a class="brand" href="#">Aurora</a></header><main><h1>Mobile page</h1></main></body></html>');
+    await heading("Mobile page");
+    const brand = page.frameLocator("iframe").getByText("Aurora",{exact:true});
+    assert.equal(await brand.evaluate(el=>getComputedStyle(el).color),"rgb(42, 71, 92)");
+    assert.equal(await brand.getAttribute("href"),null);
     await button("Projects").click();
     await page.locator(".forge-shelf").getByText("TypeScript",{exact:true}).click();
-    await page.getByRole("textbox",{name:"src/main.ts"}).waitFor();
+    await page.getByRole("textbox",{name:"src/main.ts",exact:true}).waitFor();
     assert.deepEqual(errors,[]);
   } finally {await browser.close();}
 });

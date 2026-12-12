@@ -82,7 +82,7 @@ export const FORGE_SYSTEM = [
   "HTML/CSS preview is static; scripts, forms and external URLs do not run in the workspace.",
 ].join("\n");
 
-const SAFE_TAGS = new Set("article aside b blockquote br caption code dd details div dl dt em figcaption figure footer h1 h2 h3 h4 h5 h6 header hr i kbd li main mark nav ol p pre s section small span strong sub summary sup table tbody td tfoot th thead tr u ul".split(" "));
+const SAFE_TAGS = new Set("a button article aside b blockquote br caption code dd details div dl dt em figcaption figure footer h1 h2 h3 h4 h5 h6 header hr i kbd li main mark nav ol p pre s section small span strong sub summary sup table tbody td tfoot th thead tr u ul".split(" "));
 const SKIP_TAGS = new Set("script style iframe object embed head title template noscript svg math link meta base form".split(" "));
 export const FORGE_PREVIEW_POLICY = "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'";
 const escapeHtml = (value: string) => value.replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char] ?? "");
