@@ -40,7 +40,10 @@ self.addEventListener("activate", (event) => {
 self.addEventListener("message", (event) => {
   if (event.data?.type !== "clear") return;
   event.waitUntil(
-    caches.keys().then((keys) => Promise.all(keys.filter((key) => key.startsWith("vvvion-")).map((key) => caches.delete(key)))),
+    Promise.all([
+      caches.keys().then((keys) => Promise.all(keys.filter((key) => key.startsWith("vvvion-")).map((key) => caches.delete(key)))),
+      self.registration.getNotifications().then((items) => items.filter((item) => item.tag.startsWith("vvvion-browser:")).forEach((item) => item.close())),
+    ]),
   );
 });
 
@@ -112,3 +115,36 @@ async function assetFirst(request) {
     throw error;
   }
 }
+
+// Browser Web Push only; Android FCM is handled by the installed app.
+self.addEventListener("push", (event) => {
+  if (!event.data) return;
+  let payload;
+  try { payload = event.data.json(); } catch { return; }
+  if (!payload || typeof payload.body !== "string" || typeof payload.id !== "string") return;
+  const target = browserPushTarget(payload.url);
+  event.waitUntil(self.registration.showNotification("VVVion", {
+    body: payload.body.slice(0, 120),
+    tag: `vvvion-browser:${payload.id.slice(0, 120)}`,
+    icon: "/icon-192.png",
+    data: { target },
+  }));
+});
+
+function browserPushTarget(raw) {
+  if (typeof raw !== "string" || !raw.startsWith("/") || raw.startsWith("//") || /[\s\\]/.test(raw)) return "/";
+  try {
+    const url = new URL(raw, self.location.origin);
+    return url.origin === self.location.origin ? url.pathname + url.search + url.hash : "/";
+  } catch { return "/"; }
+}
+
+self.addEventListener("notificationclick", (event) => {
+  if (!event.notification.tag.startsWith("vvvion-browser:")) return;
+  event.notification.close();
+  const target = new URL(browserPushTarget(event.notification.data?.target), self.location.origin).href;
+  event.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clients) => {
+    const existing = clients.find((client) => client.url === target);
+    return existing ? existing.focus() : self.clients.openWindow(target);
+  }));
+});

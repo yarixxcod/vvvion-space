@@ -7,7 +7,7 @@ import { chromium } from "playwright";
 
 const chrome = [process.env.CHROME_BIN, "/usr/bin/google-chrome", chromium.executablePath()].find(path => path && existsSync(path));
 
-test("Forge renders after portal mount, tablet resize, template switch and Auto continuation", {
+test("Forge renders as a page, tablet resize, template switch and Auto continuation", {
   skip: !chrome && !process.env.GITHUB_ACTIONS, timeout: 90000,
 }, async () => {
   const result = await build({
@@ -27,7 +27,7 @@ test("Forge renders after portal mount, tablet resize, template switch and Auto 
           import {createRoot} from "react-dom/client";
           import {createElement} from "react";
           import {Forge} from "real-forge";
-          createRoot(document.querySelector("#root")).render(createElement(Forge,{owner:"test",open:true,onOpenChange:()=>{}}));`;
+          createRoot(document.querySelector("#root")).render(createElement(Forge,{owner:"test",onClose:()=>{}}));`;
         if (id==="\0mock") return `
           export const useLang=()=>"en",downloadChatFile=()=>{},listForgeModels=async()=>[{name:"model"}];
           export const forgeDisk=async()=>({op:"saved",id:"test",version:"test"});
@@ -87,5 +87,23 @@ test("Forge renders after portal mount, tablet resize, template switch and Auto 
     await page.locator(".forge-shelf").getByText("TypeScript",{exact:true}).click();
     await page.getByRole("textbox",{name:"src/main.ts",exact:true}).waitFor();
     assert.deepEqual(errors,[]);
+    const touch = await browser.newPage({viewport:{width:320,height:568},isMobile:true,hasTouch:true,deviceScaleFactor:2});
+    await touch.route("http://forge.test/forge", route => route.fulfill({contentType:"text/html",body:'<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><style>*{box-sizing:border-box}body{margin:0;font-family:system-ui}</style><div id="root"></div>'}));
+    await touch.goto("http://forge.test/forge");
+    await touch.addStyleTag({content:css});
+    await touch.addScriptTag({type:"module",content:js});
+    const mobile = touch.getByRole("main",{name:"VVVion Forge"});
+    const projects = mobile.getByRole("button",{name:"Projects",exact:true});
+    await projects.waitFor();
+    assert.ok((await projects.boundingBox())?.height >= 44);
+    await projects.tap();
+    await mobile.getByRole("button",{name:"Landing",exact:true}).tap();
+    await mobile.getByLabel("Projects ×").waitFor({state:"hidden"});
+    const preview = mobile.getByRole("button",{name:"Preview",exact:true});
+    assert.ok((await preview.boundingBox())?.height >= 44);
+    await preview.tap();
+    await mobile.locator("iframe").contentFrame().getByRole("heading",{name:"Aurora."}).waitFor();
+    assert.ok(await mobile.evaluate(el=>el.scrollWidth<=el.clientWidth));
+    await touch.close();
   } finally {await browser.close();}
 });

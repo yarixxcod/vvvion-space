@@ -108,11 +108,12 @@ try {
     const page = await free.newPage();
     await page.goto(base + "/?lang=en");
     await page.getByRole("heading",{level:1}).filter({hasText:/, Fixture$/}).waitFor();
-    const button = page.getByRole("button", {name:/VVVion Forge/});
+    const button = page.getByRole("link", {name:/VVVion Forge/});
     if (!(await button.isVisible())) await page.locator('[data-tour="history"]').click();
     await button.click();
-    await page.getByText("Forge requires VVVion Premium",{exact:true}).waitFor();
-    assert.equal(await page.getByRole("dialog", {name:"VVVion Forge"}).count(), 0);
+    await page.getByText("The code studio is included in VVVion Premium.",{exact:true}).waitFor();
+    assert.equal(new URL(page.url()).pathname,"/forge");
+    assert.equal(await page.locator(".forge-studio").count(), 0);
     console.log("PASS Forge Premium gate in the Free user's sidebar");
   } finally { await free.close(); }
   const studyStarts = {
@@ -162,14 +163,18 @@ try {
         await composer.fill("");
         result.push(visible);
         if (lang === "en" && !process.argv.includes("--welcome-only")) {
-          const button = page.getByRole("button", {name:/VVVion Forge/});
+          const button = page.getByRole("link", {name:/VVVion Forge/});
           if (!(await button.isVisible())) await page.locator('[data-tour="history"]').click();
           await button.click();
           if (!logged) {
-            assert.equal(await page.getByRole("dialog", {name:"VVVion Forge"}).count(), 0);
-            await page.getByRole("dialog").waitFor();
+            assert.equal(await page.locator(".forge-studio").count(), 0);
+            await page.getByRole("link",{name:"Sign in",exact:true}).waitFor();
+            const signIn = new URL(await page.getByRole("link",{name:"Sign in",exact:true}).getAttribute("href"),base);
+            assert.equal(signIn.origin,base);
+            assert.equal(signIn.pathname,"/login");
+            assert.equal(signIn.searchParams.get("redirect"),"/forge");
           } else {
-            const studio = page.getByRole("dialog", {name:"VVVion Forge"});
+            const studio = page.getByRole("main", {name:"VVVion Forge"});
             await studio.waitFor();
             const empty = studio.getByText("No models available in Forge yet", {exact:true});
             await empty.waitFor();
@@ -218,8 +223,7 @@ try {
             await studio.getByRole("button",{name:"Code",exact:true}).click();
             await studio.getByRole("textbox",{name:"index.html"}).fill("<h1>Saved draft</h1>");
             await page.reload();
-            if (!(await button.isVisible())) await page.locator('[data-tour="history"]').click();
-            await button.click();
+            assert.equal(new URL(page.url()).pathname,"/forge");
             const restored = studio.getByRole("textbox",{name:"index.html"});
             await restored.waitFor();
             assert.equal(await restored.inputValue(),"<h1>Saved draft</h1>");
@@ -263,13 +267,14 @@ try {
             ]);
             await adminPage.getByRole("heading",{name:"Forge fixture",exact:true}).locator("..").locator("input[type=checkbox]:not(:checked):not(:disabled)").last().waitFor();
             await studio.getByRole("button",{name:"Close",exact:true}).click();
-            if (!(await button.isVisible())) await page.locator('[data-tour="history"]').click();
-            await button.click();
+            await page.waitForURL(base + "/?lang=en");
+            await page.goto(base + "/forge?lang=en");
             await empty.waitFor();
             assert.equal((await post({...payload,model:"forge-fixture"},true)).status,404);
             console.log("PASS Forge flag (admin on/off, no model placeholder, server blocks disabled model)");
-            await page.keyboard.press("Escape");
+            await studio.getByRole("button",{name:"Close",exact:true}).click();
             await studio.waitFor({state:"hidden"});
+            assert.equal(new URL(page.url()).pathname,"/");
           }
         }
       } finally { await context.close(); }

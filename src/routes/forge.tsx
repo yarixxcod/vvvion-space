@@ -1,0 +1,72 @@
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { lazy, Suspense, useEffect, useState } from "react";
+import { CodeXml } from "lucide-react";
+import { useCurrentUserState } from "@/lib/auth/use-current-user";
+import { useLang } from "@/lib/lang";
+import { getForgeAccess } from "@/lib/social/forge-disk";
+
+const Forge = lazy(() => import("@/components/yaronetic/forge").then(module => ({ default: module.Forge })));
+const copy = {
+  ru: { loading:"Проверяем доступ к Forge…", guest:"Войди в аккаунт, чтобы открыть свою студию.", login:"Войти", premium:"Студия кода доступна с VVVion Premium.", plans:"Смотреть Premium", blocked:"Доступ к студии ограничен для этого аккаунта.", error:"Не удалось проверить доступ. Попробуй ещё раз.", retry:"Повторить", back:"Вернуться в чат" },
+  en: { loading:"Checking Forge access…", guest:"Sign in to open your workspace.", login:"Sign in", premium:"The code studio is included in VVVion Premium.", plans:"Explore Premium", blocked:"Forge access is restricted for this account.", error:"Couldn't check access. Try again.", retry:"Retry", back:"Back to chat" },
+  kk: { loading:"Forge қолжетімділігі тексерілуде…", guest:"Студияңызды ашу үшін аккаунтқа кіріңіз.", login:"Кіру", premium:"Код студиясы VVVion Premium жазылымымен қолжетімді.", plans:"Premium туралы", blocked:"Бұл аккаунт үшін студияға кіру шектелген.", error:"Қолжетімділік тексерілмеді. Қайталап көріңіз.", retry:"Қайталау", back:"Чатқа оралу" },
+};
+
+export const Route = createFileRoute("/forge")({
+  head: () => ({ meta: [{ title: "VVVion Forge" }, { name: "robots", content: "noindex, nofollow" }] }),
+  component: ForgePage,
+});
+
+type Access = Awaited<ReturnType<typeof getForgeAccess>> | "loading" | "error";
+function ForgePage() {
+  const lang = useLang();
+  const navigate = useNavigate();
+  const { isPending, user } = useCurrentUserState();
+  const owner = !user?.isDevFallback ? user?.id : undefined;
+  const [result, setResult] = useState<{ owner: string; access: Access }>();
+  const [attempt, setAttempt] = useState(0);
+  const words = copy[lang];
+  const access = isPending ? "loading" : !owner ? "guest" : result?.owner === owner ? result.access : "loading";
+
+  useEffect(() => {
+    if (!owner || isPending) return;
+    let current = true;
+    const refresh = () => {
+      if (document.hidden) return;
+      void getForgeAccess().then(value => {
+        if (current) setResult({ owner, access: value });
+      }).catch(() => {
+        if (current) setResult({ owner, access: "error" });
+      });
+    };
+    refresh();
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      current = false;
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [owner, isPending, attempt]);
+
+  const loading = <p role="status" className="grid min-h-dvh place-items-center bg-bg px-4 text-muted">{words.loading}</p>;
+  if (access === "loading") return loading;
+  if (access === "allowed" && owner) return <Suspense fallback={loading}><Forge key={owner} owner={owner}
+    onClose={() => void navigate({ to: "/", search: { lang } })} /></Suspense>;
+  const button = "inline-flex min-h-11 items-center justify-center rounded-xl border border-line bg-elev px-4 text-sm font-semibold hover:bg-subtle";
+  return (
+    <main className="grid min-h-dvh place-items-center bg-bg p-4 text-fg">
+      <section className="w-full max-w-md rounded-3xl border border-line bg-elev p-5 sm:p-8">
+        <CodeXml className="mb-4 size-8 text-orange-400" aria-hidden="true" />
+        <h1 className="mb-2 text-2xl font-semibold">VVVion Forge</h1>
+        <p className="text-muted">{access === "allowed" ? words.error : words[access]}</p>
+        <div className="mt-6 flex flex-wrap gap-2">
+          {access === "guest" && <Link className={button} to="/login" search={{ lang, redirect: "/forge" }}>{words.login}</Link>}
+          {access === "premium" && <Link className={button} to="/" search={{ lang, place: "shop", s: "subs" }}>{words.plans}</Link>}
+          {access === "error" && <button type="button" className={button} onClick={() => { setResult(undefined); setAttempt(n => n + 1); }}>{words.retry}</button>}
+          <Link className={button} to="/" search={{ lang }}>{words.back}</Link>
+        </div>
+      </section>
+    </main>
+  );
+}

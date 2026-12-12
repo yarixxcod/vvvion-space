@@ -1,3 +1,4 @@
+import { sendBrowserPush } from "@/lib/social/browser-push.server";
 import { recordAgentNotice } from "./circle-agent.server";
 import { clientAddress } from "@/lib/mirror-identity.server";
 import { importPKCS8, SignJWT } from "jose";
@@ -281,6 +282,17 @@ export async function sendPush(
   const settings = await getPushSettings(userId);
   if (kind !== "security" && !settings[kind]) return;
   if (kind !== "security" && !options?.ignoreQuiet && inQuietHours(settings)) return;
+  await Promise.all([
+    sendBrowserPush(userId, kind, payload).catch(() => console.warn("browser push unavailable")),
+    sendAndroidPush(userId, kind, payload),
+  ]);
+}
+
+async function sendAndroidPush(
+  userId: string,
+  kind: PushKind,
+  payload: Parameters<typeof sendPush>[2],
+) {
   const account = await serviceAccount();
   const project = process.env.FIREBASE_PROJECT_ID?.trim() || account?.project_id || "";
   if (!account || !project) {

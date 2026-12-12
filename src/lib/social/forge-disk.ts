@@ -1,4 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
+import { setResponseHeader } from "@tanstack/react-start/server";
 import { authMiddleware } from "@/lib/auth/middleware";
 import { getSql, withTransaction } from "@/lib/db";
 import { assertActive } from "@/lib/social/access";
@@ -31,6 +32,19 @@ function serialize(body: string) {
   });
   return JSON.stringify({version:1,name,files,history});
 }
+
+export const getForgeAccess = createServerFn({method:"GET"})
+  .middleware([authMiddleware])
+  .handler(async ({context}) => {
+    setResponseHeader("Cache-Control", "private, no-store");
+    try {
+      await assertActive(context.userId);
+    } catch (error) {
+      if (error instanceof Error && ["Аккаунт заблокирован", "Аккаунт временно ограничен"].includes(error.message)) return "blocked" as const;
+      throw error;
+    }
+    return await isPremium(context.userId) ? "allowed" as const : "premium" as const;
+  });
 
 export const forgeDisk = createServerFn({method:"POST"})
   .middleware([authMiddleware])

@@ -1,3 +1,6 @@
+import { browserPushSession, browserVapid, getBrowserPushStatus, removeBrowserPushSubscription, setBrowserPushSubscription } from "@/lib/social/browser-push.server";
+import { browserPushKey, chromePushEndpoint } from "@/lib/social/browser-push-policy";
+import { signedMirrorOrigin } from "@/lib/mirror-identity.server";
 import { assertSameSiteRequest, CrossSiteRequestError } from "@/lib/auth/isolation.server";
 import {
   allowPush,
@@ -73,7 +76,44 @@ export async function handlePushUnregister(request: Request) {
   return json(200, { ok: true });
 }
 
+function browserSettings(request: Request) {
+  return new URL(request.url).searchParams.get("channel") === "browser";
+}
+
+async function handleBrowserPush(request: Request) {
+  const blocked = guarded();
+  if (blocked) return blocked;
+  const site = signedMirrorOrigin() || new URL(request.url).origin;
+  if (request.method === "PUT" && request.headers.get("origin") !== site) return json(403, { message: "Forbidden" });
+  const active = await browserPushSession(request);
+  const userId = active?.user?.id;
+  const sessionId = active?.session?.id;
+  if (!userId || !sessionId) return json(401, { message: "Нужен аккаунт" });
+  if (!allowPush(`browser-settings:${userId}`, 90)) return json(429, { message: "Слишком много запросов" });
+  const vapid = browserVapid();
+  if (request.method === "GET") return json(200, { publicKey: vapid?.publicKey ?? null });
+  if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) return json(415, { message: "Expected JSON" });
+  const body = await readJson(request);
+  if (body instanceof Response) return body;
+  const endpoint = chromePushEndpoint(body.endpoint);
+  if (!endpoint) return json(400, { message: "Неподдерживаемая служба уведомлений" });
+  if (body.action === "status") return json(200, { enabled: Boolean(vapid && await getBrowserPushStatus(endpoint, userId, sessionId)) });
+  if (body.action === "disable") {
+    await removeBrowserPushSubscription(endpoint, userId, sessionId);
+    return json(200, { enabled: false });
+  }
+  if (body.action !== "enable") return json(400, { message: "Некорректный запрос" });
+  if (!vapid) return json(503, { message: "Уведомления браузера не настроены" });
+  const p256dh = browserPushKey(body.p256dh, 65);
+  const authKey = browserPushKey(body.auth, 16);
+  if (!p256dh || !authKey) return json(400, { message: "Некорректный запрос" });
+  return await setBrowserPushSubscription(endpoint, userId, sessionId, p256dh, authKey)
+    ? json(200, { enabled: true })
+    : json(400, { message: "Не удалось подключить уведомления" });
+}
+
 export async function handlePushSettingsGet(request: Request) {
+  if (browserSettings(request)) return handleBrowserPush(request);
   const userId = await session(request);
   if (userId instanceof Response) return userId;
   if (!allowPush(pushLimitKey(request, userId, "settings"), 60)) return json(429, { message: "Слишком много запросов" });
@@ -81,6 +121,7 @@ export async function handlePushSettingsGet(request: Request) {
 }
 
 export async function handlePushSettingsPut(request: Request) {
+  if (browserSettings(request)) return handleBrowserPush(request);
   const userId = await session(request);
   if (userId instanceof Response) return userId;
   if (!allowPush(pushLimitKey(request, userId, "settings"), 60)) return json(429, { message: "Слишком много запросов" });

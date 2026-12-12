@@ -73,6 +73,8 @@ test("country selection and browser-only routing exclusions", () => {
   assert.equal(regionalDocument("GET", browser, url), true);
   assert.equal(regionalDocument("GET", browser, new URL("/c/services?svc=music&lang=en", url)), true);
   assert.equal(regionalDocument("GET", browser, new URL("/ai-bench?lang=kk", url)), true);
+  assert.equal(regionalDocument("GET", browser, new URL("/forge?lang=ru", url)), true);
+  assert.equal(regionalDocument("GET", browser, new URL("/forge?secret=sample", url)), false);
   for (const path of ["/api/captcha", "/api/ai-bench", "/auth/popup", "/v1/models", "/api/auth/callback/grok",
     "/api/webhooks/cryptopay/key", "/api/mirror/ready", "/service-worker.js", "/app/a.apk",
     "/app/a.exe", "/app/a.sig", "/?topup=abc", "/?token=abc", "/?install=1&platform=ios"]) {
@@ -117,6 +119,15 @@ test("middleware permits signed navigations from a Russian proxy and caches read
     if (result.status === 307) assert.equal(result.headers.get("cache-control"), "private, no-store");
   }
   assert.equal(probe.mock.callCount(), 1);
+  const forge = new URL("/forge?lang=kk", url);
+  const forgeRequest = { method: "GET", headers: new Headers(browser) };
+  forgeRequest.headers.set("x-vercel-ip-country", "KZ");
+  const forgeRedirect = await regionalMirror({ url: forge, req: forgeRequest }, view) as Response;
+  assert.equal(forgeRedirect.status, 307);
+  assert.equal(forgeRedirect.headers.get("location"), "https://rus.vvvion.space/forge?lang=kk");
+  const forgeMirror = await regionalMirror({ url: forge, req: signed(forge, "GET", Date.now()) }, view) as Response;
+  assert.equal(await forgeMirror.text(), "rus.vvvion.space");
+
   through.headers.set("x-vvvion-mirror-signature", "0".repeat(64));
   const forged = await regionalMirror({ url, req: through }, view) as Response;
   assert.equal(forged.status, 307);

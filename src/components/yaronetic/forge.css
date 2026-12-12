@@ -149,7 +149,7 @@
  .forge-workspace{grid-template-rows:auto auto minmax(190px,1fr) auto}
 }
 .forge-shelf{position:absolute;z-index:5;inset:58px auto 0 0;width:min(100%,400px);overflow:auto;overscroll-behavior:contain;padding:16px 16px calc(22px + env(safe-area-inset-bottom));background:var(--panel);border-right:1px solid var(--edge-hi);box-shadow:16px 12px 64px #0007;overflow-wrap:anywhere}
-.forge-shelf header,.forge-name,.forge-quick{display:flex;align-items:center;gap:6px}
+.forge-shelf header,.forge-name{display:flex;align-items:center;gap:6px}
 .forge-shelf header{justify-content:space-between}
 .forge-shelf h3{font-size:14px;font-weight:650;margin:16px 0 8px}
 .forge-shelf header h3{margin:0}
@@ -161,9 +161,6 @@
 .forge-entry{width:100%;justify-content:space-between;gap:10px;margin-bottom:4px;min-height:44px}
 .forge-entry span{overflow:hidden;text-overflow:ellipsis}
 .forge-shelf summary{cursor:pointer;padding:9px 0;border-top:1px solid var(--edge)}
-.forge-quick{overflow-x:auto;padding-bottom:5px;scrollbar-width:none;flex:none}
-.forge-quick button{min-height:34px;font-size:12px;color:var(--muted)}
-.forge-quick button:first-child{color:var(--accent)}
 .forge-frame{position:relative;min-height:120px;overflow:hidden}
 .forge-viewport{min-height:120px;flex-shrink:0}
 .forge-frame iframe{display:block;max-height:none;visibility:visible}
@@ -172,8 +169,6 @@
 .forge-studio:has(.forge-shelf) .forge-mobile-export{visibility:hidden}
 .forge-studio:has(.forge-shelf){overflow:hidden}
 @media(min-width:860px){
- .forge-quick button:not(:first-child){display:none}
- .forge-quick button:first-child{width:100%}
  .forge-workspace{min-height:480px}
  .forge-prompt form{display:grid;grid-template-columns:auto minmax(0,1fr)}
  .forge-prompt textarea{grid-row:1;grid-column:1/-1}
@@ -191,8 +186,26 @@
  .forge-prompt .forge-primary span{display:none}
  .forge-prompt form button{min-width:42px;min-height:42px}
  .forge-prompt textarea{font-size:16px}
- .forge-studio:has(.forge-code textarea:focus) .forge-quick{display:none}
  .forge-studio:has(.forge-code textarea:focus) .forge-file-form{display:none}
  .forge-studio:has(.forge-code textarea:focus) .forge-workspace{grid-template-rows:auto auto minmax(220px,1fr) auto}
  .forge-brand p{display:block;max-width:105px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+}
+
+/* A dedicated workspace, not a modal floating over the chat. */
+.forge-studio{inset:0;border:0;border-radius:0;box-shadow:none}
+.forge-header{flex-shrink:0}
+.forge-header .forge-brand{min-width:0}
+.forge-brand p{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:30ch}
+.forge-file-list{overscroll-behavior-inline:contain}
+@media(max-width:859px){
+ .forge-header .forge-button,.forge-tabs .forge-button,.forge-mobile-export .forge-button{min-height:44px}
+ .forge-header .forge-button,.forge-file-form>.forge-button{min-width:44px}
+ .forge-header .forge-model{min-width:0;max-width:37vw}
+ .forge-header .forge-brand p{max-width:min(25vw,145px)}
+ .forge-file-form input{min-height:40px}
+ .forge-workspace{grid-template-rows:auto auto minmax(255px,1fr) auto}
+ .forge-tabs button,.forge-mobile-export button{flex:1 1 0;min-width:0}
+ .forge-tabs button svg{display:none}
+ .forge-mobile-export{flex-shrink:0}
+ .forge-code textarea{scroll-padding-block:30px}
 }

@@ -2,7 +2,8 @@ import { FriendlyErrorText } from "@/components/yaronetic/section-unavailable";
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { createPortal } from "react-dom";
 import { ChevronLeft, ChevronRight, Plus, Search, Settings, X } from "lucide-react";
-import { appNotify } from "@/lib/app-bridge";
+import { toast } from "sonner";
+import { appNotify, nativeShell } from "@/lib/app-bridge";
 import { getBearerToken } from "@/lib/auth/client";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { COLOR_INK } from "@/lib/calendar/colors";
@@ -222,12 +223,17 @@ export function CalendarDesk({ eventId, onBack }: { eventId?: string; onBack?: (
   useEffect(() => {
     if (!user) return;
     const pull = () => {
+      // In the background, the server reminder queue handles browser Web Push.
+      // Don't consume the same reminder locally before it can reach Chrome.
+      const inApp = nativeShell();
+      if (!inApp && document.hidden) return;
       void api("/api/calendar/due", { method: "POST", body: "{}" }).then((body) => {
         const rows = (body.reminders as { id: string; title: string; body: string; url: string }[]) || [];
         for (const row of rows) {
-          appNotify({ id: row.id, channel: "calendar", title: row.title, body: row.body, url: row.url, onlyWhenBackground: true, kind: "info", ts: Date.now() });
-          if (typeof Notification !== "undefined" && Notification.permission === "granted" && document.hidden) {
-            new Notification(row.title, { body: row.body });
+          if (inApp) {
+            appNotify({ id: row.id, channel: "calendar", title: row.title, body: row.body, url: row.url, onlyWhenBackground: true, kind: "info", ts: Date.now() });
+          } else {
+            toast(row.title, { id: row.id, description: row.body });
           }
         }
       }).catch(() => undefined);
@@ -756,7 +762,6 @@ function PrefsForm({ prefs, onClose, onSaved }: { prefs: Prefs; onClose: () => v
             {[0, 5, 10, 15, 30, 60, 120, 1440].map((n) => <option key={n} value={n}>{n}</option>)}
           </select>
         </label>
-        <button type="button" className="press mt-3 min-h-11 w-full rounded-2xl border border-line text-sm" onClick={() => { if (typeof Notification !== "undefined") void Notification.requestPermission(); }}>{tx({ ru: "Уведомления браузера", en: "Browser notifications", kk: "Браузер хабарламасы" })}</button>
         <button type="submit" className="press mt-2 min-h-11 w-full rounded-2xl bg-accent text-accent-fg">{tx({ ru: "Сохранить", en: "Save", kk: "Сақтау" })}</button>
       </form>
     </div>

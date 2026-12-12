@@ -62,7 +62,6 @@ import { AppTour } from "@/components/yaronetic/app-tour";
 import { localizePersona } from "@/lib/social/persona-label";
 import { dayPart, FREE_ROLES, welcomeName } from "@/lib/social/persona-free";
 
-const Forge = lazy(() => import("./forge").then(module => ({ default: module.Forge })));
 
 const GUEST_READ_ONLY = {
   ru: "Гостевые вопросы закончились. Чат можно читать. Войди, чтобы отправить новый вопрос.",
@@ -139,16 +138,8 @@ export function App({
     return () => window.removeEventListener(APPEARANCE_EVENT, sync);
   }, [setTheme, setPaper]);
   const [rawPersonaShop, setPersonaShop] = useState<PersonaShop | null>(null);
-  const [forgeOwner, setForgeOwner] = useState<string | null>(null);
-  const [forgeOpen, setForgeOpen] = useState(false);
   const { user, isPending } = useCurrentUserState();
   const hasAccount = Boolean(user && !user.isDevFallback);
-  useEffect(() => {
-    if (!isPending && forgeOwner && (!hasAccount || forgeOwner !== user?.id)) {
-      setForgeOwner(null);
-      setForgeOpen(false);
-    }
-  }, [forgeOwner, hasAccount, isPending, user?.id]);
   useEffect(() => {
     if (isPending || !windowsShellFrom(navigator.userAgent, window.VvvionDesktop)) return;
     const open = () => {
@@ -554,24 +545,12 @@ export function App({
         activeId={studio.activeChatId}
         onSelect={studio.selectChat}
         onNew={studio.newChat}
-        onForge={!isPending && !banned ? () => {
-          if (narrow) setSidebar(false);
-          if (!hasAccount || !user) { setSignIn(true); return; }
-          if (!studio.premiumActive) {
-            toast(lang === "ru" ? "Forge доступен с VVVion Premium" : lang === "kk" ? "Forge үшін VVVion Premium қажет" : "Forge requires VVVion Premium");
-            return;
-          }
-          setForgeOwner(user.id);
-          setForgeOpen(true);
-        } : undefined}
+        forgeHref={!isPending && !banned ? `/forge?lang=${lang}` : undefined}
         onRename={(id, title) => void studio.renameChat(id, title)}
         onDelete={(id) => void studio.removeChat(id)}
         onDeleteAll={() => void studio.removeAllChats()}
         onGuestSignIn={studio.ready && !hasAccount && !isPending ? () => { if (narrow) setSidebar(false); setSignIn(true); } : undefined}
       />
-      {!isPending && !banned && studio.premiumActive && hasAccount && forgeOwner && forgeOwner === user?.id && (
-        <Suspense fallback={null}><Forge key={forgeOwner} owner={forgeOwner} open={forgeOpen} onOpenChange={setForgeOpen} /></Suspense>
-      )}
       <div className="relative z-20 flex min-w-0 flex-1 flex-col">
         <header data-chat-header className="chat-header relative z-[70] shrink-0">
           <div className="chat-header-row flex min-h-16 min-w-0 items-center gap-2 px-2.5 py-2 sm:gap-3 sm:px-4">

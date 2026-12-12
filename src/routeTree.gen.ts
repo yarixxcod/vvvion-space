@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AboutRouteImport } from './routes/about'
 import { Route as AiBenchRouteImport } from './routes/ai-bench'
 import { Route as DiskRouteImport } from './routes/disk'
+import { Route as ForgeRouteImport } from './routes/forge'
 import { Route as LegalRouteImport } from './routes/legal'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as OutRouteImport } from './routes/out'
@@ -141,6 +142,11 @@ const AiBenchRoute = AiBenchRouteImport.update({
 const DiskRoute = DiskRouteImport.update({
   id: '/disk',
   path: '/disk',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ForgeRoute = ForgeRouteImport.update({
+  id: '/forge',
+  path: '/forge',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LegalRoute = LegalRouteImport.update({
@@ -703,6 +709,7 @@ export interface FileRoutesByFullPath {
   '/about': typeof AboutRoute
   '/ai-bench': typeof AiBenchRoute
   '/disk': typeof DiskRoute
+  '/forge': typeof ForgeRoute
   '/legal': typeof LegalRoute
   '/login': typeof LoginRoute
   '/out': typeof OutRoute
@@ -818,6 +825,7 @@ export interface FileRoutesByTo {
   '/about': typeof AboutRoute
   '/ai-bench': typeof AiBenchRoute
   '/disk': typeof DiskRoute
+  '/forge': typeof ForgeRoute
   '/legal': typeof LegalRoute
   '/login': typeof LoginRoute
   '/out': typeof OutRoute
@@ -934,6 +942,7 @@ export interface FileRoutesById {
   '/about': typeof AboutRoute
   '/ai-bench': typeof AiBenchRoute
   '/disk': typeof DiskRoute
+  '/forge': typeof ForgeRoute
   '/legal': typeof LegalRoute
   '/login': typeof LoginRoute
   '/out': typeof OutRoute
@@ -1051,6 +1060,7 @@ export interface FileRouteTypes {
     | '/about'
     | '/ai-bench'
     | '/disk'
+    | '/forge'
     | '/legal'
     | '/login'
     | '/out'
@@ -1166,6 +1176,7 @@ export interface FileRouteTypes {
     | '/about'
     | '/ai-bench'
     | '/disk'
+    | '/forge'
     | '/legal'
     | '/login'
     | '/out'
@@ -1281,6 +1292,7 @@ export interface FileRouteTypes {
     | '/about'
     | '/ai-bench'
     | '/disk'
+    | '/forge'
     | '/legal'
     | '/login'
     | '/out'
@@ -1397,6 +1409,7 @@ export interface RootRouteChildren {
   AboutRoute: typeof AboutRoute
   AiBenchRoute: typeof AiBenchRoute
   DiskRoute: typeof DiskRoute
+  ForgeRoute: typeof ForgeRoute
   LegalRoute: typeof LegalRoute
   LoginRoute: typeof LoginRoute
   OutRoute: typeof OutRoute
@@ -1506,6 +1519,13 @@ declare module '@tanstack/react-router' {
       path: '/disk'
       fullPath: '/disk'
       preLoaderRoute: typeof DiskRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/forge': {
+      id: '/forge'
+      path: '/forge'
+      fullPath: '/forge'
+      preLoaderRoute: typeof ForgeRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/legal': {
@@ -2497,6 +2517,7 @@ const rootRouteChildren: RootRouteChildren = {
   AboutRoute: AboutRoute,
   AiBenchRoute: AiBenchRoute,
   DiskRoute: DiskRoute,
+  ForgeRoute: ForgeRoute,
   LegalRoute: LegalRoute,
   LoginRoute: LoginRoute,
   OutRoute: OutRoute,

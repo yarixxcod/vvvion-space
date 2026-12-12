@@ -7,10 +7,10 @@ import {
   appNotificationsEnabled,
   appOpenNotificationSettings,
   isApp,
-  isDesktop,
   rememberPreview,
 } from "@/lib/app-bridge";
 import { getBearerToken } from "@/lib/auth/client";
+import { windowsShellFrom } from "@/lib/desktop-shell";
 import { haptic } from "@/lib/haptic";
 import { useTx } from "@/lib/lang";
 import { SOUND_PACKS, type SoundPack } from "@/lib/notification-tones";
@@ -145,6 +145,169 @@ export function NotificationSoundCard() {
 }
 
 export function PushSettingsCard() {
+  const [kind, setKind] = useState<"android" | "desktop" | "browser">();
+  useEffect(() => {
+    const detect = () => setKind(isApp() ? "android" : windowsShellFrom(navigator.userAgent, window.VvvionDesktop) ? "desktop" : "browser");
+    detect();
+    window.addEventListener("vvvion-app-ready", detect);
+    window.addEventListener("vvvion-desktop-ready", detect);
+    return () => {
+      window.removeEventListener("vvvion-app-ready", detect);
+      window.removeEventListener("vvvion-desktop-ready", detect);
+    };
+  }, []);
+  if (kind === "android") return <AndroidPushSettingsCard />;
+  if (kind === "browser") return <BrowserPushSettingsCard />;
+  return null;
+}
+
+const browserSettingsUrl = "/api/push/settings?channel=browser";
+
+async function browserSettings(action?: "status" | "enable" | "disable", subscription?: PushSubscription) {
+  const data = subscription?.toJSON();
+  const response = await fetch(browserSettingsUrl, {
+    method: action ? "PUT" : "GET",
+    credentials: "same-origin",
+    cache: "no-store",
+    headers: headers(),
+    body: action ? JSON.stringify({ action, endpoint: subscription?.endpoint, ...(action === "enable" ? data?.keys : {}) }) : undefined,
+  });
+  if (!response.ok) throw new Error("browser-push-settings");
+  return (await response.json()) as { publicKey?: string | null; enabled?: boolean };
+}
+
+function browserKey(value: string) {
+  return Uint8Array.from(atob(value.replace(/-/g, "+").replace(/_/g, "/")), (char) => char.charCodeAt(0));
+}
+
+function BrowserPushSettingsCard() {
+  const tx = useTx();
+  const [key, setKey] = useState<string | null>();
+  const [permission, setPermission] = useState<NotificationPermission | "unsupported">("default");
+  const [active, setActive] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const busy = useRef(false);
+  const allowedHere = window.isSecureContext && "Notification" in window && "serviceWorker" in navigator &&
+    "PushManager" in window && /(?:Chrome|Chromium)\//.test(navigator.userAgent) && !/Edg\//.test(navigator.userAgent);
+  useEffect(() => {
+    if (!allowedHere) {
+      setPermission("unsupported");
+      return;
+    }
+    let cancelled = false;
+    const refresh = async () => {
+      if (busy.current) return;
+      const current = Notification.permission;
+      setPermission(current);
+      try {
+        const config = await browserSettings();
+        let enabled = false;
+        if (config.publicKey && current === "granted") {
+          const reg = await navigator.serviceWorker.getRegistration("/");
+          const subscription = await reg?.pushManager.getSubscription();
+          if (subscription) enabled = (await browserSettings("status", subscription)).enabled === true;
+        }
+        if (!cancelled && !busy.current) {
+          setKey(config.publicKey || null);
+          setActive(enabled);
+          setError(false);
+        }
+      } catch {
+        if (!cancelled && !busy.current) setError(true);
+      }
+    };
+    void refresh();
+    window.addEventListener("focus", refresh);
+    return () => { cancelled = true; window.removeEventListener("focus", refresh); };
+  }, [allowedHere, attempt]);
+
+  async function change() {
+    if (!allowedHere || !key || busy.current) return;
+    busy.current = true;
+    setPending(true);
+    setError(false);
+    try {
+      if (active) {
+        const reg = await navigator.serviceWorker.getRegistration("/");
+        const subscription = await reg?.pushManager.getSubscription();
+        if (subscription) {
+          await browserSettings("disable", subscription);
+          await subscription.unsubscribe().catch(() => false);
+        }
+        for (const notice of await reg?.getNotifications().catch(() => []) ?? []) {
+          if (notice.tag.startsWith("vvvion-browser:")) notice.close();
+        }
+        setActive(false);
+        return;
+      }
+      // Ask from the original button gesture, before any network or worker await.
+      const next = Notification.permission === "default" ? await Notification.requestPermission() : Notification.permission;
+      setPermission(next);
+      if (next !== "granted") return;
+      await navigator.serviceWorker.register("/sw.js");
+      const reg = await Promise.race([
+        navigator.serviceWorker.ready,
+        new Promise<never>((_, reject) => window.setTimeout(() => reject(new Error("worker-timeout")), 8000)),
+      ]);
+      const desiredKey = browserKey(key);
+      let subscription = await reg.pushManager.getSubscription();
+      const existingKey = subscription?.options.applicationServerKey;
+      if (subscription && (!existingKey || new Uint8Array(existingKey).toString() !== desiredKey.toString())) {
+        await subscription.unsubscribe();
+        subscription = null;
+      }
+      const created = !subscription;
+      subscription ??= await reg.pushManager.subscribe({ applicationServerKey: desiredKey, userVisibleOnly: true });
+      try {
+        if (!(await browserSettings("enable", subscription)).enabled) throw new Error("browser-push-enable");
+      } catch (err) {
+        if (created) await subscription.unsubscribe().catch(() => false);
+        throw err;
+      }
+      setActive(true);
+    } catch {
+      setError(true);
+    } finally {
+      busy.current = false;
+      setPending(false);
+    }
+  }
+
+  const headline = tx({ ru: "Уведомления браузера", en: "Browser notifications", kk: "Браузер хабарламалары" });
+  let status = tx({ ru: "Выключены на этом сайте", en: "Off for this site", kk: "Бұл сайтта өшірулі" });
+  if (permission === "unsupported") status = tx({ ru: "Откройте сайт в Chrome, чтобы подключить уведомления.", en: "Open this site in Chrome to enable notifications.", kk: "Хабарламаларды қосу үшін сайтты Chrome арқылы ашыңыз." });
+  else if (permission === "denied") status = tx({ ru: "В Chrome откройте настройки этого сайта → «Уведомления» → «Разрешить», затем вернитесь сюда.", en: "In Chrome, open this site's settings → Notifications → Allow, then come back.", kk: "Chrome браузерінде осы сайттың баптауларын ашып, «Хабарламалар» → «Рұқсат беру» тармағын таңдаңыз." });
+  else if (error) status = tx({ ru: "Не удалось настроить уведомления. Попробуйте ещё раз.", en: "Couldn’t set up notifications. Try again.", kk: "Хабарламалар бапталмады. Қайта көріңіз." });
+  else if (key === null) status = tx({ ru: "Доставка браузерных уведомлений ещё не настроена на сервере.", en: "Browser delivery is not configured on the server yet.", kk: "Браузер хабарламаларын жеткізу серверде әлі бапталмаған." });
+  else if (pending || key === undefined) status = tx({ ru: "Проверяем…", en: "Checking…", kk: "Тексерілуде…" });
+  else if (active) status = tx({ ru: "Включены в этом браузере до выхода из аккаунта.", en: "On in this browser until you sign out.", kk: "Аккаунттан шыққанға дейін осы браузерде қосулы." });
+
+  return <section className="vv-account-settings-group vv-notify-card">
+    <NotificationTitle icon={Bell}
+      title={headline}
+      description={tx({
+        ru: "Оповещения Chrome без текста сообщений. Действуют категории и тихие часы аккаунта.",
+        en: "Chrome alerts without message previews. Your account's categories and quiet hours apply.",
+        kk: "Хабарлама мәтіні көрсетілмейтін Chrome ескертулері. Аккаунт санаттары мен тыныш сағаттары қолданылады.",
+      })}
+    />
+    <Group><div className="vv-notify-row vv-notify-device">
+      <Bell size={17} className="vv-notify-row-icon" aria-hidden="true" />
+      <p className="vv-notify-row-copy text-xs text-muted" role="status">{status}</p>
+      {key && permission !== "unsupported" && (permission !== "denied" || active)
+        ? <button type="button" className="vv-notify-preview" disabled={pending} onClick={() => { void change(); }}>
+          {active ? tx({ ru: "Выключить", en: "Turn off", kk: "Өшіру" }) : tx({ ru: "Включить", en: "Turn on", kk: "Қосу" })}
+        </button> : !key && error && permission !== "unsupported"
+          ? <button type="button" className="vv-notify-preview" onClick={() => setAttempt(value => value + 1)}>
+            {tx({ ru: "Повторить", en: "Retry", kk: "Қайталау" })}
+          </button> : null}
+    </div></Group>
+  </section>;
+}
+
+function AndroidPushSettingsCard() {
   const tx = useTx();
   const [settings, setSettings] = useState<PushSettings>(DEFAULTS);
   const [loadState, setLoadState] = useState<"loading" | "ready" | "error">("loading");
@@ -157,8 +320,6 @@ export function PushSettingsCard() {
   const [denials, setDenials] = useState(0);
   const [economy, setEconomy] = useState(false);
   const asked = useRef(false);
-  const inApp = isApp();
-  const desktop = isDesktop();
 
   useEffect(() => {
     let dead = false;
@@ -183,7 +344,6 @@ export function PushSettingsCard() {
   }, []);
 
   useEffect(() => {
-    if (!inApp) return;
     setEnabled(appNotificationsEnabled());
     try {
       setDenials(Number(localStorage.getItem(DENIALS) || "0") || 0);
@@ -224,7 +384,7 @@ export function PushSettingsCard() {
       window.removeEventListener("vvvion-app-notifications", onChange);
       window.removeEventListener("focus", refresh);
     };
-  }, [inApp]);
+  }, []);
 
   async function save(change: Partial<PushSettings>) {
     if (!ready || savingRef.current) return;
@@ -311,7 +471,7 @@ export function PushSettingsCard() {
       title={tx({ ru: "Пуш-уведомления", en: "Push notifications", kk: "Пуш-хабарламалар" })}
       description={tx({ ru: "Уведомления от VVVion, когда приложение свёрнуто. Локальные напоминания настраиваются отдельно.", en: "Alerts from VVVion when the app is in the background. Local reminders are managed separately.", kk: "Қолданба фонда болғандағы VVVion хабарламалары. Жергілікті еске салулар бөлек бапталады." })}
     />
-    {inApp && !desktop ? <Group><div className="vv-notify-row vv-notify-device">
+    <Group><div className="vv-notify-row vv-notify-device">
       <Bell size={17} className="vv-notify-row-icon" aria-hidden="true" />
       <span className="vv-notify-row-copy">
         <span className="block text-sm font-medium">{tx({ ru: "Разрешение Android", en: "Android permission", kk: "Android рұқсаты" })}</span>
@@ -323,17 +483,7 @@ export function PushSettingsCard() {
       }}>
         {enabled || denials >= 2 ? osLabel : tx({ ru: "Разрешить", en: "Allow", kk: "Рұқсат беру" })}<ChevronRight size={15} aria-hidden="true" />
       </button>
-    </div></Group> : <p className="vv-notify-device-note text-xs text-muted">
-      {desktop ? tx({
-        ru: "Разрешение и звук системных уведомлений меняются в настройках компьютера.",
-        en: "System notification permissions and sounds are managed on your computer.",
-        kk: "Жүйелік хабарлама рұқсаты мен дыбысы компьютер баптауларында реттеледі.",
-      }) : tx({
-        ru: "Здесь настраиваются уведомления аккаунта для приложения. На этом сайте фоновая доставка недоступна.",
-        en: "These account preferences apply to the app. This site does not deliver background notifications.",
-        kk: "Бұл аккаунт баптаулары қолданбаға арналған. Сайт фонда хабарлама жібермейді.",
-      })}
-    </p>}
+    </div></Group>
     {loadState === "error" ? <div className="vv-notify-device-note flex items-center justify-between gap-2 text-sm" role="status">
       {tx({ ru: "Не удалось загрузить настройки", en: "Couldn’t load settings", kk: "Баптаулар жүктелмеді" })}
       <button type="button" className="vv-notify-preview" onClick={() => { setLoadState("loading"); setLoadAttempt(loadAttempt + 1); }}>

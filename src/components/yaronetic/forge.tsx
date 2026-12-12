@@ -1,4 +1,3 @@
-import * as Dialog from "@radix-ui/react-dialog";
 import { starters, useForgeLibrary } from "./forge-library";
 import { FolderOpen, Search, Undo2, Redo2, Maximize2, Minimize2, Trash2, ChevronDown, ArrowUp, Download, Eye, FileCode2, Plus, RotateCcw, Square, Upload, X } from "lucide-react";
 import hljs from "highlight.js/lib/core";
@@ -55,7 +54,7 @@ function restore(key: string) {
   try { return readForgeFiles(JSON.parse(sessionStorage.getItem(key) ?? "null")); } catch { return null; }
 }
 
-export function Forge({ open, owner, onOpenChange }: { open: boolean; owner: string; onOpenChange: (open: boolean) => void }) {
+export function Forge({ owner, onClose }: { owner: string; onClose: () => void }) {
   const lang = useLang();
   const t = labels[lang], stateCopy = availability[lang], ui = extra[lang];
   const storageKey = "vvvion.forge.project.v2:" + owner;
@@ -71,9 +70,9 @@ export function Forge({ open, owner, onOpenChange }: { open: boolean; owner: str
   }, []);
   const invalidate = useCallback(() => { checkVersion.current++; }, []);
   useEffect(() => {
-    if (open) refresh();
+    refresh();
     return invalidate;
-  }, [open, refresh, invalidate]);
+  }, [refresh, invalidate]);
   const models = modelList.rows;
   const [files, setFiles] = useState(() => restore(storageKey) ?? FORGE_SEED);
   const [active, setActive] = useState("index.html");
@@ -133,7 +132,7 @@ export function Forge({ open, owner, onOpenChange }: { open: boolean; owner: str
 
   useEffect(() => () => run.current?.abort(), []);
   useEffect(() => {
-    if (!frame || !open) return;
+    if (!frame) return;
     function measure() {
       if (!frame) return;
       const width = frame.clientWidth - 20;
@@ -147,12 +146,11 @@ export function Forge({ open, owner, onOpenChange }: { open: boolean; owner: str
     window.addEventListener("resize",measure);
     const raf = requestAnimationFrame(measure);
     return () => { cancelAnimationFrame(raf); observer?.disconnect(); window.removeEventListener("resize",measure); };
-  }, [open,frame,view,expanded,revision]);
+  }, [frame,view,expanded,revision]);
   useEffect(() => {
-    if (!open) return;
     const timer = window.setTimeout(() => setPreview(forgePreviewHtml(files, document, pagePath)), 120);
     return () => window.clearTimeout(timer);
-  }, [files, open, revision, pagePath]);
+  }, [files, revision, pagePath]);
 
   function snapshot() {
     return {files, active:current.path, page:pagePath};
@@ -320,9 +318,10 @@ export function Forge({ open, owner, onOpenChange }: { open: boolean; owner: str
     }
   }
 
-  function changeOpen(next: boolean) {
-    if (!next) { run.current?.abort(); void book.flush(); }
-    onOpenChange(next);
+  function closeStudio() {
+    run.current?.abort();
+    void book.flush();
+    onClose();
   }
 
   function apply(path?: string) {
@@ -366,20 +365,18 @@ export function Forge({ open, owner, onOpenChange }: { open: boolean; owner: str
   </>;
 
   return (
-    <Dialog.Root open={open} onOpenChange={changeOpen}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-[110] bg-black/65" />
-        <Dialog.Content className="forge-studio" data-view={view} data-expanded={expanded}
+    <main className="forge-studio" aria-labelledby="forge-title" data-view={view} data-expanded={expanded}
           onMouseDown={event => {
             if (event.button === 0 && event.target instanceof Element && event.target.closest("button.forge-button")
               && document.activeElement?.matches(".forge-code textarea, .forge-search input")) event.preventDefault();
           }}
-          onEscapeKeyDown={event => {
-            if (panel) { event.preventDefault(); setPanel(false); }
-            else if (expanded) { event.preventDefault(); setExpanded(false); }
-            else if (searching) { event.preventDefault(); setSearching(false); }
-          }}
           onKeyDown={event => {
+            if (event.key === "Escape") {
+              if (panel) { event.preventDefault(); setPanel(false); }
+              else if (expanded) { event.preventDefault(); setExpanded(false); }
+              else if (searching) { event.preventDefault(); setSearching(false); }
+              return;
+            }
             if (!(event.ctrlKey || event.metaKey) || panel || expanded || view === "diff") return;
             const key = event.key.toLowerCase();
             if (key === "f" && view === "source" && !importing && !book.loading) {
@@ -396,14 +393,14 @@ export function Forge({ open, owner, onOpenChange }: { open: boolean; owner: str
           <header className="forge-header">
             <button type="button" title={words.projects} aria-label={words.projects} className={control} aria-pressed={panel} onClick={() => {setPanel(!panel); if (!panel) void book.list();}}><FolderOpen aria-hidden /></button>
             <div className="forge-brand">
-              <Dialog.Title>VVVion Forge</Dialog.Title>
-              <Dialog.Description>{words[book.status]}</Dialog.Description>
+              <h2 id="forge-title">VVVion Forge</h2>
+              <p title={book.name}>{book.name} · {words[book.status]}</p>
             </div>
             {models.length > 0 && <select aria-label={t.model} className={control + " forge-model"} disabled={locked} value={model} onChange={e => setModelChoice(e.target.value)}>
               {models.map(item => <option key={item.name} value={item.name}>{item.displayName || item.name}{item.premiumOnly ? " · " + stateCopy.premium : ""}</option>)}
             </select>}
             <div className="forge-desktop-export">{exportTools}</div>
-            <Dialog.Close className={control} aria-label={t.close}><X aria-hidden /></Dialog.Close>
+            <button type="button" className={control} aria-label={t.close} onClick={closeStudio}><X aria-hidden /></button>
           </header>
           {panel && <section className="forge-shelf">
             <header><h3>{words.projects}</h3><button type="button" className={control} aria-label={words.projects+" ×"} onClick={()=>setPanel(false)}><X aria-hidden /></button></header>
@@ -426,10 +423,6 @@ export function Forge({ open, owner, onOpenChange }: { open: boolean; owner: str
           </section>}
           <div className="forge-workspace" inert={panel}>
             <section className="forge-files" aria-label={t.files}>
-              <div className="forge-quick">
-                <button className={control} disabled={locked} onClick={()=>{setPanel(true);void book.list();}}>+ {words.projects}</button>
-                {Object.keys(starters).map(key=><button key={key} className={control} disabled={locked} onClick={()=>void book.switchTo(key)}>{key}</button>)}
-              </div>
               <h3>{t.files} · {files.length}/{MAX_FORGE_FILES}</h3>{filesBar}
               <form className="forge-file-form" onSubmit={addFile}>
                 <input aria-label={renaming ? ui.rename : t.filename} maxLength={100} placeholder={t.filename} value={fileName} onChange={e => setFileName(e.target.value)} disabled={locked || (!renaming && files.length >= MAX_FORGE_FILES)}/>
@@ -539,8 +532,6 @@ export function Forge({ open, owner, onOpenChange }: { open: boolean; owner: str
             </section>
           </div>
           <footer className="forge-mobile-export">{exportTools}</footer>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+    </main>
   );
 }
