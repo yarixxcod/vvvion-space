@@ -81,9 +81,25 @@ const SKIP_TAGS = new Set("script style iframe object embed head title template 
 export const FORGE_PREVIEW_POLICY = "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'";
 const escapeHtml = (value: string) => value.replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char] ?? "");
 
-export function forgePreviewHtml(files: ForgeFile[], document: Document) {
-  const source = files.find(file => file.path === "index.html")?.content ?? "";
-  const css = (files.find(file => file.path === "styles.css")?.content ?? "").replace(/</g, "\\3c ");
+export function forgePage(files: ForgeFile[], preferred = "") {
+  const pages = files.filter(file => /\.html$/i.test(file.path));
+  return pages.find(file => file.path === preferred)
+    ?? pages.find(file => file.path.toLowerCase() === "index.html")
+    ?? pages[0];
+}
+
+// Keep literal replacements within the editor budget before allocating output.
+export function replaceForgeText(content: string, query: string, replacement: string) {
+  if (!query) return content;
+  const parts = content.split(query);
+  if (content.length + (parts.length - 1) * (replacement.length - query.length) > MAX_FILE) return null;
+  return parts.join(replacement);
+}
+
+export function forgePreviewHtml(files: ForgeFile[], document: Document, page = "") {
+  const source = forgePage(files, page)?.content ?? "";
+  const css = files.filter(file => /\.css$/i.test(file.path))
+    .map(file => file.content.replace(/</g, "\\3c ")).join("\n");
   // HTMLTemplateElement parses into an inert document (no subresource fetches).
   const template = document.createElement("template");
   template.innerHTML = source;

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { readForgeSnapshot, forgeDiff, forgePath, mergeForgeFiles, parseForgeProposal, readForgeFiles, FORGE_SEED, FORGE_PREVIEW_POLICY } from "./forge-project.ts";
+import { readForgeSnapshot, forgePage, replaceForgeText, forgeDiff, forgePath, mergeForgeFiles, parseForgeProposal, readForgeFiles, FORGE_SEED, FORGE_PREVIEW_POLICY } from "./forge-project.ts";
 
 test("allows ordinary relative text files and rejects traversal and secret-shaped names", () => {
   assert.equal(forgePath("src/hello.ts"), "src/hello.ts");
@@ -66,4 +66,20 @@ test("Forge ZIP refuses unsafe paths, colliding files, and oversized entries", (
   for (const entries of invalidArchives) assert.equal(importForgeZip(zipSync(entries)),null);
   assert.equal(importForgeZip(new Uint8Array(130_000)),null);
   assert.equal(importForgeZip(strToU8("not a ZIP")),null);
+});
+
+test("preview chooses an HTML page even after a rename or deletion", () => {
+  const about = {path:"pages/about.HTML",content:"Hello"};
+  const files = [about, ...FORGE_SEED];
+  assert.equal(forgePage(files,about.path),about);
+  assert.equal(forgePage(files,"deleted.html"),FORGE_SEED[0]);
+  assert.equal(forgePage([about]),about);
+  assert.equal(forgePage([FORGE_SEED[1]]),undefined);
+});
+
+test("replace uses literal text and checks the size before expanding", () => {
+  assert.equal(replaceForgeText("a.a.a",".","$&"),"a$&a$&a");
+  assert.equal(replaceForgeText("aaa","a",""),"");
+  assert.equal(replaceForgeText("abc","","-"),"abc");
+  assert.equal(replaceForgeText("x".repeat(8000),"x","xx"),null);
 });

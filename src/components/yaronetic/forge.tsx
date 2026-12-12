@@ -1,5 +1,5 @@
 import * as Dialog from "@radix-ui/react-dialog";
-import { Code2, ArrowUp, Download, Eye, FileCode2, Flame, Plus, RotateCcw, Square, Upload, X } from "lucide-react";
+import { Search, Undo2, Redo2, Maximize2, Minimize2, Trash2, ChevronDown, ArrowUp, Download, Eye, FileCode2, Flame, Plus, RotateCcw, Square, Upload, X } from "lucide-react";
 import hljs from "highlight.js/lib/core";
 import cssSyntax from "highlight.js/lib/languages/css";
 import jsSyntax from "highlight.js/lib/languages/javascript";
@@ -9,7 +9,7 @@ import jsonSyntax from "highlight.js/lib/languages/json";
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { downloadChatFile } from "@/lib/ai/chat-markdown-export";
 import { streamChat } from "@/lib/ai/stream-client";
-import { forgeDiff, FORGE_SEED, forgePath, forgePreviewHtml, mergeForgeFiles, parseForgeProposal, readForgeFiles, MAX_FORGE_FILES, type ForgeFile, type ForgeProposal } from "@/lib/forge-project";
+import { forgePage, replaceForgeText, forgeDiff, FORGE_SEED, forgePath, forgePreviewHtml, mergeForgeFiles, parseForgeProposal, readForgeFiles, MAX_FORGE_FILES, type ForgeFile, type ForgeProposal } from "@/lib/forge-project";
 import { exportForgeZip, importForgeZip } from "@/lib/forge-archive";
 import "./forge.css";
 import { useLang } from "@/lib/lang";
@@ -34,6 +34,11 @@ hljs.registerLanguage("xml", xmlSyntax);
 hljs.registerLanguage("json", jsonSyntax);
 const highlightLanguages: Record<string,string> = {html:"xml",svg:"xml",css:"css",js:"javascript",jsx:"javascript",ts:"typescript",tsx:"typescript",json:"json"};
 
+const toolsCopy = {
+  ru: { find:"Найти в файле", replace:"Заменить на", all:"Заменить все", next:"Далее", redo:"Повторить", tablet:"Планшет", focus:"Развернуть", exit:"Свернуть", page:"Страница", missing:"Добавь HTML-файл для просмотра", css:"Все CSS применяются по порядку файлов.", chars:"Символов в проекте" },
+  en: { find:"Find in file", replace:"Replace with", all:"Replace all", next:"Next", redo:"Redo", tablet:"Tablet", focus:"Expand", exit:"Collapse", page:"Page", missing:"Add an HTML file to preview", css:"All CSS is applied in file order.", chars:"Project characters" },
+  kk: { find:"Файлдан іздеу", replace:"Ауыстыру мәтіні", all:"Бәрін ауыстыру", next:"Келесі", redo:"Қайталау", tablet:"Планшет", focus:"Кеңейту", exit:"Жию", page:"Бет", missing:"Көру үшін HTML файлын қосыңыз", css:"Барлық CSS файл ретімен қолданылады.", chars:"Жобадағы таңбалар" },
+};
 const control = "forge-button";
 const extra = {
   ru: {local:"Без сервера · локально", diff:"Дифф", rename:"Переименовать", mobile:"Моб.", desktop:"ПК", refresh:"Обновить просмотр", manual:"Ручной режим", privacy:"Проект хранится в этой вкладке. Не отправляй секреты модели."},
@@ -70,23 +75,38 @@ export function Forge({ open, owner, onOpenChange }: { open: boolean; owner: str
   const [modelChoice, setModelChoice] = useState("");
   const [task, setTask] = useState("");
   const [view, setView] = useState<"source" | "diff" | "preview">("source");
-  const [viewport, setViewport] = useState<"desktop" | "mobile">(() => typeof window !== "undefined" && window.matchMedia("(max-width: 859px)").matches ? "mobile" : "desktop");
+  const copy = toolsCopy[lang];
+  const [expanded, setExpanded] = useState(false);
+  const [searching, setSearching] = useState(false);
+  const [query, setQuery] = useState("");
+  const [replacement, setReplacement] = useState("");
+  const editor = useRef<HTMLTextAreaElement>(null);
+  const findInput = useRef<HTMLInputElement>(null);
+  const [selectedPage, setSelectedPage] = useState("");
+  const page = forgePage(files, selectedPage);
+  const pagePath = page?.path ?? "";
+  const [viewport, setViewport] = useState<"desktop" | "mobile" | "tablet">(() => typeof window !== "undefined" && window.matchMedia("(max-width: 859px)").matches ? "mobile" : "desktop");
   const [frameSize, setFrameSize] = useState({width:0,height:0});
   const frameRef = useRef<HTMLDivElement>(null);
-  const frameWidth = viewport === "desktop" ? 1280 : 390;
+  const frameWidth = viewport === "desktop" ? 1280 : viewport === "tablet" ? 768 : 390;
   const scale = frameSize.width ? Math.min(frameSize.width / frameWidth, 1) : 1;
   const [revision, setRevision] = useState(0);
   const [renaming, setRenaming] = useState(false);
   const [preview, setPreview] = useState("");
   const [summary, setSummary] = useState("");
   const [proposal, setProposal] = useState<ForgeProposal | null>(null);
-  const [undo, setUndo] = useState<ForgeFile[][]>([]);
+  type Snapshot = {files: ForgeFile[]; active: string; page: string};
+  const [undo, setUndo] = useState<Snapshot[]>([]);
+  const [redo, setRedo] = useState<Snapshot[]>([]);
+  const typing = useRef({path:"", time:0});
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const run = useRef<AbortController | null>(null);
   const importRef = useRef<HTMLInputElement>(null);
   const model = models.find(item => item.name === modelChoice)?.name ?? models[0]?.name ?? "";
   const current = files.find(file => file.path === active) ?? files[0];
+  const matches = query ? current.content.split(query).length - 1 : 0;
+  const total = files.reduce((sum, file) => sum + file.content.length, 0);
   const syntax = useMemo(() => {
     const language = highlightLanguages[current.path.split(".").at(-1)?.toLowerCase() ?? ""];
     if (!language) return "";
@@ -108,20 +128,74 @@ export function Forge({ open, owner, onOpenChange }: { open: boolean; owner: str
   }, [open]);
   useEffect(() => {
     if (!open) return;
-    const timer = window.setTimeout(() => setPreview(forgePreviewHtml(files, document)), 100);
+    const timer = window.setTimeout(() => setPreview(forgePreviewHtml(files, document, pagePath)), 150);
     return () => window.clearTimeout(timer);
-  }, [files, open, revision]);
+  }, [files, open, revision, pagePath]);
 
   useEffect(() => {
     try { sessionStorage.setItem(storageKey, JSON.stringify(files)); } catch { /* storage disabled */ }
   }, [files, storageKey]);
 
-  function write(next: unknown) {
+  function snapshot() {
+    return {files, active:current.path, page:pagePath};
+  }
+
+  function checkpoint(isTyping = false) {
+    const now = Date.now();
+    if (!isTyping || typing.current.path !== current.path || now - typing.current.time > 700) {
+      const before = snapshot();
+      setUndo(history => [...history.slice(-39), before]);
+    }
+    typing.current = {path:isTyping ? current.path : "", time:now};
+    setRedo([]);
+  }
+
+  function historyStep(forward = false) {
+    const stack = forward ? redo : undo;
+    const target = stack.at(-1);
+    if (locked || !target) return;
+    const before = snapshot();
+    (forward ? setUndo : setRedo)(history => [...history, before]);
+    (forward ? setRedo : setUndo)(stack.slice(0,-1));
+    typing.current.path = "";
+    setFiles(target.files);
+    setActive(target.active);
+    setSelectedPage(target.page);
+    setRenaming(false);
+    setFileName("");
+    setError("");
+    setSummary("");
+  }
+
+  function findNext() {
+    const area = editor.current;
+    if (!area || !matches) return;
+    let start = current.content.indexOf(query, area.selectionEnd);
+    if (start < 0) start = current.content.indexOf(query);
+    area.focus();
+    area.setSelectionRange(start, start + query.length);
+    const lines = current.content.slice(0,start).split("\n");
+    area.scrollTop = (lines.length - 1) * 21 - area.clientHeight / 2;
+    const ctx = document.createElement("canvas").getContext("2d");
+    if (ctx) {
+      ctx.font = getComputedStyle(area).font;
+      area.scrollLeft = ctx.measureText(lines.at(-1) ?? "").width - area.clientWidth / 3;
+    }
+  }
+
+  function replaceAll() {
+    const content = replaceForgeText(current.content, query, replacement);
+    if (content === null) { setError(t.limit); return; }
+    if (content !== current.content) write(files.map(file => file === current ? {...file,content} : file));
+  }
+
+  function write(next: unknown, isTyping = false) {
     const checked = readForgeFiles(next);
     if (!checked) { setError(t.limit); return false; }
+    checkpoint(isTyping);
     setFiles(checked);
     setError("");
-    setUndo([]);
+
     return true;
   }
 
@@ -129,6 +203,7 @@ export function Forge({ open, owner, onOpenChange }: { open: boolean; owner: str
     event.preventDefault();
     const path = forgePath(fileName.trim());
     if (!path || !write(renaming ? files.map(file => file.path === current.path ? {...file, path} : file) : [...files, { path, content: "" }])) { setError(t.limit); return; }
+    if (/\.html$/i.test(path)) setSelectedPage(path);
     setActive(path);
     setView("source");
     setFileName("");
@@ -151,6 +226,7 @@ export function Forge({ open, owner, onOpenChange }: { open: boolean; owner: str
           return forgePath(file.name) ? readForgeFiles([{path:file.name, content:raw}]) : null;
         });
       if (!checked || !write(checked)) throw new Error();
+      setSelectedPage(""); setRenaming(false); setFileName(""); setView("source");
       setActive(checked[0].path);
       setSummary("");
     } catch { setError(t.limit); } finally { setImporting(false); }
@@ -214,7 +290,7 @@ export function Forge({ open, owner, onOpenChange }: { open: boolean; owner: str
     if (!selected.length) return;
     const merged = mergeForgeFiles(files, selected);
     if (!merged) { setError(t.limit); return; }
-    setUndo(history => [...history.slice(-19), files]);
+    checkpoint();
     setFiles(merged);
     setSummary(proposal.summary);
     discard(path);
@@ -224,11 +300,6 @@ export function Forge({ open, owner, onOpenChange }: { open: boolean; owner: str
     const remaining = path ? proposal?.files.filter(file => file.path !== path) : undefined;
     setProposal(remaining?.length && proposal ? {...proposal, files:remaining} : null);
     if (!remaining?.length) setView("source");
-  }
-
-  function undoLast() {
-    const previous = undo.at(-1);
-    if (previous) { setFiles(previous); setUndo(undo.slice(0, -1)); }
   }
 
   async function downloadZip() {
@@ -241,7 +312,7 @@ export function Forge({ open, owner, onOpenChange }: { open: boolean; owner: str
 
   const filesBar = <div className="forge-file-list">{files.map(file => (
     <button type="button" key={file.path} aria-pressed={current.path === file.path} title={file.path}
-      className={control} onClick={() => { setActive(file.path); setView("source"); setRenaming(false); setFileName(""); }}>
+      className={control} onClick={() => { setActive(file.path); if (/\.html$/i.test(file.path)) setSelectedPage(file.path); setView("source"); setRenaming(false); setFileName(""); }}>
       <FileCode2 aria-hidden /><span>{file.path}</span>
       {proposal?.files.some(change => change.path.toLowerCase() === file.path.toLowerCase()) && <b aria-label={ui.diff}>M</b>}
     </button>
@@ -249,7 +320,7 @@ export function Forge({ open, owner, onOpenChange }: { open: boolean; owner: str
 
   const exportTools = <>
     <button type="button" className={control} disabled={locked} onClick={() => importRef.current?.click()}><Upload aria-hidden />{t.import}</button>
-    <button type="button" className={control} disabled={!files.some(file => file.path === "index.html")} onClick={() => downloadChatFile("index.html", forgePreviewHtml(files, document), "text/html")}><Download aria-hidden />HTML</button>
+    <button type="button" className={control} disabled={!page} onClick={() => downloadChatFile(pagePath.split("/").at(-1) || "index.html", forgePreviewHtml(files, document, pagePath), "text/html")}><Download aria-hidden />HTML</button>
     <button type="button" className={control + " forge-primary"} onClick={() => void downloadZip()}><Download aria-hidden />.zip</button>
   </>;
 
@@ -257,7 +328,24 @@ export function Forge({ open, owner, onOpenChange }: { open: boolean; owner: str
     <Dialog.Root open={open} onOpenChange={changeOpen}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-[110] bg-black/65" />
-        <Dialog.Content className="forge-studio" data-view={view}>
+        <Dialog.Content className="forge-studio" data-view={view} data-expanded={expanded}
+          onEscapeKeyDown={event => {
+            if (expanded) { event.preventDefault(); setExpanded(false); }
+            else if (searching) { event.preventDefault(); setSearching(false); }
+          }}
+          onKeyDown={event => {
+            if (!(event.ctrlKey || event.metaKey) || expanded || view === "diff") return;
+            const key = event.key.toLowerCase();
+            if (key === "f" && view === "source") {
+              event.preventDefault();
+              setSearching(true);
+              requestAnimationFrame(() => findInput.current?.select());
+            }
+            if (event.target === editor.current && (key === "z" || key === "y")) {
+              event.preventDefault();
+              historyStep(key === "y" || event.shiftKey);
+            }
+          }}>
           <input type="file" hidden ref={importRef} accept=".zip,.json,.html,.css,.js,.ts,.tsx,.jsx,.md,.txt,.svg" onChange={e => void importProject(e)} />
           <header className="forge-header">
             <Flame className="forge-logo" aria-hidden />
@@ -273,7 +361,7 @@ export function Forge({ open, owner, onOpenChange }: { open: boolean; owner: str
           </header>
           <div className="forge-workspace">
             <section className="forge-files" aria-label={t.files}>
-              <h3>{t.files}</h3>{filesBar}
+              <h3>{t.files} · {files.length}/{MAX_FORGE_FILES}</h3>{filesBar}
               <form className="forge-file-form" onSubmit={addFile}>
                 <input aria-label={renaming ? ui.rename : t.filename} maxLength={100} placeholder={t.filename} value={fileName} onChange={e => setFileName(e.target.value)} disabled={locked || (!renaming && files.length >= MAX_FORGE_FILES)}/>
                 <button className={control} aria-label={renaming ? ui.rename : t.add} disabled={locked || !fileName.trim() || (!renaming && files.length >= MAX_FORGE_FILES)}>{renaming ? "↵" : <Plus aria-hidden />}</button>
@@ -283,21 +371,28 @@ export function Forge({ open, owner, onOpenChange }: { open: boolean; owner: str
             </section>
             <nav className="forge-tabs" aria-label={t.tag}>
                 <button type="button" className={control} aria-pressed={view === "source"} onClick={() => setView("source")}>{t.source}</button>
-                <button type="button" className={control} aria-pressed={view === "diff"} onClick={() => setView("diff")}>{ui.diff}{proposal ? " (" + proposal.files.length + ")" : ""}</button>
+                <button type="button" className={control} disabled={!proposal} aria-pressed={view === "diff"} onClick={() => setView("diff")}>{ui.diff}{proposal ? " (" + proposal.files.length + ")" : ""}</button>
                 <button type="button" className={control + " forge-mobile-only"} aria-pressed={view === "preview"} onClick={() => setView("preview")}><Eye aria-hidden />{t.preview}</button>
             </nav>
             <section className="forge-editor">
               {view !== "diff" ? <>
                 <div className="forge-file-actions">
+                  <button type="button" className={control} title={copy.find} aria-label={copy.find} aria-pressed={searching} onClick={() => setSearching(!searching)}><Search aria-hidden /></button>
                   <code title={current.path}>{current.path}</code>
                   <button type="button" className={control} disabled={locked} onClick={() => {setRenaming(true);setFileName(current.path);}}>{ui.rename}</button>
-                  <button type="button" className={control} disabled={locked || files.length < 2} onClick={() => write(files.filter(file => file.path !== current.path))}><X aria-hidden /><span>{t.remove}</span></button>
+                  <button type="button" className={control} title={t.remove} aria-label={t.remove} disabled={locked || files.length < 2} onClick={() => write(files.filter(file => file.path !== current.path))}><Trash2 aria-hidden /></button>
                 </div>
+                {searching && <div className="forge-search">
+                  <input ref={findInput} autoFocus aria-label={copy.find} placeholder={copy.find} value={query} onChange={e => setQuery(e.target.value)} onKeyDown={e => {if(e.key === "Enter") findNext();}} />
+                  <button type="button" className={control} aria-label={copy.next} disabled={!matches} onClick={findNext}>{matches}<ChevronDown aria-hidden /></button>
+                  <input aria-label={copy.replace} placeholder={copy.replace} value={replacement} maxLength={8000} onChange={e => setReplacement(e.target.value)} />
+                  <button type="button" className={control} disabled={locked || !matches} onClick={replaceAll}>{copy.all}</button>
+                </div>}
                 <div className="forge-source">
                   <pre aria-hidden>{current.content.split("\n").map((_, index) => index + 1).join("\n")}</pre>
                   <div className="forge-code" data-highlighted={Boolean(syntax)} key={current.path}>
                     <pre aria-hidden className="forge-highlight" dangerouslySetInnerHTML={{__html:syntax}} />
-                    <textarea aria-label={current.path} spellCheck={false} autoCapitalize="off" autoCorrect="off" wrap="off" maxLength={8_000} readOnly={locked} value={current.content}
+                    <textarea ref={editor} aria-label={current.path} spellCheck={false} autoCapitalize="off" autoCorrect="off" wrap="off" maxLength={8_000} readOnly={locked} value={current.content}
                       onScroll={e => {
                         const src = e.currentTarget;
                         const highlight = src.previousElementSibling;
@@ -305,7 +400,7 @@ export function Forge({ open, owner, onOpenChange }: { open: boolean; owner: str
                         if (highlight) { highlight.scrollTop = src.scrollTop; highlight.scrollLeft = src.scrollLeft; }
                         if (gutter) gutter.scrollTop = src.scrollTop;
                       }}
-                      onChange={e => write(files.map(file => file.path === current.path ? { ...file, content: e.target.value } : file))} />
+                      onChange={e => write(files.map(file => file.path === current.path ? { ...file, content: e.target.value } : file), true)} />
                   </div>
                 </div>
               </> : (
@@ -322,21 +417,37 @@ export function Forge({ open, owner, onOpenChange }: { open: boolean; owner: str
                   })}
                 </div>
               )}
-              <div className="forge-undo"><button type="button" className={control} disabled={locked || !undo.length} onClick={undoLast}><RotateCcw aria-hidden />{t.revert}</button></div>
+              <div className="forge-undo">
+                <button type="button" className={control} aria-label={t.revert} title={t.revert} disabled={locked || !undo.length} onClick={() => historyStep()}><Undo2 aria-hidden /></button>
+                <button type="button" className={control} aria-label={copy.redo} title={copy.redo} disabled={locked || !redo.length} onClick={() => historyStep(true)}><Redo2 aria-hidden /></button>
+                <output title={copy.chars} aria-live="off">{total} / 16 000</output>
+                <meter aria-label={copy.chars} value={total} min={0} max={16000} high={14400} optimum={0} />
+              </div>
             </section>
             <section className="forge-preview" aria-label={t.preview}>
-              <header><h3>{t.preview}</h3>
-                <button type="button" className={control} aria-pressed={viewport === "desktop"} onClick={() => setViewport("desktop")}>{ui.desktop}</button>
-                <button type="button" className={control} aria-pressed={viewport === "mobile"} onClick={() => setViewport("mobile")}>{ui.mobile}</button>
+              <header>
+                {(["mobile","tablet","desktop"] as const).map(size => (
+                  <button type="button" key={size} className={control} title={size === "tablet" ? copy.tablet : ui[size]} aria-pressed={viewport === size} onClick={() => setViewport(size)}>
+                    {size === "mobile" ? 390 : size === "tablet" ? 768 : 1280}
+                  </button>
+                ))}
                 <button type="button" className={control} aria-label={ui.refresh} onClick={() => setRevision(n=>n+1)}><RotateCcw aria-hidden /></button>
+                <button type="button" className={control} aria-label={expanded ? copy.exit : copy.focus} onClick={() => setExpanded(!expanded)}>{expanded ? <Minimize2 aria-hidden /> : <Maximize2 aria-hidden />}</button>
               </header>
+              {page ? <div className="forge-address">
+                {files.filter(file => /\.html$/i.test(file.path)).length > 1 ?
+                  <select className={control} aria-label={copy.page} value={pagePath} onChange={e => setSelectedPage(e.target.value)}>
+                    {files.filter(file => /\.html$/i.test(file.path)).map(file => <option key={file.path}>{file.path}</option>)}
+                  </select> : <code>{pagePath}</code>}
+                <span>{Math.round(scale * 100)}%</span>
+              </div> : <p>{copy.missing}</p>}
               <div className="forge-frame" ref={frameRef}>
                 <div className="forge-viewport" style={{width:frameWidth * scale}}>
                   <iframe key={revision} title={t.preview} sandbox="" referrerPolicy="no-referrer" srcDoc={preview}
                     style={{width:frameWidth,height:Math.max(1, frameSize.height / scale),transform:"scale(" + scale + ")"}} />
                 </div>
               </div>
-              <p>{t.static}</p>
+              <p>{t.static} {copy.css}</p>
             </section>
             <section className="forge-prompt">
               {summary && <p className="forge-result" role="status">{summary}</p>}

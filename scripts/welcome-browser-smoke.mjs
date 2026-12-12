@@ -142,7 +142,27 @@ try {
             await page.waitForFunction(() => document.querySelector('textarea[aria-label="index.html"]')?.value.includes("Hello, Forge."));
             assert.equal(await studio.getByRole("alert").count(),0);
             await page.setViewportSize({width:390,height:844});
-            await studio.getByRole("button",{name:"Preview",exact:true}).click();
+            const action = name => studio.getByRole("button",{name,exact:true});
+            await action("Find in file").click();
+            await studio.getByRole("textbox",{name:"Find in file"}).fill("Hello");
+            await studio.getByRole("textbox",{name:"Replace with"}).fill("Welcome");
+            await action("Replace all").click();
+            assert.match(await initialEditor.inputValue(), /Welcome, Forge/);
+            await action("Undo changes").click();
+            assert.match(await initialEditor.inputValue(), /Hello, Forge/);
+            await action("Redo").click();
+            assert.match(await initialEditor.inputValue(), /Welcome, Forge/);
+            await action("Undo changes").click();
+            await action("Find in file").click();
+            await action("Preview").click();
+            await action("768").click();
+            await action("Expand").click();
+            assert.equal(await studio.locator("iframe").evaluate(el => el.clientWidth),768);
+            for (const [width,height] of [[320,568],[740,360],[390,844]]) {
+              await page.setViewportSize({width,height});
+              assert.ok(await studio.evaluate(el => el.scrollWidth <= el.clientWidth));
+            }
+            await action("Collapse").click();
             await studio.locator("iframe").contentFrame().getByRole("heading",{name:"Hello, Forge."}).waitFor();
             assert.equal(await studio.evaluate(el => el.scrollWidth <= el.clientWidth),true,"Forge fits the mobile viewport");
             await studio.getByRole("button",{name:"Code",exact:true}).click();
