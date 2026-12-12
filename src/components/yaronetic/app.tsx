@@ -565,7 +565,7 @@ export function App({
         onGuestSignIn={studio.ready && !hasAccount && !isPending ? () => { if (narrow) setSidebar(false); setSignIn(true); } : undefined}
       />
       {!isPending && !banned && hasAccount && forgeOwner && forgeOwner === user?.id && (
-        <Suspense fallback={null}><Forge key={forgeOwner} open={forgeOpen} onOpenChange={setForgeOpen} /></Suspense>
+        <Suspense fallback={null}><Forge key={forgeOwner} owner={forgeOwner} open={forgeOpen} onOpenChange={setForgeOpen} /></Suspense>
       )}
       <div className="relative z-20 flex min-w-0 flex-1 flex-col">
         <header data-chat-header className="chat-header relative z-[70] shrink-0">

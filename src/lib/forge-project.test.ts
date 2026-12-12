@@ -47,3 +47,23 @@ test("request snapshot accepts bounded files, strips extras and rejects bypasses
   assert.equal(readForgeSnapshot(JSON.stringify({ task: "Change", project: [{path:"../outside.js",content:""}] })), null);
   assert.equal(readForgeSnapshot(JSON.stringify({ task: "Change", project: [{path:"index.html",content:"x".repeat(8_001)}] })), null);
 });
+
+import { strToU8, zipSync } from "fflate";
+import { exportForgeZip, importForgeZip } from "./forge-archive.ts";
+
+test("Forge ZIP preserves nested paths and non-ASCII source", () => {
+  const files = [...FORGE_SEED,{path:"src/names.js",content:'const hello = "Привет, әлем!"'}];
+  assert.deepEqual(importForgeZip(exportForgeZip(files)),files);
+});
+
+test("Forge ZIP refuses unsafe paths, colliding files, and oversized entries", () => {
+  const invalidArchives: Record<string, Uint8Array>[] = [
+    {"index.html":strToU8("<p>ok"),"../escape.js":strToU8("no")},
+    {"index.html":strToU8("x"),"INDEX.html":strToU8("y")},
+    {"index.html":strToU8("ж".repeat(34000))},
+    {"index.html":strToU8("x".repeat(8001))},
+  ];
+  for (const entries of invalidArchives) assert.equal(importForgeZip(zipSync(entries)),null);
+  assert.equal(importForgeZip(new Uint8Array(130_000)),null);
+  assert.equal(importForgeZip(strToU8("not a ZIP")),null);
+});

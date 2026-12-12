@@ -1,9 +1,17 @@
 import * as Dialog from "@radix-ui/react-dialog";
-import { Code2, Download, Eye, FileCode2, Flame, Plus, RotateCcw, Send, Square, Upload, X } from "lucide-react";
-import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { Code2, ArrowUp, Download, Eye, FileCode2, Flame, Plus, RotateCcw, Square, Upload, X } from "lucide-react";
+import hljs from "highlight.js/lib/core";
+import cssSyntax from "highlight.js/lib/languages/css";
+import jsSyntax from "highlight.js/lib/languages/javascript";
+import tsSyntax from "highlight.js/lib/languages/typescript";
+import xmlSyntax from "highlight.js/lib/languages/xml";
+import jsonSyntax from "highlight.js/lib/languages/json";
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { downloadChatFile } from "@/lib/ai/chat-markdown-export";
 import { streamChat } from "@/lib/ai/stream-client";
 import { forgeDiff, FORGE_SEED, forgePath, forgePreviewHtml, mergeForgeFiles, parseForgeProposal, readForgeFiles, MAX_FORGE_FILES, type ForgeFile, type ForgeProposal } from "@/lib/forge-project";
+import { exportForgeZip, importForgeZip } from "@/lib/forge-archive";
+import "./forge.css";
 import { useLang } from "@/lib/lang";
 import { listForgeModels } from "@/lib/social/admin";
 
@@ -19,11 +27,27 @@ const availability = {
   kk: { empty: "Forge ішінде әзірге қолжетімді модель жоқ", hint: "Студия үшін ешбір модель қосылмаған. Файлдарды қолмен өңдеп, алдын ала көре аласыз.", busy: "Қолжетімді модельдер тексерілуде…", failed: "Forge модельдерін жүктеу мүмкін болмады", retry: "Қайта тексеру", premium: "Premium" },
 };
 type Model = Awaited<ReturnType<typeof listForgeModels>>[number];
-const control = "press inline-flex min-h-10 items-center gap-2 rounded-xl border border-line px-3 text-sm disabled:opacity-40";
+hljs.registerLanguage("css", cssSyntax);
+hljs.registerLanguage("javascript", jsSyntax);
+hljs.registerLanguage("typescript", tsSyntax);
+hljs.registerLanguage("xml", xmlSyntax);
+hljs.registerLanguage("json", jsonSyntax);
+const highlightLanguages: Record<string,string> = {html:"xml",svg:"xml",css:"css",js:"javascript",jsx:"javascript",ts:"typescript",tsx:"typescript",json:"json"};
 
-export function Forge({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+const control = "forge-button";
+const extra = {
+  ru: {local:"Без сервера · локально", diff:"Дифф", rename:"Переименовать", mobile:"Моб.", desktop:"ПК", refresh:"Обновить просмотр", manual:"Ручной режим", privacy:"Проект хранится в этой вкладке. Не отправляй секреты модели."},
+  en: {local:"Local · no server", diff:"Diff", rename:"Rename", mobile:"Mobile", desktop:"Desktop", refresh:"Refresh preview", manual:"Manual mode", privacy:"This project stays in this tab. Never send secrets to the model."},
+  kk: {local:"Жергілікті · серверсіз", diff:"Айырма", rename:"Атын өзгерту", mobile:"Моб.", desktop:"ДК", refresh:"Көріністі жаңарту", manual:"Қолмен өңдеу", privacy:"Жоба осы қойындыда сақталады. Модельге құпия дерек жібермеңіз."},
+};
+function restore(key: string) {
+  try { return readForgeFiles(JSON.parse(sessionStorage.getItem(key) ?? "null")); } catch { return null; }
+}
+
+export function Forge({ open, owner, onOpenChange }: { open: boolean; owner: string; onOpenChange: (open: boolean) => void }) {
   const lang = useLang();
-  const t = labels[lang], stateCopy = availability[lang];
+  const t = labels[lang], stateCopy = availability[lang], ui = extra[lang];
+  const storageKey = "vvvion.forge.project.v2:" + owner;
   const [modelList, setModelList] = useState<{ state: "loading" | "ready" | "error"; rows: Model[] }>({state:"loading",rows:[]});
   const checkVersion = useRef(0);
   const refresh = useCallback(() => {
@@ -40,61 +64,96 @@ export function Forge({ open, onOpenChange }: { open: boolean; onOpenChange: (op
     return invalidate;
   }, [open, refresh, invalidate]);
   const models = modelList.rows;
-  const [files, setFiles] = useState(FORGE_SEED);
+  const [files, setFiles] = useState(() => restore(storageKey) ?? FORGE_SEED);
   const [active, setActive] = useState("index.html");
   const [fileName, setFileName] = useState("");
   const [modelChoice, setModelChoice] = useState("");
   const [task, setTask] = useState("");
-  const [view, setView] = useState<"source" | "preview">("source");
+  const [view, setView] = useState<"source" | "diff" | "preview">("source");
+  const [viewport, setViewport] = useState<"desktop" | "mobile">(() => typeof window !== "undefined" && window.matchMedia("(max-width: 859px)").matches ? "mobile" : "desktop");
+  const [frameSize, setFrameSize] = useState({width:0,height:0});
+  const frameRef = useRef<HTMLDivElement>(null);
+  const frameWidth = viewport === "desktop" ? 1280 : 390;
+  const scale = frameSize.width ? Math.min(frameSize.width / frameWidth, 1) : 1;
+  const [revision, setRevision] = useState(0);
+  const [renaming, setRenaming] = useState(false);
   const [preview, setPreview] = useState("");
   const [summary, setSummary] = useState("");
   const [proposal, setProposal] = useState<ForgeProposal | null>(null);
-  const [undo, setUndo] = useState<ForgeFile[] | null>(null);
+  const [undo, setUndo] = useState<ForgeFile[][]>([]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const run = useRef<AbortController | null>(null);
   const importRef = useRef<HTMLInputElement>(null);
   const model = models.find(item => item.name === modelChoice)?.name ?? models[0]?.name ?? "";
   const current = files.find(file => file.path === active) ?? files[0];
-  const locked = busy || Boolean(proposal);
+  const syntax = useMemo(() => {
+    const language = highlightLanguages[current.path.split(".").at(-1)?.toLowerCase() ?? ""];
+    if (!language) return "";
+    try { return hljs.highlight(current.content, {language,ignoreIllegals:true}).value; } catch { return ""; }
+  }, [current.path, current.content]);
+  const [importing, setImporting] = useState(false);
+  const locked = busy || Boolean(proposal) || importing;
 
   useEffect(() => () => run.current?.abort(), []);
   useEffect(() => {
-    if (!open || view !== "preview") return;
+    const el = frameRef.current;
+    if (!open || !el) return;
+    const observer = new ResizeObserver(([entry]) => {
+      const {width,height} = entry.contentRect;
+      if (width > 0 && height > 0) setFrameSize({width,height});
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [open]);
+  useEffect(() => {
+    if (!open) return;
     const timer = window.setTimeout(() => setPreview(forgePreviewHtml(files, document)), 100);
     return () => window.clearTimeout(timer);
-  }, [files, open, view]);
+  }, [files, open, revision]);
+
+  useEffect(() => {
+    try { sessionStorage.setItem(storageKey, JSON.stringify(files)); } catch { /* storage disabled */ }
+  }, [files, storageKey]);
 
   function write(next: unknown) {
     const checked = readForgeFiles(next);
     if (!checked) { setError(t.limit); return false; }
     setFiles(checked);
     setError("");
-    setUndo(null);
+    setUndo([]);
     return true;
   }
 
   function addFile(event: FormEvent) {
     event.preventDefault();
     const path = forgePath(fileName.trim());
-    if (!path || !write([...files, { path, content: "" }])) { setError(t.limit); return; }
+    if (!path || !write(renaming ? files.map(file => file.path === current.path ? {...file, path} : file) : [...files, { path, content: "" }])) { setError(t.limit); return; }
     setActive(path);
     setView("source");
     setFileName("");
+    setRenaming(false);
   }
 
   async function importProject(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     event.target.value = "";
     if (!file || locked) return;
+    setImporting(true);
     try {
       if (file.size > 128_000) throw new Error();
-      const data = JSON.parse(await file.text());
-      const checked = data?.version === 1 ? readForgeFiles(data.files) : null;
+      const checked = /\.zip$/i.test(file.name)
+        ? importForgeZip(new Uint8Array(await file.arrayBuffer()))
+        : await file.text().then(raw => {
+          if (/\.json$/i.test(file.name)) {
+            try { const data = JSON.parse(raw); if (data?.version === 1 && Array.isArray(data.files)) return readForgeFiles(data.files); } catch { /* import as text */ }
+          }
+          return forgePath(file.name) ? readForgeFiles([{path:file.name, content:raw}]) : null;
+        });
       if (!checked || !write(checked)) throw new Error();
       setActive(checked[0].path);
       setSummary("");
-    } catch { setError(t.limit); }
+    } catch { setError(t.limit); } finally { setImporting(false); }
   }
 
   async function ask(event: FormEvent) {
@@ -127,7 +186,7 @@ export function Forge({ open, onOpenChange }: { open: boolean; onOpenChange: (op
       if (controller.signal.aborted) return;
       const suggested = parseForgeProposal(buffer);
       if (!suggested || (suggested.files.length > 0 && !mergeForgeFiles(files, suggested.files))) throw new Error(t.invalid);
-      if (suggested.files.length) setProposal(suggested);
+      if (suggested.files.length) { setProposal(suggested); setView("diff"); }
       else setSummary(suggested.summary);
       setTask("");
     } catch (caught) {
@@ -149,100 +208,153 @@ export function Forge({ open, onOpenChange }: { open: boolean; onOpenChange: (op
     onOpenChange(next);
   }
 
-  function apply() {
+  function apply(path?: string) {
     if (!proposal) return;
-    const merged = mergeForgeFiles(files, proposal.files);
+    const selected = path ? proposal.files.filter(file => file.path === path) : proposal.files;
+    if (!selected.length) return;
+    const merged = mergeForgeFiles(files, selected);
     if (!merged) { setError(t.limit); return; }
-    setUndo(files);
+    setUndo(history => [...history.slice(-19), files]);
     setFiles(merged);
     setSummary(proposal.summary);
-    setProposal(null);
+    discard(path);
   }
+
+  function discard(path?: string) {
+    const remaining = path ? proposal?.files.filter(file => file.path !== path) : undefined;
+    setProposal(remaining?.length && proposal ? {...proposal, files:remaining} : null);
+    if (!remaining?.length) setView("source");
+  }
+
+  function undoLast() {
+    const previous = undo.at(-1);
+    if (previous) { setFiles(previous); setUndo(undo.slice(0, -1)); }
+  }
+
+  async function downloadZip() {
+    const bytes = exportForgeZip(files);
+    const url = URL.createObjectURL(new Blob([new Uint8Array(bytes)], {type:"application/zip"}));
+    const link = document.createElement("a");
+    link.href = url; link.download = "vvvion-forge.zip"; link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 15_000);
+  }
+
+  const filesBar = <div className="forge-file-list">{files.map(file => (
+    <button type="button" key={file.path} aria-pressed={current.path === file.path} title={file.path}
+      className={control} onClick={() => { setActive(file.path); setView("source"); setRenaming(false); setFileName(""); }}>
+      <FileCode2 aria-hidden /><span>{file.path}</span>
+      {proposal?.files.some(change => change.path.toLowerCase() === file.path.toLowerCase()) && <b aria-label={ui.diff}>M</b>}
+    </button>
+  ))}</div>;
+
+  const exportTools = <>
+    <button type="button" className={control} disabled={locked} onClick={() => importRef.current?.click()}><Upload aria-hidden />{t.import}</button>
+    <button type="button" className={control} disabled={!files.some(file => file.path === "index.html")} onClick={() => downloadChatFile("index.html", forgePreviewHtml(files, document), "text/html")}><Download aria-hidden />HTML</button>
+    <button type="button" className={control + " forge-primary"} onClick={() => void downloadZip()}><Download aria-hidden />.zip</button>
+  </>;
 
   return (
     <Dialog.Root open={open} onOpenChange={changeOpen}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-[110] bg-black/65" />
-        <Dialog.Content className="fixed inset-0 z-[111] flex min-h-0 flex-col overflow-auto bg-bg p-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:inset-[3vh_3vw] sm:rounded-3xl sm:border sm:border-line sm:p-5">
-          <header className="mb-3 flex flex-wrap items-center gap-2">
-            <span className="grid size-11 shrink-0 place-items-center rounded-2xl border border-line bg-elev"><Flame className="size-5" aria-hidden /></span>
-            <div className="mr-auto"><Dialog.Title className="text-xl font-semibold">VVVion Forge</Dialog.Title><Dialog.Description className="text-xs text-muted">{t.tag}</Dialog.Description></div>
-            {models.length > 0 && <label className="max-w-full text-xs text-muted">{t.model}
-              <select className="ml-2 max-w-48 rounded-xl border border-line bg-elev p-2 text-fg" disabled={locked || !models.length} value={model} onChange={e => setModelChoice(e.target.value)}>
-                {models.map(item => <option key={item.name} value={item.name}>{item.displayName || item.name}{item.premiumOnly ? " · " + stateCopy.premium : ""}</option>)}
-              </select>
-            </label>}
-            <Dialog.Close className={control} aria-label={t.close}><X className="size-4" aria-hidden /></Dialog.Close>
+        <Dialog.Content className="forge-studio" data-view={view}>
+          <input type="file" hidden ref={importRef} accept=".zip,.json,.html,.css,.js,.ts,.tsx,.jsx,.md,.txt,.svg" onChange={e => void importProject(e)} />
+          <header className="forge-header">
+            <Flame className="forge-logo" aria-hidden />
+            <div className="forge-brand">
+              <Dialog.Title>VVVion Forge</Dialog.Title>
+              <Dialog.Description>{ui.local}</Dialog.Description>
+            </div>
+            {models.length > 0 && <select aria-label={t.model} className={control + " forge-model"} disabled={locked} value={model} onChange={e => setModelChoice(e.target.value)}>
+              {models.map(item => <option key={item.name} value={item.name}>{item.displayName || item.name}{item.premiumOnly ? " · " + stateCopy.premium : ""}</option>)}
+            </select>}
+            <div className="forge-desktop-export">{exportTools}</div>
+            <Dialog.Close className={control} aria-label={t.close}><X aria-hidden /></Dialog.Close>
           </header>
-          <div className="grid min-h-64 flex-1 grid-cols-1 gap-2 lg:grid-cols-[12rem_1fr]">
-            <section aria-label={t.files} className="min-w-0 rounded-2xl border border-line bg-elev p-2">
-              <p className="p-2 text-sm font-semibold">{t.files}</p>
-              <div className="flex gap-1 overflow-x-auto lg:flex-col">{files.map(file => (
-                <button type="button" key={file.path} aria-pressed={current.path === file.path} title={file.path}
-                  className={control + " shrink-0 text-left aria-pressed:bg-fg aria-pressed:text-bg"}
-                  onClick={() => { setActive(file.path); setView("source"); }}>
-                  <FileCode2 className="size-4 shrink-0" aria-hidden /><span className="max-w-[10rem] truncate">{file.path}</span>
-                </button>
-              ))}</div>
-              <form className="mt-2 flex gap-1" onSubmit={addFile}>
-                <input aria-label={t.filename} maxLength={100} className="min-w-0 flex-1 rounded-xl border border-line bg-bg p-2 text-xs" placeholder={t.filename} value={fileName} onChange={e => setFileName(e.target.value)} disabled={locked || files.length >= MAX_FORGE_FILES}/>
-                <button className={control} aria-label={t.add} disabled={locked || !fileName.trim() || files.length >= MAX_FORGE_FILES}><Plus className="size-4" aria-hidden /></button>
+          <div className="forge-workspace">
+            <section className="forge-files" aria-label={t.files}>
+              <h3>{t.files}</h3>{filesBar}
+              <form className="forge-file-form" onSubmit={addFile}>
+                <input aria-label={renaming ? ui.rename : t.filename} maxLength={100} placeholder={t.filename} value={fileName} onChange={e => setFileName(e.target.value)} disabled={locked || (!renaming && files.length >= MAX_FORGE_FILES)}/>
+                <button className={control} aria-label={renaming ? ui.rename : t.add} disabled={locked || !fileName.trim() || (!renaming && files.length >= MAX_FORGE_FILES)}>{renaming ? "↵" : <Plus aria-hidden />}</button>
+                {renaming && <button type="button" className={control} aria-label={t.discard} onClick={() => {setRenaming(false); setFileName("");}}><X aria-hidden /></button>}
               </form>
+              <p className="forge-privacy">{ui.privacy}</p>
             </section>
-            <section className="flex min-h-0 min-w-0 flex-col rounded-2xl border border-line bg-elev">
-              <div className="flex flex-wrap items-center gap-1 border-b border-line p-2">
-                <button type="button" className={control + " aria-pressed:bg-fg aria-pressed:text-bg"} aria-pressed={view === "source"} onClick={() => setView("source")}><Code2 className="size-4" aria-hidden />{t.source}</button>
-                <button type="button" className={control + " aria-pressed:bg-fg aria-pressed:text-bg"} aria-pressed={view === "preview"} onClick={() => setView("preview")}><Eye className="size-4" aria-hidden />{t.preview}</button>
-                <button type="button" className={control} disabled={locked || files.length < 2} onClick={() => write(files.filter(file => file.path !== current.path))}>{t.remove}</button>
-                {undo && <button type="button" className={control} disabled={locked} onClick={() => {setFiles(undo);setUndo(null);}}><RotateCcw className="size-4" aria-hidden />{t.revert}</button>}
-              </div>
-              {view === "source" ? (
-                <textarea aria-label={current.path} spellCheck={false} maxLength={8_000}
-                  className="min-h-40 w-full flex-1 resize-none bg-transparent p-3 font-mono text-sm leading-relaxed"
-                  readOnly={locked} value={current.content}
-                  onChange={e => write(files.map(file => file.path === current.path ? { ...file, content: e.target.value } : file))} />
-              ) : (
-                <><p className="px-3 py-1 text-xs text-muted">{t.static}</p><iframe title={t.preview} sandbox="" referrerPolicy="no-referrer" srcDoc={preview} className="min-h-40 w-full flex-1 rounded-b-2xl bg-white" /></>
+            <section className="forge-editor">
+              <nav className="forge-tabs" aria-label={t.tag}>
+                <button type="button" className={control} aria-pressed={view === "source"} onClick={() => setView("source")}>{t.source}</button>
+                <button type="button" className={control} aria-pressed={view === "diff"} onClick={() => setView("diff")}>{ui.diff}{proposal ? " (" + proposal.files.length + ")" : ""}</button>
+                <button type="button" className={control + " forge-mobile-only"} aria-pressed={view === "preview"} onClick={() => setView("preview")}><Eye aria-hidden />{t.preview}</button>
+              </nav>
+              {view !== "diff" ? <>
+                <div className="forge-file-actions">
+                  <code title={current.path}>{current.path}</code>
+                  <button type="button" className={control} disabled={locked} onClick={() => {setRenaming(true);setFileName(current.path);}}>{ui.rename}</button>
+                  <button type="button" className={control} disabled={locked || files.length < 2} onClick={() => write(files.filter(file => file.path !== current.path))}><X aria-hidden /><span>{t.remove}</span></button>
+                </div>
+                <div className="forge-source">
+                  <pre aria-hidden>{current.content.split("\n").map((_, index) => index + 1).join("\n")}</pre>
+                  <div className="forge-code" data-highlighted={Boolean(syntax)} key={current.path}>
+                    <pre aria-hidden className="forge-highlight" dangerouslySetInnerHTML={{__html:syntax}} />
+                    <textarea aria-label={current.path} spellCheck={false} autoCapitalize="off" autoCorrect="off" wrap="off" maxLength={8_000} readOnly={locked} value={current.content}
+                      onScroll={e => {
+                        const src = e.currentTarget;
+                        const highlight = src.previousElementSibling;
+                        const gutter = src.parentElement?.previousElementSibling;
+                        if (highlight) { highlight.scrollTop = src.scrollTop; highlight.scrollLeft = src.scrollLeft; }
+                        if (gutter) gutter.scrollTop = src.scrollTop;
+                      }}
+                      onChange={e => write(files.map(file => file.path === current.path ? { ...file, content: e.target.value } : file))} />
+                  </div>
+                </div>
+              </> : (
+                <div className="forge-review">
+                  <header><h3>{t.review}</h3>{proposal && <div><button type="button" className={control} onClick={() => discard()}>{t.discard}</button><button type="button" className={control + " forge-primary"} onClick={() => apply()}>{t.apply}</button></div>}</header>
+                  <p role="status">{proposal?.summary || "—"}</p>
+                  {proposal?.files.map(file => {
+                    const previous = files.find(old => old.path.toLowerCase() === file.path.toLowerCase());
+                    const diff = forgeDiff(previous?.content ?? "", file.content);
+                    return <details key={file.path} open className="forge-diff-file"><summary>{file.path} <span>−{diff.removed.length} +{diff.added.length}</span></summary>
+                      <pre>{diff.removed.map((line,i) => <span className="forge-del" key={"d"+i}><i>{diff.start+i}</i>− {line}{"\n"}</span>)}{diff.added.map((line,i) => <span className="forge-add" key={"a"+i}><i>{diff.start+i}</i>+ {line}{"\n"}</span>)}</pre>
+                      {proposal.files.length > 1 && <footer><button type="button" className={control} onClick={() => discard(file.path)}>{t.discard}: {file.path}</button><button type="button" className={control} onClick={() => apply(file.path)}>{t.apply}: {file.path}</button></footer>}
+                    </details>;
+                  })}
+                </div>
               )}
+              <div className="forge-undo"><button type="button" className={control} disabled={locked || !undo.length} onClick={undoLast}><RotateCcw aria-hidden />{t.revert}</button></div>
+            </section>
+            <section className="forge-preview" aria-label={t.preview}>
+              <header><h3>{t.preview}</h3>
+                <button type="button" className={control} aria-pressed={viewport === "desktop"} onClick={() => setViewport("desktop")}>{ui.desktop}</button>
+                <button type="button" className={control} aria-pressed={viewport === "mobile"} onClick={() => setViewport("mobile")}>{ui.mobile}</button>
+                <button type="button" className={control} aria-label={ui.refresh} onClick={() => setRevision(n=>n+1)}><RotateCcw aria-hidden /></button>
+              </header>
+              <div className="forge-frame" ref={frameRef}>
+                <div className="forge-viewport" style={{width:frameWidth * scale}}>
+                  <iframe key={revision} title={t.preview} sandbox="" referrerPolicy="no-referrer" srcDoc={preview}
+                    style={{width:frameWidth,height:Math.max(1, frameSize.height / scale),transform:"scale(" + scale + ")"}} />
+                </div>
+              </div>
+              <p>{t.static}</p>
+            </section>
+            <section className="forge-prompt">
+              {summary && <p className="forge-result" role="status">{summary}</p>}
+              {error && <p className="forge-result" role="alert">{error}</p>}
+              {modelList.state === "loading" && <p className="forge-result" role="status">{stateCopy.busy}</p>}
+              {modelList.state !== "loading" && models.length === 0 && <div className="forge-manual" aria-live="polite">
+                <div><strong>{ui.manual}</strong><p>{modelList.state === "ready" ? stateCopy.empty : stateCopy.failed}</p></div>
+                <button type="button" className={control} aria-label={stateCopy.retry} onClick={refresh}><RotateCcw aria-hidden /></button>
+              </div>}
+              {models.length > 0 && <form onSubmit={ask}>
+                <textarea aria-label={t.task} placeholder={t.task} title={t.privacy} rows={2} maxLength={2_000} value={task} onChange={e => setTask(e.target.value)} disabled={locked} />
+                {busy ? <button type="button" className={control} onClick={() => run.current?.abort()}><Square aria-hidden />{t.stop}</button> :
+                  <button className={control + " forge-primary"} disabled={locked || !task.trim() || !model}><ArrowUp aria-hidden />{t.run}</button>}
+              </form>}
+              {busy && <p className="forge-result" role="status">{t.waiting}</p>}
             </section>
           </div>
-          {proposal && (
-            <section aria-label={t.review} className="my-2 max-h-[45vh] shrink-0 overflow-auto rounded-2xl border border-line bg-elev p-3">
-              <h3 className="mb-1 text-sm font-semibold">{t.review}</h3><p className="whitespace-pre-wrap break-words text-sm">{proposal.summary}</p>
-              {proposal.files.map(file => {
-                const previous = files.find(old => old.path.toLowerCase() === file.path.toLowerCase());
-                const diff = forgeDiff(previous?.content ?? "", file.content);
-                return <details key={file.path} className="mt-2 rounded-xl border border-line p-2"><summary className="cursor-pointer text-sm">{file.path} · −{diff.removed.length} +{diff.added.length}</summary><pre className="mt-2 overflow-auto text-xs leading-relaxed">@@ {diff.start} @@{"\n"}{diff.removed.map(line => "− " + line + "\n")}{diff.added.map(line => "+ " + line + "\n")}</pre></details>;
-              })}
-              <div className="mt-2 flex gap-2"><button type="button" className={control + " bg-fg text-bg"} onClick={apply}>{t.apply}</button><button type="button" className={control} onClick={() => setProposal(null)}>{t.discard}</button></div>
-            </section>
-          )}
-          {summary && <p className="mt-2 max-h-28 overflow-auto whitespace-pre-wrap break-words rounded-xl border border-line p-2 text-sm" role="status">{summary}</p>}
-          {error && <p className="mt-2 text-sm text-danger" role="alert">{error}</p>}
-          {modelList.state === "loading" && <p className="mt-2 rounded-2xl border border-line bg-elev p-3 text-sm text-muted" role="status">{stateCopy.busy}</p>}
-          {modelList.state !== "loading" && models.length === 0 && (
-            <section className="mt-2 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-elev p-3" aria-live="polite">
-              <div>
-                <p className="text-sm font-semibold">{modelList.state === "ready" ? stateCopy.empty : stateCopy.failed}</p>
-                {modelList.state === "ready" && <p className="mt-1 text-xs text-muted">{stateCopy.hint}</p>}
-              </div>
-              <button type="button" className={control} onClick={refresh}><RotateCcw className="size-4" aria-hidden />{stateCopy.retry}</button>
-            </section>
-          )}
-          {models.length > 0 && <form className="mt-2 flex flex-wrap items-end gap-2" onSubmit={ask}>
-            <textarea aria-label={t.task} placeholder={t.task} rows={2} maxLength={2_000}
-              className="min-w-[12rem] flex-1 resize-none rounded-xl border border-line bg-elev p-2 text-sm" value={task} onChange={e => setTask(e.target.value)} disabled={locked} />
-            {busy ? <button type="button" className={control} onClick={() => run.current?.abort()}><Square className="size-4" aria-hidden />{t.stop}</button> :
-              <button className={control + " bg-fg text-bg"} disabled={locked || !task.trim() || !model}><Send className="size-4" aria-hidden />{t.run}</button>}
-          </form>}
-          {busy && <p className="mt-1 text-xs text-muted" role="status">{t.waiting}</p>}
-          <footer className="mt-2 flex flex-wrap items-center gap-1">
-            <input type="file" hidden ref={importRef} accept=".json,application/json" onChange={e => void importProject(e)} />
-            <button type="button" className={control} disabled={locked} onClick={() => importRef.current?.click()}><Upload className="size-4" aria-hidden />{t.import}</button>
-            <button type="button" className={control} onClick={() => downloadChatFile("vvvion-forge.json", JSON.stringify({ version: 1, files }, null, 2), "application/json")}><Download className="size-4" aria-hidden />{t.export}</button>
-            <button type="button" className={control} disabled={!files.some(file => file.path === "index.html")} onClick={() => downloadChatFile("index.html", forgePreviewHtml(files, document), "text/html")}><Download className="size-4" aria-hidden />{t.html}</button>
-            <p className="py-2 text-xs text-muted">{t.privacy}</p>
-          </footer>
+          <footer className="forge-mobile-export">{exportTools}</footer>
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
