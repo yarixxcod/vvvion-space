@@ -1,3 +1,4 @@
+import { isPremium } from "@/lib/social/premium";
 import { FORGE_SYSTEM, readForgeSnapshot } from "@/lib/forge-project";
 import { CHAT_REACTION_PROMPT, peelModelReaction, type ChatReaction } from "@/lib/ai/question-like";
 import { modelReactionStream } from "@/lib/ai/model-reaction-stream";
@@ -1178,6 +1179,7 @@ async function handleChatRequest(request: Request, verified?: { mobileActorId: s
 		// Keep the same builtin rate limit, entitlement and quota path.
 		const actor = verified ? verified.mobileActorId : (await getSessionUser())?.id;
 		if (!actor) return json(401, { message: "Войдите в VVVion, чтобы открыть Forge." });
+		if (!await isPremium(actor)) return json(403, { message: "Для Forge нужен VVVion Premium." });
 		const turn = Array.isArray(body.messages) && body.messages.length === 1 ? body.messages[0] as MessageIn | null : null;
 		const snapshot = turn?.role === "user" ? readForgeSnapshot(turn.content) : null;
 		if (!snapshot) return json(400, { message: "Некорректный снимок проекта Forge." });

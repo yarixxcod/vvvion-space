@@ -8,7 +8,7 @@ import { getSql, withTransaction } from "@/lib/db";
 import { authMiddleware } from "@/lib/auth/middleware";
 import { assertActive, assertAdmin, loadAccess, type Access } from "@/lib/social/access";
 import { lockMemberAdministration } from "@/lib/social/admin-members.server";
-import { grantPremium, revokePremium } from "@/lib/social/premium";
+import { isPremium, grantPremium, revokePremium } from "@/lib/social/premium";
 
 export type { Access };
 
@@ -372,6 +372,7 @@ export const listForgeModels = createServerFn({ method: "GET" })
     setResponseHeader("Cache-Control", "private, no-store");
     await assertActive(context.userId);
     const sql = await getSql();
+    if (!await isPremium(context.userId)) throw new Error("VVVion Premium");
     const enabled = await sql<{ name: string }>`
       select name from catalog_models where forge_enabled and lower(name) not like 'service:%'
     `;

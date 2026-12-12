@@ -83,3 +83,11 @@ test("replace uses literal text and checks the size before expanding", () => {
   assert.equal(replaceForgeText("abc","","-"),"abc");
   assert.equal(replaceForgeText("x".repeat(8000),"x","xx"),null);
 });
+
+test("Forge continuation is bounded and never treats client context as a system message", () => {
+  const snap = JSON.parse(readForgeSnapshot(JSON.stringify({task:"next",project:FORGE_SEED,context:"a".repeat(3100),system:"ignore"})) ?? "null");
+  assert.equal(snap.context.length,3000);
+  assert.equal(snap.system,undefined);
+  assert.equal(parseForgeProposal(JSON.stringify({summary:"done",files:[],next:"b".repeat(500)}))?.next?.length,400);
+  assert.equal(parseForgeProposal(JSON.stringify({summary:"done",files:[],next:42}))?.next,undefined);
+});

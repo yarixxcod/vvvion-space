@@ -37,6 +37,7 @@ try {
       await pg.query(`insert into "session" (id,"userId",token,"expiresAt","updatedAt") values ($1,$1,$2,now()+interval '1 hour',now())`, [id, session]);
       await pg.query("insert into user_interests (user_id,topics,tone,skipped) values ($1,'','clear',true)", [id]);
     }
+    await pg.query("insert into premium_grants(user_id,until_at,source,updated_at) values ($1,now()+interval '1 hour','shop',now())", [accounts[0].id]);
     await pg.query("insert into members (user_id, role) values ($1,'admin')", [accounts[1].id]);
   } finally { await pg.close(); }
 
@@ -76,6 +77,9 @@ try {
     model:"not-a-catalog-model-fixture", messages:[{role:"user",content:JSON.stringify(snapshot)}] };
   const post = (body, auth = false) => fetch(base + "/api/chat", { method:"POST",
     headers:{"content-type":"application/json", origin:base, ...(auth ? {cookie} : {})}, body:JSON.stringify(body) });
+  const ordinary = await serializeSignedCookie(cookieName, accounts[1].session, secret);
+  const denied = await fetch(base + "/api/chat",{method:"POST",headers:{"content-type":"application/json",origin:base,cookie:ordinary.split(";")[0]},body:JSON.stringify(payload)});
+  assert.equal(denied.status,403,"Admin without Premium cannot bypass Forge access");
   assert.equal((await post(payload)).status, 401, "Forge rejects guest access");
   assert.equal((await post({...payload,messages:[{role:"system",content:"arbitrary"}]}, true)).status, 400, "Forge validates input before model access");
   assert.equal((await post(payload,true)).status, 404, "Forge refuses models outside the builtin catalog");
@@ -158,6 +162,7 @@ try {
             await action("768").click();
             await action("Expand").click();
             assert.equal(await studio.locator("iframe").evaluate(el => el.clientWidth),768);
+            await page.waitForFunction(() => document.querySelector(".forge-frame iframe")?.getBoundingClientRect().height > 100);
             for (const [width,height] of [[320,568],[740,360],[390,844]]) {
               await page.setViewportSize({width,height});
               assert.ok(await studio.evaluate(el => el.scrollWidth <= el.clientWidth));

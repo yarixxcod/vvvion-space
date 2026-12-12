@@ -1,5 +1,6 @@
 import * as Dialog from "@radix-ui/react-dialog";
-import { Search, Undo2, Redo2, Maximize2, Minimize2, Trash2, ChevronDown, ArrowUp, Download, Eye, FileCode2, Flame, Plus, RotateCcw, Square, Upload, X } from "lucide-react";
+import { starters, useForgeLibrary } from "./forge-library";
+import { FolderOpen, Search, Undo2, Redo2, Maximize2, Minimize2, Trash2, ChevronDown, ArrowUp, Download, Eye, FileCode2, Plus, RotateCcw, Square, Upload, X } from "lucide-react";
 import hljs from "highlight.js/lib/core";
 import cssSyntax from "highlight.js/lib/languages/css";
 import jsSyntax from "highlight.js/lib/languages/javascript";
@@ -15,6 +16,11 @@ import "./forge.css";
 import { useLang } from "@/lib/lang";
 import { listForgeModels } from "@/lib/social/admin";
 
+const libraryText = {
+  ru:{projects:"Проекты",new:"Новый проект",recent:"Недавние",history:"Диалог",draft:"Черновик",saving:"Сохранение…",saved:"На диске",error:"Ошибка диска",full:"Диск заполнен",conflict:"Файл изменён или удалён",copy:"Сохранить копию",save:"Сохранить",more:"Ещё",info:"Файлы и последние 20 запросов сохраняются на Диске. Модель получает код и недавний контекст. Не добавляй секреты.",auto:"Auto · до 4 запросов с применением правок",only:"Без запуска кода · исходник в ZIP"},
+  en:{projects:"Projects",new:"New project",recent:"Recent",history:"Conversation",draft:"Draft",saving:"Saving…",saved:"On disk",error:"Disk error",full:"Disk full",conflict:"File changed or deleted",copy:"Save a copy",save:"Save",more:"More",info:"Files and the last 20 turns use your Disk. Your model receives code and recent context. Never add secrets.",auto:"Auto · apply edits in up to 4 requests",only:"Source only · download ZIP to run"},
+  kk:{projects:"Жобалар",new:"Жаңа жоба",recent:"Соңғы жобалар",history:"Диалог",draft:"Нобай",saving:"Сақталуда…",saved:"Дискіде",error:"Диск қатесі",full:"Диск толды",conflict:"Файл өзгертілді немесе жойылды",copy:"Көшірмені сақтау",save:"Сақтау",more:"Тағы",info:"Файлдар мен соңғы 20 сұрау Дискіде сақталады. Модель код пен соңғы мәтінді алады. Құпия деректерді қоспаңыз.",auto:"Auto · 4 сұрауға дейін автоматты өзгерту",only:"Код іске қосылмайды · ZIP"},
+};
 const labels = {
   ru: {tag:"Лаборатория кода", close:"Закрыть", model:"Модель VVVion", source:"Код", preview:"Просмотр", task:"Что изменить?", run:"Предложить правки", stop:"Остановить", waiting:"Модель готовит предложение…", files:"Файлы", add:"Новый файл", remove:"Удалить файл", import:"Импорт", export:"Проект", html:"Скачать HTML", revert:"Отменить правки", review:"Проверка правок", apply:"Применить", discard:"Отклонить", noModel:"Нет доступных моделей VVVion.", error:"Не удалось получить правки. Попробуй ещё раз.", invalid:"Модель не вернула подходящий набор правок.", limit:"Проверь путь или размер проекта. До 8 файлов, 8 тыс. символов на файл и 16 тыс. на проект.", privacy:"Файлы и история живут только во вкладке. Для ответа выбранная модель получит файлы проекта. Не добавляй секреты.", static:"Статический просмотр: без скриптов, форм и сети.", proposal:"Предложение модели", filename:"Например, src/main.ts"},
   en: {tag:"Code lab", close:"Close", model:"VVVion model", source:"Code", preview:"Preview", task:"What should change?", run:"Propose changes", stop:"Stop", waiting:"Preparing a proposal…", files:"Files", add:"New file", remove:"Remove file", import:"Import", export:"Project", html:"Download HTML", revert:"Undo changes", review:"Review changes", apply:"Apply", discard:"Reject", noModel:"No VVVion models available.", error:"Couldn't get a proposal. Try again.", invalid:"The model didn't return a usable proposal.", limit:"Check the path or project size. Up to 8 files, 8,000 characters per file and 16,000 per project.", privacy:"Files and history live in this tab only. Your selected model gets the project files. Never include secrets.", static:"Static preview: no scripts, forms, or network.", proposal:"Model proposal", filename:"For example, src/main.ts"},
@@ -86,8 +92,12 @@ export function Forge({ open, owner, onOpenChange }: { open: boolean; owner: str
   const page = forgePage(files, selectedPage);
   const pagePath = page?.path ?? "";
   const [viewport, setViewport] = useState<"desktop" | "mobile" | "tablet">(() => typeof window !== "undefined" && window.matchMedia("(max-width: 859px)").matches ? "mobile" : "desktop");
-  const [frameSize, setFrameSize] = useState({width:0,height:0});
-  const frameRef = useRef<HTMLDivElement>(null);
+  const [frameSize, setFrameSize] = useState({width:0,height:640});
+  const [frame, setFrame] = useState<HTMLDivElement|null>(null);
+  const [panel,setPanel] = useState(false);
+  const [auto,setAuto] = useState(false);
+  const [step,setStep] = useState(0);
+  const words = libraryText[lang];
   const frameWidth = viewport === "desktop" ? 1280 : viewport === "tablet" ? 768 : 390;
   const scale = frameSize.width ? Math.min(frameSize.width / frameWidth, 1) : 1;
   const [revision, setRevision] = useState(0);
@@ -113,28 +123,36 @@ export function Forge({ open, owner, onOpenChange }: { open: boolean; owner: str
     try { return hljs.highlight(current.content, {language,ignoreIllegals:true}).value; } catch { return ""; }
   }, [current.path, current.content]);
   const [importing, setImporting] = useState(false);
-  const locked = busy || Boolean(proposal) || importing;
+  const book = useForgeLibrary(storageKey,files,next => {
+    setFiles(next); setActive(next[0].path); setSelectedPage(""); setView("source");
+    setSearching(false); setRenaming(false); setFileName(""); setSummary(""); setTask("");
+    setError(""); setUndo([]); setRedo([]); typing.current.path=""; setPanel(false);
+  });
+  const locked = busy || Boolean(proposal) || importing || book.loading;
+  const diskProblem = ["error","full","conflict"].includes(book.status);
 
   useEffect(() => () => run.current?.abort(), []);
   useEffect(() => {
-    const el = frameRef.current;
-    if (!open || !el) return;
-    const observer = new ResizeObserver(([entry]) => {
-      const {width,height} = entry.contentRect;
-      if (width > 0 && height > 0) setFrameSize({width,height});
-    });
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [open]);
+    if (!frame || !open) return;
+    function measure() {
+      if (!frame) return;
+      const width = frame.clientWidth - 20;
+      const height = frame.clientHeight - 20;
+      if (width > 0 && height > 0) setFrameSize(old =>
+        old.width === width && old.height === height ? old : {width,height});
+    }
+    measure();
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    observer?.observe(frame);
+    window.addEventListener("resize",measure);
+    const raf = requestAnimationFrame(measure);
+    return () => { cancelAnimationFrame(raf); observer?.disconnect(); window.removeEventListener("resize",measure); };
+  }, [open,frame,view,expanded,revision]);
   useEffect(() => {
     if (!open) return;
-    const timer = window.setTimeout(() => setPreview(forgePreviewHtml(files, document, pagePath)), 150);
+    const timer = window.setTimeout(() => setPreview(forgePreviewHtml(files, document, pagePath)), 120);
     return () => window.clearTimeout(timer);
   }, [files, open, revision, pagePath]);
-
-  useEffect(() => {
-    try { sessionStorage.setItem(storageKey, JSON.stringify(files)); } catch { /* storage disabled */ }
-  }, [files, storageKey]);
 
   function snapshot() {
     return {files, active:current.path, page:pagePath};
@@ -225,10 +243,8 @@ export function Forge({ open, owner, onOpenChange }: { open: boolean; owner: str
           }
           return forgePath(file.name) ? readForgeFiles([{path:file.name, content:raw}]) : null;
         });
-      if (!checked || !write(checked)) throw new Error();
-      setSelectedPage(""); setRenaming(false); setFileName(""); setView("source");
-      setActive(checked[0].path);
-      setSummary("");
+      if (!checked) throw new Error();
+      await book.switchTo(file.name.replace(/\.zip$/i,"") || "Import","",checked);
     } catch { setError(t.limit); } finally { setImporting(false); }
   }
 
@@ -236,15 +252,26 @@ export function Forge({ open, owner, onOpenChange }: { open: boolean; owner: str
     event.preventDefault();
     const request = task.trim();
     if (!model || !request || locked || run.current) return;
-    const snapshot = JSON.stringify({ task: request, project: files });
-    if (snapshot.length > 22_000) { setError(t.limit); return; }
+    let project = files;
+    let pending = "";
+    const turns = book.history.slice(-4);
+    const limit = auto ? 4 : 1;
     const controller = new AbortController();
     run.current = controller;
     setBusy(true);
     setError("");
     setSummary("");
-    let buffer = "", failure = "";
+    let failure = "";
     try {
+      for (let index=0; index<limit; index++) {
+      if (controller.signal.aborted) return;
+      setStep(index+1);
+      let buffer = "";
+      const context = JSON.stringify({active:current.path,mode:auto ? "Auto" : "Review",step:index+1,remaining:limit-index-1,pending,
+        recent:turns.slice(-4).map(turn => [turn.task.slice(0,200),turn.summary.slice(0,260)])});
+      let snapshot = JSON.stringify({task:request, project, context});
+      if (snapshot.length > 22000) snapshot = JSON.stringify({task:request,project});
+      if (snapshot.length > 22000) throw new Error(t.limit);
       await streamChat({
         scope: "forge", kind: "builtin", baseUrl: "", apiKey: "", extraHeaders: [], chatPath: "",
         model, messages: [{ role: "user", content: snapshot }],
@@ -261,10 +288,24 @@ export function Forge({ open, owner, onOpenChange }: { open: boolean; owner: str
       if (failure) throw new Error(failure);
       if (controller.signal.aborted) return;
       const suggested = parseForgeProposal(buffer);
-      if (!suggested || (suggested.files.length > 0 && !mergeForgeFiles(files, suggested.files))) throw new Error(t.invalid);
-      if (suggested.files.length) { setProposal(suggested); setView("diff"); }
-      else setSummary(suggested.summary);
+      if (!suggested) throw new Error(t.invalid);
+      const merged = suggested.files.length ? mergeForgeFiles(project,suggested.files) : project;
+      if (!merged) throw new Error(t.limit);
+      const turn = {task:index ? pending : request,summary:suggested.summary};
+      turns.push(turn);
+      if (index===0 && book.name==="Forge") book.setName(request.slice(0,42));
+      book.setHistory(old => [...old.slice(-19),turn]);
       setTask("");
+      if (!auto && suggested.files.length) { setProposal(suggested); setView("diff"); break; }
+      setSummary(suggested.summary);
+      if (JSON.stringify(merged) === JSON.stringify(project)) break;
+      if (index===0) checkpoint();
+      project = merged;
+      setFiles(project);
+      if (!suggested.next || suggested.next === pending) break;
+      pending = suggested.next;
+      if (index===limit-1) setTask(pending);
+      }
     } catch (caught) {
       if (!controller.signal.aborted || failure) {
         setError(failure || (caught instanceof Error ? caught.message : t.error));
@@ -280,7 +321,7 @@ export function Forge({ open, owner, onOpenChange }: { open: boolean; owner: str
   }
 
   function changeOpen(next: boolean) {
-    if (!next) run.current?.abort();
+    if (!next) { run.current?.abort(); void book.flush(); }
     onOpenChange(next);
   }
 
@@ -330,11 +371,12 @@ export function Forge({ open, owner, onOpenChange }: { open: boolean; owner: str
         <Dialog.Overlay className="fixed inset-0 z-[110] bg-black/65" />
         <Dialog.Content className="forge-studio" data-view={view} data-expanded={expanded}
           onEscapeKeyDown={event => {
-            if (expanded) { event.preventDefault(); setExpanded(false); }
+            if (panel) { event.preventDefault(); setPanel(false); }
+            else if (expanded) { event.preventDefault(); setExpanded(false); }
             else if (searching) { event.preventDefault(); setSearching(false); }
           }}
           onKeyDown={event => {
-            if (!(event.ctrlKey || event.metaKey) || expanded || view === "diff") return;
+            if (!(event.ctrlKey || event.metaKey) || panel || expanded || view === "diff") return;
             const key = event.key.toLowerCase();
             if (key === "f" && view === "source") {
               event.preventDefault();
@@ -348,10 +390,10 @@ export function Forge({ open, owner, onOpenChange }: { open: boolean; owner: str
           }}>
           <input type="file" hidden ref={importRef} accept=".zip,.json,.html,.css,.js,.ts,.tsx,.jsx,.md,.txt,.svg" onChange={e => void importProject(e)} />
           <header className="forge-header">
-            <Flame className="forge-logo" aria-hidden />
+            <button type="button" title={words.projects} aria-label={words.projects} className={control} aria-pressed={panel} onClick={() => {setPanel(!panel); if (!panel) void book.list();}}><FolderOpen aria-hidden /></button>
             <div className="forge-brand">
               <Dialog.Title>VVVion Forge</Dialog.Title>
-              <Dialog.Description>{ui.local}</Dialog.Description>
+              <Dialog.Description>{words[book.status]}</Dialog.Description>
             </div>
             {models.length > 0 && <select aria-label={t.model} className={control + " forge-model"} disabled={locked} value={model} onChange={e => setModelChoice(e.target.value)}>
               {models.map(item => <option key={item.name} value={item.name}>{item.displayName || item.name}{item.premiumOnly ? " · " + stateCopy.premium : ""}</option>)}
@@ -359,15 +401,38 @@ export function Forge({ open, owner, onOpenChange }: { open: boolean; owner: str
             <div className="forge-desktop-export">{exportTools}</div>
             <Dialog.Close className={control} aria-label={t.close}><X aria-hidden /></Dialog.Close>
           </header>
-          <div className="forge-workspace">
+          {panel && <section className="forge-shelf">
+            <header><h3>{words.projects}</h3><button type="button" className={control} aria-label={words.projects+" ×"} onClick={()=>setPanel(false)}><X aria-hidden /></button></header>
+            <div className="forge-name">
+              <input aria-label={words.projects} disabled={locked} value={book.name} maxLength={50} onChange={e=>book.setName(e.target.value)} />
+              <button type="button" className={control} disabled={locked} onClick={()=>void book.flush(true,book.status==="conflict").then(ok=>{if(ok) void book.list();})}>{book.status==="conflict"?words.copy:words.save}</button>
+            </div>
+            <p>{words[book.status]} · {words.info}</p>
+            <h3>{words.new}</h3>
+            <div className="forge-presets">{Object.keys(starters).map(key=><button key={key} className={control} disabled={locked} onClick={()=>void book.switchTo(key)}>{key}</button>)}</div>
+            <h3>{words.recent}</h3>
+            {book.listError && <button className={control} onClick={()=>void book.list()}>{words.error} · {stateCopy.retry}</button>}
+            {book.entries.map(entry=><button key={entry.id} className={control+" forge-entry"} disabled={locked} onClick={()=>void book.switchTo(null,entry.id)}>
+              <span>{entry.name.replace(/\.forge\.json$/,"")}</span>
+              <small>{new Date(entry.date).toLocaleDateString(lang)} · {Math.ceil(entry.bytes/1024)} KB</small>
+            </button>)}
+            {book.more && <button className={control} onClick={()=>void book.list(book.entries.length)}>{words.more}</button>}
+            {book.history.length>0 && <h3>{words.history}</h3>}
+            {book.history.slice().reverse().map((turn,i)=><details key={i}><summary>{turn.task}</summary><p>{turn.summary}</p></details>)}
+          </section>}
+          <div className="forge-workspace" inert={panel}>
             <section className="forge-files" aria-label={t.files}>
+              <div className="forge-quick">
+                <button className={control} disabled={locked} onClick={()=>{setPanel(true);void book.list();}}>+ {words.projects}</button>
+                {Object.keys(starters).map(key=><button key={key} className={control} disabled={locked} onClick={()=>void book.switchTo(key)}>{key}</button>)}
+              </div>
               <h3>{t.files} · {files.length}/{MAX_FORGE_FILES}</h3>{filesBar}
               <form className="forge-file-form" onSubmit={addFile}>
                 <input aria-label={renaming ? ui.rename : t.filename} maxLength={100} placeholder={t.filename} value={fileName} onChange={e => setFileName(e.target.value)} disabled={locked || (!renaming && files.length >= MAX_FORGE_FILES)}/>
                 <button className={control} aria-label={renaming ? ui.rename : t.add} disabled={locked || !fileName.trim() || (!renaming && files.length >= MAX_FORGE_FILES)}>{renaming ? "↵" : <Plus aria-hidden />}</button>
                 {renaming && <button type="button" className={control} aria-label={t.discard} onClick={() => {setRenaming(false); setFileName("");}}><X aria-hidden /></button>}
               </form>
-              <p className="forge-privacy">{ui.privacy}</p>
+              <p className="forge-privacy">{words.info}</p>
             </section>
             <nav className="forge-tabs" aria-label={t.tag}>
                 <button type="button" className={control} aria-pressed={view === "source"} onClick={() => setView("source")}>{t.source}</button>
@@ -441,15 +506,17 @@ export function Forge({ open, owner, onOpenChange }: { open: boolean; owner: str
                   </select> : <code>{pagePath}</code>}
                 <span>{Math.round(scale * 100)}%</span>
               </div> : <p>{copy.missing}</p>}
-              <div className="forge-frame" ref={frameRef}>
-                <div className="forge-viewport" style={{width:frameWidth * scale}}>
+              <div className="forge-frame" ref={setFrame}>
+                {!page && <pre className="forge-fallback">{words.only}{"\n\n"}{current.content}</pre>}
+                <div className="forge-viewport" hidden={!page} style={{width:frameWidth * scale,height:"100%"}}>
                   <iframe key={revision} title={t.preview} sandbox="" referrerPolicy="no-referrer" srcDoc={preview}
-                    style={{width:frameWidth,height:Math.max(1, frameSize.height / scale),transform:"scale(" + scale + ")"}} />
+                    style={{width:frameWidth,height:Math.max(120, frameSize.height / scale),transform:"scale(" + scale + ")"}} />
                 </div>
               </div>
               <p>{t.static} {copy.css}</p>
             </section>
             <section className="forge-prompt">
+              {diskProblem && <button className={control} onClick={()=>{setPanel(true);void book.list();}}>{words[book.status]} · {words.projects}</button>}
               {summary && <p className="forge-result" role="status">{summary}</p>}
               {error && <p className="forge-result" role="alert">{error}</p>}
               {modelList.state === "loading" && <p className="forge-result" role="status">{stateCopy.busy}</p>}
@@ -458,11 +525,13 @@ export function Forge({ open, owner, onOpenChange }: { open: boolean; owner: str
                 <button type="button" className={control} aria-label={stateCopy.retry} onClick={refresh}><RotateCcw aria-hidden /></button>
               </div>}
               {models.length > 0 && <form onSubmit={ask}>
-                <textarea aria-label={t.task} placeholder={t.task} title={t.privacy} rows={2} maxLength={2_000} value={task} onChange={e => setTask(e.target.value)} disabled={locked} />
+                <button type="button" className={control+" forge-auto"} aria-label={words.auto} title={words.auto} aria-pressed={auto} disabled={locked} onClick={()=>setAuto(!auto)}>Auto</button>
+                <textarea aria-label={t.task} placeholder={t.task} title={words.info} rows={2} maxLength={2_000} value={task} onChange={e => setTask(e.target.value)} disabled={locked} />
                 {busy ? <button type="button" className={control} onClick={() => run.current?.abort()}><Square aria-hidden />{t.stop}</button> :
-                  <button className={control + " forge-primary"} disabled={locked || !task.trim() || !model}><ArrowUp aria-hidden />{t.run}</button>}
+                  <button aria-label={t.run} className={control + " forge-primary"} disabled={locked || !task.trim() || !model}><ArrowUp aria-hidden /><span>{t.run}</span></button>}
               </form>}
-              {busy && <p className="forge-result" role="status">{t.waiting}</p>}
+              {auto && models.length>0 && <p className="forge-result">{words.auto}</p>}
+              {busy && <p className="forge-result" role="status">{step} · {t.waiting}</p>}
             </section>
           </div>
           <footer className="forge-mobile-export">{exportTools}</footer>

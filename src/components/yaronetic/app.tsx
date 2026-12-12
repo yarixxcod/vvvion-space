@@ -556,6 +556,10 @@ export function App({
         onForge={!isPending && !banned ? () => {
           if (narrow) setSidebar(false);
           if (!hasAccount || !user) { setSignIn(true); return; }
+          if (!studio.premiumActive) {
+            toast(lang === "ru" ? "Forge доступен с VVVion Premium" : lang === "kk" ? "Forge үшін VVVion Premium қажет" : "Forge requires VVVion Premium");
+            return;
+          }
           setForgeOwner(user.id);
           setForgeOpen(true);
         } : undefined}
@@ -564,7 +568,7 @@ export function App({
         onDeleteAll={() => void studio.removeAllChats()}
         onGuestSignIn={studio.ready && !hasAccount && !isPending ? () => { if (narrow) setSidebar(false); setSignIn(true); } : undefined}
       />
-      {!isPending && !banned && hasAccount && forgeOwner && forgeOwner === user?.id && (
+      {!isPending && !banned && studio.premiumActive && hasAccount && forgeOwner && forgeOwner === user?.id && (
         <Suspense fallback={null}><Forge key={forgeOwner} owner={forgeOwner} open={forgeOpen} onOpenChange={setForgeOpen} /></Suspense>
       )}
       <div className="relative z-20 flex min-w-0 flex-1 flex-col">
