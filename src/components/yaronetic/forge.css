@@ -143,8 +143,8 @@
  .forge-files{padding:4px 9px}
  .forge-studio input:not([type=file]),.forge-prompt textarea,.forge-source textarea,.forge-source pre{font-size:16px}
  .forge-file-list button,.forge-tabs button,.forge-mobile-export button{min-height:40px}
- .forge-studio:has(.forge-code textarea:focus,.forge-search :focus) .forge-mobile-export{display:none}
- .forge-studio:has(.forge-code textarea:focus,.forge-search :focus) .forge-prompt:not(:has(.forge-result)){display:none}
+ .forge-studio:has(.forge-editor:focus-within,.forge-tabs:focus-within) .forge-mobile-export{display:none}
+ .forge-studio:has(.forge-editor:focus-within,.forge-tabs:focus-within) .forge-prompt:not(:has(.forge-result)){display:none}
 }
 @media(max-height:520px) and (max-width:859px){
  .forge-header,.forge-tabs,.forge-files,.forge-file-actions,.forge-undo{padding-block:2px}
