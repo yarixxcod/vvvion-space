@@ -25,6 +25,8 @@ const guest = new Map(Object.entries({
 }));
 const adminFiles = new Set(["lib/social/admin.ts", "lib/social/model-key-admin.ts", "lib/social/agent-prompt-admin.ts"]);
 const seen = new Set();
+const forgeCatalog = "lib/social/admin.ts:listForgeModels";
+let seenForgeCatalog = false;
 let count = 0;
 
 test("all declared TanStack server functions have server session checks or a reviewed guest contract", () => {
@@ -59,6 +61,15 @@ test("all declared TanStack server functions have server session checks or a rev
         if (!authenticated) {
           if (!guest.has(fn)) errors.push(`${fn}: requires server auth or a reviewed guest contract`);
           else seen.add(fn);
+        } else if (fn === forgeCatalog) {
+          // This redacted read is deliberately available to active members, not guests.
+          seenForgeCatalog = true;
+          const source = handler?.getText(file) ?? "";
+          if (!/\bawait assertActive\(context\.userId\)/.test(source)
+            || !/setResponseHeader\("Cache-Control", "private, no-store"\)/.test(source)
+            || !/\.map\(\(\{ name, displayName, premiumOnly \}\) => \(\{ name, displayName, premiumOnly \}\)\)/.test(source)) {
+            errors.push(`${fn}: missing active-account guard, no-store, or exact redacted fields`);
+          }
         } else if (adminFiles.has(path) && name !== "getAccess" && !/\bassertAdmin\(context\.userId\)/.test(handler?.getText(file) ?? "")) {
           errors.push(`${fn}: missing explicit admin guard`);
         }
@@ -68,6 +79,7 @@ test("all declared TanStack server functions have server session checks or a rev
     walk(file);
   }
   assert.deepEqual(errors, []);
+  assert.equal(seenForgeCatalog, true, "Forge member catalog contract must remain covered");
   assert.ok(count >= 280, `Unexpectedly small inventory: ${count}`);
   assert.deepEqual([...seen].sort(), [...guest.keys()].sort());
   console.log(`Reviewed server entry points: ${count} (${count - seen.size} with session middleware; ${seen.size} guest contracts)`);

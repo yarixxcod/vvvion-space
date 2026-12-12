@@ -32,6 +32,7 @@ async function fixture(t) {
     `create table catalog_models(name text primary key,display_name text,icon text default '',system_prompt text default '',base_url text,api_key text,created_at timestamptz default now(),api_enabled boolean not null default true);create table tts_models(name text primary key,display_name text,base_url text,api_key text,voice text,created_at timestamptz default now());create table catalog_providers(model_name text references catalog_models(name) on update cascade on delete cascade,slot smallint check(slot>=0 and slot<4),base_url text,api_key text default '',model_id text default '',primary key(model_name,slot));insert into catalog_models(name,api_key) values('Existing','keep-key');insert into catalog_providers values('Existing',0,'https://keep.example','keep-key','old');`,
   );
   await db.exec(readFileSync("migrations/0064_model_premium_providers.sql", "utf8"));
+  await db.exec(readFileSync("migrations/0095_forge_model_access.sql", "utf8"));
   await db.exec('create table "user"(id text primary key, name text)');
   for (const file of ["0008_attempts.sql", "0015_profile_limits.sql", "0078_ai_telemetry_privacy.sql", "0087_provider_generation_stats.sql"]) {
     await db.exec(readFileSync(`migrations/${file}`, "utf8"));
