@@ -5,7 +5,7 @@ set -Eeuo pipefail
   { echo 'Запусти на VPS сайта от root, без аргументов.'; exit 1; }
 umask 077
 previous=0cf2c8a199fad56abd88b85afe84223142e3937b
-expected_release=2420862bd4397e3182eb23d696c476ca18223ee8
+expected_release=0367a3e4d02a9d7769c84c38cdaaf8d1cdd0d204
 live_ref() {
   curl --noproxy '*' -fsS --max-time 15 --resolve vvvion.space:443:127.0.0.1 https://vvvion.space/api/health |
     python3 -c 'import json,sys; j=json.load(sys.stdin); assert j.get("ok") is True and j.get("db") is True; print(j.get("commit",""))'
@@ -19,7 +19,7 @@ docker buildx version >/dev/null ||
 exec 8>/run/lock/vvvion-local-build.lock
 flock -n 8 || { echo 'Локальная сборка уже идёт'; exit 1; }
 
-sha=2420862bd4397e3182eb23d696c476ca18223ee8
+sha=0367a3e4d02a9d7769c84c38cdaaf8d1cdd0d204
 tag="vvvion-local:sha-$sha"
 builder="vvvion-local-$$"
 root=$(docker info --format '{{.DockerRootDir}}')
