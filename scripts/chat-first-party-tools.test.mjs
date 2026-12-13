@@ -189,6 +189,7 @@ test("real chat handler routes contextual photo, generation and web through boun
     "@/lib/ai/model-profile": { modelProfile: () => ({ tools: "plain", core: "lite" }) },
     "@/lib/ai/agent-prompt": agentPrompt,
     "@/lib/ai/study": study,
+    "@/lib/ai/product-help": loadFixture("src/lib/ai/product-help.ts"),
     "@/lib/ai/engineering-prompt.server": { readEngineeringOverride: async () => engineering },
     "@/lib/ai/model-access": { MAX_MODEL_PROVIDERS: 10 },
     "@/lib/social/access": { assertBuiltinChat: async () => ({ role: "admin" }), assertModelEntitlement: async () => ({ role: "admin" }) },
@@ -491,6 +492,14 @@ test("real chat handler routes contextual photo, generation and web through boun
   await run(askRole, undefined);
   const external = received.at(-1).messages[0].content;
   assert.doesNotMatch(external, /engineering template|sarcastic librarian/);
+
+  const beforeHelp = calls.length;
+  await run(["Что умеет VVVion Forge?"], undefined, { kind: "builtin" });
+  const guide = received.at(-1);
+  assert.match(guide.messages[0].content, /Forge.*\/forge/u);
+  assert.match(guide.messages[0].content, /«Пройти обучение».*экскурсия/u);
+  assert.equal(guide.tools, undefined);
+  assert.deepEqual(calls.slice(beforeHelp), [["answer"]], "product help needs no separate provider call");
 
   // Exercise feedback stays in Study; it does not run another agent tool.
   const callsBeforeStudy = calls.length;
