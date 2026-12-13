@@ -116,10 +116,10 @@ try {
     assert.equal(await page.locator(".forge-studio").count(), 0);
     console.log("PASS Forge Premium gate in the Free user's sidebar");
   } finally { await free.close(); }
-  const studyStarts = {
-    ru: ["Учиться в чате", "Научи меня: "],
-    en: ["Learn in chat", "Teach me about "],
-    kk: ["Чатта оқу", "Маған мына тақырыпты түсіндір: "],
+  const guideLabels = {
+    ru: ["Учиться в чате", "Пройти обучение"],
+    en: ["Learn in chat", "Take the tour"],
+    kk: ["Чатта оқу", "Оқуды бастау"],
   };
   let toggleRequest;
   for (const [lang, guestName, width] of [["ru","незнакомец",390],["en","stranger",1280],["kk","бейтаныс",820]]) {
@@ -143,23 +143,21 @@ try {
         const visible = await headline.evaluate(el => Array.from(el.parentElement.children).map(c => c.tagName));
         const composer = page.locator("#composer");
         assert.ok(await composer.isVisible());
-        const [studyLabel, studyPrompt] = studyStarts[lang];
-        const study = page.getByRole("button",{name:studyLabel,exact:true});
-        let studyRequests = 0;
-        const trackStudy = request => {
-          if (request.method() === "POST" && new URL(request.url()).pathname === "/api/chat") studyRequests++;
+        const [oldLabel, guideLabel] = guideLabels[lang];
+        assert.equal(await page.getByRole("button", { name: oldLabel, exact: true }).count(), 0);
+        let chatRequests = 0;
+        const trackChat = request => {
+          if (request.method() === "POST" && new URL(request.url()).pathname === "/api/chat") chatRequests++;
         };
-        page.on("request", trackStudy);
-        await study.click();
-        await page.waitForFunction(expected => {
-          const composer = document.getElementById("composer");
-          return composer === document.activeElement && composer.value === expected && composer.selectionStart === expected.length;
-        }, studyPrompt);
+        page.on("request", trackChat);
         await composer.fill("Existing draft");
-        await study.click();
-        assert.equal(await composer.inputValue(),"Existing draft");
-        assert.equal(studyRequests,0,"Study starter edits a draft but never submits it");
-        page.off("request", trackStudy);
+        await page.getByRole("button", { name: guideLabel, exact: true }).click();
+        await page.locator("[data-tour-card]").waitFor();
+        await page.keyboard.press("Escape");
+        await page.locator("[data-tour-card]").waitFor({ state: "hidden" });
+        assert.equal(await composer.inputValue(), "Existing draft");
+        assert.equal(chatRequests, 0, "Opening the product tour never sends an AI request");
+        page.off("request", trackChat);
         await composer.fill("");
         result.push(visible);
         if (lang === "en" && !process.argv.includes("--welcome-only")) {

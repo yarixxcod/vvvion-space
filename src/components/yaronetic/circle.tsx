@@ -136,6 +136,7 @@ function Home({
   const paneRef = useSectionScroll(tab, owner);
   const [access, setAccess] = useState<Access | null>(null);
   const [more, setMore] = useState(false);
+  const [guidedMore, setGuidedMore] = useState(false);
   const [askAuth, setAskAuth] = useState(false);
   useEffect(() => {
     if (!askAuth || !guest) return;
@@ -173,11 +174,18 @@ function Home({
     const sync = () => {
       const want = document.documentElement.dataset.tour === "more";
       const narrow = window.matchMedia("(max-width: 767px)").matches;
+      setGuidedMore(want && narrow);
       setMore(want && narrow);
     };
     sync();
+    const narrow = window.matchMedia("(max-width: 767px)");
+    const onResize = () => { if (document.documentElement.dataset.tour) sync(); };
     window.addEventListener("vv-circle-more", sync);
-    return () => window.removeEventListener("vv-circle-more", sync);
+    narrow.addEventListener("change", onResize);
+    return () => {
+      window.removeEventListener("vv-circle-more", sync);
+      narrow.removeEventListener("change", onResize);
+    };
   }, [tab]);
 
   useEffect(() => {
@@ -337,7 +345,7 @@ function Home({
 
   return (
     <div className="flex h-full min-h-0 bg-elev">
-      <nav className="hidden w-52 shrink-0 flex-col border-r border-line lg:flex xl:w-60" aria-label={ui(lang, "circle")} data-site-nav="sections">
+      <nav className="hidden w-52 shrink-0 flex-col border-r border-line lg:flex xl:w-60" aria-label={ui(lang, "circle")} data-site-nav="sections" data-tour="sections-nav">
         <div className="p-3">
           {onClose ? <ToChat onClick={onClose} wide /> : null}
         </div>
@@ -380,7 +388,7 @@ function Home({
             <UserButton compact onTheme={onTheme ? () => onTheme(theme === "dark" ? "light" : "dark") : undefined} theme={theme} />
           </span>
         </header>
-        <div ref={tabsRef} role="tablist" aria-label={ui(lang, "circle")} data-site-nav="sections" className={cn("snap-row hidden shrink-0 gap-1 px-3 py-2 lg:hidden", !inThread && "md:flex")} onKeyDown={(event) => onTabKey(event, admin ? [...order, "admin"] : order, tab, (id) => pick(id, true))}>
+        <div ref={tabsRef} role="tablist" aria-label={ui(lang, "circle")} data-site-nav="sections" data-tour="sections-nav" className={cn("snap-row hidden shrink-0 gap-1 px-3 py-2 lg:hidden", !inThread && "md:flex")} onKeyDown={(event) => onTabKey(event, admin ? [...order, "admin"] : order, tab, (id) => pick(id, true))}>
           {order.map((id) => (
             <TabButton key={id} tour={`place-${id}`} active={tab === id} onClick={() => { if (tab === id) scrollTop(); else pick(id, true); }}>
               <TabIcon id={id} />
@@ -448,6 +456,7 @@ function Home({
             type="button"
             className={cn("circle-nav-item min-h-16 min-w-0 text-[11px] leading-none min-[400px]:text-xs", moreTabs.includes(tab) ? "text-fg" : "text-muted")}
             aria-current={moreTabs.includes(tab) ? "page" : undefined}
+            data-tour="place-more"
             aria-expanded={more}
             onClick={() => {
               if (moreTabs.includes(tab)) scrollTop();
@@ -461,7 +470,7 @@ function Home({
           </button>
         </nav>
       </div>
-      {more ? <MoreSheet title={moreLabel} onClose={() => setMore(false)}>
+      {more ? <MoreSheet guided={guidedMore} title={moreLabel} onClose={() => setMore(false)}>
         {moreTabs.map((id) => (
           <button key={id} type="button" data-tour={`place-${id}`} className="press flex min-h-12 w-full items-center gap-2 rounded-2xl px-3 text-left text-base" onClick={() => { setMore(false); pick(id, true); }}>
             <TabIcon id={id} />
@@ -569,23 +578,23 @@ function SectionSwipe({ tabs, active, paused, onChange, children }: { tabs: Circ
   );
 }
 
-function MoreSheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+function MoreSheet({ title, onClose, children, guided = false }: { title: string; onClose: () => void; children: ReactNode; guided?: boolean }) {
   const [node, setNode] = useState<HTMLElement | null>(null);
   const closeRef = useRef(onClose);
   const dialogRef = useRef<HTMLDivElement>(null);
   closeRef.current = onClose;
   useEffect(() => setNode(document.body), []);
   useEffect(() => {
-    if (!node) return;
+    if (!node || guided) return;
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     dialogRef.current?.focus();
     return () => previous?.focus();
-  }, [node]);
-  useEffect(() => pushBackLayer(() => closeRef.current()), []);
+  }, [node, guided]);
+  useEffect(() => guided ? undefined : pushBackLayer(() => closeRef.current()), [guided]);
   if (!node) return null;
   return createPortal(
     <div className="fixed inset-0 z-[80] flex items-end vv-sheet-scrim sm:items-center sm:justify-center sm:p-4" onClick={onClose}>
-      <div ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} onKeyDown={(event) => { if (event.key === "Escape") { event.stopPropagation(); onClose(); } }} className="vv-sheet w-full px-3 pt-3 sm:max-w-md" onClick={(event) => event.stopPropagation()}>
+      <div ref={dialogRef} tabIndex={-1} role={guided ? "presentation" : "dialog"} aria-modal={guided ? undefined : true} aria-hidden={guided || undefined} aria-label={guided ? undefined : title} onKeyDown={(event) => { if (event.key === "Escape") { event.stopPropagation(); onClose(); } }} className="vv-sheet w-full px-3 pt-3 sm:max-w-md" onClick={(event) => event.stopPropagation()}>
         <p className="px-2 pb-2 text-center text-xs text-faint">{title}</p>
         {children}
       </div>

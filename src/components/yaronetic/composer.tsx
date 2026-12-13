@@ -597,7 +597,7 @@ export function Composer({
             ariaLabel={ui(lang, ask ? "askOn" : "askOff")} pressed={Boolean(ask)} disabled={locked} onClick={() => onAsk(!ask)} /> : null}
         </div>
         <Popover.Trigger asChild>
-          <button type="button" className="press dc-model-trigger" aria-label={`${DESKTOP[lang].title}: ${desktopModelLabel}, ${formatLabel}`}>
+          <button type="button" className="press dc-model-trigger" data-tour="answer-settings" aria-label={`${DESKTOP[lang].title}: ${desktopModelLabel}, ${formatLabel}`}>
             <Cpu aria-hidden="true" /><span className="dc-model-name">{desktopModelLabel}</span>
             <span className="dc-current-format" aria-hidden="true">· <span>{formatLabel}</span></span>
             <ChevronDown className="dc-caret" aria-hidden="true" />

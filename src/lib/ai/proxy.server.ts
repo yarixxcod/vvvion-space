@@ -37,6 +37,7 @@ import { fitChatContext, rejectsContextLength, resolveChatTokenBudget, verifiedR
 import { peekBenchContext } from "@/lib/ai/bench.server";
 import { CHAT_CARD_GUIDE, CHAT_MATH_GUIDE } from "@/lib/ai/chat-format-guide";
 import { STUDY_PROMPT } from "@/lib/ai/study";
+import { productHelpNote } from "@/lib/ai/product-help";
 import { checkChatRate } from "@/lib/ai/chat-rate.server";
 import { isBlockedHost, publicFetch } from "@/lib/security/net-guard";
 import { ownedPersonaPrompt } from "@/lib/social/personas";
@@ -1547,6 +1548,7 @@ async function handleChatRequest(request: Request, verified?: { mobileActorId: s
           core: chatCore,
           ...modelStyle,
           protocols: [outputProtocol, stickerNote,
+            productHelpNote(userAsk, contentToText(messages.filter(message => message.role === "user").at(-2)?.content).slice(0, 2_000)),
             plannerUnavailable && !rawQuery ? "В этом запросе не удалось автоматически выбрать инструмент. Поиск и другие инструменты не запускались. Дай полезный ответ в пределах доступных данных; не выдумывай свежие цены, наличие, источник или выполненное действие. Если без проверки ответить нельзя, ясно скажи, что не смог подтвердить сведения именно в этом запросе. Не утверждай, что в чате вообще нет инструментов." : "",
             plan.lane === "study" ? STUDY_PROMPT : "",
             plan.lane === "mcp" && !mcpEndpoints.length ? "Внешнее подключение MCP не доступно для этого запроса. Предложи открыть настройки MCP, включить нужное подключение или назвать его. Не заявляй, что вызвал MCP." : "",

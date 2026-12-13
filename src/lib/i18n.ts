@@ -99,6 +99,19 @@ const UI = {
   roleOn: { ru: "Теперь отвечает {name}", en: "{name} is on", kk: "Енді {name} жауап береді" },
   roleOff: { ru: "Снова обычный помощник", en: "Back to the usual assistant", kk: "Қайта қалыпты көмекші" },
   tourStart: { ru: "Пройти обучение", en: "Take the tour", kk: "Оқуды бастау" },
+  tourLabel: { ru: "Экскурсия по VVVion", en: "VVVion tour", kk: "VVVion шолуы" },
+  tourSettingsTitle: { ru: "Настройки ответа", en: "Response settings", kk: "Жауап баптаулары" },
+  tourSettingsBody: {
+    ru: "Откройте настройки у поля ввода, чтобы выбрать модель, роль и формат. На телефоне эти настройки открываются через «+».",
+    en: "Open response settings by the input to choose a model, role and format. On a phone, open + to find these controls.",
+    kk: "Модельді, рөлді және пішімді енгізу өрісінің жанындағы баптаулардан таңдаңыз. Телефонда оларды «+» ашады.",
+  },
+  tourMoreTitle: { ru: "Остальные разделы", en: "More sections", kk: "Басқа бөлімдер" },
+  tourMoreBody: {
+    ru: "На телефоне «Ещё» открывает Диск, Банк, Магазин и Приложения. На ПК эти разделы уже видны в боковой панели.",
+    en: "On a phone, More opens Disk, Bank, Shop and Apps. On desktop, these sections are already in the sidebar.",
+    kk: "Телефонда «Тағы» арқылы Диск, Банк, Дүкен және Қолданбалар ашылады. Компьютерде бұл бөлімдер бүйір панельде тұр.",
+  },
   tourSkip: { ru: "Пропустить", en: "Skip", kk: "Өткізу" },
   tourBack: { ru: "Назад", en: "Back", kk: "Артқа" },
   tourNext: { ru: "Дальше", en: "Next", kk: "Келесі" },
@@ -123,9 +136,9 @@ const UI = {
   },
   tourMessagesTitle: { ru: "Сообщения", en: "Messages", kk: "Хабарламалар" },
   tourMessagesBody: {
-    ru: "Личные диалоги, группы и файлы. Это переписка с людьми.",
-    en: "Direct chats, groups and files. This is conversation with people.",
-    kk: "Жеке диалог, топ және файл. Бұл адамдармен хат.",
+    ru: "Здесь переписываются с людьми, а не с ИИ. Откройте личный или групповой чат, а истории друзей ищите над списком диалогов.",
+    en: "This is conversation with people, not AI. Open a direct or group chat. Look for friends’ stories above the chat list.",
+    kk: "Мұнда ЖИ-мен емес, адамдармен хат алмасасыз. Жеке не топтық чат ашыңыз. Достардың стористері чаттар тізімінің үстінде.",
   },
   tourFeedTitle: { ru: "Лента", en: "Feed", kk: "Таспа" },
   tourFeedBody: {
@@ -141,9 +154,9 @@ const UI = {
   },
   tourServicesTitle: { ru: "Сервисы", en: "Services", kk: "Қызметтер" },
   tourServicesBody: {
-    ru: "Погода, новости, курсы и Connect.",
-    en: "Weather, news, rates and Connect.",
-    kk: "Ауа райы, жаңалық, бағам және Connect.",
+    ru: "Выберите сервис по задаче: например, откройте Календарь для встреч или Connect для подключения.",
+    en: "Pick the tool you need: for example, open Calendar for events or Connect for your connection.",
+    kk: "Қажет қызметті таңдаңыз: кездесулер үшін Күнтізбені, ал қосылу үшін Connect-ті ашыңыз.",
   },
   tourDiskTitle: { ru: "Диск", en: "Disk", kk: "Диск" },
   tourDiskBody: {
