@@ -687,7 +687,15 @@ function AssistantBubble({
         {showThinking ? <ThinkingStatus /> : null}
         {!showThinking && message.steps?.length ? <AgentTrace steps={message.steps} pending={pending} /> : null}
         {message.reasoning ? <Thought text={message.reasoning} /> : null}
-        {continuing ? <p className="mb-2 text-sm text-muted">Ответ дописывается сам. Экран можно выключить.</p> : null}
+        {continuing ? (
+          <p role="status" className="mb-2 text-sm text-muted">
+            {tx({
+              ru: "Ответ продолжит писаться в фоне. Экран можно выключить.",
+              en: "The reply will continue in the background. You can turn off your screen.",
+              kk: "Жауап фондық режимде жазыла береді. Экранды өшіруге болады.",
+            })}
+          </p>
+        ) : null}
         {pending && message.image && !src ? <ImagePlate /> : null}
         {src ? <ChatPicture url={src} alt={copyableContent || "Сгенерированная картинка"} /> : null}
         {message.web || message.sources?.length ? <SearchEvidence sources={message.sources} summary={message.search} pending={pending} failed={Boolean(message.error || message.stopped)} /> : null}

@@ -1232,7 +1232,6 @@ export function useStudio(
           });
           if (liveRuns.current.get(chatId)?.asstId === asstId) liveRuns.current.delete(chatId);
           markRuns();
-          toast("Ответ допишется сам. Экран можно выключить.");
           pullRef.current();
         } else {
         const skip = left && Boolean(userIdRef.current);
