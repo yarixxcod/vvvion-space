@@ -1,4 +1,4 @@
-export const SERVICE_VIEWS = ["calendar", "weather", "news", "fx", "vpn", "grab", "speed", "api", "bench"] as const;
+export const SERVICE_VIEWS = ["calendar", "weather", "news", "fx", "vpn", "grab", "speed", "api", "bench", "voice"] as const;
 
 export type ServiceView = (typeof SERVICE_VIEWS)[number];
 
