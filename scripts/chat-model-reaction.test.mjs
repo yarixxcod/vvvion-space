@@ -15,6 +15,9 @@ function load(path, imports = {}, extra = "") {
 const question = load("src/lib/ai/question-like.ts");
 const reactionStream = load("src/lib/ai/model-reaction-stream.ts", { "./question-like": question });
 const saved = [];
+const synthesized = [];
+const generatedVoice = { name: "voice.ogg", id: "test-voice", kind: "audio", mime: "audio/ogg", size: 123, url: "/api/disk/fixturevoice0123456789" };
+let voiceFails = false;
 const proxy = load("src/lib/ai/proxy.server.ts", {
   "@/lib/ai/question-like": question,
   "@/lib/ai/research-delivery": researchDelivery,
@@ -25,6 +28,11 @@ const proxy = load("src/lib/ai/proxy.server.ts", {
   "@/lib/stickers": load("src/lib/stickers.ts"),
   "@/lib/ai/api-error": { readApiFailure: json => json.error?.message },
   "@/lib/ai/provider-usage": { parseProviderUsage: () => undefined },
+  "@/lib/ai/voice-reply.server": { makeVoiceReply: async (user, text, tone) => {
+    synthesized.push({ user, text: text.trim(), tone });
+    if (voiceFails) throw Error("TTS offline");
+    return generatedVoice;
+  } },
   "@/lib/ai/cloud": { finishCloudReply: async (_u, _c, _a, patch) => { saved.push(patch); } },
   "@vercel/functions": { waitUntil: () => {} },
 }, "\nexport {holdStream, blankSink, rememberStop};");
@@ -34,7 +42,7 @@ const actor = "test-user-id";
 const raw = (text, terminal) => new Response(
   [...text].map(content => "data: " + JSON.stringify({ choices: [{ delta: { content } }] }) + "\n\n").join("") + terminal,
 ).body;
-async function response(sink, source, { abort = false, stopped = false } = {}) {
+async function response(sink, source, { abort = false, stopped = false, voice = false } = {}) {
   saved.splice(0);
   const waits = [];
   const request = new Request("http://localhost/api/chat");
@@ -42,7 +50,7 @@ async function response(sink, source, { abort = false, stopped = false } = {}) {
   const control = new AbortController();
   if (abort) control.abort();
   if (stopped) proxy.rememberStop(actor, track.chatId);
-  const stream = proxy.holdStream(source, request, actor, track, sink, { reactionSignal: control.signal });
+  const stream = proxy.holdStream(source, request, actor, track, sink, { reactionSignal: control.signal, voiceReplies: voice });
   const text = await new Response(stream).text();
   await Promise.all(waits);
   return { text, patch: saved.at(-1) };
@@ -120,4 +128,49 @@ test("the terminal provider sentinel closes promptly even when the upstream conn
   assert.equal(timeout.aborted, false);
   assert.match(output, /event: done/);
   assert.equal(cancelled, true);
+});
+
+
+test("context-selected voice streams visible text, only then emits audio before done and persists it for the signed-in owner", async () => {
+  synthesized.length = 0;
+  const sink = proxy.blankSink();
+  const upstream = raw("Поздравляю! Это отличная новость.\n[[voice:cheerful]]", "data: [DONE]\n\n");
+  const result = await response(sink, proxy.normalizeSse(upstream, "", undefined, sink), { voice: true });
+  assert.doesNotMatch(result.text, /\[\[voice/);
+  assert.match(result.text, /event: delta[\s\S]+event: voice[\s\S]+event: done/);
+  assert.deepEqual(result.patch.files, [generatedVoice]);
+  assert.deepEqual(synthesized, [{ user: actor, text: "Поздравляю! Это отличная новость.", tone: "cheerful" }]);
+});
+
+test("voice is opt-in and never generated for partial, repeated, stopped, invalid or truncated markers", async () => {
+  synthesized.length = 0;
+  const done = "data: [DONE]\n\n";
+  for (const [body, terminal, options] of [
+    ["Answer.\n[[voice:warm]]", done, { voice: false }],
+    ["Answer.\n[[voice:warm]]", done, { voice: true, abort: true, stopped: true }],
+    ["Answer.\n[[voice:warm]]", "", { voice: true }],
+    ["Answer.\n[[voice:fake]]", done, { voice: true }],
+    ["Answer.\n[[voice:warm]]\n[[reaction:wow]]", done, { voice: true }],
+    ["Answer.\n[[voice:warm]]", 'data: {"choices":[{"finish_reason":"length"}]}\n\n' + done, { voice: true }],
+    ["Answer.\n[[voice:warm]]\nMore text.", done, { voice: true }],
+  ]) {
+    const sink = proxy.blankSink();
+    const result = await response(sink, proxy.normalizeSse(raw(body, terminal), "", undefined, sink), options);
+    assert.doesNotMatch(result.text, /event: voice|\[\[voice/);
+    assert.equal(result.patch?.files, undefined);
+  }
+  assert.deepEqual(synthesized, []);
+});
+
+test("unavailable synthesis leaves successful textual answer and terminal event", async () => {
+  voiceFails = true;
+  try {
+    const sink = proxy.blankSink();
+    const result = await response(sink, proxy.streamFromText("Классно!\n[[voice:warm]]", undefined, "", sink), { voice: true });
+    assert.match(result.text, /Классно/);
+    assert.match(result.text, /event: done/);
+    assert.doesNotMatch(result.text, /event: voice|event: error|\[\[voice/);
+    assert.equal(result.patch.content, "Классно!");
+    assert.equal(result.patch.files, undefined);
+  } finally { voiceFails = false; }
 });

@@ -2,6 +2,7 @@ import { isPremium } from "@/lib/social/premium";
 import { FORGE_SYSTEM, readForgeSnapshot } from "@/lib/forge-project";
 import { CHAT_REACTION_PROMPT, peelModelReaction, type ChatReaction } from "@/lib/ai/question-like";
 import { modelReactionStream } from "@/lib/ai/model-reaction-stream";
+import { VOICE_REPLY_PROMPT } from "@/lib/ai/voice-reply";
 import { providerBlocked, ProviderReplyDenied, type RetryableChatFailure } from "@/lib/ai/chat-response-failure";
 import { busyModelNotice } from "./provider-notice";
 import { rotateChatTargets } from "./provider-router";
@@ -58,7 +59,7 @@ import { peekGuest, takeGuestQuestion, withGuestCookie } from "@/lib/ai/guest.se
 import { applyChatReasoning, extractPieces, parseReasoningChoice, reasoningCapability, softenReasoning, ThinkGate } from "@/lib/ai/reasoning";
 import { formatSearch, searchWeb } from "@/lib/ai/search.server";
 import { isSearchEngine } from "@/lib/ai/search-engine";
-import type { ChatPart, Source, Usage } from "@/lib/ai/types";
+import type { ChatFile, ChatPart, Source, Usage } from "@/lib/ai/types";
 
 type HeaderIn = { name?: string; value?: string };
 type MessageIn = { role?: string; content?: unknown };
@@ -87,6 +88,7 @@ type ChatBody = {
   personaId?: unknown;
   toolNote?: unknown;
   stickerReplies?: unknown;
+  voiceReplies?: unknown;
   timeZone?: unknown;
   nativeTools?: unknown;
   diskAccess?: unknown;
@@ -148,7 +150,7 @@ function readTrack(body: ChatBody) {
 	return { chatId, messageId };
 }
 function blankSink(stickerPolicy?: StickerReplyPolicy) {
-	return { publicFailure: "", lang: "ru" as "ru" | "en" | "kk", stickerPolicy, text: "", reason: "", error: "", failureKind: undefined as RetryableChatFailure | undefined, imageUrl: "", truncated: false, reactionComplete: false, reactionInterrupted: false, modelReaction: undefined as ChatReaction | undefined, publicText: undefined as string | undefined, sources: undefined as Source[] | undefined, search: undefined as SearchSummary | undefined };
+	return { publicFailure: "", lang: "ru" as "ru" | "en" | "kk", stickerPolicy, text: "", reason: "", error: "", failureKind: undefined as RetryableChatFailure | undefined, imageUrl: "", truncated: false, reactionComplete: false, reactionInterrupted: false, modelReaction: undefined as ChatReaction | undefined, voiceFile: undefined as ChatFile | undefined, publicText: undefined as string | undefined, sources: undefined as Source[] | undefined, search: undefined as SearchSummary | undefined };
 }
 function armRun(userId: string | null, track: { chatId: string } | null, request: Request, timeoutMs: number) {
 	const timeout = AbortSignal.timeout(timeoutMs);
@@ -175,6 +177,7 @@ function settleReply(request: Request, userId: string | null, track: { chatId: s
 		content,
 		discardEmpty: Boolean(sink.failureKind && !content && !sink.imageUrl && !stopped),
 		modelReaction: !stopped && !error && !sink.truncated && content ? sink.modelReaction : undefined,
+		files: !stopped && !error && !sink.truncated && content && sink.voiceFile ? [sink.voiceFile] : undefined,
 		reasoning,
 		error,
 		imageUrl: sink.imageUrl, sources: sink.sources, search: sink.search,
@@ -221,7 +224,7 @@ function keep(work: Promise<unknown>, request?: Request) {
 	}
 	return pending;
 }
-function holdStream(stream: ReadableStream<Uint8Array>, request: Request, userId: string | null, track: { chatId: string; messageId: string } | null, sink: ReturnType<typeof blankSink>, note?: { model?: string; reactionSignal?: AbortSignal }) {
+function holdStream(stream: ReadableStream<Uint8Array>, request: Request, userId: string | null, track: { chatId: string; messageId: string } | null, sink: ReturnType<typeof blankSink>, note?: { model?: string; reactionSignal?: AbortSignal; voiceReplies?: boolean }) {
 	if (note?.reactionSignal) {
 		const signal = note.reactionSignal;
 		sink.publicText = "";
@@ -230,7 +233,14 @@ function holdStream(stream: ReadableStream<Uint8Array>, request: Request, userId
 				? candidate : undefined;
 			sink.modelReaction = reaction;
 			return reaction;
-		}, (chunk) => { sink.publicText = (sink.publicText ?? "") + chunk; });
+		}, (chunk) => { sink.publicText = (sink.publicText ?? "") + chunk; }, note.voiceReplies && userId && track
+            ? async (tone) => {
+                if (signal.aborted || !sink.reactionComplete || sink.reactionInterrupted || sink.error || sink.truncated || sink.imageUrl || sink.sources?.length) return;
+                const { makeVoiceReply } = await import("@/lib/ai/voice-reply.server");
+                const file = await makeVoiceReply(userId, sink.publicText ?? "", tone, signal);
+                if (!signal.aborted && file) sink.voiceFile = file;
+                return sink.voiceFile;
+              } : undefined);
 	}
 	let release = () => {};
 	const done = new Promise<void>((resolve) => {
@@ -1538,7 +1548,10 @@ async function handleChatRequest(request: Request, verified?: { mobileActorId: s
         const structuredProtocol = enabledTools !== "нет" && profile.core === "lite" && engineeringOverride
           ? 'Для обмена с инструментами каждый ответ строго один JSON-объект: {"tool":"имя","arguments":{...}} для вызова или {"answer":"итог"} для ответа. Стиль роли применяй внутри answer, не меняя схему.'
           : "";
-        const outputProtocol = [CHAT_REACTION_PROMPT, CHAT_MATH_GUIDE, CHAT_CARD_GUIDE, structuredProtocol].filter(Boolean).join("\n\n");
+        const voiceReplies = Boolean(actorUser && track && kind === "builtin" && !forge && !scenario &&
+          !privateInput && enabledTools === "нет" && body.voiceReplies === "auto" &&
+          await import("@/lib/ai/voice-reply.server").then(mod => mod.voiceReplyReady()).catch(() => false));
+        const outputProtocol = [CHAT_REACTION_PROMPT, CHAT_MATH_GUIDE, CHAT_CARD_GUIDE, voiceReplies ? VOICE_REPLY_PROMPT : "", structuredProtocol].filter(Boolean).join("\n\n");
         const modelStyle = {
           catalogPrompt,
           userPrompt: catalogPrompt ? "" : userPrompt,
@@ -2098,7 +2111,7 @@ async function handleChatRequest(request: Request, verified?: { mobileActorId: s
                         } finally { shut(); }
                       },
                     });
-                    return seal(sseResponse(holdStream(live, request, actorUser, track, sink, { model, reactionSignal: signal })));
+                    return seal(sseResponse(holdStream(live, request, actorUser, track, sink, { model, reactionSignal: signal, voiceReplies })));
 				}
 			} catch (error) {
 				if (signal.aborted) throw error;
@@ -2202,7 +2215,7 @@ async function handleChatRequest(request: Request, verified?: { mobileActorId: s
 			stream = streamFromText(parts.text, usage, reasoningOn ? parts.reason : "", sink, replyHitLimit(parsed), replyPermitsReaction(parsed));
 		}
 		if (limitNotice) stream = withLead(stream, sse("limit", limitNotice));
-		const outgoing = holdStream(withLead(stream, lead), request, actorUser, track, sink, { model, reactionSignal: signal });
+		const outgoing = holdStream(withLead(stream, lead), request, actorUser, track, sink, { model, reactionSignal: signal, voiceReplies });
 		return seal(sseResponse(outgoing));
 		} finally {
 			releaseWork();

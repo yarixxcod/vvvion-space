@@ -1,3 +1,4 @@
+import { VoicePlayer, isVoiceAudio } from "./voice-player";
 import { FreeChatQuotaCard } from "./free-chat-quota-card";
 import { FriendlyErrorText } from "@/components/yaronetic/section-unavailable";
 import { useLang, useTx } from "@/lib/lang";
@@ -461,10 +462,8 @@ function UserBubble({
           {message.files?.length ? (
             <div className="mb-2 flex flex-col gap-2">
               {message.files.map((file) =>
-                file.kind === "audio" && file.url ? (
-                  <span key={file.id} className="block">
-                    <audio controls preload="metadata" src={file.url} className="h-9 w-full max-w-xs" />
-                  </span>
+                (file.kind === "audio" || isVoiceAudio(file.name, file.mime)) && (file.url || file.dataUrl) ? (
+                  <VoicePlayer key={file.id} src={(file.url || file.dataUrl)!} name={file.name} bytes={file.size} mine />
                 ) : file.kind === "image" && (file.dataUrl || file.url) ? (
                   <ChatImage key={file.id} src={(file.dataUrl || file.url)!} name={file.name} />
                 ) : (
@@ -699,6 +698,9 @@ function AssistantBubble({
         {pending && message.image && !src ? <ImagePlate /> : null}
         {src ? <ChatPicture url={src} alt={copyableContent || "Сгенерированная картинка"} /> : null}
         {message.web || message.sources?.length ? <SearchEvidence sources={message.sources} summary={message.search} pending={pending} failed={Boolean(message.error || message.stopped)} /> : null}
+        {!pending && message.files?.filter(file => (file.kind === "audio" || isVoiceAudio(file.name, file.mime)) && (file.url || file.dataUrl)).map(file =>
+          <div key={file.id} className="my-2"><VoicePlayer src={(file.url || file.dataUrl)!} name={file.name} bytes={file.size} synthetic /></div>
+        )}
         {message.content ? (
           <div className={wasStreaming.current ? "vv-stream-answer" : undefined}>
             <Markdown allowCards sources={message.sources} text={message.content} live={pending} askable={askable} askNote={askNote} onAsk={onAsk} />

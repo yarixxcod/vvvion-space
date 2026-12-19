@@ -707,6 +707,7 @@ export function App({
               ) : null}
               {user && !studio.imageMode ? <McpStatusBadge key={user.id} ownerId={user.id} onClick={() => setMcpOpen(true)} /> : null}
               <Composer
+                dictationScope={studio.activeChatId ?? undefined}
                 value={studio.draft}
                 onChange={studio.setDraft}
                 streaming={streamingHere}

@@ -6,6 +6,7 @@ set -Eeuo pipefail
 umask 077
 base=94398efe5b937ca0b9ac6825035295b6a6702d44
 chat=d23ad033b3a46a984de92f7b5cbfd3fc2bb0b5d1
+voice_studio=0baee8e3af44bbd4c478fd2585988387f489e926
 expected_release=$1
 bundle=$(realpath -- "$2")
 live_ref() {
@@ -14,7 +15,7 @@ live_ref() {
 }
 current=$(live_ref)
 if [[ "$current" == "$expected_release" ]]; then echo "VVVION_WEB_LIVE=$current"; exit 0; fi
-[[ "$current" == "$base" || "$current" == "$chat" ]] ||
+[[ "$current" == "$base" || "$current" == "$chat" || "$current" == "$voice_studio" ]] ||
   { echo 'На сайте уже другой коммит. Выкладка остановлена.'; exit 1; }
 previous=$current
 docker buildx version >/dev/null ||

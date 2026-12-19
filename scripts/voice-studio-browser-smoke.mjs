@@ -23,7 +23,7 @@ try {
  }finally{await pg.close();}
  const audio=execFileSync('ffmpeg',['-hide_banner','-loglevel','error','-f','lavfi','-i','sine=frequency=440:duration=4','-ac','1','-ar','24000','-c:a','pcm_s16le','-f','wav','pipe:1']);
  const canonical=Buffer.alloc(44+4*48000);canonical.write('RIFF');canonical.writeUInt32LE(canonical.length-8,4);canonical.write('WAVEfmt ',8);canonical.writeUInt32LE(16,16);canonical.writeUInt16LE(1,20);canonical.writeUInt16LE(1,22);canonical.writeUInt32LE(24000,24);canonical.writeUInt32LE(48000,28);canonical.writeUInt16LE(2,32);canonical.writeUInt16LE(16,34);canonical.write('data',36);canonical.writeUInt32LE(canonical.length-44,40);
- const ogg=execFileSync('ffmpeg',['-hide_banner','-loglevel','error','-f','lavfi','-i','sine=frequency=330:duration=1','-c:a','libopus','-f','ogg','pipe:1']);
+ const ogg=execFileSync('ffmpeg',['-hide_banner','-loglevel','error','-f','lavfi','-i','sine=frequency=330:duration=4','-c:a','libopus','-f','ogg','pipe:1']);
  const guard=join(dir,'mock.cjs');
  await writeFile(guard,`const orig=global.fetch; const {decode}=require(${JSON.stringify(process.cwd()+'/node_modules/@msgpack/msgpack')}); global.fetch=async(url,opts)=>{if(String(url)==='https://worker.invalid/synthesize'){if(JSON.parse(opts.body).provider!=='qwen')throw Error('bad qwen');return new Response(Buffer.from('${ogg.toString('base64')}','base64'),{headers:{'content-type':'audio/ogg'}});}if(String(url)==='https://api.fish.audio/v1/tts'){const body=decode(opts.body);if(opts.headers.model!=='s3-pro-free'||body.format!=='opus'||!body.references[0].text||body.references[0].audio[0]!==82)throw Error('bad fish');return new Response(Buffer.from('${ogg.toString('base64')}','base64'),{headers:{'content-type':'audio/opus'}});}if(String(url).startsWith('https://fixture001.ap-southeast-1.maas.aliyuncs.com/')){const data=JSON.parse(opts.body);if(data.input.action==='create_voice'){return Response.json({output:{voice_id:data.input.target_model+'-'+data.input.prefix+'-fake'}});}if(data.input.action==='delete_voice'){require('node:fs').writeFileSync(${JSON.stringify(join(dir,'deleted'))},data.input.voice_id);return Response.json({output:{}});}if(data.model==='qwen-audio-3.1-tts-flash'&&data.input.format==='opus')return new Response('data: '+JSON.stringify({output:{audio:{data:'${ogg.toString('base64')}'}}})+'\\n\\ndata: '+JSON.stringify({output:{finish_reason:'stop'}})+'\\n\\n',{headers:{'content-type':'text/event-stream'}});throw Error('unexpected cloud call');}if(new URL(String(url)).hostname==='127.0.0.1')return orig(url,opts);throw Error('network disabled');};`);
  server=spawn(process.execPath,['--require',guard,'.output/server/index.mjs'],{env:{PATH:process.env.PATH,DATABASE_URL:'',PGLITE_DATA_DIR:dir,PORT:'8871',HOST:'127.0.0.1',NITRO_PORT:'8871',NITRO_HOST:'127.0.0.1',BETTER_AUTH_URL:base,BETTER_AUTH_SECRET:secret,VITE_AUTH_ENABLED:'true',NODE_ENV:'production',VVVION_VOICE_WORKER_URL:'https://worker.invalid/',VVVION_VOICE_WORKER_TOKEN:'a'.repeat(32),VVVION_FISH_API_KEY:'fixture',VVVION_FISH_HOSTED_APPROVED:'1',VVVION_QWEN_CLOUD_ENABLED:'1',VVVION_QWEN_API_KEY:'fixture',VVVION_QWEN_WORKSPACE:'fixture001'},stdio:['ignore','ignore','inherit']});
@@ -55,9 +55,19 @@ try {
  await page.getByRole('checkbox',{name:/Это мой голос/}).check();
  await page.getByRole('button',{name:'Создать аудио'}).click();
  await page.getByRole('link',{name:'Скачать OGG'}).waitFor({timeout:20000});
+ const player=page.locator('[data-voice-player]').last();
+ await player.getByRole('button',{name:'Воспроизвести'}).click();
+ await player.getByRole('button',{name:'Пауза'}).waitFor();
+ await player.getByRole('button',{name:'Скорость 1×'}).click();
+ assert.equal(await player.locator('audio').evaluate(el=>el.playbackRate),1.5);
+ await player.getByRole('slider',{name:'Позиция воспроизведения'}).waitFor();
+ await page.waitForFunction(()=>Number.isFinite(Array.from(document.querySelectorAll('audio')).at(-1)?.duration)&&Array.from(document.querySelectorAll('audio')).at(-1)?.duration>0);
+ for(const width of [320,390,1280]){await page.setViewportSize({width,height:844});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));}
+ await page.setViewportSize({width:390,height:844});
  const download=page.waitForEvent('download');await page.getByRole('link',{name:'Скачать OGG'}).click();assert.equal((await download).suggestedFilename(),'vvvion-voice.ogg');
  await page.getByRole('button',{name:/Fish Audio/}).click();assert.equal(await page.getByRole('button',{name:'Создать аудио'}).isEnabled(),false);
  await page.getByPlaceholder('Что сказано в записи').fill('Образец');await page.getByRole('checkbox',{name:/Это мой голос/}).check();await page.getByRole('button',{name:'Создать аудио'}).click();await page.getByRole('link',{name:'Скачать OGG'}).waitFor({timeout:20000});
+ await page.locator('[data-voice-player]').last().scrollIntoViewIfNeeded();
  await page.screenshot({path:'/tmp/vvvion-voice-studio-390.png',fullPage:true});
  console.log('Free account, both providers, OGG download, and 320/390/1280 layout passed (mock audio).');
  }

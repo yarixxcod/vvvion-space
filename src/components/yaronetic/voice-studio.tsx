@@ -1,3 +1,4 @@
+import { VoicePlayer } from "./voice-player";
 import { useEffect, useRef, useState } from "react";
 import {
   ChevronLeft,
@@ -415,7 +416,7 @@ function VoiceStudioBody({ onBack, pending }: { onBack: () => void; pending: boo
                   </button>
                 )}
               </div>
-              {referenceUrl && <audio controls src={referenceUrl} className="mt-3 w-full" />}
+              {referenceUrl && <div className="mt-3"><VoicePlayer src={referenceUrl} name={file?.name || "reference.ogg"} bytes={file?.size} title={lang === "ru" ? "Образец голоса" : lang === "kk" ? "Дауыс үлгісі" : "Voice reference"} download={false} /></div>}
               <label className="mt-4 block text-sm text-muted">
                 {provider === "fish"
                   ? lang === "ru"
@@ -530,7 +531,7 @@ function VoiceStudioBody({ onBack, pending }: { onBack: () => void; pending: boo
                   <h2 className="font-semibold">{t.result}</h2>
                   <span className="text-xs text-muted">{t.synthetic}</span>
                 </div>
-                <audio controls src={resultUrl} className="w-full" />
+                <VoicePlayer src={resultUrl} name="vvvion-voice.ogg" synthetic download={false} />
                 <a
                   href={resultUrl}
                   download="vvvion-voice.ogg"

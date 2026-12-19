@@ -1,3 +1,13 @@
+export const VOICE_TONES = ["warm", "cheerful", "calm", "thoughtful"] as const;
+export type VoiceTone = (typeof VOICE_TONES)[number];
+
+export function isVoiceTone(value: unknown): value is VoiceTone {
+  return typeof value === "string" && (VOICE_TONES as readonly string[]).includes(value);
+}
+
+export const VOICE_TAGS = VOICE_TONES.map(tone => `[[voice:${tone}]]`);
+export const VOICE_MARKER = /^\[\[voice:([a-z]{1,20})\]\]$/i;
+
 export const chatReactionIds = ["heart", "thumbs", "laugh", "sparkles", "wow"] as const;
 export type ChatReaction = (typeof chatReactionIds)[number];
 
@@ -41,12 +51,12 @@ export function peelModelReaction(input: string, hidePartial = false): { text: s
     }
   }
   const match = complete.exec(tail);
-  if (!(match || (hidePartial && tail.startsWith("[[") && tags.some((tag) => tag.startsWith(tail)))) || inCodeFence(text.slice(0, line))) return { text };
+  if (!(match || VOICE_MARKER.test(tail) || (hidePartial && tail.startsWith("[[") && [...tags, ...VOICE_TAGS].some((tag) => tag.startsWith(tail)))) || inCodeFence(text.slice(0, line))) return { text };
   const raw = match?.[1];
   const reaction = raw ? (isChatReaction(raw) ? raw : undefined) : match ? "heart" : undefined;
   let clean = text.slice(0, line).trimEnd();
   let duplicate = false;
-  while (complete.test(clean.slice(clean.lastIndexOf("\n") + 1).trim())) {
+  while (complete.test(clean.slice(clean.lastIndexOf("\n") + 1).trim()) || VOICE_MARKER.test(clean.slice(clean.lastIndexOf("\n") + 1).trim())) {
     duplicate = true;
     clean = clean.slice(0, clean.lastIndexOf("\n") + 1).trimEnd();
   }
@@ -70,6 +80,7 @@ export class ModelReactionGate {
   private output = "";
   private previousMarker = false;
   private lastReaction: ChatReaction | undefined;
+  private lastVoice: VoiceTone | undefined;
 
   push(chunk: string) {
     for (let i = 0; i < chunk.length; i++) {
@@ -94,12 +105,14 @@ export class ModelReactionGate {
   private endLine(newline: boolean) {
     if (this.candidate && this.line.trim() && mightBeMarker(this.line)) {
       const marker = complete.exec(this.line.trim());
+      const voice = VOICE_MARKER.exec(this.line.trim());
       const name = marker?.[1]?.toLowerCase();
       this.lastReaction = this.previousMarker || !marker ? undefined : name ? (isChatReaction(name) ? name : undefined) : "heart";
+      this.lastVoice = !this.previousMarker && isVoiceTone(voice?.[1]?.toLowerCase()) ? voice![1]!.toLowerCase() as VoiceTone : undefined;
       this.previousMarker = true;
       // Once the distinctive prefix starts, never flash an incomplete marker.
       // A lone opening bracket can also be normal prose, including as a reply.
-      if (!this.line.trim().startsWith("[[") && !marker) {
+      if (!this.line.trim().startsWith("[[") && !marker && !voice) {
         this.output += this.line + (newline ? "\n" : "");
         this.previousMarker = false;
       }
@@ -108,6 +121,7 @@ export class ModelReactionGate {
       if (newline) this.output += "\n";
       if (this.line.trim()) {
         this.lastReaction = undefined;
+        this.lastVoice = undefined;
         this.previousMarker = false;
       }
     }
@@ -126,12 +140,12 @@ export class ModelReactionGate {
 
   finish() {
     this.endLine(false);
-    return { text: this.take(), reaction: this.lastReaction };
+    return { text: this.take(), reaction: this.lastReaction, ...(this.lastVoice ? { voice: this.lastVoice } : {}) };
   }
 }
 
 function mightBeMarker(line: string) {
   const tail = line.trim().toLowerCase();
-  return tags.some(tag => tag.startsWith(tail)) || complete.test(tail) ||
+  return tags.some(tag => tag.startsWith(tail)) || VOICE_TAGS.some(tag => tag.startsWith(tail)) || complete.test(tail) || VOICE_MARKER.test(tail) || /^\[\[voice:[a-z]{0,20}\]?$/i.test(tail) ||
     /^\[\[reaction:[a-z]{0,20}\]?$/i.test(tail) || tail === "[[like]";
 }

@@ -138,6 +138,7 @@ export function Composer({
   statusSlot,
   captureFiles = true,
   onCall,
+  dictationScope,
 }: {
   value: string;
   onChange: (value: string) => void;
@@ -168,6 +169,7 @@ export function Composer({
   statusSlot?: ReactNode;
   captureFiles?: boolean;
   onCall?: () => void;
+  dictationScope?: string;
 }) {
   const ref = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -181,6 +183,12 @@ export function Composer({
   const cancelled = useRef(0);
   const alive = useRef(true);
   const [processing, setProcessing] = useState(false);
+  const [dictating, setDictating] = useState(false);
+  const dictatingRef = useRef(false);
+  function onDictationBusy(busy: boolean) {
+    dictatingRef.current = busy;
+    setDictating(busy);
+  }
   useEffect(() => {
     const cancellation = cancelled;
     alive.current = true;
@@ -247,7 +255,7 @@ export function Composer({
   function fire() {
     const now = Date.now();
     if (now - sentAt.current < 350) return;
-    if (streaming || disabled || pendingRef.current) return;
+    if (streaming || disabled || pendingRef.current || dictatingRef.current) return;
     if (!value.trim() && files.length === 0) return;
     sentAt.current = now;
     onSend();
@@ -552,17 +560,16 @@ export function Composer({
               <Smile className="size-5" />
             </button>
           ) : null}
-          <div className="ml-auto shrink-0 lg:hidden">
+          <div className="ml-auto flex shrink-0 items-center gap-1 lg:hidden">
+            {!streaming ? <MicButton key={`mobile:${dictationScope ?? ""}`} circle value={value} onChange={onChange} disabled={locked || sectionOpen} onBusy={onDictationBusy} onCall={onCall} /> : null}
             {streaming ? (
               <button type="button" className="press grid size-11 place-items-center rounded-full bg-fg text-bg" onClick={onStop} aria-label={ui(lang, "stop")}>
                 <Square className="size-3.5 fill-current" />
               </button>
-            ) : empty ? (
-              <MicButton circle value={value} onChange={onChange} disabled={locked} onCall={onCall} />
-            ) : (
+            ) : !empty ? (
               <button
                 type="submit"
-                disabled={disabled || processing || empty}
+                disabled={disabled || processing || empty || dictating}
                 className="press grid size-11 place-items-center rounded-full bg-accent text-accent-fg disabled:opacity-40"
                 aria-label={ui(lang, "send")}
                 onClick={(event) => {
@@ -572,7 +579,7 @@ export function Composer({
               >
                 <ArrowUp className="size-5" />
               </button>
-            )}
+            ) : null}
           </div>
         </div>
       </div>
@@ -584,7 +591,7 @@ export function Composer({
               <Paperclip aria-hidden="true" />
             </button>
           ) : null}
-          <MicButton className="dc-icon dc-mic" value={value} onChange={onChange} disabled={locked} onCall={onCall} />
+          <MicButton key={`desktop:${dictationScope ?? ""}`} className="dc-icon dc-mic" value={value} onChange={onChange} disabled={locked || sectionOpen} onBusy={onDictationBusy} onCall={onCall} />
           {onSticker && !imageMode ? (
             <button type="button" className="press dc-icon" aria-label={ui(lang,"composerStickers")} title={ui(lang,"composerStickers")}
               aria-pressed={stickers} disabled={locked} onClick={() => setStickers((v) => !v)}><Smile aria-hidden="true" /></button>
@@ -631,7 +638,7 @@ export function Composer({
             <Square className="size-3.5 fill-current" aria-hidden="true" />
           </button>
         ) : (
-          <button type="submit" className="press dc-submit" disabled={disabled || processing || empty}
+          <button type="submit" className="press dc-submit" disabled={disabled || processing || empty || dictating}
             aria-label={ui(lang,"send")} title={ui(lang,"send")}><ArrowUp className="size-5" aria-hidden="true" /></button>
         )}
       </div>

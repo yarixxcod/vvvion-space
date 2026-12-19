@@ -63,6 +63,17 @@ test("cloud keeps long histories, refuses destructive saves and persists the pro
 
     await finishCloudReply(owner.id, chat.id, "message-121", { content: "", discardEmpty: true, unread: false });
     assert.equal((await stored()).at(-1).content, "Nice work.", "transient cleanup cannot erase a completed response");
+    const voice = { name: "voice.ogg", kind: "audio", mime: "audio/ogg", id: "voice-file-test", url: "/api/disk/abcdefghijklmnopqrstu", size: 1432 };
+    await finishCloudReply(owner.id, chat.id, "message-121", { content: "Nice work.", files: [voice], sync: 2_000_000_002, unread: false });
+    const voiceBefore = await stored();
+    assert.deepEqual(voiceBefore.at(-1).files, [voice]);
+    const staleVoiceTab = { ...chat, updatedAt: now + 30_000, messages: voiceBefore.map(message => message.id === "message-121" ? { ...message, files: undefined } : message) };
+    assert.deepEqual(await persistCloudChat(owner.id, staleVoiceTab), { ok: true });
+    assert.deepEqual((await stored()).at(-1).files, [voice], "same-reply tab updates cannot erase finished voice");
+    await finishCloudReply(other.id, chat.id, "message-121", { content: "Wrong user", files: [voice], sync: 2_000_000_003 });
+    assert.equal((await stored()).at(-1).content, "Nice work.", "another owner cannot change the reply");
+    await finishCloudReply(owner.id, chat.id, "message-121", { content: "Changed answer.", sync: 2_000_000_004 });
+    assert.equal((await stored()).at(-1).files, undefined, "changed reply cannot retain previous speech");
     const inserted = { ...chat, updatedAt: now + 60_000, messages: [
       ...await stored(),
       { id: "waiting-user", role: "user", content: "Try the next question", createdAt: now },

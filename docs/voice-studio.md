@@ -46,3 +46,11 @@ VVVION_QWEN_CLOUD_ENABLED=1
 ```
 
 The server creates a temporary voice via official voice-enrollment API, reads Opus audio via SSE, and attempts deletion in a separately timed finally block even on cancel; if create is uncertain it checks the unique request prefix. Provider retention is not under our control. Use a dedicated workspace, monitor failed cleanup warnings and manually review remaining `qwen-audio-3.1-tts-flash-vv…` voices after server crashes; do not promise instant erasure. No user-selectable URLs or provider secrets. Enable only after publishing privacy disclosures. This is separate from the self-hosted engine.
+
+## Голос в обычном чате (Voice Studio + Chat Voice)
+
+- Микрофон в поле ввода: нажать, продиктовать и остановить запись. Текст из уже настроенной служебной S2T модели добавляется к черновику, не отправляется автоматически. Сама запись не сохраняется; отмена удаляет локальный образец. Удержание кнопки по-прежнему запускает голосовой разговор.
+- Настройки ИИ-чата → «Живые голосовые ответы»: персональный переключатель на этом устройстве, выключен до согласия. В короткой обычной беседе модель может предложить синтетическую голосовую реплику; инструкции, код, инструментальные, чувствительные и длинные ответы остаются текстом. При сбое TTS ответ сохраняется текстом. Аудио не проигрывается автоматически.
+- Голосовые реплики генерируются через уже настроенную админом TTS модель; сервер преобразует аудио в OGG/Opus, хранит его в обычной квоте Диска владельца, ограничивает частоту (3 за 10 минут на аккаунт, 20 суммарно за 10 минут). Служебные ключи остаются на сервере. Устанавливается FFmpeg без yt-dlp; конвертация ограничена и не запускает пользовательские команды.
+- В чате, Круге, Voice Studio и предпросмотре голосовых на Диске используется общий плеер: пауза, позиция, длительность, скорость 1/1,5/2×, реальные пики волны при небольшом аудио, скачивание там, где доступно.
+- Для голосового ввода и обычных ответов новых переменных среды не требуется. Отдельный Voice Studio для клонирования голоса по образцу активируется только при наличии разрешённых провайдеров и рабочих ключей, как описано выше.

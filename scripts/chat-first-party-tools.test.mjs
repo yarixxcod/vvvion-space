@@ -165,6 +165,12 @@ test("real chat handler routes contextual photo, generation and web through boun
   const lesson = "Научи меня: правила сложения дробей";
   const exercise = "Думаю, будет 2/5. Где я ошибся?";
   const settled = [];
+  const voices = [];
+  let voiceReady = true;
+  const protocol = loadFixture("src/lib/ai/question-like.ts");
+  const voiceProtocol = loadFixture("src/lib/ai/voice-reply.ts");
+  const modelStream = loadFixture("src/lib/ai/model-reaction-stream.ts", {"./question-like": protocol});
+
   const providerUsage = { total_tokens: 1500, prompt_tokens: 1000, completion_tokens: 500 };
   const sql = async (query, ...values) => {
     const fragment = String(query[0]);
@@ -189,7 +195,12 @@ test("real chat handler routes contextual photo, generation and web through boun
     "@/lib/ai/question-like": loadFixture("src/lib/ai/question-like.ts"),
     "@/lib/ai/reasoning": loadFixture("src/lib/ai/reasoning.ts"),
     "@/lib/ai/reply-limit": loadFixture("src/lib/ai/reply-limit.ts"),
-    "@/lib/ai/model-reaction-stream": { modelReactionStream: stream => stream },
+    "@/lib/ai/model-reaction-stream": { modelReactionStream: (stream, complete, onText, onVoice) => onVoice ? modelStream.modelReactionStream(stream, complete, onText, onVoice) : stream },
+    "@/lib/ai/voice-reply": voiceProtocol,
+    "@/lib/ai/voice-reply.server": {
+      voiceReplyReady: async () => voiceReady,
+      makeVoiceReply: async (owner, text, tone) => { voices.push({owner, text: text.trim(), tone}); return { id: "fixture-voice", name: "voice.ogg", kind: "audio", mime: "audio/ogg", size: 321, url: "/api/disk/fixturevoice0123456" }; },
+    },
     "@/lib/ai/model-profile": { modelProfile: () => ({ tools: "plain", core: "lite" }) },
     "@/lib/ai/agent-prompt": agentPrompt,
     "@/lib/ai/engineering-quota": engineeringQuota,
@@ -277,7 +288,7 @@ test("real chat handler routes contextual photo, generation and web through boun
       },
       formatSearch: () => "fixture",
     },
-    "@/lib/ai/provider-router": { createProviderRouter: () => ({ clearSoftFailures() {}, send: async (payload) => { received.push(payload); calls.push(["answer"]); return { failed:false, response:Response.json({ usage: providerUsage, choices:[{ message:{ content:"Обычный ответ" }, finish_reason:"stop" }] }) }; } }) },
+    "@/lib/ai/provider-router": { createProviderRouter: () => ({ clearSoftFailures() {}, send: async (payload) => { received.push(payload); calls.push(["answer"]); return { failed:false, response:Response.json({ usage: providerUsage, choices:[{ message:{ content:payload.messages[0].content.includes("редкие синтетические голосовые сообщения") ? "Ура! Молодец!\n[[voice:cheerful]]" : "Обычный ответ" }, finish_reason:"stop" }] }) }; } }) },
     "@/lib/ai/chat-rate.server": { checkChatRate: async () => 200 },
     "@/lib/ai/scenario-prompt.server": { readScenarioFlag: () => false },
     "@/lib/ai/memory": { isAboutUser: () => false, memoryNote: () => "" },
@@ -510,6 +521,29 @@ test("real chat handler routes contextual photo, generation and web through boun
   assert.match(guide.messages[0].content, /«Пройти обучение».*экскурсия/u);
   assert.equal(guide.tools, undefined);
   assert.deepEqual(calls.slice(beforeHelp), [["answer"]], "product help needs no separate provider call");
+
+  // The actual chat handler offers TTS only for authorized, opted-in, tracked,
+  // ordinary builtin turns; private attachments, BYOK and unavailable service
+  // do not receive the voice protocol nor make another external request.
+  const voiceTrack = { chatId: "voice-chat-fixture", messageId: "voice-message-fixture" };
+  const opts = { kind: "builtin", voiceReplies: "auto", track: voiceTrack };
+  const voiceReply = await run(["Я сдал экзамен!"], undefined, opts);
+  assert.match(voiceReply, /event: voice/);
+  assert.doesNotMatch(voiceReply, /\[\[voice:/);
+  assert.deepEqual(voices, [{owner: "fixture-user", text: "Ура! Молодец!", tone: "cheerful"}]);
+  for (const [texts, params] of [
+    [["Я сдал экзамен!"], { ...opts, voiceReplies: "off" }],
+    [["Я сдал экзамен!"], { ...opts, track: undefined }],
+    [["Я сдал экзамен!"], { ...opts, kind: "custom" }],
+    [["Я сдал экзамен!\n\nФайл «личное.txt»:\nЛичные данные"], opts],
+  ]) {
+    const result = await run(texts, undefined, params);
+    assert.doesNotMatch(result, /event: voice/);
+    assert.doesNotMatch(received.at(-1).messages[0].content, /редкие синтетические голосовые сообщения/);
+  }
+  voiceReady = false;
+  assert.doesNotMatch(await run(["Я сдал экзамен!"], undefined, opts), /event: voice/);
+  assert.equal(voices.length, 1);
 
   // Exercise feedback stays in Study; it does not run another agent tool.
   const callsBeforeStudy = calls.length;
