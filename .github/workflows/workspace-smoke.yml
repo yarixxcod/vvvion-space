@@ -61,5 +61,7 @@ jobs:
           NO_COLOR=1 node scripts/browser-push-smoke.mjs > /tmp/push.log 2>&1 || { grep -v '^ *at ' /tmp/push.log | sed 's/\x1b\[[0-9;]*m//g' | grep -v '^ *$' | head -25 | cut -c1-300 | tr '\r\n' '  ' | sed 's/^/::error title=Notifications and slow network::/'; exit 1; }
           cat /tmp/push.log
           cp node_modules/@electric-sql/pglite/dist/{pglite.data,pglite.wasm,initdb.wasm} .output/server/_libs/
-          NO_COLOR=1 node scripts/mcp-settings-browser-smoke.mjs > /tmp/mcp.log 2>&1 || { grep -v '^ *at ' /tmp/mcp.log | sed 's/\x1b\[[0-9;]*m//g' | grep -v '^ *$' | head -25 | cut -c1-300 | tr '\r\n' '  ' | sed 's/^/::error title=MCP, files, status and rates::/'; exit 1; }
+          for turn in 1 2 3; do
+          NO_COLOR=1 node scripts/mcp-settings-browser-smoke.mjs > /tmp/mcp.log 2>&1 || { grep -v '^ *at ' /tmp/mcp.log | sed 's/\x1b\[[0-9;]*m//g' | grep -v '^ *$' | head -25 | cut -c1-300 | tr '\r\n' '  ' | sed 's/^/::error title=Files and status::/'; exit 1; }
           cat /tmp/mcp.log
+          done
