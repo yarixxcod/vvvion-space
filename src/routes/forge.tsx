@@ -52,7 +52,7 @@ function ForgePage() {
 
   const loading = <p role="status" className="grid min-h-dvh place-items-center bg-bg px-4 text-muted">{words.loading}</p>;
   if (access === "loading") return loading;
-  if (access === "allowed" && owner) return <Suspense fallback={loading}><Forge key={owner} owner={owner}
+  if (access === "allowed" && owner) return <Suspense fallback={loading}><Forge key={owner} owner={owner} dock={<WorkspaceDock active="forge" />}
     onClose={() => void navigate({ to: "/", search: { lang } })} /></Suspense>;
   const button = "inline-flex min-h-11 items-center justify-center rounded-xl border border-line bg-elev px-4 text-sm font-semibold hover:bg-subtle";
   return (

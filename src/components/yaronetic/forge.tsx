@@ -6,12 +6,11 @@ import jsSyntax from "highlight.js/lib/languages/javascript";
 import tsSyntax from "highlight.js/lib/languages/typescript";
 import xmlSyntax from "highlight.js/lib/languages/xml";
 import jsonSyntax from "highlight.js/lib/languages/json";
-import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from "react";
 import { downloadChatFile } from "@/lib/ai/chat-markdown-export";
 import { streamChat } from "@/lib/ai/stream-client";
 import { forgePage, replaceForgeText, forgeDiff, FORGE_SEED, forgePath, forgePreviewHtml, mergeForgeFiles, parseForgeProposal, readForgeFiles, MAX_FORGE_FILES, type ForgeFile, type ForgeProposal } from "@/lib/forge-project";
 import { exportForgeZip, importForgeZip } from "@/lib/forge-archive";
-import { WorkspaceDock } from "./workspace-dock";
 import "./forge.css";
 import { useLang } from "@/lib/lang";
 import { listForgeModels } from "@/lib/social/admin";
@@ -55,7 +54,7 @@ function restore(key: string) {
   try { return readForgeFiles(JSON.parse(sessionStorage.getItem(key) ?? "null")); } catch { return null; }
 }
 
-export function Forge({ owner, onClose }: { owner: string; onClose: () => void }) {
+export function Forge({ owner, onClose, dock }: { owner: string; onClose: () => void; dock?: ReactNode }) {
   const lang = useLang();
   const t = labels[lang], stateCopy = availability[lang], ui = extra[lang];
   const storageKey = "vvvion.forge.project.v2:" + owner;
@@ -533,7 +532,7 @@ export function Forge({ owner, onClose }: { owner: string; onClose: () => void }
             </section>
           </div>
           <footer className="forge-mobile-export">{exportTools}</footer>
-          <div className="wd-page forge-dock"><WorkspaceDock active="forge" /></div>
+          {dock ? <div className="wd-page forge-dock">{dock}</div> : null}
     </main>
   );
 }
