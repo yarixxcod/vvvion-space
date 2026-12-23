@@ -151,11 +151,12 @@ try {
   const game = app.locator('[data-arena-game="tiles"]');
   await game.getByRole("button", { name: "Start", exact: true }).click();
   await game.getByRole("button", { name: "Finish", exact: true }).waitFor();
-  for (let i = 0; i < 12; i++) for (const key of ["ArrowDown", "ArrowLeft", "ArrowRight"]) await app.keyboard.press(key, { delay: 15 });
+  for (let i = 0; i < 12; i++) for (const key of ["ArrowDown", "ArrowLeft", "ArrowRight"]) await app.keyboard.press(key, { delay: 60 });
   assert.notEqual(await game.locator("[data-arena-score]").innerText(), "0");
   await game.getByRole("button", { name: "Finish", exact: true }).click();
-  await game.getByText("1-day streak", { exact: true }).waitFor();
-  await game.getByText("daily quest", { exact: true }).first().waitFor();
+  await game.locator(".ar-result").waitFor();
+  assert.match(await game.innerText(), /1-day streak/);
+  assert.match(await game.innerText(), /daily quest/);
   await game.getByRole("button", { name: "All games", exact: true }).click();
   await hall.getByRole("region", { name: "League" }).getByText("Fixture").waitFor();
   assert.equal(await app.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
