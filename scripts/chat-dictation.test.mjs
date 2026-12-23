@@ -72,6 +72,7 @@ function fakeComponent({ready = true, deferMic = false, deferResponse = false} =
       if (name === "react") return React;
       if (name === "react/jsx-runtime") return {jsx, jsxs:jsx,Fragment: "fragment"};
       if (name === "lucide-react") return {};
+      if (name === "./spinner") return {Spinner: "span"};
       if (name === "sonner") return {toast};
       if (name === "@/lib/lang") return {useLang: () => "ru"};
       if (name === "@/lib/utils") return {cn: (...args) => args.filter(Boolean).join(" ")};
