@@ -1,4 +1,4 @@
-import { readVoiceReplies, writeVoiceReplies } from "@/lib/ai/voice-reply";
+import { readVoiceReplies, watchVoiceReplies, writeVoiceReplies } from "@/lib/ai/voice-reply";
 import { ASSISTANT_NAME_LIMIT, cleanAssistantName } from "@/lib/ai/assistant-name";
 import { DEFAULT_NAME } from "@/lib/ai/defaults";
 import { MemoryPanel } from "@/components/yaronetic/memory-panel";
@@ -7,7 +7,7 @@ import { readAgentPrefs, writeAgentPrefs, type AgentPrefs } from "@/lib/ai/agent
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import * as AlertDialog from "@radix-ui/react-alert-dialog";
 import * as Dialog from "@radix-ui/react-dialog";
-import { AudioLines, Check, Plug, Search, Smile, Sparkles, X } from "lucide-react";
+import { AudioLines, Bot, Check, ChevronDown, MessageCircleQuestion, Plug, Smile, Sparkles, X } from "lucide-react";
 import { pushBackLayer } from "@/lib/app-back";
 import { FACE_VARIANTS, ModelFace, type FaceVariant, type FaceMood } from "@/components/yaronetic/model-face";
 import { SEARCH_ENGINES, type SearchEngine } from "@/lib/ai/search-engine";
@@ -88,10 +88,10 @@ export function SettingsDialog({
               <X className="size-5" aria-hidden="true" />
             </Dialog.Close>
           </header>
-          <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-5">
-            <div className="vv-account-settings-group p-3 sm:p-4"><AssistantNameField key={nameAccount ?? "guest"} saved={displayName} enabled={!!nameAccount} loading={nameLoading} onSave={onDisplayName} /></div>
-            <div className="mt-4">
-              <h3 className="flex items-center gap-2 px-1 text-sm font-semibold text-fg"><Smile className="size-[1.125rem] text-accent" aria-hidden="true" />{tx({ ru: "Лицо", en: "Face", kk: "Бет" })}</h3>
+          <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4 sm:p-5">
+            <Group icon={<Smile />} title={tx({ ru: "Ассистент", en: "Assistant", kk: "Көмекші" })}>
+              <AssistantNameField key={nameAccount ?? "guest"} saved={displayName} enabled={!!nameAccount} loading={nameLoading} onSave={onDisplayName} />
+              <p className="mt-4 text-sm text-muted">{tx({ ru: "Лицо", en: "Face", kk: "Бет" })}</p>
               <div className="mt-2 grid grid-cols-3 gap-1.5">
                 {FACE_VARIANTS.map((item) => (
                   <button
@@ -110,54 +110,9 @@ export function SettingsDialog({
                   </button>
                 ))}
               </div>
-            </div>
-            <FaceEmotionPreview variant={face} />
-            <div className="mt-4">
-              <h3 className="flex items-center gap-2 px-1 text-sm font-semibold text-fg"><Search className="size-[1.125rem] text-accent" aria-hidden="true" />{tx({ ru: "Поиск", en: "Search", kk: "Іздеу" })}</h3>
-              <div className="mt-2 flex flex-wrap gap-1.5">
-                {SEARCH_ENGINES.map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    aria-pressed={searchEngine === item.id}
-                    className={cn(
-                      "press min-h-11 min-w-[7.5rem] flex-1 rounded-xl border px-2 text-sm",
-                      searchEngine === item.id ? "border-accent bg-subtle text-fg" : "border-line text-muted",
-                    )}
-                    onClick={() => onSearchEngine(item.id)}
-                  >
-                    {item.label}
-                  </button>
-                ))}
-              </div>
-              <p className="mt-1.5 px-1 text-[13px] text-muted">{tx({ ru: "Глобус в поле сообщения ищет выбранным движком.", en: "The globe in the message field searches with the engine you pick.", kk: "Хабарлама жолындағы глобус таңдалған іздеуішпен іздейді." })}</p>
-            </div>
-            <div className="mt-4">
-              <h3 className="flex items-center gap-2 px-1 text-sm font-semibold text-fg"><Plug className="size-[1.125rem] text-accent" aria-hidden="true" />MCP</h3>
-              <button type="button" className="press mt-2 flex h-11 w-full items-center justify-between rounded-2xl border border-line px-3 text-sm" onClick={onOpenMcp}>
-                <span>{tx({ ru: "Подключения по ссылке", en: "Connections by link", kk: "Сілтеме арқылы қосу" })}</span>
-                <span className="text-muted">{tx({ ru: "Настроить", en: "Set up", kk: "Баптау" })}</span>
-              </button>
-              <p className="mt-1.5 px-1 text-[13px] text-muted">{tx({ ru: "Проверенные подключения и выбор инструментов хранятся в аккаунте.", en: "Verified connections and tool choices are saved to your account.", kk: "Тексерілген қосылымдар мен құрал таңдауы есептік жазбаңызда сақталады." })}</p>
-            </div>
-            <MemoryPanel chatId={chatId} />
-            <VoiceReplySetting key={nameAccount || "guest"} userId={nameAccount} open={open} />
-            <AgentAccess />
-            {onEditInterests ? (
-              <div className="mt-4 rounded-2xl border border-line px-3 py-3">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <p className="text-sm">{tx({ ru: "Вопросы на главной", en: "Questions on the home screen", kk: "Басты беттегі сұрақтар" })}</p>
-                    <p className="mt-1 text-xs text-faint">{interestsLabel || ui(lang, "interestsGeneral")}</p>
-                  </div>
-                  <button type="button" className="press h-10 shrink-0 rounded-xl border border-line px-3 text-sm" onClick={onEditInterests}>
-                    {tx({ ru: "Изменить", en: "Change", kk: "Өзгерту" })}
-                  </button>
-                </div>
-              </div>
-            ) : null}
-            <p className="mt-4 rounded-xl border border-line px-3 py-2 text-sm text-muted">{tx({ ru: "Роли и персонажи выбираются в меню инструментов чата.", en: "Choose roles and characters in the chat tools menu.", kk: "Рөлдер мен кейіпкерлерді чат құралдары мәзірінен таңдаңыз." })}</p>
-            <label className="mt-5 block">
+              <Fold title={tx({ ru: "Посмотреть эмоции", en: "Preview expressions", kk: "Әлпеттерді көру" })}><FaceEmotionPreview variant={face} /></Fold>
+              <Fold title={activePersona ? tx({ ru: "Текст персонажа", en: "Character text", kk: "Кейіпкер мәтіні" }) : tx({ ru: "Указания для ИИ", en: "Instructions for the AI", kk: "ЖИ-ге нұсқаулар" })}>
+            <label className="mt-3 block">
               <span className="mb-1.5 block text-sm text-muted">
                 {activePersona
                   ? tx({ ru: "Текст персонажа", en: "Character text", kk: "Кейіпкер мәтіні" })
@@ -183,6 +138,36 @@ export function SettingsDialog({
                   : promptNote || tx({ ru: "Его видит встроенный чат, если для ИИ не задан общий текст. Адреса и ключи здесь не меняются.", en: "The built-in chat sees this unless a shared text is set for the AI. Addresses and keys are not changed here.", kk: "ЖИ-ге ортақ мәтін берілмесе, ішкі чат осыны көреді. Мекенжай мен кілт мұнда өзгермейді." })}
               </p>
             </label>
+              </Fold>
+            </Group>
+            <VoiceReplySetting key={nameAccount || "guest"} userId={nameAccount} open={open} />
+            <AgentAccess engines={
+              <div className="flex flex-wrap gap-1.5">
+                {SEARCH_ENGINES.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    aria-pressed={searchEngine === item.id}
+                    className={cn(
+                      "press min-h-11 min-w-[7.5rem] flex-1 rounded-xl border px-2 text-sm",
+                      searchEngine === item.id ? "border-accent bg-subtle text-fg" : "border-line text-muted",
+                    )}
+                    onClick={() => onSearchEngine(item.id)}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+            } />
+            <Group icon={<Plug />} title={tx({ ru: "Подключения MCP", en: "MCP connections", kk: "MCP қосылымдары" })}
+              hint={tx({ ru: "Внешние инструменты для ИИ. Хранятся в аккаунте.", en: "External tools for the AI. Saved to your account.", kk: "ЖИ-ге арналған сыртқы құралдар. Аккаунтта сақталады." })}
+              action={<button type="button" className="press min-h-11 shrink-0 rounded-xl border border-line px-3 text-sm" onClick={onOpenMcp}>{tx({ ru: "Настроить", en: "Set up", kk: "Баптау" })}</button>} />
+            <div className="[&>section]:mt-0"><MemoryPanel chatId={chatId} /></div>
+            {onEditInterests ? (
+              <Group icon={<MessageCircleQuestion />} title={tx({ ru: "Вопросы на главной", en: "Questions on the home screen", kk: "Басты беттегі сұрақтар" })}
+                hint={interestsLabel || ui(lang, "interestsGeneral")}
+                action={<button type="button" className="press min-h-11 shrink-0 rounded-xl border border-line px-3 text-sm" onClick={onEditInterests}>{tx({ ru: "Изменить", en: "Change", kk: "Өзгерту" })}</button>} />
+            ) : null}
             <ClearLocal onClear={onClear} />
           </div>
           <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-line px-4 py-2 sm:px-5">
@@ -200,13 +185,45 @@ export function SettingsDialog({
   );
 }
 
+function Group({ icon, title, hint, action, children }: { icon: ReactNode; title: string; hint?: string; action?: ReactNode; children?: ReactNode }) {
+  return <section className="vv-account-settings-group p-3 sm:p-4">
+    <div className="flex items-center gap-3">
+      <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-accent/10 text-accent [&>svg]:size-[1.125rem]" aria-hidden="true">{icon}</span>
+      <div className="min-w-0 flex-1">
+        <h3 className="text-sm font-semibold">{title}</h3>
+        {hint ? <p className="mt-0.5 text-xs leading-relaxed text-muted">{hint}</p> : null}
+      </div>
+      {action}
+    </div>
+    {children ? <div className="mt-3 empty:hidden">{children}</div> : null}
+  </section>;
+}
+
+function Fold({ title, children }: { title: string; children: ReactNode }) {
+  return <details className="group mt-2 border-t border-line">
+    <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 text-sm [&::-webkit-details-marker]:hidden">
+      {title}<ChevronDown className="size-4 shrink-0 text-muted transition-transform group-open:rotate-180" aria-hidden="true" />
+    </summary>
+    {children}
+  </details>;
+}
+
+function Switch({ label, checked, disabled, onChange }: { label: string; checked: boolean; disabled?: boolean; onChange: (value: boolean) => void }) {
+  return <button type="button" role="switch" aria-label={label} aria-checked={checked} disabled={disabled} onClick={() => onChange(!checked)}
+    className="press grid min-h-11 w-12 shrink-0 place-items-center rounded-xl disabled:opacity-40">
+    <span className={cn("relative block h-7 w-12 rounded-full border transition-colors", checked ? "border-accent bg-accent" : "border-line-strong bg-subtle")}>
+      <span className={cn("absolute top-1/2 size-5 -translate-y-1/2 rounded-full transition-[left]", checked ? "left-[calc(100%-1.375rem)] bg-accent-fg" : "left-0.5 bg-fg")} />
+    </span>
+  </button>;
+}
+
 function VoiceReplySetting({ userId, open }: { userId: string | null; open: boolean }) {
   const tx = useTx();
   const [enabled, setEnabled] = useState(() => readVoiceReplies(userId) === "auto");
   const [ready, setReady] = useState<boolean | null>(null);
+  useEffect(() => watchVoiceReplies(() => setEnabled(readVoiceReplies(userId) === "auto")), [userId]);
   useEffect(() => {
     if (!open || !userId) return;
-    setEnabled(readVoiceReplies(userId) === "auto");
     const controller = new AbortController();
     setReady(null);
     void fetch("/api/tts", {cache:"no-store", credentials:"same-origin", signal:controller.signal})
@@ -214,29 +231,20 @@ function VoiceReplySetting({ userId, open }: { userId: string | null; open: bool
       .catch(() => { if (!controller.signal.aborted) setReady(false); });
     return () => controller.abort();
   }, [userId, open]);
-  return <section className="vv-account-settings-group mt-4 p-3 sm:p-4">
-    <div className="flex items-start gap-3">
-      <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-accent/10 text-accent"><AudioLines className="size-5" /></span>
-      <div className="min-w-0 flex-1">
-        <h3 className="text-sm font-semibold">{tx({ru:"Живые голосовые ответы",en:"Natural voice replies",kk:"Табиғи дауыстық жауаптар"})}</h3>
-        <p className="mt-1 text-xs leading-relaxed text-muted">{tx({ru:"ИИ сам выбирает, когда короткое голосовое звучит уместнее. Аудио синтезируется служебной моделью из текста ответа, без автопроигрывания.",en:"AI decides when an occasional short voice reply fits. Audio is synthesized from the reply by the configured voice model, without autoplay.",kk:"ЖИ қысқа дауыстық жауаптың қай кезде орынды екенін таңдайды. Аудио жауап мәтінінен жасалады, автоматты түрде ойнатылмайды."})}</p>
-      </div>
-      <button type="button" role="switch" aria-label={tx({ru:"Автоматические голосовые ответы",en:"Automatic voice replies",kk:"Автоматты дауыстық жауаптар"})} aria-checked={enabled} disabled={!userId}
-        onClick={() => { if (!userId) return; const next = !enabled; writeVoiceReplies(userId, next ? "auto" : "off"); setEnabled(readVoiceReplies(userId) === "auto"); }}
-        className={cn("press relative h-7 w-12 shrink-0 rounded-full border transition-colors disabled:opacity-40",enabled?"border-accent bg-accent":"border-line bg-subtle")}>
-        <span className={cn("absolute top-1/2 size-5 -translate-y-1/2 rounded-full bg-fg transition-[left]",enabled?"left-[calc(100%-1.375rem)] bg-accent-fg":"left-0.5")} />
-      </button>
-    </div>
-    {userId && ready === false && <p role="status" className="mt-2 text-xs text-faint">{tx({ru:"Служебная TTS-модель пока недоступна, ответы останутся текстовыми.",en:"The configured TTS service is unavailable. Replies will remain text.",kk:"TTS қызметі әзірге қолжетімсіз, жауаптар мәтін күйінде қалады."})}</p>}
-    {!userId && <p className="mt-2 text-xs text-faint">{tx({ru:"Войдите в аккаунт, чтобы включить.",en:"Sign in to enable.",kk:"Қосу үшін аккаунтқа кіріңіз."})}</p>}
-  </section>;
+  return <Group icon={<AudioLines />} title={tx({ru:"Живые голосовые",en:"Voice replies",kk:"Жанды дауыстық жауаптар"})}
+    hint={tx({ru:"Когда это уместно, ИИ пришлёт короткое голосовое вместо текста. Слова открываются кнопкой «Аа».",en:"When it fits, the AI sends a short voice message instead of text. Tap “Аа” to read it.",kk:"Орынды кезде ЖИ мәтін орнына қысқа дауыстық хабарлама жібереді. Мәтінін «Аа» батырмасы ашады."})}
+    action={<Switch label={tx({ru:"Живые голосовые",en:"Voice replies",kk:"Жанды дауыстық жауаптар"})} checked={enabled} disabled={!userId}
+      onChange={(next) => { if (userId) writeVoiceReplies(userId, next ? "auto" : "off"); }} />}>
+    {userId && ready === false && <p role="status" className="text-xs text-muted">{tx({ru:"Служебная TTS-модель пока недоступна, ответы останутся текстовыми.",en:"The configured TTS service is unavailable. Replies will remain text.",kk:"TTS қызметі әзірге қолжетімсіз, жауаптар мәтін күйінде қалады."})}</p>}
+    {!userId && <p className="text-xs text-muted">{tx({ru:"Войдите в аккаунт, чтобы включить.",en:"Sign in to enable.",kk:"Қосу үшін аккаунтқа кіріңіз."})}</p>}
+  </Group>;
 }
 
 function ClearLocal({ onClear }: { onClear: () => Promise<void> | void }) {
   const tx = useTx();
   const lang = useLang();
   return (
-    <div className="mt-8 border-t border-line pt-4">
+    <div className="border-t border-line pt-4">
       <AlertDialog.Root>
         <AlertDialog.Trigger className="press h-11 rounded-2xl border border-line px-3 text-sm text-danger">
           {tx({ ru: "Очистить локальные данные", en: "Clear local data", kk: "Жергілікті деректі тазалау" })}
@@ -320,7 +328,7 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-function AgentAccess() {
+function AgentAccess({ engines }: { engines: ReactNode }) {
   const tx = useTx();
   const [prefs, setPrefs] = useState<AgentPrefs | null>(null);
   useEffect(() => {
@@ -337,19 +345,15 @@ function AgentAccess() {
     window.dispatchEvent(new Event("vv-agent"));
   };
   const row = (label: string, hint: string, checked: boolean, onChange: (value: boolean) => void) => (
-    <label className="mt-3 flex min-h-11 cursor-pointer items-start justify-between gap-3 text-sm">
-      <span><span className="font-medium">{label}</span><span className="mt-0.5 block text-xs text-muted">{hint}</span></span>
-      <input type="checkbox" checked={checked} onChange={event => onChange(event.target.checked)} className="mt-0.5 size-5 accent-[var(--accent)]" />
-    </label>
-  );
-  return <section className="mt-4 rounded-2xl border border-line p-3">
-    <p className="text-sm font-medium">{tx({ ru: "ИИ-агент", en: "AI agent", kk: "ЖИ агент" })}</p>
-    <div className="mt-3 grid grid-cols-2 gap-1 rounded-2xl border border-line bg-bg p-1" role="group" aria-label={tx({ru:"Режим записи файлов",en:"File writing mode",kk:"Файл жазу режимі"})}>
-      {(["auto", "ask"] as const).map(mode => <button key={mode} type="button" aria-pressed={prefs.autonomy === mode}
-        onClick={() => save({ ...prefs, autonomy: mode })} className={cn("press min-h-10 rounded-xl px-2 text-sm", prefs.autonomy === mode ? "bg-accent/15 font-semibold text-accent" : "text-muted")}>
-        {mode === "auto" ? tx({ru:"Автоматически",en:"Automatic",kk:"Автоматты"}) : tx({ru:"По явной просьбе",en:"On explicit request",kk:"Нақты сұрау бойынша"})}
-      </button>)}
+    <div className="mt-2 flex min-h-11 items-center justify-between gap-3 border-t border-line pt-2 text-sm">
+      <span><span className="font-medium">{label}</span><span className="mt-0.5 block text-xs leading-relaxed text-muted">{hint}</span></span>
+      <Switch label={label} checked={checked} onChange={onChange} />
     </div>
+  );
+  return <Group icon={<Bot />} title={tx({ ru: "Возможности ИИ", en: "What the AI can do", kk: "ЖИ мүмкіндіктері" })}
+    hint={tx({ ru: "Что ассистент может делать сам во время ответа.", en: "What the assistant may do on its own while answering.", kk: "Жауап беру кезінде көмекші өзі не істей алады." })}>
+    <p className="text-sm text-muted">{tx({ ru: "Поисковик", en: "Search engine", kk: "Іздеуіш" })}</p>
+    <div className="mt-1.5">{engines}</div>
     {row(tx({ ru: "Поиск в интернете", en: "Web search", kk: "Интернеттен іздеу" }), tx({ ru: "Проверять актуальные данные и открывать сайты.", en: "Verify current information and open websites.", kk: "Өзекті деректерді тексеру және сайттарды ашу." }), prefs.web, value => save({ ...prefs, web: value }))}
     {prefs.web && row(tx({ ru: "Резервные поисковики", en: "Backup search engines", kk: "Резервтік іздеу жүйелері" }), tx({ ru: "Попробовать другой поисковик, если выбранный недоступен или ничего не нашёл.", en: "Try another search engine if the selected one fails or finds nothing.", kk: "Таңдалған жүйе қолжетімсіз болса немесе нәтиже таппаса, басқасын қолдану." }), prefs.fallback, value => save({ ...prefs, fallback: value }))}
     {row(tx({ ru: "Генерация изображений", en: "Image generation", kk: "Кескін жасау" }), tx({ ru: "Создавать изображения в вашем аккаунте.", en: "Create images in your account.", kk: "Аккаунтыңызда кескіндер жасау." }), prefs.image, value => save({ ...prefs, image: value }))}
@@ -358,7 +362,14 @@ function AgentAccess() {
       en: "The agent can read personal files and create new ones. Read files are shared with the selected model provider. Web reports include verified excerpts and links.",
       kk: "Агент жеке файлдарды оқып, жаңа файлдар жасай алады. Оқылған файлдар таңдалған модель провайдеріне жіберіледі. Веб-есепте тексерілген үзінділер мен сілтемелер сақталады.",
     }), prefs.files, value => save({ ...prefs, files: value }))}
-  </section>;
+    <p className="mt-3 border-t border-line pt-3 text-sm font-medium">{tx({ ru: "Когда создавать файлы", en: "When to create files", kk: "Файлды қашан жасау керек" })}</p>
+    <div className="mt-1.5 grid grid-cols-2 gap-1 rounded-2xl border border-line bg-bg p-1" role="group" aria-label={tx({ru:"Режим записи файлов",en:"File writing mode",kk:"Файл жазу режимі"})}>
+      {(["auto", "ask"] as const).map(mode => <button key={mode} type="button" aria-pressed={prefs.autonomy === mode}
+        onClick={() => save({ ...prefs, autonomy: mode })} className={cn("press min-h-11 rounded-xl px-2 text-sm", prefs.autonomy === mode ? "bg-accent/15 font-semibold text-accent" : "text-muted")}>
+        {mode === "auto" ? tx({ru:"Автоматически",en:"Automatic",kk:"Автоматты"}) : tx({ru:"По явной просьбе",en:"On explicit request",kk:"Нақты сұрау бойынша"})}
+      </button>)}
+    </div>
+  </Group>;
 }
 
 function FaceEmotionPreview({ variant }: { variant: FaceVariant }) {
@@ -370,7 +381,7 @@ function FaceEmotionPreview({ variant }: { variant: FaceVariant }) {
     ["talk", tx({ ru: "Речь", en: "Speaking", kk: "Сөйлеу" })],
     ["happy", tx({ ru: "Радость", en: "Joy", kk: "Қуаныш" })],
   ];
-  return <section className="mt-3 rounded-2xl border border-line bg-bg p-3" aria-label={tx({ ru: "Эмоции лица ИИ", en: "AI face expressions", kk: "ЖИ бетінің әлпеттері" })}>
+  return <section className="mb-1 rounded-2xl bg-bg p-3" aria-label={tx({ ru: "Эмоции лица ИИ", en: "AI face expressions", kk: "ЖИ бетінің әлпеттері" })}>
     <div className="flex items-center gap-4">
       <ModelFace name="VVVion" variant={variant} mood={mood} size={80} />
       <div>

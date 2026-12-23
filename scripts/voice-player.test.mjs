@@ -8,7 +8,14 @@ import { renderToStaticMarkup } from "react-dom/server";
 const nativeRequire = createRequire(import.meta.url);
 const module = { exports: {} };
 const require = (name) => name === "./spinner" ? { Spinner: () => null } : name === "@/lib/lang" ? { useTx: () => (translations) => translations.ru } :
-  name === "@/lib/utils" ? { cn: (...values) => values.filter(Boolean).join(" ") } : nativeRequire(name);
+  name === "@/lib/utils" ? { cn: (...values) => values.filter(Boolean).join(" ") } : name.startsWith("@/lib/ai/voice-") || name === "./voice-shell" ? load(name.startsWith("@/") ? `src/${name.slice(2)}.ts` : "src/components/yaronetic/voice-shell.tsx") : nativeRequire(name);
+function load(path) {
+  const exports = {};
+  new Function("exports", "require", ts.transpileModule(readFileSync(path, "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 },
+  }).outputText)(exports, require);
+  return exports;
+}
 const compiled = ts.transpileModule(readFileSync("src/components/yaronetic/voice-player.tsx", "utf8"), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 },
 }).outputText;
@@ -32,6 +39,7 @@ test("shared player provides labelled keyboard controls, seek, speed, synthetic 
   assert.match(html, /aria-label="Позиция воспроизведения"/);
   assert.match(html, /aria-label="Скорость 1×"/);
   assert.match(html, /download="voice.ogg"/);
+  assert.match(html, /aria-label="Показать текст"/);
   assert.match(html, /<audio/);
   assert.doesNotMatch(html, /autoplay/i);
 });

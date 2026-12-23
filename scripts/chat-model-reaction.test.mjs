@@ -142,6 +142,37 @@ test("context-selected voice streams visible text, only then emits audio before 
   assert.deepEqual(synthesized, [{ user: actor, text: "Поздравляю! Это отличная новость.", tone: "cheerful" }]);
 });
 
+test("a reply that opens with a voice marker arrives as a voice message without flashing its text", async () => {
+  synthesized.length = 0;
+  const sink = proxy.blankSink();
+  const upstream = raw("[[voice:warm]]\nДоброе утро! Рад тебя слышать.", "data: [DONE]\n\n");
+  const result = await response(sink, proxy.normalizeSse(upstream, "", undefined, sink), { voice: true });
+  assert.doesNotMatch(result.text, /\[\[voice/);
+  assert.match(result.text, /^event: voicing[\s\S]+event: voice\n[\s\S]+event: delta[\s\S]+event: done/);
+  assert.equal(result.patch.content, "Доброе утро! Рад тебя слышать.");
+  assert.deepEqual(result.patch.files, [generatedVoice]);
+  assert.deepEqual(synthesized, [{ user: actor, text: "Доброе утро! Рад тебя слышать.", tone: "warm" }]);
+});
+
+test("a held voice reply becomes ordinary text when it is long, failed or not a voice at all", async () => {
+  const done = "data: [DONE]\n\n";
+  const long = "Длинный ответ. ".repeat(40).trim();
+  for (const [body, expected] of [["[[voice:warm]]\n" + long, long], ["[[voice:fake]]\nОтвет.", "Ответ."], ["[[вики]] это ссылка", "[[вики]] это ссылка"], ["[", "["]]) {
+    const sink = proxy.blankSink();
+    const result = await response(sink, proxy.normalizeSse(raw(body, done), "", undefined, sink), { voice: true });
+    const text = [...result.text.matchAll(/event: delta\ndata: (.*)/g)].map((m) => JSON.parse(m[1]).text).join("");
+    assert.equal(text.trim(), expected);
+    assert.equal(result.patch.content, expected);
+  }
+  voiceFails = true;
+  try {
+    const sink = proxy.blankSink();
+    const result = await response(sink, proxy.normalizeSse(raw("[[voice:warm]]\nПривет!", done), "", undefined, sink), { voice: true });
+    assert.match(result.text, /event: delta\ndata: .*Привет![\s\S]+event: done/);
+    assert.doesNotMatch(result.text, /event: voice\n/);
+  } finally { voiceFails = false; }
+});
+
 test("voice is opt-in and never generated for partial, repeated, stopped, invalid or truncated markers", async () => {
   synthesized.length = 0;
   const done = "data: [DONE]\n\n";

@@ -1,3 +1,4 @@
+import { paintPage, watchSystemTheme } from "@/lib/appearance";
 import { useEffect } from "react";
 import { useRouter } from "@tanstack/react-router";
 import { windowsShellFrom } from "@/lib/desktop-shell";
@@ -20,13 +21,6 @@ function sameOriginPath(href: string): string | null {
   return `${url.pathname}${url.search}${url.hash}`;
 }
 
-function paintTheme() {
-  const light = document.documentElement.classList.contains("light");
-  const color = light ? "#f4f1ea" : "#0c0c0e";
-  document.documentElement.style.backgroundColor = color;
-  document.querySelectorAll('meta[name="theme-color"]').forEach((node) => node.setAttribute("content", color));
-}
-
 export function Pwa() {
   const router = useRouter();
   useEffect(() => {
@@ -39,9 +33,10 @@ export function Pwa() {
     return () => window.removeEventListener("vvvion-desktop-ready", mark);
   }, []);
   useEffect(() => {
-    paintTheme();
-    const theme = new MutationObserver(paintTheme);
-    theme.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+    paintPage();
+    const unwatch = watchSystemTheme();
+    const theme = new MutationObserver(paintPage);
+    theme.observe(document.documentElement, { attributes: true, attributeFilter: ["class", "data-paper"] });
     const heal = () => {
       if (stylesLanded()) return;
       const key = "vvvion.css-recover";
@@ -92,6 +87,7 @@ export function Pwa() {
     document.addEventListener("click", onClick, true);
     return () => {
       theme.disconnect();
+      unwatch();
       document.removeEventListener("click", onClick, true);
     };
   }, [router]);

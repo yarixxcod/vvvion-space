@@ -1,74 +1,27 @@
 .vv-jump-latest {
-  --vv-jump-glint: rgb(255 255 255 / 0.13);
-  --vv-jump-shade: rgb(0 0 0 / 0.06);
   position: absolute;
-  z-index: 2;
-  inset-block-end: max(0.75rem, env(safe-area-inset-bottom, 0px));
-  left: 50%;
-  transform: translateX(-50%);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.45rem;
-  min-block-size: 48px;
-  min-inline-size: 48px;
-  max-inline-size: calc(100% - 2rem);
-  padding: 0.45rem 0.9rem;
+  z-index: 20;
+  inset-block-end: .75rem;
+  inset-inline-end: max(.75rem, env(safe-area-inset-right, 0px));
+  display: grid;
+  place-items: center;
+  inline-size: 2.75rem;
+  block-size: 2.75rem;
   border: 1px solid var(--line-strong);
-  border-radius: 999px;
-  background-color: var(--elev);
-  color: var(--fg);
-  box-shadow: inset 0 1px var(--vv-jump-glint), 0 5px 20px rgb(0 0 0 / 0.24);
-  font-size: 0.8125rem;
-  font-weight: 600;
-  line-height: 1.2;
+  border-radius: 50%;
+  background: var(--elev);
+  color: var(--accent);
+  box-shadow: 0 3px 12px rgb(0 0 0 / .18);
   cursor: pointer;
   touch-action: manipulation;
+  animation: vv-jump-in 140ms ease-out;
 }
-
-html.light .vv-jump-latest {
-  --vv-jump-glint: rgb(255 255 255 / 0.88);
-  --vv-jump-shade: rgb(125 100 145 / 0.06);
-}
-
-@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) and (background: color-mix(in srgb, white, transparent)) {
-  html:not(.vv-lowend) .vv-jump-latest {
-    background-color: color-mix(in srgb, var(--elev) 87%, transparent);
-    background-image: radial-gradient(ellipse at 20% -25%, var(--vv-jump-glint), transparent 64%),
-      linear-gradient(165deg, transparent, var(--vv-jump-shade));
-    -webkit-backdrop-filter: blur(14px) saturate(1.23);
-    backdrop-filter: blur(14px) saturate(1.23);
-  }
-}
-
-.vv-jump-latest > svg {
-  flex: none;
-  width: 1rem;
-  height: 1rem;
-  color: var(--accent);
-}
-
-.vv-jump-latest:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 3px;
-}
-
-.vv-jump-latest:active {
-  box-shadow: inset 0 2px 6px rgb(0 0 0 / 0.18), 0 2px 7px rgb(0 0 0 / 0.18);
-}
-
-@media (hover: hover) {
-  .vv-jump-latest:hover { border-color: var(--accent); }
-}
-
-@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
-  html:not(.vv-lowend) .vv-jump-latest {
-    background: var(--elev);
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-  }
-}
-
-@media (forced-colors: active) {
-  .vv-jump-latest:focus-visible { outline-color: Highlight; }
-}
+.vv-jump-latest > svg { inline-size: 1.15rem; block-size: 1.15rem; }
+.vv-jump-count, .vv-jump-dot { position: absolute; background: var(--accent); color: var(--accent-fg); box-shadow: 0 0 0 2px var(--elev); border-radius: 999px; }
+.vv-jump-count { inset-block-start: -.4rem; inset-inline-end: -.25rem; min-inline-size: 1.25rem; padding-inline: .3rem; font-size: .6875rem; font-weight: 700; line-height: 1.25rem; text-align: center; font-variant-numeric: tabular-nums; }
+.vv-jump-dot { inset-block-start: .1rem; inset-inline-end: .1rem; inline-size: .6rem; block-size: .6rem; }
+.vv-jump-latest:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.vv-jump-latest:active { background: var(--subtle); }
+@media (hover: hover) { .vv-jump-latest:hover { border-color: var(--accent); } }
+@keyframes vv-jump-in { from { opacity: 0; transform: scale(.85); } }
+html.vv-reduce-motion .vv-jump-latest { animation: none; }

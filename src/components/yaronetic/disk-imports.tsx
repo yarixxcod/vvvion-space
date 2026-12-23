@@ -2,6 +2,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { uploadDiskDocument } from "@/lib/files/documents.fn";
 import { getDisk, makeDiskFolder } from "@/lib/social/disk.fn";
+import { useTx } from "@/lib/lang";
 import { DOCUMENT_MAX, documentKind, isSiteAsset } from "@/lib/files/document-kind";
 export function DiskImports({
   folder,
@@ -10,6 +11,7 @@ export function DiskImports({
   folder: string | null;
   onSaved: () => Promise<void>;
 }) {
+  const tx = useTx();
   const [busy, setBusy] = useState(false),
     [progress, setProgress] = useState("");
   async function upload(files: File[], directory: boolean) {
@@ -17,16 +19,16 @@ export function DiskImports({
     setBusy(true);
     let done = 0;
     try {
-      if (files.length > 100) throw new Error("За один раз можно загрузить до 100 файлов");
+      if (files.length > 100) throw new Error(tx({ ru: "За один раз можно загрузить до 100 файлов", en: "Upload up to 100 files at a time", kk: "Бір ретте 100 файлға дейін жүктеуге болады" }));
       for (const file of files)
         if (file.size > DOCUMENT_MAX || !(documentKind(file.name) || isSiteAsset(file.name)))
-          throw new Error(`«${file.name}»: поддерживаются документы и ресурсы сайта до 3 МБ`);
+          throw new Error(tx({ ru: `«${file.name}» не подходит: нужны картинки, документы или файлы сайта до 3 МБ. Остальное загружайте на Мегадиск.`, en: `“${file.name}” doesn’t fit: use pictures, documents or website files up to 3 MB. Upload anything else to Megadisk.`, kk: `«${file.name}» жарамайды: 3 МБ-қа дейінгі сурет, құжат немесе сайт файлы керек. Қалғанын Мегадискіге жүктеңіз.` }));
       let destination = folder;
       if (directory) {
         const paths = files.map((file) => file.webkitRelativePath.split("/"));
         if (paths.some((path) => path.length !== 2))
           throw new Error(
-            "Диск поддерживает один уровень папок. Для вложенного сайта используйте Мегадиск.",
+            tx({ ru: "Диск поддерживает один уровень папок. Для вложенных используйте Мегадиск.", en: "Disk supports one level of folders. Use Megadisk for nested ones.", kk: "Диск бір деңгейлі қалтаны қолдайды. Кірістірілгендері үшін Мегадискіні пайдаланыңыз." }),
           );
         const name = paths[0][0];
         const before = await getDisk();
@@ -35,7 +37,7 @@ export function DiskImports({
           : name;
         const next = await makeDiskFolder({ data: label });
         destination = next.folders.find((item) => item.name === label)?.id ?? null;
-        if (!destination) throw new Error("Папка не создалась");
+        if (!destination) throw new Error(tx({ ru: "Папка не создалась", en: "The folder was not created", kk: "Қалта жасалмады" }));
       }
       for (const file of files) {
         setProgress(`${done + 1} / ${files.length} · ${file.name}`);
@@ -48,10 +50,10 @@ export function DiskImports({
         });
         done++;
       }
-      toast.success(`Загружено файлов: ${done}`);
+      toast.success(tx({ ru: `Загружено файлов: ${done}`, en: `Files uploaded: ${done}`, kk: `Жүктелген файлдар: ${done}` }));
     } catch (err) {
       toast.error(
-        `${err instanceof Error ? err.message : "Не удалось загрузить"}${done ? ` Уже сохранено: ${done}.` : ""}`,
+        `${err instanceof Error ? err.message : tx({ ru: "Не удалось загрузить", en: "Upload failed", kk: "Жүктеу мүмкін болмады" })}${done ? tx({ ru: ` Уже сохранено: ${done}.`, en: ` Already saved: ${done}.`, kk: ` Сақталғаны: ${done}.` }) : ""}`,
       );
     } finally {
       await onSaved().catch(() => undefined);
@@ -66,7 +68,7 @@ export function DiskImports({
           key={String(directory)}
           className={`press inline-flex min-h-11 items-center rounded-xl border border-line px-3 text-sm ${busy ? "opacity-50" : "cursor-pointer"}`}
         >
-          {directory ? "Загрузить папку" : "Загрузить файлы"}
+          {directory ? tx({ ru: "Загрузить папку", en: "Upload folder", kk: "Қалтаны жүктеу" }) : tx({ ru: "Загрузить файлы", en: "Upload files", kk: "Файлдарды жүктеу" })}
           <input
             type="file"
             multiple
@@ -83,11 +85,11 @@ export function DiskImports({
       ))}
       {busy ? (
         <p role="status" className="w-full truncate text-xs text-muted">
-          Загрузка {progress}
+          {tx({ ru: "Загрузка", en: "Uploading", kk: "Жүктелуде" })} {progress}
         </p>
       ) : (
         <p className="w-full text-xs text-muted">
-          Документы и файлы сайта до 3 МБ каждый. Вложенные папки — на Мегадиске.
+          {tx({ ru: "Картинки, документы и файлы сайта до 3 МБ. Большие файлы — на Мегадиск.", en: "Pictures, documents and website files up to 3 MB. Larger files go to Megadisk.", kk: "3 МБ-қа дейінгі суреттер, құжаттар және сайт файлдары. Үлкен файлдар — Мегадискіге." })}
         </p>
       )}
     </div>

@@ -29,6 +29,27 @@ export const deleteDiskFile = createServerFn({ method: "POST" })
     return readDisk(context.userId);
   });
 
+const manyIds = (value: unknown): string[] =>
+  Array.isArray(value) ? [...new Set(value.filter((id): id is string => typeof id === "string" && DISK_ID.test(id)))].slice(0, 2000) : [];
+
+export const deleteDiskFiles = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => {
+    const ids = manyIds(input);
+    if (!ids.length) throw new Error("Файл не найден");
+    return ids;
+  })
+  .handler(async ({ context, data }): Promise<DiskSnapshot> => {
+    await assertActive(context.userId);
+    const sql = await getSql();
+    for (const id of data) await sql`delete from disk_files where id = ${id} and user_id = ${context.userId}`;
+    return readDisk(context.userId);
+  });
+
+export const diskOffer = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async (): Promise<{ price: number; bytes: number }> => ({ price: await priceOf("disk", DISK_COST), bytes: DISK_STEP }));
+
 export async function purchaseDiskSpace(userId: string, idem?: string): Promise<{ quota: number }> {
   const price = await priceOf("disk", DISK_COST);
   const sql = await getSql();
@@ -109,6 +130,24 @@ export const shareDisk = createServerFn({ method: "POST" })
     const token = newId();
     await sql`insert into disk_shares (user_id, token) values (${context.userId}, ${token})`;
     return { token };
+  });
+
+export const peekDiskShare = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }): Promise<string | null> => {
+    const sql = await getSql();
+    const rows = await sql<{ token: string }>`select token from disk_shares where user_id = ${context.userId}`;
+    return rows[0]?.token ?? null;
+  });
+
+/** The old address stops working at once; a new link gets a new token. */
+export const dropDiskShare = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }): Promise<{ ok: true }> => {
+    await assertActive(context.userId);
+    const sql = await getSql();
+    await sql`delete from disk_shares where user_id = ${context.userId}`;
+    return { ok: true };
   });
 
 export const readSharedDisk = createServerFn({ method: "GET" })
@@ -242,6 +281,28 @@ export const makeDiskFolder = createServerFn({ method: "POST" })
     return readDisk(context.userId);
   });
 
+export const renameDiskFolder = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => {
+    const raw = input && typeof input === "object" ? (input as { id?: unknown; name?: unknown }) : {};
+    if (typeof raw.id !== "string" || !DISK_ID.test(raw.id)) throw new Error("Папка не найдена");
+    return { id: raw.id, name: diskName(typeof raw.name === "string" ? raw.name : "") };
+  })
+  .handler(async ({ context, data }): Promise<DiskSnapshot> => {
+    await assertActive(context.userId);
+    const sql = await getSql();
+    try {
+      const rows = await sql<{ id: string }>`
+        update disk_folders set name = ${data.name} where id = ${data.id} and user_id = ${context.userId} returning id
+      `;
+      if (!rows[0]) throw new Error("Папка не найдена");
+    } catch (error) {
+      if (isUniqueViolation(error)) throw new Error("Такая папка уже есть");
+      throw error;
+    }
+    return readDisk(context.userId);
+  });
+
 export const removeDiskFolder = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: unknown) => {
@@ -260,7 +321,7 @@ export const moveDiskFiles = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: unknown) => {
     const raw = input && typeof input === "object" ? (input as { ids?: unknown; folderId?: unknown }) : {};
-    const ids = Array.isArray(raw.ids) ? raw.ids.filter((id): id is string => typeof id === "string" && DISK_ID.test(id)).slice(0, 80) : [];
+    const ids = manyIds(raw.ids);
     if (!ids.length) throw new Error("Нечего перемещать");
     let folderId: string | null = null;
     if (raw.folderId != null && raw.folderId !== "") {

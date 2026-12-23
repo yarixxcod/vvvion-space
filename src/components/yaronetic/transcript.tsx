@@ -15,7 +15,7 @@ import { SearchEvidence } from "./search-evidence";
 import { CatalogArt } from "@/components/yaronetic/catalog-art";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { AlertCircle, ArrowDown, Check, ChevronDown, Copy, FileSearch, FileText, FolderPlus, Globe, Pencil, Image as ImageIcon, Info, Reply, RefreshCw, Search, Square, TextSelect, Trash2, Volume2 } from "lucide-react";
+import { AlertCircle, Check, ChevronDown, Copy, FileSearch, FileText, FolderPlus, Globe, Pencil, Image as ImageIcon, Info, Reply, RefreshCw, Search, Square, TextSelect, Trash2, Volume2 } from "lucide-react";
 import { loadableImageUrl } from "@/lib/social/disk-path";
 import type { ChatMessage, Usage } from "@/lib/ai/types";
 import { Markdown } from "@/components/yaronetic/markdown";
@@ -35,7 +35,7 @@ import { voiceText } from "@/lib/ai/voice-turn";
 import { useVoiceState, VoiceNoteBar } from "./voice-note";
 import { toast } from "sonner";
 import { haptic } from "@/lib/haptic";
-import "./jump-to-latest.css";
+import { JUMP_DISTANCE, JumpLatest } from "./jump-latest";
 
 function clock(ts: number) {
   return formatTime(ts);
@@ -119,6 +119,11 @@ export function Transcript({
   const lastUserId = [...messages].reverse().find((item) => item.role === "user")?.id ?? "";
   const lastAssistantId = [...messages].reverse().find((item) => item.role === "assistant")?.id ?? "";
 
+  const last = messages[messages.length - 1];
+  const tail = last ? `${last.id}:${last.content.length}` : "";
+  const seenTail = useRef(tail);
+  useEffect(() => { if (!away) seenTail.current = tail; }, [away, tail]);
+
   useEffect(() => {
     const edit = () => {
       const last = [...messages].reverse().find((item) => item.role === "user" && item.content.trim());
@@ -144,7 +149,7 @@ export function Transcript({
     const distanceToEnd = () => Math.max(0, el.scrollHeight - el.clientHeight - el.scrollTop);
     const following = (value: boolean) => {
       stick.current = value;
-      setAway(!value);
+      setAway(!value && distanceToEnd() > JUMP_DISTANCE);
       el.style.overflowAnchor = value ? "none" : "";
     };
     const pin = () => {
@@ -226,6 +231,8 @@ export function Transcript({
         lastHeight = el.clientHeight;
         lastTop = el.scrollTop;
       }
+      // The reply grew while the reader stayed on earlier lines.
+      if (!stick.current && distanceToEnd() > JUMP_DISTANCE) setAway(true);
       pin();
     });
     observer.observe(box);
@@ -357,14 +364,7 @@ export function Transcript({
         </div>
       </div>
       {away ? (
-        <button
-          type="button"
-          className="vv-jump-latest"
-          onClick={(event) => jump(event.detail === 0)}
-        >
-          <ArrowDown aria-hidden="true" />
-          {tx({ ru: "К последнему", en: "Jump to latest", kk: "Соңғы хабарға" })}
-        </button>
+        <JumpLatest fresh={tail !== seenTail.current} onJump={jump} />
       ) : null}
     </div>
   );
@@ -461,13 +461,13 @@ function UserBubble({
       ) : (<>
         <div
           ref={box}
-          className="relative rounded-[1.35rem] rounded-br-md border-0 bg-fg/[0.06] px-4 py-3 shadow-none select-none [-webkit-touch-callout:none]"
+          className="relative rounded-[1.35rem] rounded-br-md border-0 bg-accent/15 px-4 py-3 shadow-none select-none [-webkit-touch-callout:none]"
         >
           {message.files?.length ? (
             <div className="mb-2 flex flex-col gap-2">
               {message.files.map((file) =>
                 (file.kind === "audio" || isVoiceAudio(file.name, file.mime)) && (file.url || file.dataUrl) ? (
-                  <VoicePlayer key={file.id} src={(file.url || file.dataUrl)!} name={file.name} bytes={file.size} mine />
+                  <VoicePlayer key={file.id} src={(file.url || file.dataUrl)!} name={file.name} bytes={file.size} surface="bubble" transcriptKey={file.id} />
                 ) : file.kind === "image" && (file.dataUrl || file.url) ? (
                   <ChatImage key={file.id} src={(file.dataUrl || file.url)!} name={file.name} />
                 ) : (
@@ -616,6 +616,8 @@ function AssistantBubble({
   const wasStreaming = useRef(pending);
   if (pending) wasStreaming.current = true;
   const waiting = pending && !message.content.trim() && !message.error && !message.stopped && !message.imageUrl && !stickers.length;
+  // A voice reply speaks for itself; its words are one tap away in the player.
+  const spoken = !message.error && Boolean(message.files?.some((file) => (file.kind === "audio" || isVoiceAudio(file.name, file.mime)) && (file.url || file.dataUrl)));
   const showThinking = waiting && !message.web && !message.image && !message.steps?.some((step) => step.tool !== "plan");
   const mood = usePassingMood(
     message.error ? "oops" : waiting && message.image ? "draw" : waiting && message.web ? "seek" : waiting ? "think" : pending ? "talk" : message.content || message.imageUrl ? "happy" : "idle",
@@ -687,7 +689,7 @@ function AssistantBubble({
           </span>
         </div>
         {usageOpen && tokens ? <p className="mb-1 text-xs text-faint tabular-nums">{tokens}</p> : null}
-        {showThinking ? <ThinkingStatus /> : null}
+        {pending && message.voicing && !message.content.trim() ? <VoicingStatus /> : showThinking ? <ThinkingStatus /> : null}
         {!showThinking && message.steps?.length ? <AgentTrace steps={message.steps} pending={pending} /> : null}
         {message.reasoning ? <Thought text={message.reasoning} /> : null}
         {continuing ? (
@@ -704,9 +706,9 @@ function AssistantBubble({
         {message.web || message.sources?.length ? <SearchEvidence sources={message.sources} summary={message.search} pending={pending} failed={Boolean(message.error || message.stopped)} /> : null}
         {done ? <VoiceNoteBar id={message.id} /> : null}
         {!pending && message.files?.filter(file => (file.kind === "audio" || isVoiceAudio(file.name, file.mime)) && (file.url || file.dataUrl)).map(file =>
-          <div key={file.id} className="my-2"><VoicePlayer src={(file.url || file.dataUrl)!} name={file.name} bytes={file.size} synthetic /></div>
+          <div key={file.id} className="my-2"><VoicePlayer src={(file.url || file.dataUrl)!} name={file.name} bytes={file.size} synthetic text={copyableContent} /></div>
         )}
-        {message.content ? (
+        {message.content && !spoken ? (
           <div className={wasStreaming.current ? "vv-stream-answer" : undefined}>
             <Markdown allowCards sources={message.sources} text={message.content} live={pending} askable={askable} askNote={askNote} onAsk={onAsk} />
             {!pending?<LinkPreviews text={copyableContent}/>:null}
@@ -753,6 +755,16 @@ function ImagePlate() {
 
 function ChatPicture({ url, alt }: { url: string; alt: string }) {
   return <ChatImage src={url} name="vvvion-image" alt={alt} className="image-reveal max-h-[28rem] w-full max-w-xl rounded-2xl border border-line object-contain" />;
+}
+
+function VoicingStatus() {
+  const tx = useTx();
+  return (
+    <p role="status" className="flex min-h-11 items-center gap-2.5 text-sm text-muted">
+      <span className="mic-bars text-accent" aria-hidden="true"><span /><span /><span /><span /></span>
+      {tx({ ru: "Записывает голосовое…", en: "Recording a voice message…", kk: "Дауыстық хабарлама жазуда…" })}
+    </p>
+  );
 }
 
 function Thought({ text }: { text: string }) {

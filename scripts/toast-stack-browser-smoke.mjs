@@ -64,6 +64,10 @@ for (const [width, theme] of [
       });
       const titles = () => stack.locator(".vv-notice-title").allTextContents();
       const popup = (label) => stack.locator(".vv-notice").filter({ hasText: label });
+      await popup("Second").waitFor();
+      const long = "Second with a longer title to exercise wrapping in narrow screens";
+      // Phones show two notices, wide screens three; the rest wait their turn.
+      assert.deepEqual(await titles(), width < 500 ? ["First", long] : ["First", long, "Third"]);
       await popup("Third").waitFor();
       if (width < 500) {
         const undo = stack.getByRole("button", { name: "Undo fixture" });
@@ -81,11 +85,6 @@ for (const [width, theme] of [
           .boundingBox();
         assert.ok(close && close.width >= 44 && close.height >= 44);
       }
-      assert.deepEqual(await titles(), [
-        "First",
-        "Second with a longer title to exercise wrapping in narrow screens",
-        "Third",
-      ]);
       assert.ok(
         await stack.locator("li").evaluateAll((rows) =>
           rows.every((row, i) => {
@@ -98,12 +97,11 @@ for (const [width, theme] of [
           }),
         ),
       );
-      await popup("Fourth").waitFor();
+      if (width >= 500) await popup("Fourth").waitFor();
       assert.equal(await popup("First").count(), 0);
-      assert.equal(await popup("Fifth").count(), 0);
       await popup("Second").getByRole("button", { name: "Закрыть уведомление" }).click();
-      await popup("Fifth").waitFor();
-      assert.deepEqual(await titles(), ["Third", "Fourth", "Fifth"]);
+      await popup(width < 500 ? "Fourth" : "Fifth").waitFor();
+      assert.deepEqual(await titles(), width < 500 ? ["Third", "Fourth"] : ["Third", "Fourth", "Fifth"]);
       await stack.getByRole("button", { name: "Undo fixture" }).click();
       await popup("Third").waitFor({ state: "detached" });
       assert.equal(await page.locator("body").getAttribute("data-fixture-undo"), "ok");

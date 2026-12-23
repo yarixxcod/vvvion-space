@@ -336,11 +336,12 @@ export async function zipDisk(request: Request): Promise<Response> {
   const userId = await requireUser(request);
   if (userId instanceof Response) return userId;
   const sql = await getSql();
-  const rows = await sql<{ name: string; mime: string; data: string }>`
-    select name, mime, data from disk_files
-    where user_id = ${userId}
-    order by created_at asc
-    limit 400
+  const rows = await sql<{ name: string; mime: string; data: string; folder: string | null }>`
+    select f.name, f.mime, f.data, d.name as folder from disk_files f
+    left join disk_folders d on d.id = f.folder_id and d.user_id = f.user_id
+    where f.user_id = ${userId}
+    order by f.created_at asc
+    limit 2000
   `;
   if (!rows.length) return json(404, { message: "Диск пуст" });
   const files: Record<string, Uint8Array> = {};
@@ -351,6 +352,7 @@ export async function zipDisk(request: Request): Promise<Response> {
       const ext = row.mime === "image/jpeg" ? "jpg" : row.mime.startsWith("image/") ? row.mime.slice(6) : row.mime.includes("mp4") ? "m4a" : "webm";
       name = `${name}.${ext}`;
     }
+    if (row.folder) name = `${cleanName(row.folder, "folder")}/${name}`;
     const base = name;
     let n = 2;
     while (used.has(name)) {
@@ -399,7 +401,7 @@ export async function readDisk(userId: string, mobile?: { folderId: string | nul
     where user_id = ${userId}
       and (not ${Boolean(mobile)} or folder_id is not distinct from ${mobile?.folderId ?? null}::text)
     order by created_at desc
-    limit 200
+    limit ${mobile ? 200 : 2000}
   `;
   const folders = await sql<{ id: string; name: string }>`
     select id, name from disk_folders

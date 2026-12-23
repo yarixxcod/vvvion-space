@@ -12,6 +12,19 @@ export const PAPERS = [
   { id: "graphite", label: { ru: "Графит", en: "Graphite", kk: "Графит" }, hint: { ru: "Сдержанный минимализм", en: "Understated minimalism", kk: "Ұстамды минимализм" } },
 ] as const;
 
+/** Page background of each theme: [dark, light]. Same values as the palettes in styles.css. */
+export const PAPER_BG: Record<(typeof PAPERS)[number]["id"], readonly [dark: string, light: string]> = {
+  plain: ["#0c0c0e", "#f4f2ee"],
+  warm: ["#12100d", "#f7f0e4"],
+  edge: ["#0d0f12", "#f1f4f7"],
+  mesh: ["#0e0f12", "#f1f2f4"],
+  cosmos: ["#0c0d20", "#f2f0fa"],
+  aurora: ["#071a22", "#eef7f5"],
+  ocean: ["#061726", "#eff6fa"],
+  dusk: ["#1e1729", "#faf1f4"],
+  graphite: ["#121216", "#f2f3f6"],
+};
+
 export type PaperId = (typeof PAPERS)[number]["id"];
 
 export function readStoredPaper(value: string | null): PaperId {

@@ -53,7 +53,7 @@
       let stored, theme;
       try {
         stored = localStorage.getItem("vvvion.lang");
-        theme = localStorage.getItem("yaronetic.theme");
+        theme = localStorage.getItem("yaronetic.theme.auto") === "1" ? (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark") : localStorage.getItem("yaronetic.theme");
       } catch {}
       const query = new URLSearchParams(location.search);
       const cookie = (document.cookie.match(/(?:^|;\s*)vvvion_lang=(ru|en|kk)/) || [])[1];

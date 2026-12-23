@@ -1049,6 +1049,7 @@ export function useStudio(
       let reason = "";
       let reaction: ChatReaction | undefined;
       let voiceFile: ChatFile | undefined;
+      let voicing = false;
       let usage: Usage | undefined;
       let error: string | undefined;
       let transient: RetryableChatFailure | undefined;
@@ -1075,7 +1076,8 @@ export function useStudio(
                 ...item,
                 content: peeled.text,
                 modelReaction: forceSave && !error && !stopped && !truncated && peeled.text ? reaction ?? peeled.reaction : undefined,
-                files: forceSave && !error && !stopped && !truncated && voiceFile ? [voiceFile] : undefined,
+                files: !error && !stopped && !truncated && voiceFile ? [voiceFile] : undefined,
+                voicing: (voicing && !forceSave && !acc) || undefined,
                 reasoning: reason || undefined,
                 usage,
                 error,
@@ -1172,6 +1174,7 @@ export function useStudio(
             },
             onReaction(value) { reaction = value; },
             onVoice(file) { voiceFile = file; schedule(); },
+            onVoicing() { voicing = true; schedule(); },
             onReason(chunk) {
               if (reason.length < 20_000) reason = (reason + chunk).slice(0, 20_000);
               schedule();

@@ -1,3 +1,4 @@
+import { nextVoiceRate, VOICE_RATE_KEY, VOICE_RATES, VOICE_START } from "./voice-rate";
 import { speechChunks, voiceText } from "./voice-turn";
 
 export type VoicePart = { text: string; url?: string; seconds: number; known: boolean; bars: number[]; loading?: Promise<void> };
@@ -6,8 +7,6 @@ export type VoiceState = { id: string; status: "idle" | "loading" | "playing" | 
 
 const SILENT = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=";
 const CACHE = "vvvion-tts";
-const RATE_KEY = "vvvion.voice.rate";
-export const VOICE_RATES = [1, 1.25, 1.5, 2] as const;
 const PART_BARS = 24;
 const KEEP = 6;
 
@@ -52,7 +51,7 @@ function element() {
     if (state.status === "playing" && audio && !audio.ended) patch({ status: "paused" });
   });
   try {
-    const saved = Number(localStorage.getItem(RATE_KEY));
+    const saved = Number(localStorage.getItem(VOICE_RATE_KEY));
     if ((VOICE_RATES as readonly number[]).includes(saved)) state = { ...state, rate: saved };
   } catch { /* Storage may be disabled. */ }
   return audio;
@@ -167,7 +166,7 @@ async function play(id: string, index: number, at: number) {
     await player.play();
     if (mine !== epoch) return;
     patch({ status: "playing" });
-    document.querySelectorAll<HTMLAudioElement>("[data-voice-player] audio").forEach((other) => other.pause());
+    window.dispatchEvent(new CustomEvent(VOICE_START, { detail: player }));
     const next = note.parts[index + 1];
     if (next) void load(next).catch(() => undefined);
   } catch (error) {
@@ -209,9 +208,8 @@ export function seekNote(id: string, ratio: number) {
 }
 
 export function nextRate() {
-  const rate = VOICE_RATES[(VOICE_RATES.indexOf(state.rate as (typeof VOICE_RATES)[number]) + 1) % VOICE_RATES.length];
+  const rate = nextVoiceRate(state.rate);
   element().playbackRate = rate;
-  try { localStorage.setItem(RATE_KEY, String(rate)); } catch { /* optional */ }
   patch({ rate });
 }
 

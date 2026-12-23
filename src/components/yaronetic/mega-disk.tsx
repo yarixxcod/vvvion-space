@@ -1,3 +1,5 @@
+import { ShareBox } from "./share-box";
+import { VoicePlayer } from "./voice-player";
 import { VubleIcon } from "./vuble-coin";
 import { localizeKnownUiError } from "@/lib/public-ui-error";
 import { SectionUnavailable } from "@/components/yaronetic/section-unavailable";
@@ -10,8 +12,7 @@ import { SitePreview, type SiteSource } from "./site-preview";
 import { DocPreview } from "@/components/yaronetic/doc-preview";
 import { officeKind } from "@/lib/files/office-preview";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { createPortal } from "react-dom";
-import { Download, FileText, Folder, FolderPlus, Music2, Pencil, Share2, Trash2, X } from "lucide-react";
+import { Download, FileText, Folder, FolderPlus, Music2, Pencil, Share2, Trash2 } from "lucide-react";
 import { BackButton } from "@/components/yaronetic/back-button";
 import { FileVideo } from "@/components/yaronetic/fit-video";
 import { toast } from "sonner";
@@ -31,8 +32,7 @@ import { coverUrl, isMusicFile, musicBits, type MusicTags } from "@/lib/music/ta
 import { entryName, siblingName } from "@/lib/social/mega-plan";
 import { buyMega, dropMegaShare, getMega, listMegaFolders, makeMegaFolder, moveMega, peekMegaLink, removeMega, renameMega, shareMega, type MegaEntry, type MegaView } from "@/lib/social/mega";
 import { downloadMegaFile, finishMegaClient, MegaFinishError, megaAuthHeaders, megaFileUrl, confirmMegaStamp, stampMegaFile, uploadMegaFile } from "@/lib/social/mega-upload";
-import { shareOut } from "@/lib/app-bridge";
-import { previewPathPrefix } from "@/lib/preview-path-prefix";
+import { useCircleNest } from "@/lib/circle-history";
 
 function untilLabel(value: string | null, locale: string) {
   if (!value) return "";
@@ -55,6 +55,9 @@ function fileKind(entry: MegaEntry): "image" | "video" | "audio" | "pdf" | "text
   if (mime.startsWith("text/") || /\.(txt|md|json|csv|log|xml|yaml|yml)$/.test(name)) return "text";
   return "file";
 }
+
+const say = (err: unknown, fallback: { ru: string; en: string; kk: string }) =>
+  localizeKnownUiError(err, readUiLang()) ?? (readUiLang() === "ru" && err instanceof Error && err.message ? err.message : txNow(fallback));
 
 function draftName(name: string): string {
   const dot = name.lastIndexOf(".");
@@ -83,6 +86,7 @@ function MegaPreview({
   onClose: () => void;
   onDownload: () => void;
 }) {
+  const tx = useTx();
   const kind = fileKind(entry);
   const [text, setText] = useState<string | null>(null);
   const [textError, setTextError] = useState<string | null>(null);
@@ -102,7 +106,7 @@ function MegaPreview({
         if (!dead) setText(value);
       })
       .catch((err: unknown) => {
-        if (!dead) setTextError(err instanceof Error ? err.message : "Не открылось");
+        if (!dead) setTextError(say(err, { ru: "Не открылось", en: "Could not open", kk: "Ашылмады" }));
       });
     return () => {
       dead = true;
@@ -120,23 +124,23 @@ function MegaPreview({
   return (
     <div className="fixed inset-0 z-[80] flex flex-col bg-black/80 p-3" role="dialog" aria-modal="true" aria-label={entry.name}>
       <div className="flex items-center gap-2">
-        <BackButton onClick={onClose} label="Назад" className="text-white" />
+        <BackButton onClick={onClose} label={tx({ ru: "Назад", en: "Back", kk: "Артқа" })} className="text-white" />
         <p className="min-w-0 flex-1 truncate text-sm text-white">{entry.name}</p>
         <button type="button" className="press inline-flex h-11 items-center gap-1.5 rounded-2xl bg-elev px-3 text-sm disabled:opacity-40" disabled={busy} onClick={onDownload}>
           <Download className="size-4" />
-          Скачать
+          {tx({ ru: "Скачать", en: "Download", kk: "Жүктеп алу" })}
         </button>
         <button type="button" className="press hidden h-11 rounded-2xl border border-line bg-elev px-3 text-sm md:inline-flex" onClick={onClose}>
-          Закрыть
+          {tx({ ru: "Закрыть", en: "Close", kk: "Жабу" })}
         </button>
       </div>
       <div className="mt-3 flex min-h-0 flex-1 items-center justify-center overflow-auto">
         {kind === "image" ? <img src={src} alt={entry.name} className="max-h-full max-w-full object-contain" /> : null}
         {kind === "video" ? <FileVideo src={src} name={entry.name} stage /> : null}
-        {kind === "audio" && !isMusicFile(entry.name, entry.mime) ? <audio controls autoPlay src={src} className="w-full max-w-xl" /> : null}
+        {kind === "audio" && !isMusicFile(entry.name, entry.mime) ? <div className="w-full max-w-sm"><VoicePlayer src={src} name={entry.name} bytes={entry.bytes} download={false} title={entry.name} /></div> : null}
         {kind === "audio" && isMusicFile(entry.name, entry.mime) ? (
           <button type="button" className="press rounded-3xl bg-white px-5 py-3 text-sm font-medium text-black" onClick={() => openAlbum([{ src, name: entry.name, bytes: entry.bytes }])}>
-            Слушать
+            {tx({ ru: "Слушать", en: "Listen", kk: "Тыңдау" })}
           </button>
         ) : null}
         {kind === "pdf" || (kind === "file" && officeKind(entry.name)) ? (
@@ -144,7 +148,7 @@ function MegaPreview({
         ) : null}
         {kind === "text" ? (
           entry.bytes > 200_000 ? (
-            <p className="text-sm text-white">Слишком большой для превью. Его можно скачать.</p>
+            <p className="text-sm text-white">{tx({ ru: "Слишком большой для просмотра. Его можно скачать.", en: "Too large to preview. You can download it.", kk: "Алдын ала қарауға тым үлкен. Жүктеп алуға болады." })}</p>
           ) : textError ? (
             <p className="text-sm text-white">{textError}</p>
           ) : text == null ? (
@@ -153,7 +157,7 @@ function MegaPreview({
             <pre className="max-h-full w-full overflow-auto rounded-2xl bg-elev p-4 text-left text-xs whitespace-pre-wrap">{text}</pre>
           )
         ) : null}
-        {kind === "file" && !officeKind(entry.name) ? <p className="px-6 text-center text-sm text-white">Превью для этого файла нет. Его можно скачать.</p> : null}
+        {kind === "file" && !officeKind(entry.name) ? <p className="px-6 text-center text-sm text-white">{tx({ ru: "Для этого файла нет просмотра. Его можно скачать.", en: "No preview for this file. You can download it.", kk: "Бұл файлды алдын ала қарау мүмкін емес. Жүктеп алуға болады." })}</p> : null}
       </div>
     </div>
   );
@@ -178,29 +182,25 @@ function TrackRow({
   onPlay: () => void;
   onPick: () => void;
 }) {
-  const [ready, setReady] = useState(false);
+  const tx = useTx();
   const [tags, setTags] = useState<MusicTags | null>(null);
   const [cover, setCover] = useState<string | null>(null);
 
   useEffect(() => {
     let dead = false;
-    setReady(false);
+    setTags(null);
+    setCover(null);
     void loadTags(src, name)
       .then((parsed) => {
         if (dead) return;
         setTags(parsed);
         setCover(coverUrl(parsed.cover));
       })
-      .catch(() => undefined)
-      .finally(() => {
-        if (!dead) setReady(true);
-      });
+      .catch(() => undefined);
     return () => {
       dead = true;
     };
   }, [name, src]);
-
-  if (!ready) return null;
 
   const title = tags?.title || name.replace(/\.[^.]+$/, "");
   const bits = musicBits(tags, bytes);
@@ -220,8 +220,8 @@ function TrackRow({
           <button
             type="button"
             aria-pressed={picked}
-            aria-label={picked ? "Снять выбор" : "Выбрать"}
-            className={`absolute -top-1.5 -left-1.5 z-10 grid size-6 place-items-center rounded-full border text-[11px] leading-none ${picked ? "border-accent bg-accent text-accent-fg" : "border-line bg-bg text-transparent"}`}
+            aria-label={picked ? tx({ ru: "Снять выбор", en: "Deselect", kk: "Таңдауды алып тастау" }) : tx({ ru: "Выбрать", en: "Select", kk: "Таңдау" })}
+            className={`absolute -top-1.5 -left-1.5 z-10 grid size-6 before:absolute before:-inset-2.5 before:content-[''] place-items-center rounded-full border text-[11px] leading-none ${picked ? "border-accent bg-accent text-accent-fg" : "border-line bg-bg text-transparent"}`}
             onClick={onPick}
           >
             ✓
@@ -240,6 +240,12 @@ function TrackRow({
       {menu}
     </li>
   );
+}
+
+/** The system Back button leaves one folder at a time. */
+function BackStep({ onBack }: { onBack: () => void }) {
+  useCircleNest(true, onBack);
+  return null;
 }
 
 export function MegaDisk() {
@@ -263,8 +269,17 @@ export function MegaDisk() {
   const [picked, setPicked] = useState<string[]>([]);
   const [dests, setDests] = useState<{ id: string; name: string }[] | null>(null);
   const [share, setShare] = useState<{ id: string; name: string } | null>(null);
-  const [held, setHeld] = useState<{ id: string; name: string } | null>(null);
+  const [held, setHeld] = useState<{ id: string; swap?: { oldId: string; name: string } } | null>(null);
   const [dup, setDup] = useState<{ file: File; existingId: string; name: string; rest: File[] } | null>(null);
+  const [removing, setRemoving] = useState("");
+  const folderRef = useRef<string | null>(null);
+  useCircleNest(Boolean(open), () => setOpen(null));
+  useCircleNest(Boolean(edit), () => setEdit(null));
+  const nested = Boolean(folder || open || edit);
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent("vv-circle-nested", { detail: nested }));
+    return () => { window.dispatchEvent(new CustomEvent("vv-circle-nested", { detail: false })); };
+  }, [nested]);
   const abortRef = useRef<AbortController | null>(null);
 
   function href(id: string) {
@@ -272,9 +287,10 @@ export function MegaDisk() {
     return withStamp(megaFileUrl(id, "view"), id);
   }
 
-  function load(next = folder) {
+  function load(next = folderRef.current) {
     return getMega({ data: { folder: next } }).then((row) => {
-      setView(row);
+      // A slow answer must not replace the folder opened after it.
+      if (next === folderRef.current) setView(row);
       setError(null);
       return row;
     });
@@ -288,7 +304,7 @@ export function MegaDisk() {
     try {
       setDests(await listMegaFolders());
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Папки не открылись");
+      toast.error(say(err, { ru: "Папки не открылись", en: "Could not load folders", kk: "Қалталар ашылмады" }));
     }
   }
 
@@ -313,7 +329,7 @@ export function MegaDisk() {
         if (!dead) setView(row);
       })
       .catch((err: unknown) => {
-        if (!dead) setError(err instanceof Error ? err.message : "Мегадиск не открылся");
+        if (!dead) setError(say(err, { ru: "Мегадиск не открылся", en: "Could not open Megadisk", kk: "Мегадиск ашылмады" }));
       });
     return () => {
       dead = true;
@@ -323,35 +339,74 @@ export function MegaDisk() {
   async function buy() {
     if (busy || !view) return;
     if (!view.verified) {
-      toast("Сначала подтвердите почту");
+      toast(tx({ ru: "Сначала подтвердите почту", en: "Verify your email first", kk: "Алдымен поштаны растаңыз" }));
       return;
     }
     setBusy(true);
     try {
       await buyMega();
       await load(null);
-      toast("Мегадиск открыт");
+      toast(tx({ ru: "Мегадиск открыт", en: "Megadisk is open", kk: "Мегадиск ашылды" }));
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Не купилось");
+      toast.error(say(err, { ru: "Не купилось", en: "Purchase failed", kk: "Сатып алу мүмкін болмады" }));
     } finally {
       setBusy(false);
     }
   }
 
   async function openFolder(next: string | null) {
-    setFolder(next);
-    setOpen(null);
+    const before = folderRef.current;
+    folderRef.current = next;
     try {
-      await load(next);
+      const row = await getMega({ data: { folder: next } });
+      if (folderRef.current !== next) return;
+      setView(row);
+      setFolder(next);
+      setOpen(null);
+      setPicked([]);
+      setDests(null);
+      setQuery("");
+      setError(null);
     } catch (err) {
+      if (folderRef.current === next) folderRef.current = before;
       toast.error(localizeKnownUiError(err, readUiLang()) ?? txNow({ ru: "Папка не открылась", en: "Could not open the folder", kk: "Қапшықты ашу мүмкін болмады" }));
     }
+  }
+
+  async function removePicked() {
+    const ids = picked;
+    if (!ids.length || busy) return;
+    if (!window.confirm(tx({ ru: `Удалить файлы: ${ids.length}? Вернуть их будет нельзя.`, en: `Delete ${ids.length} files? This cannot be undone.`, kk: `Файлдарды жою керек пе: ${ids.length}? Қайтару мүмкін болмайды.` }))) return;
+    setBusy(true);
+    let done = 0;
+    try {
+      for (const id of ids) {
+        setRemoving(`${done + 1} / ${ids.length}`);
+        await removeMega({ data: { id, folder } });
+        forgetTrack(id);
+        done += 1;
+      }
+    } catch (err) {
+      toast.error(localizeKnownUiError(err, readUiLang()) ?? txNow({ ru: `Удалено ${done} из ${ids.length}`, en: `Deleted ${done} of ${ids.length}`, kk: `${ids.length} файлдың ${done} жойылды` }));
+    } finally {
+      setPicked(ids.slice(done));
+      setRemoving("");
+      setBusy(false);
+      await load().catch(() => undefined);
+    }
+  }
+
+  /** The new copy is complete before the old one goes away. */
+  async function swapIn(newId: string, oldId: string, name: string) {
+    await removeMega({ data: { id: oldId, folder } });
+    forgetTrack(oldId);
+    await renameMega({ data: { id: newId, folder, name } });
   }
 
   async function createFolder() {
     const next = name.trim();
     if (!next) {
-      toast("Сначала имя папки");
+      toast(tx({ ru: "Сначала имя папки", en: "Enter a folder name first", kk: "Алдымен қалта атауын жазыңыз" }));
       return;
     }
     if (busy) return;
@@ -359,7 +414,7 @@ export function MegaDisk() {
     try {
       setView(await makeMegaFolder({ data: { folder, name: next } }));
       setName("");
-      toast("Папка создана");
+      toast(tx({ ru: "Папка создана", en: "Folder created", kk: "Қалта жасалды" }));
     } catch (err) {
       toast.error(localizeKnownUiError(err, readUiLang()) ?? txNow({ ru: "Папка не создалась", en: "Could not create the folder", kk: "Қапшық жасау мүмкін болмады" }));
     } finally {
@@ -369,7 +424,7 @@ export function MegaDisk() {
 
   async function sendFile(file: File, signal: AbortSignal) {
     setMeter({ name: file.name, ratio: 0, loaded: 0, total: file.size, speed: 0 });
-    await uploadMegaFile(file, folder, (tick) => setMeter({ name: file.name, ...tick }), signal);
+    return uploadMegaFile(file, folder, (tick) => setMeter({ name: file.name, ...tick }), signal);
   }
 
   async function runFiles(files: File[], ctrl: AbortController) {
@@ -378,14 +433,14 @@ export function MegaDisk() {
       const file = files[index];
       if (!file) continue;
       if (file.size < 1 || file.size > 2 * 1024 * 1024 * 1024) {
-        toast.error("Файл пустой или больше 2 ГБ");
+        toast.error(tx({ ru: "Файл пустой или больше 2 ГБ", en: "The file is empty or larger than 2 GB", kk: "Файл бос немесе 2 ГБ-тан үлкен" }));
         continue;
       }
       let clean = file.name;
       try {
         clean = entryName(file.name);
       } catch (err) {
-        toast.error(err instanceof Error ? err.message : "Так не назвать");
+        toast.error(say(err, { ru: "Так не назвать", en: "This name is not allowed", kk: "Мұндай атау болмайды" }));
         continue;
       }
       const existing = view?.entries.find((entry) => entry.kind === "file" && entry.name === clean);
@@ -409,10 +464,10 @@ export function MegaDisk() {
       await load();
     } catch (err) {
       if (err instanceof MegaFinishError) {
-        setHeld({ id: err.id, name: "" });
-        toast.error("Не удалось сохранить файл");
+        setHeld({ id: err.id });
+        toast.error(tx({ ru: "Не удалось сохранить файл", en: "Could not save the file", kk: "Файлды сақтау мүмкін болмады" }));
       } else {
-        toast.error(err instanceof Error ? err.message : "Файл не загрузился");
+        toast.error(say(err, { ru: "Файл не загрузился", en: "Upload failed", kk: "Файл жүктелмеді" }));
       }
     } finally {
       setMeter(null);
@@ -427,7 +482,7 @@ export function MegaDisk() {
     if(files.length>300){toast.error('В папке больше 300 файлов');return;}
     if(files.some(file=>!file.webkitRelativePath)){toast.error('Выберите папку в поддерживаемом браузере или загрузите файлы отдельно');return;}
     const ctrl=new AbortController();abortRef.current=ctrl;setBusy(true);setMeterKind('up');const folders=new Map<string,string>();let done=0;
-    try {for(const file of files){ctrl.signal.throwIfAborted();const path=file.webkitRelativePath.split('/');if(path.length>10)throw new Error('Слишком много уровней папок');let parent=folder;let key='';for(const segment of path.slice(0,-1)){key+=segment+'/';if(folders.has(key)){parent=folders.get(key)!;continue;}const before=await getMega({data:{folder:parent}});let dir=before.entries.find(item=>item.kind==='folder' && item.name===segment);if(!dir){const next=await makeMegaFolder({data:{folder:parent,name:segment}});dir=next.entries.find(item=>item.kind==='folder'&&item.name===segment);}if(!dir)throw new Error('Папка не создалась');folders.set(key,dir.id);parent=dir.id;}await uploadMegaFile(file,parent,tick=>setMeter({name:`${done+1}/${files.length} · ${file.name}`,...tick}),ctrl.signal);done++;}toast.success(`Загружено файлов: ${done}`);}catch(err){toast.error(`${err instanceof Error?err.message:'Не удалось загрузить папку'}. Сохранено файлов: ${done}`);}finally{setMeter(null);setMeterKind(null);setBusy(false);abortRef.current=null;await load();}
+    try {for(const file of files){ctrl.signal.throwIfAborted();const path=file.webkitRelativePath.split('/');if(path.length>10)throw new Error('Слишком много уровней папок');let parent=folder;let key='';for(const segment of path.slice(0,-1)){key+=segment+'/';if(folders.has(key)){parent=folders.get(key)!;continue;}const before=await getMega({data:{folder:parent}});let dir=before.entries.find(item=>item.kind==='folder' && item.name===segment);if(!dir){const next=await makeMegaFolder({data:{folder:parent,name:segment}});dir=next.entries.find(item=>item.kind==='folder'&&item.name===segment);}if(!dir)throw new Error('Папка не создалась');folders.set(key,dir.id);parent=dir.id;}await uploadMegaFile(file,parent,tick=>setMeter({name:`${done+1}/${files.length} · ${file.name}`,...tick}),ctrl.signal);done++;}toast.success(`Загружено файлов: ${done}`);}catch(err){toast.error(`${err instanceof Error?err.message:'Не удалось загрузить папку'}. Сохранено файлов: ${done}`);}finally{setMeter(null);setMeterKind(null);setBusy(false);abortRef.current=null;await load().catch(()=>undefined);}
   }
 
   async function answerDup(choice: "replace" | "both" | "cancel") {
@@ -443,24 +498,22 @@ export function MegaDisk() {
     setBusy(true);
     setMeterKind("up");
     try {
-      let file = ask.file;
       if (choice === "replace") {
-        setView(await removeMega({ data: { id: ask.existingId, folder } }));
-        forgetTrack(ask.existingId);
+        const staged = new File([ask.file], draftName(ask.name), { type: ask.file.type, lastModified: ask.file.lastModified });
+        await swapIn(await sendFile(staged, ctrl.signal), ask.existingId, ask.name);
       } else {
         const taken = new Set((view?.entries ?? []).filter((entry) => entry.kind === "file").map((entry) => entry.name));
         const next = siblingName(ask.name, taken);
-        file = new File([ask.file], next, { type: ask.file.type, lastModified: ask.file.lastModified });
+        await sendFile(new File([ask.file], next, { type: ask.file.type, lastModified: ask.file.lastModified }), ctrl.signal);
       }
-      await sendFile(file, ctrl.signal);
       await runFiles(ask.rest, ctrl);
       await load();
     } catch (err) {
       if (err instanceof MegaFinishError) {
-        setHeld({ id: err.id, name: ask.name });
-        toast.error("Не удалось сохранить файл");
+        setHeld({ id: err.id, swap: choice === "replace" ? { oldId: ask.existingId, name: ask.name } : undefined });
+        toast.error(tx({ ru: "Не удалось сохранить файл", en: "Could not save the file", kk: "Файлды сақтау мүмкін болмады" }));
       } else {
-        toast.error(err instanceof Error ? err.message : "Файл не загрузился");
+        toast.error(say(err, { ru: "Файл не загрузился", en: "Upload failed", kk: "Файл жүктелмеді" }));
       }
     } finally {
       setMeter(null);
@@ -475,10 +528,11 @@ export function MegaDisk() {
     setBusy(true);
     try {
       await finishMegaClient(held.id);
+      if (held.swap) await swapIn(held.id, held.swap.oldId, held.swap.name);
       setHeld(null);
       await load();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Не удалось сохранить файл");
+      toast.error(say(err, { ru: "Не удалось сохранить файл", en: "Could not save the file", kk: "Файлды сақтау мүмкін болмады" }));
     } finally {
       setBusy(false);
     }
@@ -486,15 +540,18 @@ export function MegaDisk() {
 
   async function download(id: string, fileName: string, bytes: number) {
     if (busy) return;
+    const ctrl = new AbortController();
+    abortRef.current = ctrl;
     setBusy(true);
     setMeterKind("down");
     setMeter({ name: fileName, ratio: 0, loaded: 0, total: bytes, speed: 0 });
     try {
-      const how = await downloadMegaFile(id, fileName, bytes, (tick) => setMeter({ name: fileName, ...tick }));
-      if (how === "cache") toast("Файл остался в кэше браузера");
+      const how = await downloadMegaFile(id, fileName, bytes, (tick) => setMeter({ name: fileName, ...tick }), ctrl.signal);
+      if (how === "cache") toast(tx({ ru: "Файл остался в кэше браузера", en: "The file stayed in the browser cache", kk: "Файл браузер кэшінде қалды" }));
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Не удалось скачать");
+      if (!ctrl.signal.aborted) toast.error(say(err, { ru: "Не удалось скачать", en: "Download failed", kk: "Жүктеп алу мүмкін болмады" }));
     } finally {
+      abortRef.current = null;
       setMeter(null);
       setMeterKind(null);
       setBusy(false);
@@ -503,15 +560,16 @@ export function MegaDisk() {
 
   async function remove(id: string, label: string) {
     if (busy) return;
-    if (!window.confirm(`Убрать «${label}»?`)) return;
+    if (!window.confirm(tx({ ru: `Удалить «${label}»? Вернуть будет нельзя.`, en: `Delete “${label}”? This cannot be undone.`, kk: `«${label}» жойылсын ба? Қайтару мүмкін болмайды.` }))) return;
     setBusy(true);
     try {
       setView(await removeMega({ data: { id, folder } }));
       forgetTrack(id);
       if (open?.id === id) setOpen(null);
       if (edit?.id === id) setEdit(null);
+      setPicked((current) => current.filter((item) => item !== id));
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Не удалось убрать");
+      toast.error(say(err, { ru: "Не удалось убрать", en: "Could not remove", kk: "Алып тастау мүмкін болмады" }));
     } finally {
       setBusy(false);
     }
@@ -563,7 +621,7 @@ export function MegaDisk() {
       <div className="px-4 py-6">
         <p className="text-sm text-danger">{error}</p>
         <button type="button" className="press mt-3 h-10 rounded-xl border border-line px-3 text-sm" onClick={() => void load(null).catch(() => undefined)}>
-          Повторить
+          {tx({ ru: "Повторить", en: "Try again", kk: "Қайталау" })}
         </button>
       </div>
     );
@@ -572,30 +630,30 @@ export function MegaDisk() {
   function fileActions(entry: MegaEntry): FileAction[] {
     const rows: FileAction[] = [
       {
-        label: "Поделиться",
+        label: tx({ ru: "Поделиться", en: "Share", kk: "Бөлісу" }),
         icon: <Share2 className="size-4" />,
         disabled: busy || !view?.ready,
         onClick: () => setShare({ id: entry.id, name: entry.name }),
       },
       {
-        label: entry.kind === "file" && documentKind(entry.name) ? "Редактировать" : "Изменить",
+        label: entry.kind === "file" && documentKind(entry.name) ? tx({ ru: "Редактировать", en: "Edit", kk: "Өңдеу" }) : tx({ ru: "Изменить", en: "Edit details", kk: "Мәліметтерді өзгерту" }),
         icon: <Pencil className="size-4" />,
         disabled: busy,
         onClick: () => entry.kind === "file" && documentKind(entry.name) ? setDocument(entry) : setEdit(entry),
       },
     ];
-    if(entry.kind === "folder" || /\.html?$/i.test(entry.name)) rows.push({label:"Предпросмотр сайта",icon:<Monitor className="size-4"/>,onClick:()=>setSite({folder:entry.kind === "folder"?entry.id:folder,entry:entry.kind === "file"?entry.name:undefined,name:entry.name})});
-    if(entry.kind === "file" && documentKind(entry.name)) rows.push({label:"Переименовать",icon:<Pencil className="size-4"/>,onClick:()=>setEdit(entry)});
+    if(entry.kind === "folder" || /\.html?$/i.test(entry.name)) rows.push({label:tx({ ru: "Предпросмотр сайта", en: "Preview website", kk: "Сайтты алдын ала қарау" }),icon:<Monitor className="size-4"/>,onClick:()=>setSite({folder:entry.kind === "folder"?entry.id:folder,entry:entry.kind === "file"?entry.name:undefined,name:entry.name})});
+    if(entry.kind === "file" && documentKind(entry.name)) rows.push({label:tx({ ru: "Переименовать", en: "Rename", kk: "Атауын өзгерту" }),icon:<Pencil className="size-4"/>,onClick:()=>setEdit(entry)});
     if (entry.kind === "file") {
       rows.push({
-        label: "Скачать",
+        label: tx({ ru: "Скачать", en: "Download", kk: "Жүктеп алу" }),
         icon: <Download className="size-4" />,
         disabled: busy || !view?.ready,
         onClick: () => void download(entry.id, entry.name, entry.bytes),
       });
     }
     rows.push({
-      label: "Убрать",
+      label: tx({ ru: "Удалить", en: "Delete", kk: "Жою" }),
       icon: <Trash2 className="size-4" />,
       disabled: busy || !view?.ready,
       onClick: () => void remove(entry.id, entry.name),
@@ -632,7 +690,7 @@ export function MegaDisk() {
         {!view.active ? (
           view.verified ? (
             <button type="button" disabled={busy} className="press mt-3 h-10 rounded-xl bg-accent px-3 text-sm font-medium text-accent-fg disabled:opacity-40" onClick={() => void buy()}>
-              <span className="inline-flex items-center gap-1.5"><VubleIcon />{`${view.until ? "Продлить" : "Купить"} за ${view.price} вуб.`}</span>
+              <span className="inline-flex items-center gap-1.5"><VubleIcon />{tx({ ru: `${view.until ? "Продлить" : "Купить"} за ${view.price} вуб.`, en: `${view.until ? "Renew" : "Buy"} for ${view.price} Vubli`, kk: `${view.price} вуб. ${view.until ? "ұзарту" : "сатып алу"}` })}</span>
             </button>
           ) : (
             <div className="mt-3">
@@ -641,15 +699,16 @@ export function MegaDisk() {
             </div>
           )
         ) : null}
-        {!view.ready && view.active ? <p className="mt-3 text-sm text-muted">Диск ещё не готов. Загрузка откроется, когда машина ответит.</p> : null}
+        {!view.ready && view.active ? <p className="mt-3 text-sm text-muted">{tx({ ru: "Диск ещё не готов. Загрузка откроется, когда сервер ответит.", en: "The disk isn’t ready yet. Uploads open once the server responds.", kk: "Диск әлі дайын емес. Сервер жауап бергенде жүктеу ашылады." })}</p> : null}
       </section>
+      {view.crumbs.map((crumb, index) => <BackStep key={crumb.id} onBack={() => void openFolder(view.crumbs[index - 1]?.id ?? null)} />)}
       {view.crumbs.length ? (
         <div className="mt-3 flex flex-wrap items-center gap-1 text-sm">
-          <button type="button" className="press text-muted" onClick={() => void openFolder(null)}>
-            Диск
+          <button type="button" className="press min-h-10 px-1 text-muted" onClick={() => void openFolder(null)}>
+            {tx({ ru: "Мегадиск", en: "Megadisk", kk: "Мегадиск" })}
           </button>
           {view.crumbs.map((crumb) => (
-            <button key={crumb.id} type="button" className="press text-muted" onClick={() => void openFolder(crumb.id)}>
+            <button key={crumb.id} type="button" className="press min-h-10 px-1 text-muted" onClick={() => void openFolder(crumb.id)}>
               <span className="text-faint"> / </span>
               {crumb.name}
             </button>
@@ -672,7 +731,7 @@ export function MegaDisk() {
             <FolderPlus className="size-4" />
             {tx({ ru: "Папка", en: "Folder", kk: "Қалта" })}
           </button>
-          <label className="press inline-flex min-h-11 cursor-pointer items-center rounded-xl border border-line px-3 text-sm">Загрузить папку<input type="file" multiple className="hidden" disabled={busy||!view.ready} {...{webkitdirectory:'',directory:''}} onChange={event=>{const files=[...event.target.files??[]];event.target.value='';void uploadDirectory(files);}}/></label>
+          <label className="press inline-flex min-h-11 cursor-pointer items-center rounded-xl border border-line px-3 text-sm">{tx({ ru: "Загрузить папку", en: "Upload folder", kk: "Қалтаны жүктеу" })}<input type="file" multiple className="hidden" disabled={busy||!view.ready} {...{webkitdirectory:'',directory:''}} onChange={event=>{const files=[...event.target.files??[]];event.target.value='';void uploadDirectory(files);}}/></label>
           <label className="press inline-flex h-10 cursor-pointer items-center rounded-xl bg-accent px-3 text-sm font-medium text-accent-fg">
             {tx({ ru: "Загрузить", en: "Upload", kk: "Жүктеу" })}
             <input
@@ -707,7 +766,7 @@ export function MegaDisk() {
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <button
             type="button"
-            className="press h-8 rounded-xl px-2 text-xs text-muted"
+            className="press min-h-10 rounded-xl px-2 text-xs text-muted"
             onClick={() => setPicked(shown.filter((entry) => entry.kind === "file").map((entry) => entry.id))}
           >
             {tx({ ru: "Выбрать все", en: "Select all", kk: "Бәрін таңдау" })}
@@ -715,10 +774,13 @@ export function MegaDisk() {
           {picked.length > 0 ? (
             <>
               <span className="text-xs text-faint">{tx({ ru: `Выбрано ${picked.length}`, en: `Selected ${picked.length}`, kk: `Таңдалды ${picked.length}` })}</span>
-              <button type="button" className="press h-8 rounded-xl bg-accent px-2.5 text-xs font-medium text-accent-fg" disabled={busy} onClick={() => void openMove()}>
+              <button type="button" className="press min-h-10 rounded-xl bg-accent px-2.5 text-xs font-medium text-accent-fg" disabled={busy} onClick={() => void openMove()}>
                 {tx({ ru: "В папку", en: "Into a folder", kk: "Қалтаға" })}
               </button>
-              <button type="button" className="press h-8 rounded-xl px-2 text-xs text-muted" onClick={() => { setPicked([]); setDests(null); }}>
+              <button type="button" className="press min-h-10 rounded-xl border border-line px-2.5 text-xs text-danger" disabled={busy || !view.ready} onClick={() => void removePicked()}>
+                {removing || tx({ ru: "Удалить", en: "Delete", kk: "Жою" })}
+              </button>
+              <button type="button" className="press min-h-10 rounded-xl px-2 text-xs text-muted" onClick={() => { setPicked([]); setDests(null); }}>
                 {tx({ ru: "Снять", en: "Clear", kk: "Алу" })}
               </button>
             </>
@@ -727,11 +789,11 @@ export function MegaDisk() {
       ) : null}
       {dests ? (
         <div className="mt-2 flex flex-wrap gap-1.5">
-          <button type="button" className="press h-8 rounded-xl border border-line px-2.5 text-xs" disabled={busy || !folder} onClick={() => void sendMove(null)}>
+          <button type="button" className="press min-h-10 rounded-xl border border-line px-2.5 text-xs" disabled={busy || !folder} onClick={() => void sendMove(null)}>
             {tx({ ru: "Корень", en: "Root", kk: "Түбір" })}
           </button>
           {dests.filter((item) => item.id !== folder).map((item) => (
-            <button key={item.id} type="button" className="press h-8 max-w-40 truncate rounded-xl border border-line px-2.5 text-xs" disabled={busy} onClick={() => void sendMove(item.id)}>
+            <button key={item.id} type="button" className="press min-h-10 max-w-40 truncate rounded-xl border border-line px-2.5 text-xs" disabled={busy} onClick={() => void sendMove(item.id)}>
               {item.name}
             </button>
           ))}
@@ -744,20 +806,18 @@ export function MegaDisk() {
         <div className="mt-3 rounded-2xl border border-line bg-bg px-3 py-2">
           <div className="flex items-center justify-between gap-2">
             <p className="text-xs tracking-[0.16em] text-faint uppercase">{meterKind === "down" ? tx({ ru: "Скачивание", en: "Download", kk: "Жүктеп алу" }) : tx({ ru: "Отправка", en: "Sending", kk: "Жіберу" })}</p>
-            {meterKind === "up" ? (
-              <button type="button" className="press h-8 rounded-xl px-2 text-xs text-muted" onClick={() => abortRef.current?.abort()}>
-                Отменить
-              </button>
-            ) : null}
+            <button type="button" className="press min-h-10 rounded-xl px-2 text-xs text-muted" onClick={() => abortRef.current?.abort()}>
+              {tx({ ru: "Отменить", en: "Cancel", kk: "Болдырмау" })}
+            </button>
           </div>
           <UploadMeter view={meter} />
         </div>
       ) : null}
       {held ? (
         <div className="mt-3 flex flex-wrap items-center gap-2 rounded-2xl border border-line bg-bg px-3 py-2 text-sm">
-          <p className="min-w-0 flex-1">Не удалось сохранить файл</p>
+          <p className="min-w-0 flex-1">{tx({ ru: "Файл загружен, но не сохранился", en: "The file was uploaded but not saved", kk: "Файл жүктелді, бірақ сақталмады" })}</p>
           <button type="button" className="press h-9 rounded-xl bg-accent px-3 text-sm font-medium text-accent-fg disabled:opacity-40" disabled={busy} onClick={() => void retryHeld()}>
-            Повторить
+            {tx({ ru: "Повторить", en: "Try again", kk: "Қайталау" })}
           </button>
         </div>
       ) : null}
@@ -808,7 +868,7 @@ export function MegaDisk() {
                   <span className="relative shrink-0">
                     <button type="button" className="press block" onClick={() => /\.html?$/i.test(entry.name) ? setSite({folder,entry:entry.name,name:entry.name}) : documentKind(entry.name) ? setDocument(entry) : setOpen(entry)} disabled={!view.ready}>
                       {kind === "image" ? (
-                        <img src={src} alt="" className="size-11 rounded-lg object-cover" />
+                        <img src={src} alt="" loading="lazy" className="size-11 rounded-lg object-cover" />
                       ) : (
                         <span className="grid size-11 place-items-center rounded-lg bg-subtle">
                           <FileText className="size-4 text-muted" />
@@ -818,8 +878,8 @@ export function MegaDisk() {
                     <button
                       type="button"
                       aria-pressed={picked.includes(entry.id)}
-                      aria-label={picked.includes(entry.id) ? "Снять выбор" : "Выбрать"}
-                      className={`absolute -top-1.5 -left-1.5 z-10 grid size-6 place-items-center rounded-full border text-[11px] leading-none ${picked.includes(entry.id) ? "border-accent bg-accent text-accent-fg" : "border-line bg-bg text-transparent"}`}
+                      aria-label={picked.includes(entry.id) ? tx({ ru: "Снять выбор", en: "Deselect", kk: "Таңдауды алып тастау" }) : tx({ ru: "Выбрать", en: "Select", kk: "Таңдау" })}
+                      className={`absolute -top-1.5 -left-1.5 z-10 grid size-6 before:absolute before:-inset-2.5 before:content-[''] place-items-center rounded-full border text-[11px] leading-none ${picked.includes(entry.id) ? "border-accent bg-accent text-accent-fg" : "border-line bg-bg text-transparent"}`}
                       onClick={() => toggle(entry.id)}
                     >
                       ✓
@@ -850,125 +910,25 @@ export function MegaDisk() {
           onSave={(nextName, audio) => saveEdit(edit, nextName, audio)}
         />
       ) : null}
-      {share ? <ShareBox entry={share} onClose={() => setShare(null)} /> : null}
+      {share ? <ShareBox name={share.name} peek={() => peekMegaLink({ data: share.id })} create={() => shareMega({ data: share.id })} drop={() => dropMegaShare({ data: share.id })} onClose={() => setShare(null)} /> : null}
       {dup ? (
-        <div className="fixed inset-0 z-[80] grid place-items-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-label="Такое имя уже есть">
+        <div className="fixed inset-0 z-[80] grid place-items-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-label={tx({ ru: "Такое имя уже есть", en: "This name already exists", kk: "Мұндай атау бар" })}>
           <div className="w-full max-w-sm rounded-3xl border border-line bg-elev p-4">
-            <p className="text-sm">Такое имя уже есть: {dup.name}</p>
+            <p className="text-sm">{tx({ ru: "Такое имя уже есть", en: "This name already exists", kk: "Мұндай атау бар" })}: {dup.name}</p>
             <div className="mt-3 flex flex-col gap-2">
               <button type="button" className="press h-10 rounded-xl bg-accent text-sm font-medium text-accent-fg" onClick={() => void answerDup("replace")}>
-                Заменить
+                {tx({ ru: "Заменить", en: "Replace", kk: "Ауыстыру" })}
               </button>
               <button type="button" className="press h-10 rounded-xl border border-line text-sm" onClick={() => void answerDup("both")}>
-                Сохранить обе
+                {tx({ ru: "Сохранить обе", en: "Keep both", kk: "Екеуін де сақтау" })}
               </button>
               <button type="button" className="press h-10 rounded-xl text-sm text-muted" onClick={() => void answerDup("cancel")}>
-                Отмена
+                {tx({ ru: "Отмена", en: "Cancel", kk: "Болдырмау" })}
               </button>
             </div>
           </div>
         </div>
       ) : null}
     </div>
-  );
-}
-
-function diskLink(token: string) {
-  const prefix = previewPathPrefix(window.location.hostname, window.location.pathname) ?? "";
-  return `${window.location.origin}${prefix}/d/${token}`;
-}
-
-function ShareBox({ entry, onClose }: { entry: { id: string; name: string }; onClose: () => void }) {
-  const tx = useTx();
-  const [token, setToken] = useState<string | null | undefined>(undefined);
-  const [node, setNode] = useState<HTMLElement | null>(null);
-  const [busy, setBusy] = useState(false);
-  useEffect(() => setNode(document.body), []);
-  useEffect(() => {
-    let stop = false;
-    void peekMegaLink({ data: entry.id })
-      .then((value) => {
-        if (!stop) setToken(value);
-      })
-      .catch(() => {
-        if (!stop) setToken(null);
-      });
-    return () => {
-      stop = true;
-    };
-  }, [entry.id]);
-  if (!node) return null;
-  const url = token ? diskLink(token) : "";
-  return createPortal(
-    <div className="vv-sheet-scrim fixed inset-0 z-[80] flex items-end justify-center sm:items-center sm:p-4" role="presentation" onClick={onClose}>
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={tx({ ru: "Публичная ссылка", en: "Public link", kk: "Жалпы сілтеме" })}
-        className="vv-sheet w-full max-w-md px-4 pt-3"
-        onClick={(event) => event.stopPropagation()}
-      >
-        <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-line-strong sm:hidden" />
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <p className="text-[11px] font-medium tracking-[0.16em] text-faint uppercase">{tx({ ru: "Публичная ссылка", en: "Public link", kk: "Жалпы сілтеме" })}</p>
-            <h2 className="mt-1 truncate text-base font-medium">{entry.name}</h2>
-            <p className="mt-1 text-sm text-muted">{tx({ ru: "По ссылке можно смотреть и скачивать. Вход не нужен.", en: "Anyone with the link can view and download. No sign-in.", kk: "Сілтемемен қарап, жүктеп алуға болады. Кіру керек емес." })}</p>
-          </div>
-          <button type="button" className="press grid size-9 shrink-0 place-items-center rounded-xl text-muted" aria-label={tx({ ru: "Закрыть", en: "Close", kk: "Жабу" })} onClick={onClose}>
-            <X className="size-4" />
-          </button>
-        </div>
-        {token === undefined ? <p className="mt-4 text-sm text-faint">…</p> : null}
-        {token === null ? (
-          <button
-            type="button"
-            disabled={busy}
-            className="press mt-4 h-11 w-full rounded-2xl bg-accent text-sm font-medium text-accent-fg disabled:opacity-40"
-            onClick={() => {
-              setBusy(true);
-              void shareMega({ data: entry.id })
-                .then((row) => setToken(row.token))
-                .catch((err) => toast.error(err instanceof Error ? err.message : tx({ ru: "Ссылка не создалась", en: "The link was not created", kk: "Сілтеме жасалмады" })))
-                .finally(() => setBusy(false));
-            }}
-          >
-            {tx({ ru: "Создать ссылку", en: "Create link", kk: "Сілтеме жасау" })}
-          </button>
-        ) : null}
-        {token ? (
-          <div className="mt-4">
-            <input readOnly className="field font-mono text-xs" value={url} aria-label={tx({ ru: "Ссылка", en: "Link", kk: "Сілтеме" })} onFocus={(event) => event.currentTarget.select()} />
-            <div className="mt-3 flex gap-2">
-              <button
-                type="button"
-                className="press h-11 flex-1 rounded-2xl bg-accent text-sm font-medium text-accent-fg"
-                onClick={() => {
-                  void shareOut({ url, title: entry.name, text: entry.name }).then((how) => {
-                    if (how === "copy") toast(tx({ ru: "Ссылка скопирована", en: "Link copied", kk: "Сілтеме көшірілді" }));
-                  });
-                }}
-              >
-                {tx({ ru: "Поделиться", en: "Share", kk: "Бөлісу" })}
-              </button>
-              <button
-                type="button"
-                className="press h-11 rounded-2xl border border-line px-3 text-sm text-danger"
-                onClick={() => {
-                  setBusy(true);
-                  void dropMegaShare({ data: entry.id })
-                    .then(() => setToken(null))
-                    .catch((err) => toast.error(err instanceof Error ? err.message : tx({ ru: "Не удалось закрыть", en: "Could not close", kk: "Жабылмады" })))
-                    .finally(() => setBusy(false));
-                }}
-              >
-                {tx({ ru: "Закрыть доступ", en: "Stop sharing", kk: "Жабу" })}
-              </button>
-            </div>
-          </div>
-        ) : null}
-      </div>
-    </div>,
-    node,
   );
 }

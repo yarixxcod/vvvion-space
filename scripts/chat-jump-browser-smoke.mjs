@@ -34,13 +34,14 @@ try {
     await transcript.focus();
     await page.keyboard.press("Home");
     await jump.waitFor({ state: "visible" });
-    const glass = await jump.evaluate((button) => {
+    const look = await jump.evaluate((button) => {
       const css = getComputedStyle(button);
-      return { color: css.color, background: css.backgroundColor, blur: css.backdropFilter, height: button.getBoundingClientRect().height };
+      const box = button.getBoundingClientRect();
+      return { color: css.color, width: box.width, height: box.height, right: innerWidth - box.right };
     });
-    assert.ok(glass.height >= 48);
-    assert.match(glass.blur, /blur/);
-    colors.push(glass.color);
+    assert.ok(look.height >= 44 && look.width >= 44 && look.width <= 52, "round touch target that hides little text");
+    assert.ok(look.right <= 24, "stays at the edge");
+    colors.push(look.color);
     await jump.focus();
     await page.keyboard.press("Enter");
     await jump.waitFor({ state: "hidden" });
@@ -52,7 +53,7 @@ try {
     await ctx.close();
   }
   assert.notEqual(colors[0], colors[1]);
-  console.log("Jump to latest: mobile glass in light/dark, 48px target, keyboard focus, reduced/smooth scroll passed.");
+  console.log("Jump to latest: round edge button in light/dark, 44px target, keyboard focus, reduced/smooth scroll passed.");
 } finally {
   await browser.close();
 }

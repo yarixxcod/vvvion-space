@@ -719,7 +719,7 @@ export const moveMega = createServerFn({ method: "POST" })
   .validator((input: unknown) => {
     const folder = folderOf(input);
     const raw = input && typeof input === "object" ? (input as { ids?: unknown; dest?: unknown }) : {};
-    const ids = Array.isArray(raw.ids) ? raw.ids.filter((id): id is string => typeof id === "string" && UUID.test(id)).slice(0, 80) : [];
+    const ids = Array.isArray(raw.ids) ? raw.ids.filter((id): id is string => typeof id === "string" && UUID.test(id)).slice(0, 500) : [];
     if (!ids.length) throw new Error("Нечего перемещать");
     let dest: string | null = null;
     if (raw.dest != null && raw.dest !== "") {

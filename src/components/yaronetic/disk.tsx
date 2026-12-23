@@ -1,3 +1,4 @@
+import { ShareBox } from "./share-box";
 import { VoicePlayer } from "./voice-player";
 import { SectionUnavailable } from "@/components/yaronetic/section-unavailable";
 import { DiskImports } from "./disk-imports";
@@ -8,7 +9,7 @@ import { SitePreview, type SiteSource } from "./site-preview";
 import { DocPreview } from "@/components/yaronetic/doc-preview";
 import { officeKind } from "@/lib/files/office-preview";
 import { useEffect, useState, type ReactNode } from "react";
-import { Monitor, Download, Folder, FolderPlus, Link2, Pencil, Trash2 } from "lucide-react";
+import { Monitor, Download, Folder, FolderPlus, HardDrive, Link2, Pencil, Trash2 } from "lucide-react";
 import { BackButton } from "@/components/yaronetic/back-button";
 import { toast } from "sonner";
 import { ArtistNames } from "@/components/yaronetic/artist-card";
@@ -23,12 +24,11 @@ import { useCircleNest } from "@/lib/circle-history";
 import { txNow, useTx } from "@/lib/lang";
 import { bumpFileStamp, dropTags, loadTags, withStamp } from "@/lib/music/load";
 import { coverUrl, isMusicFile, musicBits } from "@/lib/music/tags";
-import { deleteDiskFile, getDisk, makeDiskFolder, moveDiskFiles, removeDiskFolder, renameDiskFile, shareDisk } from "@/lib/social/disk.fn";
+import { buyDiskSpace, deleteDiskFile, deleteDiskFiles, diskOffer, dropDiskShare, getDisk, makeDiskFolder, moveDiskFiles, peekDiskShare, removeDiskFolder, renameDiskFile, renameDiskFolder, shareDisk } from "@/lib/social/disk.fn";
 import type { DiskFile, DiskSnapshot } from "@/lib/social/disk";
 import { sizeLabel } from "@/lib/share-download";
 import { cn } from "@/lib/utils";
 import { isNetworkError, loadError } from "@/lib/load-error";
-import { previewPathPrefix } from "@/lib/preview-path-prefix";
 
 function mb(bytes: number, locale: string) {
   return (bytes / (1024 * 1024)).toLocaleString(locale, { maximumFractionDigits: 1 });
@@ -51,7 +51,6 @@ async function downloadUrl(url: string, name: string) {
 
 function DiskTrack({ file, src, picked, menu, onPlay, onPick }: { file: DiskFile; src: string; picked: boolean; menu: ReactNode; onPlay: () => void; onPick: () => void }) {
   const tx = useTx();
-  const [ready, setReady] = useState(false);
   const [title, setTitle] = useState(file.name.replace(/\.[^.]+$/, ""));
   const [artist, setArtist] = useState("");
   const [sub, setSub] = useState("");
@@ -59,7 +58,10 @@ function DiskTrack({ file, src, picked, menu, onPlay, onPick }: { file: DiskFile
 
   useEffect(() => {
     let dead = false;
-    setReady(false);
+    setTitle(file.name.replace(/\.[^.]+$/, ""));
+    setArtist("");
+    setSub(sizeLabel(file.bytes));
+    setCover(null);
     void loadTags(src, file.name)
       .then((tags) => {
         if (dead) return;
@@ -68,16 +70,11 @@ function DiskTrack({ file, src, picked, menu, onPlay, onPick }: { file: DiskFile
         setSub(musicBits(tags, file.bytes));
         setCover(coverUrl(tags.cover));
       })
-      .catch(() => undefined)
-      .finally(() => {
-        if (!dead) setReady(true);
-      });
+      .catch(() => undefined);
     return () => {
       dead = true;
     };
   }, [file.bytes, file.name, src]);
-
-  if (!ready) return null;
 
   return (
     <li className="relative z-0 flex items-center gap-2 rounded-2xl border border-line bg-bg px-3 py-2">
@@ -90,7 +87,7 @@ function DiskTrack({ file, src, picked, menu, onPlay, onPick }: { file: DiskFile
             type="button"
             aria-pressed={picked}
             aria-label={picked ? tx({ ru: "Снять выбор", en: "Deselect", kk: "Таңдауды алып тастау" }) : tx({ ru: "Выбрать", en: "Select", kk: "Таңдау" })}
-            className={cn("absolute -top-1.5 -left-1.5 z-10 grid size-6 place-items-center rounded-full border text-[11px] leading-none", picked ? "border-accent bg-accent text-accent-fg" : "border-line bg-bg text-transparent")}
+            className={cn("absolute -top-1.5 -left-1.5 z-10 grid size-6 before:absolute before:-inset-2.5 before:content-[''] place-items-center rounded-full border text-[11px] leading-none", picked ? "border-accent bg-accent text-accent-fg" : "border-line bg-bg text-transparent")}
             onClick={onPick}
           >
             ✓
@@ -111,34 +108,16 @@ function DiskTrack({ file, src, picked, menu, onPlay, onPick }: { file: DiskFile
   );
 }
 
-function PlainAudio({ file, src, menu }: { file: DiskFile; src: string; menu: ReactNode }) {
-  const [ready, setReady] = useState(false);
-  const [title, setTitle] = useState(file.name);
-
-  useEffect(() => {
-    let dead = false;
-    setReady(false);
-    void loadTags(src, file.name)
-      .then((tags) => {
-        if (!dead) setTitle(tags.title || file.name);
-      })
-      .catch(() => undefined)
-      .finally(() => {
-        if (!dead) setReady(true);
-      });
-    return () => {
-      dead = true;
-    };
-  }, [file.name, src]);
-
-  if (!ready) return null;
+function PlainAudio({ file, src, picked, menu, onPick }: { file: DiskFile; src: string; picked: boolean; menu: ReactNode; onPick: () => void }) {
+  const tx = useTx();
   return (
-    <li className="rounded-2xl border border-line bg-bg px-3 py-2">
+    <li className={cn("rounded-2xl border bg-bg px-3 py-2", picked ? "border-accent" : "border-line")}>
       <div className="flex items-center gap-2">
-        <p className="min-w-0 flex-1 py-1 text-[0.95rem] leading-snug break-words">{title}</p>
+        <button type="button" aria-pressed={picked} className="press min-h-11 min-w-0 flex-1 text-left text-[0.95rem] leading-snug break-words" onClick={onPick}
+          title={picked ? tx({ ru: "Снять выбор", en: "Deselect", kk: "Таңдауды алып тастау" }) : tx({ ru: "Выбрать", en: "Select", kk: "Таңдау" })}>{picked ? "✓ " : ""}{file.name}</button>
         {menu}
       </div>
-      <VoicePlayer src={src} name={file.name} bytes={file.bytes} download={false} />
+      <VoicePlayer src={src} name={file.name} bytes={file.bytes} surface="bubble" download={false} />
     </li>
   );
 }
@@ -164,6 +143,19 @@ function OwnDisk() {
   const [picked, setPicked] = useState<string[]>([]);
   const [folderName, setFolderName] = useState("");
   const [moving, setMoving] = useState(false);
+  const [sharing, setSharing] = useState(false);
+  const [offer, setOffer] = useState<{ price: number; bytes: number } | null>(null);
+  useEffect(() => {
+    let gone = false;
+    void diskOffer().then((next) => { if (!gone) setOffer(next); }, () => undefined);
+    return () => { gone = true; };
+  }, []);
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") setOpen(null); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open]);
   useCircleNest(Boolean(folder), () => {
     setFolder(null);
     setPicked([]);
@@ -201,6 +193,7 @@ function OwnDisk() {
       setDisk(await deleteDiskFile({ data: file.id }));
       forgetTrack(file.id);
       if (open?.id === file.id) setOpen(null);
+      setPicked((current) => current.filter((id) => id !== file.id));
     } catch (err) {
       toast.error(err instanceof Error ? err.message : tx({ ru: "Не удалось убрать файл", en: "Could not remove the file", kk: "Файлды алып тастау мүмкін болмады" }));
     } finally {
@@ -258,24 +251,39 @@ function OwnDisk() {
     }
   }
 
-  async function copyShare() {
-    if (busy) return;
+  async function act(work: () => Promise<DiskSnapshot>, fallback: string) {
+    if (busy) return false;
     setBusy(true);
     try {
-      const { token } = await shareDisk();
-      const prefix = previewPathPrefix(window.location.hostname, window.location.pathname) ?? "";
-      const url = `${window.location.origin}${prefix}/d/${token}`;
-      try {
-        await navigator.clipboard.writeText(url);
-        toast(tx({ ru: "Ссылка на диск скопирована", en: "Disk link copied", kk: "Диск сілтемесі көшірілді" }));
-      } catch {
-        toast(url);
-      }
+      setDisk(await work());
+      return true;
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : tx({ ru: "Не удалось сделать ссылку", en: "Could not create a link", kk: "Сілтеме жасалмады" }));
+      toast.error(err instanceof Error ? err.message : fallback);
+      return false;
     } finally {
       setBusy(false);
     }
+  }
+
+  async function removePicked() {
+    if (!window.confirm(tx({ ru: `Удалить файлы: ${picked.length}? Вернуть их будет нельзя.`, en: `Delete ${picked.length} files? This cannot be undone.`, kk: `Файлдарды жою керек пе: ${picked.length}? Қайтару мүмкін болмайды.` }))) return;
+    const ids = picked;
+    if (!await act(() => deleteDiskFiles({ data: ids }), tx({ ru: "Не удалось удалить файлы", en: "Could not delete the files", kk: "Файлдарды жою мүмкін болмады" }))) return;
+    ids.forEach((id) => forgetTrack(id));
+    setPicked([]);
+    setMoving(false);
+  }
+
+  async function renameFolder(item: { id: string; name: string }) {
+    const next = window.prompt(tx({ ru: "Новое имя папки", en: "New folder name", kk: "Қалтаның жаңа атауы" }), item.name)?.trim();
+    if (!next || next === item.name) return;
+    await act(() => renameDiskFolder({ data: { id: item.id, name: next } }), tx({ ru: "Папка не переименовалась", en: "Could not rename the folder", kk: "Қалта атауы өзгермеді" }));
+  }
+
+  async function buySpace() {
+    if (!offer || !window.confirm(tx({ ru: `Добавить ${mb(offer.bytes, locale)} МБ за ${offer.price} вуб.?`, en: `Add ${mb(offer.bytes, locale)} MB for ${offer.price} Vubli?`, kk: `${offer.price} вуб. үшін ${mb(offer.bytes, locale)} МБ қосу керек пе?` }))) return;
+    if (await act(async () => { await buyDiskSpace(); return getDisk(); }, tx({ ru: "Место не добавилось", en: "Could not add space", kk: "Орын қосылмады" })))
+      toast.success(tx({ ru: "Места стало больше", en: "Space added", kk: "Орын қосылды" }));
   }
 
   if (error && isNetworkError(error)) return <SectionUnavailable retry={() => {
@@ -372,7 +380,7 @@ function OwnDisk() {
         <div className="mt-3 flex flex-wrap gap-2">
           <button
             type="button"
-            className="press inline-flex h-10 items-center gap-2 rounded-xl bg-accent px-3 text-sm font-medium text-accent-fg disabled:opacity-40"
+            className="press inline-flex min-h-11 items-center gap-2 rounded-xl bg-accent px-3 text-sm font-medium text-accent-fg disabled:opacity-40"
             disabled={busy || disk.files.length === 0}
             onClick={() => void downloadAll()}
           >
@@ -381,13 +389,19 @@ function OwnDisk() {
           </button>
           <button
             type="button"
-            className="press inline-flex h-10 items-center gap-2 rounded-xl border border-line px-3 text-sm disabled:opacity-40"
+            className="press inline-flex min-h-11 items-center gap-2 rounded-xl border border-line px-3 text-sm disabled:opacity-40"
             disabled={busy}
-            onClick={() => void copyShare()}
+            onClick={() => setSharing(true)}
           >
             <Link2 className="size-4" />
             {tx({ ru: "Общая ссылка", en: "Shared link", kk: "Ортақ сілтеме" })}
           </button>
+          {offer ? (
+            <button type="button" className="press inline-flex min-h-11 items-center gap-2 rounded-xl border border-line px-3 text-sm disabled:opacity-40" disabled={busy} onClick={() => void buySpace()}>
+              <HardDrive className="size-4" />
+              {tx({ ru: `+${mb(offer.bytes, locale)} МБ`, en: `+${mb(offer.bytes, locale)} MB`, kk: `+${mb(offer.bytes, locale)} МБ` })}
+            </button>
+          ) : null}
         </div>
       </section>
 
@@ -401,14 +415,18 @@ function OwnDisk() {
           <ul className="mb-2 space-y-1">
             {disk.folders.map((item) => (
               <li key={item.id} className="flex items-center gap-2">
-                <button type="button" className="press flex min-w-0 flex-1 items-center gap-2 text-left" onClick={() => { setFolder(item.id); setPicked([]); setMoving(false); }}>
+                <button type="button" className="press flex min-h-11 min-w-0 flex-1 items-center gap-2 text-left" onClick={() => { setFolder(item.id); setPicked([]); setMoving(false); }}>
                   <Folder className="size-4 shrink-0 text-muted" />
                   <span className="truncate text-sm">{item.name}</span>
                 </button>
                 {disk.files.some(file=>file.folderId===item.id && /\.html?$/i.test(file.name)) ? <button type="button" className="min-h-11 rounded-xl border border-line px-3 text-xs" onClick={()=>setSite({folder:item.id,name:item.name})}>{tx({ ru: "Открыть сайт", en: "Open website", kk: "Сайтты ашу" })}</button> : null}
+                <button type="button" className="press grid size-11 place-items-center rounded-lg text-muted" disabled={busy} onClick={() => void renameFolder(item)}
+                  aria-label={tx({ ru: `Переименовать папку ${item.name}`, en: `Rename folder ${item.name}`, kk: `${item.name} қалтасының атауын өзгерту` })}>
+                  <Pencil className="size-3.5" />
+                </button>
                 <button
                   type="button"
-                  className="press grid size-8 place-items-center rounded-lg text-muted"
+                  className="press grid size-11 place-items-center rounded-lg text-muted"
                   aria-label={tx({ ru: "Убрать папку", en: "Remove folder", kk: "Қалтаны алу" })}
                   disabled={busy}
                   onClick={() => {
@@ -439,7 +457,7 @@ function OwnDisk() {
           />
           <button
             type="button"
-            className="press inline-flex h-10 items-center gap-2 rounded-xl border border-line px-3 text-sm disabled:opacity-40"
+            className="press inline-flex min-h-11 items-center gap-2 rounded-xl border border-line px-3 text-sm disabled:opacity-40"
             disabled={busy || !folderName.trim()}
             onClick={() => {
               setBusy(true);
@@ -458,16 +476,19 @@ function OwnDisk() {
         </div>
         {pool.length > 0 ? (
           <div className="mt-2 flex flex-wrap items-center gap-2">
-            <button type="button" className="press h-8 rounded-xl px-2 text-xs text-muted" onClick={() => setPicked(shown.map((file) => file.id))}>
+            <button type="button" className="press min-h-10 rounded-xl px-2 text-xs text-muted" onClick={() => setPicked(shown.map((file) => file.id))}>
               {tx({ ru: "Выбрать все", en: "Select all", kk: "Бәрін таңдау" })}
             </button>
             {picked.length > 0 ? (
               <>
                 <span className="text-xs text-faint">{tx({ ru: `Выбрано ${picked.length}`, en: `Selected ${picked.length}`, kk: `Таңдалды ${picked.length}` })}</span>
-                <button type="button" className="press h-8 rounded-xl bg-accent px-2.5 text-xs font-medium text-accent-fg" onClick={() => setMoving((value) => !value)}>
+                <button type="button" className="press min-h-10 rounded-xl bg-accent px-2.5 text-xs font-medium text-accent-fg" onClick={() => setMoving((value) => !value)}>
                   {tx({ ru: "В папку", en: "Into a folder", kk: "Қалтаға" })}
                 </button>
-                <button type="button" className="press h-8 rounded-xl px-2 text-xs text-muted" onClick={() => { setPicked([]); setMoving(false); }}>
+                <button type="button" className="press min-h-10 rounded-xl border border-line px-2.5 text-xs text-danger" disabled={busy} onClick={() => void removePicked()}>
+                  {tx({ ru: "Удалить", en: "Delete", kk: "Жою" })}
+                </button>
+                <button type="button" className="press min-h-10 rounded-xl px-2 text-xs text-muted" onClick={() => { setPicked([]); setMoving(false); }}>
                   {tx({ ru: "Снять", en: "Clear", kk: "Алу" })}
                 </button>
               </>
@@ -476,11 +497,11 @@ function OwnDisk() {
         ) : null}
         {moving ? (
           <div className="mt-2 flex flex-wrap gap-2">
-            <button type="button" className="press h-8 rounded-xl border border-line px-2.5 text-xs" disabled={busy} onClick={() => void moveTo(null)}>
+            <button type="button" className="press min-h-10 rounded-xl border border-line px-2.5 text-xs" disabled={busy} onClick={() => void moveTo(null)}>
               {tx({ ru: "Корень", en: "Root", kk: "Түбір" })}
             </button>
             {disk.folders.filter((item) => item.id !== folder).map((item) => (
-              <button key={item.id} type="button" className="press h-8 max-w-40 truncate rounded-xl border border-line px-2.5 text-xs" disabled={busy} onClick={() => void moveTo(item.id)}>
+              <button key={item.id} type="button" className="press min-h-10 max-w-40 truncate rounded-xl border border-line px-2.5 text-xs" disabled={busy} onClick={() => void moveTo(item.id)}>
                 {item.name}
               </button>
             ))}
@@ -543,7 +564,7 @@ function OwnDisk() {
                 );
               }
               return (
-                <PlainAudio key={`${file.id}:${rev}`} file={file} src={srcOf(file)} menu={diskMenu(file)} />
+                <PlainAudio key={`${file.id}:${rev}`} file={file} src={srcOf(file)} picked={picked.includes(file.id)} onPick={() => toggle(file.id)} menu={diskMenu(file)} />
               );
             })}
           </ul>
@@ -558,7 +579,7 @@ function OwnDisk() {
             <button
               type="button"
               className="press inline-flex h-11 items-center gap-2 rounded-2xl bg-elev px-3 text-sm"
-              onClick={() => void downloadUrl(`${open.url}?dl=1`, open.name).catch(() => toast.error(tx({ ru: "Не удалось скачать", en: "Download failed", kk: "Жүктеп алу мүмкін болмады" })))}
+              onClick={() => void downloadUrl(withStamp(`${open.url}?dl=1`, open.id), open.name).catch(() => toast.error(tx({ ru: "Не удалось скачать", en: "Download failed", kk: "Жүктеп алу мүмкін болмады" })))}
             >
               <Download className="size-4" />
               {tx({ ru: "Скачать", en: "Download", kk: "Жүктеп алу" })}
@@ -587,6 +608,8 @@ function OwnDisk() {
           </div>
         </div>
       ) : null}
+      {sharing ? <ShareBox name={tx({ ru: "Весь диск", en: "Whole Disk", kk: "Бүкіл диск" })} peek={() => peekDiskShare()} create={() => shareDisk()} drop={() => dropDiskShare()} onClose={() => setSharing(false)}
+        note={tx({ ru: "Откроются все папки и файлы, в том числе добавленные позже.", en: "This opens every folder and file, including ones added later.", kk: "Кейін қосылғандарымен қоса, барлық қалта мен файл ашылады." })} /> : null}
       {document ? <DocumentEditor storage="disk" file={document} onClose={()=>setDocument(null)} onSaved={async()=>{setRev(value=>value+1);setDisk(await getDisk());}}/> : null}
       {sheet ? (
         <div className="fixed inset-0 z-[80] flex flex-col bg-black/80 p-3" role="dialog" aria-modal="true" aria-label={sheet.name}>
@@ -641,7 +664,7 @@ export function Disk() {
         <button
           type="button"
           aria-pressed={lane === "own"}
-          className={cn("press h-9 rounded-full px-3 text-sm", lane === "own" ? "bg-accent text-accent-fg" : "text-muted")}
+          className={cn("press h-11 rounded-full px-3 text-sm", lane === "own" ? "bg-accent text-accent-fg" : "text-muted")}
           onClick={() => choose("own")}
         >
           {tx({ ru: "Диск", en: "Disk", kk: "Диск" })}
@@ -649,7 +672,7 @@ export function Disk() {
         <button
           type="button"
           aria-pressed={lane === "mega"}
-          className={cn("press h-9 rounded-full px-3 text-sm", lane === "mega" ? "bg-accent text-accent-fg" : "text-muted")}
+          className={cn("press h-11 rounded-full px-3 text-sm", lane === "mega" ? "bg-accent text-accent-fg" : "text-muted")}
           onClick={() => choose("mega")}
         >
           {tx({ ru: "Мегадиск", en: "Megadisk", kk: "Мегадиск" })}

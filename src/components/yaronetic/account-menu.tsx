@@ -2,9 +2,8 @@ import { VubleIcon } from "./vuble-coin";
 import "./account-settings.css";
 import { ThemePicker } from "@/components/yaronetic/theme-picker";
 import { AppAbout, AppTools } from "@/components/yaronetic/system-app-tools";
-import { selectAppearance, type Appearance } from "@/lib/appearance";
+import { followsSystem, selectAppearance, type Appearance, type ThemeChoice } from "@/lib/appearance";
 import { PREF_PAPER, readStoredPaper, type PaperId } from "@/lib/ai/paper";
-import type { ThemeMode } from "@/lib/ai/types";
 import { localizeKnownUiError } from "@/lib/public-ui-error";
 import { createPortal } from "react-dom";
 import { openPersonCard } from "@/components/yaronetic/person-card";
@@ -109,6 +108,7 @@ export function AccountPanelHost() {
   const [signingOut, setSigningOut] = useState(false);
   const [support, setSupport] = useState(false);
   const [appearance, setAppearance] = useState<Appearance>({ theme: "dark", paper: "plain" });
+  const [following, setFollowing] = useState(false);
   const release = useReleaseFlag();
   useEffect(() => {
     const open = (event: Event) => {
@@ -118,6 +118,7 @@ export function AccountPanelHost() {
       let paper = readStoredPaper(root.dataset.paper ?? null);
       try { paper = readStoredPaper(localStorage.getItem(PREF_PAPER) ?? root.dataset.paper ?? null); } catch { /* unavailable */ }
       setAppearance({ theme: root.classList.contains("light") ? "light" : "dark", paper });
+      setFollowing(followsSystem());
       setPrevious(null);
       setView(next);
     };
@@ -135,14 +136,10 @@ export function AccountPanelHost() {
   if (view === "profile" && user) content = <ProfileSheet label={label} email={user.primaryEmail} image={user.profileImageUrl} userId={user.id} onClose={back} />;
   else if (view === "about") content = <AboutSheet onClose={back} />;
   else content = <AccountSettings
-    label={label} image={user?.profileImageUrl ?? null} userId={user?.id} appearance={appearance}
+    label={label} image={user?.profileImageUrl ?? null} userId={user?.id} appearance={appearance} following={following}
     signingOut={signingOut} showSignOut={Boolean(user && !hasGateSessionMarker())} showUpdate={release} suspended={support}
     onClose={() => setView(null)} onProfile={() => go("profile")} onAbout={() => go("about")} onSupport={() => setSupport(true)}
-    onTheme={(theme, paper) => {
-      const next = { theme, paper };
-      setAppearance(next);
-      selectAppearance(next);
-    }}
+    onTheme={(choice, paper) => { setFollowing(choice === "system"); setAppearance(selectAppearance(choice, paper)); }}
     onSignOut={() => {
       setSigningOut(true);
       void signOut().catch(() => {
@@ -155,11 +152,11 @@ export function AccountPanelHost() {
 }
 
 function AccountSettings({ label, image, userId, appearance, signingOut, showSignOut, showUpdate, suspended,
-  onClose, onProfile, onAbout, onSupport, onTheme, onSignOut }: {
+  onClose, onProfile, onAbout, onSupport, onTheme, following, onSignOut }: {
   label: string; image: string | null; userId?: string; appearance: Appearance; signingOut: boolean;
   showSignOut: boolean; showUpdate: boolean; suspended: boolean;
   onClose: () => void; onProfile: () => void; onAbout: () => void; onSupport: () => void;
-  onTheme: (mode: ThemeMode, paper: PaperId) => void; onSignOut: () => void;
+  onTheme: (choice: ThemeChoice, paper: PaperId) => void; following: boolean; onSignOut: () => void;
 }) {
   const tx = useTx();
   const panel = useRef<HTMLElement>(null);
@@ -242,7 +239,7 @@ function AccountSettings({ label, image, userId, appearance, signingOut, showSig
             <div className="mb-2 flex items-center gap-2 text-sm font-semibold"><Globe2 className="size-[18px] text-accent" aria-hidden="true" />{tx({ ru: "Язык и регион", en: "Language and region", kk: "Тіл және аймақ" })}</div>
             <LangSwitch />
           </section>
-          <ThemePicker theme={appearance.theme} paper={appearance.paper} onSelect={onTheme} />
+          <ThemePicker theme={appearance.theme} following={following} paper={appearance.paper} onSelect={onTheme} />
           {showSignOut ? <section className="vv-account-settings-group overflow-hidden">
             <SettingsTile icon={LogOut} danger disabled={signingOut} onClick={onSignOut}>
               {signingOut ? tx({ ru: "Выходим…", en: "Signing out…", kk: "Шығуда…" }) : tx({ ru: "Выйти из аккаунта", en: "Sign out", kk: "Аккаунттан шығу" })}

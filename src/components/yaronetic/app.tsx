@@ -22,7 +22,6 @@ import "@/components/yaronetic/artifacts.css";
 import { WorkspaceDock } from "@/components/yaronetic/workspace-dock";
 import { extractArtifacts, findArtifact, revisePrompt } from "@/lib/artifacts";
 import { stopVoice } from "@/lib/ai/voice-note";
-import { readVoiceReplies, watchVoiceReplies, writeVoiceReplies, type VoiceReplyMode } from "@/lib/ai/voice-reply";
 import { McpStatusBadge } from "@/components/yaronetic/mcp-status-badge";
 import { InterestSurvey } from "@/components/yaronetic/interests";
 import { Mark } from "@/components/yaronetic/mark";
@@ -189,9 +188,6 @@ export function App({
   }, [artifacts, activeChatId]);
   const artifact = artifactOpen?.chat === activeChatId ? artifacts.find((item) => item.key === artifactOpen?.key) : undefined;
 
-  const [voiceReply, setVoiceReply] = useState<VoiceReplyMode>("off");
-  const voiceOwner = hasAccount ? user?.id : undefined;
-  useEffect(() => watchVoiceReplies(() => setVoiceReply(readVoiceReplies(voiceOwner))), [voiceOwner]);
   useEffect(() => () => stopVoice(), [activeChatId]);
 
   const modelId = studio.activeProvider.model;
@@ -789,15 +785,6 @@ export function App({
                       : studio.activeProvider.imageModel || ""}
                   />
                 }
-                voiceReply={voiceReply === "auto"}
-                onVoiceReply={voiceOwner && studio.activeProvider.kind === "builtin" ? (on) => {
-                  writeVoiceReplies(voiceOwner, on ? "auto" : "off");
-                  if (on) toast({
-                    ru: "Когда уместно, ИИ ответит коротким голосовым. Любой ответ можно озвучить в меню сообщения.",
-                    en: "When it fits, the AI answers with a short voice message. Any reply can be read aloud from its menu.",
-                    kk: "Орынды кезде ЖИ қысқа дауыстық хабарламамен жауап береді. Кез келген жауапты хабарлама мәзірінен тыңдауға болады.",
-                  }[lang]);
-                } : undefined}
                 onSend={() => void studio.send(studio.draft, { image: studio.imageMode, web: studio.webMode, ask: studio.askMode, scenario: studio.scenarioMode, consumeDraft: true })}
                 onSticker={(body) => void studio.send(body, { image: false, web: false, ask: false, scenario:false })}
                 onCall={() => { stopVoice(); setVoiceCall(true); }}

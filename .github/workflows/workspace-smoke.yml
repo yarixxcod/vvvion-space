@@ -3,7 +3,7 @@ name: Workspace smoke
 # The production image with PostgreSQL and a real browser. Publishes nothing.
 on:
   push:
-    branches: [feat/claude-shell, feat/reliability]
+    branches: [feat/claude-shell, feat/reliability, feat/voice-polish]
 
 permissions:
   contents: read

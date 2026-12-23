@@ -251,7 +251,7 @@ export async function uploadMegaFile(
   parent: string | null,
   onProgress?: (tick: MegaTick) => void,
   signal?: AbortSignal,
-): Promise<void> {
+): Promise<string> {
   if (aborted(signal)) throw new Error("Загрузка отменена");
   if (file.size < 1 || file.size > QUOTA) throw new Error("Файл пустой или больше 2 ГБ");
   const started = performance.now();
@@ -300,6 +300,7 @@ export async function uploadMegaFile(
     if (aborted(signal)) throw new Error("Загрузка отменена");
     throw error;
   }
+  return id;
 }
 
 const CACHE = "vvvion-mega";
@@ -352,7 +353,7 @@ async function remember(id: string, blob: Blob) {
   await cache.put(new Request(`${location.origin}/__vvvion_mega/${id}`), new Response(blob));
 }
 
-export async function downloadMegaFile(id: string, name: string, total: number, onProgress?: (tick: MegaTick) => void): Promise<"file" | "cache"> {
+export async function downloadMegaFile(id: string, name: string, total: number, onProgress?: (tick: MegaTick) => void, signal?: AbortSignal): Promise<"file" | "cache"> {
   if (total > MEMORY_CAP) {
     const link = document.createElement("a");
     link.href = megaFileUrl(id, "file");
@@ -371,9 +372,11 @@ export async function downloadMegaFile(id: string, name: string, total: number, 
     const res = await fetchMegaWithFallback(megaFileUrl(id, "file"), {
       credentials: "same-origin",
       headers: { ...headers(), Range: `bytes=${offset}-${end}` },
+      signal,
     });
     if (!res.ok && res.status !== 206) throw new Error("Не удалось скачать");
     const blob = await res.blob();
+    signal?.throwIfAborted();
     if (blob.size < 1) throw new Error("Не удалось скачать");
     parts.push(blob);
     offset += blob.size;

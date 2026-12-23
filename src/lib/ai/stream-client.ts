@@ -45,6 +45,7 @@ type Handlers = {
   onDelta: (text: string) => void;
   onReaction?: (reaction: ChatReaction) => void;
   onVoice?: (file: ChatFile) => void;
+  onVoicing?: () => void;
   onReason?: (text: string) => void;
   onUsage: (usage: Usage) => void;
   onLimit?: (remainingPct: number) => void;
@@ -165,6 +166,7 @@ function parseEvent(raw: string, handlers: Handlers) {
   else if (event === "voice" && json.file?.kind === "audio" && json.file.mime === "audio/ogg" && typeof json.file.url === "string" && isDiskPath(json.file.url) &&
       typeof json.file.id === "string" && Number.isSafeInteger(json.file.size) && json.file.size! > 0 && json.file.size! <= 2 * 1024 * 1024)
     handlers.onVoice?.({ id: json.file.id, name: "voice.ogg", mime: "audio/ogg", kind: "audio", size: json.file.size, url: json.file.url });
+  else if (event === "voicing") handlers.onVoicing?.();
   else if (event === "reason" && json.text) handlers.onReason?.(json.text);
   else if (event === "usage" && json.usage) handlers.onUsage(json.usage);
   else if (event === "limit" && typeof json.remainingPct === "number") handlers.onLimit?.(json.remainingPct);

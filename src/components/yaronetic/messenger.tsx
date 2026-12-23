@@ -1,3 +1,4 @@
+import { JUMP_DISTANCE, JumpLatest } from "./jump-latest";
 import { VoicePlayer, isVoiceAudio } from "./voice-player";
 import { SectionUnavailable } from "@/components/yaronetic/section-unavailable";
 import { AgentThread } from "@/components/yaronetic/agent-thread";
@@ -10,7 +11,7 @@ import {setRoomMessageLike} from "@/lib/social/messenger";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import { SourcePicker } from "@/components/yaronetic/source-picker";
 import { sizeLabel, UploadMeter, type UploadView } from "@/components/yaronetic/upload-meter";
-import { ArrowDown, ArrowLeft, AudioLines, BookOpen, Check, Library, MessageCircle, Mic, Newspaper, Paperclip, Pin, Search, Send, Smile, UserPlus, Users, UsersRound, X } from "lucide-react";
+import { ArrowLeft, AudioLines, BookOpen, Check, Library, MessageCircle, Mic, Newspaper, Paperclip, Pin, Search, Send, Smile, UserPlus, Users, UsersRound, X } from "lucide-react";
 import { CircleStories, type StoryFriend } from "./circle-stories";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { CircleMessageReactions } from "./circle-message-reactions";
@@ -655,6 +656,7 @@ export function Thread({ room, owner, onBack, outbox, canWrite, otherRooms, onRo
   const setRetryVoice = (item: VoiceRetry | null) => { saveUnsent({ voice: item }); setVoiceState(item); };
   const [reply, setReply] = useState<RoomMessage | null>(null);
   const [waiting, setWaiting] = useState(0);
+  const [far, setFar] = useState(false);
   const [gallery, setGallery] = useState<string | null>(null);
   const swipe = useRef<{ pointerId: number; id: string; x: number; y: number; at: number } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -1222,6 +1224,7 @@ export function Thread({ room, owner, onBack, outbox, canWrite, otherRooms, onRo
           const el = event.currentTarget;
           stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
           if (stick.current) setWaiting(0);
+          setFar(el.scrollHeight - el.scrollTop - el.clientHeight > Math.max(JUMP_DISTANCE, el.clientHeight / 2));
         }}
       >
         <div className={cn("mx-auto w-full max-w-[46rem] space-y-1.5", rendered === null && !loadFailure && "h-full")}>
@@ -1345,9 +1348,7 @@ export function Thread({ room, owner, onBack, outbox, canWrite, otherRooms, onRo
         )}
         </div>
       </div>
-      {waiting ? <button type="button" className="press absolute right-3 bottom-3 z-20 flex min-h-11 items-center gap-2 rounded-full border border-line bg-elev px-3 text-xs font-medium text-fg shadow-lg" onClick={scrollToLatest}>
-        <span role="status">{tx({ ru: `Новых сообщений: ${waiting}`, en: `New messages: ${waiting}`, kk: `Жаңа хабарламалар: ${waiting}` })}</span><ArrowDown className="size-4" aria-hidden />
-      </button> : null}
+      {waiting || far ? <JumpLatest count={waiting} onJump={scrollToLatest} /> : null}
       </div>
       {gallery && galleryFiles.some(file => file.id === gallery) ? <RoomGallery files={galleryFiles} initialId={gallery} onClose={() => setGallery(null)} /> : null}
       {stickers ? (
@@ -1799,35 +1800,9 @@ function MegaCard({ id, mine }: { id: string; mine: boolean }) {
 function VoiceNote({ file, mine }: { file: FileMeta; mine: boolean }) {
   const tx = useTx();
   const { url, pending, failed, load } = useRoomFileUrl(file, true, Boolean(file.blob && file.size > AUTO_ATTACHMENT_BYTES));
-  const [text, setText] = useState<string | null>(null);
-  const [reading, setReading] = useState(false);
-  const [error, setError] = useState(false);
-
-  async function decode() {
-    if (!url || reading || text !== null || file.size > 8_000_000) return;
-    setReading(true);
-    setError(false);
-    try {
-      const response = await fetch(url, { signal: AbortSignal.timeout(25_000) });
-      if (!response.ok) throw new Error("audio");
-      const blob = await response.blob();
-      if (blob.size > 8_000_000) throw new Error("size");
-      const body = new FormData();
-      body.set("file", new File([blob], file.name || "voice.webm", { type: blob.type.startsWith("audio/") ? blob.type : file.mime.startsWith("audio/") ? file.mime : "audio/ogg" }));
-      const res = await fetch("/api/transcribe", { method: "POST", body, credentials: "same-origin", signal: AbortSignal.timeout(65_000) });
-      const json = (await res.json().catch(() => ({}))) as { text?: string };
-      if (!res.ok || !json.text?.trim()) throw new Error("transcription");
-      setText(json.text.trim());
-    } catch { setError(true); }
-    finally { setReading(false); }
-  }
-
-  return <div className="w-full min-w-0 max-w-[21rem] py-1" data-no-swipe>
-    {url ? <VoicePlayer src={url} name={file.name} bytes={file.size} mine={mine} /> : <button type="button" className={chip(mine)} onClick={load} disabled={pending}><AudioLines className="size-4 shrink-0" />{pending ? tx({ru:"Загружаю…",en:"Loading…",kk:"Жүктелуде…"}) : failed ? tx({ru:"Повторить загрузку",en:"Retry download",kk:"Қайта жүктеу"}) : tx({ru:"Загрузить голосовое",en:"Load voice note",kk:"Дауыстық хабарламаны жүктеу"})}</button>}
-    {url && file.size <= 8_000_000 && <button type="button" className="press mt-1 min-h-8 max-w-full text-left text-xs leading-snug opacity-80" disabled={reading || text !== null} onClick={() => void decode()}>
-      {reading ? tx({ru:"Расшифровка…",en:"Transcribing…",kk:"Мәтінге айналдырылуда…"}) : text !== null ? text : error ? tx({ru:"Повторить расшифровку",en:"Retry transcription",kk:"Қайталап көру"}) : tx({ru:"Расшифровать",en:"Transcribe",kk:"Мәтінге айналдыру"})}
-    </button>}
-  </div>;
+  return url
+    ? <VoicePlayer src={url} name={file.name} bytes={file.size} surface={mine ? "accent" : "bubble"} transcriptKey={file.id} />
+    : <button type="button" className={chip(mine)} onClick={load} disabled={pending}><AudioLines className="size-4 shrink-0" />{pending ? tx({ru:"Загружаю…",en:"Loading…",kk:"Жүктелуде…"}) : failed ? tx({ru:"Повторить загрузку",en:"Retry download",kk:"Қайта жүктеу"}) : tx({ru:"Загрузить голосовое",en:"Load voice note",kk:"Дауыстық хабарламаны жүктеу"})}</button>;
 }
 
 function mimeType() {

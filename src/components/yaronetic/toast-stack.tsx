@@ -7,7 +7,17 @@ import { isNetworkError, NETWORK_NOTICE } from "@/lib/load-error";
 
 const MAX_VISIBLE = 3;
 const MOBILE_NOTICES = "(max-width: 640px), (pointer: coarse) and (max-height: 500px)";
-const DEFAULT_DURATION = 3200;
+/** Two notices are the most a phone can show without hiding the conversation. */
+const MAX_PHONE = 2;
+const SWIPE_AWAY = 56;
+
+/** Long enough to read; errors and offers to act stay a little longer. */
+export function noticeDuration(item: Pick<Notice, "duration" | "type" | "action" | "title" | "description">) {
+  if (item.duration !== undefined) return item.duration;
+  const base = item.type === "error" || item.action ? 6000 : item.type === "warning" ? 5000 : 3000;
+  const letters = [item.title, item.description].reduce<number>((sum, part) => sum + (typeof part === "string" ? part.length : 0), 0);
+  return Math.min(9000, Math.max(base, 1500 + letters * 55));
+}
 const NETWORK_TOAST_ID = "vvvion:network";
 
 type Notice = ReturnType<typeof useSonner>["toasts"][number];
@@ -20,9 +30,12 @@ function Popup({ item, closeLabel }: { item: Notice; closeLabel: string }) {
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
   const [hidden, setHidden] = useState(() => document.hidden);
-  const duration = item.duration ?? DEFAULT_DURATION;
+  const duration = noticeDuration(item);
   const remaining = useRef(duration);
-  const paused = hovered || focused || hidden;
+  const row = useRef<HTMLLIElement>(null);
+  const swipe = useRef<{ id: number; x: number; y: number; moved: boolean } | null>(null);
+  const [held, setHeld] = useState(false);
+  const paused = hovered || focused || hidden || held;
 
   useEffect(() => {
     const onVisibility = () => setHidden(document.hidden);
@@ -60,6 +73,19 @@ function Popup({ item, closeLabel }: { item: Notice; closeLabel: string }) {
     toast.dismiss(item.id);
     item.onDismiss?.(item);
   };
+  const canClose = item.dismissible !== false;
+  const slide = (offset: number) => {
+    if (!row.current) return;
+    row.current.style.transform = offset ? `translateX(${offset}px)` : "";
+    row.current.style.opacity = offset ? String(Math.max(0.25, 1 - Math.abs(offset) / 220)) : "";
+  };
+  const release = (offset: number) => {
+    const moved = swipe.current?.moved;
+    swipe.current = null;
+    setHeld(false);
+    if (moved && Math.abs(offset) > SWIPE_AWAY) close();
+    else slide(0);
+  };
   const button = (action: Notice["action"], kind: "action" | "cancel") =>
     isAction(action) ? (
       <button
@@ -79,11 +105,30 @@ function Popup({ item, closeLabel }: { item: Notice; closeLabel: string }) {
 
   return (
     <li
+      ref={row}
       className="vv-notice"
+      onPointerDown={(event) => {
+        if (!canClose || event.pointerType === "mouse" || !event.isPrimary) return;
+        swipe.current = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false };
+        setHeld(true);
+      }}
+      onPointerMove={(event) => {
+        const start = swipe.current;
+        if (!start || start.id !== event.pointerId) return;
+        const offset = event.clientX - start.x;
+        if (!start.moved) {
+          if (Math.abs(offset) < 10 || Math.abs(offset) < Math.abs(event.clientY - start.y)) return;
+          start.moved = true;
+          event.currentTarget.setPointerCapture(event.pointerId);
+        }
+        slide(offset);
+      }}
+      onPointerUp={(event) => { if (swipe.current?.id === event.pointerId) release(event.clientX - swipe.current.x); }}
+      onPointerCancel={() => release(0)}
       data-kind={item.type || "info"}
       data-testid={item.testId}
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
+      onPointerEnter={(event) => { if (event.pointerType === "mouse") setHovered(true); }}
+      onPointerLeave={() => setHovered(false)}
       onFocus={() => setFocused(true)}
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false);
@@ -129,6 +174,7 @@ export function ToastStack() {
   const handled = useRef(new Set<Notice["id"]>());
   const rail = useRef<HTMLElement>(null);
   const [compact, setCompact] = useState(false);
+  const [phone, setPhone] = useState(false);
   const hasNotices = toasts.length > 0;
   useEffect(() => {
     if (!hasNotices) return;
@@ -139,6 +185,7 @@ export function ToastStack() {
       if (frame) return;
       frame = window.requestAnimationFrame(() => {
         frame = 0;
+        setPhone(mobile.matches);
         if (!mobile.matches) {
           setCompact(false);
           return;
@@ -206,7 +253,7 @@ export function ToastStack() {
   const hiddenIds = new Set(rawNetworkNotices.map((item) => item.id));
   const visible = toasts
     .filter((item) => !hiddenIds.has(item.id))
-    .slice(compact ? -1 : -MAX_VISIBLE)
+    .slice(compact ? -1 : phone ? -MAX_PHONE : -MAX_VISIBLE)
     .reverse();
   const label = tx({ ru: "Уведомления", en: "Notifications", kk: "Хабарландырулар" });
   const closeLabel = tx({

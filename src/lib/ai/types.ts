@@ -76,6 +76,8 @@ export type ChatMessage = {
   stopped?: boolean;
   truncated?: boolean;
   live?: boolean;
+  /** Only while streaming: the reply will arrive as a voice message. */
+  voicing?: boolean;
   sync?: number;
   image?: boolean;
   web?: boolean;

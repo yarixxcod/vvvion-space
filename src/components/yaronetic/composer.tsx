@@ -24,7 +24,6 @@ import {
   Paperclip,
   Plus,
   Square,
-  Volume2,
   UserRound,
   X,
 } from "lucide-react";
@@ -57,7 +56,6 @@ const DESKTOP = {
   kk: { title: "Жауап баптаулары", format: "Пішім", preset: "Дайын рөл таңдау" },
 };
 
-const VOICE_REPLY = { ru: "Живые голосовые ответы", en: "Live voice replies", kk: "Жанды дауыстық жауаптар" };
 
 const REASONING_LABELS = {
   ru: { title: "Рассуждение", auto: "Авто", off: "Выкл.", low: "Низкий", medium: "Средний", high: "Высокий", xhigh: "Очень высокий", max: "Максимум", unsupported: "Уровень недоступен" },
@@ -142,8 +140,6 @@ export function Composer({
   statusSlot,
   captureFiles = true,
   onCall,
-  voiceReply,
-  onVoiceReply,
   dictationScope,
 }: {
   value: string;
@@ -176,8 +172,6 @@ export function Composer({
   captureFiles?: boolean;
   onCall?: () => void;
   /** The same per-account consent as in Settings: the assistant may answer with a short voice message. */
-  voiceReply?: boolean;
-  onVoiceReply?: (value: boolean) => void;
   dictationScope?: string;
 }) {
   const ref = useRef<HTMLTextAreaElement>(null);
@@ -379,11 +373,6 @@ export function Composer({
           {onReasoning && reasoningCapability ? <ReasoningSelect sheet lang={lang} capability={reasoningCapability} value={reasoning ?? "auto"} onChange={onReasoning} disabled={locked} /> : null}
           {onAsk ? <SheetButton icon={<MessageCircleQuestion />} label={ui(lang, "composerQuestions")} ariaLabel={ui(lang, ask ? "askOn" : "askOff")} pressed={Boolean(ask)} disabled={locked} onClick={() => onAsk(!ask)} /> : null}
         </div>
-        {onVoiceReply ? (
-          <div className="cs-toggles">
-            <SheetButton icon={<Volume2 />} label={VOICE_REPLY[lang]} pressed={Boolean(voiceReply)} onClick={() => onVoiceReply(!voiceReply)} />
-          </div>
-        ) : null}
       </div>
     );
   }
