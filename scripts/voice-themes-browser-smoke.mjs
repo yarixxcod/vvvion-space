@@ -1,13 +1,10 @@
 // Loopback only. A voice reply without its text, themes that colour the whole page, and the settings.
 import assert from "node:assert/strict";
-import { mkdir } from "node:fs/promises";
 import { chromium } from "playwright";
 import { checkedUrl } from "./browser-guard.mjs";
 
 const base = new URL(checkedUrl(process.argv[2] || "http://127.0.0.1:8080/"));
 assert.ok(["127.0.0.1", "localhost", "[::1]"].includes(base.hostname));
-const screens = "/tmp/screens";
-await mkdir(screens, { recursive: true });
 const words = "Доброе утро! Рад тебя слышать.";
 const seconds = 2;
 const wav = Buffer.alloc(44 + 16_000 * seconds);
@@ -43,7 +40,6 @@ try {
   await player.getByRole("button", { name: "Пауза" }).waitFor();
   await player.getByRole("button", { name: "Показать текст" }).click();
   await player.getByText(words).waitFor();
-  await page.screenshot({ path: `${screens}/voice.png` });
   await player.getByRole("button", { name: "Скрыть текст" }).click();
   assert.equal(await page.locator("[data-chat-transcript]").getByText(words).count(), 0);
 
@@ -62,21 +58,17 @@ try {
   assert.equal((await look()).light, true);
   await page.emulateMedia({ colorScheme: "dark" });
   await page.waitForFunction(() => !document.documentElement.classList.contains("light"));
-  await page.screenshot({ path: `${screens}/themes.png` });
   await page.reload();
   await page.locator("textarea#composer:not([disabled])").waitFor();
   assert.deepEqual(await look(), ocean, "theme and mode survive a reload");
   await page.locator("[data-chat-transcript]").waitFor().catch(() => undefined);
-  await page.screenshot({ path: `${screens}/ocean.png` });
 
   await page.getByRole("button", { name: "Ещё", exact: true }).filter({ visible: true }).first().click();
   await page.getByRole("button", { name: "Настройки ИИ-чата" }).click();
   sheet = page.getByRole("dialog", { name: "Настройки ИИ-чата" });
   await sheet.getByRole("switch", { name: "Живые голосовые", exact: true }).waitFor();
   assert.equal(await sheet.getByRole("switch", { name: "Живые голосовые", exact: true }).count(), 1);
-  await page.screenshot({ path: `${screens}/settings-top.png` });
   await sheet.getByRole("switch", { name: "Живые голосовые", exact: true }).scrollIntoViewIfNeeded();
-  await page.screenshot({ path: `${screens}/settings-tools.png` });
   assert.ok(await sheet.evaluate((node) => [...node.querySelectorAll("*")].every((item) => item.getBoundingClientRect().right <= innerWidth + 1)), "nothing sticks out");
   console.log("Voice reply without text, transcript toggle, whole-page themes, device mode and grouped AI settings passed.");
 } finally {
