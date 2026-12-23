@@ -1,3 +1,5 @@
+import { FileTile } from "./file-tile";
+import { PickMark } from "./pick-mark";
 import { ShareBox } from "./share-box";
 import { VoicePlayer } from "./voice-player";
 import { SectionUnavailable } from "@/components/yaronetic/section-unavailable";
@@ -5,7 +7,7 @@ import { DiskImports } from "./disk-imports";
 import { readSiteAsset } from "@/lib/files/documents.fn";
 import { isSiteAsset, documentKind } from "@/lib/files/document-kind";
 import { DocumentEditor } from "./document-editor";
-import { SitePreview, type SiteSource } from "./site-preview";
+import { SitePreview } from "./site-preview";
 import { DocPreview } from "@/components/yaronetic/doc-preview";
 import { officeKind } from "@/lib/files/office-preview";
 import { useEffect, useState, type ReactNode } from "react";
@@ -249,6 +251,13 @@ function OwnDisk() {
     } finally {
       setBusy(false);
     }
+  }
+
+  function openDocument(file: DiskFile) {
+    if (/\.html?$/i.test(file.name)) setSite({ folder: file.folderId, entry: file.name, name: file.name });
+    else if (documentKind(file.name)) setDocument(file);
+    else if (officeKind(file.name)) setSheet(file);
+    else void downloadUrl(srcOf(file), file.name).catch(() => toast.error(tx({ ru: "Не удалось открыть", en: "Could not open", kk: "Ашу мүмкін болмады" })));
   }
 
   async function act(work: () => Promise<DiskSnapshot>, fallback: string) {
@@ -521,7 +530,8 @@ function OwnDisk() {
           <h3 className="px-1 text-sm font-medium">{tx({ ru: "Картинки", en: "Pictures", kk: "Суреттер" })}</h3>
           <ul className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
             {images.map((file) => (
-              <li key={file.id} className={cn("overflow-hidden rounded-2xl border bg-bg", picked.includes(file.id) ? "border-accent" : "border-line")}>
+              <li key={file.id} className={cn("relative overflow-hidden rounded-2xl border bg-bg", picked.includes(file.id) ? "border-accent" : "border-line")}>
+                <PickMark picked={picked.includes(file.id)} onPick={() => toggle(file.id)} />
                 <button type="button" className="block w-full" onClick={() => setOpen(file)}>
                   <img src={srcOf(file)} alt={file.name} loading="lazy" className="aspect-square w-full object-cover" />
                 </button>
@@ -535,7 +545,20 @@ function OwnDisk() {
         </section>
       ) : null}
 
-      {documents.length > 0 ? <section className="mt-4"><h3 className="px-1 text-sm font-medium">{tx({ ru: "Файлы", en: "Files", kk: "Файлдар" })}</h3><ul className="mt-2 space-y-2">{documents.map((file) => <li key={file.id} className={cn("flex items-center gap-3 rounded-2xl border bg-bg p-3", picked.includes(file.id) ? "border-accent" : "border-line")}><button type="button" onClick={() => toggle(file.id)} aria-pressed={picked.includes(file.id)} className="press grid size-11 shrink-0 place-items-center rounded-xl bg-subtle text-accent">{picked.includes(file.id) ? "✓" : "TXT"}</button><div className="min-w-0 flex-1"><button type="button" className="press block min-h-11 w-full truncate text-left text-sm" onClick={() => /\.html?$/i.test(file.name) ? setSite({ folder: file.folderId, entry: file.name, name: file.name }) : documentKind(file.name) ? setDocument(file) : officeKind(file.name) ? setSheet(file) : void downloadUrl(srcOf(file), file.name).catch(() => toast.error(tx({ ru: "Не удалось открыть", en: "Could not open", kk: "Ашу мүмкін болмады" })))}>{file.name}</button><p className="text-xs text-faint">{sizeLabel(file.bytes)}</p></div><button type="button" aria-label={tx({ ru: `Скачать ${file.name}`, en: `Download ${file.name}`, kk: `${file.name} файлын жүктеп алу` })} className="press min-h-11 rounded-xl border border-line px-3 text-xs" onClick={() => void downloadUrl(srcOf(file), file.name).catch(() => toast.error(tx({ ru: "Не удалось скачать файл", en: "Could not download the file", kk: "Файлды жүктеп алу мүмкін болмады" })))}>{tx({ ru: "Скачать", en: "Download", kk: "Жүктеп алу" })}</button>{diskMenu(file)}</li>)}</ul></section> : null}
+      {documents.length > 0 ? (
+        <section className="mt-4">
+          <h3 className="px-1 text-sm font-medium">{tx({ ru: "Файлы", en: "Files", kk: "Файлдар" })}</h3>
+          <ul className="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-4">
+            {documents.map((file) => (
+              <li key={file.id} className={cn("relative rounded-2xl border bg-bg p-1.5", picked.includes(file.id) ? "border-accent" : "border-transparent")}>
+                <FileTile className="[--ft:100%]" name={file.name} mime={file.mime} size={file.bytes} onOpen={() => openDocument(file)} />
+                <PickMark picked={picked.includes(file.id)} onPick={() => toggle(file.id)} />
+                <span className="absolute right-0 bottom-0">{diskMenu(file)}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
 
       {voices.length > 0 ? (
         <section className="mt-4">

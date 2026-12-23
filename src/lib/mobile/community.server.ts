@@ -85,7 +85,7 @@ async function asItems(sql: Sql, rows: FeedRow[], chars = 20_000) {
     id: row.id,
     author: { id: row.user_id, name: row.author, avatar: avatar(row.image) },
     text: textOnly(row.body, chars),
-    media: (files.get(row.id) ?? []).slice(0, 4).map(file => ({
+    media: (files.get(row.id) ?? []).slice(0, 10).map(file => ({
       url: `/api/post-file/${encodeURIComponent(file.id)}`, w: null, h: null,
       type: file.kind, mime: file.mime, name: file.name, size: file.size,
     })),

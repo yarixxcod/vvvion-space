@@ -5,6 +5,7 @@ import { fetchWttr } from "@/lib/weather/service";
 import { listOccurrences } from "@/lib/calendar/sql.server";
 import { shopCatalog } from "@/lib/pay/shop.server";
 import { readWalletBalance } from "@/lib/pay/topup.server";
+import { readVubliRate } from "@/lib/pay/vubli-float.server";
 import { packagesBody } from "@/lib/pay/vubli-rate";
 import { readMobileBankActivity } from "@/lib/social/bank";
 import { readDisk } from "@/lib/social/disk";
@@ -97,8 +98,8 @@ export async function loadMobileShop(actorId: string | null) {
 }
 
 export async function loadMobileBank(actorId: string) {
-  const bank = await readMobileBankActivity(actorId);
-  const { baseVubPerRub, tiers } = packagesBody();
+  const [bank, rate] = await Promise.all([readMobileBankActivity(actorId), readVubliRate()]);
+  const { baseVubPerRub, tiers } = packagesBody(rate.perRubX1000, rate.version);
   return {
     balance: bank.balance, rate: { baseVubPerRub, tiers },
     history: bank.history.map(({ id, direction, amount, createdAt, name, note }) => ({

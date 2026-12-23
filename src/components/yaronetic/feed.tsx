@@ -35,6 +35,8 @@ import { MusicCard } from "@/components/yaronetic/music-dock";
 import { isMusicFile } from "@/lib/music/tags";
 import { readMegaCard } from "@/lib/social/mega";
 import { megaFileUrl } from "@/lib/social/mega-upload";
+import { FileTile } from "@/components/yaronetic/file-tile";
+import { PICK_MAX } from "@/lib/pick-files";
 import { UploadMeter, type UploadView } from "@/components/yaronetic/upload-meter";
 import { toast } from "sonner";
 import { PageLoader } from "@/components/yaronetic/page-loader";
@@ -65,7 +67,7 @@ import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { EMPTY_POST_DRAFT, EMPTY_POST_SNAPSHOT, feedDraft, type PostDraft } from "./feed-draft";
 import { POST_SOURCE_MAX } from "@/lib/social/post-rich";
 
-const MAX_FILES = 4;
+const MAX_FILES = PICK_MAX;
 
 const FEED_COPY = {
   imageFailed: {
@@ -146,9 +148,9 @@ const FEED_COPY = {
   showMore: { ru: "Показать ещё", en: "Show more", kk: "Тағы көрсету" },
   textSample: { ru: "текст", en: "text", kk: "мәтін" },
   maxFiles: {
-    ru: "Можно приложить не больше четырёх файлов",
-    en: "You can attach up to four files",
-    kk: "Төрт файлға дейін тіркеуге болады",
+    ru: "Можно приложить не больше 10 файлов",
+    en: "You can attach up to 10 files",
+    kk: "10 файлға дейін тіркеуге болады",
   },
   library: { ru: "Читальня", en: "Library", kk: "Оқу залы" },
   fileOpenFailed: {
@@ -217,9 +219,9 @@ const FEED_COPY = {
   backToFeed: { ru: "Вернуться в ленту", en: "Back to feed", kk: "Таспаға оралу" },
   replyingTo: { ru: "Ответ для", en: "Reply to", kk: "Жауап:" },
   limits: {
-    ru: "До 4 файлов: фото 3 МБ, видео 12 МБ, другие файлы 8 МБ",
-    en: "Up to 4 files: photos 3 MB, videos 12 MB, other files 8 MB",
-    kk: "4 файлға дейін: фотосурет 3 МБ, бейне 12 МБ, басқа файлдар 8 МБ",
+    ru: "До 10 файлов, вместе до 20 МБ: фото 3 МБ, видео 12 МБ, другие файлы 8 МБ",
+    en: "Up to 10 files, 20 MB together: photos 3 MB, videos 12 MB, other files 8 MB",
+    kk: "10 файлға дейін, барлығы 20 МБ: фотосурет 3 МБ, бейне 12 МБ, басқа файлдар 8 МБ",
   },
 } satisfies Record<string, Record<Lang, string>>;
 
@@ -536,7 +538,6 @@ function FeedSession({ owner }: { owner: string }) {
     const publishScope = feedDraft.scope(owner);
     if (!body.trim() && files.length === 0) return;
     setBusy(true);
-    const started = performance.now();
     try {
       if (files.length) {
         const total = files.reduce((sum, file) => sum + file.size, 0);
@@ -548,7 +549,6 @@ function FeedSession({ owner }: { owner: string }) {
           ratio: 0,
           loaded: 0,
           total,
-          speed: 0,
         });
       }
       const prepared = await Promise.all(files.map((file) => prepareFile(file)));
@@ -562,7 +562,6 @@ function FeedSession({ owner }: { owner: string }) {
       if (token) headers.set("Authorization", `Bearer ${token}`);
       const response = await postForm("/api/posts", headers, form, (loaded, total) => {
         if (!prepared.length) return;
-        const seconds = Math.max(0.25, (performance.now() - started) / 1000);
         const name =
           prepared.length > 1
             ? `${prepared[0]?.name ?? copy("file")} ${copy("plus")} ${prepared.length - 1}`
@@ -572,7 +571,6 @@ function FeedSession({ owner }: { owner: string }) {
           ratio: total ? loaded / total : 1,
           loaded,
           total,
-          speed: loaded / seconds,
         });
       });
       if (!response.ok) {
@@ -907,21 +905,11 @@ export function Composer({
   return (
     <form className="post-composer p-3 sm:p-5" onSubmit={(event) => void submit(event)}>
       {files.length > 0 ? (
-        <div className="mb-2 flex gap-2 overflow-x-auto">
-          {files.map((file) => (
-            <PickedFile
-              key={`${file.name}-${file.size}-${file.lastModified}`}
-              file={file}
-              onRemove={() => setFiles((current) => current.filter((item) => item !== file))}
-            />
-          ))}
+        <div className="ft-row mb-1">
+          {files.map((file) => <FileTile key={`${file.name}-${file.size}-${file.lastModified}`} name={file.name} size={file.size} file={file} progress={meter ? meter.ratio : undefined}
+            onRemove={meter ? undefined : () => setFiles((current) => current.filter((item) => item !== file))} />)}
         </div>
-      ) : null}
-      {meter ? (
-        <div className="mb-2">
-          <UploadMeter view={meter} />
-        </div>
-      ) : null}
+      ) : meter ? <div className="mb-2"><UploadMeter view={meter} /></div> : null}
       <SourcePicker
         open={fromCircle}
         onClose={() => setFromCircle(false)}
@@ -969,18 +957,8 @@ export function Composer({
         }}
       />
       {megas.length > 0 ? (
-        <div className="mb-2 flex flex-wrap gap-1">
-          {megas.map((file) => (
-            <button
-              key={file.id}
-              type="button"
-              className="press inline-flex h-8 max-w-full items-center gap-1 rounded-full border border-line px-2 text-xs"
-              onClick={() => setMegas((current) => current.filter((item) => item.id !== file.id))}
-            >
-              <span className="truncate">{file.name}</span>
-              <X className="size-3 shrink-0" />
-            </button>
-          ))}
+        <div className="ft-row mb-1">
+          {megas.map((file) => <FileTile key={file.id} name={file.name} onRemove={() => setMegas((current) => current.filter((item) => item.id !== file.id))} />)}
         </div>
       ) : null}
       {clips.length > 0 ? (
@@ -1152,36 +1130,6 @@ function Tool({
   );
 }
 
-function PickedFile({ file, onRemove }: { file: File; onRemove: () => void }) {
-  const copy = useFeedCopy();
-  const [url, setUrl] = useState<string | null>(null);
-  useEffect(() => {
-    if (!file.type.startsWith("image/")) return;
-    const next = URL.createObjectURL(file);
-    setUrl(next);
-    return () => URL.revokeObjectURL(next);
-  }, [file]);
-  return (
-    <div className="relative size-16 shrink-0 overflow-hidden rounded-xl border border-line bg-subtle">
-      {url ? (
-        <img src={url} alt="" loading="lazy" className="size-full object-cover" />
-      ) : (
-        <span className="flex size-full items-end p-1 text-xs leading-tight text-muted">
-          {file.name}
-        </span>
-      )}
-      <button
-        type="button"
-        className="press absolute top-1 right-1 grid size-5 place-items-center rounded-full bg-bg/90 text-fg"
-        aria-label={copy("removeAttachment")}
-        onClick={onRemove}
-      >
-        <X className="size-3" />
-      </button>
-    </div>
-  );
-}
-
 function PostText({ body }: { body: string }) {
   const clip = splitChat(body);
   return (
@@ -1220,12 +1168,7 @@ function FeedMega({ id }: { id: string }) {
   if (isMusicFile(card.name, card.mime))
     return <MusicCard name={card.name} src={megaFileUrl(id, "view", true)} />;
   return (
-    <a
-      href={megaFileUrl(id, "file", true)}
-      className="mt-1.5 flex items-center gap-2 rounded-2xl border border-line px-2 py-2 text-sm"
-    >
-      <span className="min-w-0 truncate">{card.name}</span>
-    </a>
+    <FileTile className="mt-1.5" name={card.name} mime={card.mime} size={card.bytes} href={megaFileUrl(id, "file", true)} download={card.name} src={card.mime.startsWith("image/") ? megaFileUrl(id, "view", true) : null} />
   );
 }
 

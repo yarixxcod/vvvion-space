@@ -32,6 +32,7 @@ import { MicButton } from "@/components/yaronetic/mic-button";
 import { attachmentQueue, composerSubmitKey } from "@/lib/ai/composer-input";
 import { CHAT_FILE_COUNT, CHAT_FILE_MAX, pasteAsFile, readChatFile } from "@/lib/ai/attach";
 import { uploadChatFile } from "@/lib/social/circle-upload";
+import { FileTile } from "@/components/yaronetic/file-tile";
 import { UploadMeter, type UploadView } from "@/components/yaronetic/upload-meter";
 import type { ChatFile } from "@/lib/ai/types";
 import { cn } from "@/lib/utils";
@@ -287,7 +288,7 @@ export function Composer({
           }
           const ctrl = new AbortController();
           uploadAbort.current = ctrl;
-          setUpload({ name: file.name, ratio: 0, loaded: 0, total: file.size, speed: 0 });
+          setUpload({ name: file.name, file, ratio: 0, loaded: 0, total: file.size });
           try {
             const read = await readChatFile(file);
             ctrl.signal.throwIfAborted();
@@ -295,7 +296,7 @@ export function Composer({
               const saved = await uploadChatFile(
                 file,
                 (tick) => {
-                  if (alive.current) setUpload({ name: file.name, ...tick });
+                  if (alive.current) setUpload({ name: file.name, file, ...tick });
                 },
                 ctrl.signal,
               );
@@ -413,34 +414,11 @@ export function Composer({
           />
         </div>
       ) : null}
-      {files.length > 0 ? (
-        <div className="flex flex-wrap gap-1 px-1 pb-1">
-          {files.map((file) => (
-            <button
-              key={file.id}
-              type="button"
-              className="press inline-flex h-8 max-w-full items-center gap-1 rounded-full border border-line px-2 text-xs"
-              aria-label={`${lang === "ru" ? "Убрать файл" : lang === "kk" ? "Файлды алып тастау" : "Remove file"}: ${file.name}`}
-              onClick={() => changeFiles(filesRef.current.filter((item) => item.id !== file.id))}
-            >
-              <span className="truncate">{file.name}</span>
-              <X className="size-3 shrink-0" />
-            </button>
-          ))}
-        </div>
-      ) : null}
-      {upload ? (
-        <div className="px-1 pb-1">
-          <div className="flex justify-end">
-            <button
-              type="button"
-              className="press h-8 rounded-xl px-2 text-xs text-muted"
-              onClick={cancelUpload}
-            >
-              Отменить
-            </button>
-          </div>
-          <UploadMeter view={upload} />
+      {files.length > 0 || upload ? (
+        <div className="ft-row">
+          {files.map((file) => <FileTile key={file.id} name={file.name} mime={file.mime} size={file.size} src={file.kind === "image" ? file.dataUrl || file.url : null}
+            onRemove={() => changeFiles(filesRef.current.filter((item) => item.id !== file.id))} />)}
+          {upload ? <UploadMeter view={upload} onCancel={cancelUpload} /> : null}
         </div>
       ) : null}
       {imageMode || webMode || scenarioMode ? (

@@ -1,6 +1,7 @@
 import { createRootRoute, HeadContent, Outlet, retainSearchParams, Scripts } from "@tanstack/react-router";
 import { AuthProvider } from "@/lib/auth/provider";
 import { PreviewHostBridge } from "@/components/preview-host-bridge";
+import { PickSheet } from "@/components/yaronetic/pick-sheet";
 import { Pwa } from "@/components/yaronetic/pwa";
 import { AppBridgeHost } from "@/components/yaronetic/app-bridge-host";
 import { AccountPanelHost } from "@/components/yaronetic/account-menu";
@@ -77,6 +78,7 @@ function DocumentShell({ regional, regionPreference, yandexMetrica }: { regional
       <body>
         {import.meta.env.DEV && <PreviewHostBridge />}
         <Pwa />
+        <PickSheet />
         <AuthProvider>
           <AppBridgeHost />
           <PersonCardHost />

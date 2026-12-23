@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { authMiddleware } from "@/lib/auth/middleware";
-import { cleanFx, parseFx, type FxBoard, type FxCode } from "@/lib/fx/parse";
-import { assertActive } from "@/lib/social/access";
+import { parseFx, type FxBoard, type FxCode } from "@/lib/fx/parse";
+import type { FxDesk } from "@/lib/fx/desk";
 
 const TTL = 6 * 60 * 60 * 1000;
 
@@ -44,15 +44,6 @@ export async function fetchFx(base: FxCode, timeoutMs = 12_000): Promise<FxBoard
   throw new Error("Курсы сейчас не отвечают");
 }
 
-export const loadRates = createServerFn({ method: "POST" })
+export const loadFxDesk = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
-  .validator((input: unknown) => {
-    const raw = input && typeof input === "object" ? (input as { base?: unknown }).base : input;
-    const base = cleanFx(raw);
-    if (!base) throw new Error("Выберите валюту");
-    return { base };
-  })
-  .handler(async ({ context, data }): Promise<FxBoard> => {
-    await assertActive(context.userId);
-    return fetchFx(data.base);
-  });
+  .handler(async (): Promise<FxDesk> => (await import("./desk.server")).readFxDesk());

@@ -4,7 +4,10 @@ import { X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { toast } from "sonner";
+import { FileTile } from "@/components/yaronetic/file-tile";
 import { PageLoader } from "@/components/yaronetic/page-loader";
+import { readChatFile } from "@/lib/ai/attach";
+import { PICK_MAX } from "@/lib/pick-files";
 import { TICKET_CATEGORIES, labelOf } from "@/lib/social/support-core";
 import {
   fileAppeal,
@@ -29,18 +32,25 @@ const STATUS: Record<string, string> = {
   closed: "Закрыто",
 };
 
-async function filesOf(list: FileList | null) {
-  if (!list?.length) return [];
+/** Phone screenshots weigh megabytes, so they are shrunk here instead of being refused. */
+async function filesOf(list: readonly File[]) {
   const out: { mime: string; data: string }[] = [];
-  for (const file of [...list].slice(0, 3)) {
-    if (!/^image\/(png|jpeg|webp)$/.test(file.type) || file.size > 190_000) throw new Error("Скриншот: png, jpeg или webp до 190 КБ");
-    const data = await file.arrayBuffer();
-    let text = "";
-    const bytes = new Uint8Array(data);
-    for (const byte of bytes) text += String.fromCharCode(byte);
-    out.push({ mime: file.type, data: btoa(text) });
+  for (const file of list) {
+    const read = await readChatFile(file);
+    if (read.kind !== "image" || !read.dataUrl) throw new Error(txNow({ ru: `«${file.name}» — не картинка`, en: `“${file.name}” is not a picture`, kk: `«${file.name}» — сурет емес` }));
+    out.push({ mime: "image/jpeg", data: read.dataUrl.slice(read.dataUrl.indexOf(",") + 1) });
   }
   return out;
+}
+
+function Shots({ files, onChange }: { files: File[]; onChange: (files: File[]) => void }) {
+  const tx = useTx();
+  const input = useRef<HTMLInputElement>(null);
+  return <div className="mt-2">
+    {files.length ? <div className="ft-row">{files.map((file) => <FileTile key={`${file.name}-${file.size}-${file.lastModified}`} name={file.name} size={file.size} file={file} onRemove={() => onChange(files.filter((item) => item !== file))} />)}</div> : null}
+    <button type="button" className="press min-h-11 rounded-xl border border-line px-3 text-sm" disabled={files.length >= PICK_MAX} onClick={() => input.current?.click()}>{tx({ ru: "Добавить скриншоты", en: "Add screenshots", kk: "Скриншот қосу" })}</button>
+    <input ref={input} type="file" accept="image/png,image/jpeg,image/webp" multiple hidden onChange={(event) => { onChange([...files, ...(event.target.files ?? [])].slice(0, PICK_MAX)); event.target.value = ""; }} />
+  </div>;
 }
 
 export function SupportCenter({ onClose }: { onClose: () => void }) {
@@ -55,6 +65,7 @@ export function SupportCenter({ onClose }: { onClose: () => void }) {
   const [category, setCategory] = useState("tech");
   const [subject, setSubject] = useState("");
   const [body, setBody] = useState("");
+  const [shots, setShots] = useState<File[]>([]);
   const [busy, setBusy] = useState(false);
 
   function load() {
@@ -89,16 +100,14 @@ export function SupportCenter({ onClose }: { onClose: () => void }) {
               className="mt-3 rounded-2xl border border-line p-3"
               onSubmit={(event) => {
                 event.preventDefault();
-                const form = event.currentTarget;
-                const input = form.elements.namedItem("shots") as HTMLInputElement;
                 setBusy(true);
-                void filesOf(input.files)
+                void filesOf(shots)
                   .then((images) => openTicket({ data: { category, subject, body, images } }))
                   .then(() => {
                     toast("Обращение создано");
                     setSubject("");
                     setBody("");
-                    input.value = "";
+                    setShots([]);
                     load();
                   })
                   .catch((error: unknown) => toast.error(localizeKnownUiError(error, readUiLang()) ?? txNow({ ru: "Не отправилось", en: "Could not send", kk: "Жіберу мүмкін болмады" })))
@@ -111,7 +120,7 @@ export function SupportCenter({ onClose }: { onClose: () => void }) {
               </select>
               <input className="field mt-2" placeholder="Тема" maxLength={120} value={subject} onChange={(event) => setSubject(event.target.value)} />
               <textarea className="field mt-2 min-h-24" placeholder="Что случилось" maxLength={4000} value={body} onChange={(event) => setBody(event.target.value)} />
-              <input name="shots" type="file" accept="image/png,image/jpeg,image/webp" multiple className="mt-2 block w-full text-xs text-muted" />
+              <Shots files={shots} onChange={setShots} />
               <button type="submit" disabled={busy} className="press mt-3 h-11 w-full rounded-xl bg-accent text-sm font-medium text-accent-fg disabled:opacity-40">Отправить</button>
             </form>
             {rows === null ? <PageLoader compact /> : rows.length === 0 ? <p className="mt-4 text-sm text-muted">Обращений пока нет.</p> : (

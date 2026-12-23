@@ -1,3 +1,5 @@
+import { FileTile } from "./file-tile";
+import { PickMark } from "./pick-mark";
 import { ShareBox } from "./share-box";
 import { VoicePlayer } from "./voice-player";
 import { VubleIcon } from "./vuble-coin";
@@ -12,7 +14,7 @@ import { SitePreview, type SiteSource } from "./site-preview";
 import { DocPreview } from "@/components/yaronetic/doc-preview";
 import { officeKind } from "@/lib/files/office-preview";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Download, FileText, Folder, FolderPlus, Music2, Pencil, Share2, Trash2 } from "lucide-react";
+import { Download, Folder, FolderPlus, Music2, Pencil, Share2, Trash2 } from "lucide-react";
 import { BackButton } from "@/components/yaronetic/back-button";
 import { FileVideo } from "@/components/yaronetic/fit-video";
 import { toast } from "sonner";
@@ -242,6 +244,9 @@ function TrackRow({
   );
 }
 
+/** Folders and music keep their rows; every other file is a square. */
+const isSquare = (entry: MegaEntry) => entry.kind === "file" && !isMusicFile(entry.name, entry.mime);
+
 /** The system Back button leaves one folder at a time. */
 function BackStep({ onBack }: { onBack: () => void }) {
   useCircleNest(true, onBack);
@@ -423,8 +428,8 @@ export function MegaDisk() {
   }
 
   async function sendFile(file: File, signal: AbortSignal) {
-    setMeter({ name: file.name, ratio: 0, loaded: 0, total: file.size, speed: 0 });
-    return uploadMegaFile(file, folder, (tick) => setMeter({ name: file.name, ...tick }), signal);
+    setMeter({ name: file.name, file, ratio: 0, loaded: 0, total: file.size });
+    return uploadMegaFile(file, folder, (tick) => setMeter({ name: file.name, file, ...tick }), signal);
   }
 
   async function runFiles(files: File[], ctrl: AbortController) {
@@ -482,7 +487,7 @@ export function MegaDisk() {
     if(files.length>300){toast.error('В папке больше 300 файлов');return;}
     if(files.some(file=>!file.webkitRelativePath)){toast.error('Выберите папку в поддерживаемом браузере или загрузите файлы отдельно');return;}
     const ctrl=new AbortController();abortRef.current=ctrl;setBusy(true);setMeterKind('up');const folders=new Map<string,string>();let done=0;
-    try {for(const file of files){ctrl.signal.throwIfAborted();const path=file.webkitRelativePath.split('/');if(path.length>10)throw new Error('Слишком много уровней папок');let parent=folder;let key='';for(const segment of path.slice(0,-1)){key+=segment+'/';if(folders.has(key)){parent=folders.get(key)!;continue;}const before=await getMega({data:{folder:parent}});let dir=before.entries.find(item=>item.kind==='folder' && item.name===segment);if(!dir){const next=await makeMegaFolder({data:{folder:parent,name:segment}});dir=next.entries.find(item=>item.kind==='folder'&&item.name===segment);}if(!dir)throw new Error('Папка не создалась');folders.set(key,dir.id);parent=dir.id;}await uploadMegaFile(file,parent,tick=>setMeter({name:`${done+1}/${files.length} · ${file.name}`,...tick}),ctrl.signal);done++;}toast.success(`Загружено файлов: ${done}`);}catch(err){toast.error(`${err instanceof Error?err.message:'Не удалось загрузить папку'}. Сохранено файлов: ${done}`);}finally{setMeter(null);setMeterKind(null);setBusy(false);abortRef.current=null;await load().catch(()=>undefined);}
+    try {for(const file of files){ctrl.signal.throwIfAborted();const path=file.webkitRelativePath.split('/');if(path.length>10)throw new Error('Слишком много уровней папок');let parent=folder;let key='';for(const segment of path.slice(0,-1)){key+=segment+'/';if(folders.has(key)){parent=folders.get(key)!;continue;}const before=await getMega({data:{folder:parent}});let dir=before.entries.find(item=>item.kind==='folder' && item.name===segment);if(!dir){const next=await makeMegaFolder({data:{folder:parent,name:segment}});dir=next.entries.find(item=>item.kind==='folder'&&item.name===segment);}if(!dir)throw new Error('Папка не создалась');folders.set(key,dir.id);parent=dir.id;}await uploadMegaFile(file,parent,tick=>setMeter({name:`${done+1}/${files.length} · ${file.name}`,file,...tick}),ctrl.signal);done++;}toast.success(`Загружено файлов: ${done}`);}catch(err){toast.error(`${err instanceof Error?err.message:'Не удалось загрузить папку'}. Сохранено файлов: ${done}`);}finally{setMeter(null);setMeterKind(null);setBusy(false);abortRef.current=null;await load().catch(()=>undefined);}
   }
 
   async function answerDup(choice: "replace" | "both" | "cancel") {
@@ -544,7 +549,7 @@ export function MegaDisk() {
     abortRef.current = ctrl;
     setBusy(true);
     setMeterKind("down");
-    setMeter({ name: fileName, ratio: 0, loaded: 0, total: bytes, speed: 0 });
+    setMeter({ name: fileName, ratio: 0, loaded: 0, total: bytes });
     try {
       const how = await downloadMegaFile(id, fileName, bytes, (tick) => setMeter({ name: fileName, ...tick }), ctrl.signal);
       if (how === "cache") toast(tx({ ru: "Файл остался в кэше браузера", en: "The file stayed in the browser cache", kk: "Файл браузер кэшінде қалды" }));
@@ -803,14 +808,9 @@ export function MegaDisk() {
         <FileBar query={query} sort={sort} dir={dir} onQuery={setQuery} onSort={setSort} onDir={() => setDir((value) => (value === "asc" ? "desc" : "asc"))} />
       ) : null}
       {meter ? (
-        <div className="mt-3 rounded-2xl border border-line bg-bg px-3 py-2">
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-xs tracking-[0.16em] text-faint uppercase">{meterKind === "down" ? tx({ ru: "Скачивание", en: "Download", kk: "Жүктеп алу" }) : tx({ ru: "Отправка", en: "Sending", kk: "Жіберу" })}</p>
-            <button type="button" className="press min-h-10 rounded-xl px-2 text-xs text-muted" onClick={() => abortRef.current?.abort()}>
-              {tx({ ru: "Отменить", en: "Cancel", kk: "Болдырмау" })}
-            </button>
-          </div>
-          <UploadMeter view={meter} />
+        <div className="mt-3 rounded-2xl border border-line bg-bg p-3">
+          <p className="mb-2 text-sm text-muted">{meterKind === "down" ? tx({ ru: "Скачивание", en: "Downloading", kk: "Жүктеп алу" }) : tx({ ru: "Загрузка", en: "Uploading", kk: "Жүктеу" })}</p>
+          <UploadMeter view={meter} onCancel={() => abortRef.current?.abort()} />
         </div>
       ) : null}
       {held ? (
@@ -823,8 +823,8 @@ export function MegaDisk() {
       ) : null}
       {view.entries.length === 0 ? <p className="mt-4 px-1 text-sm text-faint">{tx({ ru: "Папка пустая.", en: "The folder is empty.", kk: "Қалта бос." })}</p> : null}
       {view.entries.length > 0 && shown.length === 0 ? <p className="mt-4 px-1 text-sm text-faint">{tx({ ru: "Ничего не нашлось.", en: "Nothing matched.", kk: "Ештеңе табылмады." })}</p> : null}
-      <ul className="mt-3 space-y-2">
-        {shown.map((entry) => {
+      <ul className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-4 [&>li:not([data-tile])]:col-span-full">
+        {[...shown.filter((entry) => !isSquare(entry)), ...shown.filter(isSquare)].map((entry) => {
           const kind = fileKind(entry);
           const src = href(entry.id);
           const menu = (
@@ -856,41 +856,23 @@ export function MegaDisk() {
               />
             );
           }
+          if (isSquare(entry)) {
+            const chosen = picked.includes(entry.id);
+            return (
+              <li key={entry.id} data-tile className={`relative rounded-2xl border bg-bg p-1.5 ${chosen ? "border-accent" : "border-transparent"}`}>
+                <FileTile className="[--ft:100%]" name={entry.name} mime={entry.mime} size={entry.bytes} src={kind === "image" && view.ready ? src : null}
+                  onOpen={view.ready ? () => /\.html?$/i.test(entry.name) ? setSite({ folder, entry: entry.name, name: entry.name }) : documentKind(entry.name) ? setDocument(entry) : setOpen(entry) : undefined} />
+                <PickMark picked={chosen} onPick={() => toggle(entry.id)} />
+                <span className="absolute right-0 bottom-0">{menu}</span>
+              </li>
+            );
+          }
           return (
             <li key={entry.id} className="relative z-0 flex items-center gap-2 rounded-2xl border border-line bg-bg px-3 py-2">
-              {entry.kind === "folder" ? (
-                <button type="button" className="press flex min-w-0 flex-1 items-center gap-2 text-left" onClick={() => void openFolder(entry.id)}>
-                  <Folder className="size-4 shrink-0 text-muted" />
-                  <span className="truncate text-sm">{entry.name}</span>
-                </button>
-              ) : (
-                <div className="flex min-w-0 flex-1 items-start gap-2.5 py-0.5">
-                  <span className="relative shrink-0">
-                    <button type="button" className="press block" onClick={() => /\.html?$/i.test(entry.name) ? setSite({folder,entry:entry.name,name:entry.name}) : documentKind(entry.name) ? setDocument(entry) : setOpen(entry)} disabled={!view.ready}>
-                      {kind === "image" ? (
-                        <img src={src} alt="" loading="lazy" className="size-11 rounded-lg object-cover" />
-                      ) : (
-                        <span className="grid size-11 place-items-center rounded-lg bg-subtle">
-                          <FileText className="size-4 text-muted" />
-                        </span>
-                      )}
-                    </button>
-                    <button
-                      type="button"
-                      aria-pressed={picked.includes(entry.id)}
-                      aria-label={picked.includes(entry.id) ? tx({ ru: "Снять выбор", en: "Deselect", kk: "Таңдауды алып тастау" }) : tx({ ru: "Выбрать", en: "Select", kk: "Таңдау" })}
-                      className={`absolute -top-1.5 -left-1.5 z-10 grid size-6 before:absolute before:-inset-2.5 before:content-[''] place-items-center rounded-full border text-[11px] leading-none ${picked.includes(entry.id) ? "border-accent bg-accent text-accent-fg" : "border-line bg-bg text-transparent"}`}
-                      onClick={() => toggle(entry.id)}
-                    >
-                      ✓
-                    </button>
-                  </span>
-                  <button type="button" className="press min-w-0 flex-1 text-left" onClick={() => /\.html?$/i.test(entry.name) ? setSite({folder,entry:entry.name,name:entry.name}) : documentKind(entry.name) ? setDocument(entry) : setOpen(entry)} disabled={!view.ready}>
-                    <span className="block text-[0.95rem] leading-snug break-words">{entry.name}</span>
-                    <span className="mt-0.5 block text-xs tabular-nums text-faint">{sizeLabel(entry.bytes)}</span>
-                  </button>
-                </div>
-              )}
+              <button type="button" className="press flex min-h-11 min-w-0 flex-1 items-center gap-2 text-left" onClick={() => void openFolder(entry.id)}>
+                <Folder className="size-4 shrink-0 text-muted" />
+                <span className="truncate text-sm">{entry.name}</span>
+              </button>
               {menu}
             </li>
           );

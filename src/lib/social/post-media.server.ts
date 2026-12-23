@@ -8,7 +8,7 @@ const IMAGE_MAX = 3_000_000;
 const VIDEO_MAX = 12_000_000;
 const FILE_MAX = 8_000_000;
 const TOTAL_MAX = 20_000_000;
-const MAX_FILES = 4;
+const MAX_FILES = 10;
 
 const ALLOWED = new Set([
   "image/jpeg",
@@ -132,7 +132,7 @@ export async function handlePostPublish(request: Request): Promise<Response> {
   if (parentRaw && !UUID.test(parentRaw)) return json(400, { message: "Запись не найдена" });
   const incoming = form.getAll("file").filter((item): item is File => item instanceof File && item.size > 0);
   if (!text && incoming.length === 0) return json(400, { message: "Напишите текст или приложите файл" });
-  if (incoming.length > MAX_FILES) return json(400, { message: "Можно приложить не больше четырёх файлов" });
+  if (incoming.length > MAX_FILES) return json(400, { message: "Можно приложить не больше 10 файлов" });
 
   const prepared: { name: string; mime: string; kind: Kind; size: number; b64: string }[] = [];
   let total = 0;

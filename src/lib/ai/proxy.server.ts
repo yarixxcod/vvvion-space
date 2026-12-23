@@ -30,6 +30,7 @@ import { prepareDiskTools } from "@/lib/ai/disk-tools.server";
 import { calendarToolSchemas } from "@/lib/calendar/tools";
 import { invokeCalendarTool } from "@/lib/calendar/http.server";
 import { prepareMcp } from "@/lib/ai/mcp.server";
+import { describeMcp } from "@/lib/ai/mcp-gallery";
 import { loadAccountMcp } from "@/lib/ai/mcp-settings.server";
 import { defaultRequestedImageModel, requestedImageModel } from "@/lib/ai/chat-intent";
 import { privateImageBrief, quickImageIntent, readImageQuestion } from "@/lib/ai/image-choice.server";
@@ -773,7 +774,7 @@ function normalizeContent(value: any,  cap: any) {
 	if (!Array.isArray(value)) return "";
 	const parts = [];
 	let images = 0;
-	for (const item of value.slice(0, 8)) {
+	for (const item of value.slice(0, 12)) {
 		if (!item || typeof item !== "object") continue;
 		const record = item;
 		if (record.type === "text" && typeof record.text === "string") {
@@ -784,7 +785,7 @@ function normalizeContent(value: any,  cap: any) {
 			});
 			continue;
 		}
-		if (record.type === "image_url" && images < 4) {
+		if (record.type === "image_url" && images < 10) {
 			const box = record.image_url;
 			const url = imageDataUrl(box?.url);
 			if (!url) continue;
@@ -1402,7 +1403,7 @@ async function handleChatRequest(request: Request, verified?: { mobileActorId: s
         const refineResearch = Boolean(quickDisk && needsPublicEvidence(userAsk) && !privateInput && safeResearchText(userAsk));
         if (shouldPlan && !scenario && (!firstParty || refineResearch) && !plainSmallTalk(userAsk)) {
           const started = Date.now();
-          const availableMcp = registeredMcp.map(item => item.label || "");
+          const availableMcp = registeredMcp.map(describeMcp);
           const routing = await runSemanticPlanner(targets, signal, async (target, routeSignal, recovery) => {
             const attempt = await callChat(target.url, target.headers, applyChatReasoning({
               model: target.model || model, stream: recovery, max_tokens: recovery ? 1_536 : 2_048,

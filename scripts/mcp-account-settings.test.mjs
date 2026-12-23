@@ -51,8 +51,8 @@ try {
   assert.equal(row.authenticated, true);
   assert.equal(row.status, "ready");
   assert.equal(JSON.stringify(row).includes(token), false);
-  assert.deepEqual(row.enabledTools, []);
-  assert.deepEqual(await loadAccountMcp(first), []);
+  assert.deepEqual(row.enabledTools, ["read"], "a new connection works at once with its reading tools");
+  assert.equal((await loadAccountMcp(first)).length, 1);
   assert.deepEqual(await listAccountMcp(second), []);
   await assert.rejects(change(second, update(row)), /MCP_CONFLICT/);
   await assert.rejects(change(second, refresh(row, { token: replacement })), /MCP_CONFLICT/);
@@ -79,19 +79,21 @@ try {
   probeFailure = false;
   row = item(await change(first, refresh(row, { token: replacement })));
   assert.equal(row.status, "ready");
-  assert.deepEqual(row.enabledTools, []);
-  tools = { tools: ["read", "new"], readOnlyTools: ["new"] };
+  assert.deepEqual(row.enabledTools, ["read"]);
+  tools = { tools: ["read", "new", "silent"], readOnlyTools: ["new"], unmarkedTools: ["silent"] };
   row = item(await change(first, refresh(row)));
   assert.deepEqual(row.readOnlyTools, ["new"]);
   row = item(await change(first, update(row, { enabledTools: ["read", "new"] })));
-  assert.deepEqual(row.enabledTools, ["new"]);
+  assert.deepEqual(row.enabledTools, ["new"], "a tool marked as writing cannot be switched on");
+  row = item(await change(first, update(row, { enabledTools: ["new", "silent"] })));
+  assert.deepEqual(row.enabledTools, ["new", "silent"]);
   assert.equal(item(await loadAccountMcp(first)).bearerToken, replacement);
 
   await assert.rejects(change(second, { action: "remove", id: row.id, revision: row.revision }), /MCP_CONFLICT/);
   assert.deepEqual(await change(first, { action: "remove", id: row.id, revision: row.revision }), []);
-  for (let i = 0; i < 4; i += 1) await change(second, { action: "add", label: "", endpoint: endpoint + "/" + i });
+  for (let i = 0; i < 8; i += 1) await change(second, { action: "add", label: "", endpoint: endpoint + "/" + i });
   await assert.rejects(change(second, { action: "add", label: "", endpoint }), /MCP_LIMIT/);
-  assert.equal((await listAccountMcp(second)).length, 4);
+  assert.equal((await listAccountMcp(second)).length, 8);
   await sql`delete from "user" where id = ${second}`;
   assert.equal((await listAccountMcp(second)).length, 0);
   console.log("MCP settings: account isolation, credential binding, probe/refresh, revision conflicts, allowlisting and capacity passed");

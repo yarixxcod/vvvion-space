@@ -9,8 +9,7 @@ import { weatherKind, type WeatherCard, type WeatherKind } from "@/lib/weather/p
 import { PageLoader } from "@/components/yaronetic/page-loader";
 import { loadNews } from "@/lib/news/service";
 import { NEWS_COUNTRIES, type NewsCode, type NewsItem } from "@/lib/news/parse";
-import { loadRates } from "@/lib/fx/service";
-import { FX_CODES, type FxBoard, type FxCode } from "@/lib/fx/parse";
+import { RatesDesk } from "@/components/yaronetic/rates-desk";
 import { VpnService } from "@/components/yaronetic/vpn";
 import { ApiService } from "@/components/yaronetic/api-service";
 import { getApiEntry } from "@/lib/api/desk";
@@ -33,38 +32,6 @@ const COUNTRY_NAME: Record<NewsCode, string> = {
 };
 
 const NEWS_KEY = "vvvion.newsCountries";
-const FX_KEY = "vvvion.fxBase";
-
-const FX_NAME: Record<FxCode, string> = {
-  USD: "Доллар",
-  EUR: "Евро",
-  RUB: "Рубль",
-  KZT: "Тенге",
-  UZS: "Сум",
-  KGS: "Сом",
-  BYN: "Бел. рубль",
-};
-
-const FX_SIGN: Record<FxCode, string> = {
-  USD: "$",
-  EUR: "€",
-  RUB: "₽",
-  KZT: "₸",
-  UZS: "сум",
-  KGS: "сом",
-  BYN: "Br",
-};
-
-const FX_COIN: Record<FxCode, { paper: string; ink: string }> = {
-  USD: { paper: "#1c1b19", ink: "#f3efe6" },
-  EUR: { paper: "#c4b5e8", ink: "#1b1526" },
-  RUB: { paper: "#e8c98a", ink: "#1c1b19" },
-  KZT: { paper: "#f3efe6", ink: "#1c1b19" },
-  UZS: { paper: "#e5eee4", ink: "#1c1b19" },
-  KGS: { paper: "#f6e6d8", ink: "#1c1b19" },
-  BYN: { paper: "#f3e4e1", ink: "#1c1b19" },
-};
-
 export function Services({
   initial = null,
   eventId,
@@ -127,7 +94,7 @@ export function Services({
   if (view === "voice") return <Suspense fallback={<PageLoader />}><VoiceStudio onBack={back} /></Suspense>;
   if (view === "weather") return <Weather onBack={back} />;
   if (view === "news") return <News onBack={back} />;
-  if (view === "fx") return <Rates onBack={back} />;
+  if (view === "fx") return <RatesDesk onBack={back} />;
   if (view === "vpn") return <VpnService onBack={back} />;
   if (view === "speed") return <SpeedTest onBack={back} />;
   if (view === "grab") return <Grabber onBack={back} />;
@@ -253,7 +220,7 @@ export function Services({
   );
 }
 
-function ServiceBanner({ kind }: { kind: "weather" | "news" | "fx" }) {
+function ServiceBanner({ kind }: { kind: "weather" | "news" }) {
   return (
     <div className="relative h-24 overflow-hidden rounded-2xl bg-[#21182d]" aria-hidden="true">
       <img
@@ -268,10 +235,6 @@ function ServiceBanner({ kind }: { kind: "weather" | "news" | "fx" }) {
 function SkyArt() {
   return <ServiceBanner kind="weather" />;
 }
-function FxArt({ compact }: { compact?: boolean }) {
-  return <ServiceBanner kind="fx" />;
-}
-
 function Weather({ onBack }: { onBack: () => void }) {
   const tx = useTx();
   const [cards, setCards] = useState<WeatherCard[] | null>(null);
@@ -855,258 +818,6 @@ function NewsImage({ item, lead }: { item: NewsItem; lead: boolean }) {
           : "m-3 size-20 shrink-0 rounded-xl object-cover"
       }
     />
-  );
-}
-
-function readFx(): FxCode {
-  try {
-    const stored = localStorage.getItem(FX_KEY);
-    return FX_CODES.find((code) => code === stored) ?? "KZT";
-  } catch {
-    return "KZT";
-  }
-}
-
-function formatRate(value: number, locale: string) {
-  const abs = Math.abs(value);
-  const max = abs >= 100 ? 2 : abs >= 1 ? 2 : abs >= 0.1 ? 3 : 4;
-  return value.toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: max });
-}
-
-function formatQty(value: number, locale: string) {
-  return value.toLocaleString(locale, { maximumFractionDigits: 2 });
-}
-
-function fxDate(iso: string, locale: string) {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
-  if (!match) return "";
-  const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
-  return date.toLocaleDateString(locale, { day: "numeric", month: "long", timeZone: "UTC" });
-}
-
-function Rates({ onBack }: { onBack: () => void }) {
-  const tx = useTx();
-  const locale = tx({ ru: "ru-RU", en: "en-GB", kk: "kk-KZ" });
-  const [base, setBase] = useState<FxCode>("KZT");
-  const [ready, setReady] = useState(false);
-  const [tick, setTick] = useState(0);
-  const [board, setBoard] = useState<FxBoard | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [amount, setAmount] = useState("1");
-
-  useEffect(() => {
-    setBase(readFx());
-    setReady(true);
-  }, []);
-
-  useEffect(() => {
-    if (!ready) return;
-    let cancelled = false;
-    setBoard(null);
-    setError(null);
-    void loadRates({ data: { base } })
-      .then((next) => {
-        if (!cancelled) setBoard(next);
-      })
-      .catch((err) => {
-        if (!cancelled) {
-          setBoard(null);
-          setError(
-            loadError(
-              err instanceof Error ? err.message : "",
-              tx({
-                ru: "Курсы сейчас не открылись",
-                en: "Rates did not open",
-                kk: "Бағам ашылмады",
-              }),
-            ),
-          );
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [ready, base, tick]);
-
-  function select(code: FxCode) {
-    if (code === base) return;
-    setBase(code);
-    try {
-      localStorage.setItem(FX_KEY, code);
-    } catch {
-      /* private mode */
-    }
-  }
-
-  const raw = amount.trim().replace(",", ".");
-  const qty = raw === "" ? 1 : Number(raw);
-  const count = Number.isFinite(qty) && qty >= 0 && qty <= 1e9 ? qty : null;
-
-  return (
-    <div className="flex h-full min-h-0 flex-col">
-      <div className="flex items-center gap-2 px-3 pt-3">
-        <button
-          type="button"
-          className="press inline-flex h-10 items-center gap-1 rounded-xl px-2 text-sm text-muted"
-          onClick={onBack}
-        >
-          <ChevronLeft className="size-4" />
-          {tx({ ru: "Сервисы", en: "Services", kk: "Сервистер" })}
-        </button>
-        <h3 className="font-serif text-xl tracking-tight">
-          {tx({ ru: "Курсы", en: "Rates", kk: "Бағам" })}
-        </h3>
-      </div>
-      <div className="px-4 pt-3">
-        <FxArt compact />
-        <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
-          {FX_CODES.map((code) => (
-            <button
-              key={code}
-              type="button"
-              aria-pressed={base === code}
-              className={
-                base === code
-                  ? "press h-10 shrink-0 rounded-full bg-accent px-3 text-sm font-medium text-accent-fg"
-                  : "press h-10 shrink-0 rounded-full border border-line px-3 text-sm text-muted"
-              }
-              onClick={() => select(code)}
-            >
-              {tx({
-                ru: FX_NAME[code],
-                en: {
-                  USD: "Dollar",
-                  EUR: "Euro",
-                  RUB: "Ruble",
-                  KZT: "Tenge",
-                  UZS: "Som",
-                  KGS: "Kyrgyz som",
-                  BYN: "Belarusian ruble",
-                }[code],
-                kk: {
-                  USD: "Доллар",
-                  EUR: "Еуро",
-                  RUB: "Рубль",
-                  KZT: "Теңге",
-                  UZS: "Сом",
-                  KGS: "Сом",
-                  BYN: "Бел. рубль",
-                }[code],
-              })}
-            </button>
-          ))}
-        </div>
-        <div className="mt-3 flex items-center gap-2">
-          <label className="shrink-0 text-xs text-faint" htmlFor="fx-amount">
-            {tx({ ru: "Считать за", en: "Count as", kk: "Есептеу" })}
-          </label>
-          <input
-            id="fx-amount"
-            className="field max-w-32"
-            inputMode="decimal"
-            value={amount}
-            maxLength={12}
-            aria-label={tx({ ru: "Сколько единиц", en: "How many units", kk: "Қанша бірлік" })}
-            onChange={(event) => setAmount(event.target.value.replace(/[^\d.,]/g, "").slice(0, 12))}
-          />
-          <span className="truncate text-sm text-muted">
-            {tx({ ru: "единиц валюты", en: "currency units", kk: "валюта бірлігі" })}
-          </span>
-        </div>
-        {board?.date ? (
-          <p className="mt-2 text-xs text-faint">
-            {tx({
-              ru: `Курс на ${fxDate(board.date, locale)}`,
-              en: `Rate on ${fxDate(board.date, locale)}`,
-              kk: `${fxDate(board.date, locale)} бағамы`,
-            })}
-          </p>
-        ) : null}
-      </div>
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
-        {error ? (
-          <div>
-            <p className="text-sm text-danger"><FriendlyErrorText error={error} /></p>
-            <button
-              type="button"
-              className="press mt-3 h-10 rounded-xl border border-line px-3 text-sm"
-              onClick={() => setTick((value) => value + 1)}
-            >
-              {tx({ ru: "Повторить", en: "Try again", kk: "Қайталау" })}
-            </button>
-          </div>
-        ) : board === null ? (
-          <PageLoader fill />
-        ) : (
-          <ul className="space-y-2">
-            {board.quotes.map((quote) => {
-              const home = count === null || quote.perBase === 0 ? null : count / quote.perBase;
-              return (
-                <li key={quote.code}>
-                  <button
-                    type="button"
-                    className="press flex w-full items-center gap-3 rounded-[1.4rem] border border-line bg-elev p-3 text-left"
-                    onClick={() => select(quote.code)}
-                  >
-                    <Coin code={quote.code} />
-                    <span className="min-w-0 flex-1">
-                      <span className="block font-medium">
-                        {tx({
-                          ru: FX_NAME[quote.code],
-                          en: {
-                            USD: "Dollar",
-                            EUR: "Euro",
-                            RUB: "Ruble",
-                            KZT: "Tenge",
-                            UZS: "Som",
-                            KGS: "Kyrgyz som",
-                            BYN: "Belarusian ruble",
-                          }[quote.code],
-                          kk: {
-                            USD: "Доллар",
-                            EUR: "Еуро",
-                            RUB: "Рубль",
-                            KZT: "Теңге",
-                            UZS: "Сом",
-                            KGS: "Сом",
-                            BYN: "Бел. рубль",
-                          }[quote.code],
-                        })}
-                      </span>
-                      <span className="text-xs text-faint">
-                        {count === null || count === 1
-                          ? quote.code
-                          : `${formatQty(count, locale)} ${quote.code}`}
-                      </span>
-                    </span>
-                    <span className="text-right">
-                      <span className="block font-serif text-2xl leading-none tracking-tight tabular-nums">
-                        {home === null ? "—" : formatRate(home, locale)}
-                      </span>
-                      <span className="text-xs text-faint">{locale === "ru-RU" ? FX_SIGN[base] : (base === "UZS" || base === "KGS" ? base : FX_SIGN[base])}</span>
-                    </span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </div>
-    </div>
-  );
-}
-
-function Coin({ code }: { code: FxCode }) {
-  const mark = FX_SIGN[code];
-  const tone = FX_COIN[code];
-  return (
-    <span
-      className="grid size-14 shrink-0 place-items-center rounded-full font-serif ring-1 ring-[#1c1b19]/15"
-      style={{ background: tone.paper, color: tone.ink }}
-      aria-hidden="true"
-    >
-      <span className={mark.length > 2 ? "text-xs tracking-tight" : "text-xl"}>{mark}</span>
-    </span>
   );
 }
 

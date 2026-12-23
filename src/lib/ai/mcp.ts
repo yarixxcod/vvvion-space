@@ -38,6 +38,9 @@ function hostOf(url: string) {
   }
 }
 
+/** Connections per account. */
+export const MCP_MAX = 8;
+
 export type McpMode = "auto" | "always";
 export type AccountMcpLink = {
   id: string;
@@ -47,6 +50,8 @@ export type AccountMcpLink = {
   mode: McpMode;
   tools: string[];
   readOnlyTools: string[];
+  /** Not described as reading or writing; the owner decides. */
+  unmarkedTools: string[];
   enabledTools: string[];
   authenticated: boolean;
   status: "ready" | "error";

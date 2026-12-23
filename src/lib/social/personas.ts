@@ -113,14 +113,13 @@ export async function purchasePersona(userId: string, id: string, idem?: string)
     where user_id = ${userId} and persona_id = ${id}
   `;
   if (already.length) throw new Error("Этот персонаж уже куплен");
-  const transfer = idem ? `persona-${idem}` : "";
+  const transfer = `persona-${idem || crypto.randomUUID()}`;
   if (transfer) {
     const prev = await sql<{ id: string }>`select id from wallet_transfers where id = ${transfer}`;
     if (prev.length) return readShop(userId);
   }
   try {
-    const done = transfer
-      ? await sql<{ id: string }>`
+    const done = await sql<{ id: string }>`
           with debit as (
             update wallets
             set balance = balance - ${price}
@@ -137,18 +136,6 @@ export async function purchasePersona(userId: string, id: string, idem?: string)
           select ${transfer}, ${userId}, null, ${price}, 'Персонаж'
           where exists (select 1 from owned)
           returning id
-        `
-      : await sql<{ persona_id: string }>`
-          with debit as (
-            update wallets
-            set balance = balance - ${price}
-            where user_id = ${userId} and balance >= ${price}
-            returning user_id
-          )
-          insert into owned_personas (user_id, persona_id)
-          select ${userId}, ${id}
-          where exists (select 1 from debit)
-          returning persona_id
         `;
     if (!done.length) throw new Error(`Нужно ${price} вублей`);
   } catch (err) {

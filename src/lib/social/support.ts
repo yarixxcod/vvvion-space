@@ -35,7 +35,7 @@ function idOf(value: unknown, label = "Не найдено"): string {
 
 function imagesOf(value: unknown): ImageIn[] {
   if (value == null) return [];
-  if (!Array.isArray(value) || value.length > 3) throw new Error("Не больше трёх скриншотов");
+  if (!Array.isArray(value) || value.length > 10) throw new Error("Не больше 10 скриншотов");
   const out: ImageIn[] = [];
   for (const item of value) {
     if (!item || typeof item !== "object") throw new Error("Скриншот не подошёл");

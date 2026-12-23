@@ -1,0 +1,23 @@
+.ss-hero { display: flex; align-items: center; gap: .875rem; }
+.ss-orb { position: relative; display: grid; place-items: center; flex: none; inline-size: 3.25rem; block-size: 3.25rem; border-radius: 50%; --ss: var(--ok); background: color-mix(in srgb, var(--ss) 18%, transparent); color: var(--ss); }
+.ss-orb[data-state="partial"] { --ss: var(--warn); }
+.ss-orb[data-state="down"] { --ss: var(--danger); }
+.ss-orb[data-state="wait"] { --ss: var(--accent); }
+.ss-orb svg { inline-size: 1.5rem; block-size: 1.5rem; }
+.ss-orb::after { content: ""; position: absolute; inset: 0; border-radius: inherit; border: 2px solid var(--ss); opacity: 0; }
+@media (prefers-reduced-motion: no-preference) { .ss-orb::after { animation: ss-pulse 2.4s ease-out infinite; } }
+html.vv-reduce-motion .ss-orb::after { animation: none; }
+@keyframes ss-pulse { from { opacity: .6; transform: scale(1); } 70%, to { opacity: 0; transform: scale(1.35); } }
+.ss-bars { display: grid; grid-template-columns: repeat(24, 1fr); gap: 2px; block-size: 2rem; margin-block-start: .5rem; }
+.ss-bars i { border-radius: 2px; background: var(--subtle); }
+.ss-bars i[data-state="ok"] { background: var(--ok); }
+.ss-bars i[data-state="slow"] { background: var(--warn); }
+.ss-bars i[data-state="down"] { background: var(--danger); }
+.ss-row { display: flex; align-items: center; gap: .75rem; min-block-size: 3.25rem; border-block-start: 1px solid var(--line); }
+.ss-icon { display: grid; place-items: center; flex: none; inline-size: 2.125rem; block-size: 2.125rem; border-radius: .7rem; background: var(--subtle); color: var(--muted); }
+.ss-icon svg { inline-size: 1rem; block-size: 1rem; }
+.ss-state { display: inline-flex; align-items: center; gap: .35rem; flex: none; font-size: .75rem; font-weight: 600; color: var(--fg); }
+.ss-state svg { inline-size: 1rem; block-size: 1rem; color: var(--ok); }
+.ss-state[data-state="slow"] svg { color: var(--warn); }
+.ss-state[data-state="down"] svg { color: var(--danger); }
+.ss-state[data-state="off"], .ss-state[data-state="off"] svg { color: var(--muted); }

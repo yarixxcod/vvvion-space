@@ -8,8 +8,10 @@ import { pastedFiles } from "@/lib/clipboard-images";
 import { ChatImage, ImageViewer } from "./chat-image";
 import {StickerPicker, StickerImage} from "@/components/yaronetic/sticker-picker";
 import {setRoomMessageLike} from "@/lib/social/messenger";
-import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { SourcePicker } from "@/components/yaronetic/source-picker";
+import { FileTile } from "@/components/yaronetic/file-tile";
+import { PICK_MAX } from "@/lib/pick-files";
 import { sizeLabel, UploadMeter, type UploadView } from "@/components/yaronetic/upload-meter";
 import { ArrowLeft, AudioLines, BookOpen, Check, Library, MessageCircle, Mic, Newspaper, Paperclip, Pin, Search, Send, Smile, UserPlus, Users, UsersRound, X } from "lucide-react";
 import { CircleStories, type StoryFriend } from "./circle-stories";
@@ -661,7 +663,6 @@ export function Thread({ room, owner, onBack, outbox, canWrite, otherRooms, onRo
   const swipe = useRef<{ pointerId: number; id: string; x: number; y: number; at: number } | null>(null);
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState<UploadView | null>(null);
-  const [attachmentMenu,setAttachmentMenu]=useState(false);
   const [fromCircle, setFromCircle] = useState(false);
   const [stickers, setStickers] = useState(false);
   const [likeBusy,setLikeBusy]=useState<string[]>([]);
@@ -1033,8 +1034,8 @@ export function Thread({ room, owner, onBack, outbox, canWrite, otherRooms, onRo
     if (busyRef.current) return;
     const next:File[] = [];
     for (const file of [...list]) {
-      if (next.length + files.length >= 8) {
-        toast(txNow({ ru: "Не больше 8 файлов", en: "Up to 8 files", kk: "8 файлға дейін" }));
+      if (next.length + files.length >= PICK_MAX) {
+        toast(txNow({ ru: "Не больше 10 файлов", en: "Up to 10 files", kk: "10 файлға дейін" }));
         break;
       }
       if (file.size > CIRCLE_MAX_BYTES) {
@@ -1047,7 +1048,7 @@ export function Thread({ room, owner, onBack, outbox, canWrite, otherRooms, onRo
       }
       next.push(file);
     }
-    setFiles(current=>[...current,...next].slice(0,8));
+    setFiles(current=>[...current,...next].slice(0,PICK_MAX));
     if (fileRef.current) fileRef.current.value = "";
   }
 
@@ -1103,14 +1104,14 @@ export function Thread({ room, owner, onBack, outbox, canWrite, otherRooms, onRo
         const name = pending.length > 1 ? `${file.name} · ${index + 1}/${pending.length}` : file.name;
         const ctrl = new AbortController();
         uploadAbort.current = ctrl;
-        setProgress({ name, ratio: 0, loaded: 0, total: file.size, speed: 0 });
+        setProgress({ name, file, ratio: 0, loaded: 0, total: file.size });
         return uploadCircleFile({
           roomId: room.id,
           file,
           body: index === 0 ? batch.body : "",
           messageId: checkpoint.messageId,
           replyToId: checkpoint.replyToId,
-          onProgress: tick => setProgress({ name, ...tick }),
+          onProgress: tick => setProgress({ name, file, ...tick }),
           signal: ctrl.signal,
         });
       });
@@ -1389,31 +1390,11 @@ export function Thread({ room, owner, onBack, outbox, canWrite, otherRooms, onRo
             <button type="button" disabled={busy} className="min-h-11 px-2 text-muted" onClick={() => setRetryVoice(null)}>{tx({ ru: "Удалить запись", en: "Discard recording", kk: "Жазбаны өшіру" })}</button>
           </div>
         ) : null}
-        {attachmentMenu?<div className="mb-2 rounded-2xl border border-line bg-elev p-2"><button type="button" className="press flex min-h-11 w-full items-center justify-center gap-2 rounded-xl text-sm" onClick={()=>{setAttachmentMenu(false);fileRef.current?.click();}}><Paperclip className="size-4"/>{tx({ ru: "Выбрать файл", en: "Choose file", kk: "Файл таңдау" })}</button></div>:null}
-        {progress ? (
-          <div className="mb-2">
-            <div className="flex justify-end">
-              <button type="button" className="press h-8 rounded-xl px-2 text-xs text-muted" onClick={() => uploadAbort.current?.abort()}>
-                {tx({ ru: "Отменить", en: "Cancel", kk: "Бас тарту" })}
-              </button>
-            </div>
-            <UploadMeter view={progress} />
-          </div>
-        ) : null}
-        {files.length > 0 ? (
-          <div className="mb-2 flex flex-wrap gap-1 px-1">
-            {files.map((file) => (
-              <button
-                key={`${file.name}-${file.size}-${file.lastModified}`}
-                type="button"
-                className="press inline-flex h-8 max-w-full items-center gap-1 rounded-full border border-line px-2 text-xs"
-                onClick={() => setFiles((current) => current.filter((item) => item !== file))}
-              >
-                <span className="truncate">{file.name}</span>
-                <span className="shrink-0 text-faint">{sizeLabel(file.size)}</span>
-                <X className="size-3 shrink-0" />
-              </button>
-            ))}
+        {progress || files.length > 0 ? (
+          <div className="ft-row mb-1">
+            {progress ? <UploadMeter view={progress} onCancel={() => uploadAbort.current?.abort()} /> : null}
+            {files.map((file) => <FileTile key={`${file.name}-${file.size}-${file.lastModified}`} name={file.name} size={file.size} file={file}
+              onRemove={() => setFiles((current) => current.filter((item) => item !== file))} />)}
           </div>
         ) : null}
         <div className="flex items-end gap-2">
@@ -1426,13 +1407,12 @@ export function Thread({ room, owner, onBack, outbox, canWrite, otherRooms, onRo
             multiple
             onChange={(event) => void onPick(event.target.files)}
           />
-          <HoldHint text={tx({ ru: "Файлы. Несколько сразу, каждый до 200 МБ", en: "Files. Attach several, up to 200 MB each.", kk: "Файлдар. Әрқайсысы 200 МБ-қа дейін бірнеше файл тіркеңіз." })}>
+          <HoldHint text={tx({ ru: "Файлы. До 10 сразу, каждый до 200 МБ", en: "Files. Up to 10 at a time, 200 MB each.", kk: "Файлдар. Бірден 10-ға дейін, әрқайсысы 200 МБ-қа дейін." })}>
           <button
             type="button"
             className="press inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted"
             aria-label={tx({ ru: "Приложить файлы", en: "Attach files", kk: "Файлдарды тіркеу" })}
-            aria-expanded={attachmentMenu}
-            onClick={() => setAttachmentMenu(value=>!value)}
+            onClick={() => fileRef.current?.click()}
           >
             <Paperclip className="size-4" />
           </button>
@@ -1569,22 +1549,9 @@ function useRoomImage(file: FileMeta): string | null {
 }
 
 function PhotoPile({ files, onOpen }: { files: FileMeta[]; onOpen: (file: FileMeta) => void }) {
-  const pile = files.length > 1;
-  const shown = pile ? files.slice(0, 4) : files;
   return (
-    <div className={cn(pile ? "relative mt-1 h-32 w-40" : "mt-1")}>
-      {shown.map((file, index) => (
-        <Shot
-          key={file.id}
-          file={file}
-          pile={pile}
-          style={pile ? { left: index * 12, top: index * 7, zIndex: shown.length - index, transform: `rotate(${index === 0 ? -4 : index * 3.5}deg)` } : undefined}
-          onOpen={onOpen}
-        />
-      ))}
-      {files.length > shown.length ? (
-        <span className="absolute right-0 bottom-0 z-10 rounded-full bg-black/70 px-1.5 py-0.5 text-[10px] text-white">+{files.length - shown.length}</span>
-      ) : null}
+    <div className="ft-wrap mt-1">
+      {files.map((file) => <Shot key={file.id} file={file} many={files.length > 1} onOpen={onOpen} />)}
     </div>
   );
 }
@@ -1619,12 +1586,13 @@ function RoomGalleryImage({ file, onClose, navigation }: { file: FileMeta; onClo
   </div>;
 }
 
-function Shot({ file, pile, style, onOpen }: { file: FileMeta; pile: boolean; style?: CSSProperties; onOpen: (file: FileMeta) => void }) {
+function Shot({ file, many, onOpen }: { file: FileMeta; many: boolean; onOpen: (file: FileMeta) => void }) {
   const url = useRoomImage(file);
-  if (!url) return pile ? null : <LoaderMark className="mt-1.5" />;
+  const size = many ? "size-28" : "size-44";
+  if (!url) return <span className={cn("grid place-items-center rounded-2xl bg-black/10", size)}><LoaderMark /></span>;
   return (
-    <button type="button" className={cn("block text-left", pile && "absolute")} style={style} onClick={() => onOpen(file)}>
-      <img src={url} loading="lazy" decoding="async" alt={file.name} className={cn("rounded-xl object-cover", pile ? "h-[6.1rem] w-[7.1rem] shadow-md ring-2 ring-bg" : "max-h-44 max-w-[15rem] rounded-2xl")} />
+    <button type="button" className={cn("press block overflow-hidden rounded-2xl", size)} onClick={() => onOpen(file)}>
+      <img src={url} loading="lazy" decoding="async" alt={file.name} className="size-full object-cover" />
     </button>
   );
 }
@@ -1661,39 +1629,10 @@ function FileAttachment({ file, mine }: { file: FileMeta; mine: boolean }) {
   }
 
   if (file.mime.startsWith("image/") && url) {
-    return <ChatImage src={url} name={file.name} className="max-h-56 max-w-full rounded-2xl object-contain" />;
+    return <ChatImage src={url} name={file.name} className="size-44 object-cover" />;
   }
-
-  if (file.blob && !url) {
-    return (
-      <button
-        type="button"
-        className={cn(
-          "mt-1.5 flex w-full items-center gap-2 rounded-2xl px-2 py-2 text-left text-xs",
-          mine ? "bg-black/10" : "border border-line",
-        )}
-        onClick={() => void saveLarge()}
-      >
-        <Paperclip className="size-3.5 shrink-0" />
-        <span className="min-w-0 flex-1 truncate">{file.name}</span>
-        <span className="shrink-0 opacity-70">{sizeLabel(file.size)}</span>
-      </button>
-    );
-  }
-  return (
-    <a
-      href={url ?? undefined}
-      download={file.name}
-      className={cn(
-        "mt-1.5 flex items-center gap-2 rounded-2xl px-2 py-2 text-xs",
-        mine ? "bg-black/10" : "border border-line",
-      )}
-    >
-      <Paperclip className="size-3.5 shrink-0" />
-      <span className="min-w-0 truncate">{file.name}</span>
-      <span className="shrink-0 opacity-70">{sizeLabel(file.size)}</span>
-    </a>
-  );
+  return <FileTile className="mt-1.5" name={file.name} mime={file.mime} size={file.size}
+    {...(url ? { href: url, download: file.name } : file.blob ? { onOpen: () => void saveLarge() } : {})} />;
 }
 
 function chip(mine: boolean) {
@@ -1787,13 +1726,7 @@ function MegaCard({ id, mine }: { id: string; mine: boolean }) {
   if (!card) return <p className="mt-1 text-xs opacity-70">{tx({ ru: "Файл…", en: "Loading file…", kk: "Файл жүктелуде…" })}</p>;
   if (isMusicFile(card.name, card.mime)) return <MusicCard name={card.name} src={megaFileUrl(id, "view", true)} mine={mine} />;
   return (
-    <a href={megaFileUrl(id, "file", true)} className={chip(mine)}>
-      <Paperclip className="size-4 shrink-0" />
-      <span className="min-w-0 flex-1">
-        <span className="block truncate">{card.name}</span>
-        <span className="block truncate text-xs opacity-70">{sizeLabel(card.bytes)}</span>
-      </span>
-    </a>
+    <FileTile className="mt-1.5" name={card.name} mime={card.mime} size={card.bytes} href={megaFileUrl(id, "file", true)} download={card.name} src={card.mime.startsWith("image/") ? megaFileUrl(id, "view", true) : null} />
   );
 }
 

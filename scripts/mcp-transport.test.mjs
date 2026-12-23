@@ -109,10 +109,12 @@ test("MCP only exposes enabled, annotated read-only tools and won't send a token
   });
   const api = fixtureTransport({ send });
   const probe = await api.listPublicTools(saved);
-  assert.deepEqual(probe, { tools: ["good", "unselected", "uncertain", "dangerous"], readOnlyTools: ["good", "unselected"] });
+  assert.deepEqual(probe, { tools: ["good", "unselected", "uncertain", "dangerous"], readOnlyTools: ["good", "unselected"], unmarkedTools: ["uncertain"] });
   const pack = await api.prepareMcp([saved]);
   assert.equal(pack.tools.length, 1);
   assert.match(pack.tools[0].function.name, /_good_/);
+  const owned = await api.prepareMcp([saved], { actorId: "owner" });
+  assert.deepEqual(owned.tools.map((tool) => tool.function.name.split("_")[1]), ["good", "uncertain"], "an unmarked tool runs only for the account that chose it");
   assert.match(await pack.invoke("missing", {}), /не разрешён/);
   const before = requests.length;
   assert.equal(await api.prepareMcp([{ ...saved, bearerToken: "secret" }]), null);

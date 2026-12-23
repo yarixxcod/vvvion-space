@@ -1,6 +1,8 @@
 import { payFlags } from "./flags.ts";
 
 export const RATE_VERSION = "2026-11-v1";
+/** Vubli per ruble ×1000 with ordinary spending; the live value comes from vubli-float. */
+export const BASE_X1000 = 10_000;
 export const BASE_VUB_PER_RUB = 10;
 
 export type Tier = {
@@ -47,18 +49,20 @@ export type Quote = {
   label: string | null;
 };
 
-export function quote(rub: number): Quote {
+export const tierBonusPct = (id: string) => Math.round(((TIERS.find((tier) => tier.id === id)?.perRubX1000 ?? 10_000) / 10_000 - 1) * 1000) / 10;
+
+export function quote(rub: number, baseX1000 = BASE_X1000, version = RATE_VERSION): Quote {
   const { minRub, maxRub } = payFlags();
   if (!Number.isInteger(rub) || rub < minRub || rub > maxRub) throw new TopupError("amount_out_of_range");
   const tier = tierFor(rub);
-  const total = Math.floor((rub * tier.perRubX1000) / 1000);
-  const base = rub * BASE_VUB_PER_RUB;
+  const total = Math.floor((rub * tier.perRubX1000 * baseX1000) / 10_000_000);
+  const base = Math.floor((rub * baseX1000) / 1000);
   const purchased = Math.min(total, base);
   return {
     rub,
     tierId: tier.id,
-    perRubX1000: tier.perRubX1000,
-    rateVersion: RATE_VERSION,
+    perRubX1000: Math.round((tier.perRubX1000 * baseX1000) / 10_000),
+    rateVersion: version,
     vubliTotal: total,
     vubliPurchased: purchased,
     vubliBonus: total - purchased,
@@ -68,37 +72,37 @@ export function quote(rub: number): Quote {
 }
 
 /** Smallest whole-ruble payment that yields at least needVub. */
-export function minRubForVub(needVub: number): number {
+export function minRubForVub(needVub: number, baseX1000 = BASE_X1000): number {
   const { minRub, maxRub } = payFlags();
   if (!Number.isFinite(needVub) || needVub <= 0) return minRub;
-  if (quote(maxRub).vubliTotal < needVub) return maxRub;
+  if (quote(maxRub, baseX1000).vubliTotal < needVub) return maxRub;
   let lo = minRub;
   let hi = maxRub;
   while (lo < hi) {
     const mid = (lo + hi) >> 1;
-    if (quote(mid).vubliTotal >= needVub) hi = mid;
+    if (quote(mid, baseX1000).vubliTotal >= needVub) hi = mid;
     else lo = mid + 1;
   }
   return lo;
 }
 
-export function packagesBody() {
+export function packagesBody(baseX1000 = BASE_X1000, version = RATE_VERSION) {
   const { minRub, maxRub } = payFlags();
   return {
-    baseVubPerRub: BASE_VUB_PER_RUB,
+    baseVubPerRub: baseX1000 / 1000,
     currency: "RUB" as const,
-    rateVersion: RATE_VERSION,
+    rateVersion: version,
     minRub,
     maxRub,
     tiers: TIERS.map((tier) => ({
       id: tier.id,
       fromRub: tier.fromRub,
-      vubPerRub: tier.perRubX1000 / 1000,
+      vubPerRub: Math.round((tier.perRubX1000 * baseX1000) / 10_000) / 1000,
       bonusPct: Math.round((tier.perRubX1000 / 10000 - 1) * 1000) / 10,
       label: tier.label,
     })),
     presets: PRESETS_RUB.filter((rub) => rub >= minRub && rub <= maxRub).map((rub) => {
-      const row = quote(rub);
+      const row = quote(rub, baseX1000, version);
       return {
         rub,
         vubli: row.vubliTotal,

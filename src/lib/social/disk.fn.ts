@@ -63,24 +63,7 @@ export async function purchaseDiskSpace(userId: string, idem?: string): Promise<
     values (${userId}, 0)
     on conflict (user_id) do nothing
   `;
-  if (!idem) {
-    const done = await sql<{ user_id: string }>`
-      with debit as (
-        update wallets
-        set balance = balance - ${price}
-        where user_id = ${userId} and balance >= ${price}
-        returning user_id
-      )
-      update disk_accounts
-      set bonus_bytes = bonus_bytes + ${DISK_STEP}
-      where user_id = ${userId} and exists (select 1 from debit)
-      returning user_id
-    `;
-    if (!done.length) throw new Error(`Нужно ${price} вублей`);
-    const { quota } = await quotaOf(userId);
-    return { quota };
-  }
-  const id = `disk-${idem}`;
+  const id = `disk-${idem || crypto.randomUUID()}`;
   const prev = await sql<{ id: string }>`select id from wallet_transfers where id = ${id}`;
   if (prev.length) {
     const { quota } = await quotaOf(userId);

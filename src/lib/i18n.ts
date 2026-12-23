@@ -366,7 +366,7 @@ const UI = {
   web: { ru: "Сеть", en: "Web", kk: "Желі" },
   webSearch: { ru: "Поиск в сети", en: "Search the web", kk: "Желіде іздеу" },
   attach: { ru: "Приложить файлы", en: "Attach files", kk: "Файл тіркеу" },
-  tooManyFiles: { ru: "Не больше 8 файлов", en: "No more than 8 files", kk: "8 файлдан артық емес" },
+  tooManyFiles: { ru: "Не больше 10 файлов", en: "No more than 10 files", kk: "10 файлдан артық емес" },
   fileTooBig: { ru: "Файл больше 200 МБ", en: "The file is over 200 MB", kk: "Файл 200 МБ-тан үлкен" },
   fileRejected: { ru: "Файл не подошёл", en: "The file did not fit", kk: "Файл сәйкес келмеді" },
   messageAria: { ru: "Сообщение", en: "Message", kk: "Хабарлама" },

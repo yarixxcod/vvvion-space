@@ -1,0 +1,12 @@
+.mg-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr)); gap: .75rem; }
+.mg-card { display: grid; grid-template-rows: auto auto 1fr auto; gap: .6rem; padding: .875rem; border: 1px solid var(--line); border-radius: 1.25rem; background: var(--bg); }
+.mg-mark { display: grid; place-items: center; flex: none; inline-size: 2.5rem; block-size: 2.5rem; border-radius: .8rem; background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }
+.mg-mark svg { inline-size: 1.15rem; block-size: 1.15rem; }
+.mg-state { display: flex; align-items: center; gap: .35rem; font-size: .75rem; color: var(--muted); }
+.mg-state::before { content: ""; flex: none; inline-size: .5rem; block-size: .5rem; border-radius: 50%; background: var(--line-strong); }
+.mg-state[data-state="ok"]::before { background: var(--ok); }
+.mg-state[data-state="down"]::before { background: var(--danger); }
+.mg-add { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; min-block-size: 2.75rem; border-radius: .9rem; background: var(--accent); color: var(--accent-fg); font-size: .875rem; font-weight: 600; }
+.mg-add svg { inline-size: 1rem; block-size: 1rem; }
+.mg-add:disabled { opacity: .45; }
+.mg-add[data-on] { opacity: 1; background: color-mix(in srgb, var(--ok) 16%, transparent); color: var(--fg); }

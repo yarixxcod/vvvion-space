@@ -10,6 +10,8 @@ import { haptic } from "@/lib/haptic";
 type Packages = {
   payment?: "ready" | "disabled" | "configuration_error" | "unavailable";
   minRub: number;
+  baseVubPerRub: number;
+  rateUntil?: string;
   maxRub: number;
   tiers: { id: string; fromRub: number; vubPerRub: number; label: string | null; bonusPct: number }[];
   presets: { rub: number; vubli: number; bonusPct: number; label: string | null; popular?: boolean }[];
@@ -17,6 +19,7 @@ type Packages = {
 
 type Quote = {
   rub: number;
+  rateVersion: string;
   vubliTotal: number;
   vubliPurchased: number;
   vubliBonus: number;
@@ -52,7 +55,7 @@ function hint(rub: number, tiers: Packages["tiers"]): string | null {
   const next = tiers.find((tier) => tier.fromRub > rub);
   if (!next) return null;
   const more = next.fromRub - rub;
-  const rate = next.vubPerRub.toLocaleString("ru-RU", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  const rate = next.vubPerRub.toLocaleString("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   return `Ещё ${more.toLocaleString("ru-RU")} ₽ до курса ${rate}`;
 }
 
@@ -82,6 +85,7 @@ export function TopupSheet({
   const [invoice, setInvoice] = useState<Invoice | null>(null);
   const [note, setNote] = useState("");
   const [verify, setVerify] = useState(false);
+  const [stamp, setStamp] = useState(0);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
   const paidRef = useRef(onPaid);
@@ -113,7 +117,14 @@ export function TopupSheet({
     return () => {
       dead = true;
     };
-  }, [open]);
+  }, [open, stamp]);
+  // The rate is counted every hour; a sheet left open follows it.
+  const until = packages?.rateUntil;
+  useEffect(() => {
+    if (!open || !until || phase !== "choose") return;
+    const timer = window.setTimeout(() => setStamp((value) => value + 1), Math.max(30_000, Date.parse(until) - Date.now() + 3_000));
+    return () => window.clearTimeout(timer);
+  }, [open, until, phase]);
 
   useEffect(() => {
     if (!open) return;
@@ -130,7 +141,7 @@ export function TopupSheet({
         .catch(() => undefined);
     }, 250);
     return () => window.clearTimeout(timer);
-  }, [open, rub, needVub, existingId]);
+  }, [open, rub, needVub, existingId, stamp]);
 
   useEffect(() => {
     if (!open || !existingId) return;
@@ -187,10 +198,16 @@ export function TopupSheet({
       const res = await fetch("/api/vubli/topup", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ rub, returnTo, idempotencyKey: attempt.current.key }),
+        body: JSON.stringify({ rub, returnTo, idempotencyKey: attempt.current.key, rateVersion: quote?.rub === rub ? quote.rateVersion : undefined }),
       });
       const body = (await res.json().catch(() => ({}))) as Invoice & { code?: string };
       if (!res.ok) attempt.current = null;
+      if (body.code === "rate_changed") {
+        setPhase("choose");
+        setStamp((value) => value + 1);
+        setNote(tx({ ru: "Курс обновился. Проверьте сумму и выставьте счёт ещё раз.", en: "The rate has changed. Check the amount and create the invoice again.", kk: "Бағам жаңарды. Соманы тексеріп, шотты қайта жасаңыз." }));
+        return;
+      }
       if (body.code === "topup_disabled" || res.status === 503) {
         setPhase("error");
         setNote("Пополнение ещё не включено на сервере.");
@@ -266,7 +283,8 @@ export function TopupSheet({
             <div className="mt-3 rounded-2xl border border-line bg-subtle px-3 py-3">
               <p className="text-xs font-medium text-muted">{tx({ ru: "К зачислению", en: "You’ll receive", kk: "Есепке түседі" })}</p>
               <p className="mt-1 flex items-center gap-2 font-serif text-3xl tabular-nums"><VubleIcon className="shrink-0 text-accent" />{quote ? fmtVub(quote.vubliTotal) : "…"}</p>
-              <p className="text-sm text-faint">{quote?.label || (quote ? "курс без наценки" : "")}</p>
+              {packages ? <p className="text-sm text-muted">{tx({ ru: "Курс сейчас", en: "Rate now", kk: "Қазіргі бағам" })}: 1 ₽ = {packages.baseVubPerRub.toLocaleString("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 3 })} {tx({ ru: "вуб", en: "vub", kk: "вуб" })}{until ? ` · ${tx({ ru: "до", en: "until", kk: "дейін" })} ${new Date(until).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })}` : ""}</p> : null}
+              {quote?.label ? <p className="text-sm text-faint">{quote.label}</p> : null}
               {packages && rub > 0 ? <p className="mt-1 text-xs text-muted">{hint(rub, packages.tiers)}</p> : null}
             </div>
             {packages?.payment === "configuration_error" ? <p role="status" className="mt-3 rounded-xl border border-line bg-elev p-3 text-xs text-muted">CryptoBot отклонил подключение магазина. Администратору нужно проверить настройки Crypto Pay.</p> : packages?.payment === "unavailable" ? <p role="status" className="mt-3 text-xs text-muted">CryptoBot сейчас не отвечает. Можно повторить попытку позже.</p> : null}

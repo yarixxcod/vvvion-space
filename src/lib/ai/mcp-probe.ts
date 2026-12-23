@@ -20,6 +20,10 @@ export const getMcpSettings = createServerFn({ method: "GET" })
     return listAccountMcp(context.userId);
   });
 
+export const getMcpGallery = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async () => (await import("./mcp-gallery.server")).readMcpGallery());
+
 export const updateMcpSettings = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((data: unknown): AccountMcpChange => input.parse(data))

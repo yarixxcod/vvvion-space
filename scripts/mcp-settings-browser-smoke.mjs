@@ -50,7 +50,7 @@ try {
     env: {
       PATH: process.env.PATH, DATABASE_URL: "", PGLITE_DATA_DIR: data, PORT: String(port),
       NITRO_PORT: String(port), NITRO_HOST: "127.0.0.1", BETTER_AUTH_URL: base, BETTER_AUTH_SECRET: secret,
-      VITE_AUTH_ENABLED: "true", NODE_ENV: dev ? "development" : "production",
+      VITE_AUTH_ENABLED: "true", VV_NO_OUTBOUND: "1", NODE_ENV: dev ? "development" : "production",
     },
     stdio: ["ignore", "ignore", "inherit"],
   });
@@ -75,7 +75,7 @@ try {
   await dialog.getByText("Fixture MCP").waitFor();
   assert.equal(await dialog.getByRole("button", { name: "Back", exact: true }).evaluate((node) => document.activeElement === node), true);
   await dialog.getByText("Tools (1/3)", { exact: true }).click();
-  assert.equal(await dialog.getByRole("checkbox", { name: "write Not read-only", exact: true }).isDisabled(), true);
+  assert.equal(await dialog.getByRole("checkbox", { name: "write Can change data", exact: true }).isDisabled(), true);
   await dialog.getByRole("checkbox", { name: "lookup", exact: true }).click();
   await dialog.getByText("Tools (2/3)", { exact: true }).waitFor();
   await dialog.getByRole("combobox", { name: "Calls:" }).selectOption("always");
@@ -88,11 +88,59 @@ try {
   const secondDialog = secondPage.getByRole("dialog", { name: "MCP", exact: true });
   await secondDialog.getByText("Fixture MCP").waitFor();
   assert.equal(await secondDialog.getByRole("combobox", { name: "Calls:" }).inputValue(), "always");
+  for (const name of ["DeepWiki", "Exa", "CoinGecko"]) await secondDialog.getByRole("listitem").filter({ hasText: name }).getByRole("button", { name: `Connect ${name}` }).waitFor();
+  await secondDialog.getByText("Your own server", { exact: true }).click();
   await secondDialog.getByRole("textbox", { name: "HTTPS", exact: true }).fill("https://mcp.example.com/api?token=bad");
   await secondDialog.getByRole("button", { name: "Verify and add", exact: true }).click();
   await secondDialog.getByRole("alert").getByText("Use a public HTTPS endpoint", { exact: false }).waitFor();
   assert.equal(await secondDialog.evaluate((node) => node.scrollWidth <= node.clientWidth), true);
   console.log("MCP mobile settings: focus, explicit tool allowlist, account sync, badge, endpoint validation and width passed");
+
+  const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: "en-US", hasTouch: true, isMobile: true, serviceWorkers: "block" });
+  await phone.addCookies(await context.cookies());
+  await phone.route("**/*", (route) => {
+    const url = new URL(route.request().url());
+    return url.protocol === "blob:" || url.protocol === "data:" || url.origin === base ? route.continue() : route.abort();
+  });
+  const app = await phone.newPage();
+  app.setDefaultTimeout(15_000);
+  await app.goto(base + "/?lang=en");
+  await app.locator("textarea#composer:not([disabled])").waitFor();
+  const pixel = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
+  const shot = (n) => ({ name: `photo-${n}.png`, mimeType: "image/png", buffer: pixel });
+  const ask = app.getByRole("dialog", { name: "Where to take the file from" });
+  const pick = async (kind, files) => {
+    await app.locator("#chat-file").evaluate((node) => node.click());
+    const waiting = app.waitForEvent("filechooser");
+    await ask.getByRole("button", { name: kind, exact: true }).click();
+    const chooser = await waiting;
+    const accept = await chooser.element().getAttribute("accept");
+    await chooser.setFiles(files);
+    await ask.waitFor({ state: "detached" });
+    return accept;
+  };
+  assert.match(await pick("Gallery", [shot(1)]) ?? "", /image/, "the gallery is asked for pictures");
+  const tiles = app.locator("form .ft");
+  await tiles.first().waitFor();
+  const box = await tiles.first().locator(".ft-box").boundingBox();
+  assert.ok(Math.abs(box.width - box.height) < 1, "a file is a square");
+  await pick("Files", Array.from({ length: 12 }, (_, i) => shot(i + 2)));
+  await app.waitForFunction(() => document.querySelectorAll("form .ft").length === 10 && !document.querySelector("form .ring"));
+  await app.getByRole("button", { name: "Remove file: photo-1.png" }).click();
+  await app.waitForFunction(() => document.querySelectorAll("form .ft").length === 9);
+  assert.equal(await app.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+
+  await app.evaluate(() => window.dispatchEvent(new CustomEvent("vv-account-panel", { detail: "settings" })));
+  await app.getByRole("button", { name: "System status", exact: true }).click();
+  const works = app.getByRole("listitem").filter({ hasText: "Database" });
+  await works.getByText("Working", { exact: true }).waitFor();
+  await app.getByText("Model replies, 24 hours", { exact: true }).waitFor();
+  assert.equal(await works.evaluate((node) => node.scrollWidth <= node.clientWidth), true);
+
+  await app.goto(base + "/c/services?svc=fx&lang=en");
+  await app.getByRole("region", { name: "Vubli rate" }).getByText("1 ₽ =", { exact: false }).waitFor();
+  assert.equal(await app.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  console.log("Phone: gallery or files, ten square tiles, live system status and the Vubli rate passed");
 } finally {
   await browser?.close();
   if (server?.exitCode === null) {

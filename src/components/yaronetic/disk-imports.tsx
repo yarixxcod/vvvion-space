@@ -3,6 +3,7 @@ import { toast } from "sonner";
 import { uploadDiskDocument } from "@/lib/files/documents.fn";
 import { getDisk, makeDiskFolder } from "@/lib/social/disk.fn";
 import { useTx } from "@/lib/lang";
+import { FileTile } from "@/components/yaronetic/file-tile";
 import { DOCUMENT_MAX, documentKind, isSiteAsset } from "@/lib/files/document-kind";
 export function DiskImports({
   folder,
@@ -13,7 +14,7 @@ export function DiskImports({
 }) {
   const tx = useTx();
   const [busy, setBusy] = useState(false),
-    [progress, setProgress] = useState("");
+    [progress, setProgress] = useState<{ file: File; ratio: number; label: string } | null>(null);
   async function upload(files: File[], directory: boolean) {
     if (!files.length || busy) return;
     setBusy(true);
@@ -40,7 +41,7 @@ export function DiskImports({
         if (!destination) throw new Error(tx({ ru: "Папка не создалась", en: "The folder was not created", kk: "Қалта жасалмады" }));
       }
       for (const file of files) {
-        setProgress(`${done + 1} / ${files.length} · ${file.name}`);
+        setProgress({ file, ratio: done / files.length, label: `${done + 1} / ${files.length}` });
         const bytes = new Uint8Array(await file.arrayBuffer());
         let data = "";
         for (let at = 0; at < bytes.length; at += 8192)
@@ -58,7 +59,7 @@ export function DiskImports({
     } finally {
       await onSaved().catch(() => undefined);
       setBusy(false);
-      setProgress("");
+      setProgress(null);
     }
   }
   return (
@@ -83,10 +84,11 @@ export function DiskImports({
           />
         </label>
       ))}
-      {busy ? (
-        <p role="status" className="w-full truncate text-xs text-muted">
-          {tx({ ru: "Загрузка", en: "Uploading", kk: "Жүктелуде" })} {progress}
-        </p>
+      {progress ? (
+        <div className="flex w-full items-center gap-3">
+          <FileTile name={progress.file.name} size={progress.file.size} file={progress.file} progress={progress.ratio} />
+          <p role="status" className="text-sm text-muted tabular-nums">{tx({ ru: "Загружаем", en: "Uploading", kk: "Жүктелуде" })} {progress.label}</p>
+        </div>
       ) : (
         <p className="w-full text-xs text-muted">
           {tx({ ru: "Картинки, документы и файлы сайта до 3 МБ. Большие файлы — на Мегадиск.", en: "Pictures, documents and website files up to 3 MB. Larger files go to Megadisk.", kk: "3 МБ-қа дейінгі суреттер, құжаттар және сайт файлдары. Үлкен файлдар — Мегадискіге." })}

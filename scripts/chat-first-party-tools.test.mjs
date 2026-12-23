@@ -292,6 +292,7 @@ test("real chat handler routes contextual photo, generation and web through boun
     "@/lib/ai/chat-rate.server": { checkChatRate: async () => 200 },
     "@/lib/ai/scenario-prompt.server": { readScenarioFlag: () => false },
     "@/lib/ai/memory": { isAboutUser: () => false, memoryNote: () => "" },
+    "@/lib/ai/mcp-gallery": { describeMcp: (row) => row.label || "" },
     "@/lib/ai/mcp-settings.server": { loadAccountMcp: async () => [] },
     "@/lib/auth/verify.server": { getSessionUser: async () => signedIn ? { id: "fixture-user" } : null },
     "@/lib/security/request-rate.server": { trustedRateIp: () => "203.0.113.10", rateFailure: (status) => new Response(null, { status }) },

@@ -1,18 +1,19 @@
 import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
 import { isBlockedHost, publicFetch } from "@/lib/security/net-guard";
+import { galleryCard } from "./mcp-gallery";
 
 const MAX_SERVERS = 4;
-const PER_SERVER_TOOLS = 8;
 const CATALOG_LIMIT = 32;
 const CATALOG_TTL = 15 * 60_000;
 const SESSION_TTL = 10 * 60_000;
 const MAX_LOCAL_ENTRIES = 192;
-const RPC_BYTES = 256 * 1024;
-const TOOL_SCHEMA_BYTES = 6144;
-const DISCOVERY_BUDGET_MS = 3_500;
-const PROBE_BUDGET_MS = 12_000;
-const INVOKE_BUDGET_MS = 12_000;
-const VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26"] as const;
+const RPC_BYTES = 2 * 1024 * 1024;
+const TOOL_SCHEMA_BYTES = 16_384;
+const DISCOVERY_BUDGET_MS = 8_000;
+const PROBE_BUDGET_MS = 15_000;
+/** Servers that think for themselves, such as DeepWiki, need up to half a minute. */
+const INVOKE_BUDGET_MS = 45_000;
+const VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"] as const;
 const processSecret = randomBytes(32);
 const argumentLimit = 32 * 1024;
 
@@ -29,6 +30,8 @@ type CatalogTool = {
   description: string;
   schema: Record<string, unknown>;
   readOnly: boolean;
+  /** The server says neither that it reads nor that it writes. */
+  unmarked?: boolean;
 };
 
 type Pack = {
@@ -191,9 +194,18 @@ async function rpc(send: RpcFetch, target: Target, method: string, params: unkno
   if (target.token) headers.set("authorization", `Bearer ${target.token}`);
   if (session) headers.set("mcp-protocol-version", session.version);
   if (session?.id) headers.set("mcp-session-id", session.id);
-  const response = await bounded(send(target.url, {
+  const post = (url: string) => bounded(send(url, {
     method: "POST", headers, body: JSON.stringify({ jsonrpc: "2.0", id, method, params }), signal,
   }, { hops: 0, timeoutMs: INVOKE_BUDGET_MS }), signal);
+  let response = await post(target.url);
+  if (response.status === 307 || response.status === 308) {
+    // Often just a missing slash. Another origin would receive the credential, so it is refused below.
+    const moved = URL.parse(response.headers.get("location") ?? "", target.url);
+    if (moved && moved.origin === new URL(target.url).origin && moved.href !== target.url) {
+      closeBody(response);
+      response = await post(moved.href);
+    }
+  }
   if (!response.ok || !id) closeBody(response);
   if (response.status >= 300 && response.status < 400) throw new RpcStatus(response.status, "Сервер MCP перенаправил запрос");
   if (response.status === 401 || response.status === 403) throw new RpcStatus(response.status, "Сервер MCP не принял авторизацию");
@@ -219,7 +231,7 @@ async function initialize(send: RpcFetch, target: Target, signal: AbortSignal): 
   return session;
 }
 
-function listedTools(value: unknown, token?: string): CatalogTool[] {
+function listedTools(value: unknown, token?: string, trusted = false): CatalogTool[] {
   const rows = record(value)?.tools;
   if (!Array.isArray(rows)) throw new Error("Сервер MCP не отдал инструменты");
   const out = new Map<string, CatalogTool>();
@@ -233,8 +245,10 @@ function listedTools(value: unknown, token?: string): CatalogTool[] {
     if (Buffer.byteLength(schemaText) > TOOL_SCHEMA_BYTES) continue;
     const rawDescription = typeof row.description === "string" ? row.description : name;
     if (token && (name.includes(token) || schemaText.includes(token) || rawDescription.includes(token))) continue;
-    const readOnly = record(row.annotations)?.readOnlyHint === true && record(row.annotations)?.destructiveHint !== true;
-    out.set(name, { name, description: rawDescription.replace(/\s+/g, " ").replace(/[\p{Cc}\p{Cf}]/gu, "").trim().slice(0, 400), schema, readOnly });
+    const hints = record(row.annotations);
+    const unmarked = hints?.readOnlyHint === undefined && hints?.destructiveHint !== true;
+    const readOnly = hints?.destructiveHint !== true && (hints?.readOnlyHint === true || (trusted && unmarked));
+    out.set(name, { name, description: rawDescription.replace(/\s+/g, " ").replace(/[\p{Cc}\p{Cf}]/gu, "").trim().slice(0, 400), schema, readOnly, ...(unmarked && !readOnly ? { unmarked } : {}) });
     if (out.size >= CATALOG_LIMIT) break;
   }
   return [...out.values()];
@@ -252,7 +266,7 @@ function textOf(value: unknown, token?: string): string {
   } else if (typeof row.content === "string") bits.push(row.content);
   if (!bits.length && row.structuredContent) bits.push(JSON.stringify(row.structuredContent));
   const text = bits.join("\n").trim();
-  const body = (token ? text.split(token).join("[скрыто]") : text).slice(0, 6000) || "Инструмент ничего не вернул";
+  const body = (token ? text.split(token).join("[скрыто]") : text).slice(0, 16_000) || "Инструмент ничего не вернул";
   return row.isError === true ? `Ошибка инструмента: ${body}` : body;
 }
 
@@ -338,7 +352,7 @@ export function makeMcpTransport({ send = publicFetch, cacheRead = dbRead, cache
       const tools = new Map<string, CatalogTool>();
       for (let i = 0; i < 4; i += 1) {
         const { result } = await rpc(send, target, "tools/list", cursor ? { cursor } : {}, signal, session);
-        for (const tool of listedTools(result, target.token)) if (!tools.has(tool.name)) tools.set(tool.name, tool);
+        for (const tool of listedTools(result, target.token, Boolean(galleryCard(target.url)))) if (!tools.has(tool.name)) tools.set(tool.name, tool);
         const next = record(result)?.nextCursor;
         if (tools.size >= CATALOG_LIMIT || typeof next !== "string" || !next || next.length > 512 || seen.has(next)) break;
         seen.add(next);
@@ -376,8 +390,9 @@ export function makeMcpTransport({ send = publicFetch, cacheRead = dbRead, cache
     const lists = await Promise.allSettled(targets.map(async ({ target, index }) => {
       const tools = await readCatalog(target, signal, opts, false, typeof entries[index] !== "string");
       return tools
-        .filter((tool) => tool.readOnly && (!target.allowed || target.allowed.has(tool.name)))
-        .slice(0, PER_SERVER_TOOLS)
+        // An unmarked tool runs only after its owner switched it on by name.
+        .filter((tool) => target.allowed ? target.allowed.has(tool.name) && (tool.readOnly || (tool.unmarked && opts.actorId)) : tool.readOnly)
+        .slice(0, Math.floor(CATALOG_LIMIT / Math.max(1, targets.length)))
         .map((tool) => ({ target, tool, exposed: toolKey(index, tool.name) }));
     }));
     const found = lists.flatMap((item) => item.status === "fulfilled" ? item.value : []);
@@ -440,7 +455,8 @@ export function makeMcpTransport({ send = publicFetch, cacheRead = dbRead, cache
     try {
       const tools = await readCatalog(target, deadline(PROBE_BUDGET_MS, opts.signal), opts, opts.refresh !== false, false);
       if (!tools.length) throw new Error("Сервер MCP не отдал инструменты");
-      return { tools: tools.map((tool) => tool.name), readOnlyTools: tools.filter((tool) => tool.readOnly).map((tool) => tool.name) };
+      return { tools: tools.map((tool) => tool.name), readOnlyTools: tools.filter((tool) => tool.readOnly).map((tool) => tool.name),
+        unmarkedTools: tools.filter((tool) => tool.unmarked).map((tool) => tool.name) };
     } catch (error) {
       if (error instanceof RpcStatus) throw error;
       throw new Error("Не удалось получить список инструментов MCP");

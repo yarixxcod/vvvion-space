@@ -78,7 +78,7 @@ function asMessage(value: unknown): ChatMessage | null {
     if (sources.length) message.sources = sources;
   }
   if (Array.isArray(raw.files)) {
-    const files = raw.files.slice(0, 8).flatMap((item) => {
+    const files = raw.files.slice(0, 10).flatMap((item) => {
       if (!item || typeof item !== "object") return [];
       const file = item as Partial<ChatFile>;
       const name = typeof file.name === "string" ? file.name.slice(0, 80) : "";

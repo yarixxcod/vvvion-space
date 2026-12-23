@@ -129,11 +129,10 @@ export function AppReleaseCard() {
   async function sendFile(selected: File, data: Record<string, unknown>, id: string) {
     setPhase("prepare");
     setBackup(false);
-    setMeter({ name: selected.name, ratio: 0, loaded: 0, total: selected.size, speed: 0 });
+    setMeter({ name: selected.name, ratio: 0, loaded: 0, total: selected.size });
     const start = await retryReleaseRequest(() => call(platform, { ...data, op: "begin", uploadId: id }));
     if (start.uploadId !== id) throw new Error("Сервер не подтвердил номер загрузки");
     setPhase("upload");
-    const started = performance.now();
     const base = start.received || 0;
     setBackup(start.fallback === true);
     await sendReleaseParts(
@@ -152,8 +151,7 @@ export function AppReleaseCard() {
         return reply;
       },
       (loaded) => {
-        const seconds = Math.max(0.25, (performance.now() - started) / 1000);
-        setMeter({ name: selected.name, ratio: loaded / selected.size, loaded, total: selected.size, speed: Math.max(0, loaded - base) / seconds });
+        setMeter({ name: selected.name, ratio: loaded / selected.size, loaded, total: selected.size });
       },
     );
   }

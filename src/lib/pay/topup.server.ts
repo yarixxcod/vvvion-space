@@ -15,7 +15,8 @@ import {
 import { payFlags, warnIfPayMisconfigured } from "./flags.ts";
 import { rubAmount, toCents } from "./money.ts";
 import { settleInvoice, type SettleOutcome } from "./settle.ts";
-import { quote, type Quote } from "./vubli-rate.ts";
+import { rateForOrder } from "./vubli-float.server.ts";
+import { quote, tierBonusPct, type Quote } from "./vubli-rate.ts";
 
 export type TopupResult = { status: number; body: Record<string, unknown> };
 
@@ -85,7 +86,7 @@ function publicTopup(row: TopupDb, balance?: number) {
     tier: {
       id: row.tier_id,
       label: null as string | null,
-      bonusPct: Math.round((num(row.rate_x1000) / 10000 - 1) * 1000) / 10,
+      bonusPct: tierBonusPct(row.tier_id),
     },
     expiresAt: row.expires_at,
     ...(row.paid_at ? { paidAt: row.paid_at } : {}),
@@ -178,7 +179,7 @@ async function issue(sql: Sql, row: TopupDb): Promise<TopupResult> {
 
 export async function createTopup(
   userId: string,
-  input: { rub: number; returnTo: "shop" | "bank"; idem: string; ipHash: string | null },
+  input: { rub: number; returnTo: "shop" | "bank"; idem: string; ipHash: string | null; rateVersion?: string },
 ): Promise<TopupResult> {
   warnIfPayMisconfigured();
   const flags = payFlags();
@@ -192,8 +193,9 @@ export async function createTopup(
     return { status: 403, body: { code: "email_not_verified" } };
   }
   let quoted: Quote;
+  const rate = await rateForOrder(input.rateVersion);
   try {
-    quoted = quote(input.rub);
+    quoted = quote(input.rub, rate?.perRubX1000, rate?.version);
   } catch {
     return { status: 400, body: { code: "amount_out_of_range" } };
   }
@@ -205,14 +207,16 @@ export async function createTopup(
     if (same[0].status === "pending" && !same[0].provider_invoice_id) return issue(sql, same[0]);
     return present(same[0]);
   }
+  // Never charge at another rate than the one on the buyer's screen.
+  if (!rate) return { status: 409, body: { code: "rate_changed" } };
   const reused = await sql.query<TopupDb>(
     `select ${ROW} from vubli_topups
      where user_id = $1 and status = 'pending' and fiat = 'RUB' and network = $2
        and fiat_amount = $3::numeric and expires_at > now() + interval '5 minutes'
-       and provider_invoice_id is not null
+       and provider_invoice_id is not null and rate_version = $4
      order by created_at desc
      limit 1`,
-    [userId, flags.network, rubAmount(quoted.rub)],
+    [userId, flags.network, rubAmount(quoted.rub), quoted.rateVersion],
   );
   if (reused[0]) return present(reused[0]);
 
@@ -456,13 +460,14 @@ export async function reconcilePending(): Promise<{ checked: number }> {
   return { checked: ids.length };
 }
 
-export function parseCreateBody(value: unknown): { rub: number; returnTo: "shop" | "bank"; idem: string } | null {
+export function parseCreateBody(value: unknown): { rub: number; returnTo: "shop" | "bank"; idem: string; rateVersion?: string } | null {
   if (!value || typeof value !== "object") return null;
-  const raw = value as { rub?: unknown; returnTo?: unknown; idempotencyKey?: unknown };
+  const raw = value as { rub?: unknown; returnTo?: unknown; idempotencyKey?: unknown; rateVersion?: unknown };
   const rub = typeof raw.rub === "number" ? raw.rub : Number(raw.rub);
   if (!Number.isInteger(rub)) return null;
   const idem = typeof raw.idempotencyKey === "string" ? raw.idempotencyKey.trim() : "";
   if (!UUID.test(idem)) return null;
   const returnTo = raw.returnTo === "bank" ? "bank" : "shop";
-  return { rub, returnTo, idem };
+  const rateVersion = typeof raw.rateVersion === "string" && /^[a-z0-9-]{1,24}$/i.test(raw.rateVersion) ? raw.rateVersion : undefined;
+  return { rub, returnTo, idem, ...(rateVersion ? { rateVersion } : {}) };
 }

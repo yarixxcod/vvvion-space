@@ -1,17 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { FileArchive, FileText, Heart, X } from "lucide-react";
+import { Heart, X } from "lucide-react";
 import { BackButton } from "@/components/yaronetic/back-button";
+import { FileTile } from "@/components/yaronetic/file-tile";
 import { FileVideo } from "@/components/yaronetic/fit-video";
 import type { FeedFile } from "@/lib/social/feed";
 import { pushBackLayer } from "@/lib/app-back";
 import { cn } from "@/lib/utils";
-
-function sizeLabel(bytes: number) {
-  if (bytes < 1024) return `${bytes} Б`;
-  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} КБ`;
-  return `${(bytes / (1024 * 1024)).toFixed(bytes >= 10 * 1024 * 1024 ? 0 : 1)} МБ`;
-}
 
 export function PostAttachments({ files, urlFor, onLike }: { files: FeedFile[]; urlFor: (file: FeedFile) => string; onLike?: () => void }) {
   const [open, setOpen] = useState<string | null>(null);
@@ -41,7 +36,7 @@ export function PostAttachments({ files, urlFor, onLike }: { files: FeedFile[]; 
   return (
     <div className="mt-2 space-y-2">
       {images.length > 0 ? (
-        <div className={cn("relative grid gap-2", images.length === 1 ? "grid-cols-1" : "grid-cols-2")}>
+        <div className={cn("relative grid gap-2", images.length === 1 ? "max-w-[30rem] grid-cols-1" : images.length > 4 ? "grid-cols-3" : "grid-cols-2")}>
           {images.map((file, index) => {
             const src = urlFor(file);
             const lead = images.length === 3 && index === 0;
@@ -52,15 +47,14 @@ export function PostAttachments({ files, urlFor, onLike }: { files: FeedFile[]; 
                 className={cn(
                   "press w-full overflow-hidden rounded-2xl bg-subtle",
                   lead && "col-span-2 aspect-video",
-                  !lead && images.length > 1 && "aspect-[4/3]",
-                  images.length === 1 && "max-h-[min(70dvh,560px)]",
+                  !lead && "aspect-square",
                 )}
                 onClick={() => tap(src)}
               >
                 <img
                   src={src}
                   alt={file.name}
-                  className={cn("w-full bg-subtle", images.length === 1 ? "max-h-[min(70dvh,560px)] w-auto max-w-full object-contain" : "h-full object-cover")}
+                  className="h-full w-full bg-subtle object-cover"
                 />
               </button>
             );
@@ -72,29 +66,9 @@ export function PostAttachments({ files, urlFor, onLike }: { files: FeedFile[]; 
         <FileVideo key={file.id} src={urlFor(file)} name={file.name} />
       ))}
       {docs.length > 0 ? (
-        <ul className="space-y-1.5">
-          {docs.map((file) => {
-            const zip = file.mime.includes("zip");
-            const Icon = zip ? FileArchive : FileText;
-            return (
-              <li key={file.id}>
-                <a
-                  href={urlFor(file)}
-                  download={file.name}
-                  className="press flex items-center gap-3 rounded-2xl border border-line bg-bg px-3 py-2"
-                >
-                  <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-subtle text-muted">
-                    <Icon className="size-4" />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm">{file.name}</span>
-                    <span className="text-xs text-faint">{zip ? "Архив" : file.mime === "application/pdf" ? "PDF" : "Файл"} · {sizeLabel(file.size)}</span>
-                  </span>
-                </a>
-              </li>
-            );
-          })}
-        </ul>
+        <div className="ft-wrap">
+          {docs.map((file) => <FileTile key={file.id} name={file.name} mime={file.mime} size={file.size} href={urlFor(file)} download={file.name} />)}
+        </div>
       ) : null}
       {open ? <PhotoLightbox src={open} onClose={() => setOpen(null)} /> : null}
     </div>

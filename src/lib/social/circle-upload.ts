@@ -11,10 +11,9 @@ async function pushBytes(
   onProgress?: (tick: UploadTick) => void,
   signal?: AbortSignal,
 ): Promise<void> {
-  const startedAt = performance.now();
   let offset = 0;
   let index = 0;
-  onProgress?.(tick(0, file.size, startedAt));
+  onProgress?.(tick(0, file.size));
   while (offset < file.size) {
     if (signal?.aborted) throw uploadCanceled();
     const slice = file.slice(offset, offset + CHUNK);
@@ -22,11 +21,11 @@ async function pushBytes(
     const from = offset;
     await post({ op: "chunk", id, index, data: bytesToBase64(raw) }, (loaded, total) => {
       const part = total ? loaded / total : 0;
-      onProgress?.(tick(from + part * raw.length, file.size, startedAt));
+      onProgress?.(tick(from + part * raw.length, file.size));
     }, signal);
     offset += raw.length;
     index += 1;
-    onProgress?.(tick(offset, file.size, startedAt));
+    onProgress?.(tick(offset, file.size));
   }
 }
 
@@ -79,11 +78,10 @@ async function post(body: unknown, onWire?: (loaded: number, total: number) => v
   });
 }
 
-export type UploadTick = { ratio: number; loaded: number; total: number; speed: number };
+export type UploadTick = { ratio: number; loaded: number; total: number };
 
-function tick(loaded: number, total: number, started: number): UploadTick {
-  const seconds = Math.max(0.25, (performance.now() - started) / 1000);
-  return { ratio: total ? loaded / total : 1, loaded, total, speed: loaded / seconds };
+function tick(loaded: number, total: number): UploadTick {
+  return { ratio: total ? loaded / total : 1, loaded, total };
 }
 
 function bytesToBase64(bytes: Uint8Array): string {

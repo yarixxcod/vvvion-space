@@ -244,7 +244,7 @@ export async function finishMegaClient(id: string): Promise<void> {
   await post({ op: "finish", id }, 2, undefined, 45_000);
 }
 
-export type MegaTick = { ratio: number; loaded: number; total: number; speed: number };
+export type MegaTick = { ratio: number; loaded: number; total: number };
 
 export async function uploadMegaFile(
   file: File,
@@ -254,10 +254,8 @@ export async function uploadMegaFile(
 ): Promise<string> {
   if (aborted(signal)) throw new Error("Загрузка отменена");
   if (file.size < 1 || file.size > QUOTA) throw new Error("Файл пустой или больше 2 ГБ");
-  const started = performance.now();
   const report = (loaded: number) => {
-    const seconds = Math.max(0.25, (performance.now() - started) / 1000);
-    onProgress?.({ ratio: file.size ? loaded / file.size : 1, loaded, total: file.size, speed: loaded / seconds });
+    onProgress?.({ ratio: file.size ? loaded / file.size : 1, loaded, total: file.size });
   };
   const startedRow = await post({ op: "start", id: crypto.randomUUID(), name: file.name, parent, mime: file.type || "application/octet-stream", size: file.size }, 4, signal);
   const id = startedRow.id;
@@ -340,9 +338,8 @@ function saveBlob(blob: Blob, name: string) {
   window.setTimeout(() => URL.revokeObjectURL(url), 4000);
 }
 
-function pace(started: number, loaded: number, total: number): MegaTick {
-  const seconds = Math.max(0.25, (performance.now() - started) / 1000);
-  return { ratio: total > 0 ? loaded / total : 1, loaded, total: total || loaded, speed: loaded / seconds };
+function pace(loaded: number, total: number): MegaTick {
+  return { ratio: total > 0 ? loaded / total : 1, loaded, total: total || loaded };
 }
 
 const RANGE = 2 * 1024 * 1024;
@@ -363,7 +360,6 @@ export async function downloadMegaFile(id: string, name: string, total: number, 
     link.remove();
     return "file";
   }
-  const started = performance.now();
   const parts: Blob[] = [];
   let offset = 0;
   const size = Math.max(0, total);
@@ -380,7 +376,7 @@ export async function downloadMegaFile(id: string, name: string, total: number, 
     if (blob.size < 1) throw new Error("Не удалось скачать");
     parts.push(blob);
     offset += blob.size;
-    onProgress?.(pace(started, offset, size));
+    onProgress?.(pace(offset, size));
   }
   const blob = new Blob(parts);
   try {

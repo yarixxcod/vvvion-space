@@ -33,8 +33,8 @@ import { useSwipe } from "@/lib/gestures/use-swipe";
 import { speakNote, stopVoice, unlockVoice } from "@/lib/ai/voice-note";
 import { voiceText } from "@/lib/ai/voice-turn";
 import { useVoiceState, VoiceNoteBar } from "./voice-note";
-import { toast } from "sonner";
 import { haptic } from "@/lib/haptic";
+import { FileTile } from "./file-tile";
 import { JUMP_DISTANCE, JumpLatest } from "./jump-latest";
 
 function clock(ts: number) {
@@ -474,22 +474,14 @@ function UserBubble({
           className="relative rounded-[1.35rem] rounded-br-md border-0 bg-accent/15 px-4 py-3 shadow-none select-none [-webkit-touch-callout:none]"
         >
           {message.files?.length ? (
-            <div className="mb-2 flex flex-col gap-2">
+            <div className="ft-wrap mb-2">
               {message.files.map((file) =>
                 (file.kind === "audio" || isVoiceAudio(file.name, file.mime)) && (file.url || file.dataUrl) ? (
                   <VoicePlayer key={file.id} src={(file.url || file.dataUrl)!} name={file.name} bytes={file.size} surface="bubble" transcriptKey={file.id} />
                 ) : file.kind === "image" && (file.dataUrl || file.url) ? (
-                  <ChatImage key={file.id} src={(file.dataUrl || file.url)!} name={file.name} />
+                  <ChatImage key={file.id} src={(file.dataUrl || file.url)!} name={file.name} className={message.files!.length > 1 ? "size-28 object-cover" : "size-44 object-cover"} />
                 ) : (
-                  <span key={file.id} className="rounded-xl border border-line bg-bg px-2 py-1 text-xs">
-                    {file.url ? (
-                      <a href={file.url} target="_blank" rel="noreferrer">
-                        {file.name}
-                      </a>
-                    ) : (
-                      file.name
-                    )}
-                  </span>
+                  <FileTile key={file.id} name={file.name} mime={file.mime} size={file.size} href={file.url} />
                 ),
               )}
             </div>

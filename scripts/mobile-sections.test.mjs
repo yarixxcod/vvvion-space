@@ -31,6 +31,7 @@ function fixtures() {
     "@/lib/calendar/sql.server": { listOccurrences: async actor => { actors.push(actor); return { events: [{ id: "mine", title: "Agenda", startsAt: "2026-12-08T11:00:00Z", endsAt: "2026-12-08T11:20:00Z", notes: "private details" }] }; } },
     "@/lib/pay/shop.server": { shopCatalog: async () => ({ items: [{ sku: "example" }] }) },
     "@/lib/pay/topup.server": { readWalletBalance: async actor => { actors.push(actor); return 42; } },
+    "@/lib/pay/vubli-float.server": { readVubliRate: async () => ({ perRubX1000: 10000, version: "f1-1" }) },
     "@/lib/pay/vubli-rate": { packagesBody: () => ({ baseVubPerRub: 10, tiers: [{ id: "m" }] }) },
     "@/lib/social/bank": { readMobileBankActivity: async actor => { actors.push(actor); return ledger; } },
     "@/lib/social/disk": { readDisk: async (actor, { folderId }) => { actors.push(actor); assert.ok(folderId !== undefined); return {

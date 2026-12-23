@@ -3,7 +3,7 @@ name: Workspace smoke
 # The production image with PostgreSQL and a real browser. Publishes nothing.
 on:
   push:
-    branches: [feat/claude-shell, feat/reliability, feat/voice-polish]
+    branches: [feat/claude-shell, feat/reliability, feat/voice-polish, feat/files-rates-mcp]
 
 permissions:
   contents: read
@@ -28,6 +28,7 @@ jobs:
           docker run -d --network vvvion-smoke --name smoke-web -p 127.0.0.1:18080:8080 \
             -e DATABASE_URL=postgresql://vvvion:smoke-only-password@smoke-db:5432/vvvion \
             -e BETTER_AUTH_SECRET=disposable-smoke-test-secret-not-for-production \
+            -e VV_NO_OUTBOUND=1 \
             -e BETTER_AUTH_URL=http://127.0.0.1:18080 vvvion-smoke
           for n in {1..75}; do
             if curl -fsS --max-time 3 http://127.0.0.1:18080/api/health | jq -e --arg sha "$GITHUB_SHA" '.ok == true and .db == true and .commit == $sha' >/dev/null; then
@@ -59,3 +60,6 @@ jobs:
           docker cp smoke-web:/app/.output ./.output
           NO_COLOR=1 node scripts/browser-push-smoke.mjs > /tmp/push.log 2>&1 || { grep -v '^ *at ' /tmp/push.log | sed 's/\x1b\[[0-9;]*m//g' | grep -v '^ *$' | head -25 | cut -c1-300 | tr '\r\n' '  ' | sed 's/^/::error title=Notifications and slow network::/'; exit 1; }
           cat /tmp/push.log
+          cp node_modules/@electric-sql/pglite/dist/{pglite.data,pglite.wasm,initdb.wasm} .output/server/_libs/
+          NO_COLOR=1 node scripts/mcp-settings-browser-smoke.mjs > /tmp/mcp.log 2>&1 || { grep -v '^ *at ' /tmp/mcp.log | sed 's/\x1b\[[0-9;]*m//g' | grep -v '^ *$' | head -25 | cut -c1-300 | tr '\r\n' '  ' | sed 's/^/::error title=MCP, files, status and rates::/'; exit 1; }
+          cat /tmp/mcp.log
