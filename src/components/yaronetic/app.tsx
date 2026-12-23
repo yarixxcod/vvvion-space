@@ -1180,7 +1180,9 @@ function EmptyChat({
   const [salt, setSalt] = useState(1);
   const [hour, setHour] = useState(() => new Date().getHours());
   const cards = useMemo(() => mixCards(suggestions, salt).slice(0, 4), [suggestions, salt]);
+  const [mounted, setMounted] = useState(false);
   useEffect(() => {
+    setMounted(true);
     setSalt(visitSalt());
     const tick = () => setHour(new Date().getHours());
     tick();
@@ -1194,7 +1196,8 @@ function EmptyChat({
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4">
       <div className="m-auto flex w-full max-w-xl flex-col items-center py-5 lg:mb-3 lg:max-w-3xl">
         <Mark size={72} />
-        <h1 className="mt-5 text-center font-serif text-4xl tracking-tight" suppressHydrationWarning>{title}</h1>
+        {/* The server knows neither the name nor the local hour, and React keeps its text on hydration: draw the line anew. */}
+        <h1 key={mounted ? "live" : "server"} className="mt-5 text-center font-serif text-4xl tracking-tight" suppressHydrationWarning>{title}</h1>
         <p className="mt-2 max-w-md text-center text-sm text-pretty text-muted lg:hidden">{ui(lang, "emptyRoles")}</p>
         <p className="mt-2 hidden max-w-xl text-center text-sm text-pretty text-muted lg:block">
           {personal ? ui(lang, "emptyPersonal") : ui(lang, "emptyPlain")}
