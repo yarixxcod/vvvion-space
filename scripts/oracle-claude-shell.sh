@@ -4,12 +4,10 @@ set -Eeuo pipefail
 [[ $EUID == 0 && $(hostname -s) == vvvion-amd-micro && $(uname -m) == x86_64 && $# == 0 ]] ||
   { echo 'Запусти на VPS сайта от root, без аргументов.'; exit 1; }
 umask 077
-expected_release=bac9996b91439ad2b4ccc8c046f54ff254c5853d
+expected_release=2e17283902ffdd39eaac769e62473a4dae1b020e
 # Releases this one was built on top of. Anything else is newer or unknown and is never overwritten.
 known=(
-  5b4cdce5c217c4576917f25521107ed171db8174
-  9ce26040d5fed84cddb19c97a0ec9054cee11d81
-  94398efe5b937ca0b9ac6825035295b6a6702d44
+  6f2cb194f2282c7db75039a94b3a3d46521d98be
 )
 live_ref() {
   curl --noproxy '*' -fsS --max-time 15 --resolve vvvion.space:443:127.0.0.1 https://vvvion.space/api/health |
@@ -116,7 +114,8 @@ probe_id=$(docker run -d --name "$probe" --network none \\
     test -s migrations/0096_forge_disk.sql
     test -s migrations/0097_ai_plan_limits.sql
     test -s migrations/0098_browser_push.sql
-    test -s migrations/0099_studio_artifacts.sql
+    test -s migrations/0099_chat_attempt_quota_tokens.sql
+    test -s migrations/0100_studio_artifacts.sql
     d=/app/node_modules/@electric-sql/pglite/dist
     out=/app/.output/server/_libs
     mkdir -p "$out"
