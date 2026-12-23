@@ -106,6 +106,7 @@ export function Transcript({
   const jumping = useRef(false);
   const seenUser = useRef<string | null>(null);
   const [away, setAway] = useState(false);
+  const holdEnd = useRef(0);
   const [editing, setEditing] = useState<string | null>(null);
   const [editText, setEditText] = useState("");
   const reduce = useReducedMotion();
@@ -168,6 +169,7 @@ export function Transcript({
       }, 180);
     };
     const interruptJump = () => {
+      holdEnd.current = 0;
       if (!jumping.current) return;
       jumping.current = false;
       el.scrollTo({ top: el.scrollTop, behavior: "instant" });
@@ -197,6 +199,13 @@ export function Transcript({
       const nearEnd = distanceToEnd() <= 4;
       lastTop = top;
       lastHeight = el.clientHeight;
+      // A flick that was still running when the button was tapped must not carry the page back up.
+      if (upward && !pointerHeld && performance.now() < holdEnd.current) {
+        jumping.current = false;
+        el.scrollTo({ top: el.scrollHeight, behavior: "instant" });
+        lastTop = el.scrollTop;
+        return;
+      }
       if (jumping.current) {
         if (nearEnd) jumping.current = false;
         return;
@@ -276,6 +285,7 @@ export function Transcript({
     setAway(false);
     el.style.overflowAnchor = "none";
     if (restoreFocus) el.focus({ preventScroll: true });
+    holdEnd.current = performance.now() + 700;
     jumping.current = !reduce && !motionReduced() && el.scrollHeight - el.clientHeight - el.scrollTop > 4;
     el.scrollTo({ top: el.scrollHeight, behavior: jumping.current ? "smooth" : "instant" });
   }

@@ -72,6 +72,7 @@ try {
   await page.getByRole("button", { name: "Ещё", exact: true }).filter({ visible: true }).first().click();
   await page.getByRole("button", { name: "Настройки ИИ-чата" }).click();
   sheet = page.getByRole("dialog", { name: "Настройки ИИ-чата" });
+  await sheet.getByRole("switch", { name: "Живые голосовые", exact: true }).waitFor();
   assert.equal(await sheet.getByRole("switch", { name: "Живые голосовые", exact: true }).count(), 1);
   await page.screenshot({ path: `${screens}/settings-top.png` });
   await sheet.getByRole("switch", { name: "Живые голосовые", exact: true }).scrollIntoViewIfNeeded();
