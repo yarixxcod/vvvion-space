@@ -1,5 +1,5 @@
 import { signedMirrorOrigin } from "../mirror-identity.server.ts";
-import { getSql, type Sql } from "@/lib/db";
+import type { Sql } from "@/lib/db";
 import { cleanSignature, parseUpdatePath, semverNewer, updateWanted, updaterBody } from "@/lib/social/release-rules";
 import { releasePrefix, streamObject, type BlobStore } from "@/lib/social/release-blob.server";
 import { releaseReader, type StoredRelease } from "@/lib/social/release-stored.server";
@@ -46,8 +46,8 @@ async function live(sql: Sql): Promise<Row | null> {
   return row ? { ...row, slot: Number(row.slot), size: Number(row.size), next_idx: Number(row.next_idx) } : null;
 }
 
-export async function desktopCurrent(sql?: Sql): Promise<Current | null> {
-  const [{ release }, row] = await Promise.all([githubRelease("windows"), live(sql ?? await getSql())]);
+export async function desktopCurrent(sql: Sql): Promise<Current | null> {
+  const [{ release }, row] = await Promise.all([githubRelease("windows"), live(sql)]);
   if (release && (!row || !semverNewer(row.version_name, release.version))) {
     return { source: "github", version: release.version, fileName: release.fileName, notes: release.notes, signature: release.signature, size: release.size, publishedAt: release.publishedAt, release, row: null };
   }

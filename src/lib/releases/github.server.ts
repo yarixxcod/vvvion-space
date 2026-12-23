@@ -1,8 +1,9 @@
-import { getSql } from "@/lib/db";
 import { byteRange, fileHeaders } from "@/lib/social/release-blob.server";
 import { cleanSignature, releaseSizeOk } from "@/lib/social/release-rules";
-import { checkRelease, neededFiles, pickRelease, RELEASE_REPOS, type GhRelease, type ReleasePlatform, type SiteRelease } from "./github";
+import { checkRelease, neededFiles, pickRelease, RELEASE_REPOS, type GhRelease, type ReleasePlatform, type SiteRelease } from "@/lib/releases/github";
 
+// The database starts on import; tests of the old uploads bring their own.
+const getSql = async () => (await import("@/lib/db")).getSql();
 const EVERY_MS = 10 * 60_000;
 const API = "https://api.github.com/repos/";
 type Row = { release: SiteRelease | null; etag: string | null; checked: number | null; error: string | null };

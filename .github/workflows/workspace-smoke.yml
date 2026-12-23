@@ -48,7 +48,7 @@ jobs:
           node-version: 22
       - name: Check the workspaces in a browser
         run: |
-          report() { code=$?; [ $code = 0 ] && return; echo; for log in /tmp/ws.log /tmp/check.log /tmp/push.log /tmp/mcp.log; do [ -s $log ] || continue; printf '::error title=%s after %ss::%s\n' "$(basename $log)" "$SECONDS" "$(sed 's/\x1b\[[0-9;]*m//g' $log | grep -v '^ *at ' | head -c 900 | tr '\r\n' '  ')"; done; }
+          report() { code=$?; [ $code = 0 ] && return; echo; for log in /tmp/ws.log /tmp/check.log /tmp/push.log /tmp/mcp.log; do [ -s $log ] || continue; printf '::error title=%s after %ss::%s\n' "$(basename $log)" "$SECONDS" "$(sed 's/\x1b\[[0-9;]*m//g' $log | grep -v '^ *at ' | grep -v "Better Auth\|Stopping server\|Server closed" | tail -c 900 | tr '\r\n' '  ')"; done; }
           trap report EXIT
           npm ci --no-audit --no-fund
           npx playwright install --with-deps chromium

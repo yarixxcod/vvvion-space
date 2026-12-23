@@ -201,7 +201,7 @@ export async function handleAppRelease(request: Request): Promise<Response> {
   if (request.method !== "GET") return json(405, { message: "Приложения берутся из релизов GitHub, загружать их сюда не нужно" });
   // Opening the section is a check by itself, but not more than once a minute.
   const [android, windows] = await Promise.all([githubRelease("android", 60_000), githubRelease("windows", 60_000)]);
-  const [phone, desktop] = await Promise.all([releaseStatus(), desktopCurrent()]);
+  const [phone, desktop] = await Promise.all([releaseStatus(), desktopCurrent(await getSql())]);
   const card = (platform: "android" | "windows", state: typeof android, current: { source: string; version: string; code?: number; size: number; notes: string } | null) => ({
     platform, repo: RELEASE_REPOS[platform], checkedAt: state.checkedAt, error: state.error, current,
     github: state.release && { version: state.release.version, tag: state.release.tag, publishedAt: state.release.publishedAt, page: state.release.page, sha256: state.release.sha256, force: state.release.force },

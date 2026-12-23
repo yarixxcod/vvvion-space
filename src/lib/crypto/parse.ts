@@ -7,6 +7,7 @@ export type Prices = Record<string, { usd: number; rub: number; change: number |
 
 const record = (value: unknown) => (value && typeof value === "object" ? (value as Record<string, unknown>) : {});
 const list = (value: unknown) => (Array.isArray(value) ? value.map(record) : []);
+// eslint-disable-next-line no-control-regex -- Names come from strangers: drop control and text direction marks.
 const text = (value: unknown, max = 60) => (typeof value === "string" ? value.replace(/[\u0000-\u001f\u202a-\u202e\u2066-\u2069]/g, "").trim().slice(0, max) : "");
 const picture = (value: unknown) => (typeof value === "string" && value.startsWith("https://") && value.length < 600 ? value : null);
 export function units(raw: unknown, decimals: number): number {
