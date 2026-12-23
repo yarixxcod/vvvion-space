@@ -110,7 +110,7 @@ function readAgent(body: ChatBody): AgentChoice {
   };
 }
 type ModelsBody = { kind?: unknown; baseUrl?: unknown; apiKey?: unknown; extraHeaders?: unknown };
-type CatalogProvider = { id?: string; slot?: number; baseUrl: string; apiKey: string; model: string };
+type CatalogProvider = { id?: string; slot?: number; baseUrl: string; apiKey: string; model: string; paused?: boolean };
 // Optional server-side caps for verified exact upstream deployments.
 const CHAT_ROUTE_LIMIT_CONFIG: unknown = (() => {
   try { return JSON.parse(process.env.VVVION_CHAT_ROUTE_LIMITS || "{}"); }

@@ -52,5 +52,5 @@ jobs:
           node scripts/workspace-browser-smoke.mjs http://127.0.0.1:18080
           node scripts/chat-dictation-browser-smoke.mjs http://127.0.0.1:18080 || { echo "::error::Dictation check failed"; exit 1; }
           docker cp smoke-web:/app/.output ./.output
-          node scripts/browser-push-smoke.mjs > /tmp/push.log 2>&1 || { tail -c 1500 /tmp/push.log | tr '\n' ' ' | sed 's/^/::error title=Notifications and slow network::/'; exit 1; }
+          NO_COLOR=1 node scripts/browser-push-smoke.mjs > /tmp/push.log 2>&1 || { grep -v '^ *at ' /tmp/push.log | sed 's/\x1b\[[0-9;]*m//g' | grep -v '^ *$' | head -25 | cut -c1-300 | tr '\r\n' '  ' | sed 's/^/::error title=Notifications and slow network::/'; exit 1; }
           cat /tmp/push.log
