@@ -116,7 +116,7 @@ function MessengerSession({ owner, account, openRoom, onThreadOpen }: { owner: s
   const lang = useLang();
   const tx = useTx();
   const openingDm = useRef(false);
-  const story = useSearch({ from: "/", select: (search) => search.story });
+  const story = useSearch({ strict: false, select: (search) => search.story });
   const navigate = useNavigate();
   const [openingPerson, setOpeningPerson] = useState<string | null>(null);
   const outbox = useRef(new Map<string, UnsentRoomItems>());

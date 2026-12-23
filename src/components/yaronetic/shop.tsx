@@ -59,7 +59,7 @@ export function Shop() {
   const locale = tx({ ru: "ru-RU", en: "en-GB", kk: "kk-KZ" });
   const untilLabel = (value: string | null) => formatUntil(value, locale);
   const navigate = useNavigate();
-  const search = useSearch({ from: "/" });
+  const search = useSearch({ strict: false });
   const [bank, setBank] = useState<BankSnapshot | null>(null);
   const [premium, setPremium] = useState<PremiumState | null>(null);
   const [quota, setQuota] = useState<ChatQuotaSnapshot | null>(null);

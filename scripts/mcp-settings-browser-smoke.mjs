@@ -176,6 +176,12 @@ try {
   await crypto.getByRole("button", { name: "Add", exact: true }).click();
   await crypto.getByRole("article", { name: "Ethereum" }).getByText("0xd8da…96045").waitFor();
   assert.equal(await app.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  for (const slug of ["shop", "messages"]) {
+    await app.goto(`${base}/c/${slug}?lang=en`);
+    await app.locator(".h-dvh").first().waitFor();
+    await app.waitForTimeout(1_200);
+    assert.equal(await app.locator(".h-dvh").count() > 0 && !/something went wrong|invariant/i.test(await app.locator("body").innerText()), true, `${slug} opens by its own link`);
+  }
   console.log("Phone: the run of the day, streak, league, mines and a watched wallet passed");
   console.log("Phone: gallery or files, ten square tiles, live system status and the Vubli rate passed");
 } finally {

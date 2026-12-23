@@ -164,7 +164,7 @@ export function Bank() {
   const tx = useTx();
   const locale = tx({ ru: "ru-RU", en: "en-GB", kk: "kk-KZ" });
   const navigate = useNavigate();
-  const search = useSearch({ from: "/" });
+  const search = useSearch({ strict: false });
   const [people, setPeople] = useState<BankPerson[]>([]);
   const [finding, setFinding] = useState(false);
   const [peopleError, setPeopleError] = useState(false);
