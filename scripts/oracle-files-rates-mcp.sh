@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
-# Build the tested voice and themes release and update only the existing Oracle web service.
+# Build the tested files, status, MCP and rates release and update only the existing Oracle web service.
 set -Eeuo pipefail
 [[ $EUID == 0 && $(hostname -s) == vvvion-amd-micro && $(uname -m) == x86_64 && $# == 0 ]] ||
   { echo 'Запусти на VPS сайта от root, без аргументов.'; exit 1; }
 umask 077
-expected_release=8c8a39d356efdff732c555f4857deaec70f2e2df
+expected_release=c06185f8a13f60abdc2ceea8a629bf185ec0a278
 # Releases this one was built on top of. Anything else is newer or unknown and is never overwritten.
 known=(
+  8c8a39d356efdff732c555f4857deaec70f2e2df
   cc9639deea9f38b30a5ba051a1d1573587ba5b54
   2e17283902ffdd39eaac769e62473a4dae1b020e
   6f2cb194f2282c7db75039a94b3a3d46521d98be
@@ -119,6 +120,7 @@ probe_id=$(docker run -d --name "$probe" --network none \\
     test -s migrations/0099_chat_attempt_quota_tokens.sql
     test -s migrations/0100_studio_artifacts.sql
     test -s migrations/0101_provider_health.sql
+    test -s migrations/0102_fx_and_mcp_tools.sql
     d=/app/node_modules/@electric-sql/pglite/dist
     out=/app/.output/server/_libs
     mkdir -p "$out"
