@@ -19,9 +19,11 @@ const MAX_WAVE_BYTES = 2_000_000;
 const EAGER_WAVE_BYTES = 400_000;
 const FLAT = Array.from({ length: BARS }, () => 0.16);
 
+const savingData = () => Boolean((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData);
+
 async function readWave(src: string, signal: AbortSignal): Promise<number[] | null> {
   const url = new URL(src, location.href);
-  if (typeof AudioContext === "undefined" || (url.origin !== location.origin && url.protocol !== "data:" && url.protocol !== "blob:")) return null;
+  if (typeof OfflineAudioContext === "undefined" || (url.origin !== location.origin && url.protocol !== "data:" && url.protocol !== "blob:")) return null;
   const response = await fetch(url, { signal, credentials: "same-origin" });
   if (!response.ok || Number(response.headers.get("content-length")) > MAX_WAVE_BYTES) {
     await response.body?.cancel();
@@ -29,22 +31,21 @@ async function readWave(src: string, signal: AbortSignal): Promise<number[] | nu
   }
   const bytes = await response.arrayBuffer();
   if (signal.aborted || !bytes.byteLength || bytes.byteLength > MAX_WAVE_BYTES) return null;
-  const context = new AudioContext();
-  try {
-    const source = (await context.decodeAudioData(bytes)).getChannelData(0);
-    // Loudness, not peaks: speech peaks are nearly equal and draw a solid block.
-    const levels = Array.from({ length: BARS }, (_, index) => {
-      const start = Math.floor(source.length * index / BARS);
-      const end = Math.floor(source.length * (index + 1) / BARS);
-      const step = Math.max(1, Math.floor((end - start) / 400));
-      let sum = 0;
-      let count = 0;
-      for (let i = start; i < end; i += step) { sum += source[i]! ** 2; count++; }
-      return Math.sqrt(sum / Math.max(1, count));
-    });
-    const max = Math.max(0.00001, ...levels);
-    return levels.map((level) => Math.max(0.12, (level / max) ** 0.8));
-  } finally { await context.close().catch(() => undefined); }
+  // An offline context decodes without touching the speakers or the page limit of live ones.
+  const context = new OfflineAudioContext(1, 1, 44_100);
+  const source = (await context.decodeAudioData(bytes)).getChannelData(0);
+  // Loudness, not peaks: speech peaks are nearly equal and draw a solid block.
+  const levels = Array.from({ length: BARS }, (_, index) => {
+    const start = Math.floor(source.length * index / BARS);
+    const end = Math.floor(source.length * (index + 1) / BARS);
+    const step = Math.max(1, Math.floor((end - start) / 400));
+    let sum = 0;
+    let count = 0;
+    for (let i = start; i < end; i += step) { sum += source[i]! ** 2; count++; }
+    return Math.sqrt(sum / Math.max(1, count));
+  });
+  const max = Math.max(0.00001, ...levels);
+  return levels.map((level) => Math.max(0.12, (level / max) ** 0.8));
 }
 
 function VoicePlayerInner({ src, name, bytes, synthetic = false, surface = "card", download = true, title, text, transcriptKey }: {
@@ -81,7 +82,7 @@ function VoicePlayerInner({ src, name, bytes, synthetic = false, surface = "card
     const quiet = (event: Event) => { if ((event as CustomEvent<unknown>).detail !== node) node?.pause(); };
     window.addEventListener(VOICE_START, quiet);
     let observer: IntersectionObserver | undefined;
-    if (root.current && bytes !== undefined && bytes <= EAGER_WAVE_BYTES && !document.documentElement.classList.contains("vv-lowend")) {
+    if (root.current && bytes !== undefined && bytes <= EAGER_WAVE_BYTES && !savingData() && !document.documentElement.classList.contains("vv-lowend")) {
       observer = new IntersectionObserver((entries) => {
         if (!entries.some((entry) => entry.isIntersecting)) return;
         observer?.disconnect();

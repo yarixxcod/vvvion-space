@@ -51,6 +51,17 @@ jobs:
           npx playwright install --with-deps chromium
           node scripts/workspace-browser-smoke.mjs http://127.0.0.1:18080
           node scripts/chat-dictation-browser-smoke.mjs http://127.0.0.1:18080 || { echo "::error::Dictation check failed"; exit 1; }
+          for check in chat-jump voice-themes; do
+            node "scripts/$check-browser-smoke.mjs" http://127.0.0.1:18080 > /tmp/check.log 2>&1 || { tr '\r\n' '  ' < /tmp/check.log | sed 's/\x1b\[[0-9;]*m//g' | cut -c1-900 | sed "s/^/::error title=$check::/"; exit 1; }
+          done
           docker cp smoke-web:/app/.output ./.output
           NO_COLOR=1 node scripts/browser-push-smoke.mjs > /tmp/push.log 2>&1 || { grep -v '^ *at ' /tmp/push.log | sed 's/\x1b\[[0-9;]*m//g' | grep -v '^ *$' | head -25 | cut -c1-300 | tr '\r\n' '  ' | sed 's/^/::error title=Notifications and slow network::/'; exit 1; }
           cat /tmp/push.log
+      - name: Keep the pictures of the checked screens
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screens
+          path: /tmp/screens
+          retention-days: 1
+          if-no-files-found: ignore
