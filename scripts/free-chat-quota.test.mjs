@@ -35,7 +35,7 @@ async function fixture(t) {
     create table usage_policy (id integer primary key, daily_requests int, daily_tokens int);
     insert into usage_policy values (1, null, null);
   `);
-  for (const file of ["0008_attempts.sql","0015_profile_limits.sql","0019_bank.sql","0045_wallet_pay.sql","0097_ai_plan_limits.sql"]) {
+  for (const file of ["0008_attempts.sql","0015_profile_limits.sql","0019_bank.sql","0045_wallet_pay.sql","0097_ai_plan_limits.sql","0099_chat_attempt_quota_tokens.sql"]) {
     await db.exec(readFileSync("migrations/" + file, "utf8"));
   }
   const sql = sqlFor(db);
