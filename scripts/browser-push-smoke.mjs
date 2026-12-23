@@ -97,8 +97,14 @@ try {
       } });
     }, { publicKey: pair.publicKey, subscription });
     const page = await context.newPage();
+    const problems = [];
+    page.on("pageerror", (error) => problems.push(error.message));
+    page.on("response", (response) => { if (response.status() >= 400) problems.push(`${response.status()} ${new URL(response.url()).pathname}`); });
     await page.goto(base + "/?lang=en");
-    await page.getByRole("heading",{level:1}).filter({hasText:/alice/i}).waitFor({ timeout:25000 });
+    await page.getByRole("heading",{level:1}).filter({hasText:/alice/i}).waitFor({ timeout:25000 }).catch(async (error) => {
+      const text = await page.locator("body").innerText().catch(() => "");
+      throw new Error(`Signed-in welcome did not open (shell=${shell}, ${page.url()}). Page: ${text.replace(/\s+/g, " ").slice(0, 300)}. Errors: ${problems.join(" | ").slice(0, 500)}`, { cause: error });
+    });
     await page.evaluate(() => window.dispatchEvent(new CustomEvent("vv-account-panel", { detail: "settings" })));
     if (!(await page.getByRole("dialog",{name:"System settings"}).isVisible())) {
       await page.locator('button[aria-label]').evaluateAll(buttons => {
