@@ -218,7 +218,7 @@ export const saveCloudChat = createServerFn({ method: "POST" })
   .handler(({ context, data }) => persistCloudChat(context.userId, data));
 
 export async function persistCloudChat(userId: string, data: Chat): Promise<{ ok: true } | { ok: false; reason: "size" | "stale" }> {
-  const messages = JSON.stringify(data.messages);
+  let messages = JSON.stringify(data.messages);
   if (!fitsCloudChat(data.messages, messages)) return { ok: false, reason: "size" };
   return withTransaction(async (sql) => {
     const inserted = await sql<{ id: string }>`
@@ -231,12 +231,12 @@ export async function persistCloudChat(userId: string, data: Chat): Promise<{ ok
     `;
     if (!inserted[0]) {
       // Synchronize the compare-and-update with streamed checkpoints from another tab/device.
-      const stored = await sql<{ reply_id: string | null; reply_length: number | string; updated_ms: number | string; live: string | null; sync: string | null }>`
+      const stored = await sql<{ reply_id: string | null; reply_length: number | string; reply_content: string | null; reply_files: unknown; updated_ms: number | string; live: string | null; sync: string | null }>`
         select left(e->>'id', 80) as reply_id,
                length(coalesce(e->>'content', ''))
                  + length(regexp_replace(coalesce(e->>'content', ''), '[^\\U00010000-\\U0010FFFF]', '', 'g')) as reply_length,
                (extract(epoch from c.updated_at) * 1000) as updated_ms,
-               e->>'live' as live, e->>'sync' as sync
+               e->>'live' as live, e->>'sync' as sync, e->>'content' as reply_content, e->'files' as reply_files
         from saved_chats c
         left join lateral (
           select t.e
@@ -258,6 +258,18 @@ export async function persistCloudChat(userId: string, data: Chat): Promise<{ ok
       if (!prev || Math.round(Number(prev.updated_ms)) > data.updatedAt) return { ok: false, reason: "stale" };
       const next = [...data.messages].reverse().find((item) => item.role === "assistant");
       const sameReply = Boolean(next && next.id === prev.reply_id);
+      // A tab saving the same completed text before it saw the voice SSE must
+      // not erase the owner's already-generated file. Never carry audio to a
+      // regenerated reply with another ID or edited text.
+      if (next && sameReply && !next.error && !next.stopped && !next.truncated &&
+          next.content.trim() === prev.reply_content?.trim() && !next.files?.length && Array.isArray(prev.reply_files)) {
+        const kept = asMessage({ ...next, files: prev.reply_files })?.files?.filter(file => file.kind === "audio" && file.mime === "audio/ogg");
+        if (kept?.length) {
+          const merged = data.messages.map(item => item.id === next.id ? { ...item, files: kept } : item);
+          const serialized = JSON.stringify(merged);
+          if (fitsCloudChat(merged, serialized)) messages = serialized;
+        }
+      }
       const keepStored = Boolean(next && sameReply && !next.stopped &&
         (Number(prev.reply_length) > next.content.length ||
           (prev.live !== "true" && Number(prev.sync) >= 2_000_000_000 && next.live)));
@@ -308,7 +320,7 @@ export async function finishCloudReply(
   userId: string,
   chatId: string,
   messageId: string,
-  patch: { discardEmpty?: boolean; modelReaction?: ChatReaction; sources?: Source[]; search?: SearchSummary; content: string; reasoning?: string; error?: string; imageUrl?: string; truncated?: boolean; live?: boolean; sync?: number; unread?: boolean; stopped?: boolean },
+  patch: { discardEmpty?: boolean; modelReaction?: ChatReaction; files?: ChatFile[]; sources?: Source[]; search?: SearchSummary; content: string; reasoning?: string; error?: string; imageUrl?: string; truncated?: boolean; live?: boolean; sync?: number; unread?: boolean; stopped?: boolean },
 ): Promise<void> {
   if (!/^[A-Za-z0-9-]{8,80}$/.test(chatId) || !/^[A-Za-z0-9-]{8,80}$/.test(messageId)) return;
   await withTransaction(async (sql) => {
@@ -341,6 +353,9 @@ export async function finishCloudReply(
     if (!next.live && !next.stopped && !next.error && !next.truncated && next.content.trim() && isChatReaction(patch.modelReaction))
       next.modelReaction = patch.modelReaction;
     else delete next.modelReaction;
+    if (!next.live && !next.stopped && !next.error && !next.truncated && patch.files?.length) next.files = patch.files;
+    else if (!next.live && (next.stopped || next.error || next.truncated || current.content.trim() !== next.content.trim()))
+      delete next.files;
     if (patch.discardEmpty) {
       // A detached retry or a later settled response can have won the race;
       // never replace actual content/a terminal status with a discarded draft.

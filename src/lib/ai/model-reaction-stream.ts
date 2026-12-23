@@ -1,4 +1,6 @@
 import { ModelReactionGate, type ChatReaction } from "./question-like";
+import type { VoiceTone } from "./voice-reply";
+import type { ChatFile } from "./types";
 
 const decoder = new TextDecoder();
 const encoder = new TextEncoder();
@@ -13,13 +15,14 @@ export function modelReactionStream(
   stream: ReadableStream<Uint8Array>,
   complete: (candidate: ChatReaction | undefined) => ChatReaction | undefined,
   onText: (text: string) => void,
+  onVoice?: (tone: VoiceTone) => Promise<ChatFile | undefined>,
 ): ReadableStream<Uint8Array> {
   const gate = new ModelReactionGate();
   let terminal = false;
   let failed = false;
   let hadText = false;
   return stream.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
-    transform(chunk, controller) {
+    async transform(chunk, controller) {
       const records = decoder.decode(chunk).trimEnd().split("\n\n");
       for (const record of records) {
         if (!record) continue;
@@ -40,6 +43,10 @@ export function modelReactionStream(
           if (ending.text) { onText(ending.text); controller.enqueue(frame("delta", { text: ending.text })); }
           const reaction = complete(!failed && (hadText || ending.text.trim()) ? ending.reaction : undefined);
           if (reaction) controller.enqueue(frame("reaction", { reaction }));
+          if (ending.voice && onVoice && !failed && (hadText || ending.text.trim())) {
+            const voice = await onVoice(ending.voice).catch(() => undefined);
+            if (voice) controller.enqueue(frame("voice", { file: voice }));
+          }
         }
         controller.enqueue(encoder.encode(record + "\n\n"));
       }

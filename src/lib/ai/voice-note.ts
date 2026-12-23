@@ -43,6 +43,10 @@ function element() {
     if (note && state.part + 1 < note.parts.length) void play(state.id, state.part + 1, 0);
     else patch({ status: "idle", part: 0, time: 0 });
   });
+  // A voice message or video started elsewhere takes over.
+  document.addEventListener("play", (event) => {
+    if (event.target !== audio && state.status === "playing") audio?.pause();
+  }, true);
   // The system (a call, headphones, another player) can pause playback too.
   audio.addEventListener("pause", () => {
     if (state.status === "playing" && audio && !audio.ended) patch({ status: "paused" });
@@ -163,6 +167,7 @@ async function play(id: string, index: number, at: number) {
     await player.play();
     if (mine !== epoch) return;
     patch({ status: "playing" });
+    document.querySelectorAll<HTMLAudioElement>("[data-voice-player] audio").forEach((other) => other.pause());
     const next = note.parts[index + 1];
     if (next) void load(next).catch(() => undefined);
   } catch (error) {

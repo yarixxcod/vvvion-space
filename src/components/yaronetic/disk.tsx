@@ -1,3 +1,4 @@
+import { VoicePlayer } from "./voice-player";
 import { SectionUnavailable } from "@/components/yaronetic/section-unavailable";
 import { DiskImports } from "./disk-imports";
 import { readSiteAsset } from "@/lib/files/documents.fn";
@@ -137,7 +138,7 @@ function PlainAudio({ file, src, menu }: { file: DiskFile; src: string; menu: Re
         <p className="min-w-0 flex-1 py-1 text-[0.95rem] leading-snug break-words">{title}</p>
         {menu}
       </div>
-      <audio controls preload="metadata" src={src} className="mt-2 h-9 w-full" />
+      <VoicePlayer src={src} name={file.name} bytes={file.bytes} download={false} />
     </li>
   );
 }

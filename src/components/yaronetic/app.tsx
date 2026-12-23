@@ -20,7 +20,8 @@ import { ArtifactOpener, dropDraft, peekDraft } from "@/components/yaronetic/art
 import "@/components/yaronetic/artifacts.css";
 import { WorkspaceDock } from "@/components/yaronetic/workspace-dock";
 import { extractArtifacts, findArtifact, revisePrompt } from "@/lib/artifacts";
-import { speakNote, stopVoice, unlockVoice } from "@/lib/ai/voice-note";
+import { stopVoice } from "@/lib/ai/voice-note";
+import { readVoiceReplies, watchVoiceReplies, writeVoiceReplies, type VoiceReplyMode } from "@/lib/ai/voice-reply";
 import { McpStatusBadge } from "@/components/yaronetic/mcp-status-badge";
 import { InterestSurvey } from "@/components/yaronetic/interests";
 import { Mark } from "@/components/yaronetic/mark";
@@ -187,28 +188,9 @@ export function App({
   }, [artifacts, activeChatId]);
   const artifact = artifactOpen?.chat === activeChatId ? artifacts.find((item) => item.key === artifactOpen?.key) : undefined;
 
-  const [voiceReply, setVoiceReplyState] = useState(false);
-  useEffect(() => { try { setVoiceReplyState(localStorage.getItem("vvvion.voice.reply") === "1"); } catch { /* optional */ } }, []);
-  function setVoiceReply(value: boolean) {
-    setVoiceReplyState(value);
-    if (value) unlockVoice();
-    else stopVoice();
-    try { localStorage.setItem("vvvion.voice.reply", value ? "1" : "0"); } catch { /* optional */ }
-  }
-  // Only a reply that finished in front of the user is spoken, never one from history.
-  const wasStreaming = useRef<string | null>(null);
-  useEffect(() => {
-    if (streamingHere) {
-      wasStreaming.current = activeChatId;
-      return;
-    }
-    const chat = wasStreaming.current;
-    wasStreaming.current = null;
-    if (!chat || chat !== activeChatId || !voiceReply || voiceCall) return;
-    const last = messages[messages.length - 1];
-    if (last?.role === "assistant" && last.content && !last.error && !last.stopped)
-      speakNote(last.id, stripChatCards(peelModelReaction(last.content).text));
-  }, [streamingHere, activeChatId, messages, voiceReply, voiceCall]);
+  const [voiceReply, setVoiceReply] = useState<VoiceReplyMode>("off");
+  const voiceOwner = hasAccount ? user?.id : undefined;
+  useEffect(() => watchVoiceReplies(() => setVoiceReply(readVoiceReplies(voiceOwner))), [voiceOwner]);
   useEffect(() => () => stopVoice(), [activeChatId]);
 
   const modelId = studio.activeProvider.model;
@@ -767,6 +749,7 @@ export function App({
               ) : null}
               {user && !studio.imageMode ? <McpStatusBadge key={user.id} ownerId={user.id} onClick={() => setMcpOpen(true)} /> : null}
               <Composer
+                dictationScope={studio.activeChatId ?? undefined}
                 value={studio.draft}
                 onChange={studio.setDraft}
                 streaming={streamingHere}
@@ -805,9 +788,16 @@ export function App({
                       : studio.activeProvider.imageModel || ""}
                   />
                 }
-                voiceReply={voiceReply}
-                onVoiceReply={setVoiceReply}
-                onSend={() => { if (voiceReply) unlockVoice(); void studio.send(studio.draft, { image: studio.imageMode, web: studio.webMode, ask: studio.askMode, scenario: studio.scenarioMode, consumeDraft: true }); }}
+                voiceReply={voiceReply === "auto"}
+                onVoiceReply={voiceOwner && studio.activeProvider.kind === "builtin" ? (on) => {
+                  writeVoiceReplies(voiceOwner, on ? "auto" : "off");
+                  if (on) toast({
+                    ru: "Когда уместно, ИИ ответит коротким голосовым. Любой ответ можно озвучить в меню сообщения.",
+                    en: "When it fits, the AI answers with a short voice message. Any reply can be read aloud from its menu.",
+                    kk: "Орынды кезде ЖИ қысқа дауыстық хабарламамен жауап береді. Кез келген жауапты хабарлама мәзірінен тыңдауға болады.",
+                  }[lang]);
+                } : undefined}
+                onSend={() => void studio.send(studio.draft, { image: studio.imageMode, web: studio.webMode, ask: studio.askMode, scenario: studio.scenarioMode, consumeDraft: true })}
                 onSticker={(body) => void studio.send(body, { image: false, web: false, ask: false, scenario:false })}
                 onCall={() => { stopVoice(); setVoiceCall(true); }}
                 captureFiles={!circle}

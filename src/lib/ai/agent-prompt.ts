@@ -104,7 +104,7 @@ const cap = (value: string, limit: number) => value.slice(0, Math.max(0, limit))
  * editorial voice, but not those protocols. Context and optional style go first
  * when space runs out. Every section is still one upstream system message.
  */
-export function buildSystemPrompt(input: PromptInput): { text: string; cut: boolean; limit: number } {
+export function buildSystemPrompt(input: PromptInput): { text: string; cut: boolean; limit: number; engineeringStart: number; engineeringEnd: number } {
   const rawRole = trim(input.catalogPrompt);
   const role = cap(rawRole, MAX_MODEL_ROLE);
   const scenario = header("Обязательный протокол сценария", trim(input.scenario));
@@ -143,5 +143,6 @@ export function buildSystemPrompt(input: PromptInput): { text: string; cut: bool
     parts[index] = part.length <= overflow + 2 ? "" : cap(part, part.length - overflow);
     cut = true;
   }
-  return { text: join(parts), cut, limit };
+  const engineeringStart = join(parts.slice(0, 5)).length + 2;
+  return { text: join(parts), cut, limit, engineeringStart, engineeringEnd: engineeringStart + parts[5].length };
 }

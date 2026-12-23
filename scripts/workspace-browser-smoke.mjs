@@ -47,6 +47,7 @@ for (const width of [320, 390, 768, 1440]) {
     await page.locator("#composer").fill("Привет");
     await call.waitFor({ state: "detached" });
     await page.locator("#composer").fill("");
+    assert.equal(await page.getByRole("button", { name: /Диктовать текст/ }).filter({ visible: true }).count(), 1, "one dictation button");
 
     // A finished guest conversation, stored exactly as the app stores it.
     await page.evaluate(async ([a, b]) => {

@@ -133,6 +133,12 @@ async function putFile(
   return diskPath(rows[0].id);
 }
 
+/** Store server-generated speech through the same owner/quota checks as other voice files. */
+export async function storeDiskVoice(userId: string, bytes: Uint8Array): Promise<string | "full" | null> {
+  if (bytes.length < 48 || bytes.length > AUDIO_MAX) return null;
+  return putFile(userId, `vvvion-voice-${new Date().toISOString().replace(/[:.]/g, "-")}.ogg`, "audio/ogg", "audio", bytes);
+}
+
 export async function storeDiskImage(userId: string, dataUrl: string): Promise<string | "full" | null> {
   const match = /^data:(image\/[a-z0-9.+-]+);base64,([a-z0-9+/_=\s-]+)$/i.exec(dataUrl.trim());
   if (!match) return null;

@@ -40,6 +40,7 @@ import { Route as ApiTelegramRouteImport } from './routes/api/telegram'
 import { Route as ApiTipsRouteImport } from './routes/api/tips'
 import { Route as ApiTranscribeRouteImport } from './routes/api/transcribe'
 import { Route as ApiTtsRouteImport } from './routes/api/tts'
+import { Route as ApiVoiceStudioRouteImport } from './routes/api/voice-studio'
 import { Route as ApiVpnAgentRouteImport } from './routes/api/vpn-agent'
 import { Route as AppSplatRouteImport } from './routes/app/$'
 import { Route as BTokenRouteImport } from './routes/b/$token'
@@ -280,6 +281,11 @@ const ApiTranscribeRoute = ApiTranscribeRouteImport.update({
 const ApiTtsRoute = ApiTtsRouteImport.update({
   id: '/api/tts',
   path: '/api/tts',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiVoiceStudioRoute = ApiVoiceStudioRouteImport.update({
+  id: '/api/voice-studio',
+  path: '/api/voice-studio',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiVpnAgentRoute = ApiVpnAgentRouteImport.update({
@@ -754,6 +760,7 @@ export interface FileRoutesByFullPath {
   '/api/tips': typeof ApiTipsRoute
   '/api/transcribe': typeof ApiTranscribeRoute
   '/api/tts': typeof ApiTtsRoute
+  '/api/voice-studio': typeof ApiVoiceStudioRoute
   '/api/vpn-agent': typeof ApiVpnAgentRoute
   '/app/$': typeof AppSplatRoute
   '/b/$token': typeof BTokenRoute
@@ -873,6 +880,7 @@ export interface FileRoutesByTo {
   '/api/tips': typeof ApiTipsRoute
   '/api/transcribe': typeof ApiTranscribeRoute
   '/api/tts': typeof ApiTtsRoute
+  '/api/voice-studio': typeof ApiVoiceStudioRoute
   '/api/vpn-agent': typeof ApiVpnAgentRoute
   '/app/$': typeof AppSplatRoute
   '/b/$token': typeof BTokenRoute
@@ -993,6 +1001,7 @@ export interface FileRoutesById {
   '/api/tips': typeof ApiTipsRoute
   '/api/transcribe': typeof ApiTranscribeRoute
   '/api/tts': typeof ApiTtsRoute
+  '/api/voice-studio': typeof ApiVoiceStudioRoute
   '/api/vpn-agent': typeof ApiVpnAgentRoute
   '/app/$': typeof AppSplatRoute
   '/b/$token': typeof BTokenRoute
@@ -1114,6 +1123,7 @@ export interface FileRouteTypes {
     | '/api/tips'
     | '/api/transcribe'
     | '/api/tts'
+    | '/api/voice-studio'
     | '/api/vpn-agent'
     | '/app/$'
     | '/b/$token'
@@ -1233,6 +1243,7 @@ export interface FileRouteTypes {
     | '/api/tips'
     | '/api/transcribe'
     | '/api/tts'
+    | '/api/voice-studio'
     | '/api/vpn-agent'
     | '/app/$'
     | '/b/$token'
@@ -1352,6 +1363,7 @@ export interface FileRouteTypes {
     | '/api/tips'
     | '/api/transcribe'
     | '/api/tts'
+    | '/api/voice-studio'
     | '/api/vpn-agent'
     | '/app/$'
     | '/b/$token'
@@ -1472,6 +1484,7 @@ export interface RootRouteChildren {
   ApiTipsRoute: typeof ApiTipsRoute
   ApiTranscribeRoute: typeof ApiTranscribeRoute
   ApiTtsRoute: typeof ApiTtsRoute
+  ApiVoiceStudioRoute: typeof ApiVoiceStudioRoute
   ApiVpnAgentRoute: typeof ApiVpnAgentRoute
   AppSplatRoute: typeof AppSplatRoute
   BTokenRoute: typeof BTokenRoute
@@ -1747,6 +1760,13 @@ declare module '@tanstack/react-router' {
       path: '/api/tts'
       fullPath: '/api/tts'
       preLoaderRoute: typeof ApiTtsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/voice-studio': {
+      id: '/api/voice-studio'
+      path: '/api/voice-studio'
+      fullPath: '/api/voice-studio'
+      preLoaderRoute: typeof ApiVoiceStudioRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/vpn-agent': {
@@ -2604,6 +2624,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiTipsRoute: ApiTipsRoute,
   ApiTranscribeRoute: ApiTranscribeRoute,
   ApiTtsRoute: ApiTtsRoute,
+  ApiVoiceStudioRoute: ApiVoiceStudioRoute,
   ApiVpnAgentRoute: ApiVpnAgentRoute,
   AppSplatRoute: AppSplatRoute,
   BTokenRoute: BTokenRoute,

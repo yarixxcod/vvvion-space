@@ -3,7 +3,8 @@ import { readFreeChatQuota, type FreeChatQuota } from "./free-chat-quota";
 import { isChatReaction, type ChatReaction } from "./question-like";
 import type { ReasoningChoice } from "@/lib/ai/reasoning";
 import { cleanSearchSummary, type SearchSummary } from "./search-types";
-import type { ChatTurn, Source, Usage } from "@/lib/ai/types";
+import type { ChatFile, ChatTurn, Source, Usage } from "@/lib/ai/types";
+import { isDiskPath } from "@/lib/social/disk-path";
 import { getBearerToken } from "@/lib/auth/client";
 
 export type StreamPayload = {
@@ -30,6 +31,7 @@ export type StreamPayload = {
   personaId?: string;
   toolNote?: string;
   stickerReplies?: boolean;
+  voiceReplies?: "off" | "auto";
   timeZone?: string;
   mcp?: string[];
   diskAccess?: boolean;
@@ -42,6 +44,7 @@ type Handlers = {
   signal: AbortSignal;
   onDelta: (text: string) => void;
   onReaction?: (reaction: ChatReaction) => void;
+  onVoice?: (file: ChatFile) => void;
   onReason?: (text: string) => void;
   onUsage: (usage: Usage) => void;
   onLimit?: (remainingPct: number) => void;
@@ -150,7 +153,7 @@ function parseEvent(raw: string, handlers: Handlers) {
     else if (line.startsWith("data:")) data += line.slice(5).trim();
   }
   if (!data) return;
-  let json: { reaction?: unknown; text?: string; message?: string; detail?: string; kind?: unknown; terminal?: boolean; usage?: Usage; truncated?: boolean; url?: string; sources?: Source[]; search?: SearchSummary; remainingPct?: number; id?: string; tool?: string; label?: string; status?: "running" | "done" | "error"; entries?: string[]; revision?: number };
+  let json: { file?: ChatFile; reaction?: unknown; text?: string; message?: string; detail?: string; kind?: unknown; terminal?: boolean; usage?: Usage; truncated?: boolean; url?: string; sources?: Source[]; search?: SearchSummary; remainingPct?: number; id?: string; tool?: string; label?: string; status?: "running" | "done" | "error"; entries?: string[]; revision?: number };
   try {
     json = JSON.parse(data) as typeof json;
   } catch {
@@ -159,6 +162,9 @@ function parseEvent(raw: string, handlers: Handlers) {
   if (!json || typeof json !== "object") return;
   if (event === "delta" && json.text) handlers.onDelta(json.text);
   else if (event === "reaction" && isChatReaction(json.reaction)) handlers.onReaction?.(json.reaction);
+  else if (event === "voice" && json.file?.kind === "audio" && json.file.mime === "audio/ogg" && typeof json.file.url === "string" && isDiskPath(json.file.url) &&
+      typeof json.file.id === "string" && Number.isSafeInteger(json.file.size) && json.file.size! > 0 && json.file.size! <= 2 * 1024 * 1024)
+    handlers.onVoice?.({ id: json.file.id, name: "voice.ogg", mime: "audio/ogg", kind: "audio", size: json.file.size, url: json.file.url });
   else if (event === "reason" && json.text) handlers.onReason?.(json.text);
   else if (event === "usage" && json.usage) handlers.onUsage(json.usage);
   else if (event === "limit" && typeof json.remainingPct === "number") handlers.onLimit?.(json.remainingPct);

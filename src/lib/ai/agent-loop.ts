@@ -378,6 +378,7 @@ export async function runAgentLoop(options: {
   split: (body: Record<string, unknown>) => { text: string; reason: string };
   calls: (body: Record<string, unknown>) => Call[];
   usage: (body: unknown) => AgentUsage | undefined;
+  onUsage?: (usage: AgentUsage | undefined, payload: Record<string, unknown>) => void;
   signal: AbortSignal;
   writeRequested?: boolean;
   filesRequested?: boolean;
@@ -546,9 +547,8 @@ export async function runAgentLoop(options: {
           const fit = fitAgentRequest(compact, undefined, contextWindow, budget - billed, limit, 1);
           if (fit.output < 256) continue;
           try {
-            const result = await (options.sendCloseout ?? options.send)({
-              ...base, stream: false, messages: fit.messages, max_tokens: fit.output,
-            });
+            const request = { ...base, stream: false, messages: fit.messages, max_tokens: fit.output };
+            const result = await (options.sendCloseout ?? options.send)(request);
             if (result.failed) {
               await result.response.body?.cancel().catch(() => undefined);
               if (result.blocked) throw new ProviderReplyDenied();
@@ -558,6 +558,7 @@ export async function runAgentLoop(options: {
             const parsed = await result.response.json() as Record<string, unknown>;
             const spent = options.usage(parsed.usage);
             recordUsage(spent);
+            options.onUsage?.(spent, request);
             const answer = options.split(parsed).text.trim();
             if (answer && (acceptedReplyFinish(finishReason(parsed)) || replyHitLimit(parsed)) && !options.calls(parsed).length && !embeddedToolCalls(answer).length) {
               const text = partial && !answer.startsWith(partial.trim()) ? partial + "\n\n" + answer : answer;
@@ -649,6 +650,7 @@ export async function runAgentLoop(options: {
     options.onStep?.(attempt.secret);
     const spent = options.usage(parsed.usage);
     recordUsage(spent);
+    options.onUsage?.(spent, sent);
     const parts = options.split(parsed);
     // DeepSeek requires its exact reasoning_content back with subsequent tool requests.
     const choice = Array.isArray(parsed.choices) ? parsed.choices[0] : null;
