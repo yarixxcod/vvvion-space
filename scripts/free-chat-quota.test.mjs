@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 import ts from "typescript";
+import * as diskPath from "../src/lib/social/disk-path.ts";
 import * as plan from "../src/lib/social/ai-plan.ts";
 import * as chatFailure from "../src/lib/ai/chat-response-failure.ts";
 import { freeQuotaTime, readFreeChatQuota } from "../src/lib/ai/free-chat-quota.ts";
@@ -99,6 +100,7 @@ test("typed free limit is separate from provider rate limits and malformed times
     "./question-like": {},
     "./search-types": {},
     "@/lib/auth/client": { getBearerToken: () => "" },
+    "@/lib/social/disk-path": diskPath,
   });
   const body = { message: "Лимит", quota: { resetAt: Date.now() + 60_000 } };
   const request = () => stream.streamChat({}, { signal: new AbortController().signal });
