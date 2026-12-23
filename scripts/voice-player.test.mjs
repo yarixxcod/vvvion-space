@@ -7,7 +7,7 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 const nativeRequire = createRequire(import.meta.url);
 const module = { exports: {} };
-const require = (name) => name === "@/lib/lang" ? { useTx: () => (translations) => translations.ru } :
+const require = (name) => name === "./spinner" ? { Spinner: () => null } : name === "@/lib/lang" ? { useTx: () => (translations) => translations.ru } :
   name === "@/lib/utils" ? { cn: (...values) => values.filter(Boolean).join(" ") } : nativeRequire(name);
 const compiled = ts.transpileModule(readFileSync("src/components/yaronetic/voice-player.tsx", "utf8"), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 },
