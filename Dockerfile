@@ -35,10 +35,15 @@ COPY --from=build /app/scripts/check-tanstack-security.mjs ./scripts/check-tanst
 COPY package.json package-lock.json ./
 RUN if [ -n "$NPM_REGISTRY" ]; then npm config set registry "$NPM_REGISTRY"; fi \
   && npm ci --omit=dev
+# Nitro bundles PGlite's JavaScript but can omit its adjacent binary assets.
+RUN set -e; out=/app/.output/server/_libs; mkdir -p "$out"; \
+    for f in /app/node_modules/@electric-sql/pglite/dist/*.wasm /app/node_modules/@electric-sql/pglite/dist/*.data /app/node_modules/@electric-sql/pglite/dist/*.tar.gz; do \
+      [ -f "$f" ] || continue; [ -s "$out/${f##*/}" ] || cp -- "$f" "$out/"; \
+    done; test -s "$out/pglite.data"
 # Verify the final image can load the migrator without a database or secrets.
 RUN node scripts/check-tanstack-security.mjs && node scripts/migrate.mjs
 RUN apt-get update \
-  && apt-get install -y --no-install-recommends ca-certificates \
+  && apt-get install -y --no-install-recommends ca-certificates ffmpeg \
   && rm -rf /var/lib/apt/lists/*
 EXPOSE 8080
 CMD ["sh", "-c", "i=0; until node scripts/migrate.mjs; do i=$((i+1)); if [ \"$i\" -ge 15 ]; then exit 1; fi; sleep 2; done; exec node .output/server/index.mjs"]

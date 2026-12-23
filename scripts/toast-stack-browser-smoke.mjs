@@ -7,6 +7,7 @@ const root = new URL(checkedUrl(process.argv[2] || "http://127.0.0.1:8080/"));
 assert.ok(["localhost", "127.0.0.1", "::1", "[::1]"].includes(root.hostname));
 for (const [width, theme] of [
   [320, "dark"],
+  [390, "light"],
   [1280, "light"],
 ]) {
   const browser = await chromium.launch({
@@ -69,7 +70,11 @@ for (const [width, theme] of [
         const row = await popup("Third").boundingBox();
         const title = await popup("Third").locator(".vv-notice-title").boundingBox();
         const action = await undo.boundingBox();
-        assert.ok(row && title && action && row.y > 480 && row.height <= 62);
+        const header = await page.locator("[data-chat-header]").boundingBox();
+        const composer = await page.locator(".composer-dock").boundingBox();
+        assert.ok(row && title && action && row.height <= 62);
+        assert.ok(header && composer && row.y >= header.y + header.height + 8);
+        assert.ok(row.y + row.height < composer.y, "notice stays above the composer");
         assert.ok(action.x > title.x && action.height >= 44, "one-row action remains touch sized");
         const close = await popup("Third")
           .getByRole("button", { name: "Закрыть уведомление" })
@@ -107,6 +112,21 @@ for (const [width, theme] of [
       await page.evaluate(() => window.dispatchEvent(new Event("vvvion:network-notice")));
       await popup("Не удалось связаться с сервером.").waitFor();
       assert.equal(await popup("Не удалось связаться с сервером.").count(), 1);
+      if (width < 500) {
+        await page.locator("#composer").focus();
+        // Simulate a keyboard covering the lower part of the visual viewport.
+        await page.evaluate(() => {
+          const visual = window.visualViewport;
+          Object.defineProperty(visual, "height", { configurable: true, value: 330 });
+          visual.dispatchEvent(new Event("resize"));
+        });
+        await page.waitForFunction(() => document.querySelectorAll(".vv-notice").length === 1);
+        const rail = await stack.locator(".vv-notice").boundingBox();
+        const header = await page.locator("[data-chat-header]").boundingBox();
+        assert.ok(rail && header && rail.y >= header.y + header.height + 8);
+        assert.ok(rail.y + rail.height < 330, "notice does not enter the keyboard area");
+        assert.equal(await page.locator("#composer").evaluate((node) => node === document.activeElement), true);
+      }
     } finally {
       await page.close();
     }
@@ -115,5 +135,5 @@ for (const [width, theme] of [
   }
 }
 console.log(
-  "Toast stack: dark/light, 320px and desktop, no overlap, FIFO, timed & manual dismissal, action buttons and network copy.",
+  "Toast stack: dark/light, 320px, 390px and desktop, no overlap with header/composer/keyboard, FIFO, timed & manual dismissal, action buttons and network copy.",
 );

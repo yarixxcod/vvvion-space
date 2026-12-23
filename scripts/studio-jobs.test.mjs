@@ -8,8 +8,8 @@ import ts from "typescript";
 const require = createRequire(import.meta.url);
 const pg = new PGlite();
 await pg.exec('create table "user"(id text primary key)');
-await pg.exec(readFileSync("migrations/0099_studio_artifacts.sql", "utf8"));
-await pg.exec(readFileSync("migrations/0099_studio_artifacts.sql", "utf8"));
+await pg.exec(readFileSync("migrations/0100_studio_artifacts.sql", "utf8"));
+await pg.exec(readFileSync("migrations/0100_studio_artifacts.sql", "utf8"));
 await pg.exec(`insert into "user" values ('anna'), ('boris'), ('root')`);
 const over = (db) => async (strings, ...values) =>
   (await db.query(strings.reduce((text, part, i) => text + part + (i < values.length ? `$${i + 1}` : ""), ""), values)).rows;

@@ -1,3 +1,4 @@
+import { readVoiceReplies, writeVoiceReplies } from "@/lib/ai/voice-reply";
 import { ASSISTANT_NAME_LIMIT, cleanAssistantName } from "@/lib/ai/assistant-name";
 import { DEFAULT_NAME } from "@/lib/ai/defaults";
 import { MemoryPanel } from "@/components/yaronetic/memory-panel";
@@ -6,7 +7,7 @@ import { readAgentPrefs, writeAgentPrefs, type AgentPrefs } from "@/lib/ai/agent
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import * as AlertDialog from "@radix-ui/react-alert-dialog";
 import * as Dialog from "@radix-ui/react-dialog";
-import { Check, Plug, Search, Smile, Sparkles, X } from "lucide-react";
+import { AudioLines, Check, Plug, Search, Smile, Sparkles, X } from "lucide-react";
 import { pushBackLayer } from "@/lib/app-back";
 import { FACE_VARIANTS, ModelFace, type FaceVariant, type FaceMood } from "@/components/yaronetic/model-face";
 import { SEARCH_ENGINES, type SearchEngine } from "@/lib/ai/search-engine";
@@ -140,6 +141,7 @@ export function SettingsDialog({
               <p className="mt-1.5 px-1 text-[13px] text-muted">{tx({ ru: "Проверенные подключения и выбор инструментов хранятся в аккаунте.", en: "Verified connections and tool choices are saved to your account.", kk: "Тексерілген қосылымдар мен құрал таңдауы есептік жазбаңызда сақталады." })}</p>
             </div>
             <MemoryPanel chatId={chatId} />
+            <VoiceReplySetting key={nameAccount || "guest"} userId={nameAccount} open={open} />
             <AgentAccess />
             {onEditInterests ? (
               <div className="mt-4 rounded-2xl border border-line px-3 py-3">
@@ -196,6 +198,38 @@ export function SettingsDialog({
       </Dialog.Portal>
     </Dialog.Root>
   );
+}
+
+function VoiceReplySetting({ userId, open }: { userId: string | null; open: boolean }) {
+  const tx = useTx();
+  const [enabled, setEnabled] = useState(() => readVoiceReplies(userId) === "auto");
+  const [ready, setReady] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (!open || !userId) return;
+    setEnabled(readVoiceReplies(userId) === "auto");
+    const controller = new AbortController();
+    setReady(null);
+    void fetch("/api/tts", {cache:"no-store", credentials:"same-origin", signal:controller.signal})
+      .then(async response => { const row = await response.json(); if (!controller.signal.aborted) setReady(response.ok && row.ready === true); })
+      .catch(() => { if (!controller.signal.aborted) setReady(false); });
+    return () => controller.abort();
+  }, [userId, open]);
+  return <section className="vv-account-settings-group mt-4 p-3 sm:p-4">
+    <div className="flex items-start gap-3">
+      <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-accent/10 text-accent"><AudioLines className="size-5" /></span>
+      <div className="min-w-0 flex-1">
+        <h3 className="text-sm font-semibold">{tx({ru:"Живые голосовые ответы",en:"Natural voice replies",kk:"Табиғи дауыстық жауаптар"})}</h3>
+        <p className="mt-1 text-xs leading-relaxed text-muted">{tx({ru:"ИИ сам выбирает, когда короткое голосовое звучит уместнее. Аудио синтезируется служебной моделью из текста ответа, без автопроигрывания.",en:"AI decides when an occasional short voice reply fits. Audio is synthesized from the reply by the configured voice model, without autoplay.",kk:"ЖИ қысқа дауыстық жауаптың қай кезде орынды екенін таңдайды. Аудио жауап мәтінінен жасалады, автоматты түрде ойнатылмайды."})}</p>
+      </div>
+      <button type="button" role="switch" aria-label={tx({ru:"Автоматические голосовые ответы",en:"Automatic voice replies",kk:"Автоматты дауыстық жауаптар"})} aria-checked={enabled} disabled={!userId}
+        onClick={() => { if (!userId) return; const next = !enabled; writeVoiceReplies(userId, next ? "auto" : "off"); setEnabled(readVoiceReplies(userId) === "auto"); }}
+        className={cn("press relative h-7 w-12 shrink-0 rounded-full border transition-colors disabled:opacity-40",enabled?"border-accent bg-accent":"border-line bg-subtle")}>
+        <span className={cn("absolute top-1/2 size-5 -translate-y-1/2 rounded-full bg-fg transition-[left]",enabled?"left-[calc(100%-1.375rem)] bg-accent-fg":"left-0.5")} />
+      </button>
+    </div>
+    {userId && ready === false && <p role="status" className="mt-2 text-xs text-faint">{tx({ru:"Служебная TTS-модель пока недоступна, ответы останутся текстовыми.",en:"The configured TTS service is unavailable. Replies will remain text.",kk:"TTS қызметі әзірге қолжетімсіз, жауаптар мәтін күйінде қалады."})}</p>}
+    {!userId && <p className="mt-2 text-xs text-faint">{tx({ru:"Войдите в аккаунт, чтобы включить.",en:"Sign in to enable.",kk:"Қосу үшін аккаунтқа кіріңіз."})}</p>}
+  </section>;
 }
 
 function ClearLocal({ onClear }: { onClear: () => Promise<void> | void }) {

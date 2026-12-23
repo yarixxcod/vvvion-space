@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 import ts from "typescript";
+import * as diskPath from "../src/lib/social/disk-path.ts";
 import * as plan from "../src/lib/social/ai-plan.ts";
 import * as chatFailure from "../src/lib/ai/chat-response-failure.ts";
 import { freeQuotaTime, readFreeChatQuota } from "../src/lib/ai/free-chat-quota.ts";
@@ -35,7 +36,7 @@ async function fixture(t) {
     create table usage_policy (id integer primary key, daily_requests int, daily_tokens int);
     insert into usage_policy values (1, null, null);
   `);
-  for (const file of ["0008_attempts.sql","0015_profile_limits.sql","0019_bank.sql","0045_wallet_pay.sql","0097_ai_plan_limits.sql"]) {
+  for (const file of ["0008_attempts.sql","0015_profile_limits.sql","0019_bank.sql","0045_wallet_pay.sql","0097_ai_plan_limits.sql","0099_chat_attempt_quota_tokens.sql"]) {
     await db.exec(readFileSync("migrations/" + file, "utf8"));
   }
   const sql = sqlFor(db);
@@ -99,6 +100,7 @@ test("typed free limit is separate from provider rate limits and malformed times
     "./question-like": {},
     "./search-types": {},
     "@/lib/auth/client": { getBearerToken: () => "" },
+    "@/lib/social/disk-path": diskPath,
   });
   const body = { message: "Лимит", quota: { resetAt: Date.now() + 60_000 } };
   const request = () => stream.streamChat({}, { signal: new AbortController().signal });

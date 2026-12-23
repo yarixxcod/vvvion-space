@@ -1,3 +1,4 @@
+import { VoicePlayer, isVoiceAudio } from "./voice-player";
 import { SectionUnavailable } from "@/components/yaronetic/section-unavailable";
 import { AgentThread } from "@/components/yaronetic/agent-thread";
 import { AGENT_ROOM_ID, readAgentProfile } from "@/lib/social/circle-agent";
@@ -9,7 +10,7 @@ import {setRoomMessageLike} from "@/lib/social/messenger";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import { SourcePicker } from "@/components/yaronetic/source-picker";
 import { sizeLabel, UploadMeter, type UploadView } from "@/components/yaronetic/upload-meter";
-import { ArrowDown, ArrowLeft, AudioLines, BookOpen, Check, Library, MessageCircle, Mic, Newspaper, Paperclip, Pause, Pin, Search, Send, Smile, UserPlus, Users, UsersRound, X } from "lucide-react";
+import { ArrowDown, ArrowLeft, AudioLines, BookOpen, Check, Library, MessageCircle, Mic, Newspaper, Paperclip, Pin, Search, Send, Smile, UserPlus, Users, UsersRound, X } from "lucide-react";
 import { CircleStories, type StoryFriend } from "./circle-stories";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { CircleMessageReactions } from "./circle-message-reactions";
@@ -1239,7 +1240,7 @@ export function Thread({ room, owner, onBack, outbox, canWrite, otherRooms, onRo
             const showDay = day && (!index || day !== threadDay(rendered[index - 1].createdAt));
             const code = stickerCode(message.body);
             const sticker = code && isKnownSticker(code) ? code : null;
-            const voice = message.files.find((file) => file.mime.startsWith("audio/") && !isMusicFile(file.name, file.mime));
+            const voice = message.files.find((file) => (isVoiceAudio(file.name, file.mime) || (file.mime.startsWith("audio/") && !isMusicFile(file.name, file.mime))));
             const rest = message.files.filter((file) => file !== voice);
             const clip = splitChat(message.body);
             const images = rest.filter((file) => file.mime.startsWith("image/"));
@@ -1628,6 +1629,9 @@ function Shot({ file, pile, style, onOpen }: { file: FileMeta; pile: boolean; st
 }
 
 function Attachment({ file, mine }: { file: FileMeta; mine: boolean }) {
+  return isVoiceAudio(file.name, file.mime) ? <VoiceNote file={file} mine={mine} /> : <FileAttachment file={file} mine={mine} />;
+}
+function FileAttachment({ file, mine }: { file: FileMeta; mine: boolean }) {
   const tx = useTx();
   const music = isMusicFile(file.name, file.mime);
   const video = file.mime.startsWith("video/");
@@ -1794,145 +1798,36 @@ function MegaCard({ id, mine }: { id: string; mine: boolean }) {
 
 function VoiceNote({ file, mine }: { file: FileMeta; mine: boolean }) {
   const tx = useTx();
-  const { url, pending, load } = useRoomFileUrl(file, true, Boolean(file.blob && file.size > AUTO_ATTACHMENT_BYTES));
-  const [playing, setPlaying] = useState(false);
-  const [at, setAt] = useState(0);
-  const [dur, setDur] = useState(0);
+  const { url, pending, failed, load } = useRoomFileUrl(file, true, Boolean(file.blob && file.size > AUTO_ATTACHMENT_BYTES));
   const [text, setText] = useState<string | null>(null);
   const [reading, setReading] = useState(false);
-  const [speed, setSpeed] = useState(1);
-  const [waveform, setWaveform] = useState<number[]>([]);
-  const audio = useRef<HTMLAudioElement | null>(null);
-  const waveRequest = useRef<AbortController | null>(null);
-
-  useEffect(() => () => { waveRequest.current?.abort(); }, [url]);
-
-  async function readWaveform() {
-    // Decode on demand, not for every loaded message. Large/imported audio uses a seek bar.
-    if (!url || file.size > 2_000_000 || waveRequest.current || typeof AudioContext === "undefined") return;
-    const controller = new AbortController();
-    waveRequest.current = controller;
-    let context: AudioContext | undefined;
-    try {
-      const response = await fetch(url, { signal: controller.signal });
-      if (!response.ok || Number(response.headers.get("content-length")) > 2_000_000) return;
-      const bytes = await response.arrayBuffer();
-      if (bytes.byteLength > 2_000_000 || controller.signal.aborted) return;
-      context = new AudioContext();
-      const source = (await context.decodeAudioData(bytes)).getChannelData(0);
-      const buckets = 24;
-      const peaks = Array.from({ length: buckets }, (_, index) => {
-        const from = Math.floor(source.length * index / buckets);
-        const to = Math.floor(source.length * (index + 1) / buckets);
-        const step = Math.max(1, Math.floor((to - from) / 96));
-        let peak = 0;
-        for (let i = from; i < to; i += step) peak = Math.max(peak, Math.abs(source[i]));
-        return peak;
-      });
-      const max = Math.max(1e-5, ...peaks);
-      if (!controller.signal.aborted) setWaveform(peaks.map(peak => Math.max(0.14, Math.sqrt(peak / max))));
-    } catch {
-      // Seeking and playback do not depend on waveform decoding.
-    } finally {
-      if (context) await context.close().catch(() => undefined);
-    }
-  }
-
-  function toggle() {
-    const node = audio.current;
-    if (!node) return;
-    if (node.paused) void node.play().catch(() => undefined);
-    else node.pause();
-  }
-
-  function cycleSpeed() {
-    const next = speed === 1 ? 1.5 : speed === 1.5 ? 2 : 1;
-    if (audio.current) audio.current.playbackRate = next;
-    setSpeed(next);
-  }
-
-  const shown = dur > 0 ? (playing || at > 0 ? at : dur) : 0;
-  const clock = `${Math.floor(shown / 60)}:${String(Math.floor(shown % 60)).padStart(2, "0")}`;
-  const progress = dur > 0 ? Math.min(1, at / dur) : 0;
+  const [error, setError] = useState(false);
 
   async function decode() {
-    if (!url || reading || text !== null) return;
+    if (!url || reading || text !== null || file.size > 8_000_000) return;
     setReading(true);
+    setError(false);
     try {
-      const blob = await fetch(url).then((res) => res.blob());
+      const response = await fetch(url, { signal: AbortSignal.timeout(25_000) });
+      if (!response.ok) throw new Error("audio");
+      const blob = await response.blob();
+      if (blob.size > 8_000_000) throw new Error("size");
       const body = new FormData();
-      body.set("file", new File([blob], file.name || "voice.webm", { type: blob.type || file.mime }));
-      const res = await fetch("/api/transcribe", { method: "POST", body, credentials: "same-origin" });
-      const json = (await res.json().catch(() => ({}))) as { text?: string; message?: string };
-      setText(res.ok && json.text?.trim() ? json.text.trim() : json.message || tx({ ru: "Не удалось распознать", en: "Could not transcribe", kk: "Мәтінге айналдыру мүмкін болмады" }));
-    } catch {
-      setText(tx({ ru: "Не удалось распознать", en: "Could not transcribe", kk: "Мәтінге айналдыру мүмкін болмады" }));
-    } finally {
-      setReading(false);
-    }
+      body.set("file", new File([blob], file.name || "voice.webm", { type: blob.type.startsWith("audio/") ? blob.type : file.mime.startsWith("audio/") ? file.mime : "audio/ogg" }));
+      const res = await fetch("/api/transcribe", { method: "POST", body, credentials: "same-origin", signal: AbortSignal.timeout(65_000) });
+      const json = (await res.json().catch(() => ({}))) as { text?: string };
+      if (!res.ok || !json.text?.trim()) throw new Error("transcription");
+      setText(json.text.trim());
+    } catch { setError(true); }
+    finally { setReading(false); }
   }
 
-  return (
-    <div className="w-60 max-w-full py-1" data-no-swipe>
-    <div className="flex items-center gap-1.5">
-      <button
-        type="button"
-        className={cn(
-          "grid size-9 shrink-0 place-items-center rounded-full",
-          mine ? "bg-accent-fg text-accent" : "bg-accent text-accent-fg",
-        )}
-        aria-label={!url ? tx({ ru: "Загрузить голосовое", en: "Load voice note", kk: "Дауыстық хабарламаны жүктеу" }) : playing ? tx({ ru: "Пауза", en: "Pause", kk: "Кідірту" }) : tx({ ru: "Слушать", en: "Play", kk: "Тыңдау" })}
-        disabled={pending}
-        onClick={url ? toggle : load}
-      >
-        {playing ? <Pause className="size-4" /> : <Mic className="size-4" />}
-      </button>
-      <label className="relative grid min-h-9 min-w-0 flex-1 items-center">
-        {waveform.length ? <span className="pointer-events-none flex h-5 min-w-0 items-center gap-px" aria-hidden>
-          {waveform.map((peak, index) => <span key={index} className={cn("h-full min-w-px flex-1 rounded-full bg-current", index / waveform.length >= progress && "opacity-25")} style={{ height: `${peak * 100}%` }} />)}
-        </span> : <span className="pointer-events-none block h-1 w-full overflow-hidden rounded-full bg-current/20" aria-hidden>
-          <span className="block h-full rounded-full bg-current" style={{ width: `${progress * 100}%` }} />
-        </span>}
-        <input type="range" className="absolute inset-0 size-full cursor-pointer opacity-0 focus-visible:opacity-100"
-          aria-label={tx({ ru: "Позиция воспроизведения", en: "Playback position", kk: "Ойнату орны" })}
-          min={0} max={dur || 1} step={0.05} value={Math.min(at, dur)} disabled={!dur}
-          onChange={(event) => {
-            const position = Number(event.currentTarget.value);
-            if (audio.current) audio.current.currentTime = position;
-            setAt(position);
-          }} />
-      </label>
-      <span className="shrink-0 text-right text-[11px] tabular-nums opacity-80">{clock}</span>
-      <button type="button" className="min-h-9 shrink-0 rounded-lg px-1 text-xs tabular-nums opacity-80 hover:bg-current/10"
-        disabled={!url} aria-label={tx({ ru: `Скорость: ${speed}×`, en: `Playback speed: ${speed}×`, kk: `Жылдамдық: ${speed}×` })} onClick={cycleSpeed}>{speed}×</button>
-      {url ? (
-        <audio
-          ref={audio}
-          src={url}
-          preload="metadata"
-          onPlay={() => { setPlaying(true); void readWaveform(); }}
-          onPause={() => setPlaying(false)}
-          onEnded={() => {
-            setPlaying(false);
-            setAt(0);
-          }}
-          onTimeUpdate={(event) => setAt(event.currentTarget.currentTime)}
-          onDurationChange={(event) => {
-            const value = event.currentTarget.duration;
-            if (Number.isFinite(value) && value > 0) setDur(value);
-          }}
-          onLoadedMetadata={(event) => {
-            const value = event.currentTarget.duration;
-            if (Number.isFinite(value) && value > 0) setDur(value);
-          }}
-        />
-      ) : null}
-    </div>
-    <button type="button" className="press mt-1 max-w-full text-left text-xs leading-snug opacity-80" disabled={!url || reading || text !== null} onClick={() => void decode()}>
-      {reading ? tx({ ru: "Расшифровка…", en: "Transcribing…", kk: "Мәтінге айналдырылуда…" }) : text === null ? tx({ ru: "Расшифровать", en: "Transcribe", kk: "Мәтінге айналдыру" }) : text}
-    </button>
-    </div>
-  );
+  return <div className="w-full min-w-0 max-w-[21rem] py-1" data-no-swipe>
+    {url ? <VoicePlayer src={url} name={file.name} bytes={file.size} mine={mine} /> : <button type="button" className={chip(mine)} onClick={load} disabled={pending}><AudioLines className="size-4 shrink-0" />{pending ? tx({ru:"Загружаю…",en:"Loading…",kk:"Жүктелуде…"}) : failed ? tx({ru:"Повторить загрузку",en:"Retry download",kk:"Қайта жүктеу"}) : tx({ru:"Загрузить голосовое",en:"Load voice note",kk:"Дауыстық хабарламаны жүктеу"})}</button>}
+    {url && file.size <= 8_000_000 && <button type="button" className="press mt-1 min-h-8 max-w-full text-left text-xs leading-snug opacity-80" disabled={reading || text !== null} onClick={() => void decode()}>
+      {reading ? tx({ru:"Расшифровка…",en:"Transcribing…",kk:"Мәтінге айналдырылуда…"}) : text !== null ? text : error ? tx({ru:"Повторить расшифровку",en:"Retry transcription",kk:"Қайталап көру"}) : tx({ru:"Расшифровать",en:"Transcribe",kk:"Мәтінге айналдыру"})}
+    </button>}
+  </div>;
 }
 
 function mimeType() {

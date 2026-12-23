@@ -5,6 +5,7 @@ import { useTx } from "@/lib/lang";
 import { isNetworkError, NETWORK_NOTICE } from "@/lib/load-error";
 
 const MAX_VISIBLE = 3;
+const MOBILE_NOTICES = "(max-width: 640px), (pointer: coarse) and (max-height: 500px)";
 const DEFAULT_DURATION = 3200;
 const NETWORK_TOAST_ID = "vvvion:network";
 
@@ -79,7 +80,6 @@ function Popup({ item, closeLabel }: { item: Notice; closeLabel: string }) {
     <li
       className="vv-notice"
       data-kind={item.type || "info"}
-      data-position={item.position}
       data-testid={item.testId}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
@@ -127,30 +127,51 @@ export function ToastStack() {
   const { toasts } = useSonner();
   const handled = useRef(new Set<Notice["id"]>());
   const rail = useRef<HTMLElement>(null);
+  const [compact, setCompact] = useState(false);
+  const hasNotices = toasts.length > 0;
   useEffect(() => {
+    if (!hasNotices) return;
     const viewport = window.visualViewport;
-    if (!viewport) return;
+    const mobile = window.matchMedia(MOBILE_NOTICES);
     let frame = 0;
     const sync = () => {
       if (frame) return;
       frame = window.requestAnimationFrame(() => {
         frame = 0;
-        const hidden =
-          viewport.scale === 1
-            ? Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop)
-            : 0;
-        rail.current?.style.setProperty("--vv-notice-keyboard", Math.round(hidden) + "px");
+        if (!mobile.matches) {
+          setCompact(false);
+          return;
+        }
+        const atNormalScale = viewport && viewport.scale === 1;
+        const top = atNormalScale ? viewport.offsetTop : 0;
+        const bottom = top + (atNormalScale ? viewport.height : window.innerHeight);
+        const headerBottom = document.querySelector("[data-chat-header]")?.getBoundingClientRect().bottom;
+        const composerTop = document.querySelector(".composer-dock")?.getBoundingClientRect().top;
+        const start = Math.max(top, headerBottom ?? top);
+        // Cap the rail above the composer even with long drafts or a short keyboard viewport.
+        const end = composerTop === undefined ? bottom : Math.min(bottom, composerTop);
+        const room = Math.max(0, end - start);
+        rail.current?.style.setProperty("--vv-notice-anchor", Math.ceil(start) + "px");
+        rail.current?.style.setProperty("--vv-notice-room", Math.floor(room) + "px");
+        setCompact(room < 360);
       });
     };
-    viewport.addEventListener("resize", sync);
-    viewport.addEventListener("scroll", sync);
+    const observer = new ResizeObserver(sync);
+    for (const element of document.querySelectorAll(".app-root, [data-chat-header], .composer-dock")) {
+      observer.observe(element);
+    }
+    window.addEventListener("resize", sync);
+    viewport?.addEventListener("resize", sync);
+    viewport?.addEventListener("scroll", sync);
     sync();
     return () => {
-      viewport.removeEventListener("resize", sync);
-      viewport.removeEventListener("scroll", sync);
+      observer.disconnect();
+      window.removeEventListener("resize", sync);
+      viewport?.removeEventListener("resize", sync);
+      viewport?.removeEventListener("scroll", sync);
       window.cancelAnimationFrame(frame);
     };
-  }, []);
+  }, [hasNotices]);
   const rawNetworkNotices = toasts.filter(
     (item) =>
       item.id !== NETWORK_TOAST_ID &&
@@ -184,7 +205,7 @@ export function ToastStack() {
   const hiddenIds = new Set(rawNetworkNotices.map((item) => item.id));
   const visible = toasts
     .filter((item) => !hiddenIds.has(item.id))
-    .slice(-MAX_VISIBLE)
+    .slice(compact ? -1 : -MAX_VISIBLE)
     .reverse();
   const label = tx({ ru: "Уведомления", en: "Notifications", kk: "Хабарландырулар" });
   const closeLabel = tx({

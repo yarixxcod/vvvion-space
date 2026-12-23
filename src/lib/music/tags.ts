@@ -34,7 +34,7 @@ const GENRE = [
 ];
 
 export function isMusicFile(name: string, mime: string): boolean {
-  if (/^voice\./i.test(name)) return false;
+  if (/^(?:voice\.|vvvion-voice[.-])/i.test(name)) return false;
   const kind = mime.toLowerCase().split(";")[0]?.trim() ?? "";
   if (kind === "audio/webm") return false;
   if (/\.(mp3|m4a|aac|flac|wav|ogg|opus)$/i.test(name)) return true;

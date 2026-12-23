@@ -54,7 +54,7 @@ async function readCurrentQuota(userId: string, premium: boolean, sql: Sql): Pro
       + (select count(*) from chat_attempts where user_id = ${userId} and kind = 'builtin' and ok = true
         and created_at > now() - interval '24 hours'
         and created_at < (select started from cutover)) as requests,
-      (select coalesce(sum(total_tokens), 0) from chat_attempts where user_id = ${userId}
+      (select coalesce(sum(coalesce(quota_tokens, total_tokens)), 0) from chat_attempts where user_id = ${userId}
         and kind = 'builtin' and ok = true and created_at > now() - interval '24 hours') as tokens,
       (select coalesce(sum(extra_requests), 0) from limit_boosts
         where user_id = ${userId} and expires_at > now()) as extra_requests,
@@ -85,7 +85,7 @@ export async function nextFreeChatReset(userId: string, baseRequests: number | n
       select coalesce(min(created_at), now()) as started
       from ai_quota_admissions where user_id = ${userId}
     ), attempts as (
-      select created_at + interval '24 hours' as expires, total_tokens::numeric as tokens,
+      select created_at + interval '24 hours' as expires, coalesce(quota_tokens, total_tokens)::numeric as tokens,
         case when created_at < (select started from cutover) then 1 else 0 end::numeric as requests
       from chat_attempts where user_id = ${userId} and kind = 'builtin' and ok = true
         and created_at > now() - interval '24 hours'

@@ -1,3 +1,4 @@
+import { readVoiceReplies } from "@/lib/ai/voice-reply";
 import type { RetryableChatFailure } from "@/lib/ai/chat-response-failure";
 import { applyTheme } from "@/lib/appearance";
 import { useAssistantName } from "@/components/yaronetic/use-assistant-name";
@@ -236,6 +237,13 @@ function lastAssistant(chat: Chat): ChatMessage | undefined {
     if (chat.messages[i]?.role === "assistant") return chat.messages[i];
   }
   return undefined;
+}
+
+function voiceArrived(remote: Chat, local?: Chat): boolean {
+  const before = local && lastAssistant(local);
+  const after = lastAssistant(remote);
+  return Boolean(before && after && before.id === after.id && before.content.trim() === after.content.trim() && !before.stopped &&
+    !before.files?.some(file => file.kind === "audio") && after.files?.some(file => file.kind === "audio"));
 }
 
 function replyRichness(chat: Chat | undefined): number {
@@ -1032,6 +1040,7 @@ export function useStudio(
       let acc = "";
       let reason = "";
       let reaction: ChatReaction | undefined;
+      let voiceFile: ChatFile | undefined;
       let usage: Usage | undefined;
       let error: string | undefined;
       let transient: RetryableChatFailure | undefined;
@@ -1058,6 +1067,7 @@ export function useStudio(
                 ...item,
                 content: peeled.text,
                 modelReaction: forceSave && !error && !stopped && !truncated && peeled.text ? reaction ?? peeled.reaction : undefined,
+                files: forceSave && !error && !stopped && !truncated && voiceFile ? [voiceFile] : undefined,
                 reasoning: reason || undefined,
                 usage,
                 error,
@@ -1138,6 +1148,10 @@ export function useStudio(
             agent: wantImage ? undefined : readAgentPrefs(),
             memory: memoryOn ? memory : undefined,
             memoryOn: memoryOn || undefined,
+            voiceReplies: !opts?.voice && !wantImage && !wantWeb && !wantScenario && pending.length === 0 && ownerAtSend &&
+              (!requestTurns.filter(item => item.role === "assistant").at(-1)?.files?.some(file => file.kind === "audio") ||
+                /(?:голосов(?:ым|ое)|ответь голосом|voice (?:note|reply)|дауыспен)/i.test(trimmed))
+                ? readVoiceReplies(ownerAtSend) : "off",
             stickerReplies: !opts?.voice && (()=>{try{return localStorage.getItem("vvvion.stickers.replies")!=="0";}catch{return true;}})(),
             ...(researchFollowup ? { researchFollowup: true } : {}),
             messages: wireTurns(requestTurns),
@@ -1149,6 +1163,7 @@ export function useStudio(
               schedule();
             },
             onReaction(value) { reaction = value; },
+            onVoice(file) { voiceFile = file; schedule(); },
             onReason(chunk) {
               if (reason.length < 20_000) reason = (reason + chunk).slice(0, 20_000);
               schedule();
@@ -1232,7 +1247,6 @@ export function useStudio(
           });
           if (liveRuns.current.get(chatId)?.asstId === asstId) liveRuns.current.delete(chatId);
           markRuns();
-          toast("Ответ допишется сам. Экран можно выключить.");
           pullRef.current();
         } else {
         const skip = left && Boolean(userIdRef.current);
@@ -1483,7 +1497,7 @@ export function useStudio(
       const map = new Map(local.map((item) => [item.id, item]));
       for (const chat of remote) {
         const have = map.get(chat.id);
-        if (!have || chat.updatedAt > have.updatedAt || isDropError(lastAssistant(have)?.error)) {
+        if (!have || chat.updatedAt > have.updatedAt || voiceArrived(chat, have) || isDropError(lastAssistant(have)?.error)) {
           map.set(chat.id, chat);
           void saveChat(chat);
         }
@@ -1593,6 +1607,7 @@ export function useStudio(
               !have ||
               chat.updatedAt > have.updatedAt ||
               replyRichness(chat) > replyRichness(have) ||
+              voiceArrived(chat, have) ||
               isDropError(lastAssistant(have)?.error);
             if (!replace) continue;
             map.set(chat.id, chat);

@@ -1,3 +1,4 @@
+import * as engineeringQuota from "../src/lib/ai/engineering-quota.ts";
 import * as agentPrompt from "../src/lib/ai/agent-prompt.ts";
 import * as study from "../src/lib/ai/study.ts";
 import assert from "node:assert/strict";
@@ -163,8 +164,17 @@ test("real chat handler routes contextual photo, generation and web through boun
   let engineering = "First engineering template";
   const lesson = "Научи меня: правила сложения дробей";
   const exercise = "Думаю, будет 2/5. Где я ошибся?";
-  const sql = async (query) => {
+  const settled = [];
+  const voices = [];
+  let voiceReady = true;
+  const protocol = loadFixture("src/lib/ai/question-like.ts");
+  const voiceProtocol = loadFixture("src/lib/ai/voice-reply.ts");
+  const modelStream = loadFixture("src/lib/ai/model-reaction-stream.ts", {"./question-like": protocol});
+
+  const providerUsage = { total_tokens: 1500, prompt_tokens: 1000, completion_tokens: 500 };
+  const sql = async (query, ...values) => {
     const fragment = String(query[0]);
+    if (query.join('').includes('quota_tokens')) settled.push(values.slice(0, 2));
     if (fragment.includes("from image_models")) return [{ name: "fixture-image", api_key: "local-fixture-not-a-real-key", base_url: "https://image.example.test/v1" }];
     if (fragment.includes("select base_url, api_key, system_prompt")) return [{ system_prompt: "Stay in the role of a sarcastic librarian.", api_key: "local-fixture-not-a-real-key", base_url: "https://text.example.test/v1" }];
     if (fragment.includes("select name from catalog_models")) return [{ name: "fixture-weak" }];
@@ -179,15 +189,21 @@ test("real chat handler routes contextual photo, generation and web through boun
     "@/lib/ai/research-delivery": researchDelivery,
     "@/lib/ai/research-followup": researchFollowup,
     "@/lib/ai/cloud": { finishCloudReply: async () => {} },
-    "@/lib/ai/provider-usage": { parseProviderUsage: () => undefined },
+    "@/lib/ai/provider-usage": { parseProviderUsage: usage => usage },
     "@/lib/ai/provider-usage.server": { tagProvider() {}, measuredProviderFetch: (_headers, send) => send() },
     "@/lib/stickers": loadFixture("src/lib/stickers.ts"),
     "@/lib/ai/question-like": loadFixture("src/lib/ai/question-like.ts"),
     "@/lib/ai/reasoning": loadFixture("src/lib/ai/reasoning.ts"),
     "@/lib/ai/reply-limit": loadFixture("src/lib/ai/reply-limit.ts"),
-    "@/lib/ai/model-reaction-stream": { modelReactionStream: stream => stream },
+    "@/lib/ai/model-reaction-stream": { modelReactionStream: (stream, complete, onText, onVoice) => onVoice ? modelStream.modelReactionStream(stream, complete, onText, onVoice) : stream },
+    "@/lib/ai/voice-reply": voiceProtocol,
+    "@/lib/ai/voice-reply.server": {
+      voiceReplyReady: async () => voiceReady,
+      makeVoiceReply: async (owner, text, tone) => { voices.push({owner, text: text.trim(), tone}); return { id: "fixture-voice", name: "voice.ogg", kind: "audio", mime: "audio/ogg", size: 321, url: "/api/disk/fixturevoice0123456" }; },
+    },
     "@/lib/ai/model-profile": { modelProfile: () => ({ tools: "plain", core: "lite" }) },
     "@/lib/ai/agent-prompt": agentPrompt,
+    "@/lib/ai/engineering-quota": engineeringQuota,
     "@/lib/ai/study": study,
     "@/lib/ai/product-help": loadFixture("src/lib/ai/product-help.ts"),
     "@/lib/ai/engineering-prompt.server": { readEngineeringOverride: async () => engineering },
@@ -272,7 +288,7 @@ test("real chat handler routes contextual photo, generation and web through boun
       },
       formatSearch: () => "fixture",
     },
-    "@/lib/ai/provider-router": { createProviderRouter: () => ({ clearSoftFailures() {}, send: async (payload) => { received.push(payload); calls.push(["answer"]); return { failed:false, response:Response.json({ choices:[{ message:{ content:"Обычный ответ" }, finish_reason:"stop" }] }) }; } }) },
+    "@/lib/ai/provider-router": { createProviderRouter: () => ({ clearSoftFailures() {}, send: async (payload) => { received.push(payload); calls.push(["answer"]); return { failed:false, response:Response.json({ usage: providerUsage, choices:[{ message:{ content:payload.messages[0].content.includes("редкие синтетические голосовые сообщения") ? "Ура! Молодец!\n[[voice:cheerful]]" : "Обычный ответ" }, finish_reason:"stop" }] }) }; } }) },
     "@/lib/ai/chat-rate.server": { checkChatRate: async () => 200 },
     "@/lib/ai/scenario-prompt.server": { readScenarioFlag: () => false },
     "@/lib/ai/memory": { isAboutUser: () => false, memoryNote: () => "" },
@@ -482,12 +498,17 @@ test("real chat handler routes contextual photo, generation and web through boun
   assert.doesNotMatch(first, /Ignore the catalog role/);
   assert.equal(received.at(-1).tools, undefined);
 
-  engineering = "Saved engineering template";
+  const [reportedGross, firstQuota] = settled.at(-1);
+  assert.equal(reportedGross, 1500);
+  assert.ok(firstQuota < reportedGross && firstQuota >= 500);
+  engineering = "Saved engineering template" + " и более длинная настройка".repeat(20);
   await run(askRole, undefined, { kind: "builtin" }, { mobileActorId: "fixture-user" });
   const mobile = received.at(-1).messages[0].content;
   assert.match(mobile, /Saved engineering template/);
   assert.doesNotMatch(mobile, /First engineering template/);
   assert.match(mobile, /sarcastic librarian/);
+  assert.equal(settled.at(-1)[0], reportedGross);
+  assert.ok(settled.at(-1)[1] < firstQuota, 'mobile quota reflects the current template');
 
   await run(askRole, undefined);
   const external = received.at(-1).messages[0].content;
@@ -500,6 +521,29 @@ test("real chat handler routes contextual photo, generation and web through boun
   assert.match(guide.messages[0].content, /«Пройти обучение».*экскурсия/u);
   assert.equal(guide.tools, undefined);
   assert.deepEqual(calls.slice(beforeHelp), [["answer"]], "product help needs no separate provider call");
+
+  // The actual chat handler offers TTS only for authorized, opted-in, tracked,
+  // ordinary builtin turns; private attachments, BYOK and unavailable service
+  // do not receive the voice protocol nor make another external request.
+  const voiceTrack = { chatId: "voice-chat-fixture", messageId: "voice-message-fixture" };
+  const opts = { kind: "builtin", voiceReplies: "auto", track: voiceTrack };
+  const voiceReply = await run(["Я сдал экзамен!"], undefined, opts);
+  assert.match(voiceReply, /event: voice/);
+  assert.doesNotMatch(voiceReply, /\[\[voice:/);
+  assert.deepEqual(voices, [{owner: "fixture-user", text: "Ура! Молодец!", tone: "cheerful"}]);
+  for (const [texts, params] of [
+    [["Я сдал экзамен!"], { ...opts, voiceReplies: "off" }],
+    [["Я сдал экзамен!"], { ...opts, track: undefined }],
+    [["Я сдал экзамен!"], { ...opts, kind: "custom" }],
+    [["Я сдал экзамен!\n\nФайл «личное.txt»:\nЛичные данные"], opts],
+  ]) {
+    const result = await run(texts, undefined, params);
+    assert.doesNotMatch(result, /event: voice/);
+    assert.doesNotMatch(received.at(-1).messages[0].content, /редкие синтетические голосовые сообщения/);
+  }
+  voiceReady = false;
+  assert.doesNotMatch(await run(["Я сдал экзамен!"], undefined, opts), /event: voice/);
+  assert.equal(voices.length, 1);
 
   // Exercise feedback stays in Study; it does not run another agent tool.
   const callsBeforeStudy = calls.length;

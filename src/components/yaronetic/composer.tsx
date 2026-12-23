@@ -57,7 +57,7 @@ const DESKTOP = {
   kk: { title: "Жауап баптаулары", format: "Пішім", preset: "Дайын рөл таңдау" },
 };
 
-const VOICE_REPLY = { ru: "Отвечать голосом", en: "Reply with voice", kk: "Дауыспен жауап беру" };
+const VOICE_REPLY = { ru: "Живые голосовые ответы", en: "Live voice replies", kk: "Жанды дауыстық жауаптар" };
 
 const REASONING_LABELS = {
   ru: { title: "Рассуждение", auto: "Авто", off: "Выкл.", low: "Низкий", medium: "Средний", high: "Высокий", xhigh: "Очень высокий", max: "Максимум", unsupported: "Уровень недоступен" },
@@ -144,6 +144,7 @@ export function Composer({
   onCall,
   voiceReply,
   onVoiceReply,
+  dictationScope,
 }: {
   value: string;
   onChange: (value: string) => void;
@@ -174,9 +175,10 @@ export function Composer({
   statusSlot?: ReactNode;
   captureFiles?: boolean;
   onCall?: () => void;
-  /** Reads finished answers aloud as voice messages. */
+  /** The same per-account consent as in Settings: the assistant may answer with a short voice message. */
   voiceReply?: boolean;
   onVoiceReply?: (value: boolean) => void;
+  dictationScope?: string;
 }) {
   const ref = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -190,6 +192,12 @@ export function Composer({
   const cancelled = useRef(0);
   const alive = useRef(true);
   const [processing, setProcessing] = useState(false);
+  const [dictating, setDictating] = useState(false);
+  const dictatingRef = useRef(false);
+  function onDictationBusy(busy: boolean) {
+    dictatingRef.current = busy;
+    setDictating(busy);
+  }
   useEffect(() => {
     const cancellation = cancelled;
     alive.current = true;
@@ -256,7 +264,7 @@ export function Composer({
   function fire() {
     const now = Date.now();
     if (now - sentAt.current < 350) return;
-    if (streaming || disabled || pendingRef.current) return;
+    if (streaming || disabled || pendingRef.current || dictatingRef.current) return;
     if (!value.trim() && files.length === 0) return;
     sentAt.current = now;
     onSend();
@@ -565,17 +573,19 @@ export function Composer({
               <Smile className="size-5" />
             </button>
           ) : null}
-          <button type="button" className="press cc-model" aria-label={`${DESKTOP[lang].title}: ${desktopModelLabel}`}
-            onClick={() => { setDesktopOpen(false); setRoleView(false); setMore(true); }}>
-            <span>{desktopModelLabel}</span><ChevronDown aria-hidden="true" />
-          </button>
-          {!streaming ? <MicButton className="rounded-full" value={value} onChange={onChange} disabled={locked} onCall={onCall} /> : null}
-          <div className="shrink-0 lg:hidden">
+          {dictating ? null : (
+            <button type="button" className="press cc-model" aria-label={`${DESKTOP[lang].title}: ${desktopModelLabel}`}
+              onClick={() => { setDesktopOpen(false); setRoleView(false); setMore(true); }}>
+              <span>{desktopModelLabel}</span><ChevronDown aria-hidden="true" />
+            </button>
+          )}
+          <div className="ml-auto flex shrink-0 items-center gap-1 lg:hidden">
+            {!streaming ? <MicButton key={`mobile:${dictationScope ?? ""}`} className="rounded-full" value={value} onChange={onChange} disabled={locked || sectionOpen} onBusy={onDictationBusy} onCall={onCall} /> : null}
             {streaming ? (
               <button type="button" className="press grid size-11 place-items-center rounded-full bg-fg text-bg" onClick={onStop} aria-label={ui(lang, "stop")}>
                 <Square className="size-3.5 fill-current" />
               </button>
-            ) : empty && onCall ? (
+            ) : empty && onCall && !dictating ? (
               <button type="button" className="press grid size-11 place-items-center rounded-full bg-fg text-bg disabled:opacity-40" disabled={locked}
                 aria-label={ui(lang, "composerCall")} title={ui(lang, "composerCall")} onClick={onCall}>
                 <AudioLines className="size-5" aria-hidden="true" />
@@ -583,7 +593,7 @@ export function Composer({
             ) : (
               <button
                 type="submit"
-                disabled={disabled || processing || empty}
+                disabled={disabled || processing || empty || dictating}
                 className="press grid size-11 place-items-center rounded-full bg-accent text-accent-fg disabled:opacity-40"
                 aria-label={ui(lang, "send")}
                 onClick={(event) => {
@@ -646,17 +656,17 @@ export function Composer({
           </Popover.Content>
         </Popover.Portal>
         <span className="dc-status">{statusSlot}</span>
-        <MicButton className="dc-icon dc-mic" value={value} onChange={onChange} disabled={locked} onCall={onCall} />
+        <MicButton key={`desktop:${dictationScope ?? ""}`} className="dc-icon dc-mic" value={value} onChange={onChange} disabled={locked || sectionOpen} onBusy={onDictationBusy} onCall={onCall} />
         {streaming ? (
           <button type="button" className="press dc-submit" aria-label={ui(lang,"stop")} title={`${ui(lang,"stop")} · Esc`} onClick={onStop}>
             <Square className="size-3.5 fill-current" aria-hidden="true" />
           </button>
-        ) : empty && onCall ? (
+        ) : empty && onCall && !dictating ? (
           <button type="button" className="press dc-submit" disabled={locked} aria-label={ui(lang,"composerCall")} title={ui(lang,"composerCall")} onClick={onCall}>
             <AudioLines className="size-5" aria-hidden="true" />
           </button>
         ) : (
-          <button type="submit" className="press dc-submit dc-send" disabled={disabled || processing || empty}
+          <button type="submit" className="press dc-submit dc-send" disabled={disabled || processing || empty || dictating}
             aria-label={ui(lang,"send")} title={ui(lang,"send")}><ArrowUp className="size-5" aria-hidden="true" /></button>
         )}
       </div>

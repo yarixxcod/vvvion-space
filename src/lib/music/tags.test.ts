@@ -62,6 +62,7 @@ test("m4a atoms", () => {
 
 test("voice notes are not tracks", () => {
   assert.equal(isMusicFile("voice.webm", "audio/webm"), false);
+  assert.equal(isMusicFile("vvvion-voice-2026.ogg", "audio/ogg"), false);
   assert.equal(isMusicFile("night.mp3", "audio/mpeg"), true);
   assert.equal(isMusicFile("demo.m4a", ""), true);
 });

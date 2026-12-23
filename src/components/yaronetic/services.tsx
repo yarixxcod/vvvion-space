@@ -21,6 +21,7 @@ import { useTx } from "@/lib/lang";
 import { loadError } from "@/lib/load-error";
 import { type ServiceView } from "@/lib/service-view";
 
+const VoiceStudio = lazy(() => import("./voice-studio").then(module => ({ default: module.VoiceStudio })));
 const BenchService = lazy(() => import("./bench-service").then((module) => ({ default: module.BenchService })));
 
 const COUNTRY_NAME: Record<NewsCode, string> = {
@@ -123,6 +124,7 @@ export function Services({
       window.dispatchEvent(new CustomEvent("vv-circle-nested", { detail: false }));
     };
   }, [view]);
+  if (view === "voice") return <Suspense fallback={<PageLoader />}><VoiceStudio onBack={back} /></Suspense>;
   if (view === "weather") return <Weather onBack={back} />;
   if (view === "news") return <News onBack={back} />;
   if (view === "fx") return <Rates onBack={back} />;
@@ -133,6 +135,7 @@ export function Services({
   if (view === "bench") return <Suspense fallback={<PageLoader />}><BenchService onBack={back} /></Suspense>;
   if (view === "calendar") return <CalendarDesk eventId={eventId} onBack={back} />;
   const tiles = [
+    { id: "voice", title: "Voice Studio", desc: tx({ru:"Синтез голоса · Бесплатно", en:"Voice synthesis · Free", kk:"Дауыс синтезі · Тегін"}) },
     {
       id: "calendar",
       title: tx({ ru: "Календарь", en: "Calendar", kk: "Күнтізбе" }),
@@ -218,7 +221,7 @@ export function Services({
             aria-label={tile.title}
           >
             <img
-              src={tile.id === "bench" ? "/services/bench-v2.svg" : `/services/${tile.id}-${tile.id === "api" ? "v3" : "v2"}.webp`}
+              src={tile.id === "voice" ? "/services/voice-studio.svg" : tile.id === "bench" ? "/services/bench-v2.svg" : `/services/${tile.id}-${tile.id === "api" ? "v3" : "v2"}.webp`}
               alt=""
               width="512"
               height="512"
