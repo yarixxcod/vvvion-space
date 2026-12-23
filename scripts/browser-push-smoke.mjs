@@ -103,7 +103,8 @@ try {
     await page.goto(base + "/?lang=en");
     await page.getByRole("heading",{level:1}).filter({hasText:/alice/i}).waitFor({ timeout:25000 }).catch(async (error) => {
       const text = await page.locator("body").innerText().catch(() => "");
-      throw new Error(`Signed-in welcome did not open (shell=${shell}, ${page.url()}). Page: ${text.replace(/\s+/g, " ").slice(0, 300)}. Errors: ${problems.join(" | ").slice(0, 500)}`, { cause: error });
+      const session = await page.evaluate(() => fetch("/api/auth/get-session", { credentials: "include" }).then(async (r) => `${r.status} ${(await r.text()).slice(0, 60)}`)).catch(String);
+      throw new Error(`No signed-in welcome, shell=${shell}.\nSession: ${session}\nErrors: ${problems.join(" | ").slice(0, 280)}\nPage: ${text.replace(/\s+/g, " ").slice(0, 80)}`, { cause: error });
     });
     await page.evaluate(() => window.dispatchEvent(new CustomEvent("vv-account-panel", { detail: "settings" })));
     if (!(await page.getByRole("dialog",{name:"System settings"}).isVisible())) {
