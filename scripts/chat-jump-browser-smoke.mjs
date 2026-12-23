@@ -49,6 +49,11 @@ try {
     await page.waitForFunction(() => {
       const node = document.querySelector("[data-chat-transcript]");
       return node && node.scrollHeight - node.clientHeight - node.scrollTop <= 4;
+    }, undefined, { timeout: 8000 }).catch(async () => {
+      const read = () => transcript.evaluate((node) => `top ${node.scrollTop} of ${node.scrollHeight - node.clientHeight}`);
+      const first = await read();
+      await page.waitForTimeout(1500);
+      throw new Error(`Did not reach the end (${reducedMotion}): ${first}, then ${await read()}, button ${await jump.count()}`);
     });
     await ctx.close();
   }
