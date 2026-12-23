@@ -1,9 +1,5 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
-  ArrowDown,
-  ArrowLeft,
-  ArrowRight,
-  ArrowUp,
   ChevronLeft,
   Flame,
   Gem,
@@ -17,13 +13,9 @@ import {
   Trophy,
 } from "lucide-react";
 import {
-  moveTiles,
   newLights,
   shuffledPairs,
-  spawnTile,
-  tilesOver,
   toggleLights,
-  type MoveDirection,
 } from "@/lib/games/puzzles";
 const SYMBOLS = [Gem, Heart, Leaf, Moon, Music, Sparkles, Sun, Flame];
 function Shell({
@@ -101,121 +93,6 @@ function Record({ name, score, lower = false }: { name: string; score: number; l
       <Trophy className="size-3.5" />
       Рекорд {best || "—"}
     </span>
-  );
-}
-const INITIAL = [2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
-export function TilesGame({ onBack }: { onBack: () => void }) {
-  const [game, setGame] = useState({ board: INITIAL, score: 0 });
-  const touch = useRef<{ x: number; y: number } | null>(null);
-  const move = useCallback(
-    (direction: MoveDirection) =>
-      setGame((current) => {
-        const next = moveTiles(current.board, direction);
-        return next.changed
-          ? { board: spawnTile(next.board), score: current.score + next.score }
-          : current;
-      }),
-    [],
-  );
-  useEffect(() => {
-    const key = (e: KeyboardEvent) => {
-      if (
-        e.altKey ||
-        e.ctrlKey ||
-        e.metaKey ||
-        /INPUT|TEXTAREA|SELECT/.test((e.target as HTMLElement)?.tagName)
-      )
-        return;
-      const d = (
-        { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right" } as const
-      )[e.key as "ArrowUp"];
-      if (d) {
-        e.preventDefault();
-        move(d);
-      }
-    };
-    window.addEventListener("keydown", key);
-    return () => window.removeEventListener("keydown", key);
-  }, [move]);
-  const over = tilesOver(game.board),
-    won = game.board.some((n) => n >= 2048);
-  return (
-    <Shell
-      title="2048 · Орбита"
-      help="Соединяйте одинаковые числа и соберите 2048. Свайп по полю, стрелки на клавиатуре или кнопки снизу."
-      onBack={onBack}
-      onRestart={() => setGame({ board: INITIAL.slice(), score: 0 })}
-      score={
-        <>
-          <span>
-            Очки <strong>{game.score}</strong>
-          </span>
-          <Record name="tiles" score={game.score} />
-        </>
-      }
-    >
-      <div
-        data-game-board="tiles"
-        className="puzzle-board grid grid-cols-4 gap-2 rounded-3xl border border-line bg-subtle p-2"
-        style={{ touchAction: "none" }}
-        onPointerDown={(e) => {
-          touch.current = { x: e.clientX, y: e.clientY };
-          e.currentTarget.setPointerCapture(e.pointerId);
-        }}
-        onPointerUp={(e) => {
-          const p = touch.current;
-          touch.current = null;
-          if (!p) return;
-          const x = e.clientX - p.x,
-            y = e.clientY - p.y;
-          if (Math.max(Math.abs(x), Math.abs(y)) >= 18)
-            move(Math.abs(x) > Math.abs(y) ? (x > 0 ? "right" : "left") : y > 0 ? "down" : "up");
-        }}
-        onPointerCancel={() => {
-          touch.current = null;
-        }}
-        aria-label="Поле 2048"
-      >
-        {game.board.map((n, i) => (
-          <div
-            key={i}
-            className="tile-number grid aspect-square min-w-0 place-items-center rounded-2xl font-semibold tabular-nums"
-            data-level={n ? Math.min(11, Math.log2(n)) : 0}
-            style={{ fontSize: n >= 1024 ? "clamp(16px,5vw,25px)" : "clamp(22px,7vw,34px)" }}
-          >
-            {n || ""}
-          </div>
-        ))}
-      </div>
-      <p className="mt-3 min-h-6 text-center text-sm" role="status">
-        {over
-          ? "Ходов больше нет. Попробуем ещё?"
-          : won
-            ? "2048 собрана! Можно продолжить игру."
-            : ""}
-      </p>
-      <div className="mt-2 grid grid-cols-4 gap-2">
-        {(
-          [
-            ["left", ArrowLeft, "Влево"],
-            ["up", ArrowUp, "Вверх"],
-            ["down", ArrowDown, "Вниз"],
-            ["right", ArrowRight, "Вправо"],
-          ] as const
-        ).map(([d, Icon, label]) => (
-          <button
-            key={d}
-            type="button"
-            onClick={() => move(d)}
-            disabled={over}
-            aria-label={label}
-            className="press grid min-h-12 place-items-center rounded-2xl border border-line bg-elev"
-          >
-            <Icon className="size-5" />
-          </button>
-        ))}
-      </div>
-    </Shell>
   );
 }
 export function MemoryGame({ onBack }: { onBack: () => void }) {

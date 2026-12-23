@@ -1,0 +1,20 @@
+.ar-board { padding: .5rem; border: 1px solid var(--line); border-radius: 1.5rem; background: var(--subtle); user-select: none; -webkit-user-select: none; }
+.ar-cover { position: absolute; inset: 0; z-index: 1; display: grid; place-content: center; justify-items: center; gap: 1rem; padding: 1rem; border-radius: 1.5rem; background: color-mix(in srgb, var(--elev) 90%, transparent); text-align: center; }
+.ar-result { margin-block-start: 1rem; padding: 1.25rem 1rem; border: 1px solid var(--line); border-radius: 1.5rem; background: var(--elev); text-align: center; }
+.ar-reward { display: flex; align-items: center; gap: .6rem; padding: .6rem .85rem; border-radius: 1rem; background: var(--subtle); font-size: .875rem; }
+@media (prefers-reduced-motion: no-preference) { .ar-reward { animation: ar-in .32s cubic-bezier(.2, .9, .3, 1.2) backwards; } }
+html.vv-reduce-motion .ar-reward { animation: none; }
+@keyframes ar-in { from { opacity: 0; transform: translateY(.5rem) scale(.97); } }
+.ar-daily { position: relative; overflow: hidden; display: grid; gap: .9rem; padding: 1.1rem; border-radius: 1.75rem; background: radial-gradient(circle at 88% 12%, #7b57b8, #3a2760 48%, #1f1636); color: #f5efff; }
+.ar-daily .ar-go { min-block-size: 3rem; border-radius: 1rem; background: #f5efff; color: #2a1c47; font-weight: 700; padding-inline: 1.25rem; }
+.ar-daily .ar-go:disabled { opacity: .6; }
+.ar-week { display: grid; grid-template-columns: repeat(7, 1fr); gap: .35rem; }
+.ar-week li { display: grid; justify-items: center; gap: .2rem; padding-block: .45rem; border-radius: .85rem; background: var(--subtle); font-size: .6875rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.ar-week li[data-on] { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--fg); }
+.ar-week li[data-next] { outline: 1.5px dashed var(--accent); outline-offset: -1.5px; }
+.ar-quest { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: .15rem .7rem; padding-block: .55rem; border-block-start: 1px solid var(--line); font-size: .875rem; }
+.ar-quest:first-child { border-block-start: 0; }
+.ar-bar { grid-column: 2; block-size: .3rem; overflow: hidden; border-radius: 1rem; background: var(--subtle); }
+.ar-bar i { display: block; block-size: 100%; border-radius: inherit; background: var(--accent); }
+.ar-leader { display: grid; grid-template-columns: 1.75rem auto 1fr auto; align-items: center; gap: .65rem; min-block-size: 3rem; padding-inline: .5rem; border-radius: 1rem; font-size: .875rem; }
+.ar-leader[data-me] { background: color-mix(in srgb, var(--accent) 12%, transparent); }

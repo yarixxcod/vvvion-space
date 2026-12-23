@@ -86,7 +86,7 @@ test("release management always requires an authenticated administrator, even in
     "@/lib/social/release-blob.server": { releaseStore: () => assert.fail("Authorization must precede storage access") },
   });
   for (const platform of ["android", "windows"]) {
-    const request = new Request("https://fixture.invalid/api/app-release?platform=" + platform, { method: "POST" });
+    const request = new Request("https://fixture.invalid/api/app-release?platform=" + platform);
     const response = await handleAppRelease(request);
     assert.equal(response.status, 401);
   }

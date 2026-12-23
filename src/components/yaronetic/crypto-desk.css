@@ -1,0 +1,9 @@
+.cd-prices { display: flex; gap: .5rem; overflow-x: auto; scrollbar-width: none; }
+.cd-prices::-webkit-scrollbar { display: none; }
+.cd-prices li { display: grid; flex: none; min-inline-size: 6.25rem; padding: .6rem .75rem; border-radius: 1rem; background: var(--subtle); font-size: .875rem; }
+.cd-chain { display: grid; place-items: center; flex: none; inline-size: 2.25rem; block-size: 2.25rem; border-radius: 50%; background: #0098ea; color: #fff; font-weight: 700; }
+.cd-chain[data-chain="eth"] { background: #5a6fd6; }
+.cd-chain[data-chain="btc"] { background: #c96f0c; }
+.cd-nfts { display: grid; grid-template-columns: repeat(auto-fill, minmax(6rem, 1fr)); gap: .6rem; }
+.cd-art { display: grid; place-items: center; aspect-ratio: 1; overflow: hidden; border-radius: 1rem; background: var(--subtle); color: var(--muted); }
+.cd-art img { inline-size: 100%; block-size: 100%; object-fit: cover; }

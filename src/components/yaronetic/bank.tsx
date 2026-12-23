@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { PageLoader } from "@/components/yaronetic/page-loader";
 import { PersonFace } from "@/components/yaronetic/person-face";
+import { CryptoDesk } from "@/components/yaronetic/crypto-desk";
 import { TopupSheet } from "@/components/yaronetic/topup-sheet";
 import { BankCoin } from "@/components/yaronetic/bank-coin";
 import { VubleIcon } from "@/components/yaronetic/vuble-coin";
@@ -653,6 +654,8 @@ export function Bank() {
           )}
         </section>
       ) : null}
+
+      <CryptoDesk onTopup={() => setTopupOpen(true)} />
 
       <section className="vv-bank-panel">
         <div className="flex items-start justify-between gap-3">

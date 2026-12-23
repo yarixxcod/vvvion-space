@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
+import { GetObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
 import { configuredVvvionS3 } from "@/lib/storage/vvvion-s3.server";
 import type { Sql } from "@/lib/db";
 import { chunkCount, chunkSpan, RELEASE_CHUNK } from "@/lib/social/release-rules";
@@ -7,7 +7,6 @@ import { chunkCount, chunkSpan, RELEASE_CHUNK } from "@/lib/social/release-rules
 export type BlobStore = {
   put(key: string, bytes: Uint8Array): Promise<void>;
   get(key: string): Promise<Uint8Array | null>;
-  remove(key: string): Promise<void>;
 };
 
 let override: BlobStore | null = null;
@@ -64,22 +63,7 @@ export function releaseStore(): BlobStore | null {
         throw new ReleaseStorageError("get", err);
       }
     },
-    async remove(key) {
-      await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }), { abortSignal: AbortSignal.timeout(5_000) });
-    },
   };
-}
-
-export type ReleaseCleanup = (prefix: string, parts: number) => void;
-
-export async function removeRelease(store: BlobStore, prefix: string, parts: number) {
-  let next = 0;
-  await Promise.all(Array.from({ length: Math.min(8, parts) }, async () => {
-    while (next < parts) {
-      const index = next++;
-      await store.remove(`${prefix}/${index}`).catch(() => undefined);
-    }
-  }));
 }
 
 export function memoryReleaseStore(): BlobStore & { objects: Map<string, Uint8Array> } {
@@ -92,9 +76,6 @@ export function memoryReleaseStore(): BlobStore & { objects: Map<string, Uint8Ar
     async get(key) {
       const hit = objects.get(key);
       return hit ? new Uint8Array(hit) : null;
-    },
-    async remove(key) {
-      objects.delete(key);
     },
   };
 }

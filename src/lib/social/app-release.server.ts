@@ -4,14 +4,14 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { auth } from "@/lib/auth/server";
-import { getSql, withTransaction, type Sql } from "@/lib/db";
+import { getSql } from "@/lib/db";
 import { assertAdmin } from "@/lib/social/access";
-import { releasePrefix, releaseStore, removeRelease, streamObject, streamStoredApk, ReleaseStorageError, type BlobStore, type ReleaseCleanup } from "@/lib/social/release-blob.server";
-import { handleDesktopRelease, desktopBytes, desktopLatest, desktopSignature } from "@/lib/social/desktop-release.server";
-import { RELEASE_MAX_MIB, chunkCount, releaseSizeOk, versionDocument } from "@/lib/social/release-rules";
-
-import { waitUntil } from "@vercel/functions";
-import { claimUploadId, clearReleaseFallback, newUpload, readUploadPart, releasePartBytes, releaseReader, saveReleasePart, storedS3Parts, uploadConflict, uploadId, uploadMatches, uploadProgress, type UploadPart, type UploadRow } from "@/lib/social/release-upload.server";
+import { releasePrefix, releaseStore, streamObject, streamStoredApk } from "@/lib/social/release-blob.server";
+import { desktopBytes, desktopCurrent, desktopLatest, desktopSignature } from "@/lib/social/desktop-release.server";
+import { versionDocument } from "@/lib/social/release-rules";
+import { githubRelease, releaseToken, sendRelease } from "@/lib/releases/github.server";
+import { RELEASE_REPOS, type SiteRelease } from "@/lib/releases/github";
+import { releaseReader, type StoredRelease } from "@/lib/social/release-stored.server";
 
 export { versionDocument };
 
@@ -22,7 +22,7 @@ const BUNDLED_NOTES =
   "• Убрана белая полоса сверху при открытии клавиатуры\n• Красивая загрузка при запуске в стиле сайта\n• Экран «Связи нет» с кнопкой «Повторить», если сайт не открылся\n• Обновлены встроенные файлы сайта — запуск быстрее";
 
 export type ReleaseView = {
-  source: "live" | "builtin" | "none";
+  source: "github" | "live" | "builtin";
   versionCode: number;
   versionName: string;
   fileName: string;
@@ -31,7 +31,7 @@ export type ReleaseView = {
   size: number;
 };
 
-type LiveRow = UploadRow & {
+type LiveRow = StoredRelease & {
   version_code: number;
   version_name: string;
   file_name: string;
@@ -83,79 +83,42 @@ async function bundledBytes(): Promise<Uint8Array | null> {
   return null;
 }
 
-async function pref(tx?: Sql): Promise<{ hide: boolean; last: number; slot: number | null }> {
-  const sql = tx ?? await getSql();
-  const rows = await sql<{ hide_builtin: boolean; last_code: number; active_slot: number | null }>`
-    select hide_builtin, last_code, active_slot from app_release_pref where id = 1
-  `;
-  const row = rows[0];
-  return {
-    hide: Boolean(row?.hide_builtin),
-    last: Number(row?.last_code ?? 0),
-    slot: row?.active_slot == null ? null : Number(row.active_slot),
-  };
+async function pref(): Promise<{ hide: boolean; slot: number | null }> {
+  const sql = await getSql();
+  const rows = await sql<{ hide_builtin: boolean; active_slot: number | null }>`select hide_builtin, active_slot from app_release_pref where id = 1`;
+  return { hide: Boolean(rows[0]?.hide_builtin), slot: rows[0]?.active_slot == null ? null : Number(rows[0].active_slot) };
 }
 
-async function rowAt(sql: Sql, slot: number, ready?: boolean): Promise<LiveRow | null> {
-  const rows = await sql<LiveRow>`
-    select slot, version_code, version_name, file_name, changelog, force_update, size, received, next_idx,
-      ready, storage, upload_id, chunk_bytes, fallback_from
-    from app_release where slot = ${slot} and (${ready ?? null}::boolean is null or ready = ${ready ?? null})
+/** The last file uploaded by hand before releases moved to GitHub. Used only while GitHub has nothing as new. */
+async function liveRow(): Promise<LiveRow | null> {
+  const flag = await pref();
+  if (flag.slot !== 1 && flag.slot !== 2) return null;
+  const rows = await (await getSql())<LiveRow>`
+    select slot, version_code, version_name, file_name, changelog, force_update, size, next_idx, storage, upload_id, chunk_bytes, fallback_from
+    from app_release where slot = ${flag.slot} and ready
   `;
   return rows[0] ?? null;
 }
 
-async function liveRow(tx?: Sql): Promise<LiveRow | null> {
-  const sql = tx ?? await getSql();
-  const flag = await pref(sql);
-  return flag.slot === 1 || flag.slot === 2 ? rowAt(sql, flag.slot, true) : null;
+async function published(): Promise<{ release: SiteRelease | null; live: LiveRow | null }> {
+  const [{ release }, live] = await Promise.all([githubRelease("android"), liveRow()]);
+  return release && release.code >= (live?.version_code ?? 0) ? { release, live: null } : { release: null, live };
 }
 
-async function draftRow(sql: Sql): Promise<LiveRow | null> {
-  const flag = await pref(sql);
-  return rowAt(sql, flag.slot === 1 ? 2 : 1, false);
-}
-
-export async function releaseStatus(sql?: Sql): Promise<{ current: ReleaseView | null; nextCode: number }> {
-  const [live, flag, bundled] = await Promise.all([liveRow(sql), pref(sql), bundledBytes()]);
-  const floor = Math.max(flag.last, live?.version_code ?? 0, !flag.hide && bundled ? BUNDLED_CODE : 0);
-  if (live) {
-    return {
-      current: {
-        source: "live",
-        versionCode: live.version_code,
-        versionName: live.version_name,
-        fileName: live.file_name,
-        changelog: live.changelog,
-        force: Boolean(live.force_update),
-        size: live.size,
-      },
-      nextCode: floor + 1,
-    };
-  }
-  if (!flag.hide && bundled) {
-    return {
-      current: {
-        source: "builtin",
-        versionCode: BUNDLED_CODE,
-        versionName: BUNDLED_NAME,
-        fileName: BUNDLED_FILE,
-        changelog: BUNDLED_NOTES,
-        force: false,
-        size: bundled.byteLength,
-      },
-      nextCode: Math.max(floor, BUNDLED_CODE) + 1,
-    };
-  }
-  return { current: null, nextCode: Math.max(floor, 0) + 1 };
+export async function releaseStatus(): Promise<ReleaseView | null> {
+  const { release, live } = await published();
+  if (release) return { source: "github", versionCode: release.code, versionName: release.version, fileName: release.fileName, changelog: release.notes, force: release.force, size: release.size };
+  if (live) return { source: "live", versionCode: live.version_code, versionName: live.version_name, fileName: live.file_name, changelog: live.changelog, force: Boolean(live.force_update), size: live.size };
+  const bundled = (await pref()).hide ? null : await bundledBytes();
+  return bundled ? { source: "builtin", versionCode: BUNDLED_CODE, versionName: BUNDLED_NAME, fileName: BUNDLED_FILE, changelog: BUNDLED_NOTES, force: false, size: bundled.byteLength } : null;
 }
 
 export async function versionDocumentResponse(request: Request): Promise<Response> {
   const status = await releaseStatus();
-  if (!status.current) {
+  if (!status) {
     return json(200, { versionCode: 0, versionName: "0", apkUrl: "", changelog: "", force: false });
   }
-  return json(200, versionDocument(siteOrigin(request), status.current));
+  return json(200, versionDocument(siteOrigin(request), status));
 }
 
 function fileHeaders(name: string, size: number, range?: { start: number; end: number }): Headers {
@@ -187,10 +150,11 @@ function byteRange(header: string | null, size: number): { start: number; end: n
 
 export async function apkFileResponse(request: Request, name: string): Promise<Response> {
   if (!/^[\w.-]+\.apk$/i.test(name) || name.includes("..")) return new Response("Не найдено", { status: 404 });
-  const live = await liveRow();
+  const { release, live } = await published();
+  if (release?.fileName === name) return sendRelease("android", release, request);
   if (live && live.file_name === name) return streamLive(request, live);
   const flag = await pref();
-  if (!flag.hide && !live && name === BUNDLED_FILE) {
+  if (!flag.hide && !live && !release && name === BUNDLED_FILE) {
     const bytes = await bundledBytes();
     if (bytes) return bytesResponse(request, BUNDLED_FILE, bytes);
   }
@@ -230,187 +194,22 @@ async function requireAdmin(request: Request): Promise<string | Response> {
   return id;
 }
 
-function cleanVersion(value: unknown): string {
-  const name = typeof value === "string" ? value.trim() : "";
-  if (!/^[0-9]+(\.[0-9]+){1,3}$/.test(name)) throw new Error("Версия в виде 2.4.0");
-  return name;
-}
-
-function cleanNotes(value: unknown): string {
-  // eslint-disable-next-line no-control-regex -- Strip forbidden control bytes from untrusted input.
-  const text = typeof value === "string" ? value.replace(/\u0000/g, "").trim() : "";
-  if (text.length > 2000) throw new Error("Текст обновления слишком длинный");
-  return text;
-}
-
-function discardAndroid(row: LiveRow, cleanup: ReleaseCleanup) {
-  if (row.storage === "s3") {
-    cleanup(releasePrefix("android", row.slot, row.upload_id), storedS3Parts(row));
-  }
-}
-
-export async function androidBegin(sql: Sql, body: Record<string, unknown>, cleanup: ReleaseCleanup): Promise<Response> {
-  const versionName = cleanVersion(body.versionName);
-  const notes = cleanNotes(body.changelog);
-  const force = body.force === true;
-  const versionCode = Number(body.versionCode);
-  const size = Number(body.size);
-  if (!Number.isInteger(versionCode) || versionCode < 1 || versionCode > 1_000_000) throw new Error("Номер версии не подходит");
-  if (!releaseSizeOk("android", size)) throw new Error(`Размер APK должен быть от 1 КБ до ${RELEASE_MAX_MIB} МБ`);
-  const id = uploadId(body.uploadId);
-  const flag = await pref(sql);
-  const live = await liveRow(sql);
-  const slot = flag.slot === 1 ? 2 : 1;
-  const previous = await rowAt(sql, slot);
-  for (const existing of [live, previous]) {
-    if (!id || !existing || existing.upload_id !== id) continue;
-    if (existing.version_code !== versionCode || existing.version_name !== versionName ||
-        existing.size !== size || existing.force_update !== force || existing.changelog !== notes) {
-      return json(409, uploadConflict());
-    }
-    return json(200, uploadProgress(existing, existing.ready));
-  }
-  const bundled = !flag.hide && await bundledBytes();
-  const floor = Math.max(flag.last, live?.version_code ?? 0, bundled ? BUNDLED_CODE : 0);
-  if (versionCode <= floor) throw new Error("Номер должен быть больше текущего, иначе телефон не предложит обновление");
-  const fileName = `vvvion-space-${versionName}.apk`;
-  if (!await claimUploadId(sql, "android", id)) return json(409, uploadConflict());
-  const next = newUpload(id);
-  await clearReleaseFallback(sql, "android", slot);
-  await sql`delete from app_release_chunks where slot = ${slot}`;
-  await sql`
-    insert into app_release (slot, version_code, version_name, file_name, changelog, force_update, size, storage, upload_id, chunk_bytes)
-    values (${slot}, ${versionCode}, ${versionName}, ${fileName}, ${notes}, ${force}, ${size}, 's3', ${next.id}, ${next.chunkBytes})
-    on conflict (slot) do update set version_code = excluded.version_code, version_name = excluded.version_name, file_name = excluded.file_name,
-      changelog = excluded.changelog, force_update = excluded.force_update, size = excluded.size, storage = excluded.storage,
-      upload_id = excluded.upload_id, chunk_bytes = excluded.chunk_bytes, received = 0, next_idx = 0, ready = false, fallback_from = null, created_at = now()
-  `;
-  if (previous) discardAndroid(previous, cleanup);
-  return json(200, { received: 0, size, uploadId: next.id, chunkBytes: next.chunkBytes });
-}
-
-export async function androidChunk(sql: Sql, store: BlobStore | null, part: UploadPart): Promise<Response> {
-  const row = await draftRow(sql);
-  const id = uploadId(part.uploadId);
-  if (!row || !uploadMatches(row, id)) return json(409, uploadConflict());
-  const index = part.index;
-  if (!Number.isSafeInteger(index) || index < 0) throw new Error("Кусок файла не принят");
-  if (index < row.next_idx) return json(200, uploadProgress(row));
-  if (index !== row.next_idx) return json(409, { message: "Кусок пришёл не по порядку", ...uploadProgress(row) });
-  const bytes = releasePartBytes("android", row, part);
-  let fallback = row.fallback_from;
-  if (row.storage === "s3") {
-    fallback = await saveReleasePart(sql, store, "android", row, index, bytes);
-  } else {
-    await sql`
-      insert into app_release_chunks (slot, idx, data, bytes)
-      values (${row.slot}, ${index}, ${Buffer.from(bytes).toString("base64")}, ${bytes.length})
-      on conflict (slot, idx) do nothing
-    `;
-  }
-  const changed = await sql<{ received: number }>`
-    update app_release set received = received + ${bytes.length}, next_idx = next_idx + 1, fallback_from = ${fallback}
-    where slot = ${row.slot} and not ready and next_idx = ${index} and upload_id is not distinct from ${row.upload_id}::uuid
-    returning received
-  `;
-  return changed[0] ? json(200, uploadProgress({ ...row, received: changed[0].received, fallback_from: fallback })) : json(409, uploadConflict());
-}
-
-export async function androidFinish(sql: Sql, id: string | null): Promise<Response> {
-  const current = await liveRow(sql);
-  if (id && current?.upload_id === id) return json(200, await releaseStatus(sql));
-  const draft = await draftRow(sql);
-  if (!draft || !uploadMatches(draft, id)) return json(409, uploadConflict());
-  if (draft.received !== draft.size || draft.next_idx !== chunkCount(draft.size, draft.chunk_bytes)) throw new Error("Файл отправился не целиком");
-  const flipped = await sql<{ slot: number }>`
-    with marked as (
-      update app_release set ready = true
-      where slot = ${draft.slot} and received = size and not ready and upload_id is not distinct from ${draft.upload_id}::uuid
-      returning slot, version_code
-    )
-    insert into app_release_pref (id, active_slot, hide_builtin, last_code)
-    select 1, slot, false, version_code from marked
-    on conflict (id) do update
-      set active_slot = excluded.active_slot, hide_builtin = false, last_code = excluded.last_code
-    returning active_slot as slot
-  `;
-  if (!flipped.length) return json(409, uploadConflict());
-  return json(200, await releaseStatus(sql));
-}
-
-async function drop(sql: Sql, cleanup: ReleaseCleanup): Promise<Response> {
-  const live = await liveRow(sql);
-  const flag = await pref(sql);
-  const last = Math.max(flag.last, live?.version_code ?? 0, flag.hide ? 0 : BUNDLED_CODE);
-  const rows = await sql<LiveRow>`select * from app_release`;
-  await clearReleaseFallback(sql, "android");
-  await sql`
-    with cleared_chunks as (delete from app_release_chunks), cleared as (delete from app_release)
-    insert into app_release_pref (id, active_slot, hide_builtin, last_code)
-    values (1, null, true, ${last})
-    on conflict (id) do update set active_slot = null, hide_builtin = true, last_code = ${last}
-  `;
-  for (const row of rows) discardAndroid(row, cleanup);
-  return json(200, await releaseStatus(sql));
-}
-
+/** What the admin sees: where each app comes from and when it was last checked. */
 export async function handleAppRelease(request: Request): Promise<Response> {
   const admin = await requireAdmin(request);
   if (admin instanceof Response) return admin;
-  const url = new URL(request.url);
-  const store = releaseStore();
-  if (request.method === "GET") {
-    if (url.searchParams.get("platform") === "windows") return handleDesktopRelease(await getSql(), request, store);
-    return json(200, await releaseStatus());
-  }
-  if (request.method !== "POST") return json(405, { message: "Нельзя" });
-  try {
-    const binary = request.headers.get("content-type")?.split(";")[0] === "application/octet-stream";
-    const id = binary ? uploadId(request.headers.get("x-release-id")) : null;
-    if (binary && !id) return json(400, { message: "Нужен номер загрузки" });
-    const body = binary ? { op: "chunk", platform: url.searchParams.get("platform"), uploadId: id,
-      index: url.searchParams.get("index") } : await request.json() as Record<string, unknown>;
-    if (!body || typeof body !== "object") return json(400, { message: "Неверные данные отправки" });
-    const windows = body.platform === "windows";
-    const op = body.op;
-    if (op === "status") {
-      const sql = await getSql();
-      if (windows) return handleDesktopRelease(sql, request, store, body);
-      const requested = uploadId(body.uploadId);
-      const live = await liveRow(sql);
-      if (requested && live?.upload_id === requested) return json(200, uploadProgress(live, true));
-      const row = await draftRow(sql);
-      return row && uploadMatches(row, requested) ? json(200, uploadProgress(row)) : json(409, uploadConflict());
-    }
-    const rawIndex = body.index;
-    const part: UploadPart | undefined = op === "chunk" ? {
-      index: (typeof rawIndex === "number" || (typeof rawIndex === "string" && /^\d+$/.test(rawIndex))) ? Number(rawIndex) : NaN,
-      raw: binary ? await readUploadPart(request) : undefined, data: body.data, uploadId: body.uploadId,
-    } : undefined;
-    const removed: { prefix: string; parts: number }[] = [];
-    const cleanup: ReleaseCleanup = (prefix, parts) => removed.push({ prefix, parts });
-    const response = await withTransaction(async (sql) => {
-      // The active slot and the draft are changed together, including across serverless instances.
-      if (windows) {
-        await sql`select id from desktop_release_pref where id = 1 for update`;
-        return handleDesktopRelease(sql, request, store, body, part, cleanup);
-      }
-      await sql`select id from app_release_pref where id = 1 for update`;
-      if (op === "begin") return androidBegin(sql, body, cleanup);
-      if (op === "chunk" && part) return androidChunk(sql, store, part);
-      if (op === "finish") return androidFinish(sql, uploadId(body.uploadId));
-      if (op === "drop") return drop(sql, cleanup);
-      return json(400, { message: "Неизвестное действие" });
-    });
-    if (store && removed.length) {
-      const task = Promise.all(removed.map(({ prefix, parts }) => removeRelease(store, prefix, parts)));
-      waitUntil(task);
-    }
-    return response;
-  } catch (error) {
-    if (error instanceof ReleaseStorageError) return json(503, { message: error.message });
-    return json(400, { message: error instanceof Error ? error.message : "Не получилось" });
-  }
+  if (request.method !== "GET") return json(405, { message: "Приложения берутся из релизов GitHub, загружать их сюда не нужно" });
+  // Opening the section is a check by itself, but not more than once a minute.
+  const [android, windows] = await Promise.all([githubRelease("android", 60_000), githubRelease("windows", 60_000)]);
+  const [phone, desktop] = await Promise.all([releaseStatus(), desktopCurrent()]);
+  const card = (platform: "android" | "windows", state: typeof android, current: { source: string; version: string; code?: number; size: number; notes: string } | null) => ({
+    platform, repo: RELEASE_REPOS[platform], checkedAt: state.checkedAt, error: state.error, current,
+    github: state.release && { version: state.release.version, tag: state.release.tag, publishedAt: state.release.publishedAt, page: state.release.page, sha256: state.release.sha256, force: state.release.force },
+  });
+  return json(200, { token: Boolean(releaseToken()), apps: [
+    card("android", android, phone && { source: phone.source, version: phone.versionName, code: phone.versionCode, size: phone.size, notes: phone.changelog }),
+    card("windows", windows, desktop && { source: desktop.source, version: desktop.version, size: desktop.size, notes: desktop.notes }),
+  ] });
 }
 
 export async function handlePublicApp(request: Request): Promise<Response> {

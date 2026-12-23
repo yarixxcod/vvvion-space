@@ -40,6 +40,8 @@ try {
       values ($1,$2,0,'Fixture MCP','https://mcp.example.com/api','["search","lookup","write"]','["search","lookup"]','["search"]','ready')`,
       [user, randomUUID()],
     );
+    // The shared round is fixed, so the check knows which game opens.
+    await pg.query("insert into game_days (day, game, seed) values ((now() at time zone 'utc')::date, 'tiles', 5), ((now() at time zone 'utc')::date + 1, 'tiles', 5)");
   } finally { await pg.close(); }
 
   const dev = process.argv.includes("--dev");
@@ -141,6 +143,39 @@ try {
   await app.goto(base + "/c/services?svc=fx&lang=en");
   await app.getByRole("region", { name: "Vubli rate" }).getByText("1 ₽ =", { exact: false }).waitFor();
   assert.equal(await app.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+
+  await app.goto(base + "/c/play?lang=en");
+  await app.getByRole("tab", { name: /Games/ }).click();
+  const hall = app.locator("[data-games-catalog]");
+  await hall.getByRole("region", { name: "Run of the day" }).getByRole("button", { name: "Play" }).click();
+  const game = app.locator('[data-arena-game="tiles"]');
+  await game.getByRole("button", { name: "Start", exact: true }).click();
+  await game.getByRole("button", { name: "Finish", exact: true }).waitFor();
+  for (let i = 0; i < 12; i++) for (const key of ["ArrowDown", "ArrowLeft", "ArrowRight"]) await app.keyboard.press(key, { delay: 15 });
+  assert.notEqual(await game.locator("[data-arena-score]").innerText(), "0");
+  await game.getByRole("button", { name: "Finish", exact: true }).click();
+  await game.getByText("1-day streak", { exact: true }).waitFor();
+  await game.getByText("daily quest", { exact: true }).first().waitFor();
+  await game.getByRole("button", { name: "All games", exact: true }).click();
+  await hall.getByRole("region", { name: "League" }).getByText("Fixture").waitFor();
+  assert.equal(await app.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  await hall.locator('[data-game-id="mine"]').click();
+  await app.locator('[data-arena-game="mine"]').getByRole("button", { name: "Start", exact: true }).click();
+  await app.locator(".mine-cell").nth(40).click();
+  await app.waitForFunction(() => document.querySelector("[data-arena-score]").textContent !== "0");
+
+  await app.goto(base + "/c/bank?lang=en");
+  const crypto = app.getByRole("region", { name: "Crypto and NFT" });
+  await crypto.getByRole("button", { name: "Add a wallet" }).click();
+  const field = crypto.getByLabel("Public wallet address");
+  await field.fill("abandon ability able about above absent absorb abstract absurd abuse access accident");
+  await crypto.getByRole("alert").waitFor();
+  assert.equal(await crypto.getByRole("button", { name: "Add", exact: true }).isDisabled(), true, "a seed phrase is never sent");
+  await field.fill("0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045");
+  await crypto.getByRole("button", { name: "Add", exact: true }).click();
+  await crypto.getByRole("article", { name: "Ethereum" }).getByText("0xd8da…96045").waitFor();
+  assert.equal(await app.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  console.log("Phone: the run of the day, streak, league, mines and a watched wallet passed");
   console.log("Phone: gallery or files, ten square tiles, live system status and the Vubli rate passed");
 } finally {
   await browser?.close();

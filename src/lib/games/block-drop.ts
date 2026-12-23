@@ -132,3 +132,11 @@ export function stepBlocks(state: Blocks, move: BlockMove, random: Random = Math
     over: !fits(nextBoard, next.piece),
   };
 }
+
+/** Where the piece would land, and the kind that comes next (null: the bag is not drawn yet). */
+export function blockHints(state: Blocks): { ghost: number[]; next: number[][] | null } {
+  let y = state.piece.y;
+  while (fits(state.board, { ...state.piece, y: y + 1 })) y++;
+  const ghost = state.over ? [] : state.piece.shape.flatMap((line, dy) => line.flatMap((on, dx) => (on ? [(y + dy) * COLS + state.piece.x + dx] : [])));
+  return { ghost, next: state.bag.length ? SHAPES[state.bag[0]!]! : null };
+}

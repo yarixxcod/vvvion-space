@@ -16,7 +16,7 @@ import { useEdgeBack } from "@/lib/gestures/use-edge-back";
 import type { BookChapter, ShelfBook } from "@/lib/books/types";
 import { previewPathPrefix } from "@/lib/preview-path-prefix";
 import { Screen } from "@/components/yaronetic/screen";
-import { Games } from "@/components/yaronetic/merge-game";
+import { Games } from "@/components/yaronetic/games-hall";
 import { cn } from "@/lib/utils";
 import { txNow, useTx } from "@/lib/lang";
 

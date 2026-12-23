@@ -38,13 +38,13 @@ export function placeApple(w: number, h: number, body: Point[], random = Math.ra
   return free[Math.floor(random() * free.length)] ?? free[0];
 }
 
-export function freshSnake(w = 13, h = 13): SnakeState {
+export function freshSnake(w = 13, h = 13, random = Math.random): SnakeState {
   const body = [
     { x: 4, y: 6 },
     { x: 3, y: 6 },
     { x: 2, y: 6 },
   ];
-  return { w, h, body, dir: "right", apple: placeApple(w, h, body), apples: 0, dead: false };
+  return { w, h, body, dir: "right", apple: placeApple(w, h, body, random), apples: 0, dead: false };
 }
 
 export function tickSnake(state: SnakeState, dir: Dir, random = Math.random): SnakeState {

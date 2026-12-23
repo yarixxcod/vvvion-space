@@ -1,8 +1,7 @@
 import { useRef, useState, type ReactNode } from "react";
-import { ChevronLeft, Flower2, Leaf, Moon, RotateCw, Sparkles, Sun, Trophy } from "lucide-react";
+import { ChevronLeft, RotateCw, Trophy } from "lucide-react";
 import { useLang } from "@/lib/lang";
 import type { Lang } from "@/lib/i18n";
-import { GARDEN_TURNS, GARDEN_WIDTH, newGarden, playGarden } from "@/lib/games/arcade";
 
 const copy = {
   ru: {
@@ -10,14 +9,7 @@ const copy = {
     reset: "Новая",
     score: "Очки",
     finish: "Раунд завершён",
-    free: "Бесплатно · очки на этом устройстве, без выплат",
-    garden: "Звёздный сад",
-    gardenHelp:
-      "Выбирайте соседние фишки, чтобы собрать три или больше в ряд. У вас 12 удачных ходов.",
-    move: "Ходов осталось",
-    noMatch: "Этот обмен не собирает ряд.",
-    best: "Результат",
-    flowers: ["Солнце", "Лист", "Цветок", "Луна", "Звезда"],
+    free: "Тренировка без наград",
     quiz: "Космоквиз",
     quizHelp: "Восемь вопросов о Земле и космосе. За верный ответ — одно очко.",
     question: "Вопрос",
@@ -31,14 +23,7 @@ const copy = {
     reset: "New round",
     score: "Score",
     finish: "Round complete",
-    free: "Free to play · on-device points, no payouts",
-    garden: "Star Garden",
-    gardenHelp:
-      "Swap neighboring pieces to make a line of at least three. You have 12 successful moves.",
-    move: "Moves left",
-    noMatch: "That swap doesn't form a line.",
-    best: "Result",
-    flowers: ["Sun", "Leaf", "Flower", "Moon", "Star"],
+    free: "Practice, no prizes",
     quiz: "Space Quiz",
     quizHelp: "Eight questions about Earth and space. Every correct answer is worth one point.",
     question: "Question",
@@ -52,14 +37,7 @@ const copy = {
     reset: "Жаңа кезең",
     score: "Ұпай",
     finish: "Кезең аяқталды",
-    free: "Тегін · ұпай осы құрылғыда сақталады, төлем жоқ",
-    garden: "Жұлдызды бақ",
-    gardenHelp:
-      "Бір қатарға үш не одан көп белгі жинау үшін көрші белгілерді ауыстырыңыз. 12 сәтті жүріс беріледі.",
-    move: "Қалған жүріс",
-    noMatch: "Ауыстырғанда қатар шықпады.",
-    best: "Нәтиже",
-    flowers: ["Күн", "Жапырақ", "Гүл", "Ай", "Жұлдыз"],
+    free: "Сыйақысыз жаттығу",
     quiz: "Ғарыш викторинасы",
     quizHelp: "Жер мен ғарыш туралы сегіз сұрақ. Дұрыс жауапқа бір ұпай.",
     question: "Сұрақ",
@@ -70,7 +48,7 @@ const copy = {
   },
 } as const;
 
-type PracticeProps = { onBack: () => void; onComplete: (score: number) => void };
+type PracticeProps = { onBack: () => void; onComplete: () => void };
 
 function Frame({
   title,
@@ -115,95 +93,6 @@ function Frame({
         </div>
       </div>
     </div>
-  );
-}
-
-const PLANTS = [Sun, Leaf, Flower2, Moon, Sparkles] as const;
-const GARDEN_COLORS = [
-  "border-amber-400/50 bg-amber-600/15 text-amber-200 [.light_&]:text-amber-800",
-  "border-emerald-400/50 bg-emerald-600/15 text-emerald-200 [.light_&]:text-emerald-800",
-  "border-pink-400/50 bg-pink-600/15 text-pink-200 [.light_&]:text-pink-800",
-  "border-blue-400/50 bg-blue-600/15 text-blue-200 [.light_&]:text-blue-800",
-  "border-violet-400/50 bg-violet-600/15 text-violet-200 [.light_&]:text-violet-800",
-] as const;
-
-export function StarGardenGame({ onBack, onComplete }: PracticeProps) {
-  const s = copy[useLang()];
-  // Identical SSR and first-client markup.
-  const [board, setBoard] = useState(() => newGarden(() => 0));
-  const [picked, setPicked] = useState<number | null>(null);
-  const [score, setScore] = useState(0);
-  const [moves, setMoves] = useState(GARDEN_TURNS);
-  const [invalid, setInvalid] = useState(false);
-  function restart() {
-    setBoard(newGarden());
-    setPicked(null);
-    setScore(0);
-    setMoves(GARDEN_TURNS);
-    setInvalid(false);
-  }
-  function select(index: number) {
-    if (!moves) return;
-    setInvalid(false);
-    if (picked == null || picked === index) {
-      setPicked(picked === index ? null : index);
-      return;
-    }
-    const distance =
-      Math.abs((picked % GARDEN_WIDTH) - (index % GARDEN_WIDTH)) +
-      Math.abs(Math.floor(picked / GARDEN_WIDTH) - Math.floor(index / GARDEN_WIDTH));
-    if (distance !== 1) {
-      setPicked(index);
-      return;
-    }
-    setPicked(null);
-    const next = playGarden(board, picked, index);
-    if (!next) {
-      setInvalid(true);
-      return;
-    }
-    const nextScore = score + next.score;
-    setBoard(next.board);
-    setScore(nextScore);
-    setMoves(moves - 1);
-    if (moves === 1) onComplete(nextScore);
-  }
-  return (
-    <Frame title={s.garden} instructions={s.gardenHelp} onBack={onBack} onRestart={restart}>
-      <div className="mb-3 flex justify-between gap-2 rounded-2xl border border-line bg-subtle px-3 py-2 text-sm tabular-nums">
-        <span>
-          {s.score}: <strong>{score}</strong>
-        </span>
-        <span>
-          {s.move}: <strong>{moves}</strong>
-        </span>
-      </div>
-      <div
-        data-game-board="garden"
-        className="grid grid-cols-6 gap-1 rounded-2xl border border-line bg-elev p-1.5 sm:gap-2 sm:p-2"
-      >
-        {board.map((piece, i) => {
-          const Plant = PLANTS[piece];
-          return (
-            <button
-              key={i}
-              type="button"
-              aria-pressed={picked === i}
-              disabled={!moves}
-              aria-label={`${Math.floor(i / GARDEN_WIDTH) + 1}:${(i % GARDEN_WIDTH) + 1} · ${s.flowers[piece]}`}
-              data-garden-piece={piece}
-              onClick={() => select(i)}
-              className={`press grid aspect-square min-h-9 min-w-0 place-items-center rounded-xl border ${GARDEN_COLORS[piece]} ${picked === i ? "ring-2 ring-inset ring-accent" : ""}`}
-            >
-              <Plant aria-hidden="true" className="size-[57%] max-h-7 max-w-7" />
-            </button>
-          );
-        })}
-      </div>
-      <p role="status" className="mt-3 min-h-5 text-center text-sm">
-        {!moves ? `${s.finish} · ${s.best}: ${score}` : invalid ? s.noMatch : ""}
-      </p>
-    </Frame>
   );
 }
 
@@ -385,7 +274,7 @@ export function SpaceQuizGame({ onBack, onComplete }: PracticeProps) {
     const next = position + 1;
     if (next === questions.length && !awarded.current) {
       awarded.current = true;
-      onComplete(score);
+      onComplete();
     }
     setPosition(next);
     setChosen(null);
