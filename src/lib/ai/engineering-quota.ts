@@ -4,6 +4,8 @@ import type { Usage } from "./types.ts";
 type Span = { text: string; engineeringStart: number; engineeringEnd: number };
 type Wire = { role?: unknown; content?: unknown; [key: string]: unknown };
 const row = (v: unknown): Wire => v && typeof v === "object" ? v as Wire : {};
+// The ranges deliberately split ASCII from everything else for token estimates.
+// eslint-disable-next-line no-control-regex
 const cost = (text: string): number => (text.match(/[\u0000-\u007f]+|[^\u0000-\u007f]+/gu) ?? [])
   .reduce((sum, part) => sum + approxTextTokens(part), 0);
 function contentCost(content: unknown): number {

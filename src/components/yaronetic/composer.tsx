@@ -603,7 +603,7 @@ export function Composer({
               >
                 <ArrowUp className="size-5" />
               </button>
-            ) : null}
+            )}
           </div>
         </div>
       </div>

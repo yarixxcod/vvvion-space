@@ -141,6 +141,6 @@ function VoicePlayerInner({ src, name, bytes, synthetic = false, mine = false, d
 }
 
 export function VoicePlayer(props: Parameters<typeof VoicePlayerInner>[0]) {
-  const safe = /^(?:https:\/\/|blob:|data:audio\/|\/(?![\/\\]))/i.test(props.src);
+  const safe = /^(?:https:\/\/|blob:|data:audio\/|\/(?![/\\]))/i.test(props.src);
   return safe ? <VoicePlayerInner key={props.src} {...props} /> : null;
 }
