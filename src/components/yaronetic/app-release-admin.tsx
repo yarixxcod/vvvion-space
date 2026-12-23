@@ -133,7 +133,6 @@ export function AppReleaseCard() {
     const start = await retryReleaseRequest(() => call(platform, { ...data, op: "begin", uploadId: id }));
     if (start.uploadId !== id) throw new Error("Сервер не подтвердил номер загрузки");
     setPhase("upload");
-    const base = start.received || 0;
     setBackup(start.fallback === true);
     await sendReleaseParts(
       selected, start,
