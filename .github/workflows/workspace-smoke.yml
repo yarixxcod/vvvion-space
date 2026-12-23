@@ -48,7 +48,8 @@ jobs:
           node-version: 22
       - name: Check the workspaces in a browser
         run: |
-          trap 'code=$?; [ $code = 0 ] || { echo; echo "::error title=Stopped at::line $LINENO after ${SECONDS}s, $(tail -c 500 /tmp/mcp.log 2>/dev/null | tr "\r\n" "  ")"; }' EXIT
+          report() { code=$?; [ $code = 0 ] && return; echo; for log in /tmp/ws.log /tmp/check.log /tmp/push.log /tmp/mcp.log; do [ -s $log ] || continue; printf '::error title=%s after %ss::%s\n' "$(basename $log)" "$SECONDS" "$(sed 's/\x1b\[[0-9;]*m//g' $log | grep -v '^ *at ' | head -c 900 | tr '\r\n' '  ')"; done; }
+          trap report EXIT
           npm ci --no-audit --no-fund
           npx playwright install --with-deps chromium
           node scripts/workspace-browser-smoke.mjs http://127.0.0.1:18080 > /tmp/ws.log 2>&1 || { grep -v '^ *at ' /tmp/ws.log | sed 's/\x1b\[[0-9;]*m//g' | grep -v '^ *$' | head -25 | cut -c1-300 | tr '\r\n' '  ' | sed 's/^/::error title=Workspaces::/'; exit 1; }
