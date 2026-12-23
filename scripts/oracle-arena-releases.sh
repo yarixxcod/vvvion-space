@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
-# Build the tested files, status, MCP and rates release and update only the existing Oracle web service.
+# Build the tested arena, crypto and GitHub releases version and update only the existing Oracle web service.
 set -Eeuo pipefail
 [[ $EUID == 0 && $(hostname -s) == vvvion-amd-micro && $(uname -m) == x86_64 && $# == 0 ]] ||
   { echo 'Запусти на VPS сайта от root, без аргументов.'; exit 1; }
 umask 077
-expected_release=c06185f8a13f60abdc2ceea8a629bf185ec0a278
+expected_release=4857ae60ae4c7f2fe6cb7cd18b7759bf86d90cd9
 # Releases this one was built on top of. Anything else is newer or unknown and is never overwritten.
 known=(
+  c06185f8a13f60abdc2ceea8a629bf185ec0a278
   8c8a39d356efdff732c555f4857deaec70f2e2df
   cc9639deea9f38b30a5ba051a1d1573587ba5b54
   2e17283902ffdd39eaac769e62473a4dae1b020e
@@ -26,6 +27,31 @@ docker buildx version >/dev/null ||
   { echo 'Buildx не найден; ничего не изменено'; exit 1; }
 exec 8>/run/lock/vvvion-local-build.lock
 flock -n 8 || { echo 'Локальная сборка уже идёт'; exit 1; }
+
+# The key is typed here, not in the command: it stays out of the shell history and of the process list.
+github_ok() {
+  local repo code
+  for repo in vvvion-space-android vvvion-space-desktop; do
+    code=$(printf 'header = "Authorization: Bearer %s"\n' "$1" |
+      curl -sS --max-time 20 -K - -o /dev/null -w '%{http_code}' "https://api.github.com/repos/yarixxcod/$repo/releases?per_page=1") || code=000
+    [[ "$code" == 200 ]] || { echo "Ключ не подошёл к $repo (ответ $code)."; return 1; }
+  done
+}
+github_token=""
+env_file=/srv/vvvion/.env
+[[ -f "$env_file" && ! -L "$env_file" ]]
+if grep -Eq '^GITHUB_RELEASES_TOKEN=.+' "$env_file"; then
+  echo 'Ключ GitHub для релизов уже есть.'
+elif [[ -t 0 ]]; then
+  for attempt in 1 2 3; do
+    printf 'Вставь ключ GitHub и нажми Enter (символы не видны). Без ключа просто Enter: '
+    IFS= read -rs github_token || github_token=""
+    echo
+    [[ -n "$github_token" ]] || { echo 'Без ключа: сайт обновится, приложения останутся прежними.'; break; }
+    if [[ "$github_token" =~ ^(github_pat_|ghp_)[A-Za-z0-9_]{20,300}$ ]] && github_ok "$github_token"; then echo 'Ключ подходит.'; break; fi
+    github_token=""
+  done
+fi
 
 sha=$expected_release
 tag="vvvion-local:sha-$sha"
@@ -121,6 +147,7 @@ probe_id=$(docker run -d --name "$probe" --network none \\
     test -s migrations/0100_studio_artifacts.sql
     test -s migrations/0101_provider_health.sql
     test -s migrations/0102_fx_and_mcp_tools.sql
+    test -s migrations/0103_arena_wallets_releases.sql
     d=/app/node_modules/@electric-sql/pglite/dist
     out=/app/.output/server/_libs
     mkdir -p "$out"
@@ -226,6 +253,34 @@ PUSH_SAVE
   fi
   echo 'VVVION_BROWSER_PUSH_CONFIG_READY'
 )
+if [[ -n "$github_token" ]]; then
+  GITHUB_NEW_TOKEN="$github_token" python3 - "$env_file" <<'TOKEN_SAVE'
+import os, re, sys, tempfile
+from pathlib import Path
+p = Path(sys.argv[1])
+st = p.stat()
+data = re.sub(rb"(?m)^GITHUB_RELEASES_TOKEN=[^\r\n]*(?:\r?\n|\Z)", b"", p.read_bytes())
+line = b"GITHUB_RELEASES_TOKEN=" + os.environ["GITHUB_NEW_TOKEN"].encode("ascii") + b"\n"
+fd, name = tempfile.mkstemp(prefix=".env.releases.", dir=str(p.parent))
+try:
+    with os.fdopen(fd, "wb") as f:
+        os.fchown(f.fileno(), st.st_uid, st.st_gid)
+        os.fchmod(f.fileno(), 0o600)
+        f.write(data + (b"\n" if data and not data.endswith(b"\n") else b"") + line)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(name, p)
+finally:
+    if os.path.exists(name): os.unlink(name)
+TOKEN_SAVE
+  github_token=""
+  if (cd /srv/vvvion && docker compose --env-file /dev/null -p vvvion-oracle -f compose-oracle.yml config --format json) |
+      python3 -c 'import json,sys; sys.exit(not json.load(sys.stdin)["services"]["web"].get("environment",{}).get("GITHUB_RELEASES_TOKEN"))'; then
+    echo 'VVVION_GITHUB_RELEASES_READY'
+  else
+    echo 'Ключ записан, но сервис web его не видит. Сайт обновится, пришли мне эту строку.'
+  fi
+fi
 bash "$f" "$sha" "$image"
 [[ $(live_ref) == "$sha" ]]
 echo "VVVION_WEB_LIVE=$sha"
