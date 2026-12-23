@@ -1,4 +1,4 @@
-import { voiceBoundary, voiceText } from "./voice-turn";
+import { speechChunks, voiceBoundary, voiceText } from "./voice-turn";
 
 export type CallPhase =
   | "ready"
@@ -272,42 +272,65 @@ export class VoiceCall {
         return;
       }
       this.patch({ phase: "speaking" });
-      const speech = await fetch("/api/tts", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ text: spoken }),
-        signal: AbortSignal.any([this.abort.signal, AbortSignal.timeout(50_000)]),
-      });
-      if (!speech.ok) {
-        const err = await speech.json().catch(() => ({}));
-        throw Error(err.message || "Не удалось озвучить ответ.");
-      }
-      const audio = await speech.blob();
-      if (this.ended || epoch !== this.epoch) return;
-      if (this.url) URL.revokeObjectURL(this.url);
-      this.url = URL.createObjectURL(audio);
-      this.audio!.src = this.url;
-      this.audio!.onended = () => {
-        if (epoch === this.epoch && !this.ended) this.listen();
+      // The next part is requested while the current one plays: the reply starts after its first sentence.
+      const parts = speechChunks(spoken);
+      const signal = this.abort.signal;
+      const load = (index: number) => {
+        const pending = this.speech(parts[index], signal);
+        pending.catch(() => undefined);
+        return pending;
       };
-      this.audio!.onerror = () => {
-        if (!this.ended && epoch === this.epoch) this.fail("Не удалось воспроизвести голос.");
+      const play = async (index: number, pending: Promise<Blob>): Promise<void> => {
+        const audio = await pending;
+        if (this.ended || epoch !== this.epoch) return;
+        const next = index + 1 < parts.length ? load(index + 1) : undefined;
+        if (this.url) URL.revokeObjectURL(this.url);
+        this.url = URL.createObjectURL(audio);
+        this.audio!.src = this.url;
+        this.audio!.onended = () => {
+          if (epoch !== this.epoch || this.ended) return;
+          if (!next) {
+            this.listen();
+            return;
+          }
+          void play(index + 1, next).catch((error: unknown) => {
+            if (!this.ended && epoch === this.epoch)
+              this.fail(error instanceof Error ? error.message : "Не удалось озвучить ответ.");
+          });
+        };
+        this.audio!.onerror = () => {
+          if (!this.ended && epoch === this.epoch) this.fail("Не удалось воспроизвести голос.");
+        };
+        this.resumeAfter = () => {
+          void this.audio
+            ?.play()
+            .then(() => this.patch({ phase: "speaking" }))
+            .catch(() => this.patch({ phase: "playback" }));
+        };
+        try {
+          await this.audio!.play();
+        } catch {
+          if (!this.ended && epoch === this.epoch) this.patch({ phase: "playback" });
+        }
       };
-      this.resumeAfter = () => {
-        void this.audio
-          ?.play()
-          .then(() => this.patch({ phase: "speaking" }))
-          .catch(() => this.patch({ phase: "playback" }));
-      };
-      try {
-        await this.audio!.play();
-      } catch {
-        this.patch({ phase: "playback" });
-      }
+      await play(0, load(0));
     } catch (error) {
       if (this.ended || epoch !== this.epoch) return;
       this.fail(error instanceof Error ? error.message : "Звонок прервался.");
     }
+  }
+  private async speech(text: string, signal: AbortSignal): Promise<Blob> {
+    const res = await fetch("/api/tts", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ text }),
+      signal: AbortSignal.any([signal, AbortSignal.timeout(50_000)]),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw Error(err.message || "Не удалось озвучить ответ.");
+    }
+    return res.blob();
   }
   toggleMute() {
     const muted = !this.state.muted;

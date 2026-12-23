@@ -12,11 +12,13 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AboutRouteImport } from './routes/about'
 import { Route as AiBenchRouteImport } from './routes/ai-bench'
+import { Route as ArtifactsRouteImport } from './routes/artifacts'
 import { Route as DiskRouteImport } from './routes/disk'
 import { Route as ForgeRouteImport } from './routes/forge'
 import { Route as LegalRouteImport } from './routes/legal'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as OutRouteImport } from './routes/out'
+import { Route as StudioRouteImport } from './routes/studio'
 import { Route as UpdatesRouteImport } from './routes/updates'
 import { Route as ApiAiBenchRouteImport } from './routes/api/ai-bench'
 import { Route as ApiAppReleaseRouteImport } from './routes/api/app-release'
@@ -78,6 +80,7 @@ import { Route as ApiPushCronRouteImport } from './routes/api/push/cron'
 import { Route as ApiPushRegisterRouteImport } from './routes/api/push/register'
 import { Route as ApiPushSeenRouteImport } from './routes/api/push/seen'
 import { Route as ApiPushSettingsRouteImport } from './routes/api/push/settings'
+import { Route as ApiStudioIdRouteImport } from './routes/api/studio/$id'
 import { Route as ApiPushUnregisterRouteImport } from './routes/api/push/unregister'
 import { Route as ApiShopCatalogRouteImport } from './routes/api/shop/catalog'
 import { Route as ApiShopPurchaseRouteImport } from './routes/api/shop/purchase'
@@ -139,6 +142,11 @@ const AiBenchRoute = AiBenchRouteImport.update({
   path: '/ai-bench',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ArtifactsRoute = ArtifactsRouteImport.update({
+  id: '/artifacts',
+  path: '/artifacts',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const DiskRoute = DiskRouteImport.update({
   id: '/disk',
   path: '/disk',
@@ -162,6 +170,11 @@ const LoginRoute = LoginRouteImport.update({
 const OutRoute = OutRouteImport.update({
   id: '/out',
   path: '/out',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const StudioRoute = StudioRouteImport.update({
+  id: '/studio',
+  path: '/studio',
   getParentRoute: () => rootRouteImport,
 } as any)
 const UpdatesRoute = UpdatesRouteImport.update({
@@ -470,6 +483,11 @@ const ApiPushSettingsRoute = ApiPushSettingsRouteImport.update({
   path: '/api/push/settings',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiStudioIdRoute = ApiStudioIdRouteImport.update({
+  id: '/api/studio/$id',
+  path: '/api/studio/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPushUnregisterRoute = ApiPushUnregisterRouteImport.update({
   id: '/api/push/unregister',
   path: '/api/push/unregister',
@@ -708,11 +726,13 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
   '/ai-bench': typeof AiBenchRoute
+  '/artifacts': typeof ArtifactsRoute
   '/disk': typeof DiskRoute
   '/forge': typeof ForgeRoute
   '/legal': typeof LegalRoute
   '/login': typeof LoginRoute
   '/out': typeof OutRoute
+  '/studio': typeof StudioRoute
   '/updates': typeof UpdatesRoute
   '/api/calendar': typeof ApiCalendarRouteRouteWithChildren
   '/api/ai-bench': typeof ApiAiBenchRoute
@@ -774,6 +794,7 @@ export interface FileRoutesByFullPath {
   '/api/push/register': typeof ApiPushRegisterRoute
   '/api/push/seen': typeof ApiPushSeenRoute
   '/api/push/settings': typeof ApiPushSettingsRoute
+  '/api/studio/$id': typeof ApiStudioIdRoute
   '/api/push/unregister': typeof ApiPushUnregisterRoute
   '/api/shop/catalog': typeof ApiShopCatalogRoute
   '/api/shop/purchase': typeof ApiShopPurchaseRoute
@@ -824,11 +845,13 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
   '/ai-bench': typeof AiBenchRoute
+  '/artifacts': typeof ArtifactsRoute
   '/disk': typeof DiskRoute
   '/forge': typeof ForgeRoute
   '/legal': typeof LegalRoute
   '/login': typeof LoginRoute
   '/out': typeof OutRoute
+  '/studio': typeof StudioRoute
   '/updates': typeof UpdatesRoute
   '/api/calendar': typeof ApiCalendarRouteRouteWithChildren
   '/api/ai-bench': typeof ApiAiBenchRoute
@@ -890,6 +913,7 @@ export interface FileRoutesByTo {
   '/api/push/register': typeof ApiPushRegisterRoute
   '/api/push/seen': typeof ApiPushSeenRoute
   '/api/push/settings': typeof ApiPushSettingsRoute
+  '/api/studio/$id': typeof ApiStudioIdRoute
   '/api/push/unregister': typeof ApiPushUnregisterRoute
   '/api/shop/catalog': typeof ApiShopCatalogRoute
   '/api/shop/purchase': typeof ApiShopPurchaseRoute
@@ -941,11 +965,13 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
   '/ai-bench': typeof AiBenchRoute
+  '/artifacts': typeof ArtifactsRoute
   '/disk': typeof DiskRoute
   '/forge': typeof ForgeRoute
   '/legal': typeof LegalRoute
   '/login': typeof LoginRoute
   '/out': typeof OutRoute
+  '/studio': typeof StudioRoute
   '/updates': typeof UpdatesRoute
   '/api/calendar': typeof ApiCalendarRouteRouteWithChildren
   '/api/ai-bench': typeof ApiAiBenchRoute
@@ -1007,6 +1033,7 @@ export interface FileRoutesById {
   '/api/push/register': typeof ApiPushRegisterRoute
   '/api/push/seen': typeof ApiPushSeenRoute
   '/api/push/settings': typeof ApiPushSettingsRoute
+  '/api/studio/$id': typeof ApiStudioIdRoute
   '/api/push/unregister': typeof ApiPushUnregisterRoute
   '/api/shop/catalog': typeof ApiShopCatalogRoute
   '/api/shop/purchase': typeof ApiShopPurchaseRoute
@@ -1059,11 +1086,13 @@ export interface FileRouteTypes {
     | '/'
     | '/about'
     | '/ai-bench'
+    | '/artifacts'
     | '/disk'
     | '/forge'
     | '/legal'
     | '/login'
     | '/out'
+    | '/studio'
     | '/updates'
     | '/api/calendar'
     | '/api/ai-bench'
@@ -1125,6 +1154,7 @@ export interface FileRouteTypes {
     | '/api/push/register'
     | '/api/push/seen'
     | '/api/push/settings'
+    | '/api/studio/$id'
     | '/api/push/unregister'
     | '/api/shop/catalog'
     | '/api/shop/purchase'
@@ -1175,11 +1205,13 @@ export interface FileRouteTypes {
     | '/'
     | '/about'
     | '/ai-bench'
+    | '/artifacts'
     | '/disk'
     | '/forge'
     | '/legal'
     | '/login'
     | '/out'
+    | '/studio'
     | '/updates'
     | '/api/calendar'
     | '/api/ai-bench'
@@ -1241,6 +1273,7 @@ export interface FileRouteTypes {
     | '/api/push/register'
     | '/api/push/seen'
     | '/api/push/settings'
+    | '/api/studio/$id'
     | '/api/push/unregister'
     | '/api/shop/catalog'
     | '/api/shop/purchase'
@@ -1291,11 +1324,13 @@ export interface FileRouteTypes {
     | '/'
     | '/about'
     | '/ai-bench'
+    | '/artifacts'
     | '/disk'
     | '/forge'
     | '/legal'
     | '/login'
     | '/out'
+    | '/studio'
     | '/updates'
     | '/api/calendar'
     | '/api/ai-bench'
@@ -1357,6 +1392,7 @@ export interface FileRouteTypes {
     | '/api/push/register'
     | '/api/push/seen'
     | '/api/push/settings'
+    | '/api/studio/$id'
     | '/api/push/unregister'
     | '/api/shop/catalog'
     | '/api/shop/purchase'
@@ -1408,11 +1444,13 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AboutRoute: typeof AboutRoute
   AiBenchRoute: typeof AiBenchRoute
+  ArtifactsRoute: typeof ArtifactsRoute
   DiskRoute: typeof DiskRoute
   ForgeRoute: typeof ForgeRoute
   LegalRoute: typeof LegalRoute
   LoginRoute: typeof LoginRoute
   OutRoute: typeof OutRoute
+  StudioRoute: typeof StudioRoute
   UpdatesRoute: typeof UpdatesRoute
   ApiCalendarRouteRoute: typeof ApiCalendarRouteRouteWithChildren
   ApiAiBenchRoute: typeof ApiAiBenchRoute
@@ -1461,6 +1499,7 @@ export interface RootRouteChildren {
   ApiPushRegisterRoute: typeof ApiPushRegisterRoute
   ApiPushSeenRoute: typeof ApiPushSeenRoute
   ApiPushSettingsRoute: typeof ApiPushSettingsRoute
+  ApiStudioIdRoute: typeof ApiStudioIdRoute
   ApiPushUnregisterRoute: typeof ApiPushUnregisterRoute
   ApiShopCatalogRoute: typeof ApiShopCatalogRoute
   ApiShopPurchaseRoute: typeof ApiShopPurchaseRoute
@@ -1514,6 +1553,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AiBenchRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/artifacts': {
+      id: '/artifacts'
+      path: '/artifacts'
+      fullPath: '/artifacts'
+      preLoaderRoute: typeof ArtifactsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/disk': {
       id: '/disk'
       path: '/disk'
@@ -1547,6 +1593,13 @@ declare module '@tanstack/react-router' {
       path: '/out'
       fullPath: '/out'
       preLoaderRoute: typeof OutRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/studio': {
+      id: '/studio'
+      path: '/studio'
+      fullPath: '/studio'
+      preLoaderRoute: typeof StudioRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/updates': {
@@ -1974,6 +2027,13 @@ declare module '@tanstack/react-router' {
       path: '/api/push/settings'
       fullPath: '/api/push/settings'
       preLoaderRoute: typeof ApiPushSettingsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/studio/$id': {
+      id: '/api/studio/$id'
+      path: '/api/studio/$id'
+      fullPath: '/api/studio/$id'
+      preLoaderRoute: typeof ApiStudioIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/push/unregister': {
@@ -2516,11 +2576,13 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AboutRoute: AboutRoute,
   AiBenchRoute: AiBenchRoute,
+  ArtifactsRoute: ArtifactsRoute,
   DiskRoute: DiskRoute,
   ForgeRoute: ForgeRoute,
   LegalRoute: LegalRoute,
   LoginRoute: LoginRoute,
   OutRoute: OutRoute,
+  StudioRoute: StudioRoute,
   UpdatesRoute: UpdatesRoute,
   ApiCalendarRouteRoute: ApiCalendarRouteRouteWithChildren,
   ApiAiBenchRoute: ApiAiBenchRoute,
@@ -2569,6 +2631,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPushRegisterRoute: ApiPushRegisterRoute,
   ApiPushSeenRoute: ApiPushSeenRoute,
   ApiPushSettingsRoute: ApiPushSettingsRoute,
+  ApiStudioIdRoute: ApiStudioIdRoute,
   ApiPushUnregisterRoute: ApiPushUnregisterRoute,
   ApiShopCatalogRoute: ApiShopCatalogRoute,
   ApiShopPurchaseRoute: ApiShopPurchaseRoute,

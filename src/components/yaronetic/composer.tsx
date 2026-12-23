@@ -24,6 +24,7 @@ import {
   Paperclip,
   Plus,
   Square,
+  Volume2,
   UserRound,
   X,
 } from "lucide-react";
@@ -41,6 +42,7 @@ import { pushBackLayer } from "@/lib/app-back";
 import { haptic } from "@/lib/haptic";
 import "./composer-settings.css";
 import "./composer-desktop.css";
+import "./composer-calm.css";
 
 const SETTINGS = {
   ru: { title: "Настройки чата", context: "Контекст", format: "Формат ответа", defaultRole: "По умолчанию", choose: "Выбрать" },
@@ -50,10 +52,12 @@ const SETTINGS = {
 
 
 const DESKTOP = {
-  ru: { title: "Настройки ответа", format: "Формат", preset: "Выбрать пресет", enter: "Enter ↵" },
-  en: { title: "Response settings", format: "Format", preset: "Choose a preset", enter: "Enter ↵" },
-  kk: { title: "Жауап баптаулары", format: "Пішім", preset: "Дайын рөл таңдау", enter: "Enter ↵" },
+  ru: { title: "Настройки ответа", format: "Формат", preset: "Выбрать пресет" },
+  en: { title: "Response settings", format: "Format", preset: "Choose a preset" },
+  kk: { title: "Жауап баптаулары", format: "Пішім", preset: "Дайын рөл таңдау" },
 };
+
+const VOICE_REPLY = { ru: "Отвечать голосом", en: "Reply with voice", kk: "Дауыспен жауап беру" };
 
 const REASONING_LABELS = {
   ru: { title: "Рассуждение", auto: "Авто", off: "Выкл.", low: "Низкий", medium: "Средний", high: "Высокий", xhigh: "Очень высокий", max: "Максимум", unsupported: "Уровень недоступен" },
@@ -138,6 +142,8 @@ export function Composer({
   statusSlot,
   captureFiles = true,
   onCall,
+  voiceReply,
+  onVoiceReply,
 }: {
   value: string;
   onChange: (value: string) => void;
@@ -168,6 +174,9 @@ export function Composer({
   statusSlot?: ReactNode;
   captureFiles?: boolean;
   onCall?: () => void;
+  /** Reads finished answers aloud as voice messages. */
+  voiceReply?: boolean;
+  onVoiceReply?: (value: boolean) => void;
 }) {
   const ref = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -362,6 +371,11 @@ export function Composer({
           {onReasoning && reasoningCapability ? <ReasoningSelect sheet lang={lang} capability={reasoningCapability} value={reasoning ?? "auto"} onChange={onReasoning} disabled={locked} /> : null}
           {onAsk ? <SheetButton icon={<MessageCircleQuestion />} label={ui(lang, "composerQuestions")} ariaLabel={ui(lang, ask ? "askOn" : "askOff")} pressed={Boolean(ask)} disabled={locked} onClick={() => onAsk(!ask)} /> : null}
         </div>
+        {onVoiceReply ? (
+          <div className="cs-toggles">
+            <SheetButton icon={<Volume2 />} label={VOICE_REPLY[lang]} pressed={Boolean(voiceReply)} onClick={() => onVoiceReply(!voiceReply)} />
+          </div>
+        ) : null}
       </div>
     );
   }
@@ -371,7 +385,7 @@ export function Composer({
       ref={formRef}
       data-vv-upload=""
       data-tour="composer"
-      className="composer-surface dc-composer relative min-w-0 rounded-[1.75rem] border border-line bg-elev p-1.5 shadow-[var(--shadow)] transition-[border-color,box-shadow] duration-200 focus-within:border-accent/70 lg:rounded-3xl lg:p-2"
+      className="composer-surface dc-composer relative min-w-0 rounded-[1.6rem] border border-line bg-elev p-2 shadow-[var(--shadow)] transition-[border-color,box-shadow] duration-200 focus-within:border-line-strong lg:rounded-3xl lg:p-2"
       onDragOver={(event) => {
         if (captureFiles && event.dataTransfer.types.includes("Files")) {
           event.preventDefault();
@@ -517,13 +531,12 @@ export function Composer({
             }
           }}
         />
-        {!streaming && !disabled ? <kbd aria-hidden="true" className="dc-enter hidden lg:block">{DESKTOP[lang].enter}</kbd> : null}
         <div className="flex w-full items-center gap-1 lg:hidden" data-composer-actions>
           <div className="lg:hidden">
             <button
               type="button"
               data-tour="composer-add"
-              className="press inline-flex size-11 shrink-0 items-center justify-center rounded-2xl border border-line text-muted"
+              className="press inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-subtle text-fg"
               aria-label={SETTINGS[lang].title}
               aria-haspopup="dialog"
               aria-expanded={more}
@@ -552,13 +565,21 @@ export function Composer({
               <Smile className="size-5" />
             </button>
           ) : null}
-          <div className="ml-auto shrink-0 lg:hidden">
+          <button type="button" className="press cc-model" aria-label={`${DESKTOP[lang].title}: ${desktopModelLabel}`}
+            onClick={() => { setDesktopOpen(false); setRoleView(false); setMore(true); }}>
+            <span>{desktopModelLabel}</span><ChevronDown aria-hidden="true" />
+          </button>
+          {!streaming ? <MicButton className="rounded-full" value={value} onChange={onChange} disabled={locked} onCall={onCall} /> : null}
+          <div className="shrink-0 lg:hidden">
             {streaming ? (
               <button type="button" className="press grid size-11 place-items-center rounded-full bg-fg text-bg" onClick={onStop} aria-label={ui(lang, "stop")}>
                 <Square className="size-3.5 fill-current" />
               </button>
-            ) : empty ? (
-              <MicButton circle value={value} onChange={onChange} disabled={locked} onCall={onCall} />
+            ) : empty && onCall ? (
+              <button type="button" className="press grid size-11 place-items-center rounded-full bg-fg text-bg disabled:opacity-40" disabled={locked}
+                aria-label={ui(lang, "composerCall")} title={ui(lang, "composerCall")} onClick={onCall}>
+                <AudioLines className="size-5" aria-hidden="true" />
+              </button>
             ) : (
               <button
                 type="submit"
@@ -581,10 +602,9 @@ export function Composer({
           {!imageMode && captureFiles ? (
             <button type="button" className="press dc-icon" aria-label={ui(lang,"attach")} title={ui(lang,"attach")}
               disabled={attachLocked || files.length >= CHAT_FILE_COUNT} onClick={() => fileRef.current?.click()}>
-              <Paperclip aria-hidden="true" />
+              <Plus aria-hidden="true" />
             </button>
           ) : null}
-          <MicButton className="dc-icon dc-mic" value={value} onChange={onChange} disabled={locked} onCall={onCall} />
           {onSticker && !imageMode ? (
             <button type="button" className="press dc-icon" aria-label={ui(lang,"composerStickers")} title={ui(lang,"composerStickers")}
               aria-pressed={stickers} disabled={locked} onClick={() => setStickers((v) => !v)}><Smile aria-hidden="true" /></button>
@@ -626,12 +646,17 @@ export function Composer({
           </Popover.Content>
         </Popover.Portal>
         <span className="dc-status">{statusSlot}</span>
+        <MicButton className="dc-icon dc-mic" value={value} onChange={onChange} disabled={locked} onCall={onCall} />
         {streaming ? (
           <button type="button" className="press dc-submit" aria-label={ui(lang,"stop")} title={`${ui(lang,"stop")} · Esc`} onClick={onStop}>
             <Square className="size-3.5 fill-current" aria-hidden="true" />
           </button>
+        ) : empty && onCall ? (
+          <button type="button" className="press dc-submit" disabled={locked} aria-label={ui(lang,"composerCall")} title={ui(lang,"composerCall")} onClick={onCall}>
+            <AudioLines className="size-5" aria-hidden="true" />
+          </button>
         ) : (
-          <button type="submit" className="press dc-submit" disabled={disabled || processing || empty}
+          <button type="submit" className="press dc-submit dc-send" disabled={disabled || processing || empty}
             aria-label={ui(lang,"send")} title={ui(lang,"send")}><ArrowUp className="size-5" aria-hidden="true" /></button>
         )}
       </div>

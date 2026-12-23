@@ -11,6 +11,7 @@ import { downloadChatFile } from "@/lib/ai/chat-markdown-export";
 import { streamChat } from "@/lib/ai/stream-client";
 import { forgePage, replaceForgeText, forgeDiff, FORGE_SEED, forgePath, forgePreviewHtml, mergeForgeFiles, parseForgeProposal, readForgeFiles, MAX_FORGE_FILES, type ForgeFile, type ForgeProposal } from "@/lib/forge-project";
 import { exportForgeZip, importForgeZip } from "@/lib/forge-archive";
+import { WorkspaceDock } from "./workspace-dock";
 import "./forge.css";
 import { useLang } from "@/lib/lang";
 import { listForgeModels } from "@/lib/social/admin";
@@ -532,6 +533,7 @@ export function Forge({ owner, onClose }: { owner: string; onClose: () => void }
             </section>
           </div>
           <footer className="forge-mobile-export">{exportTools}</footer>
+          <div className="wd-page forge-dock"><WorkspaceDock active="forge" /></div>
     </main>
   );
 }

@@ -16,6 +16,10 @@ import { openAccountPanel } from "@/lib/account-panel";
 import { windowsShellFrom } from "@/lib/desktop-shell";
 import { AuthForm } from "@/components/yaronetic/auth-form";
 import { Composer } from "@/components/yaronetic/composer";
+import { ArtifactOpener, dropDraft, peekDraft } from "@/components/yaronetic/artifact-context";
+import { WorkspaceDock } from "@/components/yaronetic/workspace-dock";
+import { extractArtifacts, findArtifact, revisePrompt } from "@/lib/artifacts";
+import { speakNote, stopVoice, unlockVoice } from "@/lib/ai/voice-note";
 import { McpStatusBadge } from "@/components/yaronetic/mcp-status-badge";
 import { InterestSurvey } from "@/components/yaronetic/interests";
 import { Mark } from "@/components/yaronetic/mark";
@@ -83,6 +87,7 @@ const Transcript = lazy(() => import("@/components/yaronetic/transcript").then((
 const Circle = lazy(() => import("@/components/yaronetic/circle").then((mod) => ({ default: mod.Circle })));
 const CircleInviteLanding = lazy(() => import("./circle-invite-landing").then((mod) => ({ default: mod.CircleInviteLanding })));
 const SettingsDialog = lazy(() => import("@/components/yaronetic/settings").then((mod) => ({ default: mod.SettingsDialog })));
+const ArtifactPanel = lazy(() => import("@/components/yaronetic/artifact-panel").then((mod) => ({ default: mod.ArtifactPanel })));
 const McpDialog = lazy(() => import("@/components/yaronetic/mcp-dialog").then((mod) => ({ default: mod.McpDialog })));
 
 export function App({
@@ -164,6 +169,47 @@ export function App({
   const personaShop = rawPersonaShop && { ...rawPersonaShop, items: rawPersonaShop.items.map(item => localizePersona(item, lang)) };
   const personalAssistantName = shownAssistantName(studio.personalAssistantName, personaShop?.items.find(item => item.id === personaShop.activeId)?.name, studio.displayName);
   const streamingHere = studio.streaming && studio.streamingChatId === studio.activeChatId;
+  const { activeChatId, messages, setDraft, setAttachments } = studio;
+
+  // Artifacts are read from the finished conversation, not from every streamed token.
+  const [artifactOpen, setArtifactOpen] = useState<{ chat: string | null; key: string; version: number } | null>(null);
+  const settled = useRef(messages);
+  if (!streamingHere) settled.current = messages;
+  const settledMessages = settled.current;
+  const artifacts = useMemo(
+    () => extractArtifacts({ id: activeChatId ?? "", title: "", messages: settledMessages }),
+    [activeChatId, settledMessages],
+  );
+  const openArtifact = useCallback((code: string) => {
+    const hit = findArtifact(artifacts, code);
+    if (hit) setArtifactOpen({ chat: activeChatId, key: hit.artifact.key, version: hit.version });
+  }, [artifacts, activeChatId]);
+  const artifact = artifactOpen?.chat === activeChatId ? artifacts.find((item) => item.key === artifactOpen?.key) : undefined;
+
+  const [voiceReply, setVoiceReplyState] = useState(false);
+  useEffect(() => { try { setVoiceReplyState(localStorage.getItem("vvvion.voice.reply") === "1"); } catch { /* optional */ } }, []);
+  function setVoiceReply(value: boolean) {
+    setVoiceReplyState(value);
+    if (value) unlockVoice();
+    else stopVoice();
+    try { localStorage.setItem("vvvion.voice.reply", value ? "1" : "0"); } catch { /* optional */ }
+  }
+  // Only a reply that finished in front of the user is spoken, never one from history.
+  const wasStreaming = useRef<string | null>(null);
+  useEffect(() => {
+    if (streamingHere) {
+      wasStreaming.current = activeChatId;
+      return;
+    }
+    const chat = wasStreaming.current;
+    wasStreaming.current = null;
+    if (!chat || chat !== activeChatId || !voiceReply || voiceCall) return;
+    const last = messages[messages.length - 1];
+    if (last?.role === "assistant" && last.content && !last.error && !last.stopped)
+      speakNote(last.id, stripChatCards(peelModelReaction(last.content).text));
+  }, [streamingHere, activeChatId, messages, voiceReply, voiceCall]);
+  useEffect(() => () => stopVoice(), [activeChatId]);
+
   const modelId = studio.activeProvider.model;
   const reasoning = studio.activeProvider?.kind === "builtin"
     ? studio.modelReasoning[modelId] ?? reasoningCapability(modelId, studio.modelLabels[modelId])
@@ -191,6 +237,17 @@ export function App({
     studio.newChat();
     void navigate({ to: "/", search: lang !== "ru" ? { lang } : {}, replace: true });
   }, [startNew, studio.ready, studio.newChat, navigate, lang]);
+
+  // A request prepared on the Artifacts page lands in its chat, ready to be read and sent.
+  useEffect(() => {
+    if (!studio.ready || !studio.draftReady || startNew) return;
+    const handed = peekDraft();
+    if (!handed || (handed.chat ? activeChatId !== handed.chat : messages.length > 0)) return;
+    dropDraft();
+    setDraft(handed.text);
+    if (handed.file) setAttachments([{ id: crypto.randomUUID(), kind: "text", size: handed.file.text.length, ...handed.file }]);
+    document.getElementById("composer")?.focus({ preventScroll: true });
+  }, [studio.ready, studio.draftReady, startNew, activeChatId, messages.length, setDraft, setAttachments]);
 
   const circleBtn = useRef<HTMLButtonElement>(null);
   const chatShell = useRef<HTMLDivElement>(null);
@@ -640,6 +697,7 @@ export function App({
             />
           ) : (
             <Suspense fallback={<PageLoader />}>
+              <ArtifactOpener.Provider value={openArtifact}>
               <Transcript
                 diagnostics={Boolean(user && adminId === user.id)}
                 key={studio.activeChatId}
@@ -690,6 +748,7 @@ export function App({
                   kk: "Соңғы жауапты үзілген жерінен жалғастыр. Басын қайталама және құралдарды қайта іске қоспа.",
                 }[lang], { image: false, web: false, ask: false, scenario: false })}
               />
+              </ArtifactOpener.Provider>
             </Suspense>
           )}
           <div className="composer-dock dc-dock relative z-10 border-t border-line bg-bg px-3 pt-2 sm:px-4">
@@ -745,15 +804,25 @@ export function App({
                       : studio.activeProvider.imageModel || ""}
                   />
                 }
-                onSend={() => void studio.send(studio.draft, { image: studio.imageMode, web: studio.webMode, ask: studio.askMode, scenario: studio.scenarioMode, consumeDraft: true })}
+                voiceReply={voiceReply}
+                onVoiceReply={setVoiceReply}
+                onSend={() => { if (voiceReply) unlockVoice(); void studio.send(studio.draft, { image: studio.imageMode, web: studio.webMode, ask: studio.askMode, scenario: studio.scenarioMode, consumeDraft: true }); }}
                 onSticker={(body) => void studio.send(body, { image: false, web: false, ask: false, scenario:false })}
-                onCall={() => setVoiceCall(true)}
+                onCall={() => { stopVoice(); setVoiceCall(true); }}
                 captureFiles={!circle}
               />
+              <WorkspaceDock active="chat" />
             </div>
           </div>
         </main>
       </div>
+      {artifact && artifactOpen ? (
+        <Suspense fallback={null}>
+          <ArtifactPanel key={`${artifact.key}:${artifactOpen.version}`} docked artifact={artifact} startVersion={artifactOpen.version}
+            canSave={hasAccount} onClose={() => setArtifactOpen(null)}
+            onRevise={streamingHere || builtinLocked || studio.guestQuotaExhausted ? undefined : (wish) => void studio.send(revisePrompt(artifact.title, wish), { image: false, web: false, ask: false, scenario: false })} />
+        </Suspense>
+      ) : null}
       </div>
       {voiceCall ? <Suspense fallback={<div className="fixed inset-0 z-[110] grid items-center bg-bg"><PageLoader /></div>}>
         <VoiceCallDialog

@@ -271,3 +271,32 @@ test("a backgrounded screen pauses capture and foreground resumes it", async (t)
   assert.equal(h.states.at(-1).phase, "listening");
   assert.equal(h.track.enabled, true);
 });
+
+test("speech is split at sentence ends without losing words", () => {
+  const text = "Привет! Вот 3.14 и ответ. " + "Длинное предложение про погоду, море и горы. ".repeat(20);
+  const parts = turns.speechChunks(text);
+  assert.equal(parts.join(" "), text.replace(/\s+/g, " ").trim());
+  assert.ok(parts[0].length <= 160 && parts.length > 2);
+  assert.ok(parts.every((part) => part.length <= 420));
+  assert.deepEqual(turns.speechChunks("   "), []);
+  assert.equal(turns.speechChunks("а".repeat(1000)).join(""), "а".repeat(1000));
+});
+test("a long spoken reply plays part by part and listens only after the last one", async (t) => {
+  const long = "Первое предложение ответа достаточно длинное. ".repeat(8).trim();
+  const h = harness(t, { turn: async () => ({ text: long }) });
+  await h.call.start();
+  for (let i = 0; i < 5; i++) h.sample(80, 0.05);
+  h.sample(1200, 0);
+  await settle();
+  const total = turns.speechChunks(long).length;
+  assert.ok(total > 1);
+  for (let i = 1; i < total; i++) {
+    h.audios[0].onended();
+    await settle();
+    assert.equal(h.states.at(-1).phase, "speaking");
+    assert.equal(h.track.enabled, false);
+  }
+  h.audios[0].onended();
+  assert.equal(h.states.at(-1).phase, "listening");
+  assert.equal(h.requests.filter((r) => r.url === "/api/tts" && r.init.method === "POST").length, total);
+});

@@ -3,6 +3,7 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import { CodeXml } from "lucide-react";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { useLang } from "@/lib/lang";
+import { WorkspaceDock } from "@/components/yaronetic/workspace-dock";
 import { getForgeAccess } from "@/lib/social/forge-disk";
 
 const Forge = lazy(() => import("@/components/yaronetic/forge").then(module => ({ default: module.Forge })));
@@ -55,7 +56,8 @@ function ForgePage() {
     onClose={() => void navigate({ to: "/", search: { lang } })} /></Suspense>;
   const button = "inline-flex min-h-11 items-center justify-center rounded-xl border border-line bg-elev px-4 text-sm font-semibold hover:bg-subtle";
   return (
-    <main className="grid min-h-dvh place-items-center bg-bg p-4 text-fg">
+    <div className="flex min-h-dvh flex-col bg-bg text-fg">
+    <main className="grid flex-1 place-items-center p-4">
       <section className="w-full max-w-md rounded-3xl border border-line bg-elev p-5 sm:p-8">
         <CodeXml className="mb-4 size-8 text-orange-400" aria-hidden="true" />
         <h1 className="mb-2 text-2xl font-semibold">VVVion Forge</h1>
@@ -68,5 +70,7 @@ function ForgePage() {
         </div>
       </section>
     </main>
+    <div className="wd-page"><WorkspaceDock active="forge" /></div>
+    </div>
   );
 }

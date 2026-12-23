@@ -28,6 +28,9 @@ import { ThinkingStatus } from "@/components/yaronetic/live-status";
 import { formatTime } from "@/lib/format-time";
 import { useGestureSurface } from "@/lib/app-back";
 import { useSwipe } from "@/lib/gestures/use-swipe";
+import { speakNote, stopVoice, unlockVoice } from "@/lib/ai/voice-note";
+import { voiceText } from "@/lib/ai/voice-turn";
+import { useVoiceState, VoiceNoteBar } from "./voice-note";
 import { toast } from "sonner";
 import { haptic } from "@/lib/haptic";
 import "./jump-to-latest.css";
@@ -691,6 +694,7 @@ function AssistantBubble({
         {pending && message.image && !src ? <ImagePlate /> : null}
         {src ? <ChatPicture url={src} alt={copyableContent || "Сгенерированная картинка"} /> : null}
         {message.web || message.sources?.length ? <SearchEvidence sources={message.sources} summary={message.search} pending={pending} failed={Boolean(message.error || message.stopped)} /> : null}
+        {done ? <VoiceNoteBar id={message.id} /> : null}
         {message.content ? (
           <div className={wasStreaming.current ? "vv-stream-answer" : undefined}>
             <Markdown allowCards sources={message.sources} text={message.content} live={pending} askable={askable} askNote={askNote} onAsk={onAsk} />
@@ -711,7 +715,7 @@ function AssistantBubble({
           {stickers.length ? <div className="mt-2 flex flex-wrap gap-2">{stickers.map((code, i) => <StickerImage key={code + "-" + i} code={code} className="size-36 max-w-full" />)}</div> : null}
           </div>}>
           {(close) => <>
-            {copyableContent ? <SpeakButton text={copyableContent} close={close} /> : null}
+            {copyableContent ? <SpeakButton id={message.id} text={copyableContent} close={close} /> : null}
             {copyableContent ? <MessageAction onClick={() => { close(); setPick(true); }}><TextSelect aria-hidden />{tx({ ru: "Выделить", en: "Select text", kk: "Мәтінді таңдау" })}</MessageAction> : null}
             {copyableContent ? <MessageAction onClick={() => { close(); void copyText(markdownPlainText(replaceStickerTokens(copyableContent))); }}><Copy aria-hidden />{tx({ ru: "Скопировать", en: "Copy", kk: "Көшіру" })}</MessageAction> : null}
             {onQuote && copyableContent ? <MessageAction onClick={() => { close(); onQuote(replaceStickerTokens(copyableContent).replace(/\s+/g, " ").trim().slice(0, 240)); }}><Reply aria-hidden />{tx({ ru: "Ответить", en: "Reply", kk: "Жауап беру" })}</MessageAction> : null}
@@ -763,164 +767,20 @@ function Thought({ text }: { text: string }) {
   );
 }
 
-function speakable(raw: string) {
-  return raw
-    .replace(/```[\s\S]*?```/g, " ")
-    .replace(/`[^`]+`/g, " ")
-    .replace(/!\[[^\]]*]\([^)]+\)/g, " ")
-    .replace(/\[([^\]]+)]\([^)]+\)/g, "$1")
-    .replace(/https?:\/\/\S+/g, " ")
-    .replace(/[*_~>#|]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, 2500);
-}
-
-function speechHash(text: string) {
-  let hash = 2166136261;
-  for (let i = 0; i < text.length; i += 1) {
-    hash ^= text.charCodeAt(i);
-    hash = Math.imul(hash, 16777619);
-  }
-  return (hash >>> 0).toString(16);
-}
-
-let speechNow = "";
-let speechAudio: HTMLAudioElement | null = null;
-let speechGen = 0;
-const speechUrls = new Map<string, string>();
-const speechWatch = new Set<() => void>();
-const SILENT_WAV = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=";
-
-function speechEmit() {
-  for (const fn of speechWatch) fn();
-}
-
-function unlockSpeech() {
-  const audio = new Audio();
-  audio.setAttribute("playsinline", "true");
-  audio.preload = "auto";
-  audio.src = SILENT_WAV;
-  void audio.play().then(() => {
-    audio.pause();
-    try {
-      audio.currentTime = 0;
-    } catch {
-      /* some browsers reject a seek on a silent wav */
-    }
-  }).catch(() => undefined);
-  return audio;
-}
-
-async function rememberSpeech(clean: string, res: Response) {
-  const blob = await res.blob();
-  if (blob.size < 32) throw new Error("Голос не ответил");
-  const type = blob.type || "audio/mpeg";
-  if (type.includes("json") || type.startsWith("text/")) {
-    const message = await blob.text();
-    throw new Error(message.slice(0, 180) || "Голос не ответил");
-  }
-  try {
-    if ("caches" in window) {
-      const key = new Request(new URL(`/__vvvion_tts__/${speechHash(clean)}`, window.location.origin));
-      const cache = await caches.open("vvvion-tts");
-      await cache.put(key, new Response(blob.slice(0), { headers: { "content-type": type } }));
-    }
-  } catch {
-    /* playback does not depend on the cache */
-  }
-  return URL.createObjectURL(blob);
-}
-
-async function playSpeech(text: string, armed?: HTMLAudioElement) {
-  const clean = speakable(text);
-  if (clean.length < 2) return;
-  if (speechNow === clean) {
-    speechGen += 1;
-    speechAudio?.pause();
-    speechNow = "";
-    speechEmit();
-    return;
-  }
-  const mine = ++speechGen;
-  speechAudio?.pause();
-  const audio = armed ?? unlockSpeech();
-  speechAudio = audio;
-  speechNow = clean;
-  speechEmit();
-  try {
-    let url = speechUrls.get(clean);
-    if (!url) {
-      let hit: Response | undefined;
-      try {
-        if ("caches" in window) {
-          const key = new Request(new URL(`/__vvvion_tts__/${speechHash(clean)}`, window.location.origin));
-          hit = await (await caches.open("vvvion-tts")).match(key);
-        }
-      } catch {
-        hit = undefined;
-      }
-      if (hit) {
-        const blob = await hit.blob();
-        if (blob.size >= 32) url = URL.createObjectURL(blob);
-      }
-      if (!url) {
-        const res = await fetch("/api/tts", {
-          method: "POST",
-          credentials: "same-origin",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ text: clean }),
-        });
-        if (!res.ok) {
-          const body = (await res.json().catch(() => ({}))) as { message?: string };
-          throw new Error(body.message || "Голос не ответил");
-        }
-        url = await rememberSpeech(clean, res);
-      }
-      speechUrls.set(clean, url);
-      if (speechUrls.size > 8) {
-        const first = speechUrls.keys().next().value;
-        if (first && first !== clean) {
-          const old = speechUrls.get(first);
-          if (old) URL.revokeObjectURL(old);
-          speechUrls.delete(first);
-        }
-      }
-    }
-    if (mine !== speechGen) return;
-    audio.src = url;
-    audio.onended = () => {
-      if (speechAudio === audio) {
-        speechNow = "";
-        speechEmit();
-      }
-    };
-    await audio.play();
-    speechEmit();
-  } catch (err) {
-    if (mine !== speechGen) return;
-    speechNow = "";
-    speechEmit();
-    const message = err instanceof Error ? err.message : "Голос не ответил";
-    toast.error(/notallowed|user gesture|interact/i.test(message) ? "Браузер заблокировал звук. Нажмите ещё раз." : message);
-  }
-}
-
-function SpeakButton({ text, close }: { text: string; close: () => void }) {
+function SpeakButton({ id, text, close }: { id: string; text: string; close: () => void }) {
   const tx = useTx();
-  const [, setTick] = useState(0);
-  useEffect(() => {
-    const fn = () => setTick((value) => value + 1);
-    speechWatch.add(fn);
-    return () => {
-      speechWatch.delete(fn);
-    };
-  }, []);
-  const clean = speakable(text);
-  if (clean.length < 2) return null;
-  const on = speechNow === clean;
+  const state = useVoiceState();
+  if (voiceText(text).length < 2) return null;
+  const on = state.id === id && state.status !== "idle" && state.status !== "paused";
   return (
-    <MessageAction onClick={() => { close(); void playSpeech(text, on ? undefined : unlockSpeech()); }}>
+    <MessageAction onClick={() => {
+      close();
+      if (on) stopVoice();
+      else {
+        unlockVoice();
+        speakNote(id, text);
+      }
+    }}>
       {on ? <Square aria-hidden className="fill-current" /> : <Volume2 aria-hidden />}
       {on ? tx({ ru: "Остановить", en: "Stop speaking", kk: "Тоқтату" }) : tx({ ru: "Озвучить", en: "Read aloud", kk: "Дауыстап оқу" })}
     </MessageAction>

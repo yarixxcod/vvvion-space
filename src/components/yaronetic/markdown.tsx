@@ -18,6 +18,10 @@ import { fenceAscii, isAsciiLang, looksLikeAscii } from "@/lib/ascii";
 import { pushBackLayer } from "@/lib/app-back";
 import { splitChatCards, type ChatCardPart } from "@/lib/ai/chat-card-fences";
 
+import { artifactKind } from "@/lib/artifacts";
+import { ArtifactCard } from "./artifact-card";
+import { useArtifactOpener } from "./artifact-context";
+
 const InlineChatCard = lazy(() => import("./inline-chat-card"));
 
 const EMPTY_SOURCES: Source[] = [];
@@ -168,7 +172,16 @@ function AsciiBlock({ code }: { code: string }) {
   return <pre className="ascii-art">{code.replace(/\n$/, "")}</pre>;
 }
 
-function CodeBlock({ code, lang, live }: { code: string; lang?: string; live?: boolean }) {
+/** In a chat with a panel, pages, drawings and documents become a card; long code keeps its text and gains a button. */
+function CodeBlock(props: { code: string; lang?: string; live?: boolean }) {
+  const open = useArtifactOpener();
+  const kind = open ? artifactKind(props.lang ?? "", props.code) : null;
+  if (!open || !kind) return <PlainCodeBlock {...props} />;
+  if (kind === "code") return <PlainCodeBlock {...props} onOpen={props.live ? undefined : () => open(props.code)} />;
+  return <ArtifactCard kind={kind} code={props.code} live={props.live} onOpen={() => open(props.code)} />;
+}
+
+function PlainCodeBlock({ code, lang, live, onOpen }: { code: string; lang?: string; live?: boolean; onOpen?: () => void }) {
   const [html, setHtml] = useState<string | null>(null);
   const [done, setDone] = useState(false);
   const [wrap, setWrap] = useState(() => typeof window !== "undefined" && window.matchMedia("(max-width: 640px)").matches);
@@ -217,6 +230,7 @@ function CodeBlock({ code, lang, live }: { code: string; lang?: string; live?: b
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-line px-3 py-1.5 text-xs text-faint">
         <span className="font-mono tracking-wide">{label}</span>
         <span className="ml-auto flex flex-wrap items-center justify-end gap-1">
+          {onOpen ? <button type="button" className="press inline-flex h-10 items-center rounded-lg px-2 text-muted hover:bg-subtle hover:text-fg" onClick={onOpen}>Открыть</button> : null}
           {preview ? (
             <button
               type="button"

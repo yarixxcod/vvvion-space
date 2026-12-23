@@ -209,3 +209,7 @@
  .forge-mobile-export{flex-shrink:0}
  .forge-code textarea{scroll-padding-block:30px}
 }
+
+.forge-dock{--bg:var(--bgf);--fg:var(--ink);--faint:var(--muted);--line:var(--edge)}
+.forge-dock .wd-tab svg{width:20px;height:20px}
+.forge-studio[data-expanded=true] .forge-dock{display:none}
