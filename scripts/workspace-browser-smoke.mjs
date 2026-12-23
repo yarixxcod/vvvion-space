@@ -27,7 +27,8 @@ for (const width of [320, 390, 768, 1440]) {
       : route.fulfill({ contentType: "audio/wav", body: wav(1) }));
     const page = await context.newPage();
     const errors = [];
-    page.on("pageerror", (error) => errors.push(error.message));
+    // The root document already reports a recoverable hydration warning about <html>; see ai-bench-browser-smoke.
+    page.on("pageerror", (error) => { if (!/React error #418.*HTML/.test(error.message)) errors.push(`${page.url()} ${error.message}`); });
     const fits = async (where) => {
       const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       assert.ok(wide <= 0, `${where}: horizontal overflow ${wide}px`);

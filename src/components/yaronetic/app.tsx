@@ -17,6 +17,7 @@ import { windowsShellFrom } from "@/lib/desktop-shell";
 import { AuthForm } from "@/components/yaronetic/auth-form";
 import { Composer } from "@/components/yaronetic/composer";
 import { ArtifactOpener, dropDraft, peekDraft } from "@/components/yaronetic/artifact-context";
+import "@/components/yaronetic/artifacts.css";
 import { WorkspaceDock } from "@/components/yaronetic/workspace-dock";
 import { extractArtifacts, findArtifact, revisePrompt } from "@/lib/artifacts";
 import { speakNote, stopVoice, unlockVoice } from "@/lib/ai/voice-note";

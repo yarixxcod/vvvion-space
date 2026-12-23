@@ -1,7 +1,6 @@
 import { ChevronRight, CodeXml, FileText, Globe, Loader2, Shapes } from "lucide-react";
 import { artifactTitle, type ArtifactKind } from "@/lib/artifacts";
 import { useTx } from "@/lib/lang";
-import "./artifacts.css";
 
 const ICONS = { html: Globe, svg: Shapes, document: FileText, code: CodeXml };
 
