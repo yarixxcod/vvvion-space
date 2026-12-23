@@ -37,7 +37,7 @@ try {
     const look = await jump.evaluate((button) => {
       const css = getComputedStyle(button);
       const box = button.getBoundingClientRect();
-      return { color: css.color, width: box.width, height: box.height, right: innerWidth - box.right };
+      return { color: css.color, width: button.offsetWidth, height: button.offsetHeight, right: innerWidth - box.right };
     });
     assert.ok(look.height >= 44 && look.width >= 44 && look.width <= 52, "round touch target that hides little text");
     assert.ok(look.right <= 24, "stays at the edge");
