@@ -119,6 +119,12 @@ try {
   await browserCard.getByRole("button",{name:"Turn off",exact:true}).click();
   await browserCard.getByRole("button",{name:"Turn on",exact:true}).waitFor();
 
+  const android = await open(true);
+  await android.page.getByText("Android permission",{exact:true}).waitFor();
+  assert.equal(await android.page.getByRole("heading",{name:"Browser notifications",exact:true}).count(),0);
+  assert.equal(await android.page.evaluate(() => window.permissionCalls),0);
+
+  // Last, because it gives the account a chat and the welcome screen is gone after that.
   // Poor connection: the account copy of the chat hangs. The question must appear once, leave
   // the editor, and still reach the model.
   const weak = await open();
@@ -152,11 +158,6 @@ try {
   await offer.waitFor({ state: "detached" });
   assert.equal(await weak.page.evaluate(() => window.permissionCalls), 1);
   assert.deepEqual(await send("status").then(r => r.json()), { enabled: true });
-
-  const android = await open(true);
-  await android.page.getByText("Android permission",{exact:true}).waitFor();
-  assert.equal(await android.page.getByRole("heading",{name:"Browser notifications",exact:true}).count(),0);
-  assert.equal(await android.page.evaluate(() => window.permissionCalls),0);
   console.log("PASS Chrome opt-in/opt-out on mobile; slow-network send; notification offer; Android controls only in app; API auth and session isolation");
 } finally {
   await browser?.close();
