@@ -1,3 +1,4 @@
+import { Spinner } from "./spinner";
 import { PageLoader } from "./page-loader";
 import { useTx } from "@/lib/lang";
 import { FriendlyErrorText } from "@/components/yaronetic/section-unavailable";
@@ -8,7 +9,6 @@ import {
   ChevronRight,
   Download,
   ExternalLink,
-  Loader2,
   Share2,
   X,
   ZoomIn,
@@ -242,7 +242,7 @@ export function ImageViewer({
             className="press inline-flex min-h-11 items-center gap-2 rounded-full bg-[#c4b5e8] px-5 text-sm font-medium text-[#1b1526] disabled:opacity-50"
           >
             {!file && !error ? (
-              <Loader2 className="size-4 animate-spin" />
+              <Spinner className="size-4" />
             ) : (
               <Download className="size-4" />
             )}

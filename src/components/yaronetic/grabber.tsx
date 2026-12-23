@@ -1,6 +1,7 @@
+import { Spinner } from "./spinner";
 import { FriendlyErrorText } from "@/components/yaronetic/section-unavailable";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ChevronLeft, ClipboardPaste, Download, Link, LoaderCircle, X } from "lucide-react";
+import { ChevronLeft, ClipboardPaste, Download, Link, X } from "lucide-react";
 import { toast } from "sonner";
 import { FileVideo } from "@/components/yaronetic/fit-video";
 import { getBearerToken } from "@/lib/auth/client";
@@ -305,7 +306,7 @@ export function Grabber({ onBack }: { onBack: () => void }) {
           className="press inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-accent px-3 text-sm font-medium text-accent-fg disabled:opacity-40"
         >
           {busy ? (
-            <LoaderCircle className="size-4 animate-spin" />
+            <Spinner className="size-4" />
           ) : (
             <Download className="size-4" />
           )}
@@ -365,7 +366,7 @@ export function Grabber({ onBack }: { onBack: () => void }) {
               ))}
             </div>
             <p className="flex items-center gap-2 text-sm" role="status">
-              <LoaderCircle className="size-4 animate-spin text-accent" />
+              <Spinner className="size-4 text-accent" />
               {pull.label}
             </p>
             <div className="mt-3 h-1 overflow-hidden rounded-full bg-line">

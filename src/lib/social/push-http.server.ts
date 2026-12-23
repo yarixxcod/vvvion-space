@@ -1,4 +1,4 @@
-import { browserPushSession, browserVapid, getBrowserPushStatus, removeBrowserPushSubscription, setBrowserPushSubscription } from "@/lib/social/browser-push.server";
+import { testBrowserPush, browserPushSession, browserVapid, getBrowserPushStatus, removeBrowserPushSubscription, setBrowserPushSubscription } from "@/lib/social/browser-push.server";
 import { browserPushKey, chromePushEndpoint } from "@/lib/social/browser-push-policy";
 import { signedMirrorOrigin } from "@/lib/mirror-identity.server";
 import { assertSameSiteRequest, CrossSiteRequestError } from "@/lib/auth/isolation.server";
@@ -80,11 +80,20 @@ function browserSettings(request: Request) {
   return new URL(request.url).searchParams.get("channel") === "browser";
 }
 
+/** TLS ends at the reverse proxy, so the request seen here is plain http while the
+ * browser sends an https Origin. The host must match exactly; https is always fine. */
+function ownOrigin(request: Request) {
+  const origin = request.headers.get("origin");
+  const mirror = signedMirrorOrigin();
+  if (mirror) return origin === mirror;
+  const { host, origin: seen } = new URL(request.url);
+  return origin === seen || origin === `https://${host}`;
+}
+
 async function handleBrowserPush(request: Request) {
   const blocked = guarded();
   if (blocked) return blocked;
-  const site = signedMirrorOrigin() || new URL(request.url).origin;
-  if (request.method === "PUT" && request.headers.get("origin") !== site) return json(403, { message: "Forbidden" });
+  if (request.method === "PUT" && !ownOrigin(request)) return json(403, { message: "Forbidden" });
   const active = await browserPushSession(request);
   const userId = active?.user?.id;
   const sessionId = active?.session?.id;
@@ -98,6 +107,10 @@ async function handleBrowserPush(request: Request) {
   const endpoint = chromePushEndpoint(body.endpoint);
   if (!endpoint) return json(400, { message: "Неподдерживаемая служба уведомлений" });
   if (body.action === "status") return json(200, { enabled: Boolean(vapid && await getBrowserPushStatus(endpoint, userId, sessionId)) });
+  if (body.action === "test") {
+    if (!allowPush(`browser-test:${userId}`, 5)) return json(429, { message: "Слишком много запросов" });
+    return json(200, { sent: await testBrowserPush(endpoint, userId, sessionId) });
+  }
   if (body.action === "disable") {
     await removeBrowserPushSubscription(endpoint, userId, sessionId);
     return json(200, { enabled: false });

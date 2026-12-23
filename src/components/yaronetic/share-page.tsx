@@ -1,3 +1,4 @@
+import { Spinner } from "./spinner";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
@@ -7,7 +8,6 @@ import {
   FileText,
   Folder,
   ImageIcon,
-  LoaderCircle,
   Music2,
   Play,
   X,
@@ -36,7 +36,7 @@ function countLabel(value: number, forms: [string, string, string]) {
 const SHARE_CACHE = "vvvion-share";
 const CACHE_LIMIT = 48 * 1024 * 1024;
 
-const spin = "size-5 animate-spin motion-reduce:animate-none";
+const spin = "size-5";
 
 export function ShareLoading() {
   return <ViewportLoader />;
@@ -232,7 +232,7 @@ export function SharePage({ token, data }: { token: string; data: SharePageData 
             className="sticky top-3 z-10 mt-4 rounded-2xl border border-accent/30 bg-elev p-4 shadow-xl"
           >
             <div className="flex items-center gap-3">
-              <LoaderCircle className={`${spin} shrink-0 text-accent`} />
+              <Spinner className={`${spin} shrink-0 text-accent`} />
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm">{pull.name}</p>
                 <p className="mt-1 text-xs tabular-nums text-muted">
@@ -354,7 +354,7 @@ export function SharePage({ token, data }: { token: string; data: SharePageData 
                       onClick={() => void save(entry)}
                     >
                       {pull?.id === entry.id ? (
-                        <LoaderCircle className={spin} />
+                        <Spinner className={spin} />
                       ) : (
                         <Download className="size-4" />
                       )}
@@ -403,7 +403,7 @@ function SharedImage({
           aria-label="Загружаем изображение"
           className="absolute inset-0 flex items-center justify-center text-accent"
         >
-          <LoaderCircle className={spin} />
+          <Spinner className={spin} />
         </span>
       ) : null}
       {state === "error" ? (

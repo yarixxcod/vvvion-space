@@ -2,6 +2,7 @@ import "./notification-settings.css";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Bell, CalendarDays, ChevronRight, Clock3, CreditCard, Eye, Headphones, LockKeyhole, MessageCircle, Newspaper, Play, ShieldCheck, Sparkles, Volume2, VolumeX, WalletCards, Zap, type LucideIcon } from "lucide-react";
 import { toast } from "sonner";
+import { currentPush, disablePush, enablePush, PushError, pushSettings, pushSupported, type PushProblem } from "@/lib/browser-push";
 import {
   appAskNotifications,
   appNotificationsEnabled,
@@ -10,6 +11,7 @@ import {
   rememberPreview,
 } from "@/lib/app-bridge";
 import { getBearerToken } from "@/lib/auth/client";
+import { pushProblemText } from "./push-problem";
 import { windowsShellFrom } from "@/lib/desktop-shell";
 import { haptic } from "@/lib/haptic";
 import { useTx } from "@/lib/lang";
@@ -144,7 +146,7 @@ export function NotificationSoundCard() {
   </section>;
 }
 
-export function PushSettingsCard() {
+export function PushSettingsCard({ userId }: { userId: string }) {
   const [kind, setKind] = useState<"android" | "desktop" | "browser">();
   useEffect(() => {
     const detect = () => setKind(isApp() ? "android" : windowsShellFrom(navigator.userAgent, window.VvvionDesktop) ? "desktop" : "browser");
@@ -157,40 +159,20 @@ export function PushSettingsCard() {
     };
   }, []);
   if (kind === "android") return <AndroidPushSettingsCard />;
-  if (kind === "browser") return <BrowserPushSettingsCard />;
+  if (kind === "browser") return <BrowserPushSettingsCard userId={userId} />;
   return null;
 }
 
-const browserSettingsUrl = "/api/push/settings?channel=browser";
-
-async function browserSettings(action?: "status" | "enable" | "disable", subscription?: PushSubscription) {
-  const data = subscription?.toJSON();
-  const response = await fetch(browserSettingsUrl, {
-    method: action ? "PUT" : "GET",
-    credentials: "same-origin",
-    cache: "no-store",
-    headers: headers(),
-    body: action ? JSON.stringify({ action, endpoint: subscription?.endpoint, ...(action === "enable" ? data?.keys : {}) }) : undefined,
-  });
-  if (!response.ok) throw new Error("browser-push-settings");
-  return (await response.json()) as { publicKey?: string | null; enabled?: boolean };
-}
-
-function browserKey(value: string) {
-  return Uint8Array.from(atob(value.replace(/-/g, "+").replace(/_/g, "/")), (char) => char.charCodeAt(0));
-}
-
-function BrowserPushSettingsCard() {
+function BrowserPushSettingsCard({ userId }: { userId: string }) {
   const tx = useTx();
   const [key, setKey] = useState<string | null>();
   const [permission, setPermission] = useState<NotificationPermission | "unsupported">("default");
   const [active, setActive] = useState(false);
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<PushProblem | null>(null);
   const [attempt, setAttempt] = useState(0);
   const busy = useRef(false);
-  const allowedHere = window.isSecureContext && "Notification" in window && "serviceWorker" in navigator &&
-    "PushManager" in window && /(?:Chrome|Chromium)\//.test(navigator.userAgent) && !/Edg\//.test(navigator.userAgent);
+  const allowedHere = pushSupported();
   useEffect(() => {
     if (!allowedHere) {
       setPermission("unsupported");
@@ -202,20 +184,16 @@ function BrowserPushSettingsCard() {
       const current = Notification.permission;
       setPermission(current);
       try {
-        const config = await browserSettings();
-        let enabled = false;
-        if (config.publicKey && current === "granted") {
-          const reg = await navigator.serviceWorker.getRegistration("/");
-          const subscription = await reg?.pushManager.getSubscription();
-          if (subscription) enabled = (await browserSettings("status", subscription)).enabled === true;
-        }
+        const config = await pushSettings();
+        const subscription = config.publicKey && current === "granted" ? await currentPush() : null;
+        const enabled = subscription ? (await pushSettings("status", subscription)).enabled === true : false;
         if (!cancelled && !busy.current) {
           setKey(config.publicKey || null);
           setActive(enabled);
-          setError(false);
+          setError(null);
         }
       } catch {
-        if (!cancelled && !busy.current) setError(true);
+        if (!cancelled && !busy.current) setError("server");
       }
     };
     void refresh();
@@ -223,66 +201,42 @@ function BrowserPushSettingsCard() {
     return () => { cancelled = true; window.removeEventListener("focus", refresh); };
   }, [allowedHere, attempt]);
 
-  async function change() {
+  async function run(action: () => Promise<void>) {
     if (!allowedHere || !key || busy.current) return;
     busy.current = true;
     setPending(true);
-    setError(false);
+    setError(null);
     try {
-      if (active) {
-        const reg = await navigator.serviceWorker.getRegistration("/");
-        const subscription = await reg?.pushManager.getSubscription();
-        if (subscription) {
-          await browserSettings("disable", subscription);
-          await subscription.unsubscribe().catch(() => false);
-        }
-        for (const notice of await reg?.getNotifications().catch(() => []) ?? []) {
-          if (notice.tag.startsWith("vvvion-browser:")) notice.close();
-        }
-        setActive(false);
-        return;
-      }
-      // Ask from the original button gesture, before any network or worker await.
-      const next = Notification.permission === "default" ? await Notification.requestPermission() : Notification.permission;
-      setPermission(next);
-      if (next !== "granted") return;
-      await navigator.serviceWorker.register("/sw.js");
-      const reg = await Promise.race([
-        navigator.serviceWorker.ready,
-        new Promise<never>((_, reject) => window.setTimeout(() => reject(new Error("worker-timeout")), 8000)),
-      ]);
-      const desiredKey = browserKey(key);
-      let subscription = await reg.pushManager.getSubscription();
-      const existingKey = subscription?.options.applicationServerKey;
-      if (subscription && (!existingKey || new Uint8Array(existingKey).toString() !== desiredKey.toString())) {
-        await subscription.unsubscribe();
-        subscription = null;
-      }
-      const created = !subscription;
-      subscription ??= await reg.pushManager.subscribe({ applicationServerKey: desiredKey, userVisibleOnly: true });
-      try {
-        if (!(await browserSettings("enable", subscription)).enabled) throw new Error("browser-push-enable");
-      } catch (err) {
-        if (created) await subscription.unsubscribe().catch(() => false);
-        throw err;
-      }
-      setActive(true);
-    } catch {
-      setError(true);
+      await action();
+    } catch (cause) {
+      const problem = cause instanceof PushError ? cause.problem : "service";
+      // A closed question is not an error: the button simply stays.
+      if (problem !== "denied") setError(problem);
     } finally {
+      setPermission(Notification.permission);
       busy.current = false;
       setPending(false);
     }
   }
+  const change = () => run(async () => {
+    if (active) await disablePush();
+    else await enablePush(key!, userId);
+    setActive(!active);
+  });
+  const check = () => run(async () => {
+    const subscription = await currentPush();
+    if (!subscription || !(await pushSettings("test", subscription)).sent) throw new PushError("server");
+    toast(tx({ ru: "Отправили проверку. Уведомление придёт через несколько секунд.", en: "Test sent. It should arrive in a few seconds.", kk: "Тексеру жіберілді. Хабарлама бірнеше секундта келеді." }));
+  });
 
   const headline = tx({ ru: "Уведомления браузера", en: "Browser notifications", kk: "Браузер хабарламалары" });
   let status = tx({ ru: "Выключены на этом сайте", en: "Off for this site", kk: "Бұл сайтта өшірулі" });
   if (permission === "unsupported") status = tx({ ru: "Откройте сайт в Chrome, чтобы подключить уведомления.", en: "Open this site in Chrome to enable notifications.", kk: "Хабарламаларды қосу үшін сайтты Chrome арқылы ашыңыз." });
-  else if (permission === "denied") status = tx({ ru: "В Chrome откройте настройки этого сайта → «Уведомления» → «Разрешить», затем вернитесь сюда.", en: "In Chrome, open this site's settings → Notifications → Allow, then come back.", kk: "Chrome браузерінде осы сайттың баптауларын ашып, «Хабарламалар» → «Рұқсат беру» тармағын таңдаңыз." });
-  else if (error) status = tx({ ru: "Не удалось настроить уведомления. Попробуйте ещё раз.", en: "Couldn’t set up notifications. Try again.", kk: "Хабарламалар бапталмады. Қайта көріңіз." });
+  else if (permission === "denied") status = tx(pushProblemText("denied"));
+  else if (error) status = tx(pushProblemText(error));
   else if (key === null) status = tx({ ru: "Доставка браузерных уведомлений ещё не настроена на сервере.", en: "Browser delivery is not configured on the server yet.", kk: "Браузер хабарламаларын жеткізу серверде әлі бапталмаған." });
   else if (pending || key === undefined) status = tx({ ru: "Проверяем…", en: "Checking…", kk: "Тексерілуде…" });
-  else if (active) status = tx({ ru: "Включены в этом браузере до выхода из аккаунта.", en: "On in this browser until you sign out.", kk: "Аккаунттан шыққанға дейін осы браузерде қосулы." });
+  else if (active) status = tx({ ru: "Включены в этом браузере.", en: "On in this browser.", kk: "Осы браузерде қосулы." });
 
   return <section className="vv-account-settings-group vv-notify-card">
     <NotificationTitle icon={Bell}
@@ -297,9 +251,10 @@ function BrowserPushSettingsCard() {
       <Bell size={17} className="vv-notify-row-icon" aria-hidden="true" />
       <p className="vv-notify-row-copy text-xs text-muted" role="status">{status}</p>
       {key && permission !== "unsupported" && (permission !== "denied" || active)
-        ? <button type="button" className="vv-notify-preview" disabled={pending} onClick={() => { void change(); }}>
+        ? <>{active ? <button type="button" className="vv-notify-preview" disabled={pending} onClick={() => { void check(); }}>{tx({ ru: "Проверить", en: "Test", kk: "Тексеру" })}</button> : null}
+        <button type="button" className="vv-notify-preview" disabled={pending} onClick={() => { void change(); }}>
           {active ? tx({ ru: "Выключить", en: "Turn off", kk: "Өшіру" }) : tx({ ru: "Включить", en: "Turn on", kk: "Қосу" })}
-        </button> : !key && error && permission !== "unsupported"
+        </button></> : !key && error && permission !== "unsupported"
           ? <button type="button" className="vv-notify-preview" onClick={() => setAttempt(value => value + 1)}>
             {tx({ ru: "Повторить", en: "Retry", kk: "Қайталау" })}
           </button> : null}

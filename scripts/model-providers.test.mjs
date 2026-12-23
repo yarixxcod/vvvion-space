@@ -34,7 +34,7 @@ async function fixture(t) {
   await db.exec(readFileSync("migrations/0064_model_premium_providers.sql", "utf8"));
   await db.exec(readFileSync("migrations/0095_forge_model_access.sql", "utf8"));
   await db.exec('create table "user"(id text primary key, name text)');
-  for (const file of ["0008_attempts.sql", "0015_profile_limits.sql", "0078_ai_telemetry_privacy.sql", "0087_provider_generation_stats.sql"]) {
+  for (const file of ["0008_attempts.sql", "0015_profile_limits.sql", "0078_ai_telemetry_privacy.sql", "0087_provider_generation_stats.sql", "0101_provider_health.sql"]) {
     await db.exec(readFileSync(`migrations/${file}`, "utf8"));
   }
   const pendingAnalytics = [];
@@ -245,7 +245,7 @@ test("retiring or editing a provider only changes the cards, never historical to
 
 test("the tenth provider is reached, in priority order, and each attempt is attributed", async (t) => {
   const { measured: usage, db, flushAnalytics } = await fixture(t);
-  const { createProviderRouter } = load("src/lib/ai/provider-router.ts", () => load("src/lib/ai/chat-response-failure.ts", () => ({})));
+  const { createProviderRouter } = load("src/lib/ai/provider-router.ts", (id) => load(`src/lib/ai/${id.slice(2)}`, () => ({})));
   const calls = [];
   const targets = Array.from({ length: 10 }, (_, slot) => {
     const headers = new Headers();
@@ -363,7 +363,7 @@ test("the popularity badge follows recent successful usage, aliases and the visi
 });
 
 test("first attempts rotate evenly and each request retains all fallback targets", () => {
-  const { rotateChatTargets } = load("src/lib/ai/provider-router.ts", () => load("src/lib/ai/chat-response-failure.ts", () => ({})));
+  const { rotateChatTargets } = load("src/lib/ai/provider-router.ts", (id) => load(`src/lib/ai/${id.slice(2)}`, () => ({})));
   const slots = Array.from({ length: 10 }, (_, slot) => slot);
   const counts = Array(10).fill(0);
   for (let turn = 0; turn < 100; turn++) {

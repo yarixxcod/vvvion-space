@@ -64,6 +64,8 @@ try {
   assert.deepEqual(await fetch(path, { headers: { cookie: cookies[0] } }).then(r => r.json()), { publicKey: pair.publicKey });
   assert.equal((await send("enable", 0, "https://evil.example")).status, 403);
   assert.deepEqual(await send("enable").then(r => r.json()), { enabled: true });
+  // TLS ends at the proxy: the server sees http while Chrome sends an https Origin.
+  assert.deepEqual(await send("status", 0, base.replace("http:", "https:")).then(r => r.json()), { enabled: true });
   assert.deepEqual(await send("status", 1).then(r => r.json()), { enabled: false });
   assert.deepEqual(await send("disable", 1).then(r => r.json()), { enabled: false });
   assert.deepEqual(await send("status").then(r => r.json()), { enabled: true });
@@ -117,11 +119,45 @@ try {
   await browserCard.getByRole("button",{name:"Turn off",exact:true}).click();
   await browserCard.getByRole("button",{name:"Turn on",exact:true}).waitFor();
 
+  // Poor connection: the account copy of the chat hangs. The question must appear once, leave
+  // the editor, and still reach the model.
+  const weak = await open();
+  let heldSaves = 0;
+  let asked = 0;
+  await weak.context.route("**/_serverFn/**", async (route) => {
+    if (route.request().method() === "POST" && route.request().postData()?.includes("Slow network question")) { heldSaves++; await delay(12_000); }
+    await route.continue().catch(() => undefined);
+  });
+  await weak.context.route("**/api/chat", (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    asked++;
+    return route.fulfill({ contentType: "text/event-stream", body: 'event: delta\ndata: {"text":"Answer over a slow network."}\n\nevent: done\ndata: {}\n\n' });
+  });
+  await weak.page.goto(base + "/?lang=en");
+  const editor = weak.page.locator("textarea#composer:not([disabled])");
+  await editor.waitFor({ timeout: 25_000 });
+  await editor.fill("Slow network question");
+  await weak.page.getByRole("button", { name: "Send", exact: true }).filter({ visible: true }).click();
+  await weak.page.locator("main").getByText("Slow network question", { exact: true }).first().waitFor({ timeout: 5_000 });
+  await weak.page.waitForFunction(() => document.querySelector("textarea#composer")?.value === "", undefined, { timeout: 1_000 });
+  await weak.page.getByText("Answer over a slow network.", { exact: true }).waitFor({ timeout: 9_000 });
+  assert.ok(heldSaves > 0, "the account save was really delayed");
+  assert.equal(asked, 1);
+  assert.equal(await weak.page.evaluate(() => Object.keys(localStorage).some((key) => key.startsWith("vv-draft-v2:") && localStorage.getItem(key) === "Slow network question")), false);
+  // After a finished reply the page offers notifications itself; the browser question follows the tap.
+  const offer = weak.page.locator("[data-push-prompt]");
+  await offer.waitFor({ timeout: 10_000 });
+  assert.equal(await weak.page.evaluate(() => window.permissionCalls), 0);
+  await offer.getByRole("button", { name: "Turn on", exact: true }).click();
+  await offer.waitFor({ state: "detached" });
+  assert.equal(await weak.page.evaluate(() => window.permissionCalls), 1);
+  assert.deepEqual(await send("status").then(r => r.json()), { enabled: true });
+
   const android = await open(true);
   await android.page.getByText("Android permission",{exact:true}).waitFor();
   assert.equal(await android.page.getByRole("heading",{name:"Browser notifications",exact:true}).count(),0);
   assert.equal(await android.page.evaluate(() => window.permissionCalls),0);
-  console.log("PASS Chrome opt-in/opt-out on mobile; Android controls only in app; API auth and session isolation");
+  console.log("PASS Chrome opt-in/opt-out on mobile; slow-network send; notification offer; Android controls only in app; API auth and session isolation");
 } finally {
   await browser?.close();
   if (server && server.exitCode == null) {

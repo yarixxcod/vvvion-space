@@ -76,11 +76,45 @@ const bodyByKind: Record<PushKind, string> = {
   messages: "Новое сообщение", ai: "Обновление в чате с ИИ", subs: "Обновление подписки",
   money: "Обновление в банке", calendar: "Напоминание календаря", system: "Новости VVVion", security: "Оповещение безопасности",
 };
+type Row = { endpoint: string; p256dh: string; auth_key: string; session_id: string };
+
+async function deliver(row: Row, userId: string, payload: string, ttl: number, vapidDetails: NonNullable<ReturnType<typeof browserVapid>>) {
+  if (!chromePushEndpoint(row.endpoint)) return false;
+  try {
+    await webPush.sendNotification(
+      { endpoint: row.endpoint, keys: { p256dh: row.p256dh, auth: row.auth_key } },
+      payload,
+      { TTL: ttl, timeout: 8000, urgency: "high", vapidDetails, contentEncoding: "aes128gcm" },
+    );
+    return true;
+  } catch (error) {
+    const status = typeof error === "object" && error !== null && "statusCode" in error ? error.statusCode : null;
+    if (status === 404 || status === 410) {
+      await removeBrowserPushSubscription(row.endpoint, userId, row.session_id);
+    } else {
+      console.warn("browser push delivery failed", typeof status === "number" ? status : "network");
+    }
+    return false;
+  }
+}
+
+/** The settings check goes the whole way through Google, not just through this page. */
+export async function testBrowserPush(endpoint: string, userId: string, sessionId: string) {
+  const vapidDetails = browserVapid();
+  if (!vapidDetails) return false;
+  const sql = await getSql();
+  const [row] = await sql<Row>`
+    select endpoint, p256dh, auth_key, session_id from browser_push_subscriptions
+    where endpoint = ${endpoint} and user_id = ${userId} and session_id = ${sessionId}
+  `;
+  return row ? deliver(row, userId, JSON.stringify({ title: "VVVion", body: "Уведомления работают", id: "test", url: "/" }), 60, vapidDetails) : false;
+}
+
 export async function sendBrowserPush(userId: string, kind: PushKind, notice: { id: string; url: string }) {
   const vapidDetails = browserVapid();
   if (!vapidDetails) return;
   const sql = await getSql();
-  const rows = await sql<{ endpoint: string; p256dh: string; auth_key: string; session_id: string }>`
+  const rows = await sql<Row>`
     select b.endpoint, b.p256dh, b.auth_key, b.session_id
       from browser_push_subscriptions b
       join "session" s on s.id = b.session_id and s."userId" = b.user_id
@@ -88,21 +122,5 @@ export async function sendBrowserPush(userId: string, kind: PushKind, notice: { 
       order by b.last_seen_at desc limit 10
   `;
   const payload = JSON.stringify({ title: "VVVion", body: bodyByKind[kind], id: clipText(notice.id, 120), url: notice.url });
-  await Promise.all(rows.map(async (row) => {
-    if (!chromePushEndpoint(row.endpoint)) return;
-    try {
-      await webPush.sendNotification(
-        { endpoint: row.endpoint, keys: { p256dh: row.p256dh, auth: row.auth_key } },
-        payload,
-        { TTL: Number.parseInt(pushTtl(kind), 10), timeout: 3500, vapidDetails, contentEncoding: "aes128gcm" },
-      );
-    } catch (error) {
-      const status = typeof error === "object" && error !== null && "statusCode" in error ? error.statusCode : null;
-      if (status === 404 || status === 410) {
-        await removeBrowserPushSubscription(row.endpoint, userId, row.session_id);
-      } else {
-        console.warn("browser push delivery failed", typeof status === "number" ? status : "network");
-      }
-    }
-  }));
+  await Promise.all(rows.map((row) => deliver(row, userId, payload, Number.parseInt(pushTtl(kind), 10), vapidDetails)));
 }

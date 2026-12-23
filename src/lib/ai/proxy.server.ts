@@ -11,7 +11,7 @@ import { MAX_MODEL_PROVIDERS, PREMIUM_MODEL_MESSAGE } from "@/lib/ai/model-acces
 import { parseProviderUsage as pickUsage } from "@/lib/ai/provider-usage";
 import { tagProvider, measuredProviderFetch } from "@/lib/ai/provider-usage.server";
 import {stickerReplyGuide, stickerReplyPolicy, normalizeStickerReply, StickerTextGate, stickersAllowed, type StickerReplyPolicy} from "@/lib/stickers";
-import { createProviderRouter, parseRetryAfter, recoverChatStream, rejectsNativeTools } from "@/lib/ai/provider-router";
+import { createProviderRouter, parseRetryAfter, recoverChatStream, rejectsNativeTools, type ChatTarget } from "@/lib/ai/provider-router";
 import { closeoutChatPayload } from "@/lib/ai/chat-wire";
 import { agentTaskIndex, fitAgentRequest, type AgentWire } from "@/lib/ai/agent-context";
 import { AGENT_CORE, AGENT_CORE_LITE, buildSystemPrompt } from "@/lib/ai/agent-prompt";
@@ -34,7 +34,7 @@ import { loadAccountMcp } from "@/lib/ai/mcp-settings.server";
 import { defaultRequestedImageModel, requestedImageModel } from "@/lib/ai/chat-intent";
 import { privateImageBrief, quickImageIntent, readImageQuestion } from "@/lib/ai/image-choice.server";
 import { directPublicPage, directResearchSave, explicitlyNoPublicSearch, guardPublicSearchIntent } from "@/lib/ai/search-intent-guard";
-import { directDiskSave, plannerMessages, runSemanticPlanner, safeResearchText, selectPlannedConnections, type SemanticPlan } from "@/lib/ai/semantic-plan";
+import { directDiskSave, plainSmallTalk, plannerMessages, runSemanticPlanner, safeResearchText, selectPlannedConnections, type SemanticPlan } from "@/lib/ai/semantic-plan";
 import { fitChatContext, rejectsContextLength, resolveChatTokenBudget, verifiedRouteCaps } from "@/lib/ai/chat-context";
 import { peekBenchContext } from "@/lib/ai/bench.server";
 import { CHAT_ARTIFACT_GUIDE, CHAT_CARD_GUIDE, CHAT_MATH_GUIDE } from "@/lib/ai/chat-format-guide";
@@ -706,16 +706,20 @@ async function loadCatalog(model: string): Promise<CatalogChat> {
 		if (via[0]?.model_name) model = via[0].model_name;
     if(model.toLowerCase().startsWith("service:")) throw new Error("Служебная модель недоступна для чата");
 	}
-	const rows = await sql<{ base_url?: string; api_key?: string; system_prompt?: string; premium_only?: boolean }>`
+	const [rows, extra] = await Promise.all([
+		sql<{ base_url?: string; api_key?: string; system_prompt?: string; premium_only?: boolean }>`
     select base_url, api_key, system_prompt, premium_only from catalog_models where name = ${model} and lower(name) not like 'service:%'
-  `;
+  `,
+		sql<{ base_url?: string; api_key?: string; model_id?: string; provider_id?: string; slot?: number; paused?: boolean }>`
+    select base_url, api_key, model_id, provider_id, slot, paused_at is not null as paused from catalog_providers where model_name = ${model} order by slot asc
+  `,
+	]);
 	const row = rows[0];
-	const extra = await sql<{ base_url?: string; api_key?: string; model_id?: string; provider_id?: string; slot?: number }>`
-    select base_url, api_key, model_id, provider_id, slot from catalog_providers where model_name = ${model} order by slot asc
-  `;
+	void import("./provider-care.server").then((mod) => mod.careForProviders()).catch(() => undefined);
 	const providers = (extra.length ? extra : [row]).slice(0, MAX_MODEL_PROVIDERS).map((item, index) => ({
         id: item && "provider_id" in item ? item.provider_id : undefined,
         slot: item && "slot" in item ? item.slot : index,
+        paused: Boolean(item && "paused" in item && item.paused),
 		baseUrl: item?.base_url?.trim() || BUILTIN_BASE,
 		apiKey: item?.api_key?.trim() || "",
 		model: item && "model_id" in item ? item.model_id?.trim() || "" : ""
@@ -725,9 +729,9 @@ async function loadCatalog(model: string): Promise<CatalogChat> {
 		providers, name: model, premiumOnly: Boolean(row?.premium_only)
 	};
 }
-function builtinTargets(catalog: CatalogChat | null, source = "chat"): { url: string; headers: Headers; secret: string; model: string }[] | Response {
+function builtinTargets(catalog: CatalogChat | null, source = "chat", conversation?: string): ChatTarget[] | Response {
 	const list = catalog?.providers?.length ? catalog.providers.slice(0, MAX_MODEL_PROVIDERS) : [{ baseUrl: BUILTIN_BASE, apiKey: "", model: "" }];
-	const targets: { url: string; headers: Headers; secret: string; model: string }[] = [];
+	const targets: ChatTarget[] = [];
 	for (const provider of list) {
 		let host = "";
 		try {
@@ -743,7 +747,11 @@ function builtinTargets(catalog: CatalogChat | null, source = "chat"): { url: st
 		headers.set("accept", "text/event-stream, application/json");
 		headers.set("authorization", `Bearer ${key}`);
         if (catalog?.name) tagProvider(headers, { model: catalog.name, id: provider.id || `legacy:${catalog.name}:${provider.slot || 0}`, slot: provider.slot || 0, host, upstream: provider.model || catalog.name, source });
+		// The chat id is random; it only tells xAI which prompt cache to reuse.
+		if (xai && conversation) headers.set("x-grok-conv-id", conversation);
 		targets.push({
+			id: provider.id || undefined,
+			paused: provider.paused,
 			url: joinParsed(adminBase(provider.baseUrl || BUILTIN_BASE), "/chat/completions"),
 			headers,
 			secret: key,
@@ -751,7 +759,7 @@ function builtinTargets(catalog: CatalogChat | null, source = "chat"): { url: st
 		});
 	}
 	if (!targets.length) return json(503, { message: catalog ? "Для этой модели нет ключа" : "Встроенная модель сейчас недоступна" });
-	return rotateChatTargets(catalog?.name || "", targets);
+	return rotateChatTargets(catalog?.name || "", targets, conversation);
 }
 function imageDataUrl(value: unknown) {
 	if (typeof value !== "string") return "";
@@ -1264,9 +1272,9 @@ async function handleChatRequest(request: Request, verified?: { mobileActorId: s
         let searchNote = "";
         let memoryText = "";
 		const temperature = typeof body.temperature === "number" && Number.isFinite(body.temperature) ? Math.min(2, Math.max(0, body.temperature)) : undefined;
-		let targets: { url: string; headers: Headers; secret: string; model: string }[];
+		let targets: ChatTarget[];
 		if (kind === "builtin") {
-			const built = builtinTargets(catalog);
+			const built = builtinTargets(catalog, "chat", readTrack(body)?.chatId);
 			if (built instanceof Response) return sink.publicFailure ? json(503, { message: sink.publicFailure }) : built;
 			targets = built;
 		} else {
@@ -1392,7 +1400,7 @@ async function handleChatRequest(request: Request, verified?: { mobileActorId: s
         let plannerUnavailable = false;
         const shouldPlan = !forge && Boolean(userAsk && (body.agent || body.diskAccess === true || body.webSearch === true || memoryOn || scenario || registeredMcp.length));
         const refineResearch = Boolean(quickDisk && needsPublicEvidence(userAsk) && !privateInput && safeResearchText(userAsk));
-        if (shouldPlan && !scenario && (!firstParty || refineResearch)) {
+        if (shouldPlan && !scenario && (!firstParty || refineResearch) && !plainSmallTalk(userAsk)) {
           const started = Date.now();
           const availableMcp = registeredMcp.map(item => item.label || "");
           const routing = await runSemanticPlanner(targets, signal, async (target, routeSignal, recovery) => {

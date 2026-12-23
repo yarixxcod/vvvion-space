@@ -1,10 +1,10 @@
+import { Spinner } from "./spinner";
 import {ChatLink} from "./chat-link";
 import { useEffect, useState } from "react";
 import {
   ChevronDown,
   ExternalLink,
   Globe2,
-  LoaderCircle,
   Search,
   TriangleAlert,
 } from "lucide-react";
@@ -67,7 +67,7 @@ export function SearchEvidence({
       >
         <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-elev text-fg">
           {loading ? (
-            <LoaderCircle className="size-4 motion-safe:animate-spin" />
+            <Spinner className="size-4" />
           ) : safe.length ? (
             <Globe2 className="size-4" />
           ) : (

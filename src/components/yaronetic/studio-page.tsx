@@ -1,6 +1,7 @@
+import { Spinner } from "./spinner";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "@tanstack/react-router";
-import { ArrowUp, Download, ImagePlus, Loader2, RotateCcw, Trash2, X } from "lucide-react";
+import { ArrowUp, Download, ImagePlus, RotateCcw, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { useLang, useTx } from "@/lib/lang";
@@ -155,7 +156,7 @@ export function StudioPage() {
             <div className="st-frame" data-aspect={job.aspect}>
               {job.status === "done" ? <video controls playsInline preload="metadata" src={`/api/studio/${job.id}`} />
                 : job.status === "failed" ? <p role="status">{job.error || tx({ ru: "Видео не получилось", en: "The video failed", kk: "Видео жасалмады" })}</p>
-                : <p role="status"><Loader2 aria-hidden className="animate-spin" />{tx({ ru: "Создаётся, обычно это несколько минут", en: "Creating, usually a few minutes", kk: "Жасалуда, әдетте бірнеше минут" })}</p>}
+                : <p role="status"><Spinner />{tx({ ru: "Создаётся, обычно это несколько минут", en: "Creating, usually a few minutes", kk: "Жасалуда, әдетте бірнеше минут" })}</p>}
             </div>
             <p className="st-prompt" title={job.prompt}>{job.prompt}</p>
             <footer>
@@ -193,7 +194,7 @@ export function StudioPage() {
                 <Pick label={tx({ ru: "Качество", en: "Quality", kk: "Сапа" })} value={quality} options={options.resolutions} onChange={setResolution} />
               </div>
               <button type="submit" className="press st-send" disabled={sending || locked || prompt.trim().length < 3 || active >= VIDEO_ACTIVE_LIMIT}
-                aria-label={tx({ ru: "Создать видео", en: "Create video", kk: "Видео жасау" })}>{sending ? <Loader2 aria-hidden className="animate-spin" /> : <ArrowUp aria-hidden />}</button>
+                aria-label={tx({ ru: "Создать видео", en: "Create video", kk: "Видео жасау" })}>{sending ? <Spinner /> : <ArrowUp aria-hidden />}</button>
             </div>
           </form>
         ) : null}

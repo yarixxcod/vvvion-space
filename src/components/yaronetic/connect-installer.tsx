@@ -1,6 +1,7 @@
+import { Spinner } from "./spinner";
 import { FriendlyErrorText } from "@/components/yaronetic/section-unavailable";
 import { useEffect, useRef, useState } from "react";
-import { Check, LoaderCircle, Server, ShieldCheck, Terminal, X } from "lucide-react";
+import { Check, Server, ShieldCheck, Terminal, X } from "lucide-react";
 import { toast } from "sonner";
 import { probeConnectServer, installConnectServer, getConnectInstallationLog } from "@/lib/social/connect-install";
 import { getVpnDesk, type VpnDesk } from "@/lib/social/vpn";
@@ -381,7 +382,7 @@ export function ConnectInstaller({ onDesk }: { onDesk: (desk: VpnDesk) => void }
             className="press flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl bg-accent px-4 text-sm font-medium text-accent-fg disabled:opacity-40"
           >
             {busy ? (
-              <LoaderCircle className="size-4 animate-spin" />
+              <Spinner className="size-4" />
             ) : ready ? (
               <Check className="size-4" />
             ) : (
@@ -413,7 +414,7 @@ export function ConnectInstaller({ onDesk }: { onDesk: (desk: VpnDesk) => void }
         </div>
         <div className="space-y-2 p-3 sm:p-5">
           <p role="status" className="flex items-center gap-2 text-sm">
-            {job ? <LoaderCircle className="size-4 shrink-0 animate-spin text-accent" /> : null}
+            {job ? <Spinner className="size-4 shrink-0 text-accent" /> : null}
             {status}
           </p>
           {logError ? <p role="alert" className="text-sm text-danger">{logError}</p> : null}
@@ -425,7 +426,7 @@ export function ConnectInstaller({ onDesk }: { onDesk: (desk: VpnDesk) => void }
       </dialog>
       {status ? (
         <p role="status" className="mt-3 flex items-start gap-2 text-sm text-muted">
-          {job ? <LoaderCircle className="mt-0.5 size-4 shrink-0 animate-spin" /> : null}
+          {job ? <Spinner className="mt-0.5 size-4 shrink-0" /> : null}
           {status}
         </p>
       ) : null}

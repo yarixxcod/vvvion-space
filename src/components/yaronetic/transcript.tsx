@@ -1,3 +1,4 @@
+import { Spinner } from "./spinner";
 import { VoicePlayer, isVoiceAudio } from "./voice-player";
 import { FreeChatQuotaCard } from "./free-chat-quota-card";
 import { FriendlyErrorText } from "@/components/yaronetic/section-unavailable";
@@ -14,7 +15,7 @@ import { SearchEvidence } from "./search-evidence";
 import { CatalogArt } from "@/components/yaronetic/catalog-art";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { AlertCircle, ArrowDown, Check, ChevronDown, Copy, FileSearch, FileText, FolderPlus, Globe, Pencil, Image as ImageIcon, Info, Loader2, Reply, RefreshCw, Search, Square, TextSelect, Trash2, Volume2 } from "lucide-react";
+import { AlertCircle, ArrowDown, Check, ChevronDown, Copy, FileSearch, FileText, FolderPlus, Globe, Pencil, Image as ImageIcon, Info, Reply, RefreshCw, Search, Square, TextSelect, Trash2, Volume2 } from "lucide-react";
 import { loadableImageUrl } from "@/lib/social/disk-path";
 import type { ChatMessage, Usage } from "@/lib/ai/types";
 import { Markdown } from "@/components/yaronetic/markdown";
@@ -525,7 +526,7 @@ function StepMark({ tool, status }: { tool: string; status: string }) {
   if (tool === "save_files" || tool === "save_my_text" || tool === "write_my_file") return <FileText className={cls} />;
   if (tool === "create_my_folder" || tool === "my_folders") return <FolderPlus className={cls} />;
   if (tool === "read_my_file" || tool === "my_files") return <FileSearch className={cls} />;
-  if (status === "running") return <Loader2 className={`${cls} motion-safe:animate-spin`} />;
+  if (status === "running") return <Spinner className={`${cls}`} />;
   return <Check className={cls} />;
 }
 

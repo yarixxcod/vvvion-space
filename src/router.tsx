@@ -9,6 +9,9 @@ export function getRouter() {
     routeTree,
     rewrite: previewPathRewrite(),
     defaultPendingComponent: ViewportLoader,
+    // Show the loader soon, and never for a single blink.
+    defaultPendingMs: 250,
+    defaultPendingMinMs: 300,
     defaultErrorComponent: AppErrorComponent,
     defaultNotFoundComponent: NotFoundPage,
   });

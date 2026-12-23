@@ -820,3 +820,11 @@ html.vv-reduce-motion .vv-notice { animation: none; }
 @media (prefers-reduced-transparency: reduce) {
   .vv-notice { background: var(--elev); -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
+
+/* Small inline form of the page loader (components/yaronetic/spinner.tsx). */
+.vv-spin { display: inline-block; flex: none; inline-size: 1rem; block-size: 1rem; animation: vv-spin 900ms linear infinite; }
+.vv-spin[class*="size-"] { inline-size: revert-layer; block-size: revert-layer; }
+@keyframes vv-spin { to { transform: rotate(360deg); } }
+@keyframes vv-breathe { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .vv-spin { animation: vv-breathe 1.8s ease-in-out infinite; } }
+:where(.vv-lowend, .vv-reduce-motion) .vv-spin { animation: vv-breathe 1.8s steps(6) infinite; }

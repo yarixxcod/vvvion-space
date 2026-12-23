@@ -1,6 +1,7 @@
 import { providerBlocked, providerUnavailable, type RetryableChatFailure } from "./chat-response-failure.ts";
+import { healthyWait, noteProviderFault, noteProviderReply, orderByHealth, stickySlot } from "./provider-health.ts";
 
-export type ChatTarget = { url: string; headers: Headers; secret: string; model: string };
+export type ChatTarget = { url: string; headers: Headers; secret: string; model: string; id?: string; paused?: boolean };
 export type ChatAttempt = {
   failed: boolean;
   response: Response;
@@ -317,7 +318,9 @@ export function createProviderRouter(
   const markSoft = (index: number) => soft.set(index, (soft.get(index) ?? 0) + 1);
   return {
     failCurrent() {
-      if (selected >= 0 && !hard.has(selected)) markSoft(selected);
+      if (selected < 0) return;
+      noteProviderFault(targets[selected]?.id, 502);
+      if (!hard.has(selected)) markSoft(selected);
     },
     forcePlain() {
       if (selected >= 0) plain.add(selected);
@@ -341,16 +344,17 @@ export function createProviderRouter(
       for (let n = 0; n < queue.length; n++) {
         const i = queue[n]!;
         signal.throwIfAborted();
-        const waitMs = providerSlotWait({
+        const limitMs = providerSlotWait({
           timeoutMs,
           long,
           ahead: queue.length - n,
           elapsedMs: Date.now() - started,
         });
-        if (waitMs <= 0) break;
+        if (limitMs <= 0) break;
         const target = targets[i]!;
+        const waitMs = long ? limitMs : healthyWait(target.id, limitMs, queue.length - n > 1);
         const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), waitMs);
+        const timer = setTimeout(() => controller.abort(new DOMException("Provider timeout", "TimeoutError")), waitMs);
         const combined = AbortSignal.any([signal, controller.signal]);
         const request = async () =>
           send(
@@ -365,12 +369,14 @@ export function createProviderRouter(
           );
         try {
           const slotEnds = Date.now() + waitMs;
+          let sentAt = Date.now();
           let result = await request();
           if (result.blocked) return blockedAttempt();
           let delay = result.failed ? retryDelay(result, soft.get(i) ?? 0) : undefined;
           // Use a healthy alternate first. With no alternate, one short, cancellable retry only.
           if (delay !== undefined && queue.length - n === 1 && delay <= 2_500 && slotEnds - Date.now() > delay + 100) {
             await waitForRetry(delay, combined);
+            sentAt = Date.now();
             result = await request();
             if (result.blocked) return blockedAttempt();
             delay = result.failed ? retryDelay(result, (soft.get(i) ?? 0) + 1) : undefined;
@@ -378,12 +384,14 @@ export function createProviderRouter(
           if (result.failed && payload.tools && !prefersPlain(i) && [400, 422].includes(result.response.status) &&
               (result.unsupportedTools || rejectsNativeTools(result.response.status, await result.response.clone().text()))) {
             plain.add(i);
+            sentAt = Date.now();
             result = await request();
             if (result.blocked) return blockedAttempt();
             delay = result.failed ? retryDelay(result, soft.get(i) ?? 0) : undefined;
           }
           if (!result.failed) {
             const response = await probeChatResponse(result.response, combined);
+            noteProviderReply(target.id, Date.now() - sentAt);
             selected = i;
             soft.delete(i);
             cooldown.delete(i);
@@ -392,6 +400,7 @@ export function createProviderRouter(
           if (delay !== undefined) cooldown.set(i, Date.now() + delay);
           last = { ...result, failureKind: result.failureKind ?? providerUnavailable(result.response.status) };
           const status = result.response.status;
+          noteProviderFault(target.id, status, delay);
           const raw = await result.response.clone().text().catch(() => "");
           let detail = raw;
           try {
@@ -408,6 +417,7 @@ export function createProviderRouter(
         } catch (error) {
           if (signal.aborted) throw error;
           if (error instanceof BlockedProviderReply) return blockedAttempt();
+          noteProviderFault(target.id, controller.signal.aborted ? 504 : 502);
           markSoft(i);
           const kind = controller.signal.aborted ? "timeout" : "empty";
           noteSlot(i + 1, target.url, kind, kind === "timeout" ? 504 : 502, error instanceof Error ? error.message : kind, noted);
@@ -518,9 +528,10 @@ export function recoverChatStream(
 
 // Each warm instance completes a full cycle. A random initial slot spreads cold starts.
 const nextSlot = new Map<string, number>();
-export function rotateChatTargets<T>(model: string, targets: T[]): T[] {
+export function rotateChatTargets<T extends { id?: string; paused?: boolean }>(model: string, targets: T[], conversation?: string): T[] {
   if (targets.length < 2) return targets;
-  const start = (nextSlot.get(model) ?? Math.floor(Math.random() * targets.length)) % targets.length;
-  nextSlot.set(model, (start + 1) % targets.length);
-  return [...targets.slice(start), ...targets.slice(0, start)];
+  const start = conversation ? stickySlot(`${model}:${conversation}`, targets.length)
+    : (nextSlot.get(model) ?? Math.floor(Math.random() * targets.length)) % targets.length;
+  if (!conversation) nextSlot.set(model, (start + 1) % targets.length);
+  return orderByHealth([...targets.slice(start), ...targets.slice(0, start)]);
 }

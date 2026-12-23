@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { artifactFileName, artifactKind, artifactPreview, extractArtifacts, fencedBlocks, findArtifact, revisePrompt } from "./artifacts.ts";
+import { artifactHeading, documentExcerpt, artifactFileName, artifactKind, artifactPreview, extractArtifacts, fencedBlocks, findArtifact, revisePrompt } from "./artifacts.ts";
 
 const page = (title: string, body = "x".repeat(200)) => `<!doctype html><html><head><title>${title}</title></head><body>${body}</body></html>`;
 const msg = (id: string, role: "user" | "assistant", content: string, createdAt = Number(id)) => ({ id, role, content, createdAt });
@@ -43,4 +43,12 @@ test("file names are safe and previews wrap fragments", () => {
   assert.equal(artifactFileName({ title: "python", kind: "code", lang: "python" }), "python.py");
   assert.match(artifactPreview("html", "<p>1</p>"), /^<!doctype html>/);
   assert.equal(artifactPreview("html", page("A")), page("A"));
+});
+
+test("nameless code is called by its first comment and documents preview as text", () => {
+  const code = (text: string, title = "bash") => ({ title, kind: "code" as const, lang: "bash", versions: [{ code: text, at: 1, messageId: "m" }] as never });
+  assert.equal(artifactHeading(code("#!/bin/sh\n# Проверить память и swap\nfree -h")), "Проверить память и swap");
+  assert.equal(artifactHeading(code("free -h", "bash 2")), "bash 2");
+  assert.equal(artifactHeading(code("# note\nls", "deploy.sh")), "deploy.sh");
+  assert.equal(documentExcerpt("# Заголовок\n\n| Место | Цена |\n|---|---|\n| **Кафе** | 100 |\n- [сайт](https://a.b)"), "Заголовок\n\nМесто · Цена\nКафе · 100\n• сайт");
 });

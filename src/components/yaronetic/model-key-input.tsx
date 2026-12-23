@@ -1,5 +1,6 @@
+import { Spinner } from "./spinner";
 import { useEffect, useRef, useState, type ComponentProps } from "react";
-import { Eye, EyeOff, LoaderCircle } from "lucide-react";
+import { Eye, EyeOff } from "lucide-react";
 import { toast } from "sonner";
 import { SecretInput } from "@/components/yaronetic/secret-input";
 import { revealModelKey, type ModelKeyRef } from "@/lib/social/model-key-admin";
@@ -112,7 +113,7 @@ function SavedKeyInput({ saved, ...input }: Omit<Props, "saved"> & { saved: Mode
         onClick={() => void toggle()}
       >
         {loading ? (
-          <LoaderCircle className="size-4 animate-spin" />
+          <Spinner className="size-4" />
         ) : revealed ? (
           <EyeOff className="size-4" />
         ) : (

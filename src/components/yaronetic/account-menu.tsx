@@ -232,7 +232,7 @@ function AccountSettings({ label, image, userId, appearance, signingOut, showSig
             </SettingsTile> : null}
           </section>
           <NotificationSoundCard />
-          {userId ? <PushSettingsCard key={userId} /> : null}
+          {userId ? <PushSettingsCard key={userId} userId={userId} /> : null}
           <AppTools />
           <AppAbout />
           <ServiceStatus compact />

@@ -59,48 +59,79 @@ export type PlannerState =
   | { status: "ready"; plan: SemanticPlan }
   | { status: "unavailable" };
 
+const SMALL_TALK = /^(?:(?:привет(?:ик|ствую)?|здравствуй(?:те)?|здорово|салам|сәлем|хай|доброе утро|добрый (?:день|вечер)|доброй ночи|hi|hello|hey|спасибо(?: большое)?|благодарю|рахмет|thanks|thank you|пока|до свидания|как (?:дела|ты|жизнь)|how are you|братан?|бро|друг|дружище)(?:[\s,.!?)]+|$))+$/iu;
+/** Greetings and thanks need no tool, so the answer starts without a routing call. */
+export function plainSmallTalk(text: string) {
+  const value = text.replace(/[\p{Extended_Pictographic}\uFE0F]/gu, "").trim();
+  return value.length > 0 && value.length <= 60 && SMALL_TALK.test(value);
+}
+
 // A routing failure must not become an ordinary semantic reply. Try up to three
-// already configured routes of the SAME model, sequentially, before any tool runs.
+// already configured routes of the SAME model before any tool runs. The next one
+// starts when the previous fails, or alongside it once it is clearly slow.
 export async function runSemanticPlanner<T>(
   targets: readonly T[], signal: AbortSignal,
   attempt: (target: T, signal: AbortSignal, recovery: boolean) => Promise<string>,
   userAsk: string, privateInput: boolean,
   waits: readonly number[] = [30_000, 26_000, 20_000],
+  hedgeMs = 5_000,
 ): Promise<PlannerState> {
   const started = Date.now();
   const budget = 76_000;
   const routes = targets.length === 1 ? [targets[0]!, targets[0]!] : targets.slice(0, 3);
-  for (const [i, target] of routes.entries()) {
+  const settled = new AbortController();
+  const running = new Map<number, Promise<{ index: number; plan: SemanticPlan | null }>>();
+  let next = 0;
+  const launch = () => {
+    const index = next++;
+    const wait = Math.min(budget - (Date.now() - started), waits[index] ?? 12_000);
+    if (wait <= 0) return false;
+    const slot = AbortSignal.any([signal, settled.signal, AbortSignal.timeout(wait)]);
+    const work = async () => {
+      try {
+        const recovery = index === routes.length - 1 && index > 0;
+        const output = await attempt(routes[index]!, slot, recovery);
+        slot.throwIfAborted();
+        return { index, plan: usablePlan(output, recovery, userAsk, privateInput) };
+      } catch { return { index, plan: null }; }
+    };
+    running.set(index, work());
+    return true;
+  };
+  try {
     signal.throwIfAborted();
-    const remaining = budget - (Date.now() - started);
-    const wait = Math.min(remaining, waits[i] ?? 12_000);
-    if (wait <= 0) break;
-    const slot = AbortSignal.any([signal, AbortSignal.timeout(wait)]);
-    try {
-      const recovery = i === routes.length - 1 && i > 0;
-      const output = await attempt(target, slot, recovery);
-      slot.throwIfAborted();
-      const compact = recovery ? /^(WEB|PHOTO|REPLY)\s*\|([^\r\n]*)$/i.exec(output.trim()) : null;
-      const candidate = compact
-        ? JSON.stringify({ lane: compact[1].toLowerCase(), brief: compact[2].trim() })
-        : output;
-      const data = decodeSemanticPlan(candidate);
-      if (!data) continue;
-      const plan = readSemanticPlan(candidate, userAsk, { privateInput });
-      if (plan.lane === "reply" && (data.lane === "disk_write" || data.lane === "image")) {
-        // A missing or paraphrased authorization can be repaired by another planner
-        // response. Keep policy refusals, such as private input, in the reply lane.
-        const eligible = readSemanticPlan(JSON.stringify({ ...data, authorization: userAsk }), userAsk, { privateInput });
-        if (eligible.lane === data.lane) continue;
-      }
-      // A provider returned a classification but forgot the evidence query.
-      if ((plan.lane === "web" || plan.lane === "photo") && !plan.brief && !plan.url) continue;
-      return { status: "ready", plan };
-    } catch {
+    launch();
+    while (running.size) {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const slow = targets.length > 1 && next < routes.length
+        ? [new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), hedgeMs); })] : [];
+      const first = await Promise.race([...running.values(), ...slow]).finally(() => clearTimeout(timer));
       signal.throwIfAborted();
+      if (first?.plan) return { status: "ready", plan: first.plan };
+      if (first) running.delete(first.index);
+      if (next < routes.length) launch();
     }
+    return { status: "unavailable" };
+  } finally { settled.abort(); }
+}
+
+function usablePlan(output: string, recovery: boolean, userAsk: string, privateInput: boolean): SemanticPlan | null {
+  const compact = recovery ? /^(WEB|PHOTO|REPLY)\s*\|([^\r\n]*)$/i.exec(output.trim()) : null;
+  const candidate = compact
+    ? JSON.stringify({ lane: compact[1].toLowerCase(), brief: compact[2].trim() })
+    : output;
+  const data = decodeSemanticPlan(candidate);
+  if (!data) return null;
+  const plan = readSemanticPlan(candidate, userAsk, { privateInput });
+  if (plan.lane === "reply" && (data.lane === "disk_write" || data.lane === "image")) {
+    // A missing or paraphrased authorization can be repaired by another planner
+    // response. Keep policy refusals, such as private input, in the reply lane.
+    const eligible = readSemanticPlan(JSON.stringify({ ...data, authorization: userAsk }), userAsk, { privateInput });
+    if (eligible.lane === data.lane) return null;
   }
-  return { status: "unavailable" };
+  // A provider returned a classification but forgot the evidence query.
+  if ((plan.lane === "web" || plan.lane === "photo") && !plan.brief && !plan.url) return null;
+  return plan;
 }
 
 export function readSemanticPlan(output: string, userAsk: string, { privateInput = false }: { privateInput?: boolean } = {}): SemanticPlan {

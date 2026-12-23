@@ -1,5 +1,6 @@
+import { Spinner } from "./spinner";
 import { useEffect, useRef, useState } from "react";
-import { AudioLines, Download, Loader2, Pause, Play } from "lucide-react";
+import { AudioLines, Download, Pause, Play } from "lucide-react";
 import { useTx } from "@/lib/lang";
 import { cn } from "@/lib/utils";
 
@@ -114,7 +115,7 @@ function VoicePlayerInner({ src, name, bytes, synthetic = false, mine = false, d
     <div className="flex min-w-0 items-center gap-2">
       <button type="button" className="press grid size-11 shrink-0 place-items-center rounded-full bg-accent text-accent-fg"
         aria-label={playing ? tx({ ru: "Пауза", en: "Pause", kk: "Кідірту" }) : tx({ ru: "Воспроизвести", en: "Play", kk: "Ойнату" })} onClick={() => void toggle()} disabled={loading}>
-        {loading ? <Loader2 className="size-5 animate-spin" /> : playing ? <Pause className="size-5 fill-current" /> : <Play className="ml-0.5 size-5 fill-current" />}
+        {loading ? <Spinner className="size-5" /> : playing ? <Pause className="size-5 fill-current" /> : <Play className="ml-0.5 size-5 fill-current" />}
       </button>
       <div className="min-w-0 flex-1">
         <label className="relative grid h-9 items-center text-accent">

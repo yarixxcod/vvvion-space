@@ -83,6 +83,12 @@ for (const width of [320, 390, 768, 1440]) {
     await page.goto(`${base}/artifacts`, { waitUntil: "networkidle" });
     await page.locator(".ag-item").waitFor();
     assert.equal(await page.locator(".ag-item").count(), 1, "versions are grouped");
+    assert.equal(await page.locator(".ag-filter").count(), 0, "one kind needs no filter");
+    await page.locator(".ag-search input").fill("нет такого");
+    await page.getByRole("button", { name: "Показать все" }).click();
+    await page.locator(".ag-item").waitFor();
+    for (const box of await Promise.all((await page.locator(".ag-tools button:visible, .ag-search").all()).map((item) => item.boundingBox())))
+      assert.ok(box.x >= 0 && box.x + box.width <= width + 1, "gallery tools fit");
     await fits("artifacts");
     await page.locator(".ag-item > button").click();
     await page.locator(".ap-revise input").fill("Добавь адрес");

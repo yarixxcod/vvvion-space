@@ -93,6 +93,7 @@ export async function measuredProviderFetch(headers: Headers, send: () => Promis
   const bucket = new Date(Math.floor(started / 3_600_000) * 3_600_000).toISOString();
   let seen: Response | undefined;
   let code: string | null = null;
+  let cancelled = false;
   try {
     seen = await send();
     if (!seen.ok) code = providerErrorCode(seen.status);
@@ -102,10 +103,12 @@ export async function measuredProviderFetch(headers: Headers, send: () => Promis
       (failure) => scheduleAnalytics(() => recordStreamError(tag, bucket, failure)),
     );
   } catch (error) {
+    // A person who stopped the reply or closed the page is not a provider error.
+    cancelled = error instanceof Error && error.name === "AbortError";
     code = providerErrorCode(undefined, error);
     throw error;
   } finally {
     const elapsed = Math.max(0, Math.min(300_000, Date.now() - started));
-    scheduleAnalytics(() => recordAttempt(tag, bucket, seen?.ok === true, elapsed, seen != null, code));
+    if (!cancelled) scheduleAnalytics(() => recordAttempt(tag, bucket, seen?.ok === true, elapsed, seen != null, code));
   }
 }

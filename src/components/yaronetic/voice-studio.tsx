@@ -1,3 +1,4 @@
+import { Spinner } from "./spinner";
 import { VoicePlayer } from "./voice-player";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -9,7 +10,6 @@ import {
   Mic2,
   Upload,
   X,
-  LoaderCircle,
 } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import { useLang } from "@/lib/lang";
@@ -513,7 +513,7 @@ function VoiceStudioBody({ onBack, pending }: { onBack: () => void; pending: boo
                 onClick={busy ? () => controller.current?.abort() : () => void generate()}
                 className="mt-5 flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-[#bca9f6] px-3 font-semibold text-[#1b142b] disabled:opacity-40"
               >
-                {busy ? <LoaderCircle className="animate-spin" size={18} /> : <Mic2 size={18} />}{" "}
+                {busy ? <Spinner className="size-[18px]" /> : <Mic2 size={18} />}{" "}
                 {busy ? `${t.generating} · ${t.stop}` : t.generate}
               </button>
               {error && (

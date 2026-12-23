@@ -1,4 +1,5 @@
-import { ChevronRight, CodeXml, FileText, Globe, Loader2, Shapes } from "lucide-react";
+import { Spinner } from "./spinner";
+import { ChevronRight, CodeXml, FileText, Globe, Shapes } from "lucide-react";
 import { artifactTitle, type ArtifactKind } from "@/lib/artifacts";
 import { useTx } from "@/lib/lang";
 
@@ -24,7 +25,7 @@ export function ArtifactCard({ kind, code, live, onOpen }: { kind: ArtifactKind;
   const lines = code.split("\n").length;
   return (
     <button type="button" className="press ac-card" disabled={live} onClick={onOpen}>
-      <span className="ac-icon">{live ? <Loader2 aria-hidden="true" className="animate-spin" /> : <ArtifactIcon kind={kind} />}</span>
+      <span className="ac-icon">{live ? <Spinner /> : <ArtifactIcon kind={kind} />}</span>
       <span className="ac-text">
         <strong>{artifactTitle(kind, code) || label(kind)}</strong>
         <span>{live

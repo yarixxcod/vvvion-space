@@ -31,7 +31,9 @@
 
 .vv-page-loader {
   display: grid;
-  place-items: center;
+  place-content: center;
+  justify-items: center;
+  gap: .75rem;
   inline-size: 100%;
   min-inline-size: 0;
   min-block-size: clamp(11rem, 44svh, 30rem);
@@ -83,6 +85,20 @@
   overflow-wrap: anywhere;
 }
 
+/* A quick load finishes before the mark appears, so nothing flashes. */
+.vv-page-loader, .vv-orbit-inline { animation: vv-loader-in 180ms 120ms ease-out both; }
+@keyframes vv-loader-in { from { opacity: 0; } }
+
+.vv-page-loader__retry {
+  min-block-size: 2.75rem;
+  padding-inline: 1.1rem;
+  border: 1px solid var(--line);
+  border-radius: 1.4rem;
+  background: var(--elev);
+  font-size: .875rem;
+}
+.vv-page-loader__retry:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
 @media (min-width: 48rem) {
   .vv-orbit-mark:not(.vv-orbit-mark--compact) { inline-size: 5.25rem; }
 }
@@ -97,6 +113,10 @@
 
 @media (prefers-reduced-motion: reduce) {
   .vv-orbit-mark__glint { animation: none; }
+  .vv-orbit-mark__core { animation: vv-core-breathe 1.8s ease-in-out infinite; }
 }
 
 :where(.vv-lowend, .vv-reduce-motion) .vv-orbit-mark__glint { animation: none; }
+/* Without rotation the mark still shows that work is going on. */
+:where(.vv-lowend, .vv-reduce-motion) .vv-orbit-mark__core { animation: vv-core-breathe 1.8s steps(6) infinite; }
+@keyframes vv-core-breathe { 50% { opacity: .35; } }

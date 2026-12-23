@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { Pencil, Plus, Trash2 } from "lucide-react";
+import { Bookmark, Pencil, Plus, Search, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { listCloudChats } from "@/lib/ai/cloud";
 import { GUEST_OWNER } from "@/lib/ai/chat-owner";
 import { loadChats } from "@/lib/ai/db";
 import { PREF_CHAT_OWNER, showChatTitle } from "@/lib/ai/defaults";
 import type { Chat } from "@/lib/ai/types";
-import { artifactFileName, artifactPreview, extractArtifacts, revisePrompt, type Artifact, type ArtifactKind } from "@/lib/artifacts";
+import { artifactFileName, artifactHeading, artifactPreview, documentExcerpt, extractArtifacts, revisePrompt, type Artifact, type ArtifactKind } from "@/lib/artifacts";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { useLang, useTx } from "@/lib/lang";
 import { deleteSavedArtifact, listSavedArtifacts, renameSavedArtifact, type SavedArtifact } from "@/lib/social/saved-artifacts";
@@ -19,7 +19,8 @@ import { WorkspaceDock } from "./workspace-dock";
 import "./artifacts.css";
 
 type Entry = Artifact & { savedId?: string };
-type Filter = "all" | "saved" | ArtifactKind;
+type Filter = "all" | ArtifactKind;
+const KINDS = ["html", "document", "svg", "code"] as const;
 const PAGE = 24;
 
 /** Another person's history on a shared device is never read. */
@@ -41,6 +42,7 @@ export function ArtifactsPage() {
   const [data, setData] = useState<{ chats: Chat[]; saved: SavedArtifact[] } | null>(null);
   const [failed, setFailed] = useState(false);
   const [filter, setFilter] = useState<Filter>("all");
+  const [savedOnly, setSavedOnly] = useState(false);
   const [query, setQuery] = useState("");
   const [shown, setShown] = useState(PAGE);
   const [open, setOpen] = useState<string | null>(null);
@@ -65,9 +67,10 @@ export function ArtifactsPage() {
     return [...merged, ...saved.values()].sort((a, b) => b.updatedAt - a.updatedAt);
   }, [data]);
   const words = query.trim().toLowerCase();
-  const visible = entries.filter((item) =>
-    (filter === "all" || (filter === "saved" ? item.savedId : item.kind === filter)) &&
-    (!words || `${item.title} ${item.chatTitle}`.toLowerCase().includes(words)));
+  const matching = entries.filter((item) => (!savedOnly || item.savedId) &&
+    (!words || `${artifactHeading(item)} ${item.title} ${item.chatTitle}`.toLowerCase().includes(words)));
+  const present = KINDS.filter((kind) => entries.some((item) => item.kind === kind));
+  const visible = matching.filter((item) => filter === "all" || item.kind === filter);
   const current = entries.find((item) => item.key === open);
   const search = lang === "ru" ? {} : { lang };
 
@@ -92,11 +95,16 @@ export function ArtifactsPage() {
       void change(() => deleteSavedArtifact({ data: item.savedId! }));
   }
 
-  const filters: [Filter, string][] = [
-    ["all", tx({ ru: "Все", en: "All", kk: "Барлығы" })],
-    ...(userId ? [["saved", tx({ ru: "Сохранённые", en: "Saved", kk: "Сақталған" })] as [Filter, string]] : []),
-    ...(["html", "document", "svg", "code"] as const).map((kind): [Filter, string] => [kind, label(kind)]),
-  ];
+  const plural: Record<Filter, string> = {
+    all: tx({ ru: "Все", en: "All", kk: "Барлығы" }),
+    html: tx({ ru: "Страницы", en: "Pages", kk: "Беттер" }),
+    document: tx({ ru: "Документы", en: "Documents", kk: "Құжаттар" }),
+    svg: tx({ ru: "Графика", en: "Graphics", kk: "Графика" }),
+    code: tx({ ru: "Код", en: "Code", kk: "Код" }),
+  };
+  // Only the kinds this person has: no empty choices and nothing to scroll sideways.
+  const filters: Filter[] = present.length > 1 ? ["all", ...present] : [];
+  const reset = () => { setFilter("all"); setSavedOnly(false); setQuery(""); setShown(PAGE); };
   return (
     <div className="wp">
       <main className="wp-main">
@@ -125,15 +133,39 @@ export function ArtifactsPage() {
         ) : (
           <>
             <div className="ag-tools">
-              <input type="search" className="field" value={query} onChange={(event) => { setQuery(event.target.value); setShown(PAGE); }}
-                aria-label={tx({ ru: "Найти артефакт", en: "Find an artifact", kk: "Артефакт іздеу" })} placeholder={tx({ ru: "Найти артефакт", en: "Find an artifact", kk: "Артефакт іздеу" })} />
-              <div className="ag-filter" role="group" aria-label={tx({ ru: "Тип", en: "Type", kk: "Түрі" })}>
-                {filters.map(([id, name]) => <button key={id} type="button" className="press" aria-pressed={filter === id} onClick={() => { setFilter(id); setShown(PAGE); }}>{name}</button>)}
+              <div className="ag-search">
+                <Search aria-hidden="true" />
+                <input type="search" className="field" value={query} onChange={(event) => { setQuery(event.target.value); setShown(PAGE); }} enterKeyHint="search"
+                  aria-label={tx({ ru: "Найти артефакт", en: "Find an artifact", kk: "Артефакт іздеу" })} placeholder={tx({ ru: "Название или чат", en: "Name or chat", kk: "Атауы немесе чат" })} />
+                {query ? <button type="button" className="press" onClick={() => setQuery("")} aria-label={tx({ ru: "Очистить поиск", en: "Clear search", kk: "Іздеуді тазалау" })}><X aria-hidden="true" /></button> : null}
               </div>
+              {userId ? (
+                <button type="button" className="press ag-saved" aria-pressed={savedOnly} onClick={() => { setSavedOnly(!savedOnly); setShown(PAGE); }}
+                  aria-label={tx({ ru: "Только сохранённые", en: "Saved only", kk: "Тек сақталғандар" })} title={tx({ ru: "Только сохранённые", en: "Saved only", kk: "Тек сақталғандар" })}>
+                  <Bookmark aria-hidden="true" />
+                </button>
+              ) : null}
+              {filters.length ? (
+                <div className="ag-filter" role="group" aria-label={tx({ ru: "Тип", en: "Type", kk: "Түрі" })}>
+                  {filters.map((id) => (
+                    <button key={id} type="button" className="press" aria-pressed={filter === id} onClick={() => { setFilter(id); setShown(PAGE); }}>
+                      {plural[id]} <span>{id === "all" ? matching.length : matching.filter((item) => item.kind === id).length}</span>
+                    </button>
+                  ))}
+                </div>
+              ) : null}
             </div>
-            {!visible.length ? <p className="text-muted">{tx({ ru: "Ничего не нашлось.", en: "Nothing found.", kk: "Ештеңе табылмады." })}</p> : null}
+            {!visible.length ? (
+              <div className="wp-empty">
+                <p>{savedOnly && !entries.some((item) => item.savedId)
+                  ? tx({ ru: "Сохранённых пока нет. Откройте артефакт и нажмите «Сохранить».", en: "Nothing saved yet. Open an artifact and press Save.", kk: "Әзірге сақталғаны жоқ. Артефактіні ашып, «Сақтау» түймесін басыңыз." })
+                  : tx({ ru: "Ничего не нашлось.", en: "Nothing found.", kk: "Ештеңе табылмады." })}</p>
+                <button type="button" className="press wp-button" onClick={reset}>{tx({ ru: "Показать все", en: "Show all", kk: "Барлығын көрсету" })}</button>
+              </div>
+            ) : null}
             <div className="ag-grid">
               {visible.slice(0, shown).map((item) => {
+                const name = artifactHeading(item);
                 const code = item.versions[item.versions.length - 1].code;
                 return (
                   <article key={item.key} className="ag-item">
@@ -142,10 +174,10 @@ export function ArtifactsPage() {
                         {/* Thumbnails never run scripts. */}
                         {item.kind === "html" || item.kind === "svg"
                           ? <iframe tabIndex={-1} loading="lazy" title="" sandbox="" referrerPolicy="no-referrer" srcDoc={artifactPreview(item.kind, code)} />
-                          : <pre>{code.slice(0, 900)}</pre>}
+                          : item.kind === "document" ? <p>{documentExcerpt(code)}</p> : <pre>{code.slice(0, 900)}</pre>}
                       </div>
                       <div className="ag-meta">
-                        <strong>{item.title}</strong>
+                        <strong>{name}</strong>
                         <span>{[label(item.kind), item.chatTitle].filter(Boolean).join(" · ")}</span>
                       </div>
                     </button>

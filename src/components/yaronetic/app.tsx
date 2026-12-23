@@ -1,5 +1,6 @@
 import { shownAssistantName } from "@/lib/ai/assistant-name";
 import { PageLoader } from "./page-loader";
+import { PushPrompt } from "./push-prompt";
 import { ChatBusyCard } from "./chat-busy-card";
 import { feedDraft } from "./feed-draft";
 import { GlobalSearch, searchLabel, type SearchDestination } from "./global-search";
@@ -593,7 +594,6 @@ export function App({
         activeId={studio.activeChatId}
         onSelect={studio.selectChat}
         onNew={studio.newChat}
-        forgeHref={!isPending && !banned ? `/forge?lang=${lang}` : undefined}
         onRename={(id, title) => void studio.renameChat(id, title)}
         onDelete={(id) => void studio.removeChat(id)}
         onDeleteAll={() => void studio.removeAllChats()}
@@ -748,6 +748,7 @@ export function App({
                 </div>
               ) : null}
               {user && !studio.imageMode ? <McpStatusBadge key={user.id} ownerId={user.id} onClick={() => setMcpOpen(true)} /> : null}
+              {hasAccount && user ? <PushPrompt key={user.id} userId={user.id} ready={!streamingHere && studio.messages.length > 1} /> : null}
               <Composer
                 dictationScope={studio.activeChatId ?? undefined}
                 value={studio.draft}

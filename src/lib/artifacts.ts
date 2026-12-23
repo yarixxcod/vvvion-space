@@ -69,6 +69,23 @@ export function artifactTitle(kind: ArtifactKind, code: string, info = ""): stri
   return clean(named);
 }
 
+/** A nameless script is easier to recognise by its first comment than by "bash". */
+export function artifactHeading(item: Pick<Artifact, "title" | "kind" | "lang" | "versions">): string {
+  if (item.kind !== "code" || !item.title.startsWith(item.lang) || !/^(?: \d+)?$/.test(item.title.slice(item.lang.length))) return item.title;
+  const code = item.versions[item.versions.length - 1]?.code ?? "";
+  const note = /^\s*(?:\/\/|#(?!!)|--)\s*(\S.{2,79})$/m.exec(code.split("\n", 6).join("\n"))?.[1];
+  return note ? clean(note) || item.title : item.title;
+}
+
+/** Readable first lines of a Markdown document for a small thumbnail. */
+export function documentExcerpt(code: string): string {
+  return code.slice(0, 1_600).split("\n")
+    .filter((line) => !/^\s*(?:\|?[\s:|-]+\|?|```.*)$/.test(line))
+    .map((line) => line.replace(/^\s*(?:#{1,6}|>)\s+/, "").replace(/^\s*[-*+]\s+/, "• ").replace(/^\s*\|\s*|\s*\|\s*$/g, "").replace(/\s*\|\s*/g, " · ")
+      .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/[*_`~]{1,3}(?=\S)|(?<=\S)[*_`~]{1,3}/g, ""))
+    .join("\n").trim().slice(0, 700);
+}
+
 const FALLBACK: Record<ArtifactKind, string> = { html: "HTML", svg: "SVG", document: "Markdown", code: "Code" };
 
 export function extractArtifacts(chat: { id: string; title: string; messages: readonly ArtifactMessage[] }): Artifact[] {

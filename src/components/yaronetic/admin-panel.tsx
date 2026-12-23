@@ -1,3 +1,4 @@
+import { ProviderCareCard } from "./provider-care-card";
 import { StudioAdmin } from "./studio-admin";
 import { testServiceModel } from "@/lib/ai/service-runtime";
 import { isServiceModel, servicePurpose, serviceModelName, type ServicePurpose } from "@/lib/ai/service-model";
@@ -550,6 +551,7 @@ export function Models({
   return (
     <div className="mt-4 space-y-3">
       {!service ? (policy ? <Limits policy={policy} onChange={onPolicy} /> : policyError ? <SectionUnavailable retry={onRetryPolicy} network={false} /> : <PageLoader compact />) : null}
+      {!service ? <ProviderCareCard onRestored={() => { void listAdminModels().then(onModels, () => undefined); }} /> : null}
       {models.filter(model=>isServiceModel(model.name)===service).map((model) => (
         <ModelCard key={model.name} model={model} onSaved={onModels} onRemoved={onModels} />
       ))}

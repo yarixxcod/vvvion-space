@@ -10,7 +10,7 @@ import { VOICE_PROMPT } from "@/lib/ai/voice-turn";
 import {stickerMeaning} from "@/lib/stickers";
 import { chatReactions, isChatReaction, peelModelReaction, peelQuestionLike, type ChatReaction } from "@/lib/ai/question-like";
 import { boundDraft, clearDraftIfUnchanged, clearOwnerDrafts, focusDraft, readDraft, resumeDraftContext, writeDraft } from "@/lib/ai/drafts";
-import { editUserTurn, finishUnstartedReply, waitForChatPreparation } from "@/lib/ai/chat-preparation";
+import { editUserTurn, finishUnstartedReply, settleWithin, waitForChatPreparation } from "@/lib/ai/chat-preparation";
 import { factsFromUserText, forgetNeedle, isAboutUser, memoryActive, memoryForChat, moveNewChatMemory, readMemory, upsertMemoryFacts, writeMemory } from "@/lib/ai/memory";
 import { flushOwner, noteConfirmed } from "@/lib/ai/memory-remote";
 import { readAgentPrefs } from "@/lib/ai/agent-prefs";
@@ -793,7 +793,7 @@ export function useStudio(
     await deleteAllCloudChats().catch(() => undefined);
   }, [draftOwner, publishDraft, setMsgs]);
 
-  const persistChat = useCallback((chat: Chat, cloudNow = false): Promise<void> => {
+  const persistChat = useCallback((chat: Chat, cloudNow = false, onLocal?: () => void): Promise<void> => {
     const wipe = wipeEpoch.current;
     const identity = ownerEpoch.current;
     const owner = userIdRef.current;
@@ -812,6 +812,7 @@ export function useStudio(
       if (access === "drop") return;
       writeOwner(owner ?? GUEST_OWNER);
       await saveChat(chat);
+      onLocal?.();
       if (wipeEpoch.current !== wipe) {
         await deleteChat(chat.id).catch(() => undefined);
         return;
@@ -981,6 +982,12 @@ export function useStudio(
           if (current === visibleDraft) displayForSubmission = draftRef.current;
         }
       }
+      // The message is on screen now, so the same text must leave the editor. Its
+      // saved draft stays until the message itself is written on this device.
+      if (submittedDraft && draftRef.current && draftRef.current === displayForSubmission && draftRef.current.text === submittedDraft) {
+        publishDraft(ownerAtSend, chatId, "");
+        displayForSubmission = draftRef.current;
+      }
       setMsgs(nextMessages);
       setChatFailure((previous) => previous?.chatId === chatId ? null : previous);
 
@@ -996,15 +1003,11 @@ export function useStudio(
         messages: nextMessages,
         unread: false,
       };
-      const clearSubmittedDraft = () => {
+      const forgetSubmittedDraft = () => {
         if (!submittedDraft) return;
         const current = draftRef.current;
-        if (current && current === displayForSubmission && current.text === submittedDraft) {
-          publishDraft(ownerAtSend, current.chat, "");
-        } else if (current && current.owner === ownerAtSend && current.chat === draftOrigin) {
-          // This editor changed even if the new text happens to be identical.
-          return;
-        }
+        // This editor changed in the original scope, even if the new text happens to be identical.
+        if (current && current !== displayForSubmission && current.owner === ownerAtSend && current.chat === draftOrigin) return;
         // Only compare the original scope. A second turn can already be typed
         // in the new chat, or another tab can have edited the original text.
         clearDraftIfUnchanged(ownerAtSend, draftOrigin, submittedDraft);
@@ -1012,7 +1015,12 @@ export function useStudio(
       pendingRun = { chatId, asstId, base: chatBase, messages: nextMessages, controller, requestStarted: false };
       liveRuns.current.set(chatId, pendingRun);
       markRuns();
-      const preparation = await waitForChatPreparation(persistChat(chatBase, true), controller.signal);
+      let keptHere: () => void = () => undefined;
+      const storedHere = new Promise<void>((resolve) => { keptHere = resolve; });
+      const saving = persistChat(chatBase, true, () => { forgetSubmittedDraft(); keptHere(); });
+      const preparation = await waitForChatPreparation(
+        // A failed local write rejects first; otherwise the account copy gets a moment to finish.
+        Promise.race([saving, storedHere.then(() => settleWithin(saving, 2_500))]), controller.signal);
       if (!sameOwner() || abandonRef.current || liveRuns.current.get(chatId) !== pendingRun) return;
       if (preparation.status !== "ready" || controller.signal.aborted) {
         const stopped = preparation.status === "stopped" || controller.signal.aborted;
@@ -1031,7 +1039,7 @@ export function useStudio(
       }
       if (!draftOrigin) moveNewChatMemory(userIdRef.current, chatId);
       if (userIdRef.current) void flushOwner(userIdRef.current);
-      clearSubmittedDraft();
+      forgetSubmittedDraft();
       preparing.current = false;
       streamingStarted = true;
       pendingRun.requestStarted = true;

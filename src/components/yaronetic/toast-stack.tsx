@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
-import { CircleAlert, CircleCheck, Info, LoaderCircle, TriangleAlert, X } from "lucide-react";
+import { Spinner } from "./spinner";
+import { CircleAlert, CircleCheck, Info, TriangleAlert, X } from "lucide-react";
 import { toast, useSonner } from "sonner";
 import { useTx } from "@/lib/lang";
 import { isNetworkError, NETWORK_NOTICE } from "@/lib/load-error";
@@ -53,7 +54,7 @@ function Popup({ item, closeLabel }: { item: Notice; closeLabel: string }) {
         : item.type === "warning"
           ? TriangleAlert
           : item.type === "loading"
-            ? LoaderCircle
+            ? Spinner
             : Info;
   const close = () => {
     toast.dismiss(item.id);

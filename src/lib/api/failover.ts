@@ -41,7 +41,7 @@ export async function failoverChat(
     });
     if (waitMs <= 0) break;
     const slot = new AbortController();
-    const timer = setTimeout(() => slot.abort(), waitMs);
+    const timer = setTimeout(() => slot.abort(new DOMException("Provider timeout", "TimeoutError")), waitMs);
     const combined = AbortSignal.any([signal, slot.signal]);
     const body = { ...payload, model: target.model || payload.model };
     try {

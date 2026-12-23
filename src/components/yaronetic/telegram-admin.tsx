@@ -1,6 +1,7 @@
+import { Spinner } from "./spinner";
 import { FriendlyErrorText } from "@/components/yaronetic/section-unavailable";
 import { useEffect, useState } from "react";
-import { Bot, CheckCircle2, ExternalLink, Loader2, RefreshCw, ShieldCheck } from "lucide-react";
+import { Bot, CheckCircle2, ExternalLink, RefreshCw, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 import { adminDate } from "@/lib/admin-date";
 import { SecretInput } from "@/components/yaronetic/secret-input";
@@ -122,7 +123,7 @@ export function TelegramAdmin() {
             className="press flex min-h-11 items-center justify-center gap-2 rounded-xl bg-accent px-4 text-accent-fg disabled:opacity-50"
             disabled={Boolean(busy) || !token.trim()}
           >
-            {busy === "save" ? <Loader2 className="size-4 animate-spin" /> : null}Сохранить и
+            {busy === "save" ? <Spinner className="size-4" /> : null}Сохранить и
             подключить
           </button>
         </form>

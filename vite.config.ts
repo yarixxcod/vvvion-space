@@ -60,19 +60,23 @@ function pgliteBundleAssetsPlugin(): Plugin {
   };
 }
 
+const assetRank = (name: string) => /^(?:index|styles|routes|client|lang)-/.test(name) ? 0 : /\.(?:js|css)$/.test(name) ? 1 : 2;
+
 function appAssetsManifestPlugin(): Plugin {
   return {
     name: "app-builder:app-assets-manifest",
     apply: "build",
     enforce: "post",
     closeBundle() {
-      const root = join(process.cwd(), ".vercel/output/static");
+      // The Docker image uses Nitro's own output; hosted builds use the Vercel layout.
+      const root = [".vercel/output/static", ".output/public"].map((path) => join(process.cwd(), path)).find((path) => existsSync(join(path, "assets")));
+      if (!root) return;
       const dir = join(root, "assets");
-      if (!existsSync(dir)) return;
       const hashed = /^[A-Za-z0-9_.-]+-[A-Za-z0-9_-]{8}\.(js|css|woff2|svg|png|webp|jpg)$/;
       const assets = readdirSync(dir)
         .filter((name) => hashed.test(name) && !/^(pglite|initdb)[-.]/.test(name))
-        .sort()
+        // The Android app keeps at most 400 files, so the ones every screen needs come first.
+        .sort((a, b) => assetRank(a) - assetRank(b) || a.localeCompare(b))
         .slice(0, 400)
         .map((name) => ({ path: `/assets/${name}`, size: statSync(join(dir, name)).size }));
       const body = JSON.stringify({ version: 1, generatedAt: new Date().toISOString(), assets });

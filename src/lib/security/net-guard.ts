@@ -1,5 +1,5 @@
 import { lookup } from "node:dns/promises";
-import { request as httpsRequest } from "node:https";
+import { Agent, request as httpsRequest } from "node:https";
 import { isIP } from "node:net";
 import { Readable } from "node:stream";
 
@@ -58,7 +58,11 @@ export function isBlockedHost(hostname: string): boolean {
   return false;
 }
 
-function pinnedFetch(current: URL, init: RequestInit, ip: string, timeoutMs: number): Promise<Response> {
+/** Reusing a warm TLS connection saves two or three round trips per request.
+ * Node keeps idle sockets for 5 seconds, less than the pause between messages. */
+const warmAgent = new Agent({ keepAlive: true, keepAliveMsecs: 15_000, timeout: 50_000, maxFreeSockets: 32, scheduling: "lifo" });
+
+function pinnedFetch(current: URL, init: RequestInit, ip: string, timeoutMs: number, retried = false): Promise<Response> {
   return new Promise((resolve, reject) => {
     const headers = new Headers(init.headers);
     headers.set("host", current.host);
@@ -68,6 +72,7 @@ function pinnedFetch(current: URL, init: RequestInit, ip: string, timeoutMs: num
     });
     const req = httpsRequest(
       {
+        agent: warmAgent,
         host: ip,
         family: ip.includes(":") ? 6 : 4,
         servername: current.hostname,
@@ -94,8 +99,19 @@ function pinnedFetch(current: URL, init: RequestInit, ip: string, timeoutMs: num
         }
       },
     );
-    const fail = (error: Error) => reject(error);
-    init.signal?.addEventListener("abort", () => req.destroy(new Error("aborted")), { once: true });
+    const fail = (error: NodeJS.ErrnoException) => {
+      // The server closed an idle connection just as it was picked: nothing was processed.
+      if (!retried && req.reusedSocket && error.code === "ECONNRESET" && !init.signal?.aborted && !(init.body instanceof ReadableStream)) {
+        resolve(pinnedFetch(current, init, ip, timeoutMs, true));
+      } else reject(error);
+    };
+    init.signal?.addEventListener("abort", () => {
+      const reason: unknown = init.signal?.reason;
+      if (reason instanceof Error && reason.name === "TimeoutError") return req.destroy(reason);
+      const cancelled = new Error("aborted");
+      cancelled.name = "AbortError";
+      req.destroy(cancelled);
+    }, { once: true });
     req.on("error", fail);
     req.setTimeout(timeoutMs, () => req.destroy(new Error("timeout")));
     const body = init.body;
@@ -104,10 +120,15 @@ function pinnedFetch(current: URL, init: RequestInit, ip: string, timeoutMs: num
   });
 }
 
+const resolved = new Map<string, { until: number; addresses: string[] }>();
+
 export async function lookupPublic(host: string, resolve: LookupFn = DEFAULT_LOOKUP): Promise<string[]> {
   const name = host.toLowerCase().replace(/\.$/, "").replace(/^\[|\]$/g, "");
   if (isBlockedHost(name)) throw new Error("Этот адрес недоступен");
   if (isIP(name)) return [name];
+  // Only addresses that already passed the check are remembered, and briefly.
+  const known = resolve === DEFAULT_LOOKUP ? resolved.get(name) : undefined;
+  if (known && known.until > Date.now()) return [...known.addresses];
   let rows: { address: string; family: number }[] = [];
   try {
     rows = await resolve(name);
@@ -115,7 +136,12 @@ export async function lookupPublic(host: string, resolve: LookupFn = DEFAULT_LOO
     throw new Error("Адрес не находится");
   }
   if (!rows.length || rows.some((row) => isBlockedIp(row.address))) throw new Error("Этот адрес недоступен");
-  return rows.map((row) => row.address);
+  const addresses = rows.map((row) => row.address);
+  if (resolve === DEFAULT_LOOKUP) {
+    if (resolved.size >= 200) resolved.clear();
+    resolved.set(name, { until: Date.now() + 30_000, addresses });
+  }
+  return [...addresses];
 }
 
 export async function publicFetch(

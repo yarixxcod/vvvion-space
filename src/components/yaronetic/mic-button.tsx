@@ -1,5 +1,6 @@
+import { Spinner } from "./spinner";
 import { useEffect, useRef, useState } from "react";
-import { AudioLines, Loader2, Mic, Square, X } from "lucide-react";
+import { AudioLines, Mic, Square, X } from "lucide-react";
 import { toast } from "sonner";
 import { useLang } from "@/lib/lang";
 import { cn } from "@/lib/utils";
@@ -336,7 +337,7 @@ export function MicButton({
       >
         {armed ? <AudioLines className="size-5" strokeWidth={1.75} aria-hidden />
           : phase === "rec" ? <Square className="size-3.5 fill-current motion-safe:animate-pulse" aria-hidden />
-          : phase === "request" || phase === "work" ? <Loader2 className="size-5 animate-spin motion-reduce:animate-none" aria-hidden />
+          : phase === "request" || phase === "work" ? <Spinner className="size-5" />
           : <Mic className="size-5" strokeWidth={1.75} aria-hidden />}
       </button>
       {phase !== "idle" && (

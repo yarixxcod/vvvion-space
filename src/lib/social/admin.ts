@@ -306,7 +306,10 @@ async function writeProviders(
   await sql`with input as (select * from jsonb_to_recordset(${JSON.stringify(rows)}::jsonb) as r(slot int,id text,base text,key text,model text)),
     saved as (insert into catalog_providers(model_name,slot,provider_id,base_url,api_key,model_id)
       select ${name},slot,id,base,key,model from input where true
-      on conflict(model_name,slot) do update set provider_id=excluded.provider_id,base_url=excluded.base_url,api_key=excluded.api_key,model_id=excluded.model_id returning slot),
+      on conflict(model_name,slot) do update set
+        health_since=case when (catalog_providers.provider_id,catalog_providers.base_url,catalog_providers.api_key,catalog_providers.model_id)=(excluded.provider_id,excluded.base_url,excluded.api_key,excluded.model_id) then catalog_providers.health_since else now() end,
+        paused_at=case when (catalog_providers.provider_id,catalog_providers.base_url,catalog_providers.api_key,catalog_providers.model_id)=(excluded.provider_id,excluded.base_url,excluded.api_key,excluded.model_id) then catalog_providers.paused_at else null end,
+        provider_id=excluded.provider_id,base_url=excluded.base_url,api_key=excluded.api_key,model_id=excluded.model_id returning slot),
     removed as (delete from catalog_providers where model_name=${name} and slot >= ${rows.length}),
     mirrored as (update catalog_models set base_url=${first.base},api_key=${first.key} where name=${name})
     select count(*) from saved`;

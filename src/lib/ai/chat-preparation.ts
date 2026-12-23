@@ -5,6 +5,16 @@ type Preparation =
   | { status: "stopped" }
   | { status: "failed"; cause: unknown };
 
+/** Wait for the account copy only briefly: on a poor connection the question goes
+ * out while that copy keeps saving in its own queue. */
+export function settleWithin(write: Promise<unknown>, ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, ms);
+    const done = () => { clearTimeout(timer); resolve(); };
+    void write.then(done, done);
+  });
+}
+
 /** Stop marks the turn immediately; an in-flight persistence write still settles in its own queue. */
 export function waitForChatPreparation(write: Promise<void>, signal: AbortSignal): Promise<Preparation> {
   return new Promise((resolve) => {

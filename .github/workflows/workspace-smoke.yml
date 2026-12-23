@@ -3,7 +3,7 @@ name: Workspace smoke
 # The production image with PostgreSQL and a real browser. Publishes nothing.
 on:
   push:
-    branches: [feat/claude-shell]
+    branches: [feat/claude-shell, feat/reliability]
 
 permissions:
   contents: read
@@ -32,6 +32,8 @@ jobs:
           for n in {1..75}; do
             if curl -fsS --max-time 3 http://127.0.0.1:18080/api/health | jq -e --arg sha "$GITHUB_SHA" '.ok == true and .db == true and .commit == $sha' >/dev/null; then
               docker exec smoke-db psql -v ON_ERROR_STOP=1 -U vvvion -d vvvion -Atc 'select count(*) from video_models, saved_artifacts, video_jobs, video_objects'
+              docker exec smoke-db psql -v ON_ERROR_STOP=1 -U vvvion -d vvvion -Atc 'select enabled from provider_care' | grep -qx t
+              curl -fsS http://127.0.0.1:18080/app/assets.json | jq -e '.version == 1 and (.assets | length > 20)' >/dev/null || { echo '::error::The app asset list is missing'; exit 1; }
               [[ $(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18080/api/studio/00000000-0000-0000-0000-000000000000) == 401 ]]
               exit 0
             fi
@@ -49,3 +51,6 @@ jobs:
           npx playwright install --with-deps chromium
           node scripts/workspace-browser-smoke.mjs http://127.0.0.1:18080
           node scripts/chat-dictation-browser-smoke.mjs http://127.0.0.1:18080 || { echo "::error::Dictation check failed"; exit 1; }
+          docker cp smoke-web:/app/.output ./.output
+          node scripts/browser-push-smoke.mjs > /tmp/push.log 2>&1 || { tail -c 1500 /tmp/push.log | tr '\n' ' ' | sed 's/^/::error title=Notifications and slow network::/'; exit 1; }
+          cat /tmp/push.log

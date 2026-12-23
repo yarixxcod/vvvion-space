@@ -1,7 +1,8 @@
+import { Spinner } from "./spinner";
 import {useLang} from "@/lib/lang";
 import {ui} from "@/lib/i18n";
 import { useState } from "react";
-import { Check, LoaderCircle, Sparkles } from "lucide-react";
+import { Check, Sparkles } from "lucide-react";
 import type { PersonaCard } from "@/lib/social/personas";
 import { artSrcSet } from "@/lib/art-srcset";
 export function RolePicker({
@@ -82,7 +83,7 @@ export function RolePicker({
       <div className="flex items-center gap-2 px-2 py-2">
         <Sparkles className="size-4 text-accent" />
         <h3 className="flex-1 text-sm font-medium">{ui(lang,"composerRoleTitle")}</h3>
-        {busy ? <LoaderCircle className="size-4 animate-spin" /> : null}
+        {busy ? <Spinner className="size-4" /> : null}
       </div>
       <p className="mb-2 px-2 text-xs text-muted">
         {ui(lang,"composerRoleHint")}

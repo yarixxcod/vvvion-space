@@ -1,9 +1,10 @@
+import { Spinner } from "./spinner";
 import { PageLoader } from "./page-loader";
 import { localizeKnownUiError } from "@/lib/public-ui-error";
 import { FriendlyErrorText } from "@/components/yaronetic/section-unavailable";
 import { pushBackLayer } from "@/lib/app-back";
 import { useEffect, useState, useRef } from "react";
-import { Download, LoaderCircle, Save } from "lucide-react";
+import { Download, Save } from "lucide-react";
 import { toast } from "sonner";
 import { readUiLang, txNow, useLang, useTx } from "@/lib/lang";
 import { characterCount, uiLocale } from "@/lib/ui-format";
@@ -180,7 +181,7 @@ export function DocumentEditor({
           disabled={!loaded || !dirty || saving}
           className="press flex min-h-11 items-center gap-2 rounded-xl bg-accent px-3 text-sm text-accent-fg disabled:opacity-40"
         >
-          {saving ? <LoaderCircle className="size-4 animate-spin" /> : <Save className="size-4" />}
+          {saving ? <Spinner className="size-4" /> : <Save className="size-4" />}
           {saving ? tx({ ru: "Сохраняем…", en: "Saving…", kk: "Сақталуда…" }) : tx({ ru: "Сохранить", en: "Save", kk: "Сақтау" })}
         </button>
       </header>

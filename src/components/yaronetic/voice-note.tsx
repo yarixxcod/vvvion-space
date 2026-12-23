@@ -1,5 +1,6 @@
+import { Spinner } from "./spinner";
 import { useSyncExternalStore, type CSSProperties } from "react";
-import { Loader2, Pause, Play, X } from "lucide-react";
+import { Pause, Play, X } from "lucide-react";
 import { closeNote, nextRate, noteSeconds, seekNote, subscribeVoice, toggleNote, voiceNote, voiceState } from "@/lib/ai/voice-note";
 import { useTx } from "@/lib/lang";
 import "./voice-note.css";
@@ -36,7 +37,7 @@ export function VoiceNoteBar({ id }: { id: string }) {
     <div className="vn" role="group" aria-label={tx({ ru: "Голосовое сообщение", en: "Voice message", kk: "Дауыстық хабарлама" })}>
       <button type="button" className="press vn-play" onClick={() => toggleNote(id)}
         aria-label={busy ? tx({ ru: "Остановить загрузку", en: "Stop loading", kk: "Жүктеуді тоқтату" }) : playing ? tx({ ru: "Пауза", en: "Pause", kk: "Кідірту" }) : tx({ ru: "Слушать", en: "Play", kk: "Тыңдау" })}>
-        {busy ? <Loader2 aria-hidden className="animate-spin" /> : playing ? <Pause aria-hidden /> : <Play aria-hidden />}
+        {busy ? <Spinner /> : playing ? <Pause aria-hidden /> : <Play aria-hidden />}
       </button>
       <div className="vn-wave" role="slider" tabIndex={0} aria-label={tx({ ru: "Перемотка", en: "Seek", kk: "Айналдыру" })}
         aria-valuemin={0} aria-valuemax={Math.round(total)} aria-valuenow={Math.round(done)} aria-valuetext={`${clock(done)} / ${clock(total)}`}
