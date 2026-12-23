@@ -19,6 +19,9 @@
 .ring circle { fill: none; stroke-width: 3.5; }
 .ring circle:first-child { stroke: rgb(255 255 255 / .28); }
 .ring circle:last-child { stroke: currentColor; stroke-linecap: round; transition: stroke-dashoffset 160ms ease-out; }
+.ring[data-plain] { flex: none; color: var(--accent); }
+.ring[data-plain] circle:first-child { stroke: var(--line); }
+.ring[data-plain] b { color: var(--fg); }
 .ring b { font-size: .75rem; font-weight: 700; font-variant-numeric: tabular-nums; }
 .pick-sheet { inset: auto 0 0; margin: 0 auto; inline-size: min(100%, 28rem); max-inline-size: none; padding: 1rem 1rem max(1rem, env(safe-area-inset-bottom)); border: 1px solid var(--line); border-radius: 1.5rem 1.5rem 0 0; background: var(--elev); color: var(--fg); pointer-events: auto; }
 .pick-sheet::backdrop { background: rgb(0 0 0 / .5); }

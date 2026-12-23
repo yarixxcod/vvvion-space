@@ -5,6 +5,7 @@ import { ChevronLeft, ClipboardPaste, Download, Link, X } from "lucide-react";
 import { toast } from "sonner";
 import { FileVideo } from "@/components/yaronetic/fit-video";
 import { getBearerToken } from "@/lib/auth/client";
+import { ProgressRing } from "@/components/yaronetic/progress-ring";
 import { useTx } from "@/lib/lang";
 import { clipHost } from "@/lib/social/grab-url";
 import { normalizeGrabUrl, type GrabMode } from "@/lib/social/grab-options";
@@ -27,13 +28,6 @@ function sizeLabel(bytes: number) {
   return `${(bytes / (1024 * 1024)).toLocaleString("ru-RU", { maximumFractionDigits: 1 })} МБ`;
 }
 
-function speedLabel(bytesPerSec: number) {
-  if (!Number.isFinite(bytesPerSec) || bytesPerSec < 1024)
-    return `${Math.max(0, Math.round(bytesPerSec))} Б/с`;
-  if (bytesPerSec < 1024 * 1024) return `${Math.max(1, Math.round(bytesPerSec / 1024))} КБ/с`;
-  return `${(bytesPerSec / (1024 * 1024)).toLocaleString("ru-RU", { maximumFractionDigits: 1 })} МБ/с`;
-}
-
 export function Grabber({ onBack }: { onBack: () => void }) {
   const tx = useTx();
   const [url, setUrl] = useState("");
@@ -41,7 +35,6 @@ export function Grabber({ onBack }: { onBack: () => void }) {
   const [pull, setPull] = useState<Pull | null>(null);
   const [saving, setSaving] = useState<(Pull & { id: string }) | null>(null);
   const [files, setFiles] = useState<Grabbed[]>([]);
-  const started = useRef(0);
   const abort = useRef<AbortController | null>(null);
   const [mode, setMode] = useState<GrabMode>("video");
   const [error, setError] = useState("");
@@ -94,13 +87,8 @@ export function Grabber({ onBack }: { onBack: () => void }) {
         label: tx({ ru: "Сохраняю", en: "Saving", kk: "Сақтаймын" }),
         pct: Math.max(tick.pct, 90),
       };
-    const secs = Math.max(0.25, (performance.now() - started.current) / 1000);
-    const speed = speedLabel((tick.loaded || 0) / secs);
-    if (tick.total > 0) return { label: `${tick.pct}% · ${speed}`, pct: tick.pct };
-    if (tick.loaded > 0)
-      return { label: `${sizeLabel(tick.loaded)} · ${speed}`, pct: Math.max(tick.pct, 12) };
     return {
-      label: tx({ ru: "Скачиваю", en: "Downloading", kk: "Жүктеп жатырмын" }),
+      label: tx({ ru: "Скачиваю", en: "Downloading", kk: "Жүктеп жатырмын" }) + (tick.loaded > 0 ? ` · ${sizeLabel(tick.loaded)}` : ""),
       pct: Math.max(tick.pct, 12),
     };
   }
@@ -122,7 +110,6 @@ export function Grabber({ onBack }: { onBack: () => void }) {
     setBusy(true);
     setFiles([]);
     setSaving(null);
-    started.current = performance.now();
     setPull({
       label: tx({ ru: "Открываю ссылку", en: "Opening the link", kk: "Сілтемені ашамын" }),
       pct: 6,
@@ -365,15 +352,9 @@ export function Grabber({ onBack }: { onBack: () => void }) {
                 />
               ))}
             </div>
-            <p className="flex items-center gap-2 text-sm" role="status">
-              <Spinner className="size-4 text-accent" />
-              {pull.label}
-            </p>
-            <div className="mt-3 h-1 overflow-hidden rounded-full bg-line">
-              <div
-                className="h-full bg-accent transition-[width] duration-200"
-                style={{ width: `${Math.max(pull.pct, 4)}%` }}
-              />
+            <div className="flex items-center gap-3">
+              <ProgressRing plain ratio={pull.pct / 100} label={tx({ ru: "Скачивание", en: "Download", kk: "Жүктеу" })} />
+              <p className="text-sm" role="status">{pull.label}</p>
             </div>
             <button
               type="button"
@@ -418,14 +399,9 @@ export function Grabber({ onBack }: { onBack: () => void }) {
                 })}
               </p>
               {mine ? (
-                <div className="mt-3">
-                  <p className="text-xs text-muted">{mine.label}</p>
-                  <div className="mt-2 h-1 overflow-hidden rounded-full bg-line">
-                    <div
-                      className="h-full bg-accent"
-                      style={{ width: `${Math.max(mine.pct, 4)}%` }}
-                    />
-                  </div>
+                <div className="mt-3 flex items-center gap-3">
+                  <ProgressRing plain ratio={mine.pct / 100} label={file.name} />
+                  <p className="text-sm text-muted">{mine.label}</p>
                 </div>
               ) : null}
               <button
@@ -433,7 +409,6 @@ export function Grabber({ onBack }: { onBack: () => void }) {
                 disabled={Boolean(mine)}
                 className="press mt-3 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-accent px-3 text-sm font-medium text-accent-fg disabled:opacity-40"
                 onClick={() => {
-                  const at = performance.now();
                   setSaving({
                     id: file.id,
                     label: tx({
@@ -444,13 +419,7 @@ export function Grabber({ onBack }: { onBack: () => void }) {
                     pct: 4,
                   });
                   void downloadMegaFile(file.id, file.name, file.bytes, (tick) => {
-                    const secs = Math.max(0.25, (performance.now() - at) / 1000);
-                    const pct = Math.min(99, Math.round((tick.ratio || 0) * 100));
-                    setSaving({
-                      id: file.id,
-                      label: `${pct}% · ${speedLabel(tick.speed || tick.loaded / secs)}`,
-                      pct,
-                    });
+                    setSaving((now) => now && { ...now, pct: Math.min(99, Math.round((tick.ratio || 0) * 100)) });
                   })
                     .then(() => setSaving(null))
                     .catch((err: unknown) => {
