@@ -63,7 +63,7 @@ done
 css=$(curl -fsS "$site/?lang=ru" | grep -oE '/assets/[^"]+\.css' | head -1)
 via vvvion.space "$css" -H 'Accept-Encoding: gzip' -D "$work/h" -o "$work/css"
 grep -qi '^content-encoding: *gzip' "$work/h" || fail "css is not compressed: $(tr '\r\n' '  ' < "$work/h" | cut -c1-400)"
-cmp <(gzip -dc "$work/css") <(curl -fsS "$site$css") || fail 'css differs'
+cmp <(gzip -dc < "$work/css") <(curl -fsS "$site$css") || fail 'css differs'
 echo "::notice title=Compression::css $(curl -fsS "$site$css" | wc -c) -> $(wc -c < "$work/css") bytes"
 via vvvion.space /v1/models -H 'Accept-Encoding: gzip' -D "$work/h" -o /dev/null
 ! grep -qi '^content-encoding:' "$work/h" || fail 'the API must stay untouched'
