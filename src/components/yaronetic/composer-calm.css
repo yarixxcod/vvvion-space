@@ -1,5 +1,8 @@
 /* The quiet composer: one card, tools without frames, the model name as text, one filled button. */
-.dc-dock { border-top-color: transparent; }
+/* The wallpaper goes on under the dock. It only gets calmer towards the tabs, so that their names stay readable. */
+.dc-dock { background: linear-gradient(transparent, color-mix(in srgb, var(--bg) 82%, transparent) 5.5rem); }
+/* Text leaves softly instead of being cut by an invisible line. */
+html:not(.vv-lowend) [data-chat-transcript] { mask-image: linear-gradient(#000 calc(100% - 1.25rem), transparent); }
 .cc-model { display: inline-flex; align-items: center; justify-content: flex-end; gap: .25rem; flex: 1 1 0; min-inline-size: 0; min-block-size: 2.75rem; padding-inline: .5rem; border-radius: 1.4rem; font-size: .875rem; color: var(--muted); }
 .cc-model span { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cc-model svg { inline-size: .85rem; block-size: .85rem; flex: none; }

@@ -1,7 +1,7 @@
 /* The chat's desktop layout only. The compact controls and bottom sheet keep
    their existing mobile styling; colors use the active VVVion theme. */
 @media (min-width: 64rem) {
-  .dc-dock { border-top-color: transparent; padding-bottom: max(var(--player-dock, 0px), 1rem); }
+  .dc-dock { padding-bottom: max(var(--player-dock, 0px), 1rem); }
   .dc-dock .dc-composer {
     padding: .65rem .9rem .85rem;
     border-radius: 1.15rem;
