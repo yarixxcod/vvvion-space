@@ -32,7 +32,7 @@ rows=$(sql -c "select id || '=' || status from calendar_reminder_queue where id 
 [[ "$rows" == 'due-device=sent due-open-tab=pending missed-an-hour-ago=pending very-old=canceled ' ]] || fail "queue: $rows"
 [[ $(sql -c "select count(*) from calendar_reminder_queue where event_id = 'job-eb' and occurrence_at > now() + interval '50 minutes'") == 1 ]] || fail 'the queue was not extended'
 daily=$(sql -c "select started_at from scheduled_jobs where name = 'daily'")
-docker logs smoke-web 2>&1 | grep -q '\[jobs\] timers are running' || fail 'no line in the log'
+[[ $(docker logs smoke-web 2>&1 | grep -c '\[jobs\] timers are running') -ge 1 ]] || fail 'no line in the log'
 docker restart smoke-web >/dev/null
 for n in {1..40}; do curl -fsS --max-time 3 http://127.0.0.1:18080/api/health >/dev/null 2>&1 && break; sleep 2; done
 sleep 30
@@ -63,8 +63,10 @@ done
 css=$(curl -fsS "$site/?lang=ru" | grep -oE '/assets/[^"]+\.css' | head -1)
 via vvvion.space "$css" -H 'Accept-Encoding: gzip' -D "$work/h" -o "$work/css"
 grep -qi '^content-encoding: *gzip' "$work/h" || fail "css is not compressed: $(tr '\r\n' '  ' < "$work/h" | cut -c1-400)"
-cmp <(gzip -dc < "$work/css") <(curl -fsS "$site$css") || fail 'css differs'
-echo "::notice title=Compression::css $(curl -fsS "$site$css" | wc -c) -> $(wc -c < "$work/css") bytes"
+curl -fsS "$site$css" -o "$work/plain"
+gzip -dc < "$work/css" > "$work/unpacked" || fail "gzip: $(head -c 8 "$work/css" | xxd -p) $(tr '\r\n' '  ' < "$work/h" | cut -c1-400)"
+cmp "$work/unpacked" "$work/plain" || fail "css differs: $css $(wc -c < "$work/css") $(wc -c < "$work/unpacked") $(wc -c < "$work/plain") $(cmp "$work/unpacked" "$work/plain" 2>&1 | cut -c1-200)"
+echo "::notice title=Compression::css $(wc -c < "$work/plain") -> $(wc -c < "$work/css") bytes"
 via vvvion.space /v1/models -H 'Accept-Encoding: gzip' -D "$work/h" -o /dev/null
 ! grep -qi '^content-encoding:' "$work/h" || fail 'the API must stay untouched'
 via vvvion.space "$font" -D "$work/h" -o /dev/null
