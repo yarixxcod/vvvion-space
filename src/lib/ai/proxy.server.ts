@@ -1431,7 +1431,7 @@ async function handleChatRequest(request: Request, verified?: { mobileActorId: s
           else plannerUnavailable = true;
         }
         // A long job leaves this request: it runs in the background and survives a restart of the site.
-        const wantTask = body.agentTask === true || (plan.lane === "agent" && agent.autonomy === "auto");
+        const wantTask = body.agentTask === true || (plan.lane === "agent" && agent.autonomy === "auto" && body.agentTask !== false);
         if (plan.lane === "agent") plan = { lane: "reply", brief: "", target: "" };
         if (wantTask && !verified && !forge && !scenario && kind === "builtin" && typeof lastUser?.content === "string") {
           if (!actorUser || !track) {
@@ -1551,7 +1551,7 @@ async function handleChatRequest(request: Request, verified?: { mobileActorId: s
           ? selectPlannedConnections(registeredMcp, plan, userAsk) : [];
         const imageModels = imageCandidate ? await listImageModels().catch(() => []) : [];
         // Several generators and none named: the person picks one in a form. The native app has no such form yet.
-        if (imageCandidate && !verified && track && imageScope && imageModels.length > 1 && !selection && !plan.target &&
+        if (imageCandidate && !verified && body.agentTask !== false && track && imageScope && imageModels.length > 1 && !selection && !plan.target &&
             !imageModels.some((row) => requestedImageModel(userAsk, imageModels) === row.name)) {
           const form = makeImageQuestion(imageScope, userAsk, imageModels, {
             title: tx("Какой моделью нарисовать?", "Which model should draw it?", "Қай модельмен салайын?"),

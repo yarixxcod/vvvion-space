@@ -54,11 +54,11 @@ work=$(mktemp -d)
 printf '{\n\tlocal_certs\n\tskip_install_trust\n}\n\nvvvion.space {\n\treverse_proxy 127.0.0.1:18080\n}\n\nrus.vvvion.space {\n\treverse_proxy 127.0.0.1:18080\n}\n' > "$work/old"
 python3 -I scripts/caddy-speed.py "$work/old" "$work/Caddyfile"
 docker run --rm -v "$work:/etc/caddy:ro" caddy:2.6 caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile > "$work/log" 2>&1 || fail "Caddy 2.6: $(tail -c 400 "$work/log")"
-docker run -d --name smoke-caddy --network host -v "$work:/etc/caddy:ro" caddy:2 >/dev/null
+docker run -d --restart on-failure:8 --name smoke-caddy --network host -v "$work:/etc/caddy:ro" caddy:2 >/dev/null
 via() { curl --noproxy '*' --resolve "$1:443:127.0.0.1" -ksS --max-time 15 "${@:3}" "https://$1$2"; }
 for n in {1..60}; do
   via vvvion.space /api/health -f >/dev/null 2>&1 && break
-  (( n < 60 )) || fail "Caddy did not start: $(docker logs --tail 5 smoke-caddy 2>&1 | tr '\n' ' ' | cut -c1-600)"
+  (( n < 60 )) || fail "Caddy did not start: $(docker logs --tail 40 smoke-caddy 2>&1 | grep -i error | tail -2 | tr '\n' ' ' | cut -c1-600)"
   sleep 1
 done
 for host in vvvion.space rus.vvvion.space; do

@@ -1158,7 +1158,8 @@ export function useStudio(
             mode: wantImage ? "image" : "chat",
             webSearch: wantWeb,
             scenario: wantScenario,
-            agentTask: wantJob || undefined,
+            // A voice call has no place for forms and long jobs.
+            agentTask: opts?.voice ? false : wantJob || undefined,
             searchEngine: searchEngineRef.current,
             reasoningChoice: effectiveReasoning(
               reasoningRef.current,
