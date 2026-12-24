@@ -9,7 +9,7 @@ import { storeMegaBytes } from "@/lib/social/mega";
 const HOOK = "https://vvvion.space/api/telegram";
 const USER_RE = /^[A-Za-z0-9_]{3,32}$/;
 
-type Tg<T> = { ok: boolean; description?: string; result?: T };
+type Tg<T> = { ok: boolean; description?: string; result?: T; parameters?: { retry_after?: number } };
 
 function makeSecret() {
   const bytes = new Uint8Array(32);
@@ -226,12 +226,14 @@ type TgMessage = {
   audio?: TgFile;
   voice?: TgFile;
   video_note?: TgFile;
+  message_id?: number;
+  reply_to_message?: { message_id?: number; text?: string; from?: { is_bot?: boolean } };
 };
 type TgCallback = {
   from?: TgFrom;
   id?: string;
   data?: string;
-  message?: { chat?: TgChat };
+  message?: { chat?: TgChat; message_id?: number; reply_markup?: { inline_keyboard?: { url?: string }[][] } };
 };
 type TgUpdate = { update_id?: number; message?: TgMessage; callback_query?: TgCallback };
 
@@ -239,31 +241,21 @@ type Btn = { text: string; data?: string; url?: string };
 export type Key = Btn[][];
 
 const COMMANDS = [
-  { command: "ai", description: "Чат с моделями сайта" },
+  { command: "ai", description: "Чат с ИИ: вопросы, поиск, голос, фото" },
+  { command: "agent", description: "Дать агенту большое задание" },
+  { command: "draw", description: "Нарисовать картинку" },
+  { command: "tasks", description: "Задания агента" },
   { command: "models", description: "Выбрать ИИ-модель" },
   { command: "new", description: "Новый ИИ-диалог" },
   { command: "chats", description: "Продолжить диалог с сайта" },
   { command: "stop", description: "Выйти из режима ИИ" },
-  { command: "bank", description: "Банк и последние операции" },
-  { command: "topup", description: "Пополнить общий баланс" },
-  { command: "books", description: "Книги на полке" },
-  { command: "videos", description: "Ролики в смотрельне" },
   { command: "files", description: "Диск и Мегадиск" },
-  { command: "profile", description: "Мой аккаунт" },
-  { command: "admin", description: "Пульт администратора" },
-  { command: "menu", description: "Меню" },
-  { command: "balance", description: "Сколько вублей" },
-  { command: "grant", description: "Забрать дневные 100" },
-  { command: "friends", description: "Список друзей" },
-  { command: "requests", description: "Заявки в друзья" },
+  { command: "bank", description: "Баланс и операции" },
   { command: "unread", description: "Непрочитанные сообщения" },
-  { command: "feed", description: "Последнее в ленте" },
+  { command: "friends", description: "Друзья и заявки" },
   { command: "say", description: "Написать другу: /say Имя текст" },
-  { command: "note", description: "Короткая записка дня" },
-  { command: "release", description: "Что в последнем выпуске" },
-  { command: "disk", description: "Положить файл на мегадиск" },
-  { command: "unlink", description: "Отвязать этот чат" },
-  { command: "digest", description: "Личный ежедневный дайджест" },
+  { command: "digest", description: "Ежедневная сводка" },
+  { command: "menu", description: "Меню" },
   { command: "help", description: "Что умеет бот" },
 ];
 
@@ -279,40 +271,23 @@ const NOTES = [
 ];
 
 export const MENU: Key = [
-  [
-    { text: "✦ ИИ-чат", data: "go:ai" },
-    { text: "Модели", data: "go:models" },
-  ],
-  [
-    { text: "Банк", data: "go:bank" },
-    { text: "Пополнить", data: "go:topup" },
-  ],
-  [
-    { text: "Книги", data: "go:books" },
-    { text: "Ролики", data: "go:videos" },
-  ],
-  [
-    { text: "Мои файлы", data: "go:files" },
-    { text: "Профиль", data: "go:profile" },
-  ],
-  [
-    { text: "Баланс", data: "go:balance" },
-    { text: "Забрать 100", data: "go:grant" },
-  ],
-  [
-    { text: "Друзья", data: "go:friends" },
-    { text: "Заявки", data: "go:requests" },
-  ],
-  [
-    { text: "Новые", data: "go:unread" },
-    { text: "Лента", data: "go:feed" },
-  ],
-  [
-    { text: "Мегадиск", data: "go:disk" },
-    { text: "Выпуск", data: "go:release" },
-  ],
-  [{ text: "Написать", data: "go:say" }],
-  [{ text: "Открыть круг", url: "https://vvvion.space/c/messages" }],
+  [{ text: "✦ ИИ-чат", data: "go:ai" }, { text: "Агент", data: "go:agent" }],
+  [{ text: "Нарисовать", data: "go:draw" }, { text: "Мои задания", data: "go:tasks" }],
+  [{ text: "Файлы", data: "go:files" }, { text: "Банк", data: "go:bank" }],
+  [{ text: "Круг", data: "go:circle" }, { text: "Книги и ролики", data: "go:media" }],
+  [{ text: "Профиль", data: "go:profile" }, { text: "Помощь", data: "go:help" }],
+  [{ text: "Открыть VVVion", url: "https://vvvion.space/" }],
+];
+const CIRCLE: Key = [
+  [{ text: "Непрочитанные", data: "go:unread" }, { text: "Лента", data: "go:feed" }],
+  [{ text: "Друзья", data: "go:friends" }, { text: "Заявки", data: "go:requests" }],
+  [{ text: "Написать другу", data: "go:say" }, { text: "Открыть Круг", url: "https://vvvion.space/c/messages" }],
+  [{ text: "‹ Меню", data: "go:menu" }],
+];
+const MEDIA: Key = [
+  [{ text: "Книги", data: "go:books" }, { text: "Ролики", data: "go:videos" }],
+  [{ text: "Что нового", data: "go:release" }],
+  [{ text: "‹ Меню", data: "go:menu" }],
 ];
 
 function chatIdOf(chat?: TgChat): string {
@@ -320,22 +295,65 @@ function chatIdOf(chat?: TgChat): string {
   return /^-?\d{1,20}$/.test(id) ? id : "";
 }
 
+const markup = (keyboard?: Key) => keyboard ? {
+  inline_keyboard: keyboard.filter((row) => row.length).map((row) => row.map((btn) => btn.url ? { text: btn.text, url: btn.url } : { text: btn.text, callback_data: btn.data ?? "go:menu" })),
+} : undefined;
+
+export type SendOptions = { keyboard?: Key; html?: boolean; edit?: number; ask?: boolean };
+
+/** Sends or edits one message and returns its number; 0 means Telegram did not take it. */
+export async function sendText(token: string, chatId: string, text: string, { keyboard, html, edit, ask }: SendOptions = {}): Promise<number> {
+  const send = (rich: boolean) => tg<{ message_id?: number } | boolean>(token, edit ? "editMessageText" : "sendMessage", {
+    chat_id: chatId,
+    ...(edit ? { message_id: edit } : {}),
+    text: rich ? text : clip(html ? text.replace(/<[^>]+>/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&") : text),
+    ...(rich ? { parse_mode: "HTML" } : {}),
+    disable_web_page_preview: true,
+    reply_markup: ask ? { force_reply: true } : markup(keyboard),
+  });
+  let result = await send(Boolean(html));
+  const wait = Number(result.parameters?.retry_after) || 0;
+  if (!result.ok && wait > 0 && wait <= 6 && !edit) {
+    await new Promise((resolve) => setTimeout(resolve, wait * 1000 + 200));
+    result = await send(Boolean(html));
+  }
+  if (!result.ok && /not modified/i.test(result.description ?? "")) return edit ?? 0;
+  // Markup that Telegram cannot parse must not cost the person the answer.
+  if (!result.ok && html && /parse|entit|tag/i.test(result.description ?? "")) result = await send(false);
+  if (!result.ok) return 0;
+  return typeof result.result === "object" && result.result ? Number(result.result.message_id) || edit || 0 : edit ?? 0;
+}
+
+export const removeMessage = (token: string, chatId: string, message: number) => message ? tg(token, "deleteMessage", { chat_id: chatId, message_id: message }) : Promise.resolve({ ok: false });
+
+export async function sendPhoto(token: string, chatId: string, bytes: Uint8Array, mime: string, name: string): Promise<boolean> {
+  try {
+    const form = new FormData();
+    form.set("chat_id", chatId);
+    // Telegram shows a GIF only as an animation.
+    const field = mime === "image/gif" ? "animation" : "photo";
+    form.set(field, new Blob([new Uint8Array(bytes)], { type: mime }), name);
+    const response = await fetch(`https://api.telegram.org/bot${openBotToken(token)}/${field === "photo" ? "sendPhoto" : "sendAnimation"}`, { method: "POST", body: form, signal: AbortSignal.timeout(40_000) });
+    return ((await response.json().catch(() => null)) as Tg<unknown> | null)?.ok === true;
+  } catch {
+    return false;
+  }
+}
+
+/** The menu message whose button was pressed: the next page replaces it instead of adding one more. */
+const replaceNext = new Map<string, number>();
+
 export async function say(token: string, chatId: string, text: string, keyboard?: Key) {
+  const edit = replaceNext.get(chatId);
+  if (edit) {
+    replaceNext.delete(chatId);
+    if (await sendText(token, chatId, clip(text), { keyboard, edit })) return;
+  }
   const result = await tg(token, "sendMessage", {
     chat_id: chatId,
     text: clip(text),
     disable_web_page_preview: true,
-    reply_markup: keyboard
-      ? {
-          inline_keyboard: keyboard.map((row) =>
-            row.map((btn) =>
-              btn.url
-                ? { text: btn.text, url: btn.url }
-                : { text: btn.text, callback_data: btn.data ?? "go:menu" },
-            ),
-          ),
-        }
-      : undefined,
+    reply_markup: markup(keyboard),
   });
   if (!result.ok)
     throw new Error(
@@ -638,6 +656,14 @@ async function runAction(token: string, chatId: string, userId: string, action: 
   }
   const { workspaceAction } = await import("@/lib/social/telegram-workspace.server");
   if (await workspaceAction(token, chatId, userId, action)) return;
+  if (action === "circle") {
+    await say(token, chatId, "Круг: сообщения, друзья и лента.", CIRCLE);
+    return;
+  }
+  if (action === "media") {
+    await say(token, chatId, "Книги, ролики и новости VVVion.", MEDIA);
+    return;
+  }
   if (action === "balance") {
     await say(token, chatId, await textBalance(userId), MENU);
     return;
@@ -647,24 +673,24 @@ async function runAction(token: string, chatId: string, userId: string, action: 
     return;
   }
   if (action === "friends") {
-    await say(token, chatId, await textFriends(userId), MENU);
+    await say(token, chatId, await textFriends(userId), CIRCLE);
     return;
   }
   if (action === "requests") {
     const page = await textRequests(userId);
-    await say(token, chatId, page.text, page.keyboard ?? MENU);
+    await say(token, chatId, page.text, page.keyboard ?? CIRCLE);
     return;
   }
   if (action === "unread") {
-    await say(token, chatId, await textUnread(userId), MENU);
+    await say(token, chatId, await textUnread(userId), CIRCLE);
     return;
   }
   if (action === "feed") {
-    await say(token, chatId, await textFeed(), MENU);
+    await say(token, chatId, await textFeed(), CIRCLE);
     return;
   }
   if (action === "say") {
-    await say(token, chatId, await textSayHint(userId), MENU);
+    await say(token, chatId, await textSayHint(userId), CIRCLE);
     return;
   }
   if (action === "note") {
@@ -689,7 +715,7 @@ async function runAction(token: string, chatId: string, userId: string, action: 
       token,
       chatId,
       action === "help"
-        ? "VVVion Space в Telegram\n\n/ai — включить ИИ-чат\n/models — модели сайта\n/new — начать новый диалог\n/chats — продолжить историю с сайта\n/stop — выйти из ИИ-чата\n/bank и /topup — общий кошелёк и пополнение\n/books и /videos — библиотека и ролики\n/files — диск и Мегадиск\n/digest — личный ежедневный дайджест\n/say Имя текст — написать другу\n\nФайлы до 20 МБ сохраняются на Мегадиск. /grant — ссылка на ежедневный бонус. Пароли и платёжные данные сюда не отправляйте."
+        ? "VVVion Space в Telegram\n\nИИ-чат /ai\nПишите обычными сообщениями, говорите голосом или пришлите фото с вопросом. Модель сама ищет в интернете. История общая с сайтом.\n\nАгент /agent\nБольшие задания: изучить, сравнить, собрать отчёт или сайт, нарисовать. Он работает сам, показывает шаги, спрашивает кнопками и присылает результат. Список — /tasks.\n\nКартинки /draw\nЕсли моделей несколько, бот спросит, какой рисовать.\n\nФайлы\nПришлите файл до 20 МБ — сохраню на Мегадиск. Фото в режиме ИИ пойдёт модели; чтобы сохранить его, добавьте подпись «на диск».\n\nЕщё: /models, /new, /chats, /stop, /files, /bank, /friends, /say Имя текст, /digest, /unlink"
         : `Что открыть?\n${dayLine(userId)}`,
       MENU,
     );
@@ -760,7 +786,7 @@ function fileOf(
   );
 }
 
-async function pullTelegram(token: string, fileId: string): Promise<Uint8Array> {
+export async function pullTelegram(token: string, fileId: string): Promise<Uint8Array> {
   token = openBotToken(token);
   let last = "Telegram не отдал файл";
   for (let attempt = 0; attempt < 4; attempt += 1) {
@@ -846,6 +872,7 @@ async function keepOnMega(
   }
 }
 
+let menuFresh = false;
 let running: Promise<void> = Promise.resolve();
 /** Resolves when the update taken last is done. */
 export const telegramIdle = () => running;
@@ -890,6 +917,8 @@ export async function handleTelegram(request: Request): Promise<Response> {
   const receipt =
     await sql`insert into telegram_updates(bot_username,update_id,chat_id) values(${bot.username},${update.update_id},${cid}) on conflict do nothing returning update_id`;
   if (!receipt.length) return new Response("ok");
+  // A new release may bring new commands: the first message after a start refreshes the list in Telegram.
+  if (!menuFresh && process.env.NODE_ENV === "production") { menuFresh = true; void installBotMenu(bot.token).then((ok) => { menuFresh = ok; }).catch(() => { menuFresh = false; }); }
   // Telegram gets its answer at once; the work goes on in this process.
   running = processTelegramUpdate(bot, update)
     .then(async () => {
@@ -954,9 +983,24 @@ async function processTelegramUpdate(
         );
         return new Response("ok");
       }
+      const pressed = Number(query.message?.message_id) || 0;
+      if (/^t[qsrngw]:/.test(data)) {
+        const { taskButton } = await import("@/lib/social/telegram-agent.server");
+        const done = await taskButton(bot.token, chatId, userId, data, pressed, async (dialogue, text) => {
+          await ack(bot.token, query.id || "");
+          await sql`update telegram_sessions set chat_id = ${dialogue}, ai_enabled = true where user_id = ${userId} and busy_until < now()`;
+          const { aiMessage } = await import("@/lib/social/telegram-workspace.server");
+          await aiMessage(bot.token, chatId, userId, text, true);
+        });
+        await ack(bot.token, query.id || "", done || undefined);
+        return new Response("ok");
+      }
       if (data.startsWith("go:")) {
         await ack(bot.token, query.id || "");
-        await runAction(bot.token, chatId, userId, data.slice(3));
+        // An answer of the model stays in the chat; a menu page is replaced by the next one.
+        const answer = query.message?.reply_markup?.inline_keyboard?.some((row) => row.some((button) => button.url?.includes("/?chat=")));
+        if (pressed && !answer) replaceNext.set(chatId, pressed);
+        try { await runAction(bot.token, chatId, userId, data.slice(3)); } finally { replaceNext.delete(chatId); }
         return new Response("ok");
       }
       const choice = /^(y|n):(\S+)$/.exec(data);
@@ -1037,6 +1081,25 @@ async function processTelegramUpdate(
       await say(bot.token, chatId, "Аккаунт заблокирован. Бот для этого входа молчит.");
       return new Response("ok");
     }
+    const replied = Number(message.reply_to_message?.message_id) || 0;
+    if (text && !command && replied && message.reply_to_message?.from?.is_bot) {
+      const agent = await import("@/lib/social/telegram-agent.server");
+      const asked = message.reply_to_message.text ?? "";
+      const { startJob } = await import("@/lib/social/telegram-workspace.server");
+      if (asked === agent.ASK_JOB) { await startJob(bot.token, chatId, userId, text); return new Response("ok"); }
+      if (asked === agent.ASK_DRAW) { await startJob(bot.token, chatId, userId, `Нарисуй: ${text}`); return new Response("ok"); }
+      if (await agent.answerByReply(userId, replied, text)) {
+        await say(bot.token, chatId, "Принял ответ, продолжаю.");
+        return new Response("ok");
+      }
+    }
+    const { mediaForAi } = await import("@/lib/social/telegram-workspace.server");
+    if ((message.voice || message.photo?.length) && (await mediaForAi(bot.token, chatId, userId, {
+      voice: message.voice ? { id: message.voice.file_id ?? "", mime: message.voice.mime_type ?? "audio/ogg", size: Number(message.voice.file_size) || 0 } : undefined,
+      // The largest size is needless for a model and slow to send.
+      photo: message.photo?.filter((item) => (Number(item.file_size) || 0) <= 1_800_000).at(-1)?.file_id,
+      caption: message.caption?.trim() ?? "",
+    }))) return new Response("ok");
     const incoming = fileOf(message);
     if (incoming) {
       await keepOnMega(bot.token, chatId, userId, incoming);
@@ -1048,7 +1111,7 @@ async function processTelegramUpdate(
         await say(
           bot.token,
           chatId,
-          "Чтобы общаться с ИИ, нажмите «ИИ-чат» или /ai. Другу: /say Имя текст. Файл до 20 МБ можно отправить прямо сюда.",
+          "Чтобы общаться с ИИ, нажмите «ИИ-чат» или /ai. Большое задание — /agent. Файл до 20 МБ можно отправить прямо сюда.",
           MENU,
         );
       return new Response("ok");
@@ -1061,6 +1124,11 @@ async function processTelegramUpdate(
     if (command.name === "ask" && command.arg) {
       const { aiMessage } = await import("@/lib/social/telegram-workspace.server");
       await aiMessage(bot.token, chatId, userId, command.arg, true);
+      return new Response("ok");
+    }
+    if ((command.name === "agent" || command.name === "draw") && command.arg) {
+      const { startJob } = await import("@/lib/social/telegram-workspace.server");
+      await startJob(bot.token, chatId, userId, command.name === "draw" ? `Нарисуй: ${command.arg}` : command.arg);
       return new Response("ok");
     }
     if (command.name === "say") {

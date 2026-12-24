@@ -323,7 +323,7 @@ test("real chat handler routes contextual photo, generation and web through boun
             assert.match(body.messages[0].content, /do not keep study after the user switches to a different task/);
             assert.ok(conversation.some(turn => turn.text === lesson));
           }
-          if (current === "fixture planner failed") return Response.json({ choices:[{ message:{ content:"invalid plan" } }] });
+          if (current === "fixture planner failed" || current === "Лучшие спортзалы Алматы") return Response.json({ choices:[{ message:{ content:"invalid plan" } }] });
           if (current === "Какие из них есть в Алматы?") {
             if (!body.stream) return Response.json({ choices: [{ message: { content: "", reasoning_content: "Too long" }, finish_reason: "length" }] });
             const events = ["WEB | наличие ", "у поставщиков Алматы"].map(content =>
@@ -484,6 +484,13 @@ test("real chat handler routes contextual photo, generation and web through boun
   assert.deepEqual(calls.at(-1), ["photo", "ай-ай"]);
   const count = calls.length;
   assert.match(await run(["fixture planner failed"], enabled), /Обычный ответ/);
+  calls.length = 0;
+  const missed = await run(["Лучшие спортзалы Алматы"], enabled);
+  assert.ok(calls.some(([name, query]) => name === "search" && query === "Лучшие спортзалы Алматы"), "a failed router must not leave a public question without search");
+  assert.match(missed, /"id":"server-search"/);
+  calls.length = 0;
+  await run(["С фирменным юмором найди мне лучшие спортзалы Алматы"], enabled);
+  assert.ok(calls.some(([name, query]) => name === "search" && query === "лучшие спортзалы Алматы"));
   assert.deepEqual(calls.slice(count), [["answer"]], "unavailable routing degrades to an answer without tools");
   const retry = await run(["Нашли варианты", "Какие из них есть в Алматы?"], enabled);
   assert.match(retry, /event: sources/);

@@ -178,7 +178,7 @@ export async function savePushSettings(userId: string, next: PushSettings) {
   `;
 }
 
-async function seenRecently(userId: string) {
+export async function seenRecently(userId: string) {
   const sql = await getSql();
   const rows = await sql<{ ok: number }>`
     select 1 as ok from user_presence

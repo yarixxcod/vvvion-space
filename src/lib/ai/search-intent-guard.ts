@@ -24,6 +24,29 @@ const DISK_DESTINATION = /(?:^|\s)(?:на\s+(?:(?:мой|личный|мега)\
 const REFERENCE = /(?:^|[^\p{L}])(?:это|результат\p{L}*|найденное|список|эти\s+(?:данные|адреса|ссылки)|отдельным\s+файлом|those\s+results|that\s+list|results|it)(?=$|[^\p{L}])/iu;
 const LEADING_FILLER = /^(?:(?:мне|нам|пожалуйста|для\s+меня|me|us|please|for me|маған)[\s,]+)*/iu;
 
+// "С фирменным юмором найди…", "Бро, быстро найди…": how to answer may stand before what to do.
+const MANNER = /^(?:(?:бро|брат(?:ан|ишка)?|друг|слушай|короче|быстр(?:о|енько)|срочно|коротко|кратко|подробно|честно|смешно|весело|чисто|только|теперь|тогда|ещё|еще|сначала|по[- ](?:быстрому|братски|дружески|простому|русски|честному|человечески)|как\s+(?:эксперт|профи|друг|местный|тренер|профессионал|специалист)|(?:с|со|без)\s+(?!помощью|уч[её]том|этого|сайта|моего|моей|моих|диска)(?:[\p{L}-]+\s+){0,2}?(?:юмор\p{L}*|шут\p{L}*|сарказм\p{L}*|ирони\p{L}*|матом|мат[ао]в?|душой|огоньком|стил\p{L}*|тон\p{L}*|эмодзи|смайл\p{L}*|вод[ыо]\p{L}*|воды|лишн\p{L}*(?:\s+слов)?|цензуры|примерами|в\s+(?:сво[её]м|тво[её]м|фирменном)\s+стиле)|в\s+(?:сво[её]м|тво[её]м|фирменном)\s+стиле)[\s,!:—-]+)+(?=(?:найди|поищи|погугли|загугли|подбери|find|search)(?:те)?(?=[\s,]))/iu;
+const ANY_LOOKUP = /(?:^|[^\p{L}])(?:найди|поищи|погугли|загугли|подбери|посоветуй|порекомендуй|find|search|recommend|тауып\s+бер|іздеп\s+бер|кеңес\s+бер)(?:те)?(?=$|[^\p{L}])/iu;
+const FRESH = /(?:^|[^\p{L}])(?:лучш\p{L}*|топ[- ]?\d*|рейтинг\p{L}*|отзыв\p{L}*|обзор\p{L}*|новост\p{L}*|расписани\p{L}*|адрес\p{L}*|график\p{L}*\s+работы|сейчас|сегодня|завтра|в\s+этом\s+году|последн\p{L}*\s+верси\p{L}*|актуальн\p{L}*|где\s+(?:можно|поесть|погулять|потренироваться|находится|посмотреть)|кто\s+(?:сейчас|теперь)|best|top\s*\d*|reviews?|news|latest|near\s+me|ең\s+жақсы|жаңалық\p{L}*|бүгін|қазір)(?=$|[^\p{L}])|(?:^|\D)202[5-9](?=$|\D)/iu;
+const CODE = /[\x60]{3}|[{};]\s*(?:\n|$)|[\p{L}\w]\(\)|без\s+(?:доступа|сети)|(?:^|\s)(?:алгоритм\p{L}*|код|функци\p{L}*|скрипт\p{L}*|регулярк\p{L}*|sql|regex|typescript|python|javascript|css)(?=$|[^\p{L}])/iu;
+
+/** The answer probably depends on facts outside the model. Only then a plain reply gets search as a tool. */
+export function wantsFreshFacts(text: string): boolean {
+  if (!safe(text) || CODE.test(text)) return false;
+  const ask = normalized(text);
+  const lookup = ANY_LOOKUP.exec(ask);
+  if (lookup) return !NON_WEB_SUBJECT.test(ask.slice(lookup.index + lookup[0].length).trim().replace(LEADING_FILLER, "")) && !NON_WEB_SUBJECT.test(ask.slice(0, lookup.index));
+  return LIVE.test(ask) || (FRESH.test(ask) && (ask.match(/[\p{L}\p{N}]+/gu)?.length ?? 0) >= 2);
+}
+
+/** What to type into a search engine for such a request. */
+export function searchBrief(text: string): string {
+  const ask = normalized(text);
+  const lookup = ANY_LOOKUP.exec(ask);
+  const rest = lookup ? ask.slice(lookup.index + lookup[0].length).trim().replace(LEADING_FILLER, "") : ask.replace(PREFACE, "");
+  return (rest.length >= 3 ? rest : ask).replace(/[.!?]+$/u, "").slice(0, 180);
+}
+
 export function explicitlyNoPublicSearch(text: string) { return NO_WEB.test(text); }
 
 function normalized(text: string) { return text.replace(/\s+/g, " ").trim(); }
@@ -34,7 +57,7 @@ function safe(raw: string) {
 }
 function classify(raw: string): { lane: SearchLane; brief?: string } | null {
   if (!safe(raw)) return null;
-  const text = normalized(raw).replace(PREFACE, "");
+  const text = normalized(raw).replace(PREFACE, "").replace(MANNER, "");
   const matched = HEAD.exec(text);
   if (matched) {
     const subject = text.slice(matched[0].length).trim();

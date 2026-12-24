@@ -53,6 +53,51 @@ function audioName(type: string): string {
   return "voice.webm";
 }
 
+/** A voice message that reached the server another way, such as the Telegram bot. The person's own limit applies. */
+export async function transcribeVoice(owner: string, bytes: Uint8Array, mime: string): Promise<{ text: string } | { error: string }> {
+  const type = mime.toLowerCase().startsWith("audio/") ? mime.toLowerCase() : "audio/ogg";
+  if (bytes.byteLength > MAX_BYTES) return { error: "Запись слишком длинная" };
+  if (bytes.byteLength < 400) return { error: "Запись слишком короткая" };
+  if (!allow(owner, 20, "bot")) return { error: "Слишком много записей. Подождите пару минут." };
+  const row = await readWhisperRow().catch(() => null);
+  const secret = row ? whisperSecret(row.apiKey) : "";
+  if (!row || !secret) return { error: "Расшифровка голоса на сайте ещё не подключена" };
+  const result = await askWhisper(row, secret, new File([new Uint8Array(bytes)], audioName(type), { type }), AbortSignal.timeout(60_000));
+  return result.text ? { text: result.text } : { error: result.message || "В записи не разобрать слов" };
+}
+
+async function askWhisper(row: Awaited<ReturnType<typeof readWhisperRow>>, secret: string, file: File, signal: AbortSignal): Promise<{ status: number; text: string; message: string }> {
+  const fail = (status: number, message: string) => ({ status, text: "", message });
+  try {
+    const body = new FormData();
+    body.set("file", file, audioName((file.type || "audio/webm").toLowerCase()));
+    body.set("model", row.model);
+    body.set("response_format", "json");
+    if (row.language) body.set("language", row.language);
+    const upstream = await fetch(transcriptionUrl(row.baseUrl), {
+      method: "POST",
+      headers: { authorization: `Bearer ${secret}` },
+      body,
+      redirect: "manual",
+      signal,
+    });
+    if (upstream.status >= 300 && upstream.status < 400) return fail(502, "Провайдер вернул редирект — запрос остановлен");
+    const text = await upstream.text();
+    if (!upstream.ok) return fail(upstream.status, explainApiError(upstream.status, text, secret));
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(text) as unknown;
+    } catch {
+      return fail(502, "Расшифровка пришла в неожиданном виде");
+    }
+    const said = parsed && typeof parsed === "object" ? (parsed as { text?: unknown }).text : "";
+    return { status: 200, text: typeof said === "string" ? said.replace(/\s+/g, " ").trim().slice(0, 8000) : "", message: "" };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "";
+    return /timeout|aborted/i.test(message) ? fail(504, "Расшифровка не успела завершиться") : fail(502, "Не удалось расшифровать запись");
+  }
+}
+
 export async function handleTranscribe(request: Request): Promise<Response> {
   let row: Awaited<ReturnType<typeof readWhisperRow>>;
   try {
@@ -87,37 +132,8 @@ export async function handleTranscribe(request: Request): Promise<Response> {
   const type = (file.type || "audio/webm").toLowerCase();
   if (!type.startsWith("audio/") && type !== "video/webm") return json(400, { message: "Нужен звуковой файл" });
 
-  try {
-    const body = new FormData();
-    body.set("file", file, audioName(type));
-    body.set("model", row.model);
-    body.set("response_format", "json");
-    if (row.language) body.set("language", row.language);
-    const upstream = await fetch(transcriptionUrl(row.baseUrl), {
-      method: "POST",
-      headers: { authorization: `Bearer ${secret}` },
-      body,
-      redirect: "manual",
-      signal: AbortSignal.any([request.signal, AbortSignal.timeout(60_000)]),
-    });
-    if (upstream.status >= 300 && upstream.status < 400) {
-      return json(502, { message: "Провайдер вернул редирект — запрос остановлен" });
-    }
-    const text = await upstream.text();
-    if (!upstream.ok) return json(upstream.status, { message: explainApiError(upstream.status, text, secret) });
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(text) as unknown;
-    } catch {
-      return json(502, { message: "Расшифровка пришла в неожиданном виде" });
-    }
-    const said = parsed && typeof parsed === "object" ? (parsed as { text?: unknown }).text : "";
-    const phrase = typeof said === "string" ? said.replace(/\s+/g, " ").trim().slice(0, 8000) : "";
-    if (!phrase) return json(partial ? 200 : 422, partial ? { text: "" } : { message: "В записи не разобрать слов" });
-    return json(200, { text: phrase });
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "";
-    if (/timeout|aborted/i.test(message)) return json(504, { message: "Расшифровка не успела завершиться" });
-    return json(502, { message: "Не удалось расшифровать запись" });
-  }
+  const result = await askWhisper(row, secret, file, AbortSignal.any([request.signal, AbortSignal.timeout(60_000)]));
+  if (result.status !== 200) return json(result.status, { message: result.message });
+  if (!result.text) return json(partial ? 200 : 422, partial ? { text: "" } : { message: "В записи не разобрать слов" });
+  return json(200, { text: result.text });
 }

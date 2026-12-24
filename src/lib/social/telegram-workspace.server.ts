@@ -1,8 +1,11 @@
 import { getSql, withTransaction } from "@/lib/db";
 import { loadAccess } from "@/lib/social/access";
 import { ensureTelegramWorkspace } from "@/lib/social/telegram-schema.server";
-import { tg, say, MENU, type Key } from "@/lib/social/telegram.server";
-import { splitTelegramText, safeBotError } from "@/lib/social/telegram-core";
+import { tg, say, sendText, removeMessage, pullTelegram, MENU, type Key } from "@/lib/social/telegram.server";
+import { safeBotError } from "@/lib/social/telegram-core";
+import { splitMarkdown, telegramHtml } from "@/lib/social/telegram-format";
+import { stepLine } from "@/lib/social/telegram-task-text";
+import { directAgentTask } from "@/lib/ai/tasks/intent";
 const SITE = "https://vvvion.space";
 const BACK = [{ text: "‹ Меню", data: "go:menu" }];
 const AI: Key = [
@@ -58,9 +61,23 @@ export async function workspaceAction(
     await say(
       token,
       chatId,
-      `ИИ-чат включён · ${label}\n\nОтправьте вопрос обычным сообщением. История появится и на сайте. Лимиты общие с сайтом. /stop возвращает обычный режим.`,
+      `ИИ-чат включён · ${label}\n\nПишите, говорите голосом или пришлите фото с вопросом. Модель сама ищет в интернете. Большое задание отдайте агенту: /agent. История и лимиты общие с сайтом, /stop выключает режим.`,
       AI,
     );
+    return true;
+  }
+  if (action === "agent" || action === "draw") {
+    const s = await session(userId);
+    if (!s?.model) return workspaceAction(token, chatId, userId, "models");
+    const { ASK_DRAW, ASK_JOB } = await import("@/lib/social/telegram-agent.server");
+    await say(token, chatId, action === "draw" ? "Рисунок: сюжет, стиль, цвета. Если моделей несколько, спрошу, какой рисовать."
+      : `Агент · ${await modelLabel(s.model)}\n\nСам изучит, сравнит, соберёт отчёт или сайт и пришлёт результат. Например: «Сравни 3 электросамоката до 300 тысяч тенге и сохрани страницу на Диск».`, [[{ text: "Мои задания", data: "go:tasks" }, { text: "Модели", data: "go:models" }], BACK]);
+    await sendText(token, chatId, action === "draw" ? ASK_DRAW : ASK_JOB, { ask: true });
+    return true;
+  }
+  if (action === "tasks") {
+    const { sendTaskList } = await import("@/lib/social/telegram-agent.server");
+    await sendTaskList(token, chatId, userId);
     return true;
   }
   if (action === "stop") {
@@ -287,12 +304,50 @@ export async function workspaceAction(
   }
   return false;
 }
+/** Gives the agent a job from the bot. */
+export async function startJob(token: string, chatId: string, userId: string, goal: string) {
+  const s = await session(userId);
+  if (!s.model) { await workspaceAction(token, chatId, userId, "models"); return; }
+  if (goal.length > 12000) { await say(token, chatId, "Задание слишком длинное. До 12 000 символов.", AI); return; }
+  try {
+    const { startTelegramTask } = await import("@/lib/social/telegram-agent.server");
+    await startTelegramTask(token, chatId, userId, s, goal);
+  } catch (error) {
+    await say(token, chatId, safeBotError(error), AI);
+  }
+}
+
+/** Voice and photos go to the model while the AI chat is on. False leaves the file to the Megadisk. */
+export async function mediaForAi(token: string, chatId: string, userId: string, media: { voice?: { id: string; mime: string; size: number }; photo?: string; caption: string }): Promise<boolean> {
+  const s = await session(userId);
+  if (!s.ai_enabled || !s.model || /(?:^|[^\p{L}])(?:диск\p{L}*|мегадиск\p{L}*|сохрани\p{L}*)(?=$|[^\p{L}])/iu.test(media.caption)) return false;
+  try {
+    if (media.voice) {
+      if (media.voice.size > 8_000_000) throw new Error("Запись слишком длинная. Скажите короче.");
+      await tg(token, "sendChatAction", { chat_id: chatId, action: "typing" });
+      const bytes = await pullTelegram(token, media.voice.id);
+      const { transcribeVoice } = await import("@/lib/ai/transcribe.server");
+      const heard = await transcribeVoice(`tg:${userId}`, bytes, media.voice.mime);
+      if ("error" in heard) throw new Error(heard.error);
+      await sendText(token, chatId, `🎙 ${heard.text}`.slice(0, 3_500));
+      return aiMessage(token, chatId, userId, heard.text, true);
+    }
+    if (!media.photo) return false;
+    const bytes = await pullTelegram(token, media.photo);
+    return aiMessage(token, chatId, userId, media.caption || "Что на этом фото?", true, `data:image/jpeg;base64,${Buffer.from(bytes).toString("base64")}`);
+  } catch (error) {
+    await say(token, chatId, safeBotError(error), AI);
+    return true;
+  }
+}
+
 export async function aiMessage(
   token: string,
   chatId: string,
   userId: string,
   text: string,
   force = false,
+  image?: string,
 ) {
   const sql = await getSql();
   const s = await session(userId);
@@ -305,79 +360,72 @@ export async function aiMessage(
     await say(token, chatId, "Сообщение слишком длинное. До 12 000 символов за один вопрос.", AI);
     return true;
   }
+  if (!image && directAgentTask(text)) {
+    await startJob(token, chatId, userId, text);
+    return true;
+  }
   const lease =
-    await sql`update telegram_sessions set busy_until=now()+interval '100 seconds' where user_id=${userId} and busy_until<now() returning user_id`;
+    await sql`update telegram_sessions set busy_until=now()+interval '170 seconds' where user_id=${userId} and busy_until<now() returning user_id`;
   if (!lease.length) {
     await say(token, chatId, "Предыдущий ответ ещё готовится. Дождитесь его.", AI);
     return true;
   }
-  let id = s.chat_id;
+  let status = 0;
   try {
-    if (!id) {
-      id = crypto.randomUUID();
-      await sql`insert into saved_chats(id,user_id,title,messages,created_at,updated_at) values(${id},${userId},${`Telegram · ${text.slice(0, 45)}`},'[]'::jsonb,now(),now())`;
-      await sql`update telegram_sessions set chat_id=${id} where user_id=${userId}`;
-    }
-    const [row] = await sql<{
-      messages: unknown;
-    }>`select messages from saved_chats where id=${id} and user_id=${userId}`;
-    if (!row) throw new Error("Диалог удалён. Нажмите /new");
-    const messages = Array.isArray(row.messages) ? row.messages : [];
+    const { appendToChat, currentChat } = await import("@/lib/social/telegram-agent.server");
+    const id = await currentChat(userId, s.chat_id, text);
+    const [row] = await sql<{ messages: unknown }>`select messages from saved_chats where id=${id} and user_id=${userId}`;
+    const messages = Array.isArray(row?.messages) ? row.messages : [];
     const user = {
       id: `telegram-${crypto.randomUUID()}`,
       role: "user",
-      content: text,
+      content: image ? `Фото из Telegram. ${text}` : text,
       createdAt: Date.now(),
     };
     // Persist the question before provider work, using a row lock only for the short append.
-    await withTransaction(async (tx) => {
-      const [current] = await tx<{
-        messages: unknown;
-      }>`select messages from saved_chats where id=${id} and user_id=${userId} for update`;
-      if (!current) throw new Error("Диалог удалён");
-      const list = Array.isArray(current.messages) ? current.messages : [];
-      await tx`update saved_chats set messages=${JSON.stringify([...list, user].slice(-80))}::jsonb,updated_at=now() where id=${id} and user_id=${userId}`;
-    });
-    await tg(token, "sendChatAction", { chat_id: chatId, action: "typing" });
-    const typing = setInterval(() => {
-      void tg(token, "sendChatAction", { chat_id: chatId, action: "typing" });
-    }, 4500);
+    await appendToChat(userId, id, [user]);
+    const typing = () => void tg(token, "sendChatAction", { chat_id: chatId, action: "typing" });
+    typing();
+    const timer = setInterval(typing, 4500);
+    // Steps appear in one message that goes away together with the wait.
+    const steps: string[] = [];
+    let shown: Promise<unknown> = Promise.resolve();
     let answer: string;
     try {
-      const { completeTelegramChat } = await import("@/lib/ai/proxy.server");
-      answer = await completeTelegramChat(userId, s.model, [...messages, user]);
+      const { completeTelegramChat } = await import("@/lib/ai/telegram-chat.server");
+      answer = await completeTelegramChat(userId, s.model, [...messages, { ...user, content: text }], {
+        image,
+        onStep: (step) => {
+          steps.push(stepLine({ ...step, status: "done" }));
+          const now = steps.slice(-5).join("\n");
+          shown = shown.then(async () => { status = await sendText(token, chatId, now, { html: true, edit: status || undefined }) || status; }).catch(() => undefined);
+        },
+      });
     } finally {
-      clearInterval(typing);
+      clearInterval(timer);
+      await shown;
     }
-    const assistant = {
+    await appendToChat(userId, id, [{
       id: `telegram-${crypto.randomUUID()}`,
       role: "assistant",
       content: answer,
       model: s.model,
       modelLabel: (await modelLabel(s.model)) || undefined,
       createdAt: Date.now(),
-    };
-    await withTransaction(async (tx) => {
-      const [current] = await tx<{
-        messages: unknown;
-      }>`select messages from saved_chats where id=${id} and user_id=${userId} for update`;
-      if (!current) return;
-      const list = Array.isArray(current.messages) ? current.messages : [];
-      await tx`update saved_chats set messages=${JSON.stringify([...list, assistant].slice(-80))}::jsonb,updated_at=now(),unread=true where id=${id} and user_id=${userId}`;
-    });
-    const parts = splitTelegramText(answer);
-    for (let i = 0; i < parts.length; i++)
-      await say(
-        token,
-        chatId,
-        parts[i],
-        i === parts.length - 1
-          ? [[{ text: "Продолжить на сайте", url: `${SITE}/?chat=${id}` }], ...AI]
-          : undefined,
-      );
+    }], true).catch(() => undefined);
+    const parts = splitMarkdown(answer);
+    for (let i = 0; i < parts.length; i++) {
+      const last = i === parts.length - 1;
+      const sent = await sendText(token, chatId, telegramHtml(parts[i]) || parts[i], {
+        html: true,
+        keyboard: last ? [[{ text: "На сайте", url: `${SITE}/?chat=${id}` }, { text: "Новый диалог", data: "go:new" }], [{ text: "Модели", data: "go:models" }, { text: "‹ Меню", data: "go:menu" }]] : undefined,
+      });
+      if (!sent) console.warn("[telegram] an answer part was not confirmed");
+    }
   } catch (error) {
     await say(token, chatId, safeBotError(error), AI);
   } finally {
+    if (status) await removeMessage(token, chatId, status);
     await sql`update telegram_sessions set busy_until=now() where user_id=${userId}`;
   }
   return true;

@@ -29,7 +29,7 @@ async function setup() {
     insert into image_models(name, display_name) values ('one','One'),('two','Two');`);
   await db.exec(readFileSync("migrations/0106_agent_tasks.sql", "utf8"));
   const makeSql = (session) => async (strings, ...values) => (await session.query(strings.reduce((text, part, i) => text + part + (i < values.length ? `$${i + 1}` : ""), ""), values)).rows;
-  const log = { replies: [], delivered: [], pushed: [], tokens: [], events: [], drawn: [], requests: [] };
+  const log = { replies: [], delivered: [], pushed: [], tokens: [], events: [], drawn: [], requests: [], told: [], seen: true };
   let hold = null;
   const deps = {
     "@/lib/db": { getSql: async () => makeSql(db), withTransaction: (fn) => db.transaction((tx) => fn(makeSql(tx))) },
@@ -60,12 +60,18 @@ async function setup() {
     "@/lib/calendar/http.server": { invokeCalendarTool: async (...args) => { log.events.push(args); return JSON.stringify({ ok: true }); } },
     "@/lib/social/access": { loadAccess: async () => ({ banned: false, role: "member" }), assertModelEntitlement: async () => {} },
     "@/lib/social/limits": { enforceDailyLimit: async () => ({ blocked: false }), readEffectiveChatQuota: async () => ({ premium: true, requests: { limit: null, used: 0 }, tokens: { limit: null, used: 0 } }) },
-    "@/lib/social/push.server": { pushAgentTask: async (...args) => { log.pushed.push(args[4]); } },
+    "@/lib/social/push.server": { pushAgentTask: async (...args) => { log.pushed.push(args[4]); }, seenRecently: async () => log.seen },
+    "@/lib/social/telegram-agent.server": { showTaskProgress: async () => { log.told.push("progress"); }, showTaskStopped: async () => { log.told.push("stopped"); }, tellTask: async (user, task, origin) => { log.told.push([user, task.status, origin?.message ?? 0]); } },
     "./core.ts": core, "./loop.ts": loop, "./types.ts": types,
   };
-  const js = ts.transpileModule(readFileSync("src/lib/ai/tasks/run.server.ts", "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
-  const server = {};
-  new Function("require", "exports", js)((id) => { assert.ok(id in deps, `Missing ${id}`); return deps[id]; }, server);
+  const load = (path) => {
+    const js = ts.transpileModule(readFileSync(path, "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
+    const exports = {};
+    new Function("require", "exports", js)((id) => { assert.ok(id in deps, `Missing ${id}`); return deps[id]; }, exports);
+    return exports;
+  };
+  deps["./model.server.ts"] = load("src/lib/ai/tasks/model.server.ts");
+  const server = load("src/lib/ai/tasks/run.server.ts");
   const create = (goal, more = {}) => server.createTask({ userId: "owner", chatId: CHAT, messageId: MESSAGE, model: "model", lang: "ru", goal, history: [], privateInput: false,
     options: { autonomy: "auto", web: true, image: true, files: false, engine: "duck", imageModel: "", timeZone: "Asia/Almaty", memory: "", style: "" }, ...more });
   const until = async (id, ...wanted) => {
@@ -177,4 +183,35 @@ test("no more than three open jobs for one person", async () => {
     assert.equal((await db.query("select count(*)::int as n from agent_tasks where status = 'running'")).rows[0].n <= 1, true, "one at a time for one person");
     for (const { id } of made) await server.stopTask("owner", id);
   } finally { release(); await new Promise((resolve) => setTimeout(resolve, 100)); await db.close(); }
+});
+
+test("a job from the bot reports to the bot, one from the site only when nobody is looking", async () => {
+  const { db, server, log, create, until } = await setup();
+  try {
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 120));
+    log.replies.push([["ask_user", { question: "Какой город?" }]]);
+    const { id } = await create("Подбери", { options: { autonomy: "auto", web: true, image: false, files: false, engine: "duck", imageModel: "", timeZone: "Asia/Almaty", memory: "", style: "", telegram: { chat: "123", message: 7 } } });
+    await until(id, "waiting");
+    await settle();
+    assert.deepEqual(log.told.filter(Array.isArray), [["owner", "waiting", 7]]);
+    assert.deepEqual(log.pushed, [], "no second notification on the phone");
+    await server.rememberAsk("owner", id, 15);
+    assert.equal((await server.waitingTask("owner", 15)).id, id);
+    assert.equal(await server.waitingTask("other", 15), null);
+    assert.equal(await server.waitingTask("owner", 16), null);
+    assert.equal(await server.stopTask("owner", id), true);
+    await settle();
+    assert.equal(log.told.at(-1), "stopped");
+    log.told.length = 0;
+    log.replies.push("Готово");
+    await until((await create("С сайта")).id, "done");
+    await settle();
+    assert.deepEqual(log.told, []);
+    assert.deepEqual(log.pushed, ["done"]);
+    log.seen = false;
+    log.replies.push("Готово");
+    await until((await create("С сайта ещё")).id, "done");
+    await settle();
+    assert.deepEqual(log.told, [["owner", "done", 0]]);
+  } finally { await db.close(); }
 });

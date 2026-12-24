@@ -1,18 +1,12 @@
 import { getSql, withTransaction } from "@/lib/db";
 import { createWebTools } from "@/lib/ai/agent-web";
-import { fitAgentRequest, type AgentWire } from "@/lib/ai/agent-context";
-import { approxTextTokens, resolveChatTokenBudget } from "@/lib/ai/chat-context";
+import type { AgentWire } from "@/lib/ai/agent-context";
 import { evaluate } from "@/lib/ai/calc";
 import { finishCloudReply } from "@/lib/ai/cloud";
 import { prepareDiskTools } from "@/lib/ai/disk-tools.server";
 import { loadAccountMcp } from "@/lib/ai/mcp-settings.server";
 import { prepareMcp } from "@/lib/ai/mcp.server";
-import { modelProfile } from "@/lib/ai/model-profile";
-import { createProviderRouter } from "@/lib/ai/provider-router";
-import { parseProviderUsage } from "@/lib/ai/provider-usage";
-import { builtinTargets, callChat, generateImageForUser, loadCatalog, recordAttempt, splitAnswer, storeTokens, toolCallsOf } from "@/lib/ai/proxy.server";
-import { applyChatReasoning } from "@/lib/ai/reasoning";
-import { replyHitLimit } from "@/lib/ai/reply-limit";
+import { builtinTargets, generateImageForUser, loadCatalog, recordAttempt, storeTokens } from "@/lib/ai/proxy.server";
 import { isSearchEngine } from "@/lib/ai/search-engine";
 import { requestedImageModel } from "@/lib/ai/chat-intent";
 import { safeResearchText } from "@/lib/ai/semantic-plan";
@@ -20,13 +14,16 @@ import { invokeCalendarTool } from "@/lib/calendar/http.server";
 import { calendarToolSchemas } from "@/lib/calendar/tools";
 import { loadAccess, assertModelEntitlement } from "@/lib/social/access";
 import { enforceDailyLimit, readEffectiveChatQuota } from "@/lib/social/limits";
-import { pushAgentTask } from "@/lib/social/push.server";
-import { addSources, answerResult, citedSources, clip, freshState, LIMITS, mayOpen, plainUrl, pruneWire, remember, taskTitle, urlsIn, type TaskCall, type TaskState } from "./core.ts";
+import { pushAgentTask, seenRecently } from "@/lib/social/push.server";
+import { addSources, answerResult, citedSources, clip, freshState, LIMITS, mayOpen, plainUrl, remember, taskTitle, urlsIn, type TaskCall, type TaskState } from "./core.ts";
+import { createTaskModel } from "./model.server.ts";
 import { runHelper, runTaskLoop, type TaskDeps, type TaskProgress, type TaskTool, type ToolSchema } from "./loop.ts";
 import { TASK_ID, type TaskAnswer, type TaskFile, type TaskQuestion, type TaskSource, type TaskStatus, type TaskStep, type TaskSummary, type TaskView } from "./types.ts";
 
 type Lang = "ru" | "en" | "kk";
-type Options = { autonomy: "auto" | "ask"; web: boolean; image: boolean; files: boolean; engine: string; imageModel: string; timeZone: string; memory: string; style: string; cap: number; settled: number };
+type Options = { autonomy: "auto" | "ask"; web: boolean; image: boolean; files: boolean; engine: string; imageModel: string; timeZone: string; memory: string; style: string; cap: number; settled: number;
+  /** The bot message that shows the progress, when the job was given in Telegram. */
+  telegram?: { chat: string; message: number } };
 type Row = {
   id: string; user_id: string; chat_id: string; message_id: string; model: string; lang: Lang; title: string; goal: string;
   options: Options; status: TaskStatus; progress: Partial<TaskProgress>; state: TaskState | null; result: string; error: string; partial: boolean;
@@ -180,13 +177,31 @@ export async function answerTask(userId: string, id: string, answer: TaskAnswer)
   return ok;
 }
 
+/** The waiting job behind a bot message the person replied to. */
+export async function waitingTask(userId: string, message: number): Promise<TaskView | null> {
+  const sql = await getSql();
+  const [row] = await sql<{ id: string }>`
+    select id from agent_tasks where user_id = ${userId} and status = 'waiting' and options->>'ask' = ${String(message)} limit 1`;
+  const task = row ? await readTask(userId, row.id) : null;
+  return task && task !== "same" ? task : null;
+}
+
+export async function rememberAsk(userId: string, id: string, message: number) {
+  const sql = await getSql();
+  await sql`update agent_tasks set options = options || jsonb_build_object('ask', ${String(message)}::text) where id = ${id}::uuid and user_id = ${userId}`;
+}
+
 export async function stopTask(userId: string, id: string): Promise<boolean> {
   if (!TASK_ID.test(id)) return false;
   const sql = await getSql();
-  const rows = await sql<{ id: string }>`
+  const rows = await sql<{ id: string; options: unknown }>`
     update agent_tasks set status = 'stopped', worker = null, lease_until = null, rev = rev + 1, updated_at = now(), finished_at = now()
-    where id = ${id}::uuid and user_id = ${userId} and status in ('queued', 'running', 'waiting') returning id`;
+    where id = ${id}::uuid and user_id = ${userId} and status in ('queued', 'running', 'waiting') returning id, options`;
   running.get(id)?.abort(new DOMException("stopped", "AbortError"));
+  const bot = rows[0] ? json<Partial<Options>>(rows[0].options, {}).telegram : undefined;
+  if (bot) void readTask(userId, id).then(async (task) => {
+    if (task && task !== "same") await (await import("@/lib/social/telegram-agent.server")).showTaskStopped(userId, task, bot);
+  }).catch(() => undefined);
   return rows.length > 0;
 }
 
@@ -273,12 +288,20 @@ async function execute(row: Row, controller: AbortController) {
     update agent_tasks set progress = ${JSON.stringify(progress)}::jsonb, rev = rev + 1, updated_at = now(),
       lease_until = now() + ${LEASE_SECONDS} * interval '1 second'
     where id = ${row.id}::uuid and worker = ${WORKER} and status = 'running' returning id`;
+  const bot = row.options.telegram;
+  let shown = 0;
+  /** Telegram allows few edits, so the progress message changes at most every few seconds. */
+  const mirror = () => {
+    if (!bot || Date.now() - shown < 4_000) return;
+    shown = Date.now();
+    void import("@/lib/social/telegram-agent.server").then((mod) => mod.showTaskProgress(row.user_id, view({ ...row, status: "running", progress }), bot)).catch(() => undefined);
+  };
   let dirty = false;
   let writing = false;
   let last = Date.now();
   const timer = setInterval(() => {
     if (writing || (!dirty && Date.now() - last < 20_000)) return;
-    dirty = false; writing = true; last = Date.now();
+    dirty = false; writing = true; last = Date.now(); mirror();
     void mine().then((rows) => { if (!rows.length) controller.abort(new DOMException("stopped", "AbortError")); }).catch(() => undefined).finally(() => { writing = false; });
   }, 900);
   const end = async (status: "done" | "failed" | "waiting", result: string, error: string, partial: boolean) => {
@@ -310,19 +333,21 @@ async function execute(row: Row, controller: AbortController) {
     const outcome = await runTaskLoop(row.goal, state, progress, deps);
     console.info("[agent-task]", { status: outcome.kind, rounds: state.rounds, tokens: progress.tokens, steps: progress.steps.length, ms: Date.now() - started });
     if (outcome.kind === "waiting") {
-      if (await end("waiting", "", "", false)) await pushAgentTask(row.user_id, row.chat_id, row.id, row.title, "waiting").catch(() => undefined);
+      if (await end("waiting", "", "", false)) await tell({ ...row, status: "waiting", progress });
     } else if (outcome.kind === "done") {
       if (!outcome.partial) progress.plan = progress.plan.map((item) => item.status === "doing" ? { ...item, status: "done" as const } : item);
       const text = withAttachments(outcome.text, progress);
-      if (await end("done", text, "", outcome.partial === true)) await deliver(row, text, progress);
+      if (await end("done", text, "", outcome.partial === true)) await deliver({ ...row, status: "done", progress, result: text, partial: outcome.partial === true, state: outcome.partial ? state : null }, text, progress);
     } else if (outcome.kind === "failed") {
-      if (await end("failed", "", outcome.error, false)) await pushAgentTask(row.user_id, row.chat_id, row.id, row.title, "failed").catch(() => undefined);
+      const failure = outcome.error;
+      if (await end("failed", "", failure, false)) await tell({ ...row, status: "failed", progress, state, error: failure });
     }
   } catch (error) {
     if (controller.signal.aborted) return;
     const late = signal.aborted;
     console.error("[agent-task] run", late ? "time limit" : error instanceof Error ? error.message.slice(0, 160) : "error");
-    if (await end("failed", "", late ? "time" : "crashed", false)) await pushAgentTask(row.user_id, row.chat_id, row.id, row.title, "failed").catch(() => undefined);
+    const failure = late ? "time" : "crashed";
+    if (await end("failed", "", failure, false)) await tell({ ...row, status: "failed", progress, state, error: failure });
   } finally {
     clearInterval(timer);
     if (row.attempt_id) await storeTokens(row.attempt_id, progress.tokens - (row.options.settled || 0));
@@ -341,7 +366,16 @@ async function deliver(row: Row, text: string, progress: TaskProgress) {
     content: text, taskId: row.id, sources: citedSources(progress.sources, text).map((item) => ({ ...item })),
     live: false, sync: 2_000_000_001, unread: true,
   }).catch(() => undefined);
-  await pushAgentTask(row.user_id, row.chat_id, row.id, row.title, "done", text).catch(() => undefined);
+  await tell(row);
+}
+
+/** One place says that a job needs its person: the bot when it was given there, otherwise the app and the bot as a second way. */
+async function tell(row: Row) {
+  if (row.status !== "done" && row.status !== "waiting" && row.status !== "failed") return;
+  const here = Boolean(row.options.telegram);
+  if (!here) await pushAgentTask(row.user_id, row.chat_id, row.id, row.title, row.status, row.result).catch(() => undefined);
+  if (!here && await seenRecently(row.user_id).catch(() => true)) return;
+  await import("@/lib/social/telegram-agent.server").then((mod) => mod.tellTask(row.user_id, view(row), row.options.telegram)).catch(() => console.warn("[agent-task] telegram"));
 }
 
 async function prepare(
@@ -350,7 +384,6 @@ async function prepare(
 ): Promise<TaskDeps> {
   const { options, user_id: userId } = row;
   const engine = isSearchEngine(options.engine) ? options.engine : "duck";
-  const { contextWindow, outputTokens } = resolveChatTokenBudget(row.model, targets, false, undefined, (id) => modelProfile(id, "builtin").maxOutputTokens);
   let left = options.cap;
   const measure = async () => {
     const used = progress.tokens - (options.settled || 0);
@@ -360,40 +393,7 @@ async function prepare(
   };
   await measure();
 
-  const model: TaskDeps["model"] = async (messages, tools, plain, maxTokens) => {
-    const router = createProviderRouter(targets, (url, headers, body, wait, secret) =>
-      callChat(url, headers, applyChatReasoning(body, typeof body.model === "string" ? body.model : "", row.model, { choice: tools ? "auto" : "off", userText: "", endpoint: url }), wait, secret),
-    signal, 90_000, plain ? { nativeTools: false } : {});
-    // A history with tool calls needs its tool list even when no call is allowed.
-    const talked = messages.some((item) => item.role === "tool" || item.tool_calls);
-    const schemas = tools ?? (talked ? allSchemas() : undefined);
-    let wire = messages;
-    let fit = fitAgentRequest(wire, schemas, contextWindow, Infinity, Math.min(maxTokens, outputTokens), 1);
-    if (fit.output < 1_200 && messages.length > 6) {
-      wire = pruneWire(messages, 2, 300);
-      fit = fitAgentRequest(wire, schemas, contextWindow, Infinity, Math.min(maxTokens, outputTokens), 1);
-    }
-    if (fit.output < 256) return { ok: false, error: "context", fatal: true };
-    try {
-      const attempt = await router.send({ model: row.model, stream: false, messages: fit.messages, max_tokens: fit.output, vvToolTurn: true,
-        ...(schemas ? { tools: schemas, tool_choice: tools ? "auto" : "none" } : {}) });
-      if (attempt.blocked) return { ok: false, error: "denied", fatal: true };
-      if (attempt.failed) { await attempt.response.body?.cancel().catch(() => undefined); return { ok: false, error: "provider" }; }
-      const body = (await attempt.response.json()) as Record<string, unknown>;
-      const parts = splitAnswer(body);
-      const usage = parseProviderUsage(body.usage);
-      const message = (Array.isArray(body.choices) ? body.choices[0] : null) as { message?: { reasoning_content?: unknown } } | null;
-      const reasoning = typeof message?.message?.reasoning_content === "string" ? message.message.reasoning_content : undefined;
-      return {
-        ok: true, text: parts.text, reasoning, calls: toolCallsOf(body) as TaskCall[], cut: replyHitLimit(body), plain: attempt.plainTools === true || plain,
-        tokens: usage?.total_tokens ?? fit.estimatedInput + approxTextTokens(parts.text + parts.reason),
-      };
-    } catch (error) {
-      signal.throwIfAborted();
-      console.warn("[agent-task] model", error instanceof Error ? error.name : "error");
-      return { ok: false, error: "provider" };
-    }
-  };
+  const model = createTaskModel(row.model, targets, signal, () => allSchemas());
 
   const tools = new Map<string, TaskTool>();
   const allSchemas = () => [...tools.values()].map((tool) => tool.schema);
