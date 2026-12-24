@@ -6,6 +6,8 @@ import { clientAddress, mirrorAuthRequest, mirrorContext, verifyMirror } from ".
 import { regionalDocument } from "./region-routing.ts";
 import { observeRegionHold, regionAccessHeld } from "./region-hold.server.ts";
 import { mirrorRedirect } from "./site-hosts.ts";
+// @ts-expect-error a JS helper of the test scripts
+import { testGeoDatabase, testIp } from "../../scripts/geoip-fixture.mjs";
 
 const secret = "test-only-secret-for-regional-mirror";
 const url = new URL("https://vvvion.space/?place=disk");
@@ -28,6 +30,8 @@ function signed(target: URL, method = "GET", time = now, nonce = "a".repeat(32))
   }
   return { method, headers };
 }
+
+const geoDatabase = testGeoDatabase();
 
 test("only genuine signatures for the exact method, target, IP and country confer mirror status", () => {
   assert.equal(verifyMirror(signed(url), url, secret, now)?.ip, "2001:db8::1");
@@ -95,10 +99,10 @@ test("middleware permits signed navigations from a Russian proxy and caches read
   const old = { ...process.env };
   Object.assign(process.env, {
     MIRROR_PROXY_SECRET: secret, REGIONAL_MIRROR_ENABLED: "true",
-    GEO_REDIRECT_ENABLED: "true", VERCEL_ENV: "production",
+    GEO_REDIRECT_ENABLED: "true", ORACLE_GEOIP_DB: geoDatabase,
   });
   t.after(() => {
-    for (const key of ["MIRROR_PROXY_SECRET", "REGIONAL_MIRROR_ENABLED", "GEO_REDIRECT_ENABLED", "VERCEL_ENV"]) {
+    for (const key of ["MIRROR_PROXY_SECRET", "REGIONAL_MIRROR_ENABLED", "GEO_REDIRECT_ENABLED", "ORACLE_GEOIP_DB"]) {
       if (old[key] === undefined) delete process.env[key];
       else process.env[key] = old[key];
     }
@@ -106,14 +110,14 @@ test("middleware permits signed navigations from a Russian proxy and caches read
   const probe = t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 204 }));
   const view = () => new Response(mirrorContext.getStore()?.host || "direct");
   const through = signed(url, "GET", Date.now());
-  through.headers.set("x-vercel-ip-country", "RU");
+  through.headers.set("x-vvvion-client-ip", testIp("RU"));
   const hit = await regionalMirror({ url, req: through }, view) as Response;
   assert.equal(await hit.text(), "rus.vvvion.space");
   assert.equal(probe.mock.callCount(), 0);
 
   for (const country of ["RU", "KZ", "BY", "KG", "UZ", "TJ", "DE", "US", ""]) {
     const headers = new Headers(browser);
-    if (country) headers.set("x-vercel-ip-country", country);
+    if (country) headers.set("x-vvvion-client-ip", testIp(country));
     const result = await regionalMirror({ url, req: { method: "GET", headers } }, view) as Response;
     assert.equal(result.status, ["RU", "KZ", "BY", "KG", "UZ", "TJ"].includes(country) ? 307 : 200);
     if (result.status === 307) assert.equal(result.headers.get("cache-control"), "private, no-store");
@@ -121,7 +125,7 @@ test("middleware permits signed navigations from a Russian proxy and caches read
   assert.equal(probe.mock.callCount(), 1);
   const forge = new URL("/forge?lang=kk", url);
   const forgeRequest = { method: "GET", headers: new Headers(browser) };
-  forgeRequest.headers.set("x-vercel-ip-country", "KZ");
+  forgeRequest.headers.set("x-vvvion-client-ip", testIp("KZ"));
   const forgeRedirect = await regionalMirror({ url: forge, req: forgeRequest }, view) as Response;
   assert.equal(forgeRedirect.status, 307);
   assert.equal(forgeRedirect.headers.get("location"), "https://rus.vvvion.space/forge?lang=kk");
@@ -143,7 +147,7 @@ test("middleware permits signed navigations from a Russian proxy and caches read
   assert.equal(callback.status, 200);
   const addressBar = new Headers(browser);
   addressBar.set("sec-fetch-site", "none");
-  addressBar.set("x-vercel-ip-country", "KZ");
+  addressBar.set("x-vvvion-client-ip", testIp("KZ"));
   addressBar.set("cookie", "__Host-vvvion_region=main");
   const reset = await regionalMirror({
     url: new URL("https://vvvion.space/?region=auto&place=disk"),
@@ -161,7 +165,7 @@ test("middleware permits signed navigations from a Russian proxy and caches read
   assert.equal(mirrorResetResult.headers.get("location"), "/?place=disk");
   assert.match(mirrorResetResult.headers.get("set-cookie") || "", /__Host-vvvion_region=auto;.*Max-Age=0/);
 
-  addressBar.set("x-vercel-ip-country", "DE");
+  addressBar.set("x-vvvion-client-ip", testIp("DE"));
   const fallback = await regionalMirror({
     url, req: { method: "GET", headers: addressBar },
   }, () => new Response("main", { headers: { "content-type": "text/html", "cache-control": "public" } })) as Response;
@@ -180,16 +184,15 @@ test("middleware permits signed navigations from a Russian proxy and caches read
   assert.equal(await off.text(), "direct");
 });
 
-test("Oracle does not trust Vercel or forwarded hints; missing GeoIP data fails open", async (t) => {
+test("Oracle does not trust forwarded hints; missing GeoIP data fails open", async (t) => {
   const saved = process.env;
   t.after(() => { process.env = saved; });
   process.env = {
     ...process.env, MIRROR_PROXY_SECRET: secret, REGIONAL_MIRROR_ENABLED: "true",
     GEO_REDIRECT_ENABLED: "true", ORACLE_GEOIP_DB: "/nonexistent/vvvion-test.mmdb",
-    VERCEL_ENV: "",
   };
   const headers = new Headers(browser);
-  headers.set("x-vercel-ip-country", "RU");
+
   headers.set("x-forwarded-for", "77.88.8.8");
   headers.set("x-vvvion-client-ip", "77.88.8.8");
   const result = await regionalMirror({ url, req: { method: "GET", headers } },
@@ -206,14 +209,13 @@ test("Oracle redirects eligible browser traffic from CIS IPs only", {
   process.env = {
     ...process.env, MIRROR_PROXY_SECRET: secret, REGIONAL_MIRROR_ENABLED: "true",
     GEO_REDIRECT_ENABLED: "true", ORACLE_GEOIP_DB: process.env.VVVION_TEST_GEOIP_DB,
-    VERCEL_ENV: "",
   };
   t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 204 }));
   const view = () => new Response("main", { headers: { "content-type": "text/html" } });
   for (const [ip, status] of [["77.88.8.8", 307], ["185.100.66.1", 307], ["8.8.8.8", 200]] as const) {
     const headers = new Headers(browser);
     headers.set("x-vvvion-client-ip", ip);
-    headers.set("x-vercel-ip-country", "RU");
+
     const result = await regionalMirror({ url, req: { method: "GET", headers } }, view) as Response;
     assert.equal(result.status, status);
     if (status === 307) assert.equal(result.headers.get("location"), "https://rus.vvvion.space/?place=disk");
@@ -227,14 +229,13 @@ test("regional hold releases after 72 hours of observations, resets on gaps/CIS/
   const saved = process.env;
   t.after(() => { process.env = saved; });
   process.env = { ...process.env,
-    ORACLE_GEOIP_DB: "",
-    MIRROR_PROXY_SECRET: secret, VERCEL_ENV: "production",
+    ORACLE_GEOIP_DB: geoDatabase, MIRROR_PROXY_SECRET: secret,
     REGIONAL_MIRROR_ENABLED: "true", GEO_REDIRECT_ENABLED: "true", REGIONAL_COUNTRIES: "KZ,RU",
   };
   const day = 86_400_000;
-  const headers = new Headers({ "x-vercel-ip-country": "KZ" });
+  const headers = new Headers({ "x-vvvion-client-ip": testIp("KZ") });
   const apply = async (time: number, country: string) => {
-    headers.set("x-vercel-ip-country", country);
+    headers.set("x-vvvion-client-ip", testIp(country));
     const reply = await observeRegionHold(headers, time);
     if (reply.setCookie) headers.set("cookie", reply.setCookie.split(";")[0]);
     return reply;
@@ -256,6 +257,6 @@ test("regional hold releases after 72 hours of observations, resets on gaps/CIS/
   await apply(now + 3 * day, "DE");
   assert.equal((await apply(now + 4 * day, "DE")).held, true);
   assert.equal((await apply(now + 5 * day, "KZ")).held, true);
-  headers.set("x-vercel-ip-country", "DE");
+  headers.set("x-vvvion-client-ip", testIp("DE"));
   assert.equal(await regionAccessHeld(headers), true);
 });

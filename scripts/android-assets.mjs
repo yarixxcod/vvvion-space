@@ -2,7 +2,7 @@ import { cp, mkdir, readdir, rm, writeFile } from "node:fs/promises";
 import { join, relative, resolve } from "node:path";
 
 // Build from this checkout, never fetch an unrelated production deployment.
-const source = resolve(".vercel/output/static");
+const source = resolve(".output/public");
 const destination = resolve("android/app/src/main/assets/www");
 await readdir(source); // Fail before removing previous resources if web build is missing.
 await rm(destination, { recursive: true, force: true });

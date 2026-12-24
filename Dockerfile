@@ -10,7 +10,6 @@ RUN if [ -n "$NPM_REGISTRY" ]; then npm config set registry "$NPM_REGISTRY"; fi 
   && npm ci
 COPY . .
 RUN node scripts/check-tanstack-security.mjs
-ENV NITRO_PRESET=node-server
 RUN npm run build
 
 FROM node:22-bookworm-slim

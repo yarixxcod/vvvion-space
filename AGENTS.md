@@ -163,9 +163,9 @@ missing. Postgres and Better Auth are pre-wired in `src/lib`, **opt-in per app**
   the docs rather than looping on failed installs, and prefer a pure-JS
   alternative. Install scripts are off by default, so a native module that must
   compile (`better-sqlite3`) needs `GROK_ALLOW_INSTALL_SCRIPTS=1 npm install <pkg>`.
-- **The app is deployed to Vercel**, where these fail though locally they don't:
-  runtime filesystem writes, server-only Node APIs at import time, dev-only deps,
-  hard-coded hosts/ports/secrets (`.grok/references/deploy-target.md`).
+- **The app is deployed as a Docker image on a VPS** (Nitro `node-server`, Caddy in
+  front, PostgreSQL on another machine). The container is replaced on every release:
+  nothing written to its disk survives, and dev-only deps are not installed there.
 - **Never create a `.env` file** — the platform injects `DATABASE_URL` + auth
   creds on deploy; only `VITE_`-prefixed vars reach the browser.
 - **`XAI_API_KEY` in the env** = real, server-only xAI access spending the **app
@@ -295,7 +295,7 @@ changes. Revive, reboot-wipe and the `startup.sh` worked example:
    D = right** while moving forward (`controls` §5c). Flip one steer/roll sign
    if inverted; retest.
 8. **Verify the PRODUCTION build, not just dev.** Dev (Vite) can render while
-   the deployed Vercel build is blank. Once `npm run build` (step 5) succeeds,
+   the deployed build is blank. Once `npm run build` (step 5) succeeds,
    serve the built output with `npm run preview:restart` (loopback
    `127.0.0.1:8081`) and re-run the smoke script with the dev verdict as
    `--baseline`. Watch for

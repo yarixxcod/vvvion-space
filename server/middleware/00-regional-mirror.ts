@@ -14,7 +14,7 @@ interface IncomingEvent {
 
 const READINESS_PATH = "/api/mirror/ready";
 const READINESS_QUERY = "?probe=mirror%2F1%2B&check=1&check=2";
-const NO_CACHE = { "cache-control": "private, no-store", "vercel-cdn-cache-control": "no-store" };
+const NO_CACHE = { "cache-control": "private, no-store" };
 let readiness: { expires: number; result: Promise<boolean> } | undefined;
 
 function mirrorReady(): Promise<boolean> {
@@ -55,7 +55,7 @@ export default async function regionalMirror(event: IncomingEvent, next: () => u
 
   const officialMirror = identity?.host === MIRROR_HOST;
   const oracleDb = process.env.ORACLE_GEOIP_DB;
-  const directProduction = (Boolean(oracleDb) || process.env.VERCEL_ENV === "production") &&
+  const directProduction = Boolean(oracleDb) &&
     directMainHost(url.hostname);
   let releaseCookie: string | undefined;
   const document = regionalDocument(method, headers, url);

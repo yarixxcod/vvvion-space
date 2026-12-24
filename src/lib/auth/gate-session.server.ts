@@ -16,10 +16,7 @@ import {
 import { GATE_SESSION_MARKER_COOKIE } from "./gate-session-marker";
 
 export const GATE_PROVIDER_ID = "grok-gate";
-const GATE_ACCOUNT_ISSUER = "https://grok.com";
 const LOG = "[gate-identity]";
-
-type GateAccount = Parameters<typeof handleOAuthUserInfo>[1]["account"];
 
 /**
  * Emit the signed session cookie so the browser actually receives it.
@@ -282,9 +279,8 @@ export function gateIdentitySessions() {
                 userInfo: gateIdentityUserInfo(identity),
                 account: {
                   providerId: GATE_PROVIDER_ID,
-                  issuer: GATE_ACCOUNT_ISSUER,
                   accountId: identity.sub,
-                } as GateAccount,
+                },
               });
               if (result.error || !result.data) {
                 console.error(`${LOG} handleOAuthUserInfo failed`, {

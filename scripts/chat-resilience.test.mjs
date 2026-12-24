@@ -173,7 +173,5 @@ test("HTTP refusals distinguish application messages from opaque gateway 403 wit
       await assert.rejects(stream.streamChat({},handlers),pattern);
       assert.equal(calls,1);
     }
-    globalThis.fetch=async()=>new Response('',{status:403,headers:{'x-vercel-id':'fra1::trace-123'}});
-    await assert.rejects(stream.streamChat({},handlers), /Код запроса: fra1::trace-123/);
   } finally {globalThis.fetch=previous;}
 });

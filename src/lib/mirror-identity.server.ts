@@ -62,7 +62,7 @@ export function signedMirrorOrigin(): string | undefined {
   return mirrorContext.getStore()?.host === MIRROR_HOST ? `https://${MIRROR_HOST}` : undefined;
 }
 
-// Forwarded headers on Vercel describe its connecting proxy. A mirror can
+// Forwarded headers describe its connecting proxy. A mirror can
 // replace that address only with signed data from an explicitly trusted ingress.
 export function clientAddress(request: Request, fallback = ""): string {
   const identity = mirrorContext.getStore();

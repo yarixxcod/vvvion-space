@@ -1,5 +1,4 @@
 import { openBotToken, sealBotToken } from "@/lib/social/telegram-secret.server";
-import { waitUntil } from "@vercel/functions";
 import { commandOf, privateActor, safeBotError } from "@/lib/social/telegram-core";
 import { ensureTelegramWorkspace } from "@/lib/social/telegram-schema.server";
 import { withTransaction } from "@/lib/db";
@@ -847,6 +846,10 @@ async function keepOnMega(
   }
 }
 
+let running: Promise<void> = Promise.resolve();
+/** Resolves when the update taken last is done. */
+export const telegramIdle = () => running;
+
 export async function handleTelegram(request: Request): Promise<Response> {
   const sql = await getSql();
   const bots = await sql<{
@@ -887,18 +890,15 @@ export async function handleTelegram(request: Request): Promise<Response> {
   const receipt =
     await sql`insert into telegram_updates(bot_username,update_id,chat_id) values(${bot.username},${update.update_id},${cid}) on conflict do nothing returning update_id`;
   if (!receipt.length) return new Response("ok");
-  const work = processTelegramUpdate(bot, update)
+  // Telegram gets its answer at once; the work goes on in this process.
+  running = processTelegramUpdate(bot, update)
     .then(async () => {
       await sql`update telegram_updates set status='done' where bot_username=${bot.username} and update_id=${update.update_id}`;
     })
     .catch(async () => {
       await sql`update telegram_updates set status='failed' where bot_username=${bot.username} and update_id=${update.update_id}`;
-    });
-  try {
-    waitUntil(work);
-  } catch {
-    await work;
-  }
+    })
+    .catch(() => console.warn("[telegram] update status was not saved"));
   return new Response("ok");
 }
 

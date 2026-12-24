@@ -159,7 +159,7 @@ export async function handlePushCron(request: Request) {
   const secret = process.env.CRON_SECRET?.trim() || process.env.PUSH_CRON_SECRET?.trim() || "";
   if (secret) {
     if (request.headers.get("authorization") !== `Bearer ${secret}`) return json(401, { message: "Unauthorized" });
-  } else if (process.env.VERCEL) {
+  } else if (process.env.NODE_ENV === "production") {
     return json(401, { message: "Unauthorized" });
   }
   if (!allowPush("cron", 4, 60_000)) return json(429, { message: "Слишком много запросов" });

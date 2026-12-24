@@ -14,7 +14,6 @@ export default tseslint.config(
       "android/**/build/**",
       "android/.gradle/**",
       ".output/**",
-      ".vercel/**",
       ".nitro/**",
       "node_modules/**",
       "src/routeTree.gen.ts",

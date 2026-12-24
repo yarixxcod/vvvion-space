@@ -235,9 +235,7 @@ export async function handlePublicApp(request: Request): Promise<Response> {
 function appAssetsResponse(request: Request): Response {
   const file = [
     join(process.cwd(), "app-assets.json"),
-    join(process.cwd(), ".vercel/output/static/app/assets.json"),
     join(process.cwd(), ".output/public/app/assets.json"),
-    join(process.cwd(), ".vercel/output/functions/__server.func/app-assets.json"),
   ].find((item) => existsSync(item));
   if (!file) return new Response("Не найдено", { status: 404 });
   return new Response(request.method === "HEAD" ? null : readFileSync(file), {

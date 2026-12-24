@@ -30,7 +30,7 @@ Deep link: `/?place=services&svc=calendar&event=<id>` и `/c/services?svc=calend
 
 Если у человека нет устройства для уведомлений, запись остаётся в очереди: открытый сайт раз в минуту зовёт `POST /api/calendar/due` и показывает её сам.
 
-Ручка `GET/POST /api/calendar/cron` (`CRON_SECRET` или `PUSH_CRON_SECRET`) делает то же самое для внешнего планировщика. На Vercel Hobby минутное расписание недоступно, там остаётся суточный `/api/push/cron`.
+Ручка `GET/POST /api/calendar/cron` (`CRON_SECRET` или `PUSH_CRON_SECRET`) делает то же самое для внешнего планировщика.
 
 FCM идёт через `sendPush` с видом `calendar` (тумблер включён по умолчанию, приоритет HIGH, TTL час). Тихие часы Москвы соблюдаются, кроме флага `remind_in_quiet`.
 

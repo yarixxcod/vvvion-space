@@ -190,14 +190,14 @@ async function redeem(id: string, code: string, config: StartConfig) {
 // Injection points are used by the synthetic integration test only; production
 // always exchanges with Google and sends through the configured mail service.
 export function vvvionGoogle(config: StartConfig | null, deps = { exchange, deliver: sendMail }) {
-  const googlePaths = ["/sign-in/oauth2", "/oauth2/link"];
+  const googlePaths = ["/sign-in/social", "/link-social"];
   return {
     id: "vvvion-google-web",
     hooks: {
       before: [{
-        matcher: (ctx) => ctx.path === "/oauth2/callback/:providerId" || googlePaths.includes(ctx.path || ""),
+        matcher: (ctx) => ctx.path?.startsWith("/callback/") === true || googlePaths.includes(ctx.path || ""),
         handler: createAuthMiddleware(async (ctx) => {
-          const id = ctx.params?.providerId ?? (ctx.body as { providerId?: string } | undefined)?.providerId;
+          const id = ctx.params?.id ?? (ctx.body as { provider?: string } | undefined)?.provider;
           const mirror = mirrorContext.getStore() ||
             (ctx.request && new URL(ctx.request.url).hostname === MIRROR_HOST) ||
             new URL(ctx.context.baseURL).hostname === MIRROR_HOST;

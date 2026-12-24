@@ -5,7 +5,7 @@ import { MAIN_ORIGIN } from "./site-hosts.ts";
 const tagHost = "https://mc.yandex.ru";
 // The official tag selects .com or .ru as its collector. Both are on its CSP list.
 const collectors = tagHost + " https://mc.yandex.com";
-const noCache = { "cache-control": "private, no-store", "vercel-cdn-cache-control": "no-store" };
+const noCache = { "cache-control": "private, no-store" };
 
 export function metricaFrame({ url, req }: { url: URL; req: Pick<Request, "method" | "headers"> },
   rawId: string | undefined, mirrored: boolean): Response {

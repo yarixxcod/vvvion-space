@@ -33,7 +33,7 @@ function originOf(request: Request): string {
   const host = raw.split(",")[0]?.trim() || "";
   const bare = host.split(":")[0]?.toLowerCase() || "";
   if (bare === "localhost" || bare === "127.0.0.1") return `http://${host}`;
-  if (bare === "vvvion.space" || bare.endsWith(".vvvion.space") || bare.endsWith(".vercel.app")) return `https://${bare}`;
+  if (bare === "vvvion.space" || bare.endsWith(".vvvion.space")) return `https://${bare}`;
   return "https://vvvion.space";
 }
 

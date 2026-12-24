@@ -1,4 +1,4 @@
-import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Plugin } from "vite";
 import { defineConfig } from "vite";
@@ -11,8 +11,6 @@ import { grokPwaPlugin } from "./scripts/grok-pwa-plugin.mjs";
 // @ts-expect-error JS plugin alongside the TS vite config
 import { appEnvPlugin } from "./scripts/app-env-plugin.mjs";
 import { isMigrationFile } from "./scripts/migration-plan.mjs";
-// @ts-expect-error JS helper alongside the TS vite config
-import { slimPglite } from "./scripts/slim-function.mjs";
 
 /** The files `src/lib/db.ts` globs — same directory, same non-recursive scope. */
 function hasGlobbedMigrations(root: string): boolean {
@@ -23,43 +21,6 @@ function hasGlobbedMigrations(root: string): boolean {
   }
 }
 
-/**
- * Finish PGLite bootstrap during dev-server setup (before traffic). Vite awaits
- * async `configureServer` hooks. Production: `src/lib/db` kicks `ensureDbReady`
- * on import.
- *
- * Vite awaiting the hook puts this on time-to-first-render, so an app with no
- * migrations — no schema to apply — skips it entirely rather than paying for a
- * PGLite instance it never queries.
- */
-function pgliteBundleAssetsPlugin(): Plugin {
-  return {
-    name: "app-builder:pglite-assets",
-    apply: "build",
-    closeBundle() {
-      // Production runs on Neon (DATABASE_URL is set), so the ~17 MB PGlite
-      // fallback is dead weight in every stored deployment. Previews without a
-      // database keep it.
-      if (slimPglite(process.env)) {
-        const assets = join(process.cwd(), ".vercel/output/static/assets");
-        if (existsSync(assets)) {
-          for (const name of readdirSync(assets)) {
-            if (/^(pglite|initdb)-[\w-]+\.(wasm|data)$/.test(name)) rmSync(join(assets, name), { force: true });
-          }
-        }
-        return;
-      }
-      const destDir = join(process.cwd(), ".vercel/output/functions/__server.func/_libs");
-      if (!existsSync(destDir)) return;
-      const srcDir = join(process.cwd(), "node_modules/@electric-sql/pglite/dist");
-      for (const name of ["pglite.data", "pglite.wasm", "initdb.wasm"]) {
-        const from = join(srcDir, name);
-        if (existsSync(from)) copyFileSync(from, join(destDir, name));
-      }
-    },
-  };
-}
-
 const assetRank = (name: string) => /^(?:index|styles|routes|client|lang)-/.test(name) ? 0 : /\.(?:js|css)$/.test(name) ? 1 : 2;
 
 function appAssetsManifestPlugin(): Plugin {
@@ -68,9 +29,8 @@ function appAssetsManifestPlugin(): Plugin {
     apply: "build",
     enforce: "post",
     closeBundle() {
-      // The Docker image uses Nitro's own output; hosted builds use the Vercel layout.
-      const root = [".vercel/output/static", ".output/public"].map((path) => join(process.cwd(), path)).find((path) => existsSync(join(path, "assets")));
-      if (!root) return;
+      const root = join(process.cwd(), ".output/public");
+      if (!existsSync(join(root, "assets"))) return;
       const dir = join(root, "assets");
       const hashed = /^[A-Za-z0-9_.-]+-[A-Za-z0-9_-]{8}\.(js|css|woff2|svg|png|webp|jpg)$/;
       const assets = readdirSync(dir)
@@ -82,14 +42,9 @@ function appAssetsManifestPlugin(): Plugin {
       const body = JSON.stringify({ version: 1, generatedAt: new Date().toISOString(), assets });
       mkdirSync(join(root, "app"), { recursive: true });
       writeFileSync(join(root, "app", "assets.json"), body);
-      const func = join(process.cwd(), ".vercel/output/functions/__server.func");
-      if (existsSync(func)) writeFileSync(join(func, "app-assets.json"), body);
     },
   };
 }
-
-/** ssh2 is required at runtime and is not traced into the Vercel function. */
-const SSH_RUNTIME = ["ssh2", "asn1", "bcrypt-pbkdf", "safer-buffer", "tweetnacl"];
 
 function firebaseKeyPlugin(): Plugin {
   return {
@@ -99,7 +54,6 @@ function firebaseKeyPlugin(): Plugin {
       const from = join(process.cwd(), ".data", "firebase-admin.json");
       if (!existsSync(from)) return;
       const destinations = [
-        join(process.cwd(), ".vercel/output/functions/__server.func/firebase-admin.json"),
         join(process.cwd(), ".output/firebase-admin.json"),
         join(process.cwd(), ".output/server/firebase-admin.json"),
       ];
@@ -111,45 +65,15 @@ function firebaseKeyPlugin(): Plugin {
   };
 }
 
-function appReleaseSeedPlugin(): Plugin {
-  return {
-    name: "app-builder:app-release-seed",
-    apply: "build",
-    closeBundle() {
-      const funcDir = join(process.cwd(), ".vercel/output/functions/__server.func");
-      const from = join(process.cwd(), "src/lib/social/bundled-apk.bin");
-      if (!existsSync(funcDir) || !existsSync(from)) return;
-      copyFileSync(from, join(funcDir, "app-seed.apk"));
-    },
-  };
-}
-
-function ssh2BundlePlugin(): Plugin {
-  return {
-    name: "app-builder:ssh2-runtime",
-    apply: "build",
-    closeBundle() {
-      const funcDir = join(process.cwd(), ".vercel/output/functions/__server.func");
-      if (!existsSync(funcDir)) return;
-      const destModules = join(funcDir, "node_modules");
-      mkdirSync(destModules, { recursive: true });
-      const versions: Record<string, string> = {};
-      for (const name of SSH_RUNTIME) {
-        const src = join(process.cwd(), "node_modules", name);
-        if (!existsSync(join(src, "package.json"))) continue;
-        cpSync(src, join(destModules, name), { recursive: true, dereference: true });
-        const pkg = JSON.parse(readFileSync(join(src, "package.json"), "utf8")) as { version?: string };
-        if (pkg.version) versions[name] = pkg.version;
-      }
-      const pkgPath = join(funcDir, "package.json");
-      if (!existsSync(pkgPath)) return;
-      const manifest = JSON.parse(readFileSync(pkgPath, "utf8")) as { dependencies?: Record<string, string> };
-      manifest.dependencies = { ...manifest.dependencies, ...versions };
-      writeFileSync(pkgPath, `${JSON.stringify(manifest, null, 2)}\n`);
-    },
-  };
-}
-
+/**
+ * Finish PGLite bootstrap during dev-server setup (before traffic). Vite awaits
+ * async `configureServer` hooks. Production: `src/lib/db` kicks `ensureDbReady`
+ * on import.
+ *
+ * Vite awaiting the hook puts this on time-to-first-render, so an app with no
+ * migrations — no schema to apply — skips it entirely rather than paying for a
+ * PGLite instance it never queries.
+ */
 function pgliteBootstrapPlugin(): Plugin {
   return {
     name: "app-builder:pglite-bootstrap",
@@ -293,7 +217,7 @@ export default defineConfig(({ command, isPreview }) => ({
     ...(command === "build" || isPreview
       ? [
           nitro({
-            preset: process.env.NITRO_PRESET === "node-server" ? "node-server" : "vercel",
+            preset: "node-server",
             // Auto-registers server/middleware/* (the PWA install page +
             // manifest + head-tag middleware). Nitro v3 defaults serverDir to
             // false, so removing this silently unwires /?install=1 on deploys.
@@ -305,12 +229,8 @@ export default defineConfig(({ command, isPreview }) => ({
               "/games/**": { headers: { "cache-control": "public, max-age=31536000, immutable" } },
               "/personas/**": { headers: { "cache-control": "public, max-age=604800" } },
             },
-            vercel: { functions: { maxDuration: 300 } },
           }),
-          pgliteBundleAssetsPlugin(),
           appAssetsManifestPlugin(),
-          ssh2BundlePlugin(),
-          appReleaseSeedPlugin(),
           firebaseKeyPlugin(),
         ]
       : []),

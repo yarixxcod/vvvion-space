@@ -63,7 +63,7 @@ test("public model JSON is parsed and the API host never opens the app", () => {
   assert.equal(isApiHost("api.vvvion.space."), true);
   assert.equal(isApiHost("https://api.vvvion.space/v1/models"), true);
   assert.equal(isApiHost("vvvion.space"), false);
-  assert.equal(hasApiHost(["vvvion-space.vercel.app", "api.vvvion.space"]), true);
+  assert.equal(hasApiHost(["vvvion.space", "api.vvvion.space"]), true);
   assert.equal(hasApiHost(["vvvion.space, api.vvvion.space"]), true);
   assert.equal(hasApiHost(["vvvion.space", "localhost"]), false);
   assert.equal(apiHostDecision("GET", "/"), "redirect");
