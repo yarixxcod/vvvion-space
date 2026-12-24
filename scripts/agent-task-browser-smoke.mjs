@@ -58,7 +58,7 @@ try {
 
   step("the form of the drawing model");
   await page.getByText("Какой моделью нарисовать?").waitFor();
-  await page.getByText("Модель Два").click();
+  await page.getByRole("radio", { name: /Модель Два/ }).check();
   await page.getByRole("button", { name: "Нарисовать", exact: true }).click();
   // No such model is in the catalogue here, so the woken job stops honestly and can be continued.
   await page.getByText("Эта модель больше недоступна", { exact: false }).waitFor();
@@ -66,7 +66,7 @@ try {
   assert.equal(sql(`select status || ' ' || error || ' ' || (state->>'imageModel') || ' ' || (state->'pending'->0->>'approved') from agent_tasks where id = '${WAITS}'`), "failed model two true");
 
   step("the switch and the list");
-  await page.getByRole("button", { name: "Ещё", exact: true }).first().click();
+  await page.locator("[data-chat-header]").getByRole("button", { name: "Ещё", exact: true }).click();
   await page.getByText("Задания агента", { exact: true }).click();
   assert.equal(await page.locator(".tk-list li").count(), 2);
   const width = await page.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);
