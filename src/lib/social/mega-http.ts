@@ -1,5 +1,5 @@
 import { auth } from "@/lib/auth/server";
-import { megaBrowserOrigin } from "@/lib/social/mega-browser-origins";
+import { megaBrowserOrigin, megaPageOrigin } from "@/lib/social/mega-browser-origins";
 import { playbackType } from "@/lib/music/tags";
 import { byteRange } from "@/lib/http/byte-range";
 import { serveFile } from "@/lib/social/file-accept";
@@ -99,7 +99,7 @@ async function megaRedirect(
   inline: boolean,
 ): Promise<Response | null> {
   const url = new URL(request.url);
-  if (url.searchParams.get("proxy") === "1" || !megaBrowserOrigin(url.origin)) return null;
+  if (url.searchParams.get("proxy") === "1" || !megaBrowserOrigin(megaPageOrigin(request))) return null;
   const location = await megaDownloadUrl(file, id, request.method === "HEAD" ? "HEAD" : "GET", mime, inline);
   return location ? new Response(null, {
     status: 302, headers: { location, "cache-control": "private, no-store", "referrer-policy": "no-referrer" },

@@ -18,3 +18,13 @@ export function windowsShellFrom(ua: string, bridge?: { isDesktop?: boolean; pla
   if (desktopUserAgent(ua)) return true;
   return bridge?.isDesktop === true && bridge.platform === "windows";
 }
+
+/** The version of the Android app from the browser name: "... VVVionAndroid/4.0.5 ...". */
+export function appVersionAtLeast(major: number, minor: number, patch: number, agent = typeof navigator === "undefined" ? "" : navigator.userAgent): boolean {
+  const found = /(?:^|\s)VVVionAndroid\/(\d+)\.(\d+)(?:\.(\d+))?/.exec(agent);
+  if (!found) return false;
+  const have = [Number(found[1]), Number(found[2]), Number(found[3] ?? 0)];
+  const need = [major, minor, patch];
+  const at = have.findIndex((part, i) => part !== need[i]);
+  return at < 0 || have[at]! > need[at]!;
+}

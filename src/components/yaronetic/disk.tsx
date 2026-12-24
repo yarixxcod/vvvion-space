@@ -19,13 +19,15 @@ import { FileBar } from "@/components/yaronetic/file-bar";
 import { FileEditor, type AudioPatch } from "@/components/yaronetic/file-editor";
 import { FileMenu, type FileAction } from "@/components/yaronetic/file-facts";
 import { MegaDisk } from "@/components/yaronetic/mega-disk";
-import { openAlbum, forgetTrack } from "@/components/yaronetic/music-dock";
+import { forgetTrack, openAlbum, useTrackInfo } from "@/components/yaronetic/music-dock";
+import { MusicListsSheet } from "@/components/yaronetic/music-lists";
+import { musicActions } from "@/components/yaronetic/music-actions";
 import { PageLoader } from "@/components/yaronetic/page-loader";
 import { compareFiles, matchQuery, type SortDir, type SortKey } from "@/lib/files/order";
 import { useCircleNest } from "@/lib/circle-history";
 import { txNow, useTx } from "@/lib/lang";
-import { bumpFileStamp, dropTags, loadTags, withStamp } from "@/lib/music/load";
-import { coverUrl, isMusicFile, musicBits } from "@/lib/music/tags";
+import { bumpFileStamp, dropTags, withStamp } from "@/lib/music/load";
+import { isMusicFile, musicBits } from "@/lib/music/tags";
 import { buyDiskSpace, deleteDiskFile, deleteDiskFiles, diskOffer, dropDiskShare, getDisk, makeDiskFolder, moveDiskFiles, peekDiskShare, removeDiskFolder, renameDiskFile, renameDiskFolder, shareDisk } from "@/lib/social/disk.fn";
 import type { DiskFile, DiskSnapshot } from "@/lib/social/disk";
 import { sizeLabel } from "@/lib/share-download";
@@ -53,33 +55,14 @@ async function downloadUrl(url: string, name: string) {
 
 function DiskTrack({ file, src, picked, menu, onPlay, onPick }: { file: DiskFile; src: string; picked: boolean; menu: ReactNode; onPlay: () => void; onPick: () => void }) {
   const tx = useTx();
-  const [title, setTitle] = useState(file.name.replace(/\.[^.]+$/, ""));
-  const [artist, setArtist] = useState("");
-  const [sub, setSub] = useState("");
-  const [cover, setCover] = useState<string | null>(null);
-
-  useEffect(() => {
-    let dead = false;
-    setTitle(file.name.replace(/\.[^.]+$/, ""));
-    setArtist("");
-    setSub(sizeLabel(file.bytes));
-    setCover(null);
-    void loadTags(src, file.name)
-      .then((tags) => {
-        if (dead) return;
-        setTitle(tags.title || file.name.replace(/\.[^.]+$/, ""));
-        setArtist(tags.artist || "");
-        setSub(musicBits(tags, file.bytes));
-        setCover(coverUrl(tags.cover));
-      })
-      .catch(() => undefined);
-    return () => {
-      dead = true;
-    };
-  }, [file.bytes, file.name, src]);
+  const { row, info } = useTrackInfo(src, file.name);
+  const title = info?.title || file.name.replace(/\.[^.]+$/, "");
+  const artist = info?.artist ?? "";
+  const cover = info?.cover ?? null;
+  const sub = info ? musicBits(info, file.bytes) : sizeLabel(file.bytes);
 
   return (
-    <li className="relative z-0 flex items-center gap-2 rounded-2xl border border-line bg-bg px-3 py-2">
+    <li ref={(node) => { row.current = node; }} className="relative z-0 flex items-center gap-2 rounded-2xl border border-line bg-bg px-3 py-2">
       <div className="flex min-w-0 flex-1 items-center gap-2.5">
         <span className="relative shrink-0">
           <button type="button" className="press block" onClick={onPlay}>
@@ -128,6 +111,7 @@ function OwnDisk() {
   const tx = useTx();
   const locale = tx({ ru: "ru-RU", en: "en-GB", kk: "kk-KZ" });
   const [attempt, setAttempt] = useState(0);
+  const [playlists, setPlaylists] = useState(false);
   const [disk, setDisk] = useState<DiskSnapshot | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -343,6 +327,7 @@ function OwnDisk() {
 
   function diskMenu(file: DiskFile) {
     const actions: FileAction[] = [
+      ...(file.kind === "audio" && isMusicFile(file.name, file.mime) ? musicActions({ src: srcOf(file), name: file.name, bytes: file.bytes }, tx) : []),
       { label: documentKind(file.name) ? tx({ ru: "Редактировать", en: "Edit", kk: "Өңдеу" }) : tx({ ru: "Изменить", en: "Edit details", kk: "Мәліметтерді өзгерту" }), icon: <Pencil className="size-4" />, disabled: busy, onClick: () => documentKind(file.name) ? setDocument(file) : setEdit(file) },
       ...(documentKind(file.name) ? [{label:tx({ ru: "Переименовать", en: "Rename", kk: "Атауын өзгерту" }),icon:<Pencil className="size-4"/>,onClick:()=>setEdit(file)}] : []),
       ...(/\.html?$/i.test(file.name) ? [{label:tx({ ru: "Предпросмотр сайта", en: "Preview website", kk: "Сайтты алдын ала қарау" }),icon:<Monitor className="size-4"/>,onClick:()=>setSite({folder:file.folderId,entry:file.name,name:file.name})}] : []),
@@ -562,7 +547,11 @@ function OwnDisk() {
 
       {voices.length > 0 ? (
         <section className="mt-4">
-          <h3 className="px-1 text-sm font-medium">{tx({ ru: "Звук", en: "Sound", kk: "Дыбыс" })}</h3>
+          <div className="flex items-center justify-between">
+            <h3 className="px-1 text-sm font-medium">{tx({ ru: "Звук", en: "Sound", kk: "Дыбыс" })}</h3>
+            <button type="button" className="press min-h-11 rounded-xl px-3 text-sm text-accent" onClick={() => setPlaylists(true)}>{tx({ ru: "Плейлисты", en: "Playlists", kk: "Плейлисттер" })}</button>
+          </div>
+          {playlists ? <MusicListsSheet onClose={() => setPlaylists(false)} /> : null}
           <ul className="mt-2 space-y-2">
             {voices.map((file) => {
               const music = isMusicFile(file.name, file.mime);

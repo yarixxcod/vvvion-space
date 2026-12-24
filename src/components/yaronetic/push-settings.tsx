@@ -140,7 +140,7 @@ export function NotificationSoundCard() {
     </div>
     <div className="vv-notify-tones" role="group" aria-labelledby={title}>
       {SOUND_PACKS.map((id) => <button key={id} type="button" aria-pressed={pack === id} className="vv-notify-tone"
-        onClick={() => { haptic("selection"); setSoundPack(id); }}
+        onClick={() => { haptic("selection"); setSoundPack(id); previewNotificationTone(id); }}
       >{tx(toneLabels[id])}</button>)}
     </div>
   </section>;

@@ -1,3 +1,4 @@
+// @ts-nocheck
 /** A tiny GeoIP database for tests: one made-up address per country, in the same MMDB format as the real one. */
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

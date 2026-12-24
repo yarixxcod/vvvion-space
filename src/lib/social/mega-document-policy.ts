@@ -1,3 +1,4 @@
+import { TONES_ORIGIN } from "../notification-tones.ts";
 import { agentPortOk } from "./mega-plan.ts";
 
 export function megaDocumentPolicy(nodes: readonly { domain: string; port: number }[]): string {
@@ -17,7 +18,7 @@ export function megaDocumentPolicy(nodes: readonly { domain: string; port: numbe
     "font-src 'self' data:",
     "img-src 'self' data: blob: https:",
     `media-src 'self' blob: data:${extra}`,
-    `connect-src 'self' https://speed.cloudflare.com${extra}`,
+    `connect-src 'self' https://speed.cloudflare.com ${TONES_ORIGIN}${extra}`,
     "worker-src 'self' blob:",
     "report-uri /api/security/csp-report",
     "report-to vvvion-csp",

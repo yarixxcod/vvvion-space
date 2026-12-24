@@ -45,9 +45,9 @@ import { publishChat } from "@/lib/ai/share";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { installClickFallback } from "@/lib/click-fallback";
 import { SignalPing } from "@/components/yaronetic/signal";
-import { playSound } from "@/lib/sounds";
+import { playSound, previewNotificationTone, setSoundsEnabled, soundPack } from "@/lib/sounds";
 import { fill, ui, type Lang } from "@/lib/i18n";
-import { useLang, useTx } from "@/lib/lang";
+import { txNow, useLang, useTx } from "@/lib/lang";
 import { APPEARANCE_EVENT, type Appearance } from "@/lib/appearance";
 import { isPaper } from "@/lib/ai/paper";
 import { previewPathPrefix } from "@/lib/preview-path-prefix";
@@ -1012,16 +1012,24 @@ export function ShareSheet({ url, copiedOnOpen = false, onClose }: { url: string
 function SoundBridge() {
   useEffect(() => {
     const seen = new WeakSet<Element>();
+    // Of all the pop-ups only a failure makes a sound; "Copied" and the like stay silent.
     const scan = () => {
-      document.querySelectorAll("[data-sonner-toast]").forEach((node) => {
+      document.querySelectorAll("[data-sonner-toast][data-type=error]").forEach((node) => {
         if (seen.has(node)) return;
         seen.add(node);
-        playSound(node.getAttribute("data-type") === "error" ? "fail" : "notice");
+        playSound("fail");
+      });
+    };
+    const offer = () => {
+      toast(txNow({ ru: "Включить звук новых сообщений?", en: "Turn on a sound for new messages?", kk: "Жаңа хабарлама дыбысын қосу керек пе?" }), {
+        duration: 12_000,
+        action: { label: txNow({ ru: "Включить", en: "Turn on", kk: "Қосу" }), onClick: () => { setSoundsEnabled(true); previewNotificationTone(soundPack()); } },
       });
     };
     const obs = new MutationObserver(scan);
     obs.observe(document.body, { childList: true, subtree: true });
-    return () => obs.disconnect();
+    window.addEventListener("vvvion-sounds-offer", offer);
+    return () => { obs.disconnect(); window.removeEventListener("vvvion-sounds-offer", offer); };
   }, []);
   return null;
 }

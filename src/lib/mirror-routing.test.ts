@@ -6,7 +6,6 @@ import { clientAddress, mirrorAuthRequest, mirrorContext, verifyMirror } from ".
 import { regionalDocument } from "./region-routing.ts";
 import { observeRegionHold, regionAccessHeld } from "./region-hold.server.ts";
 import { mirrorRedirect } from "./site-hosts.ts";
-// @ts-expect-error a JS helper of the test scripts
 import { testGeoDatabase, testIp } from "../../scripts/geoip-fixture.mjs";
 
 const secret = "test-only-secret-for-regional-mirror";

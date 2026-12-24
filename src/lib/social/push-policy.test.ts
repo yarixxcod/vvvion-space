@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { notificationNotes, isSoundPack, SOUND_PACKS } from "../notification-tones.ts";
+import { isSoundPack, SOUND_PACKS, toneOf, TONES_ORIGIN } from "../notification-tones.ts";
 import { clipText, mergePushSettings, PUSH_DEFAULTS, plainText, publicNotifyIcon, subCopy, subRef, subWindow, validPushPath, validPushToken } from "./push-policy.ts";
 
 test("push token length and control characters", () => {
@@ -45,22 +45,16 @@ test("push settings save the Calendar category without resetting untouched prefe
   assert.deepEqual(mergePushSettings(saved, { quietTo: 28 }), saved);
 });
 
-test("preserved and new notification tones are distinct, short and bounded", () => {
+test("preserved and new notification tones are distinct and pinned", () => {
   for (const name of ["soft", "glass", "wood", "pulse", "drop", "orbit", "dawn", "chime"]) assert.ok(isSoundPack(name));
   assert.equal(isSoundPack("not-a-tone"), false);
   assert.equal(isSoundPack(null), false);
-  const signatures: string[] = [];
-  for (const name of SOUND_PACKS) {
-    if (name === "soft") continue;
-    const normal = notificationNotes(name, false);
-    const fail = notificationNotes(name, true);
-    assert.notDeepEqual(normal, fail);
-    for (const note of [...normal, ...fail]) {
-      assert.ok(note.f >= 100 && note.f < 2000);
-      assert.ok(note.t >= 0 && note.t + note.d <= 0.5);
-      assert.ok(note.d > 0.018);
-    }
-    signatures.push(JSON.stringify(normal));
+  const files = SOUND_PACKS.flatMap((pack) => (["message", "ready", "fail"] as const).map((name) => toneOf(pack, name)));
+  assert.equal(new Set(files.map((file) => file.url)).size, SOUND_PACKS.length * 3);
+  for (const { url, gain } of files) {
+    assert.ok(url.startsWith(TONES_ORIGIN) && url.endsWith(".mp3"));
+    assert.ok(gain > 0.3 && gain < 1.5);
   }
-  assert.equal(new Set(signatures).size, signatures.length);
+  // The address names an exact version: a CDN may keep it forever and it cannot change under us.
+  assert.match(TONES_ORIGIN, /^https:\/\/cdn\.jsdelivr\.net\/npm\/[a-z-]+@\d+\.\d+\.\d+\//);
 });

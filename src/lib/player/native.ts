@@ -77,6 +77,24 @@ function artOf(cover: string | null): string | undefined {
   return undefined;
 }
 
+const itemOf = (track: Item) => ({
+  id: track.src,
+  url: track.src,
+  title: track.title || track.file,
+  artist: track.artist,
+  album: track.album,
+  artwork: artOf(track.cover),
+});
+
+/** Queue edits, speed and sound inside the app (4.0.6 and newer). Older apps get the queue again as a whole. */
+export const nativeTools = () => owns && appHas("playerTools");
+export const nativeInsert = (tracks: Item[], at: number) => window.VvvionApp?.insertTracks?.(tracks.map(itemOf), at);
+export const nativeMove = (from: number, to: number) => window.VvvionApp?.moveTrack?.(from, to);
+export const nativeRemove = (index: number) => window.VvvionApp?.removeTrack?.(index);
+export const nativeJump = (index: number) => window.VvvionApp?.jumpTo?.(index);
+export const nativeSpeed = (rate: number) => window.VvvionApp?.setSpeed?.(rate);
+export const nativeSound = (sound: { preset: string; even: boolean }) => window.VvvionApp?.setSound?.(sound);
+
 export function nativeAttach(): boolean {
   if (!nativeSupported()) return false;
   const state = window.VvvionApp?.getState?.();
@@ -92,14 +110,7 @@ export function nativeOpen(
   opts: { shuffle: boolean; repeat: "off" | "all" | "one"; autoplay: boolean; positionMs?: number },
 ): boolean {
   if (!nativeSupported() || !queue.length || !queue.every((track) => nativePlayable(track.src))) return false;
-  const items = queue.map((track) => ({
-    id: track.src,
-    url: track.src,
-    title: track.title || track.file,
-    artist: track.artist,
-    album: track.album,
-    artwork: artOf(track.cover),
-  }));
+  const items = queue.map(itemOf);
   const ok = window.VvvionApp?.setQueue?.(items, index, opts) === true;
   owns = ok;
   if (ok) last = window.VvvionApp?.getState?.() ?? last;

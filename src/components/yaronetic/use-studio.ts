@@ -51,6 +51,7 @@ import { listImageModels, listModels } from "@/lib/social/admin";
 import { getBearerToken } from "@/lib/auth/client";
 import { appNotify, messagePreviewOn, nativeShell } from "@/lib/app-bridge";
 import { plainText } from "@/lib/social/push-policy";
+import { playSound } from "@/lib/sounds";
 import { haptic } from "@/lib/haptic";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 
@@ -912,6 +913,7 @@ export function useStudio(
       const history = opts?.history ?? messagesRef.current;
       const now = Date.now();
       const shownName = cleanAssistantName(displayNameRef.current) || DEFAULT_NAME;
+      const sentAt = Date.now();
       const userMsg: ChatMessage = opts?.reuseUser ? { ...opts.reuseUser, praised: undefined } : {
         id: crypto.randomUUID(),
         role: "user",
@@ -1273,7 +1275,11 @@ export function useStudio(
           if (opts?.voice) voiceReply = { text: peelQuestionLike(acc).text, error: error || (stopped ? "Ответ прерван" : undefined) };
           if (document.visibilityState === "visible" && !stopped && !left) {
             if (error && !acc.trim() && !imageUrl) haptic("error");
-            else if (acc.trim() || imageUrl) haptic("success");
+            else if (acc.trim() || imageUrl) {
+              haptic("success");
+              // Only an answer that was worth waiting for: a quick one is already in front of the reader.
+              if (!opts?.voice && Date.now() - sentAt > 8_000) playSound("ready");
+            }
           }
         }
         if (liveRuns.current.get(chatId)?.asstId === asstId) liveRuns.current.delete(chatId);

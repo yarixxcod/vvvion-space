@@ -8,7 +8,10 @@ export function dropTags(src: string): void {
   for (const key of cache.keys()) {
     if (key.split("?")[0] === path) cache.delete(key);
   }
+  for (const fn of dropped) fn(src);
 }
+const dropped = new Set<(src: string) => void>();
+export const onTagsDropped = (fn: (src: string) => void) => { dropped.add(fn); };
 
 function stampMap(): Record<string, string> {
   if (typeof localStorage === "undefined") return {};
@@ -85,7 +88,9 @@ function mergeTech(base: MusicTags, extra: MusicTags): MusicTags {
 }
 
 async function read(src: string, name: string): Promise<MusicTags> {
-  const head = await pull(src, "bytes=0-524287");
+  // Most files say everything in the first part; a big cover or a long header asks for the rest.
+  let head = await pull(src, "bytes=0-131071");
+  if (head.length >= 131072 && (audioStart(head) > head.length || /\.(m4a|mp4|aac|flac|ogg|opus)$/i.test(name))) head = await pull(src, `bytes=0-${Math.min(1_500_000, Math.max(524_288, audioStart(head) + 65_536)) - 1}`);
   let tags = readTags(head);
   const span = audioStart(head);
   if (!hasTech(tags) && span > head.length - 16 && span < 40_000_000) {
@@ -109,7 +114,7 @@ async function read(src: string, name: string): Promise<MusicTags> {
 
 async function pull(src: string, range: string): Promise<Uint8Array> {
   const tail = range.startsWith("bytes=-");
-  const cap = tail ? 1_048_576 : 524_288;
+  const cap = tail ? 1_048_576 : Math.min(1_500_000, Number(/-(\d+)$/.exec(range)?.[1] ?? 0) - Number(/=(\d+)-/.exec(range)?.[1] ?? 0) + 1);
   const headers = src.startsWith("blob:") ? undefined : { Range: range, "cache-control": "no-cache" };
   const res = await fetch(src, { headers, credentials: "same-origin", cache: "no-store" });
   if (!res.ok && res.status !== 206) throw new Error("Теги не прочитались");

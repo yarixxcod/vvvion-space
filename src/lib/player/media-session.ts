@@ -1,59 +1,48 @@
 type Track = { title: string; artist?: string; album?: string; cover?: string | null };
 
-function artType(src: string) {
-  if (src.startsWith("data:image/png")) return "image/png";
-  if (src.startsWith("data:image/webp")) return "image/webp";
-  if (src.startsWith("data:image/gif")) return "image/gif";
-  return "image/jpeg";
-}
+const ready = () => typeof navigator !== "undefined" && "mediaSession" in navigator;
+let shown = "";
 
-export function syncMediaSession(t: Track | null, playing: boolean, pos: number, dur: number) {
-  if (typeof navigator === "undefined" || !("mediaSession" in navigator)) return;
-  const ms = navigator.mediaSession;
-  if (!t) {
-    ms.metadata = null;
-    ms.playbackState = "none";
+/** The picture is decoded again on every assignment, so the card is only replaced when it really changed. */
+export function syncMediaSession(track: Track | null, playing: boolean, position: number, duration: number, rate = 1) {
+  if (!ready()) return;
+  const session = navigator.mediaSession;
+  if (!track) {
+    shown = "";
+    session.metadata = null;
+    session.playbackState = "none";
     return;
   }
-  const cover = t.cover || "";
-  ms.metadata = new MediaMetadata({
-    title: t.title,
-    artist: t.artist || "",
-    album: t.album || "",
-    artwork: cover ? [{ src: cover, sizes: "512x512", type: artType(cover) }] : [],
-  });
-  ms.playbackState = playing ? "playing" : "paused";
-  try {
-    if (dur > 0) ms.setPositionState({ duration: dur, position: Math.min(Math.max(0, pos), dur), playbackRate: 1 });
-  } catch {
-    /* some browsers reject position before playback starts */
+  const cover = track.cover || "";
+  const card = [track.title, track.artist, track.album, cover.length, cover.slice(-24)].join("\u0001");
+  if (card !== shown) {
+    shown = card;
+    session.metadata = new MediaMetadata({
+      title: track.title,
+      artist: track.artist || "",
+      album: track.album || "",
+      artwork: cover ? [{ src: cover, sizes: "512x512", type: /^data:(image\/[a-z]+)/.exec(cover)?.[1] ?? "image/jpeg" }] : [],
+    });
   }
+  session.playbackState = playing ? "playing" : "paused";
+  try {
+    if (duration > 0) session.setPositionState({ duration, position: Math.min(Math.max(0, position), duration), playbackRate: rate });
+  } catch { /* some browsers reject a position before playback starts */ }
 }
 
-let handlersSet = false;
-export function initMediaSessionHandlers(api: {
-  play(): void;
-  pause(): void;
-  next(): void;
-  prev(): void;
-  seek(sec: number): void;
-  stop(): void;
-}) {
-  if (handlersSet || typeof navigator === "undefined" || !("mediaSession" in navigator)) return;
-  handlersSet = true;
-  const set = (action: MediaSessionAction, handler: MediaSessionActionHandler) => {
-    try {
-      navigator.mediaSession.setActionHandler(action, handler);
-    } catch {
-      /* this action is not supported here */
-    }
+let bound = false;
+export function initMediaSessionHandlers(api: { play(): void; pause(): void; next(): void; prev(): void; seek(seconds: number): void; shift(seconds: number): void; stop(): void }) {
+  if (bound || !ready()) return;
+  bound = true;
+  const on = (action: MediaSessionAction, handler: MediaSessionActionHandler) => {
+    try { navigator.mediaSession.setActionHandler(action, handler); } catch { /* this action is not supported here */ }
   };
-  set("play", () => api.play());
-  set("pause", () => api.pause());
-  set("nexttrack", () => api.next());
-  set("previoustrack", () => api.prev());
-  set("seekto", (detail) => {
-    if (typeof detail.seekTime === "number") api.seek(detail.seekTime);
-  });
-  set("stop", () => api.stop());
+  on("play", () => api.play());
+  on("pause", () => api.pause());
+  on("nexttrack", () => api.next());
+  on("previoustrack", () => api.prev());
+  on("seekto", (detail) => { if (typeof detail.seekTime === "number") api.seek(detail.seekTime); });
+  on("seekforward", (detail) => api.shift(detail.seekOffset || 10));
+  on("seekbackward", (detail) => api.shift(-(detail.seekOffset || 10)));
+  on("stop", () => api.stop());
 }

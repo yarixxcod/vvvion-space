@@ -22,15 +22,16 @@ import { ArtistNames } from "@/components/yaronetic/artist-card";
 import { FileBar } from "@/components/yaronetic/file-bar";
 import { FileEditor, type AudioPatch } from "@/components/yaronetic/file-editor";
 import { FileMenu, type FileAction } from "@/components/yaronetic/file-facts";
-import { openAlbum, forgetTrack } from "@/components/yaronetic/music-dock";
+import { forgetTrack, openAlbum, useTrackInfo } from "@/components/yaronetic/music-dock";
+import { musicActions } from "@/components/yaronetic/music-actions";
 import { PageLoader } from "@/components/yaronetic/page-loader";
 import { VerifyMailButton } from "@/components/yaronetic/verify-mail";
 import { UploadMeter, sizeLabel, type UploadView } from "@/components/yaronetic/upload-meter";
 import { compareFiles, matchQuery, type SortDir, type SortKey } from "@/lib/files/order";
 import { readUiLang, txNow, useLang, useTx } from "@/lib/lang";
 import { uiLocale } from "@/lib/ui-format";
-import { bumpFileStamp, dropTags, loadTags, withStamp } from "@/lib/music/load";
-import { coverUrl, isMusicFile, musicBits, type MusicTags } from "@/lib/music/tags";
+import { bumpFileStamp, dropTags, withStamp } from "@/lib/music/load";
+import { isMusicFile, musicBits } from "@/lib/music/tags";
 import { entryName, siblingName } from "@/lib/social/mega-plan";
 import { buyMega, dropMegaShare, getMega, listMegaFolders, makeMegaFolder, moveMega, peekMegaLink, removeMega, renameMega, shareMega, type MegaEntry, type MegaView } from "@/lib/social/mega";
 import { downloadMegaFile, finishMegaClient, MegaFinishError, megaAuthHeaders, megaFileUrl, confirmMegaStamp, stampMegaFile, uploadMegaFile } from "@/lib/social/mega-upload";
@@ -185,31 +186,14 @@ function TrackRow({
   onPick: () => void;
 }) {
   const tx = useTx();
-  const [tags, setTags] = useState<MusicTags | null>(null);
-  const [cover, setCover] = useState<string | null>(null);
-
-  useEffect(() => {
-    let dead = false;
-    setTags(null);
-    setCover(null);
-    void loadTags(src, name)
-      .then((parsed) => {
-        if (dead) return;
-        setTags(parsed);
-        setCover(coverUrl(parsed.cover));
-      })
-      .catch(() => undefined);
-    return () => {
-      dead = true;
-    };
-  }, [name, src]);
-
+  const { row, info: tags } = useTrackInfo(src, name);
+  const cover = tags?.cover ?? null;
   const title = tags?.title || name.replace(/\.[^.]+$/, "");
   const bits = musicBits(tags, bytes);
   const extra = bits || sizeLabel(bytes);
 
   return (
-    <li className="relative z-0 flex items-center gap-2 rounded-2xl border border-line bg-bg px-3 py-2">
+    <li ref={(node) => { row.current = node; }} className="relative z-0 flex items-center gap-2 rounded-2xl border border-line bg-bg px-3 py-2">
       <div className="flex min-w-0 flex-1 items-center gap-2.5">
         <span className="relative shrink-0">
           <button type="button" className="press block" onClick={onPlay} disabled={disabled}>
@@ -634,6 +618,7 @@ export function MegaDisk() {
 
   function fileActions(entry: MegaEntry): FileAction[] {
     const rows: FileAction[] = [
+      ...(entry.kind === "file" && view?.ready && isMusicFile(entry.name, entry.mime) ? musicActions({ src: href(entry.id), name: entry.name, bytes: entry.bytes }, tx) : []),
       {
         label: tx({ ru: "Поделиться", en: "Share", kk: "Бөлісу" }),
         icon: <Share2 className="size-4" />,

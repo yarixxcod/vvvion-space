@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { FolderOpen, Images } from "lucide-react";
 import { toast } from "sonner";
 import { pushBackLayer } from "@/lib/app-back";
+import { appVersionAtLeast } from "@/lib/desktop-shell";
 import { txNow, useTx } from "@/lib/lang";
 import { filesAccept, galleryAccept, PICK_MAX } from "@/lib/pick-files";
 import "./file-tile.css";
@@ -9,6 +10,8 @@ import "./file-tile.css";
 const isPhone = () => window.matchMedia("(pointer: coarse)").matches;
 /** iOS already asks "Photo library / Camera / Files" by itself. */
 const isApple = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+/** Since 4.0.5 the Android app asks with its own sheet (camera, photos, files), so a second question here is in the way. */
+const appAsks = () => appVersionAtLeast(4, 0, 5);
 const isPicker = (target: EventTarget | null): target is HTMLInputElement =>
   target instanceof HTMLInputElement && target.type === "file" && !target.disabled && !target.webkitdirectory && !target.hasAttribute("capture");
 
@@ -23,7 +26,7 @@ export function PickSheet() {
   useEffect(() => {
     const onClick = (event: MouseEvent) => {
       const target = event.target;
-      if (!isPicker(target) || passing.current === target || !isPhone() || isApple() || galleryAccept(target.accept) === null) return;
+      if (!isPicker(target) || passing.current === target || !isPhone() || isApple() || appAsks() || galleryAccept(target.accept) === null) return;
       event.preventDefault();
       setInput(target);
     };

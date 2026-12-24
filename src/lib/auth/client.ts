@@ -247,7 +247,7 @@ export async function signOut(redirectTo = "/"): Promise<void> {
           : Promise.resolve();
       void wipe.finally(() => {
         void navigator.serviceWorker?.controller?.postMessage({ type: "clear" });
-        void forgetLocalChats()
+        void Promise.all([forgetLocalChats(), import("@/lib/music/forget").then((music) => music.forgetMusicHere())])
           .catch(() => undefined)
           .finally(() => {
             window.location.href = redirectTo;

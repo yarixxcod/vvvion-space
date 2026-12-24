@@ -227,6 +227,7 @@ export default defineConfig(({ command, isPreview }) => ({
               "/fonts/**": { headers: { "cache-control": "public, max-age=31536000, immutable" } },
               "/gifts/**": { headers: { "cache-control": "public, max-age=31536000, immutable" } },
               "/games/**": { headers: { "cache-control": "public, max-age=31536000, immutable" } },
+              "/sounds/**": { headers: { "cache-control": "public, max-age=2592000" } },
               "/personas/**": { headers: { "cache-control": "public, max-age=604800" } },
             },
           }),

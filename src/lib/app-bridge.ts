@@ -70,6 +70,13 @@ type VvvionApp = {
   setShuffle?: (on: boolean) => void;
   updateMeta?: (meta: { index?: number; title?: string; artist?: string; album?: string; artwork?: string }) => void;
   getState?: () => import("@/lib/player/native").NativePlayerState | null;
+  /** Since 4.0.6, announced as the "playerTools" feature. */
+  insertTracks?: (items: { url: string; title?: string; artist?: string; album?: string; artwork?: string; id?: string }[], at: number) => void;
+  moveTrack?: (from: number, to: number) => void;
+  removeTrack?: (index: number) => void;
+  jumpTo?: (index: number) => void;
+  setSpeed?: (rate: number) => void;
+  setSound?: (sound: { preset: string; even: boolean }) => void;
   setWidgetCity?: (city: string) => void;
   openAppSettings?: () => void;
   checkForUpdates?: () => void;
