@@ -28,6 +28,7 @@ jobs:
           docker run -d --network vvvion-smoke --name smoke-web -p 127.0.0.1:18080:8080 \
             -e DATABASE_URL=postgresql://vvvion:smoke-only-password@smoke-db:5432/vvvion \
             -e BETTER_AUTH_SECRET=disposable-smoke-test-secret-not-for-production \
+            -e ALTCHA_HMAC_KEY=disposable-smoke-captcha-key-not-for-production \
             -e VV_NO_OUTBOUND=1 -e VVVION_SCHEDULER=1 \
             -e BETTER_AUTH_URL=http://127.0.0.1:18080 vvvion-smoke
           for n in {1..75}; do
@@ -57,7 +58,7 @@ jobs:
           node scripts/workspace-browser-smoke.mjs http://127.0.0.1:18080 > /tmp/ws.log 2>&1 || { grep -v '^ *at ' /tmp/ws.log | sed 's/\x1b\[[0-9;]*m//g' | grep -v '^ *$' | head -25 | cut -c1-300 | tr '\r\n' '  ' | sed 's/^/::error title=Workspaces::/'; exit 1; }
           node scripts/chat-dictation-browser-smoke.mjs http://127.0.0.1:18080 || { echo "::error::Dictation check failed"; exit 1; }
           failed=0
-          for check in chat-jump voice-themes; do
+          for check in chat-jump voice-themes account-player; do
             node "scripts/$check-browser-smoke.mjs" http://127.0.0.1:18080 > /tmp/check.log 2>&1 || { tr '\r\n' '  ' < /tmp/check.log | sed 's/\x1b\[[0-9;]*m//g' | cut -c1-900 | sed "s/^/::error title=$check::/"; failed=1; }
           done
           [ "$failed" = 0 ]
