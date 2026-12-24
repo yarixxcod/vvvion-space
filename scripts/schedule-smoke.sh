@@ -60,7 +60,8 @@ for host in vvvion.space rus.vvvion.space; do
     grep -qi "^content-encoding: *$kind" "$work/h" && grep -qi '^strict-transport-security: max-age=2592000' "$work/h" || fail "$host $kind: $(tr '\r\n' '  ' < "$work/h" | cut -c1-500)"
   done
 done
-css=$(curl -fsS "$site/?lang=ru" | grep -oE '/assets/[^"]+\.css' | head -1)
+css=/assets/$(docker exec smoke-web sh -c 'cd .output/public/assets && ls -S *.css' | sed -n 1p | tr -d '\r')
+[[ "$css" == *.css ]] || fail 'no style file in the image'
 via vvvion.space "$css" -H 'Accept-Encoding: gzip' -D "$work/h" -o "$work/css"
 grep -qi '^content-encoding: *gzip' "$work/h" || fail "css is not compressed: $(tr '\r\n' '  ' < "$work/h" | cut -c1-400)"
 curl -fsS "$site$css" -o "$work/plain"
