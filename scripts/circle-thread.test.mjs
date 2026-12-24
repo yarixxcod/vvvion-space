@@ -48,7 +48,7 @@ test("Circle pages preserve recent files, safely acknowledge writes, and keep pe
     if (id === "@/lib/stickers") return { stickerCode: () => null };
     if (id === "@/lib/screen/mark") return { postMark: (id) => "post:" + id, splitChat: (text) => ({ text, books: [], posts: [], mega: [], screen: [] }) };
     if (id === "@tanstack/react-start") return {
-      createServerFn: () => {
+      createServerOnlyFn: (fn) => fn, createServerFn: () => {
         let validate = (data) => data;
         const api = {
           middleware: () => api,

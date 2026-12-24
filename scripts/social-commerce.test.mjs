@@ -68,7 +68,7 @@ test("usernames resolve consistently across gifts, friends and transfers; self g
     };
     const sql = makeSql(db);
     const common = {
-      "@tanstack/react-start": { createServerFn: builder },
+      "@tanstack/react-start": { createServerOnlyFn: (fn) => fn, createServerFn: builder },
       "@tanstack/react-start/server": { setResponseStatus() {} },
       "@/lib/auth/middleware": { authMiddleware: {} },
       "@/lib/db": {
