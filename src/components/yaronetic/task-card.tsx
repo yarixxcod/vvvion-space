@@ -96,8 +96,14 @@ export function TaskCard({ id, onDone, onAsk, bare }: { id: string; onDone?: (ta
   const [open, setOpen] = useState<boolean | null>(null);
   const deliver = useRef(onDone);
   deliver.current = onDone;
-  const finished = task?.status === "done" ? task.rev : 0;
-  useEffect(() => { if (finished && task) deliver.current?.(task); if (finished) announceTasks(); /* eslint-disable-next-line react-hooks/exhaustive-deps -- once per finished revision */ }, [finished]);
+  const finished = task?.status === "done" ? task.rev : -1;
+  // `bare` is asked again after a late load of the history, so the result cannot stay outside the chat.
+  useEffect(() => {
+    if (finished < 0 || !task) return;
+    deliver.current?.(task);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- once per finished revision
+  }, [finished, bare]);
+  useEffect(() => { if (finished >= 0) announceTasks(); }, [finished]);
   if (missing) return bare ? <p className="tk-gone">{tx({ ru: "Ход этого задания больше не хранится.", en: "The record of this job is no longer kept.", kk: "Бұл тапсырманың барысы енді сақталмайды." })}</p> : null;
   if (!task) return <div className="tk-card tk-loading" role="status" aria-label={tx({ ru: "Загружаю задание", en: "Loading the job", kk: "Тапсырма жүктелуде" })} />;
 
