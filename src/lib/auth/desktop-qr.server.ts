@@ -43,7 +43,7 @@ export function desktopQrLogin() {
     },
     rateLimit: [
       { pathMatcher: (path) => path === "/desktop-qr/start", window: 60, max: 6 },
-      { pathMatcher: (path) => path === "/desktop-qr/poll", window: 60, max: 45 },
+      { pathMatcher: (path) => path === "/desktop-qr/poll", window: 60, max: 60 },
       { pathMatcher: (path) => ["/desktop-qr/inspect", "/desktop-qr/approve"].includes(path), window: 60, max: 15 },
     ],
     endpoints: {
@@ -94,30 +94,35 @@ export function desktopQrLogin() {
       }),
       desktopQrPoll: createAuthEndpoint("/desktop-qr/poll", { ...desktop, body: codeBody.extend({
         proof: codeField,
+        /** Hold the answer for a few seconds, so the computer signs in the moment the phone agrees. */
+        wait: z.boolean().optional(),
       }) }, async (ctx) => {
         windowsOrigin(ctx);
         if (await getAuthoritativeSessionFromCtx(ctx)) throw new APIError("CONFLICT");
         const sql = await getSql();
         const codeHash = digest(ctx.body.code);
         const proofHash = digest(ctx.body.proof);
+        const until = Date.now() + (ctx.body.wait ? 8_000 : 0);
+        ctx.setHeader("Cache-Control", "no-store");
         // Deletion and the source session check happen in one statement. Only
         // one Windows request may exchange this approval for a session.
-        const [approval] = await sql<{ user_id: string }>`
-          delete from desktop_qr_challenges as challenge using "session" as source
+        let approval: { user_id: string } | undefined;
+        for (;;) {
+          [approval] = await sql<{ user_id: string }>`
+            delete from desktop_qr_challenges as challenge using "session" as source
           where challenge.code_hash = ${codeHash} and challenge.proof_hash = ${proofHash}
             and challenge.expires_at > now() and challenge.approved_session_id = source.id
             and source."expiresAt" > now()
           returning source."userId" as user_id
         `;
-        ctx.setHeader("Cache-Control", "no-store");
-        if (!approval) {
+          if (approval) break;
           const [pending] = await sql`
             select 1 from desktop_qr_challenges
             where code_hash = ${codeHash} and proof_hash = ${proofHash} and expires_at > now()
-              and approved_session_id is null
           `;
           if (!pending) throw new APIError("NOT_FOUND");
-          return ctx.json({ status: "pending" });
+          if (Date.now() >= until || ctx.request?.signal.aborted) return ctx.json({ status: "pending" });
+          await new Promise((resolve) => setTimeout(resolve, 400));
         }
         const user = await ctx.context.internalAdapter.findUserById(approval.user_id);
         if (!user) throw new APIError("NOT_FOUND");

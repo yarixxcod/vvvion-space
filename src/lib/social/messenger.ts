@@ -1,6 +1,6 @@
 import { parseCircleReaction, type CircleReactionCount } from "@/lib/social/circle-reactions";
 import { peopleQuery, peopleLike } from "@/lib/social/people-query";
-import { createServerFn } from "@tanstack/react-start";
+import { createServerFn, createServerOnlyFn } from "@tanstack/react-start";
 import { getSql, withTransaction, type Sql } from "@/lib/db";
 import { lockCircleSend, lockCirclePair } from "./circle-send-policy.server";
 import { authMiddleware } from "@/lib/auth/middleware";
@@ -795,6 +795,55 @@ export function notifyCircleMessage(notificationsSql: Sql, roomId: string, from:
     .catch(() => undefined);
 }
 
+type OutMessage = { roomId: string; body: string; files: OutFile[]; replyToId: string | null };
+
+/** One way into a room for the site and for a reply typed in a phone notification. The caller has checked who is asking. */
+export const deliverRoomMessage = createServerOnlyFn(async (from: string, data: OutMessage): Promise<{ id: string; createdAt: string }> => {
+  try {
+    await assertActive(from);
+    const roomId = data.roomId;
+    const body = data.body;
+    const prepared = data.files.map((file) => ({
+      name: file.name,
+      ...decodeFile(file.data, file.mime),
+      mime: file.mime,
+    }));
+    const notificationsSql = await getSql();
+    const sent = await withTransaction(async (sql) => {
+      const room = await assertWritableRoom(sql, roomId, from);
+      await lockCircleSend(sql, from, { files: prepared.length });
+      await lockWritableRoom(sql, roomId, from);
+      if (data.replyToId) {
+        const quote = await sql<{ id: string }>`
+          select m.id from room_messages m
+          where m.id = ${data.replyToId} and m.room_id = ${roomId}
+            and not exists (select 1 from circle_hidden_messages h where h.user_id = ${from} and h.message_id = m.id)
+          for key share of m
+        `;
+        if (!quote.length) throw new Error("Сообщение для ответа не найдено");
+      }
+      const id = crypto.randomUUID();
+      const created = await sql<{ created_at: string }>`
+        insert into room_messages (id, room_id, user_id, body, reply_to_id, created_at)
+        values (${id}, ${roomId}, ${from}, ${body}, ${data.replyToId}, clock_timestamp())
+        returning created_at::text as created_at
+      `;
+      for (const file of prepared) {
+        await sql`
+          insert into room_files (id, room_id, message_id, user_id, name, mime, size, data)
+          values (${crypto.randomUUID()}, ${roomId}, ${id}, ${from}, ${file.name}, ${file.mime}, ${file.size}, ${file.b64})
+        `;
+      }
+      await sql`update rooms set updated_at = greatest(updated_at, ${created[0].created_at}::timestamptz) where id = ${roomId}`;
+      return { id, createdAt: created[0].created_at, kind: room.kind };
+    });
+    notifyCircleMessage(notificationsSql, roomId, from, body, sent.kind, prepared.length > 0);
+    return { id: sent.id, createdAt: sent.createdAt };
+  } catch (err) {
+    fail(err);
+  }
+});
+
 export const sendRoomMessage = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: unknown) => {
@@ -816,52 +865,7 @@ export const sendRoomMessage = createServerFn({ method: "POST" })
     const replyToId = raw.replyToId == null ? null : asId(raw.replyToId, "Сообщение для ответа не найдено");
     return { roomId, body, files, replyToId };
   })
-  .handler(async ({ context, data }): Promise<{ id: string; createdAt: string }> => {
-    try {
-      await assertActive(context.userId);
-      const roomId = data.roomId;
-      const from = context.userId;
-      const body = data.body;
-      const prepared = data.files.map((file) => ({
-        name: file.name,
-        ...decodeFile(file.data, file.mime),
-        mime: file.mime,
-      }));
-      const notificationsSql = await getSql();
-      const sent = await withTransaction(async (sql) => {
-        const room = await assertWritableRoom(sql, roomId, from);
-        await lockCircleSend(sql, from, { files: prepared.length });
-        await lockWritableRoom(sql, roomId, from);
-        if (data.replyToId) {
-          const quote = await sql<{ id: string }>`
-            select m.id from room_messages m
-            where m.id = ${data.replyToId} and m.room_id = ${roomId}
-              and not exists (select 1 from circle_hidden_messages h where h.user_id = ${from} and h.message_id = m.id)
-            for key share of m
-          `;
-          if (!quote.length) throw new Error("Сообщение для ответа не найдено");
-        }
-        const id = crypto.randomUUID();
-        const created = await sql<{ created_at: string }>`
-          insert into room_messages (id, room_id, user_id, body, reply_to_id, created_at)
-          values (${id}, ${roomId}, ${from}, ${body}, ${data.replyToId}, clock_timestamp())
-          returning created_at::text as created_at
-        `;
-        for (const file of prepared) {
-          await sql`
-            insert into room_files (id, room_id, message_id, user_id, name, mime, size, data)
-            values (${crypto.randomUUID()}, ${roomId}, ${id}, ${from}, ${file.name}, ${file.mime}, ${file.size}, ${file.b64})
-          `;
-        }
-        await sql`update rooms set updated_at = greatest(updated_at, ${created[0].created_at}::timestamptz) where id = ${roomId}`;
-        return { id, createdAt: created[0].created_at, kind: room.kind };
-      });
-      notifyCircleMessage(notificationsSql, roomId, from, body, sent.kind, prepared.length > 0);
-      return { id: sent.id, createdAt: sent.createdAt };
-    } catch (err) {
-      fail(err);
-    }
-  });
+  .handler(async ({ context, data }): Promise<{ id: string; createdAt: string }> => deliverRoomMessage(context.userId, data));
 
 export const sendFromPlace = createServerFn({ method: "POST" })
   .middleware([authMiddleware])

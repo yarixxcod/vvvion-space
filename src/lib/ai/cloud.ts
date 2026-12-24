@@ -316,6 +316,35 @@ export const deleteAllCloudChats = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
+/** Adds a question typed outside the open page, with an empty reply that finishCloudReply will fill in. */
+export async function startCloudReply(userId: string, chatId: string, text: string) {
+  if (!/^[A-Za-z0-9-]{8,80}$/.test(chatId)) return { state: "missing" as const };
+  return withTransaction(async (sql) => {
+    const [row] = await sql<{ messages: unknown }>`
+      select messages from saved_chats where id = ${chatId} and user_id = ${userId} for update
+    `;
+    if (!row) return { state: "missing" as const };
+    const messages = parseMessages(row.messages);
+    const now = Date.now();
+    const last = messages.at(-1);
+    // A reply that is still being written; one that stopped long ago no longer counts.
+    if (last?.live && now - last.createdAt < 5 * 60_000) return { state: "busy" as const };
+    const model = [...messages].reverse().find((item) => item.role === "assistant" && item.model)?.model;
+    if (!model) return { state: "missing" as const };
+    const label = [...messages].reverse().find((item) => item.role === "assistant" && item.model === model)?.modelLabel;
+    const question: ChatMessage = { id: crypto.randomUUID(), role: "user", content: text, createdAt: now };
+    const reply: ChatMessage = { id: crypto.randomUUID(), role: "assistant", content: "", createdAt: now + 1, model, live: true, ...(label ? { modelLabel: label } : {}) };
+    const next = [...messages, question, reply];
+    const serialized = JSON.stringify(next);
+    if (!fitsCloudChat(next, serialized)) return { state: "full" as const };
+    await sql`update saved_chats set messages = ${serialized}::jsonb, updated_at = greatest(updated_at, now()) where id = ${chatId} and user_id = ${userId}`;
+    return {
+      state: "ready" as const, model, messageId: reply.id,
+      history: [...messages, question].filter((item) => item.content.trim() && !item.error).slice(-31).map(({ role, content }) => ({ role, content })),
+    };
+  });
+}
+
 export async function finishCloudReply(
   userId: string,
   chatId: string,

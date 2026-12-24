@@ -270,6 +270,8 @@ export async function sendPush(
     group?: string;
     kind?: string;
     actions?: { title: string; url: string }[];
+    /** The app may show an answer field right in the notification. */
+    reply?: boolean;
   },
   options?: { ignoreQuiet?: boolean },
 ) {
@@ -325,6 +327,7 @@ async function sendAndroidPush(
   if (icon) data.icon = icon;
   if (note) data.kind = note;
   if (group) data.group = group;
+  if (payload.reply) data.reply = "1";
   const actions = payload.actions
     ?.slice(0, 2)
     .flatMap((item) => {
@@ -401,6 +404,7 @@ export async function pushRoomMessage(roomId: string, fromUserId: string, body: 
         preview: settings.preview ? text : undefined,
         ts: Date.now(),
         icon,
+        reply: true,
         url: `/messages/${roomId}`,
       });
     }),
@@ -433,6 +437,7 @@ export async function pushAiReady(
     body: "Ответ готов",
     preview: preview || undefined,
     ts: Date.now(),
+    reply: true,
     url: `/?chat=${chatId}`,
   });
 }

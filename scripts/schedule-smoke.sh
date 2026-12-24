@@ -47,6 +47,9 @@ font=/fonts/$(basename "$(ls public/fonts/*.woff2 | head -1)")
 [[ $(cache /fonts/no-such-font.woff2) != *immutable* ]] || echo '::warning::A missing font gets the long cache'
 [[ $(cache /) != *immutable* ]] || fail 'the page itself must not be cached'
 
+# A reply from a phone notification needs an account; a stranger gets nothing.
+[[ $(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'content-type: application/json' -H 'x-vvvion-app: 1' -H "origin: $site" -H 'idempotency-key: smoke-reply-1' -d '{"url":"/messages/room-12345","text":"hi"}' "$site/api/mobile/v1/reply") == 401 ]] || fail 'reply without an account'
+
 work=$(mktemp -d)
 printf '{\n\tlocal_certs\n\tskip_install_trust\n}\n\nvvvion.space {\n\treverse_proxy 127.0.0.1:18080\n}\n\nrus.vvvion.space {\n\treverse_proxy 127.0.0.1:18080\n}\n' > "$work/old"
 python3 -I scripts/caddy-speed.py "$work/old" "$work/Caddyfile"
