@@ -72,6 +72,9 @@ try {
   const width = await page.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);
   assert.ok(width[0] <= width[1], `no sideways scroll: ${width}`);
   assert.deepEqual(problems, []);
+} catch (error) {
+  const seen = await browser.contexts()[0]?.pages()[0]?.evaluate(() => `${location.href} | ${document.body.innerText.replace(/\s+/g, " ").slice(0, 500)}`).catch(() => "");
+  throw new Error(`${String(error?.message ?? error).split("\n")[0]} | ${seen}`);
 } finally {
   await browser.close();
   sql("delete from \"user\" where id = 'smoke-agent'");
