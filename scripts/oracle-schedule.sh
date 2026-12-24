@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
-# Build the tested arena, crypto and GitHub releases version and update only the existing Oracle web service.
+# Build the tested release with built-in timers and Caddy compression and update only the existing Oracle web service.
 set -Eeuo pipefail
 [[ $EUID == 0 && $(hostname -s) == vvvion-amd-micro && $(uname -m) == x86_64 && $# == 0 ]] ||
   { echo 'Запусти на VPS сайта от root, без аргументов.'; exit 1; }
 umask 077
-expected_release=4857ae60ae4c7f2fe6cb7cd18b7759bf86d90cd9
+expected_release=2aa25f1aa2c9fbfbc55a5262db754125f1d78066
 # Releases this one was built on top of. Anything else is newer or unknown and is never overwritten.
 known=(
+  4857ae60ae4c7f2fe6cb7cd18b7759bf86d90cd9
   c06185f8a13f60abdc2ceea8a629bf185ec0a278
   8c8a39d356efdff732c555f4857deaec70f2e2df
   cc9639deea9f38b30a5ba051a1d1573587ba5b54
@@ -18,10 +19,11 @@ live_ref() {
     python3 -c 'import json,sys; j=json.load(sys.stdin); assert j.get("ok") is True and j.get("db") is True; print(j.get("commit",""))'
 }
 current=$(live_ref)
-if [[ "$current" == "$expected_release" ]]; then echo "VVVION_WEB_LIVE=$current"; exit 0; fi
+site_ready=0
+if [[ "$current" == "$expected_release" ]]; then site_ready=1; echo "VVVION_WEB_LIVE=$current"; fi
 previous=""
 for item in "${known[@]}"; do if [[ "$current" == "$item" ]]; then previous=$item; fi; done
-[[ -n "$previous" ]] ||
+[[ -n "$previous" ]] || (( site_ready )) ||
   { echo "На сайте другой коммит: ${current:-неизвестен}. Ничего не изменено, пришли эту строку."; exit 1; }
 docker buildx version >/dev/null ||
   { echo 'Buildx не найден; ничего не изменено'; exit 1; }
@@ -42,7 +44,7 @@ env_file=/srv/vvvion/.env
 [[ -f "$env_file" && ! -L "$env_file" ]]
 if grep -Eq '^GITHUB_RELEASES_TOKEN=.+' "$env_file"; then
   echo 'Ключ GitHub для релизов уже есть.'
-elif [[ -t 0 ]]; then
+elif (( ! site_ready )) && [[ -t 0 ]]; then
   for attempt in 1 2 3; do
     printf 'Вставь ключ GitHub и нажми Enter (символы не видны). Без ключа просто Enter: '
     IFS= read -rs github_token || github_token=""
@@ -57,6 +59,7 @@ sha=$expected_release
 tag="vvvion-local:sha-$sha"
 builder="vvvion-local-$$"
 root=$(docker info --format '{{.DockerRootDir}}')
+if (( ! site_ready )); then
 for path in "$root" /tmp /var/lib/containerd; do
   [[ -d "$path" ]] || continue
   free=$(df -Pk -- "$path" | awk 'END{print $4}')
@@ -65,6 +68,7 @@ for path in "$root" /tmp /var/lib/containerd; do
 done
 awk '/^SwapFree:/ {ok=($2 >= 4194304)} END {exit !ok}' /proc/meminfo ||
   { echo 'Нужно минимум 4 ГиБ свободного swap'; exit 1; }
+fi
 
 w=$(mktemp -d)
 builder_created=0
@@ -81,6 +85,7 @@ GIT_TERMINAL_PROMPT=0 git -C "$w/src" -c credential.helper= -c http.followRedire
 test "$(git -C "$w/src" rev-parse FETCH_HEAD)" = "$sha"
 git -C "$w/src" checkout -q --detach FETCH_HEAD
 
+if (( ! site_ready )); then
 if ! docker image inspect "$tag" >/dev/null 2>&1; then
   docker buildx create --name "$builder" --driver docker-container \
     --buildkitd-config "$w/buildkit.toml" \
@@ -148,6 +153,7 @@ probe_id=$(docker run -d --name "$probe" --network none \\
     test -s migrations/0101_provider_health.sql
     test -s migrations/0102_fx_and_mcp_tools.sql
     test -s migrations/0103_arena_wallets_releases.sql
+    test -s migrations/0104_scheduled_jobs.sql
     d=/app/node_modules/@electric-sql/pglite/dist
     out=/app/.output/server/_libs
     mkdir -p "$out"
@@ -281,9 +287,33 @@ TOKEN_SAVE
     echo 'Ключ записан, но сервис web его не видит. Сайт обновится, пришли мне эту строку.'
   fi
 fi
+# One line switches the timers on. The old version ignores it, so a rollback needs no change here.
+python3 - "$env_file" <<'TIMERS_SAVE'
+import os, re, sys, tempfile
+from pathlib import Path
+p = Path(sys.argv[1])
+st = p.stat()
+data = p.read_bytes()
+if not re.search(rb"(?m)^VVVION_SCHEDULER=", data):
+    fd, name = tempfile.mkstemp(prefix=".env.timers.", dir=str(p.parent))
+    try:
+        with os.fdopen(fd, "wb") as f:
+            os.fchown(f.fileno(), st.st_uid, st.st_gid)
+            os.fchmod(f.fileno(), 0o600)
+            f.write(data + (b"\n" if data and not data.endswith(b"\n") else b"") + b"VVVION_SCHEDULER=1\n")
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(name, p)
+    finally:
+        if os.path.exists(name): os.unlink(name)
+TIMERS_SAVE
+(cd /srv/vvvion && docker compose --env-file /dev/null -p vvvion-oracle -f compose-oracle.yml config --format json) |
+  python3 -c 'import json,sys; sys.exit(json.load(sys.stdin)["services"]["web"].get("environment",{}).get("VVVION_SCHEDULER") != "1")' ||
+  { echo 'Таймеры не дошли из .env до сервиса web. Сайт не переключён, пришли эту строку.'; exit 1; }
 bash "$f" "$sha" "$image"
 [[ $(live_ref) == "$sha" ]]
-echo "VVVION_WEB_LIVE=$sha"
+fi
+(( site_ready )) || echo "VVVION_WEB_LIVE=$sha"
 if curl -fsS --retry 1 --max-time 15 https://rus.vvvion.space/api/health |
     python3 -c 'import json,sys; d=json.load(sys.stdin); assert d.get("ok") is True and d.get("db") is True and d.get("commit")==sys.argv[1]' "$sha" &&
    curl -fsS --retry 1 --max-time 15 https://rus.vvvion.space/forge -o "$w/forge-mirror.html" &&
@@ -292,3 +322,25 @@ if curl -fsS --retry 1 --max-time 15 https://rus.vvvion.space/api/health |
 else
   echo 'Основной сайт обновлён; зеркало пока не подтвердило новый Forge.'
 fi
+
+echo 'Настраиваю сжатие и HSTS в Caddy…'
+caddy_ok=1
+bash "$w/src/scripts/vps-caddy-speed.sh" || { caddy_ok=0; echo 'Сайт обновлён, но Caddy остался прежним. Пришли вывод выше.'; }
+
+echo 'Жду первый запуск задач по расписанию (до 3 минут)…'
+timers=0
+for n in {1..36}; do
+  if [[ $(docker logs vvvion-oracle-web-1 2>&1 | grep -Fc '[jobs] timers are running') -ge 1 ]]; then timers=1; break; fi
+  sleep 5
+done
+if (( timers )); then echo 'VVVION_TIMERS_OK'; else
+  echo 'Задачи пока не отметились. Последние строки журнала:'
+  docker logs --tail 200 vvvion-oracle-web-1 2>&1 | grep -F '[jobs]' | tail -n 5 || :
+fi
+font=$(basename -- "$(ls "$w"/src/public/fonts/*.woff2 | head -n 1)")
+if curl --noproxy '*' -fsS --max-time 15 --resolve vvvion.space:443:127.0.0.1 -o /dev/null -D "$w/font-headers" "https://vvvion.space/fonts/$font" && grep -qi '^cache-control:.*immutable' "$w/font-headers"; then
+  echo 'VVVION_FONT_CACHE_OK'
+else
+  echo 'Кеш шрифтов не подтвердился.'
+fi
+if (( caddy_ok && timers )); then echo 'ГОТОВО'; fi
