@@ -56,7 +56,11 @@ python3 -I scripts/caddy-speed.py "$work/old" "$work/Caddyfile"
 docker run --rm -v "$work:/etc/caddy:ro" caddy:2.6 caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile > "$work/log" 2>&1 || fail "Caddy 2.6: $(tail -c 400 "$work/log")"
 docker run -d --name smoke-caddy --network host -v "$work:/etc/caddy:ro" caddy:2 >/dev/null
 via() { curl --noproxy '*' --resolve "$1:443:127.0.0.1" -ksS --max-time 15 "${@:3}" "https://$1$2"; }
-for n in {1..30}; do via vvvion.space /api/health -f >/dev/null 2>&1 && break; sleep 1; done
+for n in {1..60}; do
+  via vvvion.space /api/health -f >/dev/null 2>&1 && break
+  (( n < 60 )) || fail "Caddy did not start: $(docker logs --tail 5 smoke-caddy 2>&1 | tr '\n' ' ' | cut -c1-600)"
+  sleep 1
+done
 for host in vvvion.space rus.vvvion.space; do
   for kind in gzip zstd; do
     via "$host" '/?lang=ru' -H "Accept-Encoding: $kind" -D "$work/h" -o "$work/page"

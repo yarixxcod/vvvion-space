@@ -53,7 +53,7 @@ const MOBILE_READ_PATHS = new Set([
   "/apps/widgets", "/bank", "/config", "/disk", "/feed", "/me", "/models",
   "/play/books", "/services", "/shop", "/sync",
 ]);
-const MOBILE_WRITE_PATHS = new Set(["/chat", "/chat/stop", "/connect/config"]);
+const MOBILE_WRITE_PATHS = new Set(["/chat", "/chat/stop", "/connect/config", "/reply"]);
 const PREFIX = "/api/mobile/v1";
 const UUID_PATH = "[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}";
 const BOOK_COVER = new RegExp(`^/play/books/${UUID_PATH}/cover$`);

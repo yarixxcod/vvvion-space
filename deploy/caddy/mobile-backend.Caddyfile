@@ -32,7 +32,7 @@ backend.vvvion.space {
 	}
 	@write {
 		method POST
-		path_regexp vvvion_mobile_write ^/api/mobile/v1/(chat|chat/stop|connect/config|feed/[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}/(comments|like))$
+		path_regexp vvvion_mobile_write ^/api/mobile/v1/(chat|chat/stop|connect/config|reply|feed/[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}/(comments|like))$
 	}
 
 	handle @read {

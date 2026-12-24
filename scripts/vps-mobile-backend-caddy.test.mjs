@@ -18,7 +18,7 @@ test("edge and application permit the same tested mobile routes and HTTP methods
   const prefix = "/api/mobile/v1";
   const paths = [
     ...["apps/widgets","bank","config","disk","feed","me","models","play/books","services","shop","sync",
-      "chat","chat/stop","connect/status","connect/config","connect/status/","feed/x/comments",
+      "chat","chat/stop","reply","connect/status","connect/config","connect/status/","feed/x/comments",
       "feed/" + uid + "/like", "feed/" + uid + "/comments", "feed/" + uid + "/like/extra",
       "play/books/" + uid + "/cover", "play/books/no-id/cover"].map((path) => prefix + "/" + path),
     "/api/auth/get-session","/api/health","/v1/models","/api/cron/cryptopay-reconcile","/api/backup/manifest","/",
