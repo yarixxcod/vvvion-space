@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
-# Build the tested release with built-in timers and Caddy compression and update only the existing Oracle web service.
+# Build the tested release for Android 4.0.5, with built-in timers and Caddy compression and update only the existing Oracle web service.
 set -Eeuo pipefail
 [[ $EUID == 0 && $(hostname -s) == vvvion-amd-micro && $(uname -m) == x86_64 && $# == 0 ]] ||
   { echo 'Запусти на VPS сайта от root, без аргументов.'; exit 1; }
 umask 077
-expected_release=2aa25f1aa2c9fbfbc55a5262db754125f1d78066
+expected_release=c1013bacde92c7ebc08e6e9bb97e3f0575264cf5
 # Releases this one was built on top of. Anything else is newer or unknown and is never overwritten.
 known=(
+  2aa25f1aa2c9fbfbc55a5262db754125f1d78066
   4857ae60ae4c7f2fe6cb7cd18b7759bf86d90cd9
   c06185f8a13f60abdc2ceea8a629bf185ec0a278
   8c8a39d356efdff732c555f4857deaec70f2e2df
