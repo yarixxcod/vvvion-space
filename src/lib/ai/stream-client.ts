@@ -106,8 +106,6 @@ export async function streamChat(payload: StreamPayload, handlers: Handlers): Pr
         : `Не удалось выполнить запрос (${res.status}).`;
     }
 
-    const trace = res.headers.get("x-vercel-id");
-    if (res.status === 403 && !res.headers.has("x-vvvion-chat") && trace && /^[a-zA-Z0-9:_.-]{1,160}$/.test(trace)) message += ` Код запроса: ${trace}`;
     if (quota) throw new FreeChatQuotaError(quota, message);
     if (transient) throw new ChatProviderFailure(transient, message);
     throw new Error(message);

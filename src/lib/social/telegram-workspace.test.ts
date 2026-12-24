@@ -47,7 +47,6 @@ registerHooks({
         'export const loadAccess=async id=>{const [r]=await globalThis.__tgSql.query("select role,banned_at from members where user_id=$1",[id]);return {role:r?.role||"member",banned:!!r?.banned_at};};',
       "@/lib/ai/proxy.server":
         'export const completeTelegramChat=async(id,model,history)=>{globalThis.__tgCalls++;if(globalThis.__tgFail)throw new Error("Провайдер недоступен");return "Ответ "+history.at(-1).content;};',
-      "@vercel/functions": 'export const waitUntil=()=>{throw new Error("local test");};',
     };
     if (mocks[specifier])
       return {
@@ -99,7 +98,12 @@ globalThis.fetch = async (input: any, init: any) => {
           : true,
   });
 };
-const { handleTelegram, diagnoseBot, repairBot } = await import("./telegram.server.ts");
+const { handleTelegram: receive, telegramIdle, diagnoseBot, repairBot } = await import("./telegram.server.ts");
+const handleTelegram = async (request: Request) => {
+  const response = await receive(request);
+  await telegramIdle();
+  return response;
+};
 const { workspaceAction } = await import("./telegram-workspace.server.ts");
 const request = (update: unknown, secret = "test-secret") =>
   new Request("https://vvvion.space/api/telegram", {

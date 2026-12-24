@@ -1,6 +1,5 @@
 node_modules
 .output
-.vercel
 .git
 screenshots
 artifacts

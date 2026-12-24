@@ -352,7 +352,6 @@ test("real chat handler routes contextual photo, generation and web through boun
         return Response.json({ data: [{ b64_json: "a".repeat(160) }] });
       },
     },
-    "@vercel/functions": { waitUntil() {} },
   });
   const run = async (texts, agent, more = {}, verified) => {
     const res = await chat.handleChat(new Request("http://localhost/api/chat", {

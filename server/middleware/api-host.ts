@@ -9,7 +9,6 @@ function requestHosts(event: ApiHostEvent): Array<string | null | undefined> {
   const headers = event.req.headers;
   return [
     headers.get("x-forwarded-host"),
-    headers.get("x-vercel-forwarded-host"),
     headers.get("host"),
     event.url?.host,
     event.url?.href,

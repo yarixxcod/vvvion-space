@@ -16,7 +16,6 @@ export function trustedRateIp(request: Request) {
   // The Oracle container is loopback-published behind Caddy, which overwrites
   // this header. Never enable this mode on a directly reachable app port.
   if (process.env.ORACLE_GEOIP_DB) return canonicalIp(request.headers.get("x-vvvion-client-ip") ?? "");
-  if (process.env.VERCEL === "1") return canonicalIp(request.headers.get("x-vercel-forwarded-for") ?? "");
   return null;
 }
 

@@ -111,7 +111,7 @@ const LOCAL_DEV_ORIGINS: string[] = [
   "http://127.0.0.1:8080",
   "http://[::1]:8080",
 ];
-const PRODUCT_HOSTS = ["vvvion.space", "www.vvvion.space", MIRROR_HOST, "vvvion-space.grok.me", "vvvion-space-ngfg.vercel.app"];
+const PRODUCT_HOSTS = ["vvvion.space", "www.vvvion.space", MIRROR_HOST, "vvvion-space.grok.me"];
 const PRODUCT_ORIGINS = PRODUCT_HOSTS.map((host) => `https://${host}`);
 
 function hostOf(url: string | undefined): string | undefined {
@@ -136,7 +136,9 @@ const baseURL = {
     ...PRODUCT_HOSTS,
     ...(explicitHost ? [explicitHost] : []),
   ],
-  protocol: "auto" as const,
+  // TLS ends in Caddy, so the request itself always looks like http. The public address names
+  // the scheme; a forwarded header is never trusted for it.
+  protocol: explicitBaseURL?.startsWith("https://") ? "https" as const : "auto" as const,
   fallback: explicitBaseURL ?? "http://localhost:8080",
 };
 
@@ -172,11 +174,29 @@ const database = databaseUrl
 /** Session token cookie name — also read by the live-preview popup completion page. */
 export const SESSION_TOKEN_COOKIE = "__Host-grok-auth.session_token";
 
+/**
+ * The broker only knows `/api/auth/oauth2/callback/<id>`. Better Auth 1.7 moved the callback to
+ * `/callback/<id>`, so the registered address is kept here and mapped back in `routes/api/auth/$.ts`.
+ */
+function withLegacyCallback<P extends ReturnType<typeof genericOAuth>>(plugin: P): P {
+  const init = plugin.init;
+  return {
+    ...plugin,
+    init: async (ctx: Parameters<typeof init>[0]) => {
+      const result = await init(ctx);
+      for (const provider of result.context.socialProviders) {
+        if (GROK_PROVIDERS.some((item) => item.providerId === provider.id)) provider.callbackPath = `/oauth2/callback/${provider.id}`;
+      }
+      return result;
+    },
+  };
+}
+
 // Built separately so the `betterAuth({...})` call stays easy to edit without
 // breaking brackets (models often trip on the conditional plugin spread).
 const directGoogle = googleConfig(authConfigured);
 const grokOAuthPlugin = authConfigured
-  ? genericOAuth({
+  ? withLegacyCallback(genericOAuth({
       config: GROK_PROVIDERS.map(({ providerId, idp }) => ({
         providerId,
         clientId: grokClientId as string,
@@ -187,6 +207,9 @@ const grokOAuthPlugin = authConfigured
         tokenUrl: grokTokenUrl,
         userInfoUrl: grokUserInfoUrl,
         scopes: ["openid", "profile", "email"],
+        // As before 1.7: accounts are keyed by the broker's subject, and its client has no PKCE.
+        accountSubject: ({ profile }: { profile: { sub?: string | number | null; id?: string | number | null } }) => profile.sub ?? profile.id ?? "",
+        pkce: false,
         // The closed pilot must not change legacy broker sign-up. Once
         // public Google is active, new users take the mailbox challenge.
         disableSignUp: idp === "google" && directGoogle?.audience.mode === "public",
@@ -197,7 +220,7 @@ const grokOAuthPlugin = authConfigured
         // and can pick (or switch) which account to sign in with.
         authorizationUrlParams: { idp, prompt: "login" },
       })),
-    })
+    }))
   : null;
 
 export const auth = betterAuth({

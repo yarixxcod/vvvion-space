@@ -13,7 +13,7 @@ function config() {
   const secret = process.env.MIRROR_PROXY_SECRET;
   if (process.env.REGIONAL_MIRROR_ENABLED !== "true" ||
       process.env.GEO_REDIRECT_ENABLED !== "true" || !secret || secret.length < 32 ||
-      (!process.env.ORACLE_GEOIP_DB && process.env.VERCEL_ENV !== "production")) return null;
+      !process.env.ORACLE_GEOIP_DB) return null;
   return secret;
 }
 
@@ -42,7 +42,7 @@ function cookie(evidence: Evidence | null, secret: string): string {
 
 async function observation(headers: Headers): Promise<Observation> {
   const db = process.env.ORACLE_GEOIP_DB;
-  const raw = db ? await oracleCountry(headers, db) : headers.get("x-vercel-ip-country");
+  const raw = db ? await oracleCountry(headers, db) : undefined;
   const country = raw?.trim().toUpperCase();
   if (!country || !/^[A-Z]{2}$/.test(country) || /^(XX|ZZ|AP|EU|UN)$/.test(country)) return "unknown";
   return mirrorRedirect({ enabled: true, country, host: MAIN_HOST, countries: process.env.REGIONAL_COUNTRIES })

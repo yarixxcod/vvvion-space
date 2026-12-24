@@ -1,4 +1,3 @@
-import { waitUntil } from "@vercel/functions";
 import { getSql } from "@/lib/db";
 import { observeProviderUsage } from "./provider-usage-observer";
 import { headerLatencyBuckets, providerErrorCode } from "./provider-usage";
@@ -25,10 +24,9 @@ function scheduleAnalytics(write: () => Promise<void>) {
   // Do not let an unhealthy analytics DB bottleneck live responses or queue endlessly.
   if (analyticsPending >= maxPendingAnalytics) return;
   analyticsPending++;
-  const pending = write().catch(() => {
+  void write().catch(() => {
     /* Analytics failure must not interrupt an answer. */
   }).finally(() => { analyticsPending--; });
-  try { waitUntil(pending); } catch { /* self-hosted runtimes lack a request context */ }
 }
 
 async function recordAttempt(tag: ProviderUsageTag, bucket: string, ok: boolean, elapsed: number, receivedHeaders: boolean, code: string | null) {

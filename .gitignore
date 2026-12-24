@@ -1,5 +1,4 @@
 node_modules/
-.vercel/
 .data/
 .bin/
 screenshots/
@@ -15,7 +14,6 @@ artifacts/
 attachments/env.txt
 attachments/*firebase-adminsdk*.json
 **/firebase-admin.json
-.vercel
 .env*
 
 # Android build outputs and private configuration

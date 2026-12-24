@@ -1,7 +1,7 @@
 import { definePlugin } from "nitro";
 
 export default definePlugin(() => {
-  if (process.env.VERCEL || !process.env.DATABASE_URL) return;
+  if (!process.env.DATABASE_URL) return;
   let busy = false;
   const sweep = () => {
     if (busy) return;

@@ -7,7 +7,7 @@ const upSince = new Date(Date.now() - process.uptime() * 1000).toISOString();
 
 export async function readStatus(userId: string): Promise<Omit<StatusReport, "version">> {
   const started = performance.now();
-  const build = process.env.VVVION_BUILD_SHA || process.env.VERCEL_GIT_COMMIT_SHA || "";
+  const build = process.env.VVVION_BUILD_SHA || "";
   const payment = paymentAvailability().catch(() => "unavailable" as const);
   const result: Omit<StatusReport, "version"> = {
     commit: /^[a-f0-9]{40}$/i.test(build) ? build.slice(0, 7) : "",

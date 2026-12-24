@@ -25,7 +25,7 @@ function bad(): never {
 }
 
 function simulateOn(): boolean {
-  return process.env.BACKUP_SIMULATE === "1" && !(process.env.VERCEL && process.env.NODE_ENV === "production");
+  return process.env.BACKUP_SIMULATE === "1" && process.env.NODE_ENV !== "production";
 }
 
 async function admin(userId: string) {
@@ -101,7 +101,7 @@ export const backupStart = createServerFn({ method: "POST" })
     try {
       const { launchAgent } = await import("@/lib/backup/ssh.server");
       const origin = form.origin || process.env.BETTER_AUTH_URL || "";
-      const commit = form.latest ? "" : (form.commit || process.env.VERCEL_GIT_COMMIT_SHA || "");
+      const commit = form.latest ? "" : (form.commit || process.env.VVVION_BUILD_SHA || "");
       await launchAgent(
         { host: form.host, port: form.sshPort, username: form.user, secret: form.secret, hostKey: form.hostKey, appPort: form.appPort },
         {

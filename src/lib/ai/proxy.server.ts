@@ -47,7 +47,6 @@ import { ownedPersonaPrompt } from "@/lib/social/personas";
 import { enforceDailyLimit, type LimitDecision } from "@/lib/social/limits";
 import { finishCloudReply } from "@/lib/ai/cloud";
 import { acceptedReplyFinish, replyHitLimit, replyPermitsReaction } from "@/lib/ai/reply-limit";
-import { waitUntil } from "@vercel/functions";
 import { assertDiskRoom, storeDiskImage } from "@/lib/social/disk";
 import { getSql } from "@/lib/db";
 import { listImageModels } from "@/lib/social/admin";
@@ -204,26 +203,15 @@ function settleReply(request: Request, userId: string | null, track: { chatId: s
 	}
 	return saved;
 }
-function discardTrackedEmpty(request: Request, userId: string | null, track: { chatId: string; messageId: string } | null) {
+function discardTrackedEmpty(userId: string | null, track: { chatId: string; messageId: string } | null) {
   if (!userId || !track) return;
   keep(finishCloudReply(userId, track.chatId, track.messageId, {
     content: "", discardEmpty: true, sync: 2_000_000_000, unread: false,
-  }), request);
+  }));
 }
-function keep(work: Promise<unknown>, request?: Request) {
-	const pending = work.catch(() => undefined);
-	const host = request as (Request & { waitUntil?: (promise: Promise<unknown>) => void }) | undefined;
-	try {
-		host?.waitUntil?.(pending);
-	} catch {
-		/* this host has no request.waitUntil */
-	}
-	try {
-		waitUntil(pending);
-	} catch {
-		/* the runtime has no vercel context */
-	}
-	return pending;
+/** The server process outlives the request, so the work only needs its errors caught. */
+function keep(work: Promise<unknown>) {
+	return work.catch(() => undefined);
 }
 function holdStream(stream: ReadableStream<Uint8Array>, request: Request, userId: string | null, track: { chatId: string; messageId: string } | null, sink: ReturnType<typeof blankSink>, note?: { model?: string; reactionSignal?: AbortSignal; voiceReplies?: boolean }) {
 	if (note?.reactionSignal) {
@@ -247,7 +235,7 @@ function holdStream(stream: ReadableStream<Uint8Array>, request: Request, userId
 	const done = new Promise<void>((resolve) => {
 		release = resolve;
 	});
-	keep(done, request);
+	keep(done);
 	let clientGone = false;
 	const markGone = () => {
 		clientGone = true;
@@ -1356,7 +1344,7 @@ async function handleChatRequest(request: Request, verified?: { mobileActorId: s
 		let releaseWork = () => {};
 		keep(new Promise<void>((resolve) => {
 			releaseWork = resolve;
-		}), request);
+		}));
 		try {
 		const runSignal = armRun(actorUser, track, request, 24e4);
         const signal = verified || forge ? AbortSignal.any([runSignal, request.signal]) : runSignal;
@@ -2145,7 +2133,7 @@ async function handleChatRequest(request: Request, verified?: { mobileActorId: s
 			});
             if (upstream.blocked) return seal(upstream.response);
             if (upstream.failureKind) {
-              discardTrackedEmpty(request, actorUser, track);
+              discardTrackedEmpty(actorUser, track);
               const fallback = await upstream.response.json().catch(() => ({}));
               return seal(json(upstream.failureKind === "timeout" ? 504 : 502, {
                 message: sink.publicFailure || fallback.message || EMPTY_REPLY_MESSAGE,
@@ -2176,7 +2164,7 @@ async function handleChatRequest(request: Request, verified?: { mobileActorId: s
 				mode,
 				ok: false
 			});
-            discardTrackedEmpty(request, actorUser, track);
+            discardTrackedEmpty(actorUser, track);
 			return seal(json(502, { message: sink.publicFailure || EMPTY_REPLY_MESSAGE, kind: "empty" }));
 		}
 		const attemptId = await recordAttempt({
@@ -2243,13 +2231,13 @@ async function handleChatRequest(request: Request, verified?: { mobileActorId: s
 					live: false,
 					sync: 2_000_000_000,
 					unread: true
-				}), request);
+				}));
 			}
 			return seal(new Response(null, { status: 499 }));
 		}
 		if (message === PREMIUM_MODEL_MESSAGE) return seal(json(403, { code: "premium_required", message }));
 		if (/timeout|aborted|timed out/i.test(message)) {
-            if (!stopped) discardTrackedEmpty(request, actorUser, track);
+            if (!stopped) discardTrackedEmpty(actorUser, track);
             return seal(json(504, { message: sink.publicFailure || "Провайдер не ответил вовремя", kind: "timeout" }));
         }
 		return seal(json(400, { message: sink.publicFailure || sanitize(message, secret) }));
@@ -2338,7 +2326,7 @@ async function handleImage(request: Request, body: ChatBody, kind: "builtin" | "
 		let releaseWork = () => {};
 		keep(new Promise<void>((resolve) => {
 			releaseWork = resolve;
-		}), request);
+		}));
 		try {
 		const signal = armRun(userId, track, request, 24e4);
 		armed = true;
@@ -2435,7 +2423,7 @@ async function handleImage(request: Request, body: ChatBody, kind: "builtin" | "
 				live: false,
 				sync: 2_000_000_000,
 				unread: true
-			}), request);
+			}));
 		}
 		return seal(sseResponse(holdStream(stream, request, userId, track, sink, { model })));
 		} finally {
@@ -2455,7 +2443,7 @@ async function handleImage(request: Request, body: ChatBody, kind: "builtin" | "
 					live: false,
 					sync: 2_000_000_000,
 					unread: true
-				}), request);
+				}));
 			}
 			return seal(new Response(null, { status: 499 }));
 		}

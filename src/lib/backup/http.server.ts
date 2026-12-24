@@ -32,7 +32,7 @@ export async function handleBackupManifest(request: Request): Promise<Response> 
   const jobId = url.searchParams.get("jobId") || "";
   const token = bearer(request);
   if (!jobId || !token) return tokenFail();
-  const commit = process.env.VERCEL_GIT_COMMIT_SHA || "dev";
+  const commit = process.env.VVVION_BUILD_SHA || "dev";
   const result = await manifestOf(await getSql(), token, jobId, commit);
   if (!result.ok) return tokenFail();
   return Response.json(result);
@@ -47,7 +47,7 @@ export async function handleHealth(): Promise<Response> {
   } catch {
     db = false;
   }
-  const build = process.env.VVVION_BUILD_SHA || process.env.VERCEL_GIT_COMMIT_SHA || "";
+  const build = process.env.VVVION_BUILD_SHA || "";
   const commit = /^[a-f0-9]{40}$/i.test(build) ? build : "dev";
   return Response.json({ ok: true, commit, db });
 }

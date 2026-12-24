@@ -34,7 +34,6 @@ const proxy = load("src/lib/ai/proxy.server.ts", {
     return generatedVoice;
   } },
   "@/lib/ai/cloud": { finishCloudReply: async (_u, _c, _a, patch) => { saved.push(patch); } },
-  "@vercel/functions": { waitUntil: () => {} },
 }, "\nexport {holdStream, blankSink, rememberStop};");
 
 const track = { chatId: "test-chat-id", messageId: "test-reply-id" };

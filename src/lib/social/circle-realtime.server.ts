@@ -95,7 +95,7 @@ export async function handleCircleStream(request: Request): Promise<Response> {
   const origin = request.headers.get("origin");
   if ((site && site !== "same-origin") || (origin && origin !== url.origin)) return empty(403);
   if (!request.headers.get("accept")?.includes("text/event-stream")) return empty(406);
-  if (process.env.VERCEL || process.env.VVVION_DISABLE_CIRCLE_STREAM === "1" ||
+  if (process.env.VVVION_DISABLE_CIRCLE_STREAM === "1" ||
       subscribers.size >= MAX_STREAMS) return empty(503);
   const room = url.searchParams.get("room") ?? "";
   if (!room || room.length > 128 || /[\s"'<>]/.test(room)) return empty(404);

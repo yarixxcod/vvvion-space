@@ -114,13 +114,11 @@ function createNeonSql(): Promise<Sql> {
 /**
  * Where the embedded database keeps accounts when no DATABASE_URL is set.
  * `PGLITE_DATA_DIR=memory` forces RAM (used by a second local process).
- * Vercel has no durable disk, so this returns undefined and the caller stays
- * in memory — deployed apps are expected to have DATABASE_URL.
+ * A folder that cannot be written keeps the database in memory; the live site has DATABASE_URL.
  */
 async function pgliteDataDir(): Promise<string | undefined> {
   const requested = process.env.PGLITE_DATA_DIR?.trim();
   if (requested === "memory") return undefined;
-  if (process.env.VERCEL) return undefined;
   const dir = requested || `${process.cwd()}/.data/pglite`;
   try {
     const { mkdirSync } = await import("node:fs");
@@ -134,8 +132,7 @@ async function pgliteDataDir(): Promise<string | undefined> {
 async function createPgliteSql(): Promise<Sql> {
   // Embedded Postgres, imported on demand so it never loads on the Neon path.
   // One instance per process, shared across HMR. Without DATABASE_URL the files
-  // live in .data/pglite, so a process restart keeps accounts. Serverless
-  // (Vercel) has no durable disk — there the platform database is used instead.
+  // live in .data/pglite, so a process restart keeps accounts.
   globalRef.__pgliteInstance__ ??= (async () => {
     const { PGlite } = await import("@electric-sql/pglite");
     const parsers = {

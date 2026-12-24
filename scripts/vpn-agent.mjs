@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 /**
- * VVVION VPN node agent. Run this on the VPS, never on Vercel.
+ * VVVION VPN node agent. Run this on the VPN server, not next to the site.
  *
  * Env:
  *   VPN_AGENT_URL     https://vvvion.space/api/vpn-agent
- *   VPN_AGENT_TOKEN   same value as Vercel, never commit it
+ *   VPN_AGENT_TOKEN   same value as in the site environment, never commit it
  *   VPN_NODE_ID       server id from the admin desk
  *   VPN_CLIENTS_FILE  optional path for the client list, mode 0600
  *   XRAY_CONFIG       optional Xray JSON config to edit in place

@@ -16,7 +16,7 @@
   <img src="https://img.shields.io/badge/Vite-8-646CFF?style=flat-square&logo=vite&logoColor=white" alt="Vite">
   <img src="https://img.shields.io/badge/better--auth-1A1A1A?style=flat-square" alt="better-auth">
   <img src="https://img.shields.io/badge/PostgreSQL-4169E1?style=flat-square&logo=postgresql&logoColor=white" alt="PostgreSQL">
-  <img src="https://img.shields.io/badge/Vercel-000000?style=flat-square&logo=vercel&logoColor=white" alt="Vercel">
+  <img src="https://img.shields.io/badge/Docker-2496ED?style=flat-square&logo=docker&logoColor=white" alt="Docker">
 </p>
 
 <p align="center">
@@ -168,14 +168,14 @@ flowchart LR
 
 | Слой | Что используется |
 | --- | --- |
-| Интерфейс | React 19, TanStack Router / Start / Query, Tailwind CSS 4, Radix UI, Zustand |
+| Интерфейс | React 19, TanStack Router / Start, Tailwind CSS 4, Radix UI |
 | Сборка | Vite 8, TypeScript, Nitro |
 | Авторизация | better-auth, почта и пароль, коды сброса через SMTP (Resend) |
 | База | PostgreSQL 16, миграции в `migrations/`, скрипт `npm run db:migrate` |
 | ИИ | Прокси на сервере, стрим ответов, свои OpenAI-совместимые подключения |
 | Оплата | Crypto Pay API, вебхук и сверка по расписанию — за флагами |
 | Пуш | Firebase Cloud Messaging и Web Push, напоминания по расписанию |
-| Хостинг | Vercel (регион `fra1`) или Docker / VPS |
+| Хостинг | Свой сервер: Docker, Caddy, PostgreSQL |
 
 ---
 
@@ -195,7 +195,6 @@ flowchart LR
 ├── examples/provider.example.json
 ├── Dockerfile
 ├── docker-compose.yml
-├── vercel.json
 ├── .env.example                # платежные флаги и лимиты пополнения
 └── vps.env.example             # переменные для Docker / VPS
 ```
@@ -227,17 +226,6 @@ npm run build
 ---
 
 ## Публикация
-
-### Vercel
-
-Продакшен [vvvion.space](https://vvvion.space) работает на своём сервере в Docker. Для Vercel в [`vercel.json`](vercel.json) заданы регион `fra1`, заголовки безопасности и два cron-задания:
-
-- `/api/push/cron` — раз в сутки, в 03:00 UTC
-- `/api/cron/cryptopay-reconcile` — сверка счетов Crypto Pay, раз в сутки, в 04:00 UTC
-
-На тарифе Vercel Hobby каждое задание может запускаться не чаще раза в сутки, поэтому в репозитории стоит суточное расписание. Оплата всё равно закрывается вебхуком Crypto Pay сразу. Почасовой cron (`0 * * * *` и `30 * * * *`) заработает только на платном тарифе.
-
-Секреты задаются в окружении Vercel, не в репозитории.
 
 ### Задачи по расписанию на своём сервере
 
@@ -322,5 +310,5 @@ docker compose up -d --build
 проверьте соответствие `CRYPTOPAY_NETWORK` токену приложения: токены mainnet
 и testnet не взаимозаменяемы. Для Production используйте `mainnet` и токен
 приложения из CryptoBot → Crypto Pay. Токен обычного Telegram-бота не подходит.
-После изменения переменных Vercel нужен новый Production deployment.
+После изменения переменных пересоздайте контейнер сайта.
 Коды ошибок провайдера сохраняются в серверных логах без токенов и тел ответов.
