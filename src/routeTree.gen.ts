@@ -20,6 +20,7 @@ import { Route as LoginRouteImport } from './routes/login'
 import { Route as OutRouteImport } from './routes/out'
 import { Route as StudioRouteImport } from './routes/studio'
 import { Route as UpdatesRouteImport } from './routes/updates'
+import { Route as ApiAgentTaskRouteImport } from './routes/api/agent-task'
 import { Route as ApiAiBenchRouteImport } from './routes/api/ai-bench'
 import { Route as ApiAppReleaseRouteImport } from './routes/api/app-release'
 import { Route as ApiBooksRouteImport } from './routes/api/books'
@@ -182,6 +183,11 @@ const StudioRoute = StudioRouteImport.update({
 const UpdatesRoute = UpdatesRouteImport.update({
   id: '/updates',
   path: '/updates',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAgentTaskRoute = ApiAgentTaskRouteImport.update({
+  id: '/api/agent-task',
+  path: '/api/agent-task',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiAiBenchRoute = ApiAiBenchRouteImport.update({
@@ -747,6 +753,7 @@ export interface FileRoutesByFullPath {
   '/studio': typeof StudioRoute
   '/updates': typeof UpdatesRoute
   '/api/calendar': typeof ApiCalendarRouteRouteWithChildren
+  '/api/agent-task': typeof ApiAgentTaskRoute
   '/api/ai-bench': typeof ApiAiBenchRoute
   '/api/app-release': typeof ApiAppReleaseRoute
   '/api/books': typeof ApiBooksRouteWithChildren
@@ -868,6 +875,7 @@ export interface FileRoutesByTo {
   '/studio': typeof StudioRoute
   '/updates': typeof UpdatesRoute
   '/api/calendar': typeof ApiCalendarRouteRouteWithChildren
+  '/api/agent-task': typeof ApiAgentTaskRoute
   '/api/ai-bench': typeof ApiAiBenchRoute
   '/api/app-release': typeof ApiAppReleaseRoute
   '/api/books': typeof ApiBooksRouteWithChildren
@@ -990,6 +998,7 @@ export interface FileRoutesById {
   '/studio': typeof StudioRoute
   '/updates': typeof UpdatesRoute
   '/api/calendar': typeof ApiCalendarRouteRouteWithChildren
+  '/api/agent-task': typeof ApiAgentTaskRoute
   '/api/ai-bench': typeof ApiAiBenchRoute
   '/api/app-release': typeof ApiAppReleaseRoute
   '/api/books': typeof ApiBooksRouteWithChildren
@@ -1113,6 +1122,7 @@ export interface FileRouteTypes {
     | '/studio'
     | '/updates'
     | '/api/calendar'
+    | '/api/agent-task'
     | '/api/ai-bench'
     | '/api/app-release'
     | '/api/books'
@@ -1234,6 +1244,7 @@ export interface FileRouteTypes {
     | '/studio'
     | '/updates'
     | '/api/calendar'
+    | '/api/agent-task'
     | '/api/ai-bench'
     | '/api/app-release'
     | '/api/books'
@@ -1355,6 +1366,7 @@ export interface FileRouteTypes {
     | '/studio'
     | '/updates'
     | '/api/calendar'
+    | '/api/agent-task'
     | '/api/ai-bench'
     | '/api/app-release'
     | '/api/books'
@@ -1477,6 +1489,7 @@ export interface RootRouteChildren {
   StudioRoute: typeof StudioRoute
   UpdatesRoute: typeof UpdatesRoute
   ApiCalendarRouteRoute: typeof ApiCalendarRouteRouteWithChildren
+  ApiAgentTaskRoute: typeof ApiAgentTaskRoute
   ApiAiBenchRoute: typeof ApiAiBenchRoute
   ApiAppReleaseRoute: typeof ApiAppReleaseRoute
   ApiBooksRoute: typeof ApiBooksRouteWithChildren
@@ -1633,6 +1646,13 @@ declare module '@tanstack/react-router' {
       path: '/updates'
       fullPath: '/updates'
       preLoaderRoute: typeof UpdatesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/agent-task': {
+      id: '/api/agent-task'
+      path: '/api/agent-task'
+      fullPath: '/api/agent-task'
+      preLoaderRoute: typeof ApiAgentTaskRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/ai-bench': {
@@ -2625,6 +2645,7 @@ const rootRouteChildren: RootRouteChildren = {
   StudioRoute: StudioRoute,
   UpdatesRoute: UpdatesRoute,
   ApiCalendarRouteRoute: ApiCalendarRouteRouteWithChildren,
+  ApiAgentTaskRoute: ApiAgentTaskRoute,
   ApiAiBenchRoute: ApiAiBenchRoute,
   ApiAppReleaseRoute: ApiAppReleaseRoute,
   ApiBooksRoute: ApiBooksRouteWithChildren,

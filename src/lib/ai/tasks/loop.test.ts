@@ -6,7 +6,7 @@ import { runHelper, runTaskLoop, type ModelReply, type TaskDeps, type TaskProgre
 const progress = (): TaskProgress => ({ plan: [], steps: [], question: null, images: [], files: [], sources: [], next: [], tokens: 0 });
 const start = () => freshState([{ role: "system", content: "s" }, { role: "user", content: "задание" }], [], false);
 const say = (text: string, more: Partial<Extract<ModelReply, { ok: true }>> = {}): ModelReply => ({ ok: true, text, calls: [], tokens: 100, cut: false, plain: false, ...more });
-const use = (...calls: [string, unknown][]): ModelReply => say("", { calls: calls.map(([name, args], i) => ({ id: `c${i}`, name, args: JSON.stringify(args) })) });
+const callTools = (...calls: [string, unknown][]): ModelReply => say("", { calls: calls.map(([name, args], i) => ({ id: `c${i}`, name, args: JSON.stringify(args) })) });
 const tool = (name: string, run: TaskTool["run"], more: Partial<TaskTool> = {}): [string, TaskTool] => [name, { kind: "read", schema: { type: "function", function: { name } }, run, ...more }];
 
 function deps(replies: ModelReply[], tools: [string, TaskTool][] = [], more: Partial<TaskDeps> = {}) {
@@ -27,8 +27,8 @@ test("plan, parallel reads, a write and the answer", async () => {
   const write = tool("save_my_text", async () => { order.push("write"); return { text: '{"saved":true}', files: [{ id: "f1", name: "Отчёт.md", url: "/api/disk/f1" }] }; }, { kind: "write" });
   const p = progress(), state = start();
   const { all, saves } = deps([
-    use(["set_plan", { steps: [{ title: "Найти", status: "doing" }, { title: "Записать", status: "todo" }] }], ["web_search", { query: "a" }], ["web_search", { query: "b" }], ["save_my_text", { name: "x" }]),
-    use(["set_plan", { steps: [{ title: "Найти", status: "done" }, { title: "Записать", status: "done" }] }], ["suggest_next", { items: ["Сделай таблицу"] }]),
+    callTools(["set_plan", { steps: [{ title: "Найти", status: "doing" }, { title: "Записать", status: "todo" }] }], ["web_search", { query: "a" }], ["web_search", { query: "b" }], ["save_my_text", { name: "x" }]),
+    callTools(["set_plan", { steps: [{ title: "Найти", status: "done" }, { title: "Записать", status: "done" }] }], ["suggest_next", { items: ["Сделай таблицу"] }]),
     say("Черновик"), say('{"ok":true,"issues":[]}'),
   ], [read, write]);
   assert.deepEqual(await runTaskLoop("задание", state, p, all), { kind: "done", text: "Черновик" });
@@ -48,7 +48,7 @@ test("a form puts the job to sleep and the answer continues the same call", asyn
   const draw = tool("generate_image", async () => { drawn.push(state.imageModel); return { text: '{"url":"/api/disk/i"}', image: "/api/disk/i" }; },
     { kind: "write", gate: (args, call) => state.imageModel ? null : { id: call.id, kind: "image_model", prompt: String(args.prompt), options: [{ id: "one", label: "One" }, { id: "two", label: "Two" }] } });
   const p = progress();
-  const first = deps([use(["generate_image", { prompt: "кот" }])], [draw]);
+  const first = deps([callTools(["generate_image", { prompt: "кот" }])], [draw]);
   assert.deepEqual(await runTaskLoop("з", state, p, first.all), { kind: "waiting" });
   assert.equal(p.question?.kind, "image_model");
   assert.equal(p.steps[0]!.status, "waiting");
@@ -68,7 +68,7 @@ test("a form puts the job to sleep and the answer continues the same call", asyn
 
 test("ask_user waits, a refusal is a result", async () => {
   const state = start(), p = progress();
-  assert.equal((await runTaskLoop("з", state, p, deps([use(["ask_user", { question: "Какой город?", options: ["Алматы", "Астана"] }])]).all)).kind, "waiting");
+  assert.equal((await runTaskLoop("з", state, p, deps([callTools(["ask_user", { question: "Какой город?", options: ["Алматы", "Астана"] }])]).all)).kind, "waiting");
   const q = p.question!;
   assert.equal(q.kind, "ask");
   assert.deepEqual(answerResult(q, { questionId: q.id, text: "Шымкент" }), { ok: true, choice: "", text: "Шымкент" });
@@ -91,9 +91,9 @@ test("a write interrupted by a restart is never repeated blindly", async () => {
 
 test("stop, budget, repeated failures and repeated calls", async () => {
   const read = tool("web_search", async () => ({ text: '{"sources":[]}' }));
-  assert.equal((await runTaskLoop("з", start(), progress(), deps([use(["web_search", { query: "a" }])], [read], { save: async () => false }).all)).kind, "stopped");
+  assert.equal((await runTaskLoop("з", start(), progress(), deps([callTools(["web_search", { query: "a" }])], [read], { save: async () => false }).all)).kind, "stopped");
   let left = 50_000;
-  const low = deps([use(["web_search", { query: "a" }]), say("Что успел")], [read], { left: () => left, save: async () => { left = 5_000; return true; } });
+  const low = deps([callTools(["web_search", { query: "a" }]), say("Что успел")], [read], { left: () => left, save: async () => { left = 5_000; return true; } });
   assert.deepEqual(await runTaskLoop("з", start(), progress(), low.all), { kind: "done", text: "Что успел", partial: true });
   assert.equal(low.asked[1]!.tools, false);
   const bad: ModelReply = { ok: false, error: "provider" };
@@ -101,7 +101,7 @@ test("stop, budget, repeated failures and repeated calls", async () => {
   let calls = 0;
   const p = progress();
   const counted = tool("web_search", async () => { calls += 1; return { text: "{}" }; });
-  const same = () => use(["web_search", { query: "a" }]);
+  const same = () => callTools(["web_search", { query: "a" }]);
   await runTaskLoop("з", start(), p, deps([same(), same(), same(), say("ok")], [counted]).all);
   assert.equal(calls, 2);
   assert.equal(p.steps.at(-1)!.status, "error");
@@ -110,7 +110,7 @@ test("stop, budget, repeated failures and repeated calls", async () => {
 test("the check before delivery sends the work back once", async () => {
   const sources = Array.from({ length: 4 }, (_, i) => ({ title: `S${i}`, url: `https://s${i}.kz/`, snippet: "" }));
   const read = tool("web_search", async () => ({ text: "{}", sources }));
-  const { all, asked } = deps([use(["web_search", { query: "a" }]), say("Первый"), say('{"ok":false,"issues":["Нет цен"]}'), say("Второй")], [read]);
+  const { all, asked } = deps([callTools(["web_search", { query: "a" }]), say("Первый"), say('{"ok":false,"issues":["Нет цен"]}'), say("Второй")], [read]);
   assert.deepEqual(await runTaskLoop("цены", start(), progress(), all), { kind: "done", text: "Второй" });
   assert.match(JSON.stringify(asked[3]!.messages), /Нет цен/);
   assert.deepEqual(parseReview("не знаю"), { ok: true, issues: [] });
@@ -127,7 +127,7 @@ test("calls written as text by smaller models work", async () => {
 test("a helper returns text and spends counted tokens", async () => {
   let spent = 0;
   const read = tool("web_search", async () => ({ text: "{}" }));
-  const { all } = deps([use(["web_search", { query: "a" }], ["generate_image", { prompt: "x" }]), say("Вывод https://a.kz/x")], [read]);
+  const { all } = deps([callTools(["web_search", { query: "a" }], ["generate_image", { prompt: "x" }]), say("Вывод https://a.kz/x")], [read]);
   assert.equal(await runHelper("вопрос", all, false, (n) => { spent += n; }), "Вывод https://a.kz/x");
   assert.equal(spent, 200);
 });

@@ -855,7 +855,6 @@ export function useStudio(
       const wantWeb = Boolean(opts?.reuseUser?.web || opts?.web) && !wantImage;
       const wantAsk = Boolean(opts?.ask ?? opts?.reuseUser?.ask) && !wantImage;
       const wantScenario=!opts?.voice && !wantImage && (opts?.scenario ?? (opts?.reuseUser ? opts.reuseUser.scenario===true : scenarioRef.current))===true;
-      const wantJob = !opts?.voice && !wantImage && !wantScenario && provider.kind === "builtin" && (opts?.job ?? opts?.reuseUser?.job) === true;
       if (wantImage && !trimmed) {
         toast.error("Опишите картинку");
         return;
@@ -891,6 +890,7 @@ export function useStudio(
       const provider =
         providersRef.current.find((item) => item.id === activeProviderId) ?? providersRef.current[0];
       if (!provider) return;
+      const wantJob = !opts?.voice && !wantImage && !wantScenario && provider.kind === "builtin" && (opts?.job ?? opts?.reuseUser?.job) === true;
       if (provider.kind === "custom") {
         if (!provider.baseUrl.trim()) {
           toast.error("Укажите Base URL в настройках");
