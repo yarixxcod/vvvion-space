@@ -68,7 +68,9 @@ try {
   step("the switch and the list");
   await page.locator("[data-chat-header]").getByRole("button", { name: "Ещё", exact: true }).click();
   await page.getByText("Задания агента", { exact: true }).click();
-  assert.equal(await page.locator(".tk-list li").count(), 2);
+  await page.locator(".tk-list li").nth(1).waitFor();
+  await page.waitForTimeout(600);
+  assert.equal(await page.locator(".tk-list li").count(), 2, "the list stays open");
   const width = await page.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);
   assert.ok(width[0] <= width[1], `no sideways scroll: ${width}`);
   assert.deepEqual(problems, []);
