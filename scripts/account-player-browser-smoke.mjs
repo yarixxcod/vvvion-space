@@ -17,7 +17,8 @@ const step = (name) => console.log(`step ${name}`);
 sql(`insert into "user" (id, name, email, "emailVerified") values ('smoke-old','Old','old@example.test',true);
 insert into account (id, "accountId", "providerId", "userId", password, "updatedAt") values ('smoke-old-a','smoke-old','credential','smoke-old','${await hashPassword("a long smoke password")}',now());
 insert into account (id, "accountId", "providerId", "userId", "updatedAt") values ('smoke-old-x','x-subject','grok-x','smoke-old',now());
-insert into session (id, token, "userId", "expiresAt", "updatedAt") values ('smoke-old-s','smoke-old-session-token-000000001','smoke-old', now() + interval '1 day', now());`);
+insert into session (id, token, "userId", "expiresAt", "updatedAt") values ('smoke-old-s','smoke-old-session-token-000000001','smoke-old', now() + interval '1 day', now());
+insert into user_interests (user_id, topics, tone, skipped) values ('smoke-old','','clear',true);`);
 const call = (path, init = {}) => fetch(new URL(path, base), { redirect: "manual", ...init, headers: { origin: base.origin, ...(init.body ? { "content-type": "application/json" } : {}), ...init.headers } });
 
 step("session from before the update");
@@ -60,6 +61,7 @@ try {
     localStorage.setItem("vvvion.player", JSON.stringify({ items: [1, 2, 3].map((n) => ({ src: `/sounds/message.mp3?n=${n}`, file: `Песня ${n}.mp3` })), index: 0, mode: "mini", repeat: "all", playing: false, saved: Date.now() }));
   });
   const page = await context.newPage();
+  page.setDefaultTimeout(15_000);
   const problems = [];
   page.on("pageerror", (error) => problems.push(error.message));
   await page.goto(new URL("/?lang=ru", base).href);
