@@ -22,7 +22,7 @@ test("long answers are split without broken code and emoji", () => {
   assert.ok(parts.every((part) => part.length <= 3_400));
   const code = splitMarkdown(`Вот\n\`\`\`py\n${"print(1)\n".repeat(900)}\`\`\`\nВсё`);
   assert.ok(code.length > 1);
-  for (const part of code) assert.equal((part.match(/\`\`\`/g) ?? []).length % 2, 0);
+  for (const part of code) assert.equal((part.match(/[\x60]{3}/g) ?? []).length % 2, 0);
   assert.deepEqual(splitMarkdown("Коротко\n\nДва"), ["Коротко\n\nДва"]);
   assert.deepEqual(diskImages("![a](/api/disk/abcdefgh1) ![b](https://evil.kz/api/disk/abcdefgh2)"), ["abcdefgh1"]);
 });

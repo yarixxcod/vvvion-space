@@ -484,6 +484,7 @@ test("real chat handler routes contextual photo, generation and web through boun
   assert.deepEqual(calls.at(-1), ["photo", "ай-ай"]);
   const count = calls.length;
   assert.match(await run(["fixture planner failed"], enabled), /Обычный ответ/);
+  assert.deepEqual(calls.slice(count), [["answer"]], "unavailable routing degrades to an answer without tools");
   calls.length = 0;
   const missed = await run(["Лучшие спортзалы Алматы"], enabled);
   assert.ok(calls.some(([name, query]) => name === "search" && query === "Лучшие спортзалы Алматы"), "a failed router must not leave a public question without search");
@@ -491,7 +492,6 @@ test("real chat handler routes contextual photo, generation and web through boun
   calls.length = 0;
   await run(["С фирменным юмором найди мне лучшие спортзалы Алматы"], enabled);
   assert.ok(calls.some(([name, query]) => name === "search" && query === "лучшие спортзалы Алматы"));
-  assert.deepEqual(calls.slice(count), [["answer"]], "unavailable routing degrades to an answer without tools");
   const retry = await run(["Нашли варианты", "Какие из них есть в Алматы?"], enabled);
   assert.match(retry, /event: sources/);
   assert.deepEqual(calls.at(-2), ["search", "наличие у поставщиков Алматы"]);
