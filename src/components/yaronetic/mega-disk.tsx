@@ -23,6 +23,7 @@ import { FileBar } from "@/components/yaronetic/file-bar";
 import { FileEditor, type AudioPatch } from "@/components/yaronetic/file-editor";
 import { FileMenu, type FileAction } from "@/components/yaronetic/file-facts";
 import { forgetTrack, openAlbum, useTrackInfo } from "@/components/yaronetic/music-dock";
+import { MegaUrlImport } from "@/components/yaronetic/mega-url-import";
 import { musicActions } from "@/components/yaronetic/music-actions";
 import { PageLoader } from "@/components/yaronetic/page-loader";
 import { VerifyMailButton } from "@/components/yaronetic/verify-mail";
@@ -752,6 +753,7 @@ export function MegaDisk() {
           ) : null}
         </div>
       ) : null}
+      {view.active ? <MegaUrlImport folder={folder} ready={view.ready} onDone={() => void load().catch(() => undefined)} /> : null}
       {view.entries.some((entry) => entry.kind === "file") ? (
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <button

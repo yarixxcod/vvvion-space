@@ -1,4 +1,3 @@
-// @ts-nocheck
 /** A tiny GeoIP database for tests: one made-up address per country, in the same MMDB format as the real one. */
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -6,16 +5,22 @@ import { join } from "node:path";
 
 const COUNTRIES = ["RU", "KZ", "BY", "AM", "AZ", "KG", "TJ", "UZ", "MD", "TM", "DE", "US"];
 
+/** @param {string} value */
 const text = (value) => Buffer.concat([Buffer.from([0x40 | value.length]), Buffer.from(value)]);
+/** @param {[string, Buffer][]} entries @returns {Buffer} */
 const map = (entries) => Buffer.concat([Buffer.from([0xe0 | entries.length]), ...entries.flatMap(([key, value]) => [text(key), value])]);
+/** @param {number} value */
 const uint16 = (value) => Buffer.from([0xa2, value >> 8, value & 255]);
+/** @param {number} value */
 const uint32 = (value) => { const out = Buffer.alloc(5); out[0] = 0xc4; out.writeUInt32BE(value, 1); return out; };
+/** @param {number} value */
 const uint64 = (value) => { const out = Buffer.alloc(10); out[0] = 8; out[1] = 2; out.writeBigUInt64BE(BigInt(value), 2); return out; };
 
-/** The test address of a country, or an address that the database does not know. */
+/** The test address of a country, or an address that the database does not know. @param {string} country */
 export const testIp = (country) => `203.0.113.${COUNTRIES.indexOf(country) + 1 || 250}`;
 
 export function testGeoDatabase() {
+  /** @type {(null | number | { data: number })[][]} */
   const nodes = [[null, null]];
   const records = COUNTRIES.map((code) => map([["country", map([["iso_code", text(code)]])]]));
   const offsets = records.map((_, index) => records.slice(0, index).reduce((sum, item) => sum + item.length, 0));
@@ -26,7 +31,7 @@ export function testGeoDatabase() {
       if (depth === 31) nodes[at][bit] = { data: offsets[index] };
       else {
         if (nodes[at][bit] === null) nodes[at][bit] = nodes.push([null, null]) - 1;
-        at = nodes[at][bit];
+        at = Number(nodes[at][bit]);
       }
     });
   });
