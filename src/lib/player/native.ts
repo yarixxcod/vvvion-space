@@ -21,6 +21,7 @@ export type NativePlayerState = {
   repeat: "off" | "one" | "all";
   shuffle: boolean;
   updatedAt: number;
+  speed?: number;
   errorCode?: number;
   errorName?: string;
   message?: string;
@@ -58,7 +59,7 @@ export function nativePlaying(): boolean {
 export function nativePosition(): number {
   const state = last;
   if (!state) return 0;
-  const ms = state.playing ? state.positionMs + (Date.now() - state.updatedAt) : state.positionMs;
+  const ms = state.playing ? state.positionMs + (Date.now() - state.updatedAt) * (state.speed || 1) : state.positionMs;
   return Math.min(ms, state.durationMs || ms) / 1000;
 }
 
@@ -88,7 +89,9 @@ const itemOf = (track: Item) => ({
 
 /** Queue edits, speed and sound inside the app (4.0.6 and newer). Older apps get the queue again as a whole. */
 export const nativeTools = () => owns && appHas("playerTools");
-export const nativeInsert = (tracks: Item[], at: number) => window.VvvionApp?.insertTracks?.(tracks.map(itemOf), at);
+export const nativeInsert = (tracks: Item[], at: number) => window.VvvionApp?.insertTracks?.(tracks.map((track) => itemOf({ ...track, cover: null })), at);
+/** Sign-out: the app deletes the music it kept on the phone. */
+export const nativeForget = () => { if (appHas("musicForget")) window.VvvionApp?.forgetMusic?.(); };
 export const nativeMove = (from: number, to: number) => window.VvvionApp?.moveTrack?.(from, to);
 export const nativeRemove = (index: number) => window.VvvionApp?.removeTrack?.(index);
 export const nativeJump = (index: number) => window.VvvionApp?.jumpTo?.(index);
@@ -110,7 +113,8 @@ export function nativeOpen(
   opts: { shuffle: boolean; repeat: "off" | "all" | "one"; autoplay: boolean; positionMs?: number },
 ): boolean {
   if (!nativeSupported() || !queue.length || !queue.every((track) => nativePlayable(track.src))) return false;
-  const items = queue.map(itemOf);
+  // Only the current picture goes along: hundreds of them would not fit into one call.
+  const items = queue.map((track, at) => itemOf(at === index ? track : { ...track, cover: null }));
   const ok = window.VvvionApp?.setQueue?.(items, index, opts) === true;
   owns = ok;
   if (ok) last = window.VvvionApp?.getState?.() ?? last;

@@ -76,6 +76,7 @@ type VvvionApp = {
   removeTrack?: (index: number) => void;
   jumpTo?: (index: number) => void;
   setSpeed?: (rate: number) => void;
+  forgetMusic?: () => void;
   setSound?: (sound: { preset: string; even: boolean }) => void;
   setWidgetCity?: (city: string) => void;
   openAppSettings?: () => void;

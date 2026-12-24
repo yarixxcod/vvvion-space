@@ -9,7 +9,7 @@ import {
 import { isEqPreset, type EqPreset } from "./eq";
 import { initMediaSessionHandlers, syncMediaSession } from "./media-session";
 import {
-  nativeAttach, nativeBuffered, nativeDuration, nativeInsert, nativeJump, nativeMeta, nativeMove, nativeNext, nativeOpen, nativeOwns, nativePause, nativePlay,
+  nativeAttach, nativeBuffered, nativeDuration, nativeForget, nativeInsert, nativeJump, nativeMeta, nativeMove, nativeNext, nativeOpen, nativeOwns, nativePause, nativePlay,
   nativePlaying, nativePosition, nativePrev, nativeRemove, nativeRepeat, nativeSeek, nativeShuffle, nativeSound, nativeSpeed, nativeState, nativeStop, nativeTools,
   nativeWatch, type NativePlayerState,
 } from "./native";
@@ -33,7 +33,8 @@ export type Deck = {
 const SAVE_KEY = "vvvion.player";
 const SOUND_KEY = "vvvion.player.sound";
 const MAX_SAVED = 300;
-const MAX_QUEUE = 1_000;
+/** The Android service holds 300 tracks. */
+const room = () => (appHas("nativePlayer") ? 300 : 1_000);
 const KEEP_MS = 30 * 86_400_000;
 /** A saved queue that is still being written belongs to another open tab. */
 const OTHER_TAB_MS = 4_500;
@@ -166,6 +167,7 @@ function begin(at = 0, autoplay = true) {
 /** Gives an Android app without queue editing the whole queue again, at the same second. */
 function reopen(autoplay = nativePlaying()) {
   nativeOpen(queue, index, { shuffle, repeat, autoplay, positionMs: Math.round(nativePosition() * 1000) });
+  for (const at of [index + 1, index + 2]) if (queue[at]?.known) nativeMeta(at, queue[at]!);
 }
 function changed() {
   describeNear();
@@ -176,7 +178,11 @@ function changed() {
 // ---------- what the screens call ----------
 
 export function openAlbum(items: Song[], start = 0) {
-  const songs = items.filter((item) => item.src).slice(0, MAX_QUEUE);
+  const all = items.filter((item) => item.src);
+  // A huge folder is taken around the chosen track.
+  const from = all.length > room() ? Math.max(0, Math.min(start - 20, all.length - room())) : 0;
+  const songs = all.slice(from, from + room());
+  start -= from;
   if (!songs.length) return;
   bootPlayer();
   queue = songs.map(songOf);
@@ -195,7 +201,7 @@ export function openAlbum(items: Song[], start = 0) {
 }
 
 export function addSongs(items: Song[], where: "next" | "end") {
-  const songs = items.filter((item) => item.src).slice(0, MAX_QUEUE - queue.length).map(songOf);
+  const songs = items.filter((item) => item.src).slice(0, Math.max(0, room() - queue.length)).map(songOf);
   if (!songs.length) return 0;
   if (!queue.length) { openAlbum(items); return songs.length; }
   const at = where === "next" ? index + 1 : queue.length;
@@ -538,5 +544,6 @@ export function bootPlayer() {
 /** Leaving the account. */
 export function forgetPlayer() {
   closePlayer();
+  nativeForget();
   try { localStorage.removeItem(SAVE_KEY); sessionStorage.removeItem(SAVE_KEY); } catch { /* private mode */ }
 }
