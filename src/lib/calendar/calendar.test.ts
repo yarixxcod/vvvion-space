@@ -4,7 +4,7 @@ import { destinationFor } from "../app-nav.ts";
 import { expandRule, parseRrule } from "./rrule.ts";
 import { parseEventPhrase } from "./parse-nl.ts";
 import { needsConfirm } from "./policy.ts";
-import { maySendInQuiet, queueReminders } from "./reminders.ts";
+import { leadText, maySendInQuiet, queueReminders } from "./reminders.ts";
 import { freeWindows } from "./free.ts";
 import { validPushPath, settingsFrom } from "../social/push-policy.ts";
 import { utcFromWall } from "./time.ts";
@@ -125,4 +125,13 @@ test("confirm, quiet hours, free windows and the deep link", () => {
     to: "/",
     search: { place: "services", svc: "calendar", event: "abcdefgh" },
   });
+});
+
+test("a reminder tells the time that is really left", () => {
+  const at = (minutes: number) => leadText(new Date(NOW.getTime() + minutes * 60_000), NOW);
+  assert.equal(at(-3), "сейчас");
+  assert.equal(at(15), "через 15 мин");
+  assert.equal(at(120), "через 2 ч");
+  assert.equal(at(1440), "через 24 ч");
+  assert.equal(at(7 * 1440), "через 7 дн");
 });

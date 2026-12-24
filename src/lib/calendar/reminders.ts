@@ -40,6 +40,15 @@ export function queueReminders(input: {
   return items;
 }
 
+/** The time left when the reminder really goes out, not the time that was planned. */
+export function leadText(occurrenceAt: Date, now: Date) {
+  const minutes = Math.round((occurrenceAt.getTime() - now.getTime()) / 60_000);
+  if (minutes < 1) return "сейчас";
+  if (minutes < 90) return `через ${minutes} мин`;
+  if (minutes < 36 * 60) return `через ${Math.round(minutes / 60)} ч`;
+  return `через ${Math.round(minutes / 1440)} дн`;
+}
+
 export function maySendInQuiet(remindInQuiet: boolean, quiet: boolean) {
   return remindInQuiet || !quiet;
 }

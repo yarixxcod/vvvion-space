@@ -14,6 +14,7 @@ export type StatusReport = {
   vpn: { state: Health; up: number; total: number };
   payments: { state: Health };
   push: { state: Health };
+  jobs: { state: Health; at: string | null };
 };
 
 /** Fewer than this many requests say nothing about the service. */
@@ -41,6 +42,6 @@ export const nodesHealth = (up: number, total: number): Health => total === 0 ? 
 
 export function overall(report: StatusReport): "ok" | "partial" | "down" {
   if (report.database.state === "down") return "down";
-  const parts = [report.database, report.ai, report.disk, report.mega, report.vpn, report.payments, report.push];
+  const parts = [report.database, report.ai, report.disk, report.mega, report.vpn, report.payments, report.push, report.jobs];
   return parts.some((part) => part.state === "down" || part.state === "slow") ? "partial" : "ok";
 }

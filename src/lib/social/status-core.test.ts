@@ -14,7 +14,7 @@ test("AI health follows recent traffic and stays quiet without it", () => {
 
 test("one broken part is partial trouble, a silent database is an outage", () => {
   const part = { state: "ok" as const };
-  const report = { database: { ...part, ms: 1 }, ai: part, disk: part, mega: { state: "off" }, vpn: part, payments: { state: "off" }, push: part } as unknown as StatusReport;
+  const report = { database: { ...part, ms: 1 }, ai: part, disk: part, mega: { state: "off" }, vpn: part, payments: { state: "off" }, push: part, jobs: { state: "off", at: null } } as unknown as StatusReport;
   assert.equal(overall(report), "ok");
   assert.equal(overall({ ...report, vpn: { state: "down", up: 0, total: 2 } }), "partial");
   assert.equal(overall({ ...report, database: { state: "down", ms: null } }), "down");

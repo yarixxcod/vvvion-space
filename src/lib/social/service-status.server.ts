@@ -1,5 +1,6 @@
 import { getSql } from "@/lib/db";
 import { paymentAvailability } from "@/lib/pay/readiness.server";
+import { jobsHealth, type JobRow } from "@/lib/jobs/schedule";
 import { aiHealth, fillHours, nodesHealth, type StatusReport } from "./status-core";
 
 const upSince = new Date(Date.now() - process.uptime() * 1000).toISOString();
@@ -18,6 +19,7 @@ export async function readStatus(userId: string): Promise<Omit<StatusReport, "ve
     vpn: { state: "down", up: 0, total: 0 },
     payments: { state: "off" },
     push: { state: process.env.WEB_PUSH_PUBLIC_KEY && process.env.WEB_PUSH_PRIVATE_KEY ? "ok" : "off" },
+    jobs: { state: "off", at: null },
   };
   try {
     const sql = await getSql();
@@ -25,7 +27,7 @@ export async function readStatus(userId: string): Promise<Omit<StatusReport, "ve
     await sql`select 1 as ok`;
     const ms = Math.max(1, Math.round(performance.now() - asked));
     result.database = { state: ms > 400 ? "slow" : "ok", ms };
-    const [models, hours, disk, nodes, grant, vpn] = await Promise.allSettled([
+    const [models, hours, disk, nodes, grant, vpn, jobs] = await Promise.allSettled([
       sql<{ n: number }>`select count(*)::int as n from catalog_models where lower(name) not like 'service:%'`,
       sql<{ at: number | string; requests: number | string; accepted: number | string; elapsed: number | string }>`
         select (extract(epoch from bucket) * 1000)::bigint as at, sum(requests)::bigint as requests, sum(accepted)::bigint as accepted, sum(elapsed_ms)::bigint as elapsed
@@ -34,6 +36,7 @@ export async function readStatus(userId: string): Promise<Omit<StatusReport, "ve
       sql<{ ready: number; total: number }>`select count(*) filter (where status = 'ready')::int as ready, count(*)::int as total from mega_nodes`,
       sql<{ status: string | null }>`select n.status from mega_grants g left join mega_nodes n on n.id = g.node_id where g.user_id = ${userId} and g.until_at > now()`,
       sql<{ up: number; total: number }>`select count(*) filter (where reach = 'up')::int as up, count(*) filter (where reach <> 'unknown')::int as total from vpn_nodes where enabled and not maintenance`,
+      sql<JobRow>`select name, finished_at, failed from scheduled_jobs`,
     ]);
     if (hours.status === "fulfilled" && models.status === "fulfilled") {
       const rows = hours.value.map((row) => ({ at: Number(row.at), requests: Number(row.requests), accepted: Number(row.accepted), elapsed: Number(row.elapsed) }));
@@ -52,6 +55,7 @@ export async function readStatus(userId: string): Promise<Omit<StatusReport, "ve
       const { up = 0, total = 0 } = vpn.value[0] ?? {};
       result.vpn = { state: nodesHealth(Number(up), Number(total)), up: Number(up), total: Number(total) };
     }
+    if (jobs.status === "fulfilled") result.jobs = jobsHealth(jobs.value, process.env.VVVION_SCHEDULER === "1", Date.now());
   } catch { /* the report already says that the database is down */ }
   const pay = await payment;
   result.payments = { state: pay === "ready" ? "ok" : pay === "disabled" ? "off" : "down" };

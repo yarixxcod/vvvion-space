@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { Activity, Bell, Check, ChevronDown, CircleAlert, CircleCheck, CircleMinus, Cloud, CreditCard, Database, HardDrive, RefreshCw, Shield, Sparkles, TriangleAlert, Wifi, X } from "lucide-react";
+import { Activity, Bell, Check, ChevronDown, CircleAlert, CircleCheck, CircleMinus, Clock, Cloud, CreditCard, Database, HardDrive, RefreshCw, Shield, Sparkles, TriangleAlert, Wifi, X } from "lucide-react";
 import { FriendlyErrorText } from "@/components/yaronetic/section-unavailable";
 import { sizeLabel } from "@/components/yaronetic/upload-meter";
 import { isNetworkError } from "@/lib/load-error";
@@ -126,6 +126,7 @@ export function ServiceStatus({ compact = false }: { compact?: boolean }) {
               {report.vpn.total ? <Row icon={<Shield />} title="VPN" note={`${tx({ ru: "Серверов на связи", en: "Servers online", kk: "Байланыстағы серверлер" })}: ${report.vpn.up} / ${report.vpn.total}`} state={report.vpn.state} /> : null}
               {report.payments.state !== "off" ? <Row icon={<CreditCard />} title={tx({ ru: "Пополнение вублей", en: "Vubli top-ups", kk: "Вубль толықтыру" })} note="CryptoBot" state={report.payments.state} /> : null}
               {report.push.state !== "off" ? <Row icon={<Bell />} title={tx({ ru: "Уведомления в браузере", en: "Browser notifications", kk: "Браузер хабарландырулары" })} note={tx({ ru: "Отправка настроена", en: "Sending is set up", kk: "Жіберу бапталған" })} state="ok" label={tx({ ru: "Включены", en: "On", kk: "Қосулы" })} /> : null}
+              {report.jobs.state !== "off" ? <Row icon={<Clock />} title={tx({ ru: "Задачи по расписанию", en: "Scheduled tasks", kk: "Кесте бойынша тапсырмалар" })} note={report.jobs.at ? `${tx({ ru: "Последний запуск в", en: "Last run at", kk: "Соңғы іске қосу" })} ${new Date(report.jobs.at).toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" })}` : tx({ ru: "Ещё не запускались", en: "Not run yet", kk: "Әлі іске қосылмаған" })} state={report.jobs.state} /> : null}
             </ul>
             <p className="mt-2 border-t border-line pt-3 text-xs text-muted">{tx({ ru: "Версия", en: "Version", kk: "Нұсқа" })} {report.version}{report.commit ? ` · ${report.commit}` : ""} · {tx({ ru: "сервер запущен", en: "server started", kk: "сервер қосылған" })} {new Date(report.upSince).toLocaleString(locale, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</p>
             {report.version !== RELEASE ? <p role="status" className="mt-2 text-sm text-accent">{tx({ ru: "Вышла новая версия. Сохраните черновики и обновите страницу.", en: "A new version is out. Save your drafts and reload.", kk: "Жаңа нұсқа шықты. Нобайларды сақтап, бетті жаңартыңыз." })}</p> : null}

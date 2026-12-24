@@ -499,21 +499,32 @@ async function remindProduct(product: SubProduct, window: SubWindow) {
 }
 
 export async function runSubscriptionReminders() {
-  await remindProduct("mega", "3d");
-  await remindProduct("mega", "1d");
-  await remindProduct("premium", "3d");
-  await remindProduct("premium", "1d");
-  await remindExpired("mega");
-  await remindExpired("premium");
-  await remindVpn("7d");
-  await remindVpn("3d");
-  await remindVpn("1d");
-  await remindVpnExpired();
-  await remindVpnTraffic();
-  await remindVpnDownNodes();
   const { renewDueVpn, cleanupVpnHistory } = await import("@/lib/social/vpn");
-  await renewDueVpn();
-  await cleanupVpnHistory();
+  // Every step stands alone: a reminder that fails must not cancel somebody's renewal.
+  const steps: (() => Promise<unknown>)[] = [
+    () => remindProduct("mega", "3d"),
+    () => remindProduct("mega", "1d"),
+    () => remindProduct("premium", "3d"),
+    () => remindProduct("premium", "1d"),
+    () => remindExpired("mega"),
+    () => remindExpired("premium"),
+    () => remindVpn("7d"),
+    () => remindVpn("3d"),
+    () => remindVpn("1d"),
+    remindVpnExpired,
+    remindVpnTraffic,
+    remindVpnDownNodes,
+    renewDueVpn,
+    cleanupVpnHistory,
+  ];
+  let failed = 0;
+  for (const step of steps) {
+    await step().catch((error: unknown) => {
+      failed += 1;
+      console.error("[subscriptions]", error instanceof Error ? error.name : "error");
+    });
+  }
+  if (failed) throw new Error("Some subscription steps failed");
 }
 
 async function remindExpired(product: "mega" | "premium") {

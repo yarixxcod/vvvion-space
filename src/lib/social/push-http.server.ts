@@ -7,7 +7,6 @@ import {
   getPushSettings,
   pushLimitKey,
   registerPushToken,
-  runSubscriptionReminders,
   savePushSettings,
   touchPresence,
   unregisterPushToken,
@@ -164,20 +163,11 @@ export async function handlePushCron(request: Request) {
     return json(401, { message: "Unauthorized" });
   }
   if (!allowPush("cron", 4, 60_000)) return json(429, { message: "Слишком много запросов" });
-  await runSubscriptionReminders();
-  await import("@/lib/backup/jobs.server")
-    .then((mod) => mod.withDb((db) => mod.pruneBackup(db)))
-    .catch(() => undefined);
-  await import("@/lib/social/tips.server")
-    .then((mod) => mod.refreshTipsIfDue())
-    .catch(() => undefined);
-  await import("@/lib/calendar/http.server")
-    .then((mod) => mod.runCalendarReminders())
-    .catch(() => undefined);
-  if (secret && process.env.TELEGRAM_DIGEST_ENABLED === "1") {
-    await import("@/lib/social/telegram-digest.server")
-      .then((mod) => mod.runTelegramDigest(new Date(), request.signal))
-      .catch(() => undefined);
+  const { runDailyJobs } = await import("@/lib/jobs/daily.server");
+  try {
+    await runDailyJobs(request.signal);
+  } catch {
+    return json(500, { code: "daily_failed" });
   }
   return json(200, { ok: true });
 }

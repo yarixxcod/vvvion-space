@@ -405,7 +405,8 @@ export async function cancelOwnTopup(userId: string, id: string): Promise<TopupR
   return { status: 200, body: publicTopup(next ?? row) };
 }
 
-export async function reconcilePending(): Promise<{ checked: number }> {
+/** `full` also looks through the latest paid invoices, for payments that no webhook or pending row caught. Once a day. */
+export async function reconcilePending(full = false): Promise<{ checked: number }> {
   const flags = payFlags();
   if (!flags.token) return { checked: 0 };
   const sql = await getSql();
@@ -434,7 +435,7 @@ export async function reconcilePending(): Promise<{ checked: number }> {
      set status = 'failed', updated_at = now()
      where status = 'pending' and provider_invoice_id is null and created_at < now() - interval '15 minutes'`,
   );
-  if (new Date().getUTCHours() === 3) {
+  if (full) {
     try {
       const paid = await getPaidInvoices(100);
       for (const inv of paid) {
@@ -453,10 +454,12 @@ export async function reconcilePending(): Promise<{ checked: number }> {
      where signature_ok = false and created_at > now() - interval '1 hour'`,
   );
   if (num(bad[0]?.n) > 5) console.error("[pay] webhook signatures failing");
-  const review = await sql.query<{ n: number }>(
-    `select count(*)::int as n from vubli_topups where status = 'manual_review' and updated_at > now() - interval '1 day'`,
-  );
-  if (num(review[0]?.n) > 0) console.error("[pay] topup manual_review", num(review[0]?.n));
+  if (full) {
+    const review = await sql.query<{ n: number }>(
+      `select count(*)::int as n from vubli_topups where status = 'manual_review' and updated_at > now() - interval '1 day'`,
+    );
+    if (num(review[0]?.n) > 0) console.error("[pay] topup manual_review", num(review[0]?.n));
+  }
   return { checked: ids.length };
 }
 

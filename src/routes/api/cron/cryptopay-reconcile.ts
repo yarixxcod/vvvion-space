@@ -8,7 +8,7 @@ async function handle(request: Request) {
     return json(401, { message: "Unauthorized" });
   }
   try {
-    const result = await reconcilePending();
+    const result = await reconcilePending(true);
     return json(200, { ok: true, ...result });
   } catch (err) {
     console.error("[pay] cron", err instanceof Error ? err.name : "error");

@@ -108,6 +108,11 @@ async function saveMaster(master: Master) {
 async function refill(master: Master) {
   const sql = await getSql();
   await sql`delete from calendar_reminder_queue where event_id = ${master.id} and status = 'pending'`;
+  await addReminders(master);
+}
+
+async function addReminders(master: Master) {
+  const sql = await getSql();
   const items = queueReminders({
     startsAt: new Date(master.startsAt),
     endsAt: new Date(master.endsAt),
@@ -447,14 +452,36 @@ export async function dueFor(userId: string) {
   return sent;
 }
 
-export async function fireDue(limit = 40) {
+/** Half a day after the event nobody needs the reminder. Without this, a pause in the timers would end in a burst of old ones. */
+export async function cancelStale() {
+  const sql = await getSql();
+  await sql`
+    update calendar_reminder_queue set status = 'canceled'
+    where status = 'pending' and fire_at < now() - interval '12 hours' and occurrence_at < now() - interval '12 hours'
+  `;
+}
+
+/**
+ * Reminders to push now. Only for people with a device to push to: for everybody else the row
+ * stays pending, and the open site picks it up through `dueFor`.
+ */
+export async function fireDue(limit = 200) {
   const sql = await getSql();
   return sql<{ id: string; user_id: string; event_id: string; occurrence_at: Date; fire_at: Date; title: string; tz: string }>`
     select q.id, q.user_id, q.event_id, q.occurrence_at, q.fire_at, e.title, e.tz
     from calendar_reminder_queue q
     join calendar_events e on e.id = q.event_id and e.user_id = q.user_id
     where q.status = 'pending' and q.fire_at <= now()
-    order by q.fire_at
+      and q.occurrence_at > now() - case when e.all_day then interval '12 hours' else interval '15 minutes' end
+      and (
+        exists (select 1 from push_tokens t where t.user_id = q.user_id)
+        or exists (
+          select 1 from browser_push_subscriptions b
+          join "session" s on s.id = b.session_id and s."userId" = b.user_id
+          where b.user_id = q.user_id and s."expiresAt" > now()
+        )
+      )
+    order by q.fire_at desc
     limit ${limit}
   `;
 }
@@ -477,11 +504,18 @@ export async function markStatus(id: string, status: "sent" | "canceled") {
 
 export async function extendHorizon() {
   const sql = await getSql();
-  const rows = await sql<Row>`
-    select id, calendar_id, user_id, title, notes, location, starts_at, ends_at, all_day, tz, rrule, exdates, color
-    from calendar_events
-    where rrule is not null or starts_at > now() - interval '1 day'
-    limit 200
-  `;
-  for (const row of rows) await refill(masterFrom(row, await remindersOf(row.id)));
+  await sql`delete from calendar_reminder_queue where status <> 'pending' and occurrence_at < now() - interval '60 days'`;
+  for (let after = ""; ;) {
+    const rows = await sql<Row>`
+      select id, calendar_id, user_id, title, notes, location, starts_at, ends_at, all_day, tz, rrule, exdates, color
+      from calendar_events
+      where id > ${after} and (rrule is not null or starts_at > now() - interval '1 day')
+      order by id
+      limit 200
+    `;
+    // Only adds: a reminder that is waiting for the end of quiet hours must survive this.
+    for (const row of rows) await addReminders(masterFrom(row, await remindersOf(row.id)));
+    if (rows.length < 200) return;
+    after = rows[rows.length - 1]!.id;
+  }
 }

@@ -298,6 +298,13 @@ export default defineConfig(({ command, isPreview }) => ({
             // manifest + head-tag middleware). Nitro v3 defaults serverDir to
             // false, so removing this silently unwires /?install=1 on deploys.
             serverDir: "./server",
+            // Names carry a hash or a version, so a changed file always has a new address.
+            routeRules: {
+              "/fonts/**": { headers: { "cache-control": "public, max-age=31536000, immutable" } },
+              "/gifts/**": { headers: { "cache-control": "public, max-age=31536000, immutable" } },
+              "/games/**": { headers: { "cache-control": "public, max-age=31536000, immutable" } },
+              "/personas/**": { headers: { "cache-control": "public, max-age=604800" } },
+            },
             vercel: { functions: { maxDuration: 300 } },
           }),
           pgliteBundleAssetsPlugin(),

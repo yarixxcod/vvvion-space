@@ -3,10 +3,11 @@ import { allowPush, pushLimitKey, userIdFromRequest, getPushSettings, sendPush }
 import { inQuietHours } from "@/lib/social/push-policy";
 import { formatWhen } from "./time.ts";
 import { calendarEventUrl } from "./policy.ts";
-import { maySendInQuiet } from "./reminders.ts";
+import { leadText, maySendInQuiet } from "./reminders.ts";
 import { parseEventPhrase } from "./parse-nl.ts";
 import { runCalendarTool, type ToolApi } from "./tools.ts";
 import {
+  cancelStale,
   createCalendar,
   createEvent,
   dueFor,
@@ -208,23 +209,32 @@ async function deliver(row: { id: string; user_id: string; event_id: string; occ
   if (!maySendInQuiet(quiet, inQuietHours(settings))) return;
   if (!(await markStatus(row.id, "sent"))) return;
   const when = formatWhen(new Date(row.occurrence_at), row.tz);
-  const minutes = Math.max(0, Math.round((new Date(row.occurrence_at).getTime() - new Date(row.fire_at).getTime()) / 60_000));
   const url = calendarEventUrl(row.event_id);
   await sendPush(row.user_id, "calendar", {
     id: `cal:${row.event_id}:${new Date(row.occurrence_at).toISOString()}`.slice(0, 80),
     title: row.title,
-    body: `через ${minutes} мин · ${when}`,
+    body: `${leadText(new Date(row.occurrence_at), new Date())} · ${when}`,
     url,
     ts: Date.now(),
     actions: [{ title: "Открыть", url }],
   }, { ignoreQuiet: quiet });
 }
 
-export async function runCalendarReminders() {
+/** Every minute. */
+export async function sendCalendarReminders() {
+  await cancelStale();
   const rows = await fireDue();
-  for (const row of rows) await deliver(row);
-  await extendHorizon();
+  let failed = 0;
+  for (const row of rows) await deliver(row).catch(() => { failed += 1; });
+  if (failed) throw new Error("Some reminders were not sent");
   return rows.length;
+}
+
+/** Once a day: the reminders and the queue for the next weeks. */
+export async function runCalendarReminders() {
+  const sent = await sendCalendarReminders().catch(() => 0);
+  await extendHorizon();
+  return sent;
 }
 
 export async function handleCalendarCron(request: Request) {
