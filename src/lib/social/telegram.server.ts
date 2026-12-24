@@ -988,7 +988,7 @@ async function processTelegramUpdate(
         const { taskButton } = await import("@/lib/social/telegram-agent.server");
         const done = await taskButton(bot.token, chatId, userId, data, pressed, async (dialogue, text) => {
           await ack(bot.token, query.id || "");
-          await sql`update telegram_sessions set chat_id = ${dialogue}, ai_enabled = true where user_id = ${userId} and busy_until < now()`;
+          await sql`update telegram_sessions set chat_id = (select id from saved_chats where id = ${dialogue} and user_id = ${userId}), ai_enabled = true where user_id = ${userId} and busy_until < now()`;
           const { aiMessage } = await import("@/lib/social/telegram-workspace.server");
           await aiMessage(bot.token, chatId, userId, text, true);
         });
