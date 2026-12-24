@@ -15,6 +15,7 @@ jobs:
           node-version: 22
       - run: |
           npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          npm audit fix --package-lock-only --ignore-scripts --no-fund || true
           npm audit --omit=dev > /tmp/audit.txt || true
           tail -c 3000 /tmp/audit.txt | tr '\n' '~' | sed 's/~/%0A/g; s/^/::notice title=audit::/'
           npm view uisfx versions --json | tr -d '\n' | sed 's/^/::notice title=uisfx::/'
