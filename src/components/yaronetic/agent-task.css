@@ -109,7 +109,7 @@ button.sl-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 
 .tk-strip strong { font-weight: 600; color: var(--fg); }
 .tk-strip-text { flex: 1; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tk-strip-dot { flex: none; inline-size: .55rem; block-size: .55rem; border-radius: 50%; background: var(--accent); }
-.tk-list { margin: .4rem 0 0; padding: 0; list-style: none; }
+.tk-list { max-block-size: 62dvh; overflow-y: auto; overscroll-behavior: contain; margin: .4rem 0 0; padding: 0; list-style: none; }
 .tk-list li { display: flex; align-items: center; gap: .4rem; border-block-end: 1px solid var(--line); }
 .tk-list li:last-child { border: 0; }
 .tk-list-main { flex: 1; min-inline-size: 0; display: grid; gap: .1rem; min-block-size: 3.5rem; padding-block: .6rem; text-align: start; }
