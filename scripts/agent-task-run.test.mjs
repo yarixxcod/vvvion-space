@@ -1,0 +1,180 @@
+// The background runner with a real PostgreSQL engine and a scripted model.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import ts from "typescript";
+import { PGlite } from "@electric-sql/pglite";
+import * as agentContext from "../src/lib/ai/agent-context.ts";
+import * as chatContext from "../src/lib/ai/chat-context.ts";
+import * as calc from "../src/lib/ai/calc.ts";
+import * as router from "../src/lib/ai/provider-router.ts";
+import * as usage from "../src/lib/ai/provider-usage.ts";
+import * as reasoning from "../src/lib/ai/reasoning.ts";
+import * as replyLimit from "../src/lib/ai/reply-limit.ts";
+import * as engines from "../src/lib/ai/search-engine.ts";
+import * as intent from "../src/lib/ai/chat-intent.ts";
+import * as plan from "../src/lib/ai/semantic-plan.ts";
+import * as calendar from "../src/lib/calendar/tools.ts";
+import * as core from "../src/lib/ai/tasks/core.ts";
+import * as loop from "../src/lib/ai/tasks/loop.ts";
+import * as types from "../src/lib/ai/tasks/types.ts";
+import { toolCallsFromMessage } from "../src/lib/ai/agent-loop.ts";
+
+const CHAT = "chat-0001-0001", MESSAGE = "message-0001";
+
+async function setup() {
+  const db = new PGlite();
+  await db.exec(`create table "user"(id text primary key); insert into "user" values ('owner'),('other');
+    create table image_models(name text primary key, display_name text, created_at timestamptz default now());
+    insert into image_models(name, display_name) values ('one','One'),('two','Two');`);
+  await db.exec(readFileSync("migrations/0106_agent_tasks.sql", "utf8"));
+  const makeSql = (session) => async (strings, ...values) => (await session.query(strings.reduce((text, part, i) => text + part + (i < values.length ? `$${i + 1}` : ""), ""), values)).rows;
+  const log = { replies: [], delivered: [], pushed: [], tokens: [], events: [], drawn: [], requests: [] };
+  let hold = null;
+  const deps = {
+    "@/lib/db": { getSql: async () => makeSql(db), withTransaction: (fn) => db.transaction((tx) => fn(makeSql(tx))) },
+    "@/lib/ai/agent-web": { createWebTools: () => ({ invoke: async () => JSON.stringify({ sources: [{ title: "Источник", url: "https://a.kz/x", excerpt: "цена" }] }) }) },
+    "@/lib/ai/agent-context": agentContext, "@/lib/ai/chat-context": chatContext, "@/lib/ai/calc": calc, "@/lib/ai/provider-router": router,
+    "@/lib/ai/provider-usage": usage, "@/lib/ai/reasoning": reasoning, "@/lib/ai/reply-limit": replyLimit, "@/lib/ai/search-engine": engines,
+    "@/lib/ai/chat-intent": intent, "@/lib/ai/semantic-plan": plan, "@/lib/calendar/tools": calendar,
+    "@/lib/ai/cloud": { finishCloudReply: async (...args) => { log.delivered.push(args); } },
+    "@/lib/ai/disk-tools.server": { prepareDiskTools: async () => ({ tools: [], changes: () => [], invoke: async () => "{}" }) },
+    "@/lib/ai/mcp-settings.server": { loadAccountMcp: async () => [] }, "@/lib/ai/mcp.server": { prepareMcp: async () => null },
+    "@/lib/ai/model-profile": { modelProfile: () => ({ maxOutputTokens: 8_000 }) },
+    "@/lib/ai/proxy.server": {
+      builtinTargets: () => [{ url: "https://model.example/v1/chat/completions", headers: new Headers(), secret: "unit", model: "m" }],
+      callChat: async (_url, _headers, payload) => {
+        log.requests.push(payload);
+        if (hold) await hold;
+        const next = log.replies.shift();
+        if (!next) return { failed: true, response: Response.json({ message: "down" }, { status: 503 }) };
+        const message = typeof next === "string" ? { role: "assistant", content: next }
+          : { role: "assistant", content: null, tool_calls: next.map(([name, args], i) => ({ id: `c${i}`, type: "function", function: { name, arguments: JSON.stringify(args) } })) };
+        return { failed: false, response: Response.json({ choices: [{ index: 0, message, finish_reason: typeof next === "string" ? "stop" : "tool_calls" }], usage: { prompt_tokens: 90, completion_tokens: 10, total_tokens: 100 } }) };
+      },
+      generateImageForUser: async (user, prompt, model) => { log.drawn.push([user, prompt, model]); return { url: "/api/disk/picture-1" }; },
+      loadCatalog: async () => ({ name: "model", prompt: "", providers: [] }),
+      recordAttempt: async () => "attempt", storeTokens: async (_id, n) => { log.tokens.push(n); },
+      splitAnswer: (body) => ({ text: body.choices[0].message.content ?? "", reason: "" }), toolCallsOf: (body) => toolCallsFromMessage(body.choices[0].message),
+    },
+    "@/lib/calendar/http.server": { invokeCalendarTool: async (...args) => { log.events.push(args); return JSON.stringify({ ok: true }); } },
+    "@/lib/social/access": { loadAccess: async () => ({ banned: false, role: "member" }), assertModelEntitlement: async () => {} },
+    "@/lib/social/limits": { enforceDailyLimit: async () => ({ blocked: false }), readEffectiveChatQuota: async () => ({ premium: true, requests: { limit: null, used: 0 }, tokens: { limit: null, used: 0 } }) },
+    "@/lib/social/push.server": { pushAgentTask: async (...args) => { log.pushed.push(args[4]); } },
+    "./core.ts": core, "./loop.ts": loop, "./types.ts": types,
+  };
+  const js = ts.transpileModule(readFileSync("src/lib/ai/tasks/run.server.ts", "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
+  const server = {};
+  new Function("require", "exports", js)((id) => { assert.ok(id in deps, `Missing ${id}`); return deps[id]; }, server);
+  const create = (goal, more = {}) => server.createTask({ userId: "owner", chatId: CHAT, messageId: MESSAGE, model: "model", lang: "ru", goal, history: [], privateInput: false,
+    options: { autonomy: "auto", web: true, image: true, files: false, engine: "duck", imageModel: "", timeZone: "Asia/Almaty", memory: "", style: "" }, ...more });
+  const until = async (id, ...wanted) => {
+    for (let i = 0; i < 400; i += 1) {
+      const task = await server.readTask("owner", id);
+      if (wanted.includes(task?.status)) return task;
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+    assert.fail(`still ${(await server.readTask("owner", id))?.status}: ${(await server.readTask("owner", id))?.error}`);
+  };
+  return { db, server, log, create, until, pause: () => { let go; hold = new Promise((resolve) => { go = resolve; }); return () => { hold = null; go(); }; } };
+}
+
+test("a job searches, asks which model draws, sleeps, wakes up and delivers the result", async () => {
+  const { db, server, log, create, until } = await setup();
+  try {
+    log.replies.push(
+      [["set_plan", { steps: [{ title: "Найти", status: "doing" }, { title: "Нарисовать", status: "todo" }] }], ["web_search", { query: "самокаты" }]],
+      [["generate_image", { prompt: "самокат" }]],
+    );
+    const { id } = await create("Сравни самокаты и нарисуй обложку");
+    const waiting = await until(id, "waiting", "failed");
+    assert.equal(waiting.question?.kind, "image_model");
+    assert.deepEqual(waiting.question.options, [{ id: "one", label: "One" }, { id: "two", label: "Two" }]);
+    assert.equal(log.drawn.length, 0);
+    assert.deepEqual(log.pushed, ["waiting"]);
+    assert.equal(await server.readTask("other", id), null);
+    assert.equal(await server.answerTask("other", id, { questionId: waiting.question.id, choice: "two" }), false);
+    assert.equal(await server.stopTask("other", id), false);
+    assert.equal(await server.answerTask("owner", id, { questionId: waiting.question.id, choice: "nine" }), false);
+    log.replies.push([["set_plan", { steps: [{ title: "Найти", status: "done" }, { title: "Нарисовать", status: "done" }] }], ["suggest_next", { items: ["Добавь цены"] }]], "Вот сравнение [Источник](https://a.kz/x)");
+    assert.equal(await server.answerTask("owner", id, { questionId: waiting.question.id, choice: "two" }), true);
+    assert.equal(await server.answerTask("owner", id, { questionId: waiting.question.id, choice: "one" }), false, "one answer only");
+    const done = await until(id, "done", "failed");
+    assert.equal(done.status, "done", done.error);
+    assert.deepEqual(log.drawn, [["owner", "самокат", "two"]]);
+    assert.match(done.result, /Вот сравнение[\s\S]*!\[картинка\]\(\/api\/disk\/picture-1\)/);
+    assert.deepEqual(done.next, ["Добавь цены"]);
+    assert.deepEqual(done.sources.map((item) => item.url), ["https://a.kz/x"]);
+    assert.equal(done.canResume, false);
+    assert.deepEqual(done.steps.map((step) => [step.tool, step.status]), [["web_search", "done"], ["generate_image", "done"]]);
+    assert.equal(await server.readTask("owner", id, done.rev), "same");
+    for (let i = 0; i < 40 && !log.delivered.length; i += 1) await new Promise((resolve) => setTimeout(resolve, 25));
+    assert.deepEqual([log.delivered[0][0], log.delivered[0][1], log.delivered[0][2], log.delivered[0][3].content], ["owner", CHAT, MESSAGE, done.result]);
+    assert.equal(log.tokens.at(-1), 400);
+    assert.deepEqual((await db.query("select state from agent_tasks")).rows, [{ state: null }], "the working history is dropped");
+    assert.equal((await server.listTasks("owner"))[0].total, 2);
+  } finally { await db.close(); }
+});
+
+test("a job left by a dead process goes on, a stopped one does not", async () => {
+  const { db, server, log, create, until, pause } = await setup();
+  try {
+    const release = pause();
+    const { id } = await create("Долгая работа");
+    await until(id, "running");
+    assert.equal(await server.stopTask("owner", id), true);
+    release();
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    const stopped = await server.readTask("owner", id);
+    assert.equal(stopped.status, "stopped");
+    assert.equal(stopped.canResume, true);
+    // another copy of the site took the job and disappeared
+    await db.query("update agent_tasks set status = 'running', worker = 'gone', lease_until = now() - interval '1 minute' where id = $1", [id]);
+    log.replies.length = 0;
+    log.replies.push("Готово");
+    await server.pumpTasks();
+    assert.equal((await until(id, "done", "failed")).result, "Готово");
+  } finally { await db.close(); }
+});
+
+test("the calendar changes only after a yes, and a failed job can be continued", async () => {
+  const { db, server, log, create, until } = await setup();
+  try {
+    log.replies.push([["calendar_create", { title: "Созвон", starts_at: "2026-12-26T15:00" }]]);
+    const { id } = await create("Запиши созвон");
+    const first = await until(id, "waiting", "failed");
+    assert.equal(first.question.kind, "approve");
+    assert.equal(log.events.length, 0);
+    log.replies.push("Не стал записывать");
+    await server.answerTask("owner", id, { questionId: first.question.id, choice: "no" });
+    await until(id, "done", "failed");
+    assert.equal(log.events.length, 0);
+    assert.match(JSON.stringify(log.requests.at(-1).messages), /declined/);
+    log.replies.push([["calendar_create", { title: "Созвон", starts_at: "2026-12-26T15:00" }]]);
+    const again = await create("Запиши созвон");
+    const second = await until(again.id, "waiting", "failed");
+    log.replies.push("Записал");
+    await server.answerTask("owner", again.id, { questionId: second.question.id, choice: "yes" });
+    assert.equal((await until(again.id, "done", "failed")).result, "Записал");
+    assert.deepEqual(log.events.map((event) => event.slice(0, 2)), [["owner", "calendar_create"]]);
+    // continuing a job that stopped halfway keeps what it already knows
+    await db.query("update agent_tasks set status = 'failed', state = $1 where id = $2", [JSON.stringify(core.freshState([{ role: "system", content: "s" }, { role: "user", content: "цель" }, { role: "assistant", content: "половина" }], [], false)), id]);
+    log.replies.push("Целиком");
+    assert.deepEqual(await server.resumeTask("other", id), { error: "missing" });
+    assert.deepEqual(await server.resumeTask("owner", id), { ok: true });
+    assert.equal((await until(id, "done", "failed")).result, "Целиком");
+    assert.match(JSON.stringify(log.requests.at(-1).messages), /половина[\s\S]*Продолжи задание/);
+  } finally { await db.close(); }
+});
+
+test("no more than three open jobs for one person", async () => {
+  const { db, server, create, pause } = await setup();
+  const release = pause();
+  try {
+    const made = [];
+    for (let i = 0; i < 3; i += 1) made.push(await create(`Работа ${i}`));
+    assert.deepEqual(await create("Лишняя"), { error: "busy" });
+    assert.equal((await db.query("select count(*)::int as n from agent_tasks where status = 'running'")).rows[0].n <= 1, true, "one at a time for one person");
+    for (const { id } of made) await server.stopTask("owner", id);
+  } finally { release(); await new Promise((resolve) => setTimeout(resolve, 100)); await db.close(); }
+});

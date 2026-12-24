@@ -9,7 +9,7 @@ import { RolePicker } from "./role-picker";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "@tanstack/react-router";
-import { Check, Circle as CircleIcon, Download, MoreHorizontal, PanelLeft, Search, Settings, Share2, SlidersHorizontal, X } from "lucide-react";
+import { Bot, Check, Circle as CircleIcon, Download, MoreHorizontal, PanelLeft, Search, Settings, Share2, SlidersHorizontal, X } from "lucide-react";
 import { BackButton } from "@/components/yaronetic/back-button";
 import { toast } from "sonner";
 import { DesktopQrSignIn } from "@/components/yaronetic/desktop-qr-sign-in";
@@ -19,6 +19,8 @@ import { AuthForm } from "@/components/yaronetic/auth-form";
 import { Composer } from "@/components/yaronetic/composer";
 import { ArtifactOpener, dropDraft, peekDraft } from "@/components/yaronetic/artifact-context";
 import "@/components/yaronetic/artifacts.css";
+import { TaskList, TaskStrip } from "@/components/yaronetic/task-strip";
+import { useAgentTasks } from "@/components/yaronetic/use-agent-task";
 import { WorkspaceDock } from "@/components/yaronetic/workspace-dock";
 import { extractArtifacts, findArtifact, revisePrompt } from "@/lib/artifacts";
 import { stopVoice } from "@/lib/ai/voice-note";
@@ -121,6 +123,7 @@ export function App({
   if (settings) settingsHeld.current = true;
   const [voiceCall, setVoiceCall] = useState(false);
   const [headerMenu, setHeaderMenu] = useState(false);
+  const [jobsOpen, setJobsOpen] = useState(false);
   const [keysOpen, setKeysOpen] = useState(false);
   const tourFocusPending = useRef(false);
   const [tour, setTour] = useState<number | null>(null);
@@ -147,6 +150,14 @@ export function App({
   const [rawPersonaShop, setPersonaShop] = useState<PersonaShop | null>(null);
   const { user, isPending } = useCurrentUserState();
   const hasAccount = Boolean(user && !user.isDevFallback);
+  const jobs = useAgentTasks(hasAccount, (job) => {
+    if (job.status !== "failed") playSound("ready");
+    if (job.chatId === studio.activeChatId) return;
+    const words = job.status === "done" ? txNow({ ru: "Задание готово", en: "The job is done", kk: "Тапсырма дайын" })
+      : job.status === "waiting" ? txNow({ ru: "Агент ждёт твоего ответа", en: "The agent needs your answer", kk: "Агент жауабыңды күтуде" })
+      : txNow({ ru: "Задание остановилось", en: "The job stopped", kk: "Тапсырма тоқтады" });
+    toast(words, { description: job.title, action: { label: txNow({ ru: "Открыть", en: "Open", kk: "Ашу" }), onClick: () => studio.selectChat(job.chatId) } });
+  });
   useEffect(() => {
     if (isPending || !windowsShellFrom(navigator.userAgent, window.VvvionDesktop)) return;
     const open = () => {
@@ -706,6 +717,7 @@ export function App({
                 onResend={studio.resendFrom}
                 onDelete={studio.dropMessage}
                 onReact={studio.reactToMessage}
+                onTaskDone={studio.settleTask}
                 onAsk={(text) =>
                   void studio.send(text, {
                     web: studio.webMode,
@@ -745,6 +757,7 @@ export function App({
               ) : null}
               {user && !studio.imageMode ? <McpStatusBadge key={user.id} ownerId={user.id} onClick={() => setMcpOpen(true)} /> : null}
               {hasAccount && user ? <PushPrompt key={user.id} userId={user.id} ready={!streamingHere && studio.messages.length > 1} /> : null}
+              <TaskStrip tasks={jobs.open} chatId={studio.activeChatId} onOpen={studio.selectChat} />
               <Composer
                 dictationScope={studio.activeChatId ?? undefined}
                 value={studio.draft}
@@ -755,12 +768,14 @@ export function App({
                 webMode={studio.webMode}
                 scenarioMode={studio.scenarioMode}
                 onScenarioMode={studio.setScenarioMode}
+                jobMode={studio.jobMode}
+                onJobMode={hasAccount && studio.activeProvider.kind === "builtin" ? studio.setJobMode : undefined}
                 onImageMode={studio.setImageMode}
                 onWebMode={studio.setWebMode}
                 files={studio.attachments}
                 onFiles={studio.setAttachments}
                 placeholder={
-                  builtinLocked ? ui(lang, "chatClosed") : studio.imageMode ? ui(lang, "describeImage") : studio.scenarioMode ? ui(lang, "writeScenario") : studio.webMode ? ui(lang, "askWeb") : ui(lang, "writeMessage")
+                  builtinLocked ? ui(lang, "chatClosed") : studio.imageMode ? ui(lang, "describeImage") : studio.jobMode ? ui(lang, "writeJob") : studio.scenarioMode ? ui(lang, "writeScenario") : studio.webMode ? ui(lang, "askWeb") : ui(lang, "writeMessage")
                 }
                 onStop={studio.stop}
                 reasoning={reasoningChoice}
@@ -785,7 +800,12 @@ export function App({
                       : studio.activeProvider.imageModel || ""}
                   />
                 }
-                onSend={() => void studio.send(studio.draft, { image: studio.imageMode, web: studio.webMode, ask: studio.askMode, scenario: studio.scenarioMode, consumeDraft: true })}
+                onSend={() => {
+                  const job = studio.jobMode && hasAccount;
+                  // Every job is switched on by hand: the next question is an ordinary one again.
+                  if (job) studio.setJobMode(false);
+                  void studio.send(studio.draft, { image: studio.imageMode, web: studio.webMode, ask: studio.askMode, scenario: studio.scenarioMode, job, consumeDraft: true });
+                }}
                 onSticker={(body) => void studio.send(body, { image: false, web: false, ask: false, scenario:false })}
                 onCall={() => { stopVoice(); setVoiceCall(true); }}
                 captureFiles={!circle}
@@ -911,9 +931,14 @@ export function App({
           }}
           downloadDisabled={!activeChat?.messages.length || !studio.searchHistoryReady || streamingHere}
           onSettings={() => { setHeaderMenu(false); setSettings(true); }}
+          onJobs={hasAccount ? () => { setHeaderMenu(false); setJobsOpen(true); } : undefined}
           shareDisabled={studio.messages.length === 0 || streamingHere || sharing}
         />
       ) : null}
+      {jobsOpen ? <SheetFrame label={txNow({ ru: "Задания агента", en: "Agent jobs", kk: "Агент тапсырмалары" })} onClose={() => setJobsOpen(false)}>
+        <p className="px-1.5 pt-2 text-base font-semibold">{txNow({ ru: "Задания агента", en: "Agent jobs", kk: "Агент тапсырмалары" })}</p>
+        <TaskList tasks={jobs.tasks} onOpen={(id) => { setJobsOpen(false); studio.selectChat(id); }} />
+      </SheetFrame> : null}
       {keysOpen ? <KeysSheet onClose={() => setKeysOpen(false)} /> : null}
       {signIn && !studio.needAccount ? <SignInSheet onClose={() => setSignIn(false)} /> : null}
       {tour != null ? (
@@ -1322,6 +1347,7 @@ function HeaderMenu({
   onDownload,
   downloadDisabled,
   onSettings,
+  onJobs,
   shareDisabled,
 }: {
   onClose: () => void;
@@ -1329,6 +1355,7 @@ function HeaderMenu({
   onDownload: () => void;
   downloadDisabled: boolean;
   onSettings: () => void;
+  onJobs?: () => void;
   shareDisabled: boolean;
 }) {
   const lang = useLang();
@@ -1343,6 +1370,7 @@ function HeaderMenu({
       </div>
       <MenuRow icon={<Share2 className="size-4" />} label={ui(lang, "shareDialog")} disabled={shareDisabled} onClick={() => { onClose(); onShare(); }} />
       <MenuRow icon={<Download className="size-4" />} label={ui(lang, "downloadMd")} disabled={downloadDisabled} onClick={() => { onClose(); onDownload(); }} />
+      {onJobs ? <MenuRow icon={<Bot className="size-4" />} label={tx({ ru: "Задания агента", en: "Agent jobs", kk: "Агент тапсырмалары" })} onClick={onJobs} /> : null}
       <MenuRow icon={<Settings className="size-4" />} label={tx({ ru: "Настройки ИИ-чата", en: "AI chat settings", kk: "ЖИ чат баптаулары" })} onClick={onSettings} />
       <MenuRow icon={<SlidersHorizontal className="size-4" />} label={tx({ ru: "Настройки системы", en: "System settings", kk: "Жүйе баптаулары" })} onClick={() => { onClose(); openAccountPanel("settings"); }} />
     </SheetFrame>

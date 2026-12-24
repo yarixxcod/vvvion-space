@@ -58,6 +58,8 @@ function asMessage(value: unknown): ChatMessage | null {
   if (raw.image) message.image = true;
   if (raw.web) message.web = true;
   if (raw.scenario === true) message.scenario = true;
+  if (raw.role === "user" && raw.job === true) message.job = true;
+  if (raw.role === "assistant" && typeof raw.taskId === "string" && /^[a-f0-9-]{36}$/.test(raw.taskId)) message.taskId = raw.taskId;
   if (raw.calc) message.calc = true;
   if (raw.clock) message.clock = true;
   if (raw.brief) message.brief = true;
@@ -304,6 +306,7 @@ export const deleteCloudChat = createServerFn({ method: "POST" })
     await sql`
       delete from saved_chats where id = ${data} and user_id = ${context.userId}
     `;
+    await sql`delete from agent_tasks where chat_id = ${data} and user_id = ${context.userId}`;
     return { ok: true };
   });
 
@@ -313,6 +316,7 @@ export const deleteAllCloudChats = createServerFn({ method: "POST" })
   .handler(async ({ context }): Promise<{ ok: true }> => {
     const sql = await getSql();
     await sql`delete from saved_chats where user_id = ${context.userId}`;
+    await sql`delete from agent_tasks where user_id = ${context.userId}`;
     return { ok: true };
   });
 
@@ -349,7 +353,7 @@ export async function finishCloudReply(
   userId: string,
   chatId: string,
   messageId: string,
-  patch: { discardEmpty?: boolean; modelReaction?: ChatReaction; files?: ChatFile[]; sources?: Source[]; search?: SearchSummary; content: string; reasoning?: string; error?: string; imageUrl?: string; truncated?: boolean; live?: boolean; sync?: number; unread?: boolean; stopped?: boolean },
+  patch: { taskId?: string; discardEmpty?: boolean; modelReaction?: ChatReaction; files?: ChatFile[]; sources?: Source[]; search?: SearchSummary; content: string; reasoning?: string; error?: string; imageUrl?: string; truncated?: boolean; live?: boolean; sync?: number; unread?: boolean; stopped?: boolean },
 ): Promise<void> {
   if (!/^[A-Za-z0-9-]{8,80}$/.test(chatId) || !/^[A-Za-z0-9-]{8,80}$/.test(messageId)) return;
   await withTransaction(async (sql) => {
@@ -365,6 +369,7 @@ export async function finishCloudReply(
     if (typeof patch.sync === "number" && typeof current.sync === "number" && patch.sync < current.sync) return;
     const next: ChatMessage = { ...current, content: patch.content.slice(0, MAX_CLOUD_MESSAGE_CONTENT) };
     if (patch.sources) next.sources = patch.sources;
+    if (patch.taskId) next.taskId = patch.taskId;
     if (patch.search) next.search = cleanSearchSummary(patch.search);
     if (typeof patch.sync === "number") next.sync = patch.sync;
     if (patch.live) next.live = true;

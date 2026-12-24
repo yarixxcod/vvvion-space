@@ -52,6 +52,8 @@ import { getBearerToken } from "@/lib/auth/client";
 import { appNotify, messagePreviewOn, nativeShell } from "@/lib/app-bridge";
 import { plainText } from "@/lib/social/push-policy";
 import { playSound } from "@/lib/sounds";
+import { announceTasks, stopAgentTask } from "./use-agent-task";
+import type { TaskView } from "@/lib/ai/tasks/types";
 import { haptic } from "@/lib/haptic";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 
@@ -333,6 +335,7 @@ export function useStudio(
   const [webMode, setWebMode] = useState(false);
   const [scenarioMode,setScenarioMode]=useState(false);
   const scenarioRef=useRef(false);
+  const [jobMode, setJobMode] = useState(false);
   const [askMode, setAskMode] = useState(true);
   const [attachments, setAttachments] = useState<ChatFile[]>([]);
   const [modelLabels, setModelLabels] = useState<Record<string, string>>(() =>
@@ -834,7 +837,7 @@ export function useStudio(
   persistRef.current = persistChat;
 
   const send = useCallback(
-    async (text: string, opts?: { history?: ChatMessage[]; reuseUser?: ChatMessage; image?: boolean; web?: boolean; ask?: boolean; scenario?: boolean; voice?: boolean; consumeDraft?: boolean }) => {
+    async (text: string, opts?: { history?: ChatMessage[]; reuseUser?: ChatMessage; image?: boolean; web?: boolean; ask?: boolean; scenario?: boolean; job?: boolean; voice?: boolean; consumeDraft?: boolean }) => {
       const trimmed = text.trim();
       const pending = opts?.voice ? [] : opts?.reuseUser ? opts.reuseUser.files ?? [] : attachmentsRef.current;
       let voiceReply: { text: string; error?: string } | undefined;
@@ -852,6 +855,7 @@ export function useStudio(
       const wantWeb = Boolean(opts?.reuseUser?.web || opts?.web) && !wantImage;
       const wantAsk = Boolean(opts?.ask ?? opts?.reuseUser?.ask) && !wantImage;
       const wantScenario=!opts?.voice && !wantImage && (opts?.scenario ?? (opts?.reuseUser ? opts.reuseUser.scenario===true : scenarioRef.current))===true;
+      const wantJob = !opts?.voice && !wantImage && !wantScenario && provider.kind === "builtin" && (opts?.job ?? opts?.reuseUser?.job) === true;
       if (wantImage && !trimmed) {
         toast.error("Опишите картинку");
         return;
@@ -923,6 +927,7 @@ export function useStudio(
         web: wantWeb || undefined,
         ask: wantAsk || undefined,
         scenario: wantScenario || undefined,
+        job: wantJob || undefined,
         files: pending.length ? pending : undefined,
       };
       const asstId = crypto.randomUUID();
@@ -1062,6 +1067,7 @@ export function useStudio(
       let sources: ChatMessage["sources"];
       let search: ChatMessage["search"];
       let steps: NonNullable<ChatMessage["steps"]> = [];
+      let taskId: string | undefined;
       let paintTimer = 0;
       let lastSave = 0;
       let lastPaint = 0;
@@ -1090,6 +1096,7 @@ export function useStudio(
                 sources,
                 search,
                 steps: steps.length ? steps : undefined,
+                taskId,
               };
           }
           return item;
@@ -1151,6 +1158,7 @@ export function useStudio(
             mode: wantImage ? "image" : "chat",
             webSearch: wantWeb,
             scenario: wantScenario,
+            agentTask: wantJob || undefined,
             searchEngine: searchEngineRef.current,
             reasoningChoice: effectiveReasoning(
               reasoningRef.current,
@@ -1202,6 +1210,12 @@ export function useStudio(
               search = summary;
               sources = next.slice(0, 6);
               schedule();
+            },
+            onTask(id) {
+              taskId = id;
+              steps = [];
+              schedule();
+              announceTasks();
             },
             onStep(step) {
               const at = steps.findIndex((item) => item.id === step.id);
@@ -1278,13 +1292,13 @@ export function useStudio(
             else if (acc.trim() || imageUrl) {
               haptic("success");
               // Only an answer that was worth waiting for: a quick one is already in front of the reader.
-              if (!opts?.voice && Date.now() - sentAt > 8_000) playSound("ready");
+              if (!opts?.voice && !taskId && Date.now() - sentAt > 8_000) playSound("ready");
             }
           }
         }
         if (liveRuns.current.get(chatId)?.asstId === asstId) liveRuns.current.delete(chatId);
         markRuns();
-        if (nativeShell() && document.hidden && !stopped && !left && (!error || acc.trim() || imageUrl)) {
+        if (!taskId && nativeShell() && document.hidden && !stopped && !left && (!error || acc.trim() || imageUrl)) {
           const chatTitle = showChatTitle(chatsRef.current.find((item) => item.id === chatId)?.title?.trim() || "");
           const preview = messagePreviewOn() ? plainText(peelModelReaction(acc, true).text).slice(0, 1500) : "";
           appNotify({
@@ -1359,6 +1373,7 @@ export function useStudio(
       while (userIndex >= 0 && current[userIndex]?.role !== "user") userIndex -= 1;
       const last = current[userIndex];
       if (!last || last.role !== "user") return;
+      for (const item of current.slice(userIndex)) if (item.taskId) void stopAgentTask(item.taskId);
       void send(last.content, { history: current.slice(0, userIndex), reuseUser: last, image: last.image, web: last.web, ask: last.ask, scenario: last.scenario===true });
     },
     [send],
@@ -1379,6 +1394,7 @@ export function useStudio(
         while (end < list.length && list[end]?.role === "assistant") end += 1;
       }
       const removed = list.slice(index, end);
+      for (const item of removed) if (item.taskId) void stopAgentTask(item.taskId);
       const next = [...list.slice(0, index), ...list.slice(end)];
       setMsgs(next);
       const id = activeChatRef.current;
@@ -1770,6 +1786,22 @@ export function useStudio(
     toast("Локальные данные очищены");
   }, [draftOwner, publishDraft, setMsgs, setFace, setSearchEngine, setReasoning]);
 
+  /** The finished job becomes an ordinary reply: it can be copied, quoted and is remembered by the next question. */
+  const settleTask = useCallback((task: TaskView) => {
+    if (!task.result) return;
+    const chat = chatsRef.current.find((item) => item.id === task.chatId);
+    const target = chat?.messages.find((item) => item.taskId === task.id);
+    if (!chat || !target || target.content === task.result) return;
+    const update = (item: ChatMessage) => item.taskId === task.id
+      ? { ...item, content: task.result, live: undefined, sources: task.sources.length ? task.sources : item.sources } : item;
+    const live = liveRuns.current.get(chat.id);
+    if (live) live.messages = live.messages.map(update);
+    const shown = activeChatRef.current === chat.id;
+    const messages = (shown ? messagesRef.current : chat.messages).map(update);
+    if (shown) setMsgs(messages);
+    if (!live) void persistChat({ ...chat, messages, updatedAt: Date.now() }, true).catch(() => undefined);
+  }, [persistChat, setMsgs]);
+
   function reactToMessage(messageId: string, reaction: ChatReaction) {
     const target = messagesRef.current.find((item) => item.id === messageId);
     if (!target || !isChatReaction(reaction)) return;
@@ -1826,10 +1858,11 @@ export function useStudio(
     imageMode,
     webMode,
     scenarioMode,
-    setScenarioMode:(value:boolean)=>{setScenarioMode(value);scenarioRef.current=value;try{localStorage.setItem(PREF_SCENARIO,value?"1":"0");}catch{/* Storage may be disabled. */}if(value)setImageMode(false);},
+    setScenarioMode:(value:boolean)=>{setScenarioMode(value);scenarioRef.current=value;try{localStorage.setItem(PREF_SCENARIO,value?"1":"0");}catch{/* Storage may be disabled. */}if(value){setImageMode(false);setJobMode(false);}},
     setImageMode: (value: boolean) => {
       setImageMode(value);
       if (value) {
+        setJobMode(false);
         setWebMode(false);
         setScenarioMode(false);scenarioRef.current=false;try{localStorage.setItem(PREF_SCENARIO,"0");}catch{/* optional */}
         setAttachments([]);
@@ -1840,6 +1873,14 @@ export function useStudio(
       if (value) setImageMode(false);
     },
     askMode,
+    jobMode,
+    setJobMode: (value: boolean) => {
+      setJobMode(value);
+      if (value) {
+        setImageMode(false);
+        setScenarioMode(false);scenarioRef.current=false;try{localStorage.setItem(PREF_SCENARIO,"0");}catch{/* optional */}
+      }
+    },
     setAskMode: (value: boolean) => {
       setAskMode(value);
       localStorage.setItem("vvvion.plugin.ask", value ? "1" : "0");
@@ -1858,6 +1899,7 @@ export function useStudio(
     regenerate,
     dropMessage,
     reactToMessage,
+    settleTask,
     resendFrom,
     selectChat,
     newChat,

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { formatAnswerText, questionId, type QAnswer, type QBlock, type QStepAnswer } from "@/lib/ai/question";
 import { cn } from "@/lib/utils";
+import { ImageModelForm } from "@/components/yaronetic/image-model-form";
 
 export function QuestionCard({
   block,
@@ -85,6 +86,16 @@ export function QuestionCard({
       return;
     }
     finish();
+  }
+
+  // The server signs this form; its last option is always "do not draw".
+  const choices = current.id === "image_model" ? current.options ?? [] : [];
+  if (choices.length > 1 && !live && interactive && !answered) {
+    const send = (id: string) => {
+      const label = choices.find((option) => option.id === id)?.label;
+      if (label) onSubmit?.(label);
+    };
+    return <div className="-mt-2 mb-3"><ImageModelForm title={current.title} prompt={current.subtitle} options={choices.slice(0, -1)} onPick={send} onCancel={() => send(choices.at(-1)!.id)} /></div>;
   }
 
   if (!live && (answered || !interactive)) {

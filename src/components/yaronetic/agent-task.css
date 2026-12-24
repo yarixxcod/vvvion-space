@@ -1,0 +1,115 @@
+/* The step rail: one thread through every action, in ordinary replies and in long jobs. */
+.sl-rail { display: grid; margin: 0; padding: .35rem 0 0; list-style: none; }
+.sl-step { position: relative; display: grid; grid-template-columns: 1.6rem minmax(0, 1fr); gap: .6rem; padding-block-end: .55rem; }
+.sl-step::before { content: ""; position: absolute; inset-block: 1.7rem -.05rem; inset-inline-start: calc(.8rem - .5px); inline-size: 1px; background: var(--line); }
+.sl-step[data-last]::before { display: none; }
+.sl-mark { position: relative; display: grid; place-items: center; inline-size: 1.6rem; block-size: 1.6rem; border-radius: 50%; background: var(--subtle); color: var(--muted); }
+.sl-mark svg { inline-size: .8rem; block-size: .8rem; }
+.sl-mark .sl-spin { position: absolute; inset: -1px; inline-size: calc(100% + 2px); block-size: calc(100% + 2px); color: var(--accent); stroke-width: 1.4; }
+.sl-step[data-status="running"] > .sl-mark { color: var(--accent); background: color-mix(in oklab, var(--accent) 14%, transparent); }
+.sl-step[data-status="waiting"] > .sl-mark { color: var(--accent-fg); background: var(--accent); }
+.sl-step[data-status="error"] > .sl-mark { color: var(--danger); background: color-mix(in oklab, var(--danger) 14%, transparent); }
+.sl-body { min-inline-size: 0; }
+.sl-row { display: flex; align-items: flex-start; gap: .5rem; inline-size: 100%; min-block-size: 1.6rem; padding-block: .15rem; text-align: start; border-radius: .6rem; }
+button.sl-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sl-text { flex: 1; min-inline-size: 0; font-size: .875rem; line-height: 1.35; }
+.sl-title { color: var(--muted); }
+.sl-step[data-status="running"] > .sl-body > .sl-row .sl-title, .sl-step[data-status="waiting"] > .sl-body > .sl-row .sl-title { color: var(--fg); }
+.sl-detail { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg); }
+.sl-note { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .75rem; color: var(--faint); }
+.sl-step[data-status="error"] > .sl-body > .sl-row .sl-note { color: var(--danger); }
+:is(.sl-detail, .sl-note)[data-open] { white-space: normal; overflow-wrap: anywhere; }
+.sl-side { display: inline-flex; align-items: center; gap: .3rem; flex: none; padding-block-start: .1rem; font-size: .75rem; color: var(--faint); }
+.sl-side svg, .tk-stop svg[data-open] { transition: transform .18s; }
+.sl-side svg { inline-size: .85rem; block-size: .85rem; }
+.sl-side svg[data-open], .tk-stop svg[data-open] { transform: rotate(180deg); }
+.sl-image { display: block; inline-size: min(100%, 13rem); margin-block: .35rem; border-radius: 1rem; border: 1px solid var(--line); }
+.sl-links { display: grid; gap: .1rem; margin: .2rem 0 .1rem; padding: 0; list-style: none; }
+.sl-links a { display: flex; align-items: center; gap: .45rem; min-block-size: 2rem; font-size: .8125rem; color: var(--muted); }
+.sl-links a:hover { color: var(--fg); }
+.sl-links svg { flex: none; inline-size: .8rem; block-size: .8rem; color: var(--faint); }
+.sl-links span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* An ordinary reply that used tools. */
+.sl-trace { margin-block-end: .75rem; }
+.sl-trace-head { display: inline-flex; align-items: center; gap: .4rem; min-block-size: 2rem; font-size: .8125rem; color: var(--muted); }
+.sl-trace-head svg { inline-size: .85rem; block-size: .85rem; transition: transform .18s; }
+.sl-trace-head svg[data-open] { transform: rotate(180deg); }
+
+/* A long job. */
+.tk-card { margin-block-end: .9rem; padding: .85rem .9rem .8rem; border: 1px solid var(--line); border-radius: 1.5rem; background: var(--elev); }
+.tk-loading { block-size: 4.2rem; opacity: .6; }
+.tk-gone, .tk-hint { margin: .5rem 0 0; font-size: .8125rem; line-height: 1.45; color: var(--muted); }
+.tk-head { display: flex; align-items: center; gap: .7rem; }
+.tk-ring { position: relative; display: grid; place-items: center; flex: none; inline-size: 2.4rem; block-size: 2.4rem; font-size: .6875rem; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--fg); }
+.tk-ring > svg { position: absolute; inset: 0; fill: none; stroke: var(--line); stroke-width: 2.5; stroke-linecap: round; }
+.tk-ring path, .tk-ring .tk-ring-on { stroke: var(--accent); transition: stroke-dashoffset .5s cubic-bezier(.22,1,.36,1); }
+.tk-ring span svg { inline-size: 1rem; block-size: 1rem; }
+.tk-ring[data-state="done"] { color: var(--ok); }
+.tk-ring[data-state="done"] .tk-ring-on { stroke: var(--ok); }
+.tk-ring[data-state="waiting"] { font-size: 1rem; color: var(--accent); }
+.tk-ring:is([data-state="failed"], [data-state="stopped"]) { color: var(--faint); }
+.tk-ring:is([data-state="failed"], [data-state="stopped"]) .tk-ring-on { stroke: var(--faint); }
+.tk-heading { flex: 1; min-inline-size: 0; display: grid; gap: .05rem; text-align: start; border-radius: .6rem; }
+.tk-heading:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.tk-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: .9375rem; font-weight: 600; line-height: 1.3; color: var(--fg); overflow-wrap: anywhere; }
+.tk-status { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .8125rem; color: var(--muted); }
+.tk-card[data-state="waiting"] .tk-status, .tk-status[data-state="waiting"] { color: var(--accent); }
+.tk-meta { display: inline-flex; align-items: center; gap: .1rem; flex: none; font-size: .75rem; color: var(--faint); }
+.tk-stop { display: grid; place-items: center; inline-size: 2.75rem; block-size: 2.75rem; margin-inline-end: -.55rem; border-radius: 50%; color: var(--muted); }
+.tk-stop svg { inline-size: 1rem; block-size: 1rem; }
+.tk-stop .fill-current { inline-size: .8rem; block-size: .8rem; }
+.tk-plan { display: grid; gap: .4rem; margin: .8rem 0 .55rem; padding: 0 0 .75rem; list-style: none; border-block-end: 1px solid var(--line); }
+.tk-plan li { display: grid; grid-template-columns: 1.6rem minmax(0, 1fr); gap: .6rem; align-items: start; font-size: .875rem; line-height: 1.35; color: var(--muted); }
+.tk-tick { display: grid; place-items: center; justify-self: center; inline-size: 1.05rem; block-size: 1.05rem; margin-block-start: .05rem; border: 1.5px solid var(--line-strong); border-radius: .35rem; color: var(--bg); }
+.tk-tick svg { inline-size: .75rem; block-size: .75rem; stroke-width: 3; }
+.tk-plan li[data-state="done"] .tk-tick { border-color: var(--ok); background: var(--ok); }
+.tk-plan li[data-state="doing"] { color: var(--fg); font-weight: 500; }
+.tk-card[data-state="running"] li[data-state="doing"] .tk-tick { border-color: var(--accent); box-shadow: inset 0 0 0 2.5px var(--elev), inset 0 0 0 1rem var(--accent); }
+.tk-form { display: grid; gap: .7rem; margin-block-start: .8rem; padding: .85rem; border-radius: 1.15rem; background: var(--subtle); }
+.tk-form-head { display: flex; gap: .7rem; }
+.tk-form-icon { display: grid; place-items: center; flex: none; inline-size: 2.4rem; block-size: 2.4rem; border-radius: .85rem; background: color-mix(in oklab, var(--accent) 18%, transparent); color: var(--accent); }
+.tk-form-icon svg { inline-size: 1.15rem; block-size: 1.15rem; }
+.tk-form-title { font-size: .9375rem; font-weight: 600; line-height: 1.35; color: var(--fg); overflow-wrap: anywhere; }
+.tk-form-prompt { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; margin-block-start: .15rem; font-size: .8125rem; line-height: 1.4; color: var(--muted); }
+.tk-lines { margin: .2rem 0 0; padding: 0; list-style: none; font-size: .8125rem; line-height: 1.45; color: var(--muted); overflow-wrap: anywhere; }
+.tk-models { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 12.5rem), 1fr)); gap: .4rem; }
+.tk-model { position: relative; display: flex; align-items: center; gap: .65rem; min-block-size: 3.25rem; padding: .4rem .7rem .4rem .45rem; border: 1px solid var(--line); border-radius: 1rem; background: var(--elev); cursor: pointer; }
+.tk-model input { position: absolute; inset: 0; opacity: 0; cursor: inherit; }
+.tk-model:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.tk-model[data-on] { border-color: var(--accent); background: color-mix(in oklab, var(--accent) 10%, var(--elev)); }
+.tk-swatch { display: grid; place-items: center; flex: none; inline-size: 2.35rem; block-size: 2.35rem; border-radius: .7rem; color: #fff; }
+.tk-swatch svg { inline-size: 1.1rem; block-size: 1.1rem; stroke-width: 3; filter: drop-shadow(0 1px 2px #0008); }
+.tk-model-name { min-inline-size: 0; font-size: .9375rem; line-height: 1.25; overflow-wrap: anywhere; }
+.tk-model-name small { display: block; font-size: .75rem; color: var(--muted); }
+.tk-actions { display: flex; flex-wrap: wrap; gap: .4rem; }
+.tk-foot { margin-block-start: .7rem; }
+.tk-primary, .tk-quiet { display: inline-flex; align-items: center; justify-content: center; gap: .45rem; min-block-size: 2.75rem; padding-inline: 1.15rem; border-radius: 1.2rem; font-size: .9375rem; font-weight: 500; }
+.tk-primary { background: var(--accent); color: var(--accent-fg); }
+.tk-primary svg { inline-size: .8rem; block-size: .8rem; }
+.tk-quiet { color: var(--muted); }
+:is(.tk-primary, .tk-quiet, .tk-option):disabled { opacity: .45; }
+.tk-options { display: flex; flex-wrap: wrap; gap: .4rem; }
+.tk-option { min-block-size: 2.75rem; padding: .4rem 1rem; border: 1px solid var(--line-strong); border-radius: 1.2rem; font-size: .9375rem; text-align: start; }
+.tk-own { display: flex; gap: .4rem; }
+.tk-own .field { flex: 1; min-inline-size: 0; }
+.tk-error { margin: .6rem 0 0; font-size: .875rem; line-height: 1.45; color: var(--danger); }
+.tk-files { display: flex; flex-wrap: wrap; gap: .4rem; margin: .75rem 0 0; padding: 0; list-style: none; }
+.tk-files li { max-inline-size: 100%; }
+.tk-file { display: inline-flex; align-items: center; gap: .45rem; max-inline-size: 100%; min-block-size: 2.75rem; padding-inline: .8rem; border-radius: 1rem; background: var(--subtle); font-size: .8125rem; }
+.tk-file span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tk-file svg { flex: none; inline-size: 1rem; block-size: 1rem; color: var(--accent); }
+.tk-next { display: grid; margin-block-start: .8rem; padding-block-start: .5rem; border-block-start: 1px solid var(--line); }
+.tk-next p { font-size: .8125rem; color: var(--faint); }
+.tk-next button { display: flex; align-items: center; justify-content: space-between; gap: .7rem; min-block-size: 2.75rem; font-size: .875rem; line-height: 1.35; text-align: start; }
+.tk-next svg { flex: none; inline-size: 1rem; block-size: 1rem; color: var(--faint); }
+
+.tk-strip { display: flex; align-items: center; gap: .55rem; inline-size: 100%; min-block-size: 2.75rem; margin-block-end: .5rem; padding-inline: .9rem .6rem; border: 1px solid var(--line); border-radius: 1.2rem; background: var(--elev); font-size: .8125rem; color: var(--muted); text-align: start; }
+.tk-strip > svg { flex: none; inline-size: 1rem; block-size: 1rem; }
+.tk-strip strong { font-weight: 600; color: var(--fg); }
+.tk-strip-text { flex: 1; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tk-strip-dot { flex: none; inline-size: .55rem; block-size: .55rem; border-radius: 50%; background: var(--accent); }
+.tk-list { margin: .4rem 0 0; padding: 0; list-style: none; }
+.tk-list li { display: flex; align-items: center; gap: .4rem; border-block-end: 1px solid var(--line); }
+.tk-list li:last-child { border: 0; }
+.tk-list-main { flex: 1; min-inline-size: 0; display: grid; gap: .1rem; min-block-size: 3.5rem; padding-block: .6rem; text-align: start; }

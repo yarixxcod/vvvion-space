@@ -33,7 +33,7 @@ import { prepareMcp } from "@/lib/ai/mcp.server";
 import { describeMcp } from "@/lib/ai/mcp-gallery";
 import { loadAccountMcp } from "@/lib/ai/mcp-settings.server";
 import { defaultRequestedImageModel, requestedImageModel } from "@/lib/ai/chat-intent";
-import { privateImageBrief, quickImageIntent, readImageQuestion } from "@/lib/ai/image-choice.server";
+import { makeImageQuestion, privateImageBrief, quickImageIntent, readImageQuestion } from "@/lib/ai/image-choice.server";
 import { directPublicPage, directResearchSave, explicitlyNoPublicSearch, guardPublicSearchIntent } from "@/lib/ai/search-intent-guard";
 import { directDiskSave, plainSmallTalk, plannerMessages, runSemanticPlanner, safeResearchText, selectPlannedConnections, type SemanticPlan } from "@/lib/ai/semantic-plan";
 import { fitChatContext, rejectsContextLength, resolveChatTokenBudget, verifiedRouteCaps } from "@/lib/ai/chat-context";
@@ -59,6 +59,7 @@ import { peekGuest, takeGuestQuestion, withGuestCookie } from "@/lib/ai/guest.se
 import { applyChatReasoning, extractPieces, parseReasoningChoice, reasoningCapability, softenReasoning, ThinkGate } from "@/lib/ai/reasoning";
 import { formatSearch, searchWeb } from "@/lib/ai/search.server";
 import { isSearchEngine } from "@/lib/ai/search-engine";
+import { TASK_PLACEHOLDER } from "@/lib/ai/tasks/types";
 import type { ChatFile, ChatPart, Source, Usage } from "@/lib/ai/types";
 
 type HeaderIn = { name?: string; value?: string };
@@ -95,6 +96,7 @@ type ChatBody = {
   memory?: unknown;
   memoryOn?: unknown;
   agent?: unknown;
+  agentTask?: unknown;
 };
 type AgentChoice = { autonomy: "auto" | "ask"; web: boolean; image: boolean; files: boolean; fallback: boolean };
 
@@ -163,7 +165,7 @@ function disarmRun(userId: string | null, track: { chatId: string } | null) {
 	if (!userId || !track) return;
 	chatRuns.delete(chatRunKey(userId, track.chatId));
 }
-function settleReply(request: Request, userId: string | null, track: { chatId: string; messageId: string } | null, sink: ReturnType<typeof blankSink>, clientGone = false, note?: { model?: string }) {
+function settleReply(request: Request, userId: string | null, track: { chatId: string; messageId: string } | null, sink: ReturnType<typeof blankSink>, clientGone = false, note?: { model?: string; quiet?: boolean }) {
 	disarmRun(userId, track);
 	if (!userId || !track) return Promise.resolve();
 	const stopped = takeStop(userId, track.chatId);
@@ -187,7 +189,7 @@ function settleReply(request: Request, userId: string | null, track: { chatId: s
 		unread: left && !stopped,
 		stopped
 	}).catch(() => undefined);
-	if (!stopped && !(sink.failureKind && !content && !sink.imageUrl)) {
+	if (!note?.quiet && !stopped && !(sink.failureKind && !content && !sink.imageUrl)) {
 		void saved.then(() =>
 			import("@/lib/social/push.server")
 				.then((mod) => {
@@ -213,7 +215,7 @@ function discardTrackedEmpty(userId: string | null, track: { chatId: string; mes
 function keep(work: Promise<unknown>) {
 	return work.catch(() => undefined);
 }
-function holdStream(stream: ReadableStream<Uint8Array>, request: Request, userId: string | null, track: { chatId: string; messageId: string } | null, sink: ReturnType<typeof blankSink>, note?: { model?: string; reactionSignal?: AbortSignal; voiceReplies?: boolean }) {
+function holdStream(stream: ReadableStream<Uint8Array>, request: Request, userId: string | null, track: { chatId: string; messageId: string } | null, sink: ReturnType<typeof blankSink>, note?: { model?: string; reactionSignal?: AbortSignal; voiceReplies?: boolean; quiet?: boolean }) {
 	if (note?.reactionSignal) {
 		const signal = note.reactionSignal;
 		sink.publicText = "";
@@ -1389,7 +1391,7 @@ async function handleChatRequest(request: Request, verified?: { mobileActorId: s
         let plannerUnavailable = false;
         const shouldPlan = !forge && Boolean(userAsk && (body.agent || body.diskAccess === true || body.webSearch === true || memoryOn || scenario || registeredMcp.length));
         const refineResearch = Boolean(quickDisk && needsPublicEvidence(userAsk) && !privateInput && safeResearchText(userAsk));
-        if (shouldPlan && !scenario && (!firstParty || refineResearch) && !plainSmallTalk(userAsk)) {
+        if (shouldPlan && body.agentTask !== true && !scenario && (!firstParty || refineResearch) && !plainSmallTalk(userAsk)) {
           const started = Date.now();
           const availableMcp = registeredMcp.map(describeMcp);
           const routing = await runSemanticPlanner(targets, signal, async (target, routeSignal, recovery) => {
@@ -1427,6 +1429,40 @@ async function handleChatRequest(request: Request, verified?: { mobileActorId: s
             if (routing.status === "ready" && routing.plan.lane === "disk_write") plan = { ...plan, brief: routing.plan.brief };
           } else if (routing.status === "ready") plan = routing.plan;
           else plannerUnavailable = true;
+        }
+        // A long job leaves this request: it runs in the background and survives a restart of the site.
+        const wantTask = body.agentTask === true || (plan.lane === "agent" && agent.autonomy === "auto");
+        if (plan.lane === "agent") plan = { lane: "reply", brief: "", target: "" };
+        if (wantTask && !verified && !forge && !scenario && kind === "builtin" && typeof lastUser?.content === "string") {
+          if (!actorUser || !track) {
+            if (body.agentTask === true) return replyImmediately(tx("Войдите в VVVion, чтобы дать агенту задание.", "Sign in to VVVion to give the agent a job.", "Агентке тапсырма беру үшін VVVion аккаунтына кіріңіз."));
+          } else {
+            const { createTask } = await import("@/lib/ai/tasks/run.server");
+            const last = messages.lastIndexOf(lastUser);
+            const task = await createTask({
+              userId: actorUser, chatId: track.chatId, messageId: track.messageId, model: catalog?.name || model, lang, goal: lastUser.content,
+              history: messages.slice(0, last).map((item) => ({ role: item.role, content: contentToText(item.content) })), privateInput,
+              options: {
+                autonomy: agent.autonomy, web: (agent.web || body.webSearch === true) && !explicitlyNoPublicSearch(userAsk), image: agent.image, files: agent.files,
+                engine: typeof body.searchEngine === "string" ? body.searchEngine : "duck", imageModel: typeof body.imageModel === "string" ? body.imageModel : "",
+                timeZone: stickerZone, memory: memoryOn ? memoryText : "", style: [catalogPrompt || userPrompt, personaText].filter(Boolean).join("\n\n"),
+              },
+            });
+            if ("error" in task) return replyImmediately(tx("Уже идут три задания. Дождись одного из них или останови лишнее.", "Three jobs are already open. Wait for one of them or stop one.", "Үш тапсырма ашық тұр. Біреуін күтіңіз немесе тоқтатыңыз."));
+            const text = TASK_PLACEHOLDER[lang];
+            await finishCloudReply(actorUser, track.chatId, track.messageId, { content: text, taskId: task.id, sync: 1, live: true, unread: false }).catch(() => undefined);
+            const opening = new Response(streamFromText(text, undefined, "", sink, false, false)).body!;
+            const announced = new ReadableStream<Uint8Array>({
+              async start(controller) {
+                if (limitNotice) controller.enqueue(sse("limit", limitNotice));
+                controller.enqueue(sse("task", { id: task.id }));
+                const reader = opening.getReader();
+                for (let part = await reader.read(); !part.done; part = await reader.read()) controller.enqueue(part.value);
+                controller.close();
+              },
+            });
+            return seal(sseResponse(holdStream(announced, request, actorUser, track, sink, { model, quiet: true })));
+          }
         }
         const noSearch = explicitlyNoPublicSearch(userAsk);
         if (noSearch && (plan.lane === "web" || plan.lane === "photo")) plan = { lane: "reply", brief: "", target: "" };
@@ -1514,6 +1550,16 @@ async function handleChatRequest(request: Request, verified?: { mobileActorId: s
         const mcpEndpoints = actorUser && !privateInput && !scenario
           ? selectPlannedConnections(registeredMcp, plan, userAsk) : [];
         const imageModels = imageCandidate ? await listImageModels().catch(() => []) : [];
+        // Several generators and none named: the person picks one in a form. The native app has no such form yet.
+        if (imageCandidate && !verified && track && imageScope && imageModels.length > 1 && !selection && !plan.target &&
+            !imageModels.some((row) => requestedImageModel(userAsk, imageModels) === row.name)) {
+          const form = makeImageQuestion(imageScope, userAsk, imageModels, {
+            title: tx("Какой моделью нарисовать?", "Which model should draw it?", "Қай модельмен салайын?"),
+            subtitle: plan.brief ? plan.brief.slice(0, 130) : "",
+            cancel: tx("Не рисовать", "Do not draw", "Салмау"),
+          }, typeof body.imageModel === "string" ? body.imageModel : "", Date.now(), plan.brief);
+          if (form) return replyImmediately(form.trim());
+        }
         const configuredImage = typeof body.imageModel === "string" && imageModels.some(row => row.name === body.imageModel)
           ? body.imageModel : process.env.AI_DEFAULT_IMAGE_MODEL;
         const chosenImage = selection?.kind === "chosen"
@@ -2645,6 +2691,11 @@ export async function completeTelegramChat(userId: string, model: string, histor
 }
 
 export {
+  generateImageForUser,
+  recordAttempt,
+  storeTokens,
+  splitAnswer,
+  toolCallsOf,
   loadCatalog,
   builtinTargets,
   callChat,

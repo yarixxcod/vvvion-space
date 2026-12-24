@@ -24,6 +24,7 @@ export type StreamPayload = {
   mode?: "chat" | "image";
   webSearch?: boolean;
   scenario?: boolean;
+  agentTask?: boolean;
   searchEngine?: "duck" | "tinyfish" | "freeserp";
   reasoning?: boolean;
   reasoningChoice?: ReasoningChoice;
@@ -53,6 +54,8 @@ type Handlers = {
   onError: (message: string, kind?: RetryableChatFailure) => void;
   onImage?: (url: string) => void;
   onSources?: (sources: Source[], search?: SearchSummary) => void;
+  /** The request became a long background job. */
+  onTask?: (id: string) => void;
   onStep?: (step: { id: string; tool: string; label: string; detail?: string; status: "running" | "done" | "error" }) => void;
   onMemory?: (entries: string[], revision?: number) => void;
 };
@@ -176,6 +179,7 @@ function parseEvent(raw: string, handlers: Handlers) {
   else if (event === "image" && json.url) handlers.onImage?.(json.url);
   else if (event === "sources" && Array.isArray(json.sources)) handlers.onSources?.(json.sources, cleanSearchSummary(json.search));
   else if (event === "step" && json.id && json.label && json.status) handlers.onStep?.({ id: json.id, tool: json.tool || "", label: json.label, detail: json.detail, status: json.status });
+  else if (event === "task" && typeof (json as { id?: unknown }).id === "string") handlers.onTask?.((json as { id: string }).id);
   else if (event === "memory" && Array.isArray(json.entries)) handlers.onMemory?.(json.entries.filter((item): item is string => typeof item === "string"), typeof json.revision === "number" ? json.revision : undefined);
   return event === "error" && !json?.message ? undefined : event;
 }

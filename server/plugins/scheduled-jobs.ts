@@ -8,6 +8,10 @@ export default definePlugin(() => {
     void import("../../src/lib/jobs/run.server")
       .then(({ runDueJobs }) => runDueJobs())
       .catch(() => console.warn("[jobs] postponed"));
+    // Jobs of the AI agent that a restart left halfway.
+    void import("../../src/lib/ai/tasks/run.server")
+      .then(({ pumpTasks }) => pumpTasks())
+      .catch(() => console.warn("[agent-task] postponed"));
   };
   setTimeout(tick, 20_000).unref();
   setInterval(tick, 60_000).unref();

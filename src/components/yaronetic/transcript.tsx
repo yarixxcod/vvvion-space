@@ -1,4 +1,3 @@
-import { Spinner } from "./spinner";
 import { VoicePlayer, isVoiceAudio } from "./voice-player";
 import { FreeChatQuotaCard } from "./free-chat-quota-card";
 import { FriendlyErrorText } from "@/components/yaronetic/section-unavailable";
@@ -15,7 +14,7 @@ import { SearchEvidence } from "./search-evidence";
 import { CatalogArt } from "@/components/yaronetic/catalog-art";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { AlertCircle, Check, ChevronDown, Copy, FileSearch, FileText, FolderPlus, Globe, Pencil, Image as ImageIcon, Info, Reply, RefreshCw, Search, Square, TextSelect, Trash2, Volume2 } from "lucide-react";
+import { ChevronDown, Copy, Pencil, Info, Reply, RefreshCw, Square, TextSelect, Trash2, Volume2 } from "lucide-react";
 import { loadableImageUrl } from "@/lib/social/disk-path";
 import type { ChatMessage, Usage } from "@/lib/ai/types";
 import { Markdown } from "@/components/yaronetic/markdown";
@@ -35,6 +34,9 @@ import { voiceText } from "@/lib/ai/voice-turn";
 import { useVoiceState, VoiceNoteBar } from "./voice-note";
 import { haptic } from "@/lib/haptic";
 import { FileTile } from "./file-tile";
+import { StepRail } from "./step-rail";
+import { TaskCard } from "./task-card";
+import { isTaskPlaceholder, type TaskView } from "@/lib/ai/tasks/types";
 import { JUMP_DISTANCE, JumpLatest } from "./jump-latest";
 
 function clock(ts: number) {
@@ -80,8 +82,10 @@ export function Transcript({
   onQuote,
   onReact,
   onContinue,
+  onTaskDone,
   footer,
 }: {
+  onTaskDone?: (task: TaskView) => void;
   onReact?: (id: string, reaction: ChatReaction) => void;
   messages: ChatMessage[];
   streaming: boolean;
@@ -358,6 +362,7 @@ export function Transcript({
                       assistantName={assistantName}
                       onRegenerate={() => onRegenerate(message.id)}
                       onAsk={onAsk}
+                      onTaskDone={onTaskDone}
                       askable={!readonly && !pending && message.id === lastAssistantId && messages[index + 1]?.role !== "user"}
                       askNote={messages[index + 1]?.role === "user" ? messages[index + 1].content : undefined}
                       onDelete={readonly || pending || !onDelete ? undefined : () => onDelete(message.id)}
@@ -510,60 +515,24 @@ function UserBubble({
   );
 }
 
-function stepWord(count: number) {
-  const mod10 = count % 10;
-  const mod100 = count % 100;
-  if (mod10 === 1 && mod100 !== 11) return "шаг";
-  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return "шага";
-  return "шагов";
-}
-
-function StepMark({ tool, status }: { tool: string; status: string }) {
-  const tone = status === "error" ? "text-danger" : status === "running" ? "text-accent" : "text-muted";
-  const cls = `size-3.5 ${tone}`;
-  if (status === "error") return <AlertCircle className="size-3.5 text-danger" />;
-  if (tool === "web_search") return <Search className={cls} />;
-  if (tool === "fetch_url") return <Globe className={cls} />;
-  if (tool === "generate_image") return <ImageIcon className={cls} />;
-  if (tool === "save_files" || tool === "save_my_text" || tool === "write_my_file") return <FileText className={cls} />;
-  if (tool === "create_my_folder" || tool === "my_folders") return <FolderPlus className={cls} />;
-  if (tool === "read_my_file" || tool === "my_files") return <FileSearch className={cls} />;
-  if (status === "running") return <Spinner className={`${cls}`} />;
-  return <Check className={cls} />;
-}
-
 function AgentTrace({ steps, pending }: { steps: NonNullable<ChatMessage["steps"]>; pending: boolean }) {
+  const tx = useTx();
   const work = steps.filter((step) => step.tool !== "plan");
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useState<boolean | null>(null);
   if (!work.length && !pending) return null;
-  const rows = work.length ? steps : steps.filter((step) => step.tool === "plan").slice(-1);
-  const failed = work.some((step) => step.status === "error");
-  const title = pending ? "Работаю" : failed ? "Остановилось" : "Сделано";
-  const count = work.length || rows.length;
+  const rows = work.length ? work : steps.slice(-1);
+  const shown = open ?? pending;
+  const words = [...new Set(work.map((step) => step.label))].slice(0, 2).join(", ");
   return (
-    <div className="mb-3 overflow-hidden rounded-2xl border border-line bg-elev">
-      <button type="button" className="flex min-h-10 w-full items-center gap-2 px-3 text-left" onClick={() => setOpen((value) => !value)} aria-expanded={open}>
-        <span className={`size-1.5 rounded-full ${pending ? "animate-pulse bg-accent" : failed ? "bg-danger" : "bg-accent"}`} />
-        <span className="text-sm font-medium">{title}</span>
-        <span className="text-xs text-faint">{count} {stepWord(count)}</span>
-        <ChevronDown className={`ml-auto size-3.5 text-faint transition-transform ${open ? "rotate-180" : ""}`} />
-      </button>
-      {open ? (
-        <ol className="border-t border-line px-3 py-2">
-          {rows.map((step, index) => (
-            <li key={step.id} className="relative flex gap-3 pb-3 last:pb-0">
-              {index < rows.length - 1 ? <span className="absolute top-6 left-[11px] h-[calc(100%-12px)] w-px bg-line" /> : null}
-              <span className={`relative z-10 mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full border bg-bg ${step.status === "running" ? "border-accent" : step.status === "error" ? "border-danger" : "border-line"}`}>
-                <StepMark tool={step.tool} status={step.status} />
-              </span>
-              <span className="min-w-0 pt-0.5">
-                <span className={`block text-sm ${step.status === "running" ? "text-fg" : "text-muted"}`}>{step.label}</span>
-                {step.detail ? <span className="mt-0.5 block truncate text-xs text-faint">{step.detail}</span> : null}
-              </span>
-            </li>
-          ))}
-        </ol>
+    <div className="sl-trace">
+      {!pending ? (
+        <button type="button" className="press sl-trace-head" aria-expanded={shown} onClick={() => setOpen(!shown)}>
+          <span className="max-w-[16rem] truncate">{words}</span>
+          <span className="text-faint">{tx({ ru: `шагов: ${work.length}`, en: `steps: ${work.length}`, kk: `қадам: ${work.length}` })}</span>
+          <ChevronDown aria-hidden="true" data-open={shown || undefined} />
+        </button>
       ) : null}
+      {shown ? <StepRail steps={rows.map((step) => ({ id: step.id, tool: step.tool, title: step.label, detail: step.detail, status: !pending && step.status === "running" ? "error" as const : step.status }))} /> : null}
     </div>
   );
 }
@@ -583,6 +552,7 @@ function AssistantBubble({
   assistantName = "",
   onRegenerate,
   onAsk,
+  onTaskDone,
   askable,
   askNote,
   onDelete,
@@ -604,6 +574,7 @@ function AssistantBubble({
   assistantName?: string;
   onRegenerate: () => void;
   onAsk?: (text: string) => void;
+  onTaskDone?: (task: TaskView) => void;
   askable?: boolean;
   askNote?: string;
   onDelete?: () => void;
@@ -692,6 +663,7 @@ function AssistantBubble({
         </div>
         {usageOpen && tokens ? <p className="mb-1 text-xs text-faint tabular-nums">{tokens}</p> : null}
         {pending && message.voicing && !message.content.trim() ? <VoicingStatus /> : showThinking ? <ThinkingStatus /> : null}
+        {message.taskId && !readonly ? <TaskCard key={message.taskId} id={message.taskId} bare={isTaskPlaceholder(message.content)} onDone={onTaskDone} onAsk={askable ? onAsk : undefined} /> : null}
         {!showThinking && message.steps?.length ? <AgentTrace steps={message.steps} pending={pending} /> : null}
         {message.reasoning ? <Thought text={message.reasoning} /> : null}
         {continuing ? (
@@ -710,7 +682,7 @@ function AssistantBubble({
         {!pending && message.files?.filter(file => (file.kind === "audio" || isVoiceAudio(file.name, file.mime)) && (file.url || file.dataUrl)).map(file =>
           <div key={file.id} className="my-2"><VoicePlayer src={(file.url || file.dataUrl)!} name={file.name} bytes={file.size} synthetic text={copyableContent} /></div>
         )}
-        {message.content && !spoken ? (
+        {message.content && !spoken && !(message.taskId && isTaskPlaceholder(message.content)) ? (
           <div className={wasStreaming.current ? "vv-stream-answer" : undefined}>
             <Markdown allowCards sources={message.sources} text={message.content} live={pending} askable={askable} askNote={askNote} onAsk={onAsk} />
             {!pending?<LinkPreviews text={copyableContent}/>:null}

@@ -442,6 +442,22 @@ export async function pushAiReady(
   });
 }
 
+/** A long job finished or needs an answer. Nobody who is on the site right now gets it. */
+export async function pushAgentTask(userId: string, chatId: string, taskId: string, title: string, state: "done" | "waiting" | "failed", preview = "") {
+  if (!/^[A-Za-z0-9_-]{8,80}$/.test(chatId) || (await seenRecently(userId))) return;
+  const settings = await getPushSettings(userId);
+  await sendPush(userId, "ai", {
+    id: `task:${taskId}:${state}`,
+    kind: state === "failed" ? "ai_fail" : "ai_ready",
+    title: clipText(title, 80) || "Задание",
+    chat: clipText(title, 80) || undefined,
+    body: state === "done" ? "Задание готово" : state === "waiting" ? "Агент ждёт твоего ответа" : "Задание остановилось",
+    preview: settings.preview && preview ? clipText(plainText(preview), 600) : undefined,
+    ts: Date.now(),
+    url: `/?chat=${chatId}`,
+  });
+}
+
 export async function pushAiFail(userId: string, chatId: string, messageId: string, clientGone: boolean) {
   if (!/^[A-Za-z0-9_-]{8,80}$/.test(chatId) || !/^[A-Za-z0-9_-]{8,80}$/.test(messageId)) return;
   if (!clientGone && (await seenRecently(userId))) return;

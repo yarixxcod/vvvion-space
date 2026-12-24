@@ -3,7 +3,7 @@ name: Workspace smoke
 # The production image with PostgreSQL and a real browser. Publishes nothing.
 on:
   push:
-    branches: [feat/claude-shell, feat/reliability, feat/voice-polish, feat/files-rates-mcp, feat/arena-crypto-releases, feat/oracle-schedule, feat/app-405, feat/player-auth]
+    branches: [feat/claude-shell, feat/reliability, feat/voice-polish, feat/files-rates-mcp, feat/arena-crypto-releases, feat/oracle-schedule, feat/app-405, feat/player-auth, feat/agent-tasks]
 
 permissions:
   contents: read
@@ -58,7 +58,7 @@ jobs:
           node scripts/workspace-browser-smoke.mjs http://127.0.0.1:18080 > /tmp/ws.log 2>&1 || { grep -v '^ *at ' /tmp/ws.log | sed 's/\x1b\[[0-9;]*m//g' | grep -v '^ *$' | head -25 | cut -c1-300 | tr '\r\n' '  ' | sed 's/^/::error title=Workspaces::/'; exit 1; }
           node scripts/chat-dictation-browser-smoke.mjs http://127.0.0.1:18080 || { echo "::error::Dictation check failed"; exit 1; }
           failed=0
-          for check in chat-jump voice-themes account-player; do
+          for check in chat-jump voice-themes account-player agent-task; do
             node "scripts/$check-browser-smoke.mjs" http://127.0.0.1:18080 > /tmp/check.log 2>&1 || { tr '\r\n' '  ' < /tmp/check.log | sed 's/\x1b\[[0-9;]*m//g' | cut -c1-900 | sed "s/^/::error title=$check::/"; failed=1; }
           done
           [ "$failed" = 0 ]

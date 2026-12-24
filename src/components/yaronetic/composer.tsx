@@ -26,6 +26,7 @@ import {
   Square,
   UserRound,
   X,
+  Bot,
 } from "lucide-react";
 import { toast } from "sonner";
 import { MicButton } from "@/components/yaronetic/mic-button";
@@ -123,6 +124,8 @@ export function Composer({
   imageMode,
   webMode,
   scenarioMode=false,
+  jobMode = false,
+  onJobMode,
   onScenarioMode,
   onImageMode,
   onWebMode,
@@ -154,6 +157,8 @@ export function Composer({
   imageMode: boolean;
   webMode: boolean;
   scenarioMode?:boolean;
+  jobMode?: boolean;
+  onJobMode?: (value: boolean) => void;
   onScenarioMode?:(value:boolean)=>void;
   onImageMode: (value: boolean) => void;
   onWebMode: (value: boolean) => void;
@@ -370,6 +375,7 @@ export function Composer({
           </div>
         </section>
         <div className="cs-toggles">
+          {onJobMode ? <SheetButton icon={<Bot />} label={ui(lang, "composerAgent")} ariaLabel={ui(lang, "agentMode")} pressed={jobMode} disabled={locked} onClick={() => onJobMode(!jobMode)} /> : null}
           <SheetButton icon={<Globe />} label={ui(lang, "composerSearch")} ariaLabel={ui(lang, "webSearch")} pressed={webMode} disabled={locked} onClick={() => onWebMode(!webMode)} />
           {onReasoning && reasoningCapability ? <ReasoningSelect sheet lang={lang} capability={reasoningCapability} value={reasoning ?? "auto"} onChange={onReasoning} disabled={locked} /> : null}
           {onAsk ? <SheetButton icon={<MessageCircleQuestion />} label={ui(lang, "composerQuestions")} ariaLabel={ui(lang, ask ? "askOn" : "askOff")} pressed={Boolean(ask)} disabled={locked} onClick={() => onAsk(!ask)} /> : null}
@@ -421,8 +427,9 @@ export function Composer({
           {upload ? <UploadMeter view={upload} onCancel={cancelUpload} /> : null}
         </div>
       ) : null}
-      {imageMode || webMode || scenarioMode ? (
-        <div className="mb-1 flex flex-wrap gap-1 px-1 lg:hidden">
+      {imageMode || webMode || scenarioMode || jobMode ? (
+        <div className={cn("mb-1 flex flex-wrap gap-1 px-1", !jobMode && "lg:hidden")}>
+          {jobMode ? <button type="button" className="press inline-flex min-h-8 items-center gap-1 rounded-full border border-accent bg-subtle px-2 text-xs" onClick={() => onJobMode?.(false)}><Bot className="size-3.5" />{ui(lang, "agentMode")}<X className="size-3" /></button> : null}
           {webMode ? (
             <button
               type="button"

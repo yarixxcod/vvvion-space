@@ -93,6 +93,10 @@ export type ChatMessage = {
   files?: ChatFile[];
   reasoning?: string;
   steps?: { id: string; tool: string; label: string; detail?: string; status: "running" | "done" | "error" }[];
+  /** A long job of the agent: its card loads the live state by this id. */
+  taskId?: string;
+  /** The person asked for a job, not for an ordinary reply. */
+  job?: boolean;
 };
 
 export type Chat = {
