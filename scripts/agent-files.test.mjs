@@ -4,6 +4,11 @@ import { readFileSync } from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
 import ts from "typescript";
 import { verifySavedArtifacts } from "../src/lib/ai/artifact-verification.ts";
+import { documentText } from "../src/lib/files/document-text.ts";
+import * as documentKind from "../src/lib/files/document-kind.ts";
+import * as readable from "../src/lib/files/readable.ts";
+import * as make from "../src/lib/files/make/index.ts";
+import * as theme from "../src/lib/files/make/theme.ts";
 import { PGlite } from "@electric-sql/pglite";
 import { createProviderRouter } from "../src/lib/ai/provider-router.ts";
 import { runAgentLoop, filesFromAnswer } from "../src/lib/ai/agent-loop.ts";
@@ -66,6 +71,11 @@ test("a weak model creates a folder, saves, reads and versions a disk file acros
       "@/lib/ai/agent-files.server": storage,
       "@/lib/social/access": { assertActive: async (id) => assert.equal(id, "owner") },
       "@/lib/music/tags": {},
+      "@/lib/files/document-text": { documentText },
+      "@/lib/files/readable": readable,
+      "@/lib/ai/make-documents.server": load("make-documents.server", {
+        ...deps, "@/lib/ai/agent-files.server": storage, "@/lib/files/make/index": make, "@/lib/files/make/theme": theme,
+      }),
     });
     const pack = await prepareDiskTools("owner", "Создай папку и файл, прочитай и измени его", () => {});
     assert.equal(pack.writeRequested, true);
@@ -366,3 +376,34 @@ test("prose without a page is not turned into files", () => {
   assert.deepEqual(filesFromAnswer(wrapped), []);
 });
 
+
+test("a page opened from the chat brings its own folder and nothing of other people", async () => {
+  const db = new PGlite();
+  try {
+    await db.exec(`create table disk_folders(id text, user_id text, name text);
+ create table disk_files(id text, user_id text, name text, mime text, bytes int, kind text, data text, folder_id text);
+ create table mega_entries(id text, user_id text, name text, parent_id text, kind text, status text, mime text, bytes bigint);
+ insert into disk_folders values ('folder-1','owner','Залы');
+ insert into disk_files values ('page-0001','owner','index.html','text/plain',5,'file','PGgxPg==','folder-1'),('style-001','owner','styles.css','text/plain',5,'file','','folder-1'),
+  ('photo-001','owner','a.png','image/png',5,'image','','folder-1'),('deck-0001','owner','a.pdf','application/pdf',5,'file','','folder-1'),('alien-001','other','x.css','text/plain',5,'file','','folder-1'),
+  ('alone-001','owner','one.html','text/plain',5,'file','${Buffer.from('<img src="logo.png">').toString("base64")}',null),('logo-0001','owner','logo.png','image/png',5,'image','',null),('other-001','owner','other.css','text/plain',5,'file','',null);
+ insert into mega_entries values ('mfolder-1','owner','Сайт',null,'folder','ok',null,0),('mpage-001','owner','index.html','mfolder-1','file','ok','text/html',9),('mstyle-01','owner','s.css','mfolder-1','file','ok','text/css',9);`);
+    const sql = async (strings, ...values) => (await db.query(strings.reduce((text, part, i) => text + part + (i < values.length ? `$${i + 1}` : ""), ""), values)).rows;
+    const chain = () => ({ middleware() { return this; }, validator() { return this; }, handler: (fn) => fn });
+    const code = ts.transpileModule(readFileSync("src/lib/files/documents.fn.ts", "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
+    const mocks = { "@tanstack/react-start": { createServerFn: chain }, "node:crypto": { createHash }, "@/lib/auth/middleware": {}, "@/lib/social/access": { assertActive: async () => {} },
+      "@/lib/db": { getSql: async () => sql }, "@/lib/social/disk": {}, "@/lib/social/premium": {}, "@/lib/social/mega": {}, "./document-kind": documentKind };
+    const exports = {};
+    new Function("require", "exports", code)((id) => mocks[id], exports);
+    const open = (userId, storage, id) => exports.siteNeighbours({ context: { userId }, data: { storage, id } });
+    const names = async (...args) => (await open(...args))?.files.map((file) => file.name);
+    assert.deepEqual(await names("owner", "disk", "page-0001"), ["index.html", "a.png", "styles.css"]);
+    assert.deepEqual(await names("owner", "disk", "alone-001"), ["one.html", "logo.png"]);
+    assert.deepEqual(await names("owner", "mega", "mpage-001"), ["index.html", "s.css"]);
+    assert.equal((await open("owner", "disk", "page-0001")).name, "Залы");
+    assert.equal(await open("other", "disk", "page-0001"), null);
+    assert.equal(await open("owner", "disk", "deck-0001"), null);
+  } finally {
+    await db.close();
+  }
+});
