@@ -69,6 +69,7 @@ test("a weak model creates a folder, saves, reads and versions a disk file acros
       "./artifact-verification.ts": { verifySavedArtifacts },
       ...deps,
       "@/lib/ai/agent-files.server": storage,
+      "@/lib/social/kept-artifacts.server": { keepAgentFiles: async () => {} },
       "@/lib/social/access": { assertActive: async (id) => assert.equal(id, "owner") },
       "@/lib/music/tags": {},
       "@/lib/files/document-text": { documentText },
