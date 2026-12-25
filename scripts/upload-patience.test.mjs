@@ -1,15 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { build } from "vite";
-import { resolve } from "node:path";
+import { readFileSync } from "node:fs";
+import ts from "typescript";
+import * as limit from "../src/lib/files/upload-limit.ts";
 
-const result = await build({
-  configFile: false, logLevel: "error", publicDir: false, resolve: { alias: { "@": resolve("src") } },
-  build: { write: false, minify: false, ssr: resolve("src/lib/social/circle-upload.ts"), rollupOptions: { output: { format: "es" } } },
-  plugins: [{ name: "stub", enforce: "pre", resolveId: (id) => (id === "@/lib/auth/client" || id === "@/lib/image-download" ? `\0${id}` : null), load: (id) => (id.startsWith("\0@") ? "export const getBearerToken=()=>null,rememberImageBlob=()=>{};" : null) }],
-});
-const code = (Array.isArray(result) ? result[0] : result).output[0].code;
-const upload = await import(`data:text/javascript;base64,${Buffer.from(code).toString("base64")}`);
+const upload = {};
+const deps = { "../files/upload-limit.ts": limit, "@/lib/auth/client": { getBearerToken: () => null }, "@/lib/image-download": { rememberImageBlob() {} } };
+new Function("require", "exports", ts.transpileModule(readFileSync("src/lib/social/circle-upload.ts", "utf8"), { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText)((id) => deps[id], upload);
 
 /** A server that keeps pieces in order, and a network that loses what it is told to. */
 function network(lose) {

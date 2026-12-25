@@ -103,7 +103,8 @@ test("Forge renders as a page, tablet resize, template switch and Auto continuat
     await button("Projects").click();
     await page.locator(".fg-shelf").getByText("TypeScript",{exact:true}).click();
     await page.getByRole("textbox",{name:"src/main.ts",exact:true}).waitFor();
-    assert.deepEqual(errors,[]);
+    // The only error is the one the page inside was asked to make.
+    assert.deepEqual(errors.filter(text=>text!=="missing is not defined"),[]);
     const touch = await browser.newPage({viewport:{width:320,height:568},isMobile:true,hasTouch:true,deviceScaleFactor:2});
     await touch.route("http://forge.test/forge", route => route.fulfill({contentType:"text/html",body:'<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><style>*{box-sizing:border-box}body{margin:0;font-family:system-ui}</style><div id="root"></div>'}));
     await touch.goto("http://forge.test/forge");
