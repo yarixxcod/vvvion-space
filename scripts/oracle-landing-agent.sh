@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
-# Build the tested release with the Linux app and the new desktop features, and update only the existing Oracle web service.
+# Build the tested release with the start page for visitors and the new agent, and update only the existing Oracle web service.
 set -Eeuo pipefail
 [[ $EUID == 0 && $(hostname -s) == vvvion-amd-micro && $(uname -m) == x86_64 && $# == 0 ]] ||
   { echo 'Запусти на VPS сайта от root, без аргументов.'; exit 1; }
 umask 077
-expected_release=c565e693463b8340fb43ec28e66100617253a522
+expected_release=c40e75a4549f148a16af25f572cfcdb916213c86
 # Releases this one was built on top of. Anything else is newer or unknown and is never overwritten.
 known=(
+  c565e693463b8340fb43ec28e66100617253a522
   69f25cda9305927eef87cbab87190c1ea5318c71
   b6fd79db00600ab70ce71191a11874977063b8fc
   82b333be5df1734a82b19356eecf366dfd760dbd
@@ -165,6 +166,7 @@ probe_id=$(docker run -d --name "$probe" --network none \\
     test -s migrations/0105_music_lists.sql
     test -s migrations/0106_agent_tasks.sql
     test -s migrations/0107_linux_release.sql
+    test -s migrations/0108_no_fixed_limits.sql
     d=/app/node_modules/@electric-sql/pglite/dist
     out=/app/.output/server/_libs
     mkdir -p "$out"
@@ -342,6 +344,12 @@ fi
 
 plan=$(curl --noproxy '*' -sS --max-time 15 --resolve vvvion.space:443:127.0.0.1 -o /dev/null -w '%{http_code}' https://vvvion.space/api/app/connect-plan) || plan=000
 if [[ "$plan" == 401 ]]; then echo 'VVVION_DESKTOP_PLAN_OK'; else echo "Адрес подписки для приложения ответил $plan. Пришли эту строку."; fi
+
+if curl --noproxy '*' -fsS --max-time 15 --resolve vvvion.space:443:127.0.0.1 'https://vvvion.space/?lang=ru' -o "$w/start.html" && grep -Fq 'id="landing-ask"' "$w/start.html"; then
+  echo 'VVVION_START_PAGE_OK'
+else
+  echo 'Новая главная для гостей не подтвердилась. Пришли эту строку.'
+fi
 
 echo 'Настраиваю сжатие и HSTS в Caddy…'
 caddy_ok=1
