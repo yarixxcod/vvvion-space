@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
-# Build the tested release with the start page for visitors and the new agent, and update only the existing Oracle web service.
+# Build the tested release with the new messenger and the mobile chat API, update the existing Oracle web service and then the proxy of backend.vvvion.space.
 set -Eeuo pipefail
 [[ $EUID == 0 && $(hostname -s) == vvvion-amd-micro && $(uname -m) == x86_64 && $# == 0 ]] ||
   { echo 'Запусти на VPS сайта от root, без аргументов.'; exit 1; }
 umask 077
-expected_release=4eba6e9f054661fb24a5a70fd360131aa48d61f0
+expected_release=2daa8021f7879fd76c57733da7ab68daa53cd628
 # Releases this one was built on top of. Anything else is newer or unknown and is never overwritten.
 known=(
+  4eba6e9f054661fb24a5a70fd360131aa48d61f0
   379e36501cc023ca508f9a6dae60704ce86c8d90
   c40e75a4549f148a16af25f572cfcdb916213c86
   c565e693463b8340fb43ec28e66100617253a522
@@ -170,6 +171,7 @@ probe_id=$(docker run -d --name "$probe" --network none \\
     test -s migrations/0107_linux_release.sql
     test -s migrations/0108_no_fixed_limits.sql
     test -s migrations/0109_kept_artifacts.sql
+    test -s migrations/0110_circle_presence.sql
     d=/app/node_modules/@electric-sql/pglite/dist
     out=/app/.output/server/_libs
     mkdir -p "$out"
@@ -358,6 +360,19 @@ echo 'Настраиваю сжатие и HSTS в Caddy…'
 caddy_ok=1
 bash "$w/src/scripts/vps-caddy-speed.sh" || { caddy_ok=0; echo 'Сайт обновлён, но Caddy остался прежним. Пришли вывод выше.'; }
 
+echo 'Открываю чаты для приложения на backend.vvvion.space…'
+mobile_ok=0
+api() { curl --noproxy '*' -sS --max-time 15 --resolve backend.vvvion.space:443:127.0.0.1 -o /dev/null -w '%{http_code}' "$@" || echo 000; }
+if bash "$w/src/scripts/vps-mobile-backend-caddy.sh" "$sha"; then
+  rooms=$(api https://backend.vvvion.space/api/mobile/v1/circle/rooms)
+  chats=$(api https://backend.vvvion.space/api/mobile/v1/ai/chats)
+  if [[ "$rooms $chats" == '401 401' ]]; then mobile_ok=1; echo 'VVVION_APP_CHATS_OK'; else
+    echo "Чаты приложения ответили $rooms и $chats вместо 401. Пришли эту строку."
+  fi
+else
+  echo 'Сайт обновлён, но адрес приложения остался прежним. Пришли вывод выше.'
+fi
+
 echo 'Жду первый запуск задач по расписанию (до 3 минут)…'
 timers=0
 for n in {1..36}; do
@@ -374,4 +389,4 @@ if curl --noproxy '*' -fsS --max-time 15 --resolve vvvion.space:443:127.0.0.1 -o
 else
   echo 'Кеш шрифтов не подтвердился.'
 fi
-if (( caddy_ok && timers )); then echo 'ГОТОВО'; fi
+if (( caddy_ok && timers && mobile_ok )); then echo 'ГОТОВО'; fi
