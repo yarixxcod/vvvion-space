@@ -4,13 +4,16 @@ import { readFileSync } from "node:fs";
 import ts from "typescript";
 import { verifySavedArtifacts } from "../src/lib/ai/artifact-verification.ts";
 import { createHash } from "node:crypto";
+import { documentText } from "../src/lib/files/document-text.ts";
+import { isReadableDocument, READABLE_MAX } from "../src/lib/files/readable.ts";
+import { makeDocument } from "../src/lib/files/make/index.ts";
 
 let deps;
 const source = readFileSync("src/lib/ai/disk-tools.server.ts", "utf8")
   .replace(/import[\s\S]*?from ["'][^"']+["'];\n/g, "")
   .replace(
     "export async function prepareDiskTools",
-    "const { getSql, assertActive, readMegaDownload, peekMegaFile, storeMegaBytes, readTags, createHash, verifySavedArtifacts, agentName, createAgentFolder, saveAgentText } = globalThis.__diskToolsTest;\nexport async function prepareDiskTools",
+    "const { documentText, isReadableDocument, READABLE_MAX, DOCUMENTS_TOOL, saveDocuments, getSql, assertActive, readMegaDownload, peekMegaFile, storeMegaBytes, readTags, createHash, verifySavedArtifacts, agentName, createAgentFolder, saveAgentText } = globalThis.__diskToolsTest;\nexport async function prepareDiskTools",
   );
 async function pack(request = "Покажи файлы", mode) {
   globalThis.__diskToolsTest = deps;
@@ -25,6 +28,15 @@ async function pack(request = "Покажи файлы", mode) {
 function reset() {
   deps = {
     createHash,
+    documentText,
+    isReadableDocument,
+    READABLE_MAX,
+    DOCUMENTS_TOOL: { type: "function", function: { name: "make_documents", description: "", parameters: {} } },
+    saveDocuments: async (user, args, options) => {
+      options.check();
+      deps.documents = [user, args, options.folder];
+      return { files: [{ id: "doc-1", name: "План.pdf", url: "/api/disk/doc-1", saved: true }, { name: "План.docx", error: "нет места" }] };
+    },
     verifySavedArtifacts,
     agentName: (value) => {
       if (typeof value !== "string" || !value || /[/\\]/.test(value)) throw new Error("bad name");
@@ -404,4 +416,20 @@ test("validated semantic authorization can save without a magic word, but chat-o
   assert.equal(JSON.parse(await planned.invoke("save_my_text", args)).saved, true);
   const chatOnly = await pack("Только покажи в чат этот скрипт, не сохраняй.", { autonomy:"auto", plannedWrite:true });
   assert.ok(JSON.parse(await chatOnly.invoke("save_my_text", args)).error);
+});
+
+test("documents are read as words and made as real files", async () => {
+  reset();
+  const bytes = makeDocument({ format: "docx", kind: "document", title: "Договор", content: "Первый абзац\n\n| Месяц | Сумма |\n|---|---|\n| Январь | 150 000 |" }).bytes;
+  deps.rows = [{ name: "Договор.docx", mime: "application/octet-stream", bytes: bytes.length, data: Buffer.from(bytes).toString("base64") }];
+  const tools = await pack("Сделай презентацию и json", { autonomy: "auto", plannedWrite: true });
+  const read = JSON.parse(await tools.invoke("read_my_file", { id: "abcdefghijklmnop", storage: "disk", max_chars: 20 }));
+  assert.match(read.text, /^Договор\nПервый/);
+  assert.equal(read.next_offset, 20);
+  const made = JSON.parse(await tools.invoke("make_documents", { documents: [{ name: "План" }] }));
+  assert.equal(made.files[0].saved, true);
+  assert.equal(deps.documents[0], "owner-123");
+  assert.deepEqual(tools.changes().map((file) => file.name), ["План.pdf"]);
+  await tools.invoke("make_documents", { documents: [{ name: "План" }] });
+  assert.equal(tools.changes().length, 1);
 });

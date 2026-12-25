@@ -1591,7 +1591,7 @@ async function handleChatRequest(request: Request, verified?: { mobileActorId: s
           wantWebTools ? "web_search, fetch_url" : "",
           wantWebImages ? "send_web_image" : "",
           wantImageTool ? "list_image_models, generate_image" : "",
-          wantDisk ? "my_files, read_my_file, save_files, create_my_folder, write_my_file" : "",
+          wantDisk ? "my_files, read_my_file, save_files, make_documents, create_my_folder, write_my_file" : "",
           wantMemory ? "memory_list, memory_save, memory_forget" : "",
           wantCalendar ? "calendar_list, calendar_search, calendar_free" : "",
           mcpEndpoints.length ? "MCP tools defined in the tool schema" : "",

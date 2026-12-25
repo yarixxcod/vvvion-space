@@ -340,6 +340,19 @@ export async function sendPhoto(token: string, chatId: string, bytes: Uint8Array
   }
 }
 
+/** A finished file arrives in the chat itself, ready to open or forward. */
+export async function sendDocument(token: string, chatId: string, bytes: Uint8Array, mime: string, name: string): Promise<boolean> {
+  try {
+    const form = new FormData();
+    form.set("chat_id", chatId);
+    form.set("document", new Blob([new Uint8Array(bytes)], { type: mime }), name);
+    const response = await fetch(`https://api.telegram.org/bot${openBotToken(token)}/sendDocument`, { method: "POST", body: form, signal: AbortSignal.timeout(60_000) });
+    return ((await response.json().catch(() => null)) as Tg<unknown> | null)?.ok === true;
+  } catch {
+    return false;
+  }
+}
+
 /** The menu message whose button was pressed: the next page replaces it instead of adding one more. */
 const replaceNext = new Map<string, number>();
 

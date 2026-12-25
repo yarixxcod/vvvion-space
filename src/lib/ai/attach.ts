@@ -1,4 +1,5 @@
 import { UPLOAD_MAX_BYTES } from "../files/upload-limit.ts";
+import { isReadableDocument, READABLE_MAX } from "../files/readable.ts";
 import type { ChatFile } from "@/lib/ai/types";
 
 const TEXT_EXT = /\.(txt|md|markdown|json|csv|ts|tsx|js|jsx|py|css|html|xml|yml|yaml|sql|log|sh|go|rs|java|c|cpp|h|php|toml)$/i;
@@ -79,22 +80,6 @@ async function fitPreview(file: Blob): Promise<{ blob: Blob; dataUrl: string }> 
   return { blob, dataUrl };
 }
 
-function pdfText(bytes: Uint8Array): string {
-  const raw = new TextDecoder("latin1").decode(bytes);
-  const bits: string[] = [];
-  const re = /\((?:\\\)|[^)]){2,180}\)/g;
-  let match: RegExpExecArray | null;
-  while ((match = re.exec(raw)) && bits.join(" ").length < 20_000) {
-    const piece = match[0]
-      .slice(1, -1)
-      .replace(/\\n/g, "\n")
-      .replace(/\\r/g, "")
-      .replace(/\\[()\\]/g, (ch) => ch.slice(1));
-    if (/[A-Za-zА-Яа-яЁё]/.test(piece)) bits.push(piece);
-  }
-  return bits.join(" ").replace(/[^\S\n]+/g, " ").trim().slice(0, 20_000);
-}
-
 export async function readChatFile(file: File): Promise<ChatFile> {
   const name = safeName(file.name);
   if (file.size > CHAT_FILE_MAX) throw new Error("Файл больше 200 МБ");
@@ -111,17 +96,11 @@ export async function readChatFile(file: File): Promise<ChatFile> {
     };
   }
   const looksText = file.type.startsWith("text/") || TEXT_EXT.test(file.name) || file.type === "application/json";
-  if ((file.type === "application/pdf" || name.toLowerCase().endsWith(".pdf")) && file.size <= 8_000_000) {
-    const bytes = new Uint8Array(await file.arrayBuffer());
-    const text = pdfText(bytes);
-    return {
-      id: crypto.randomUUID(),
-      name,
-      mime: "application/pdf",
-      kind: "text",
-      size: file.size,
-      text: text || "Текст из PDF не удалось прочитать.",
-    };
+  if (isReadableDocument(name, file.type) && file.size <= READABLE_MAX) {
+    const { documentText } = await import("../files/document-text.ts");
+    const { text, problem } = documentText(name, new Uint8Array(await file.arrayBuffer()), file.type);
+    const cut = text.length > 60_000 ? `${text.slice(0, 60_000)}\n\n[Показано начало документа]` : text;
+    return { id: crypto.randomUUID(), name, mime, kind: "text", size: file.size, text: cut || problem || "Текст документа не прочитан." };
   }
   if (looksText && file.size <= 2_000_000) {
     const text = await file.text();

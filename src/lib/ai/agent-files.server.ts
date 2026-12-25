@@ -39,8 +39,6 @@ export async function saveAgentText(
   folder: string | null,
   signal?: AbortSignal,
 ) {
-  signal?.throwIfAborted();
-  const bytes = new TextEncoder().encode(text);
   const mime = /\.json$/i.test(name)
     ? "application/json"
     : /\.csv$/i.test(name)
@@ -48,6 +46,19 @@ export async function saveAgentText(
       : /\.md$/i.test(name)
         ? "text/markdown;charset=utf-8"
         : "text/plain;charset=utf-8";
+  return saveAgentBytes(userId, storage, name, mime, new TextEncoder().encode(text), folder, signal);
+}
+
+export async function saveAgentBytes(
+  userId: string,
+  storage: "disk" | "mega",
+  name: string,
+  mime: string,
+  bytes: Uint8Array,
+  folder: string | null,
+  signal?: AbortSignal,
+) {
+  signal?.throwIfAborted();
   if (storage === "mega") {
     const file = await storeMegaBytes(userId, name, mime, bytes, 0, folder, signal);
     return { ...file, storage, url: `/api/mega/${file.id}`, bytes: bytes.length, saved: true };

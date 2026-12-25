@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { BrainCircuit, CalendarDays, CalendarPlus, Calculator, Check, ChevronDown, FileSearch, FileText, FolderPlus, Globe, HelpCircle, Image as ImageIcon, PenLine, Plug, Search, ShieldCheck, UserRound, Users, X } from "lucide-react";
+import { BrainCircuit, CalendarDays, CalendarPlus, Calculator, Check, ChevronDown, FileSearch, FileText, FolderPlus, Globe, HelpCircle, Image as ImageIcon, PenLine, Plug, Presentation, Search, ShieldCheck, UserRound, Users, X } from "lucide-react";
 import { Spinner } from "@/components/yaronetic/spinner";
 import { useTx } from "@/lib/lang";
 import type { TaskStep } from "@/lib/ai/tasks/types";
@@ -21,6 +21,7 @@ export function stepTitle(tool: string, tx: Tx): string {
     case "read_my_file": return tx({ ru: "Чтение файла", en: "Reading a file", kk: "Файлды оқу" });
     case "save_files": return tx({ ru: "Сохранение проекта", en: "Saving the project", kk: "Жобаны сақтау" });
     case "save_my_text": case "write_my_file": return tx({ ru: "Сохранение файла", en: "Saving a file", kk: "Файлды сақтау" });
+    case "make_documents": return tx({ ru: "Сборка документов", en: "Building documents", kk: "Құжаттарды құрастыру" });
     case "create_my_folder": return tx({ ru: "Новая папка", en: "New folder", kk: "Жаңа қалта" });
     case "calendar_create": return tx({ ru: "Событие в календаре", en: "Calendar event", kk: "Күнтізбедегі оқиға" });
     case "calendar_list": case "calendar_search": case "calendar_free": return tx({ ru: "Просмотр календаря", en: "Checking the calendar", kk: "Күнтізбені қарау" });
@@ -41,6 +42,7 @@ function icon(tool: string) {
   if (tool === "my_files" || tool === "my_folders" || tool === "read_my_file") return FileSearch;
   if (tool === "create_my_folder") return FolderPlus;
   if (tool === "save_files" || tool === "save_my_text" || tool === "write_my_file" || tool === "edit_my_file") return FileText;
+  if (tool === "make_documents") return Presentation;
   if (tool === "calendar_create") return CalendarPlus;
   if (tool.startsWith("calendar_")) return CalendarDays;
   if (tool === "ask_user") return HelpCircle;

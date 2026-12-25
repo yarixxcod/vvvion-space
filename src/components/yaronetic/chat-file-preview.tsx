@@ -1,14 +1,17 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import { Download, FileText, X } from "lucide-react";
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { chatTarget } from "@/lib/chat-links";
 import { officeKind } from "@/lib/files/office-preview";
+import { readSiteAsset, siteNeighbours } from "@/lib/files/documents.fn";
 import { pushBackLayer } from "@/lib/app-back";
 import { useTx } from "@/lib/lang";
 import { DocPreview } from "./doc-preview";
 import { PageLoader } from "./page-loader";
+import { SitePreview } from "./site-preview";
 
 const TEXT_LIMIT = 512_000;
 const CODE = /\.(?:[cm]?js|jsx|tsx?|css|scss|jsonc?|ya?ml|xml|svg|ini|toml|sql|log|sh|py|rb|php|go|rs|java|kt|c|cpp|h|bat|ps1)$/i;
@@ -57,13 +60,37 @@ async function readText(body: ReadableStream<Uint8Array> | null) {
 function htmlPreview(text: string) {
   const template = document.createElement("template");
   template.innerHTML = text;
+  // A page from someone else stays a page to read: it scrolls, but its scripts and links do nothing.
+  template.content.querySelectorAll("a[href], area[href]").forEach(node => node.removeAttribute("href"));
   template.content.querySelectorAll("meta, link, base, script, iframe, frame, object, embed, form, svg, math").forEach(node => node.remove());
   return "<!doctype html><meta charset=utf-8>" +
     "<meta http-equiv=Content-Security-Policy content=\"default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'\">" +
     template.innerHTML;
 }
 
-export default function ChatFilePreview({ file, label, onClose }: {
+/** Your own site opens exactly as from the Disk: with its styles, scripts and pages. */
+export default function ChatFilePreview(props: { file: { src: string; download: string }; label: string; onClose: () => void }) {
+  const tx = useTx();
+  const own = /^\/api\/(disk|mega)\/([A-Za-z0-9_-]{8,80})/.exec(props.file.src);
+  const maybeSite = Boolean(own && (/\.html?\s*$/i.test(props.label) || !/\.[a-z0-9]{2,5}\s*$/i.test(props.label)) && !new URL(props.file.src, "https://vvvion.space").searchParams.has("s"));
+  const [site, setSite] = useState<Awaited<ReturnType<typeof siteNeighbours>> | undefined>(maybeSite ? undefined : null);
+  const storage = own?.[1] === "mega" ? "mega" as const : "disk" as const, id = own?.[2] ?? "";
+  useEffect(() => {
+    if (!maybeSite) return;
+    let gone = false;
+    siteNeighbours({ data: { storage, id } }).then(found => { if (!gone) setSite(found); }, () => { if (!gone) setSite(null); });
+    return () => { gone = true; };
+  }, [maybeSite, storage, id]);
+  if (!site) return site === undefined ? null : <FileSheet {...props} />;
+  return createPortal(<SitePreview name={site.name} entry={site.entry} onClose={props.onClose}
+    actions={<a href={props.file.download} download={site.entry} aria-label={tx({ru:"Скачать",en:"Download",kk:"Жүктеу"})} className="press grid size-11 shrink-0 place-items-center rounded-xl text-muted"><Download className="size-5" /></a>}
+    load={async () => site.files.map(file => ({
+      path: file.name, mime: file.mime, bytes: file.bytes, url: `/api/${storage}/${file.id}`,
+      read: async () => Uint8Array.from(atob((await readSiteAsset({ data: { storage, id: file.id } })).data), char => char.charCodeAt(0)),
+    }))} />, document.body);
+}
+
+function FileSheet({ file, label, onClose }: {
   file: { src: string; download: string };
   label: string;
   onClose: () => void;
@@ -129,7 +156,7 @@ export default function ChatFilePreview({ file, label, onClose }: {
               return target ? <a href={target.href} rel="noreferrer noopener">{children}</a> : <span>{children}</span>;
             },
           }}>{preview.text}</ReactMarkdown></div>
-          : preview.kind === "html" && !source && !preview.truncated ? <iframe title={title} sandbox="" tabIndex={-1} srcDoc={htmlPreview(preview.text || "")} className="pointer-events-none h-full min-h-72 w-full rounded-2xl bg-white" />
+          : preview.kind === "html" && !source && !preview.truncated ? <iframe title={title} sandbox="" srcDoc={htmlPreview(preview.text || "")} className="h-full min-h-72 w-full rounded-2xl bg-white" />
           : preview.kind === "text" || preview.kind === "html" ? <pre className="overflow-auto rounded-2xl border border-line bg-elev p-4 text-sm whitespace-pre-wrap break-words">{preview.text}</pre>
           : <p className="rounded-2xl border border-line bg-elev p-4 text-sm text-muted">{tx({ru:"Этот формат можно скачать.",en:"This format is available to download.",kk:"Бұл форматты жүктеуге болады."})}</p>}
           {preview?.truncated && <p className="mt-4 text-sm text-muted">{tx({ru:"Показано начало файла. Скачайте его, чтобы открыть целиком.",en:"Showing the beginning. Download the file for the full contents.",kk:"Файлдың басы көрсетілді. Толық нұсқасын жүктеңіз."})}</p>}

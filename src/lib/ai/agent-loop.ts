@@ -181,7 +181,7 @@ const MAX_SSE_TEXT = 300_000;
 const MAX_STREAM_CALLS = 6;
 const CALL_ID = /^[A-Za-z0-9_.:-]{1,80}$/;
 const argumentLimit = (name: string) =>
-  /^(save_my_text|write_my_file|save_files|edit_my_file)$/.test(name) ? 110_000 : 8_000;
+  /^(save_my_text|write_my_file|save_files|edit_my_file|make_documents)$/.test(name) ? 110_000 : 8_000;
 
 type NativeRound = { parsed: Record<string, unknown>; calls: Call[]; emittedText: string };
 
@@ -904,7 +904,7 @@ export async function runAgentLoop(options: {
       return text;
     };
     const writes = (name: string) =>
-      /^(save_my_text|save_files|create_my_folder|write_my_file|generate_image|calendar_(create|update|delete))$/.test(name) ||
+      /^(save_my_text|save_files|create_my_folder|write_my_file|make_documents|generate_image|calendar_(create|update|delete))$/.test(name) ||
       options.deduplicateTool?.(name) === true;
     const texts: string[] = [];
     for (let index = 0; index < batch.length;) {
@@ -1030,6 +1030,10 @@ function stepInfo(
       label: folder ? `Сохраняю проект «${folder}»` : "Сохраняю файлы",
       detail: names.length ? names.join(", ") : undefined,
     };
+  }
+  if (name === "make_documents") {
+    const names = Array.isArray(args?.documents) ? args.documents.map((item) => text((item as { name?: unknown; title?: unknown } | null)?.name ?? (item as { title?: unknown } | null)?.title, 40)).filter(Boolean).slice(0, 4) : [];
+    return { label: names.length > 1 ? "Собираю документы" : "Собираю документ", detail: names.join(", ") || undefined };
   }
   if (name === "save_my_text" || name === "write_my_file") {
     const file = text(args?.name, 60);

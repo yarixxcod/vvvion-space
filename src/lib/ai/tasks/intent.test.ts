@@ -28,3 +28,10 @@ test("plain multi-step jobs start the agent, simple requests do not", () => {
   for (const text of ["Что такое ИИ агент?", "Как работает агент в фоне?", "Нарисуй кота", "Найди лучшие спортзалы Алматы", "Сделай таблицу умножения", "Напиши пример запроса: сравни и нарисуй картинку", "Сравни два тарифа, но не рисуй картинку", "Найди и сохрани на диск адреса аптек"])
     assert.equal(directAgentTask(text), false, text);
 });
+
+test("a request for a finished document is a job for the agent", () => {
+  for (const text of ["Сделай презентацию про спортзалы Алматы", "Подготовь отчёт по продажам в pdf и word", "Преврати этот текст в презентацию", "Составь договор аренды в docx", "Make a pitch deck about our app", "Сделай три документа: план, смету и договор, все в пдф"])
+    assert.equal(directAgentTask(text), true, text);
+  for (const text of ["Как сделать презентацию?", "Напиши скрипт, который создаёт pdf", "Напиши слово на английском", "Что такое pdf файл", "Не делай презентацию, просто расскажи про кофе", "Напиши docker compose для сайта"])
+    assert.equal(directAgentTask(text), false, text);
+});

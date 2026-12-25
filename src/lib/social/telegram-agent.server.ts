@@ -7,7 +7,7 @@ import { assertModelEntitlement } from "@/lib/social/access";
 import { enforceDailyLimit } from "@/lib/social/limits";
 import { diskImages, escapeHtml, splitMarkdown, telegramHtml } from "@/lib/social/telegram-format";
 import { taskProgressHtml } from "@/lib/social/telegram-task-text";
-import { sendPhoto, sendText, type Key } from "@/lib/social/telegram.server";
+import { sendDocument, sendPhoto, sendText, type Key } from "@/lib/social/telegram.server";
 
 const SITE = "https://vvvion.space";
 export const ASK_JOB = "Опишите задание ответом на это сообщение.";
@@ -132,6 +132,17 @@ async function sendResult(token: string, chat: string, userId: string, task: Tas
   for (let index = 0; index < parts.length; index += 1) {
     const html = telegramHtml(parts[index]!);
     if (html) await sendText(token, chat, html, { html: true, keyboard: index === parts.length - 1 ? keys : undefined });
+  }
+  await sendDocuments(token, chat, userId, task);
+}
+
+/** PDF, Word and PowerPoint files of a job. Sites and notes stay links: they are meant to be opened on the site. */
+async function sendDocuments(token: string, chat: string, userId: string, task: TaskView) {
+  const ids = task.files.filter((file) => file.url?.startsWith("/api/disk/") && /\.(?:pdf|docx|pptx)$/i.test(file.name)).map((file) => file.id).slice(-12);
+  const sql = ids.length ? await getSql() : null;
+  for (const id of ids) {
+    const [file] = await sql!<{ data: string; mime: string; name: string }>`select data, mime, name from disk_files where id = ${id} and user_id = ${userId} and bytes <= 20000000`;
+    if (file?.data) await sendDocument(token, chat, Buffer.from(file.data, "base64"), file.mime, file.name);
   }
 }
 

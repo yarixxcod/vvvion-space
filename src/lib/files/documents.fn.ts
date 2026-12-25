@@ -184,6 +184,28 @@ export const readSiteAsset = createServerFn({ method: "GET" })
     return { name: file.name, mime: file.mime, data: file.bytes.toString("base64") };
   });
 
+/** The files a saved page lives with, so that a site opened from the chat looks the same as from the Disk. */
+export const siteNeighbours = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .validator(target)
+  .handler(async ({ context, data }) => {
+    const { userId } = context;
+    await assertActive(userId);
+    const sql = await getSql();
+    type Row = { id: string; name: string; mime: string; bytes: number | string; folder: string | null; title: string | null };
+    const [entry] = data.storage === "disk"
+      ? await sql<Row>`select f.id, f.name, f.mime, f.bytes, f.folder_id as folder, d.name as title from disk_files f left join disk_folders d on d.id = f.folder_id where f.id = ${data.id} and f.user_id = ${userId}`
+      : await sql<Row>`select f.id, f.name, f.mime, f.bytes, f.parent_id as folder, d.name as title from mega_entries f left join mega_entries d on d.id = f.parent_id where f.id = ${data.id} and f.user_id = ${userId} and f.kind = 'file' and f.status = 'ok'`;
+    if (!entry || !/\.html?$/i.test(entry.name)) return null;
+    // The top level of the Disk is not a project: there the page is shown alone with the files it names.
+    const near = data.storage === "disk"
+      ? await sql<Row>`select id, name, mime, bytes from disk_files where user_id = ${userId} and folder_id is not distinct from ${entry.folder} and id <> ${entry.id} and kind in ('file', 'image') order by name limit 400`
+      : await sql<Row>`select id, name, mime, bytes from mega_entries where user_id = ${userId} and parent_id is not distinct from ${entry.folder} and id <> ${entry.id} and kind = 'file' and status = 'ok' order by name limit 400`;
+    const page = entry.folder ? "" : (await read(userId, data, true)).bytes.toString("utf8");
+    const files = [entry, ...near.filter((file) => isSiteAsset(file.name) && (entry.folder || page.includes(file.name)))].slice(0, 100);
+    return { name: entry.title || entry.name, entry: entry.name, files: files.map((file) => ({ id: file.id, name: file.name, mime: file.mime, bytes: Number(file.bytes) })) };
+  });
+
 export const uploadDiskDocument = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((value: unknown) => {

@@ -1,5 +1,7 @@
 import { FriendlyErrorText } from "@/components/yaronetic/section-unavailable";
 import { useEffect, useRef, useState } from "react";
+import { FileText } from "lucide-react";
+import { useTx } from "@/lib/lang";
 import { PageLoader } from "@/components/yaronetic/page-loader";
 import { officeKind, readOffice, type OfficeView } from "@/lib/files/office-preview";
 
@@ -7,6 +9,7 @@ const MAX = 30 * 1024 * 1024;
 
 type View =
   | { type: "pdf"; url: string }
+  | { type: "words"; text: string; pages?: number }
   | { type: "office"; office: OfficeView }
   | { type: "empty" };
 
@@ -21,6 +24,7 @@ export function DocPreview({
   headers?: HeadersInit;
   className?: string;
 }) {
+  const tx = useTx();
   const [view, setView] = useState<View | null>(null);
   const [error, setError] = useState("");
   const headerRef = useRef(headers);
@@ -42,6 +46,13 @@ export function DocPreview({
       if (bytes.length > MAX) throw new Error("Слишком большой для превью. Его можно скачать.");
       const pdf = officeKind(name) === "pdf" || (bytes.length >= 4 && bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46);
       if (pdf) {
+        // Phones have no PDF viewer inside a page: show the words and a button that opens the file itself.
+        if (navigator.pdfViewerEnabled === false) {
+          const { documentText } = await import("@/lib/files/document-text");
+          const read = documentText(name, bytes, "application/pdf");
+          if (!dead) setView({ type: "words", text: read.text || read.problem || "", pages: read.pages });
+          return;
+        }
         const copy = new ArrayBuffer(bytes.byteLength);
         new Uint8Array(copy).set(bytes);
         url = URL.createObjectURL(new Blob([copy], { type: "application/pdf" }));
@@ -66,6 +77,16 @@ export function DocPreview({
   if (!view) return <PageLoader compact />;
   if (view.type === "pdf") {
     return <iframe title={name} src={view.url} className={`h-full min-h-[70dvh] w-full rounded-2xl bg-white ${className}`} />;
+  }
+  if (view.type === "words") {
+    return (
+      <div className={`flex max-h-full w-full flex-col gap-3 ${className}`}>
+        <a href={src} target="_blank" rel="noreferrer" className="press flex min-h-12 shrink-0 items-center justify-center gap-2 rounded-2xl bg-accent px-4 text-sm font-medium text-accent-fg">
+          <FileText className="size-5" aria-hidden />{tx({ ru: "Открыть PDF", en: "Open the PDF", kk: "PDF ашу" })}{view.pages ? ` · ${view.pages} ${tx({ ru: "стр.", en: "p.", kk: "бет" })}` : ""}
+        </a>
+        <pre className="min-h-0 flex-1 overflow-auto rounded-2xl bg-elev p-4 text-left font-sans text-sm whitespace-pre-wrap break-words">{view.text}</pre>
+      </div>
+    );
   }
   if (view.type === "empty") {
     return <p className="px-6 text-center text-sm">Превью для этого файла нет. Его можно скачать.</p>;

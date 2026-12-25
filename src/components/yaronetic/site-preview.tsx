@@ -2,7 +2,7 @@ import { PageLoader } from "./page-loader";
 import { useTx } from "@/lib/lang";
 import { FriendlyErrorText } from "@/components/yaronetic/section-unavailable";
 import { useCircleNest } from "@/lib/circle-history";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Monitor, Smartphone, RefreshCw } from "lucide-react";
 import { BackButton } from "./back-button";
 import { buildSite, type SiteFile } from "@/lib/files/site-bundle";
@@ -86,11 +86,13 @@ export function SitePreview({
   entry,
   load,
   onClose,
+  actions,
 }: {
   name: string;
   entry?: string;
   load: (signal: AbortSignal) => Promise<SiteSource[]>;
   onClose: () => void;
+  actions?: ReactNode;
 }) {
   const tx = useTx();
   const [files, setFiles] = useState<SiteFile[] | null>(null),
@@ -156,64 +158,49 @@ export function SitePreview({
       aria-label="Предпросмотр сайта"
       className="fixed inset-0 z-[92] flex flex-col bg-bg text-fg sm:inset-3 sm:rounded-3xl sm:border sm:border-line"
     >
-      <header className="flex flex-wrap items-center gap-2 border-b border-line p-3">
-        <BackButton onClick={onClose} label="Назад" />
-        <button
-          type="button"
-          onClick={onClose}
-          className="hidden min-h-11 rounded-xl border border-line px-3 text-sm md:block"
-        >
-          Закрыть
-        </button>
-        <div className="min-w-0 flex-1">
-          <h2 className="truncate text-sm font-medium">{name}</h2>
-          <p className="text-xs text-muted">Изолированный предпросмотр папки</p>
+      <header className="border-b border-line px-2 pt-[max(.375rem,env(safe-area-inset-top))] pb-1.5 sm:p-3">
+        <div className="flex items-center gap-1 sm:gap-2">
+          <BackButton onClick={onClose} label={tx({ ru: "Назад", en: "Back", kk: "Артқа" })} className="ml-0" />
+          <button type="button" onClick={onClose} className="press hidden min-h-11 rounded-xl border border-line px-3 text-sm md:block">
+            {tx({ ru: "Закрыть", en: "Close", kk: "Жабу" })}
+          </button>
+          <div className="min-w-0 flex-1 px-1">
+            <h2 className="truncate text-[15px] leading-tight font-medium">{name}</h2>
+            <p className="mt-0.5 truncate text-xs text-muted">{page || tx({ ru: "Предпросмотр", en: "Preview", kk: "Алдын ала қарау" })}</p>
+          </div>
+          {actions}
+          <button type="button" aria-label={tx({ ru: "Перезагрузить сайт", en: "Reload the site", kk: "Сайтты қайта жүктеу" })}
+            className="press grid size-11 shrink-0 place-items-center rounded-xl text-muted" onClick={() => setRevision((x) => x + 1)}>
+            <RefreshCw className="size-5" />
+          </button>
+          {/* On a phone the page already has the width of a phone. */}
+          <button type="button" aria-label={mobile ? tx({ ru: "Широкий экран", en: "Wide screen", kk: "Кең экран" }) : tx({ ru: "Мобильный экран", en: "Phone screen", kk: "Телефон экраны" })}
+            className="press hidden size-11 shrink-0 place-items-center rounded-xl text-muted sm:grid" onClick={() => setMobile((x) => !x)}>
+            {mobile ? <Monitor className="size-5" /> : <Smartphone className="size-5" />}
+          </button>
         </div>
-        <button
-          aria-label="Перезагрузить сайт"
-          className="press grid size-11 place-items-center rounded-xl border border-line"
-          onClick={() => setRevision((x) => x + 1)}
-        >
-          <RefreshCw className="size-4" />
-        </button>
-        <button
-          aria-label={mobile ? "Широкий экран" : "Мобильный экран"}
-          className="press grid size-11 place-items-center rounded-xl border border-line"
-          onClick={() => setMobile((x) => !x)}
-        >
-          {mobile ? <Monitor className="size-4" /> : <Smartphone className="size-4" />}
-        </button>
-        {built ? (
-          <select
-            aria-label="Страница сайта"
-            value={page}
-            onChange={(event) => setPage(event.target.value)}
-            className="min-h-11 max-w-full rounded-xl border border-line bg-elev px-3 text-sm"
-          >
-            {built.pages.map((path) => (
-              <option key={path}>{path}</option>
-            ))}
+        {built && built.pages.length > 1 ? (
+          <select aria-label={tx({ ru: "Страница сайта", en: "Site page", kk: "Сайт беті" })} value={page} onChange={(event) => setPage(event.target.value)}
+            className="mt-1 mb-1 min-h-11 w-full rounded-xl border border-line bg-elev px-3 text-base sm:mb-0 sm:w-auto sm:max-w-full sm:text-sm">
+            {built.pages.map((path) => <option key={path}>{path}</option>)}
           </select>
         ) : null}
       </header>
-      <p className="px-4 py-2 text-xs text-muted">
-        HTML, CSS, JavaScript и локальные ресурсы. Сервер, npm-сборка и внешние API здесь не
-        запускаются.
-      </p>
       {error ? (
         <p role="alert" className="m-4 text-sm text-danger">
           <FriendlyErrorText error={error} />
         </p>
       ) : null}
       {built?.missing.length ? (
-        <details className="mx-4 mb-2 text-xs text-muted">
-          <summary>Не подключено ресурсов: {built.missing.length}</summary>
+        <details className="border-b border-line px-4 text-xs text-muted">
+          <summary className="flex min-h-9 cursor-pointer items-center">{tx({ ru: "Не подключено ресурсов", en: "Resources not connected", kk: "Қосылмаған ресурстар" })}: {built.missing.length}</summary>
           <p className="max-h-24 overflow-auto break-words">
             {built.missing.slice(0, 10).join(" · ")}
           </p>
+          <p className="py-2">{tx({ ru: "Внешние адреса и серверный код здесь не запускаются.", en: "Outside addresses and server code do not run here.", kk: "Сыртқы мекенжайлар мен серверлік код мұнда іске қосылмайды." })}</p>
         </details>
       ) : null}
-      <div className="flex min-h-0 flex-1 justify-center overflow-hidden bg-subtle p-1 sm:p-3">
+      <div className="flex min-h-0 flex-1 justify-center overflow-hidden bg-subtle sm:p-3">
         {built ? (
           <iframe
             key={revision}

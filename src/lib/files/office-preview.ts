@@ -20,15 +20,17 @@ export function officeKind(name: string): OfficeKind | null {
   return null;
 }
 
+const point = (code: number) => (code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : "");
+
 function decodeXml(value: string): string {
   return value
-    .replace(/&#x([0-9a-f]+);/gi, (_, hex) => String.fromCodePoint(Number.parseInt(hex, 16)))
-    .replace(/&#(\d+);/g, (_, num) => String.fromCodePoint(Number(num)))
-    .replace(/</g, "<")
-    .replace(/>/g, ">")
-    .replace(/"/g, '"')
-    .replace(/'/g, "'")
-    .replace(/&/g, "&");
+    .replace(/&#x([0-9a-f]+);/gi, (_, hex) => point(Number.parseInt(hex, 16)))
+    .replace(/&#(\d+);/g, (_, num) => point(Number(num)))
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&amp;/g, "&");
 }
 
 function safeXml(xml: string): string {
@@ -44,18 +46,25 @@ function zipFiles(bytes: Uint8Array): Record<string, Uint8Array> | null {
       total += entry.originalSize;
       count += 1;
       if (count > 400 || total > 30 * 1024 * 1024) throw new Error("big");
-      return /^(word\/document\.xml|xl\/sharedStrings\.xml|xl\/worksheets\/sheet1\.xml|ppt\/slides\/slide\d+\.xml|content\.xml)$/.test(entry.name);
+      return /^(word\/document\.xml|xl\/sharedStrings\.xml|xl\/workbook\.xml|xl\/worksheets\/sheet\d+\.xml|ppt\/slides\/slide\d+\.xml|content\.xml)$/.test(entry.name);
     },
   });
 }
 
+const wordRuns = (part: string) =>
+  [...part.matchAll(/<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>|<w:(tab|br)(?:\s[^>]*)?\/>/g)].map((item) => (item[2] ? (item[2] === "br" ? "\n" : "\t") : decodeXml(item[1] || ""))).join("");
+
 function docxText(xml: string): string {
   const safe = safeXml(xml);
   if (!safe) return "";
+  // Cells of one table row stay on one line.
   return safe
-    .split(/<w:p[\s>]/)
-    .map((part) => [...part.matchAll(/<w:t[^>]*>([^<]*)<\/w:t>/g)].map((item) => decodeXml(item[1] || "")).join(""))
-    .map((line) => line.trim())
+    .replace(/<w:tr[\s>][\s\S]*?<\/w:tr>/g, (row) => {
+      const cells = row.split(/<w:tc[\s>]/).slice(1).map((cell) => wordRuns(cell.replace(/<\/w:p>/g, "<w:t> </w:t>")).replace(/\s+/g, " ").trim());
+      return `<w:p><w:t>${cells.join(" | ").replace(/&/g, "&amp;").replace(/</g, "&lt;")}</w:t></w:p>`;
+    })
+    .split(/<w:p(?=[\s>])/)
+    .map((part) => wordRuns(part).trim())
     .filter(Boolean)
     .join("\n")
     .trim();
@@ -75,7 +84,7 @@ function columnIndex(cell: string): number {
   return Math.max(0, index - 1);
 }
 
-function sheetRows(xml: string, strings: string[]): string[][] {
+function sheetRows(xml: string, strings: string[], most = 40, wide = 12): string[][] {
   const safe = safeXml(xml);
   if (!safe) return [];
   const rows: string[][] = [];
@@ -92,10 +101,10 @@ function sheetRows(xml: string, strings: string[]): string[][] {
       const inline = [...body.matchAll(/<t[^>]*>([^<]*)<\/t>/g)].map((item) => decodeXml(item[1] || "")).join("");
       cells[at] = type === "s" ? strings[Number(value)] || "" : inline || decodeXml(value);
       cursor = at + 1;
-      if (cursor > 12) break;
+      if (cursor > wide) break;
     }
     if (cells.some((item) => item.trim())) rows.push(cells.map((item) => item.trim()));
-    if (rows.length >= 40) break;
+    if (rows.length >= most) break;
   }
   return rows;
 }
@@ -107,8 +116,8 @@ function pptxText(files: Record<string, Uint8Array>): string {
   return names
     .map((name, index) => {
       const xml = safeXml(strFromU8(files[name] || new Uint8Array()));
-      const bits = [...xml.matchAll(/<a:t[^>]*>([^<]*)<\/a:t>/g)].map((item) => decodeXml(item[1] || "")).filter(Boolean);
-      return bits.length ? `Слайд ${index + 1}\n${bits.join(" ")}` : "";
+      const lines = xml.split(/<a:p(?=[\s>])/).map((part) => [...part.matchAll(/<a:t(?:\s[^>]*)?>([^<]*)<\/a:t>/g)].map((item) => decodeXml(item[1] || "")).join("").trim()).filter(Boolean);
+      return lines.length ? `Слайд ${index + 1}\n${lines.join("\n")}` : "";
     })
     .filter(Boolean)
     .join("\n\n")
@@ -196,5 +205,24 @@ export function readOffice(name: string, bytes: Uint8Array): OfficeView | null {
     return text ? { kind: "text", text } : null;
   } catch {
     return null;
+  }
+}
+
+/** Every sheet with its name, as rows a model can read. */
+export function readWorkbook(bytes: Uint8Array): string {
+  if (bytes.length > MAX) return "";
+  try {
+    const files = zipFiles(bytes);
+    if (!files) return "";
+    const read = (name: string) => strFromU8(files[name] || new Uint8Array());
+    const strings = sharedStrings(read("xl/sharedStrings.xml"));
+    const names = [...safeXml(read("xl/workbook.xml")).matchAll(/<sheet\s[^>]*?name="([^"]*)"/g)].map((item) => decodeXml(item[1] || ""));
+    return Object.keys(files).filter((name) => name.startsWith("xl/worksheets/"))
+      .sort((a, b) => Number(/\d+/.exec(a)?.[0]) - Number(/\d+/.exec(b)?.[0])).slice(0, 20)
+      .map((name, i) => ({ title: names[i] || `Лист ${i + 1}`, rows: sheetRows(read(name), strings, 2_000, 40) }))
+      .filter((sheet) => sheet.rows.length)
+      .map((sheet) => `[Лист «${sheet.title}»]\n${sheet.rows.map((row) => row.join(" | ")).join("\n")}`).join("\n\n");
+  } catch {
+    return "";
   }
 }

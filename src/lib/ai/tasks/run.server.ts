@@ -104,7 +104,9 @@ function firstWire(input: NewTask, options: Options): AgentWire[] {
 1. Если шагов больше двух, начни с set_plan. После каждого шага обновляй план целиком.
 2. Каждый шаг делай инструментом. Независимые чтения вызывай вместе. Большое исследование раздели на узкие вопросы и отдай run_helpers: помощники работают одновременно.
 3. Факты, цены и даты бери из web_search и fetch_url, не из памяти. Рядом с фактом ставь ссылку [название](URL) на страницу, где он есть.
-4. Сайт или проект сохраняй через save_files с полным рабочим кодом. Отдельный документ — save_my_text. Скрипт и конфиг для копирования оставляй в ответе, если про Диск не просили.
+4. Сайт или проект сохраняй через save_files с полным рабочим кодом. Простая заметка — save_my_text. Скрипт и конфиг для копирования оставляй в ответе, если про Диск не просили.
+   Презентация, отчёт, договор, резюме, PDF, Word, PowerPoint — make_documents. Это настоящие файлы, HTML вместо них не делай. Формат не назван: для презентации сделай pdf и pptx, для документа — pdf и docx. Просят несколько документов — сделай каждый отдельным, а не одним общим.
+   Презентация: 6–12 слайдов, «## » начинает слайд, на слайде одна мысль и до 6 коротких пунктов. Чередуй виды слайдов: карточки «- **Название** — пояснение», крупные цифры «- **45 %** — что это», таблица, диаграмма, сравнение через «### », картинка. Содержание собери до вызова, в файл пиши итоговый текст без заглушек.
 5. Нужна картинка — вызови generate_image. Модель не выбирай сам и не спрашивай о ней текстом: если их несколько, форма выбора появится у человека автоматически.
 6. ask_user только когда без ответа результат точно будет не тем. Мелочи решай сам и назови решение в итоге.
 7. Ошибку инструмента исправляй один-два раза, потом меняй подход. Не говори, что сделал то, чего результат инструмента не подтвердил.
@@ -485,11 +487,12 @@ async function prepare(
 
   if (options.files) {
     const disk = await prepareDiskTools(userId, row.goal, () => undefined, signal, { autonomy: "auto", plannedWrite: true }).catch(() => null);
-    const writes = new Set(["save_my_text", "save_files", "create_my_folder", "write_my_file"]);
+    const writes = new Set(["save_my_text", "save_files", "create_my_folder", "write_my_file", "make_documents"]);
     for (const item of disk?.tools ?? []) {
       const name = item.function.name;
       const write = writes.has(name);
       const about = (args: Record<string, unknown>) => clip(args.folder ?? args.name ?? args.query, 80) ||
+        (Array.isArray(args.documents) ? args.documents.map((item) => { const row = item as { name?: unknown; title?: unknown; formats?: unknown } | null; return [clip(row?.name ?? row?.title, 50), Array.isArray(row?.formats) ? row.formats.join(", ") : ""].filter(Boolean).join(" · "); }).filter(Boolean).slice(0, 4).join("; ") : "") ||
         (Array.isArray(args.files) ? args.files.map((file) => clip((file as { path?: unknown })?.path, 40)).filter(Boolean).slice(0, 4).join(", ") : "");
       add({
         schema: item, kind: write ? "write" : "read", detail: about,

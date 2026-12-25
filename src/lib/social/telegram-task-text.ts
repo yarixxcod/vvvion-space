@@ -4,7 +4,7 @@ import { escapeHtml } from "./telegram-format.ts";
 const STEP: Record<string, [string, string]> = {
   think: ["💭", "Обдумывает"], web_search: ["🔎", "Поиск"], fetch_url: ["🌐", "Страница"], run_helpers: ["👥", "Помощники"], helper: ["👤", "Помощник"],
   calculate: ["🧮", "Расчёт"], generate_image: ["🎨", "Рисунок"], my_files: ["📂", "Диск"], my_folders: ["📂", "Диск"], read_my_file: ["📄", "Читает файл"],
-  save_files: ["💾", "Сохраняет проект"], save_my_text: ["💾", "Сохраняет файл"], write_my_file: ["💾", "Сохраняет файл"], create_my_folder: ["📁", "Папка"],
+  save_files: ["💾", "Сохраняет проект"], save_my_text: ["💾", "Сохраняет файл"], write_my_file: ["💾", "Сохраняет файл"], create_my_folder: ["📁", "Папка"], make_documents: ["📑", "Собирает документы"],
   calendar_create: ["📅", "Событие"], calendar_list: ["📅", "Календарь"], calendar_search: ["📅", "Календарь"], calendar_free: ["📅", "Календарь"],
   ask_user: ["❓", "Вопрос"], review: ["✔️", "Проверяет результат"], write_answer: ["✍️", "Пишет итог"],
 };
