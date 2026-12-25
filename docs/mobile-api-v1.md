@@ -93,7 +93,8 @@ POST `/chat` с моделью из `/models`:
 до 3,4 МБ и только с `Authorization: Bearer`. `/chat/stop` останавливает и сохранённый ответ.
 
 `/ai/act`: `action` = `rename` (`chatId`, `title`), `delete` (`chatId`), `clear`, `persona` (`id`),
-`task-stop`, `task-resume` (`id`), `task-answer` (`id`, `questionId`, `choice` или `text`).
+`react` (`chatId`, `messageId`, `reaction`: heart/thumbs/laugh/sparkles/wow, `on`),
+`delete-message` (`chatId`, `messageId`), `task-stop`, `task-resume` (`id`), `task-answer` (`id`, `questionId`, `choice` или `text`).
 
 ### Настройки ответа
 

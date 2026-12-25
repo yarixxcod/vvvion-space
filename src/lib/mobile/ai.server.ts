@@ -4,6 +4,7 @@ import { getSql } from "@/lib/db";
 import type { Chat, ChatFile, ChatMessage, ChatPart } from "@/lib/ai/types";
 import { availableReasoning } from "@/lib/ai/reasoning";
 import { TASK_ID } from "@/lib/ai/tasks/types";
+import { chatReactions, isChatReaction } from "@/lib/ai/question-like";
 import { mobileError } from "./http.server";
 
 const CHAT_ID = /^[A-Za-z0-9-]{8,80}$/;
@@ -43,6 +44,7 @@ export async function aiChat(userId: string, query: URLSearchParams) {
   if (!chat) return mobileError(404, "Диалог не найден");
   const sql = await getSql();
   await sql`update saved_chats set unread = false where id = ${chat.id} and user_id = ${userId} and unread`;
+  const modelReactions = new Map(chat.messages.flatMap((item) => item.role === "assistant" && item.replyToUserId && item.modelReaction ? [[item.replyToUserId, item.modelReaction] as const] : []));
   return {
     id: chat.id, title: chat.title, at: chat.updatedAt,
     messages: chat.messages.slice(-200).map((item) => ({
@@ -51,6 +53,7 @@ export async function aiChat(userId: string, query: URLSearchParams) {
       ...(item.error ? { error: item.error } : {}), ...(item.live ? { live: true } : {}), ...(item.stopped ? { stopped: true } : {}),
       ...(item.imageUrl && !item.imageUrl.startsWith("data:") ? { imageUrl: item.imageUrl } : {}),
       ...(item.sources?.length ? { sources: item.sources.map(({ title, url }) => ({ title, url })) } : {}),
+      ...(item.reactions?.length ? { reactions: item.reactions } : {}), ...(modelReactions.has(item.id) ? { modelReaction: modelReactions.get(item.id) } : {}),
       ...(item.steps?.length ? { steps: item.steps } : {}), ...(item.reasoning ? { reasoning: item.reasoning.slice(0, 12_000) } : {}), ...(item.taskId ? { taskId: item.taskId } : {}),
       ...(item.files?.length ? { files: item.files.map(({ id, name, mime, kind, size, url, dataUrl }) => ({ id, name, mime, kind, size, url, ...(dataUrl && dataUrl.length < 60_000 ? { thumb: dataUrl } : {}) })) } : {}),
     })),
@@ -109,6 +112,21 @@ export async function aiAct(userId: string, body: Record<string, unknown>) {
     await sql`delete from saved_chats where id = ${id} and user_id = ${userId}`;
     await sql`delete from agent_tasks where chat_id = ${id} and user_id = ${userId}`;
     return { ok: true };
+  }
+  if (body.action === "react" || body.action === "delete-message") {
+    const chat = await readChat(userId, id);
+    const at = chat?.messages.findIndex((item) => item.id === body.messageId) ?? -1;
+    if (!chat || at < 0) return mobileError(404, "Сообщение не найдено");
+    const found = chat.messages[at]!;
+    if (chat.messages.some((item) => item.live) && Date.now() - chat.updatedAt < 300_000) return mobileError(409, "Дождитесь конца ответа");
+    if (body.action === "delete-message") chat.messages.splice(at, 1);
+    else {
+      if (!isChatReaction(body.reaction)) return mobileError(400, "Реакция не найдена");
+      const kind = body.reaction;
+      found.reactions = chatReactions(body.on === false ? (found.reactions ?? []).filter((item) => item !== kind) : [...(found.reactions ?? []), kind]);
+    }
+    const kept = await persistCloudChat(userId, { ...chat, updatedAt: chat.updatedAt + 1 });
+    return kept.ok ? { ok: true, reactions: body.action === "react" ? found.reactions ?? [] : [] } : mobileError(409, "Диалог изменился на другом устройстве. Откройте его ещё раз");
   }
   if (body.action === "rename") {
     const title = typeof body.title === "string" ? body.title.trim().slice(0, 80) : "";
