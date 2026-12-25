@@ -323,7 +323,6 @@ aside[data-circle] { overscroll-behavior: contain; }
 
 html.vv-app aside[data-circle],
 html.vv-standalone aside[data-circle] { overscroll-behavior-x: none; }
-html.vv-kb-open .circle-nav { display: none; }
 html.vv-app aside[data-circle] header { padding-top: 0; }
 .heart-pop { animation: heart-pop .4s ease; }
 @keyframes heart-pop {
@@ -456,33 +455,8 @@ html.circle-open.vv-kb-open [data-player-mini] { display: none; }
 .weather-card { background-image: radial-gradient(ellipse at 100% 0%,color-mix(in oklab,var(--accent) 18%,transparent),transparent 65%); }
 .weather-card[data-weather-kind="sun"] { background-image: radial-gradient(ellipse at 100% 0%,#e8c98a30,transparent 65%); }
 .speed-panel { background: radial-gradient(ellipse at 50% 0%,color-mix(in oklab,var(--accent) 14%,transparent),transparent 65%),var(--elev); }
-.circle-nav { isolation:isolate; background:color-mix(in oklab,var(--elev) 90%,transparent); }
-@supports(backdrop-filter:blur(1px)) { .circle-nav { background:color-mix(in oklab,var(--elev) 82%,transparent); backdrop-filter:blur(18px) saturate(130%); -webkit-backdrop-filter:blur(18px) saturate(130%); } }
-.circle-nav-item { display:grid; place-items:center; padding-inline:.2rem; -webkit-tap-highlight-color:transparent; touch-action:manipulation; }
-.circle-nav-item:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; border-radius:1.15rem; }
-.circle-nav-tile {
-  display:flex; flex-direction:column; align-items:center; justify-content:center; gap:.25rem;
-  width:100%; min-width:0; min-height:3.25rem; padding-inline:.125rem;
-  border-radius:1.15rem; border:1px solid transparent; pointer-events:none;
-  transition:transform .2s cubic-bezier(.23,1,.32,1),border-color .16s,box-shadow .18s,color .16s;
-}
-.circle-nav-item[aria-current="page"] .circle-nav-tile {
-  transform:translateY(-5px); border-color:color-mix(in oklab,var(--accent) 24%,var(--line));
-  background:linear-gradient(155deg,color-mix(in oklab,var(--accent) 17%,var(--elev)),color-mix(in oklab,var(--accent) 6%,var(--elev)));
-  box-shadow:inset 0 1px 0 color-mix(in oklab,var(--fg) 8%,transparent),0 4px 10px -7px var(--accent);
-}
-.circle-nav-item:active .circle-nav-tile { transform:translateY(1px) scale(.97); }
-.circle-nav-item[aria-current="page"]:active .circle-nav-tile { transform:translateY(-2px) scale(.98); }
-@media(prefers-reduced-motion:reduce) {
-  .circle-nav .circle-nav-item .circle-nav-tile { transform:none !important; transition:none; }
-}
-html.vv-reduce-motion .circle-nav .circle-nav-item .circle-nav-tile { transform:none !important; transition:none; }
-.circle-nav-item[aria-current="page"] { color:var(--fg); }
-.circle-nav-item[aria-current="page"] svg { stroke:var(--fg); stroke-width:2.2px; }
-html.vv-lowend .circle-nav { background:var(--elev); }
 @media(prefers-reduced-motion:reduce) { .service-tile-art { transition:none; } }
 html.vv-reduce-motion .service-tile-art { transition:none; }
-@media(prefers-reduced-transparency:reduce) { .circle-nav { background:var(--elev); backdrop-filter:none; -webkit-backdrop-filter:none; } }
 
 /* Collectible artwork keeps its original lighting in both themes. */
 .catalog-art { isolation:isolate; box-shadow:inset 0 0 0 1px #ffffff12; }
@@ -680,12 +654,8 @@ html.light .image-plate{background:#e7e1d8}
   }
 }
 
-/* A stable header surface separates the view from decorative background layers. */
-.chat-header {
-  background: var(--elev);
-  border-block-end: 1px solid var(--line);
-  padding-block-start: env(safe-area-inset-top, 0px);
-}
+/* The header is a row of islands over the wallpaper (components/yaronetic/bars.css). */
+.chat-header { padding-block: 0; }
 
 /* A bounded in-flow stack: no absolute positioning or overlaid cards. */
 .vv-notice-rail {

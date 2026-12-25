@@ -30,7 +30,7 @@ function topupId(value: unknown) {
 }
 
 export const Route = createFileRoute("/")({
-  validateSearch: (search: Record<string, unknown>): { place?: CircleTab; lang?: Lang; chat?: string; room?: string; story?: string; new?: boolean; topup?: string; s?: string; book?: string; view?: "read" | "watch" | "mega"; svc?: ServiceView; event?: string; desktop?: "account"; adminTab?: AdminTabId; app?: boolean } => {
+  validateSearch: (search: Record<string, unknown>): { place?: CircleTab; lang?: Lang; chat?: string; room?: string; story?: string; new?: boolean; topup?: string; s?: string; book?: string; view?: "read" | "watch" | "listen" | "play" | "mega"; svc?: ServiceView; event?: string; desktop?: "account"; adminTab?: AdminTabId; app?: boolean } => {
     const lang = normalizeLang(search.lang);
     const chat = cleanId(search.chat);
     const story = search.place === "chat" ? storyLinkId(search.story) : undefined;
@@ -52,7 +52,7 @@ export const Route = createFileRoute("/")({
       ...(topup ? { topup } : {}),
       ...(section ? { s: section } : {}),
       ...(cleanId(search.book) ? { book: cleanId(search.book) } : {}),
-      ...(search.view === "read" || search.view === "watch" || search.view === "mega" ? { view: search.view } : {}),
+      ...(search.view === "read" || search.view === "watch" || search.view === "listen" || search.view === "play" || search.view === "mega" ? { view: search.view } : {}),
       ...(svc ? { svc } : {}),
       ...(admin ? { adminTab: admin } : {}),
       ...(event ? { event } : {}),

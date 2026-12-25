@@ -41,6 +41,8 @@ function chatFixture({ gate, chunk, tick } = {}) {
       return new Response(frame, { headers: { "content-type": "text/event-stream" } });
     } },
     "@/lib/ai/chat-rate.server": { checkChatRate: async () => 200 },
+    "@/lib/ai/reasoning": { parseReasoningChoice: (value) => ["off", "auto", "low", "medium", "high", "xhigh", "max"].includes(value) ? value : undefined },
+    "@/lib/ai/calc": { pluginNote: () => "ask-note" },
     "@/lib/ai/guest-limit": { ACCOUNT_REQUIRED_MESSAGE: "Нужен аккаунт." },
     "@/lib/db": { getSql: async () => sql },
     "@/lib/mirror-identity.server": { clientAddress: () => "local" },
@@ -199,4 +201,14 @@ test("a saved question reaches the model once with its own chat, and pictures ne
   for (const bad of [{ images: ["https://example.com/a.jpg"] }, { images: Array(5).fill(picture) }, { files: ["../secret"] }]) {
     assert.equal((await chat.mobileChat(req("bad-turn-00001", { body: { ...sample, ...bad } }))).status, 400);
   }
+});
+test("the settings of the native chat reach the model, and only an account gets pictures and jobs", async () => {
+  const chat = chatFixture();
+  await (await chat.mobileChat(req("modes-turn-0001", { body: { ...sample, format: "job", reasoning: "high", persona: "lawyer", ask: true, webSearch: true } }))).text();
+  const { body } = chat.actual();
+  assert.deepEqual([body.mode, body.agentTask, body.reasoningChoice, body.personaId, body.toolNote, body.webSearch], ["chat", true, "high", "lawyer", "ask-note", true]);
+  await (await chat.mobileChat(req("modes-turn-0002", { body: { ...sample, format: "image", imageModel: "painter" } }))).text();
+  assert.deepEqual([chat.actual().body.mode, chat.actual().body.imageModel, chat.actual().body.toolNote], ["image", "painter", undefined]);
+  for (const bad of [{ format: "stop" }, { reasoning: "huge" }, { persona: "../x" }, { imageModel: 5 }])
+    assert.equal((await chat.mobileChat(req("bad-modes-0001", { body: { ...sample, ...bad } }))).status, 400);
 });

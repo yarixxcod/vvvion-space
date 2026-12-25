@@ -114,7 +114,7 @@ export function Screen() {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="px-4 pt-3">
-        <h3 className="font-serif text-lg leading-tight tracking-tight">Смотрельня</h3>
+        <h3 className="font-serif text-xl leading-tight font-bold tracking-tight">Смотрельня</h3>
         <p className="mt-0.5 text-xs text-muted">YouTube, Rutube и VK · здесь или на весь экран</p>
         {admin ? (
           <form className="mt-3 flex gap-2" onSubmit={(event) => void add(event)}>
@@ -203,13 +203,13 @@ function Thumb({
         ) : (
           <span className="grid aspect-video w-full place-items-center bg-subtle font-serif text-2xl text-muted">{LABEL[video.provider]}</span>
         )}
-        <span className="absolute bottom-2 left-2 z-[3] inline-flex items-center gap-1 rounded-full bg-black/55 px-2 py-1 text-xs text-white">
-          <Play className="size-3" />
-          {LABEL[video.provider]}
-        </span>
+        <span className="lz-play" aria-hidden="true"><Play /></span>
       </button>
-      <div className="flex items-start gap-2 px-3 py-2">
-        <p className="min-w-0 flex-1 text-sm">{video.title}</p>
+      <div className="flex items-start gap-2 p-3">
+        <div className="min-w-0 flex-1">
+          <p className="line-clamp-2 text-sm leading-snug font-medium">{video.title}</p>
+          <span className="mt-1.5 inline-flex rounded-full bg-subtle px-2 py-0.5 text-[11px] font-medium text-accent">{LABEL[video.provider]}</span>
+        </div>
         {admin ? (
           <button type="button" className="press grid size-8 shrink-0 place-items-center rounded-lg text-muted" aria-label="Убрать ролик" disabled={busy} onClick={onRemove}>
             <Trash2 className="size-3.5" />

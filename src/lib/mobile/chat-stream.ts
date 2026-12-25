@@ -6,6 +6,8 @@ export type MobileEvent =
   | { event: "step"; data: { id: string; tool: string; label: string; status: "running" | "done" | "error"; detail?: string } }
   | { event: "sources"; data: { sources: Array<{ title: string; url: string; snippet: string }>; search?: SearchSummary } }
   | { event: "image"; data: { url: string } }
+  | { event: "reason"; data: { text: string } }
+  | { event: "task"; data: { id: string } }
   | { event: "error"; data: { code: string; message: string } };
 
 const MAX_FRAME = 1_000_000;
@@ -29,7 +31,8 @@ function object(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
 }
 
-export function decodeChatFrame(frame: string): MobileEvent | "done" | undefined {
+/** `trace`: the caller asked to see how the model thought, as the site shows it. */
+export function decodeChatFrame(frame: string, trace = false): MobileEvent | "done" | undefined {
   let type = "";
   const parts: string[] = [];
   for (const line of frame.split(/\r?\n/)) {
@@ -38,7 +41,7 @@ export function decodeChatFrame(frame: string): MobileEvent | "done" | undefined
   }
   if (type === "done") return "done";
   if (type === "error") return { event: "error", data: { code: "busy", message: "Модель не смогла завершить ответ." } };
-  if (!["delta", "usage", "step", "sources", "image"].includes(type)) return;
+  if (!["delta", "usage", "step", "sources", "image", "reason", "task"].includes(type)) return;
   let json: Record<string, unknown>;
   try { json = object(JSON.parse(parts.join("\n"))); } catch { return; }
   if (type === "delta" && typeof json.text === "string" && json.text) return { data: { delta: json.text } };
@@ -46,6 +49,8 @@ export function decodeChatFrame(frame: string): MobileEvent | "done" | undefined
     const usage = object(json.usage);
     return { data: { usage: { in: boundedCount(usage.prompt_tokens), out: boundedCount(usage.completion_tokens) } } };
   }
+  if (type === "reason") return trace && typeof json.text === "string" && json.text ? { event: "reason", data: { text: json.text.slice(0, 8_000) } } : undefined;
+  if (type === "task" && typeof json.id === "string" && /^[a-f0-9-]{36}$/.test(json.id)) return { event: "task", data: { id: json.id } };
   if (type === "image") {
     const url = publicUrl(json.url, true);
     if (url) return { event: "image", data: { url } };
@@ -70,7 +75,7 @@ export function decodeChatFrame(frame: string): MobileEvent | "done" | undefined
 }
 
 export async function adaptChatStream(
-  stream: ReadableStream<Uint8Array>, publish: (event: MobileEvent) => void, signal: AbortSignal,
+  stream: ReadableStream<Uint8Array>, publish: (event: MobileEvent) => void, signal: AbortSignal, trace = false,
 ) {
   const reader = stream.getReader();
   const decoder = new TextDecoder();
@@ -87,14 +92,14 @@ export async function adaptChatStream(
       // One badly formed upstream event must never keep growing the buffer.
       for (let found = /\r?\n\r?\n/.exec(buffer); found; found = /\r?\n\r?\n/.exec(buffer)) {
         if (found.index > MAX_FRAME) throw new Error("invalid_chat_stream");
-        const event = decodeChatFrame(buffer.slice(0, found.index));
+        const event = decodeChatFrame(buffer.slice(0, found.index), trace);
         buffer = buffer.slice(found.index + found[0].length);
         if (event === "done") return true;
         if (event) publish(event);
       }
       if (buffer.length > MAX_FRAME) throw new Error("invalid_chat_stream");
     }
-    const last = buffer && decodeChatFrame(buffer);
+    const last = buffer && decodeChatFrame(buffer, trace);
     if (last === "done") return true;
     if (last) publish(last);
     signal.throwIfAborted();

@@ -20,7 +20,7 @@ export type Track = {
   key: string; src: string; file: string; title: string; artist: string; album: string; genre: string;
   cover: string | null; tint: string; bitrate: number; sampleRate: number; bits: number; known: boolean;
 };
-export type Song = { src: string; name: string; bytes?: number };
+export type Song = { src: string; name: string; bytes?: number; /** Known beforehand, as for a podcast: then the file is not read for its tags. */ title?: string; artist?: string; cover?: string | null };
 export type PlayerMode = "full" | "mini";
 export type Panel = "cover" | "lyrics" | "queue" | "sound" | "lists";
 export type Sound = { rate: number; volume: number; preset: EqPreset; even: boolean; crossfade: number };
@@ -66,7 +66,7 @@ const painted = (track: Track, info: TrackInfo): Track => ({
   ...track, title: info.title || baseName(track.file), artist: info.artist, album: info.album, genre: info.genre, cover: info.cover, tint: info.tint,
   bitrate: info.bitrate, sampleRate: info.sampleRate, bits: info.bits, known: true,
 });
-const songOf = (item: Song) => blank(item.src, item.name);
+const songOf = (item: Song): Track => ({ ...blank(item.src, item.name, item.title, item.artist), ...(item.title ? { cover: item.cover ?? null, known: true } : {}) });
 const mayStay = (src: string) => src.startsWith("/api/") || src.startsWith("/sounds/");
 
 const playingNow = () => (nativeOwns() ? nativePlaying() : enginePlaying() || (engineWanted() && engineBuffering()));
@@ -177,7 +177,7 @@ function changed() {
 
 // ---------- what the screens call ----------
 
-export function openAlbum(items: Song[], start = 0) {
+export function openAlbum(items: Song[], start = 0, at = 0) {
   const all = items.filter((item) => item.src);
   // A huge folder is taken around the chosen track.
   const from = all.length > room() ? Math.max(0, Math.min(start - 20, all.length - room())) : 0;
@@ -194,8 +194,8 @@ export function openAlbum(items: Song[], start = 0) {
   restored = 0;
   failures = 0;
   trouble = false;
-  if (nativeOpen(queue, index, { shuffle, repeat, autoplay: true })) { engineStop(); applyNativeSound(); }
-  else begin();
+  if (nativeOpen(queue, index, { shuffle, repeat, autoplay: true, positionMs: Math.round(at * 1000) })) { engineStop(); applyNativeSound(); }
+  else begin(at);
   describeNear();
   emit();
 }

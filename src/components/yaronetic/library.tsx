@@ -1,6 +1,6 @@
 import { FriendlyErrorText } from "@/components/yaronetic/section-unavailable";
-import { useEffect, useRef, useState } from "react";
-import { BookOpen, ChevronLeft, ChevronRight, Clapperboard, Gamepad2, List, Maximize2, Minimize2, Minus, Plus, Search, Share2, Trash2, Upload, X } from "lucide-react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { BookOpen, ChevronLeft, ChevronRight, Clapperboard, Gamepad2, Headphones, List, Maximize2, Minimize2, Minus, MoreHorizontal, Plus, Search, Share2, Trash2, Upload, X } from "lucide-react";
 import { BackButton } from "@/components/yaronetic/back-button";
 import { toast } from "sonner";
 import { PageLoader } from "@/components/yaronetic/page-loader";
@@ -16,6 +16,9 @@ import { useEdgeBack } from "@/lib/gestures/use-edge-back";
 import type { BookChapter, ShelfBook } from "@/lib/books/types";
 import { previewPathPrefix } from "@/lib/preview-path-prefix";
 import { Screen } from "@/components/yaronetic/screen";
+import { Listen } from "@/components/yaronetic/listen";
+import { HoldSheet } from "@/components/yaronetic/hold-sheet";
+import "./leisure.css";
 import { Games } from "@/components/yaronetic/games-hall";
 import { cn } from "@/lib/utils";
 import { txNow, useTx } from "@/lib/lang";
@@ -41,9 +44,10 @@ export function Library() {
   const [debounced, setDebounced] = useState("");
   const [shareUrl, setShareUrl] = useState<string | null>(null);
   const [admin, setAdmin] = useState(false);
-  const [room, setRoom] = useState<"read" | "watch" | "play">("read");
+  const [room, setRoom] = useState<"read" | "watch" | "listen" | "play">("read");
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).get("view") === "watch") setRoom("watch");
+    const view = new URLSearchParams(window.location.search).get("view");
+    if (view === "watch" || view === "listen" || view === "play") setRoom(view);
   }, []);
 
   useEffect(() => {
@@ -181,61 +185,23 @@ export function Library() {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="px-4 pt-3">
-        <div role="tablist" aria-label={tx({ ru: "Читальня, смотрельня и игры", en: "Reading, videos and games", kk: "Оқу, бейне және ойындар" })} className="grid grid-cols-3 gap-1 rounded-[1.35rem] border border-line bg-bg p-1">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={room === "read"}
-            className={cn(
-              "press flex h-[3.35rem] flex-col items-center justify-center rounded-2xl",
-              room === "read" ? "bg-accent text-accent-fg" : "text-muted",
-            )}
-            onClick={() => setRoom("read")}
-          >
-            <span className="flex items-center gap-2 text-sm font-medium">
-              <BookOpen className="size-4" aria-hidden="true" />
-              {tx({ ru: "Читальня", en: "Books", kk: "Кітаптар" })}
-            </span>
-            <span className={cn("text-xs leading-none", room === "read" ? "text-accent-fg/75" : "text-faint")}>{tx({ ru: "Книги на полке", en: "Books on the shelf", kk: "Сөредегі кітаптар" })}</span>
+      <div className="lz-rooms" role="tablist" aria-label={tx({ ru: "Разделы досуга", en: "Leisure sections", kk: "Демалыс бөлімдері" })}>
+        {([
+          ["read", BookOpen, { ru: "Читальня", en: "Books", kk: "Кітаптар" }],
+          ["watch", Clapperboard, { ru: "Смотрельня", en: "Videos", kk: "Бейнелер" }],
+          ["listen", Headphones, { ru: "Слушальня", en: "Audio", kk: "Аудио" }],
+          ["play", Gamepad2, { ru: "Игры", en: "Games", kk: "Ойындар" }],
+        ] as const).map(([id, Icon, label]) => (
+          <button key={id} type="button" role="tab" aria-selected={room === id} className="press" onClick={() => setRoom(id)}>
+            <Icon aria-hidden="true" /><span>{tx(label)}</span>
           </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={room === "watch"}
-            className={cn(
-              "press flex h-[3.35rem] flex-col items-center justify-center rounded-2xl",
-              room === "watch" ? "bg-accent text-accent-fg" : "text-muted",
-            )}
-            onClick={() => setRoom("watch")}
-          >
-            <span className="flex items-center gap-2 text-sm font-medium">
-              <Clapperboard className="size-4" aria-hidden="true" />
-              {tx({ ru: "Смотрельня", en: "Videos", kk: "Бейнелер" })}
-            </span>
-            <span className={cn("text-xs leading-none", room === "watch" ? "text-accent-fg/75" : "text-faint")}>{tx({ ru: "Ролики здесь", en: "Watch here", kk: "Осы жерден көріңіз" })}</span>
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={room === "play"}
-            className={cn(
-              "press flex h-[3.35rem] flex-col items-center justify-center rounded-2xl",
-              room === "play" ? "bg-accent text-accent-fg" : "text-muted",
-            )}
-            onClick={() => setRoom("play")}
-          >
-            <span className="flex items-center gap-2 text-sm font-medium">
-              <Gamepad2 className="size-4" aria-hidden="true" />
-              {tx({ ru: "Игры", en: "Games", kk: "Ойындар" })}
-            </span>
-            <span className={cn("text-xs leading-none", room === "play" ? "text-accent-fg/75" : "text-faint")}>{tx({ ru: "Мини-игры Arcade", en: "Arcade mini-games", kk: "Arcade мини-ойындары" })}</span>
-          </button>
-        </div>
+        ))}
       </div>
       <div className="min-h-0 flex-1">
         {room === "watch" ? (
           <Screen />
+        ) : room === "listen" ? (
+          <Listen />
         ) : room === "play" ? (
           <Games />
         ) : (
@@ -284,6 +250,13 @@ function Shelf({
   const tx = useTx();
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
+  const [part, setPart] = useState<"all" | "started" | "friends">("all");
+  const [menu, setMenu] = useState<ShelfBook | null>(null);
+  const me = useCurrentUser();
+  const started = (book: ShelfBook) => book.chapter > 0 || book.ratio > 0.01;
+  const fromOthers = (book: ShelfBook) => Boolean(book.ownerId) && book.ownerId !== me?.id;
+  const shown = (books ?? []).filter((book) => (part === "started" ? started(book) : part === "friends" ? fromOthers(book) : true));
+  const parts = ([["all", tx({ ru: "Все", en: "All", kk: "Бәрі" }), books?.length ?? 0], ["started", tx({ ru: "Читаю", en: "Reading", kk: "Оқып жатырмын" }), books?.filter(started).length ?? 0], ["friends", tx({ ru: "От других", en: "From others", kk: "Басқалардан" }), books?.filter(fromOthers).length ?? 0]] as const).filter(([id, , count]) => id === "all" || count > 0);
 
   async function take(list: File[]) {
     if (!list.length || busy) return;
@@ -318,7 +291,7 @@ function Shelf({
     >
       <div className="flex items-center justify-between gap-3 px-4 pt-3">
         <div className="min-w-0">
-          <h3 className="font-serif text-lg leading-tight tracking-tight">{tx({ ru: "Читальня", en: "Books", kk: "Кітаптар" })}</h3>
+          <h3 className="font-serif text-xl leading-tight font-bold tracking-tight">{tx({ ru: "Читальня", en: "Books", kk: "Кітаптар" })}</h3>
           <p className="mt-0.5 truncate text-xs text-muted">{tx({ ru: "EPUB, FB2, TXT и PDF · до 20 МБ", en: "EPUB, FB2, TXT and PDF · up to 20 MB", kk: "EPUB, FB2, TXT және PDF · 20 МБ-қа дейін" })}</p>
         </div>
         <button
@@ -364,6 +337,9 @@ function Shelf({
             WebkitMaskImage: "linear-gradient(to bottom, transparent 0, #000 0.7rem, #000 calc(100% - 2.4rem), transparent 100%)",
           }}
         >
+          {!error && parts.length > 1 ? <div className="lz-chips" role="group" aria-label={tx({ ru: "Какие книги показать", en: "Which books to show", kk: "Қай кітаптарды көрсету" })}>
+            {parts.map(([id, label, count]) => <button key={id} type="button" className="press" aria-pressed={part === id} onClick={() => setPart(id)}>{label} <span>{count}</span></button>)}
+          </div> : null}
           {error ? (
             <div>
               <p className="text-sm text-danger"><FriendlyErrorText error={error} /></p>
@@ -381,7 +357,7 @@ function Shelf({
             </div>
           ) : (
             <ul className="grid grid-cols-2 gap-x-3 gap-y-4 sm:grid-cols-[repeat(auto-fill,minmax(140px,180px))] sm:justify-center">
-              {books.map((book) => (
+              {shown.map((book) => (
                 <li key={book.id} className="relative">
                   <button type="button" className="press group w-full text-left" onClick={() => onOpen(book)}>
                     <Cover book={book} />
@@ -398,30 +374,18 @@ function Shelf({
                       )}
                     </p>
                   </button>
-                  <button
-                    type="button"
-                    className="press absolute top-2 right-2 inline-flex size-11 items-center justify-center rounded-2xl border border-line bg-bg/85 text-fg"
-                    aria-label={tx({ ru: `Поделиться «${book.title}»`, en: `Share “${book.title}”`, kk: `«${book.title}» кітабымен бөлісу` })}
-                    onClick={() => onShare(book)}
-                  >
-                    <Share2 className="size-4" />
-                  </button>
-                  {canRemove(book) ? (
-                    <button
-                      type="button"
-                      className="press absolute top-2 left-2 inline-flex size-11 items-center justify-center rounded-2xl border border-line bg-bg/85 text-fg"
-                      aria-label={tx({ ru: `Убрать «${book.title}» с полки`, en: `Remove “${book.title}” from the shelf`, kk: `«${book.title}» кітабын сөреден алып тастау` })}
-                      onClick={() => onRemove(book)}
-                    >
-                      <Trash2 className="size-4" />
-                    </button>
-                  ) : null}
+                  <button type="button" className="press lz-more" aria-haspopup="dialog" onClick={() => setMenu(book)}
+                    aria-label={tx({ ru: `Действия с книгой «${book.title}»`, en: `Actions for “${book.title}”`, kk: `«${book.title}» кітабының әрекеттері` })}><MoreHorizontal aria-hidden /></button>
                 </li>
               ))}
             </ul>
           )}
         </div>
       )}
+      {menu ? <HoldSheet title={menu.title} onClose={() => setMenu(null)}>
+        <button type="button" className="press flex min-h-12 w-full items-center gap-3 rounded-2xl px-3 text-start" onClick={() => { const book = menu; setMenu(null); onShare(book); }}><Share2 aria-hidden />{tx({ ru: "Поделиться ссылкой", en: "Share a link", kk: "Сілтемемен бөлісу" })}</button>
+        {canRemove(menu) ? <button type="button" className="press flex min-h-12 w-full items-center gap-3 rounded-2xl px-3 text-start text-danger" onClick={() => { const book = menu; setMenu(null); onRemove(book); }}><Trash2 aria-hidden />{tx({ ru: "Убрать с полки", en: "Remove from the shelf", kk: "Сөреден алып тастау" })}</button> : null}
+      </HoldSheet> : null}
     </div>
   );
 }
@@ -539,31 +503,17 @@ async function loadBytes(id: string, linkToken?: string): Promise<Uint8Array> {
 
 function Cover({ book }: { book: ShelfBook }) {
   const tx = useTx();
-  const pct = book.chapters > 0 ? Math.round(((book.chapter + book.ratio) / book.chapters) * 100) : 0;
-  const minutes = book.words > 40 ? Math.max(1, Math.round(book.words / 180)) : 0;
+  const pct = Math.min(100, book.chapters > 0 ? Math.round(((book.chapter + book.ratio) / book.chapters) * 100) : 0);
+  const minutes = book.words > 40 ? Math.max(1, Math.round((book.words * (1 - pct / 100)) / 180)) : 0;
+  const hue = [...book.title].reduce((sum, char) => (sum * 31 + char.charCodeAt(0)) % 360, 7);
   return (
-    <div className="relative aspect-[3/4] overflow-hidden rounded-2xl border border-line bg-subtle shadow-[var(--shadow)]">
-      {book.cover ? (
-        <>
-          <img src={book.cover} alt="" className="absolute inset-0 h-full w-full scale-110 object-cover opacity-40 blur-md" />
-          <img src={book.cover} alt="" loading="lazy" className="relative z-[1] h-full w-full object-contain" />
-        </>
-      ) : (
-        <div className="flex h-full flex-col justify-between p-3">
-          <span className="text-xs tracking-widest text-faint uppercase">{book.format}</span>
-          <span className="font-serif text-lg leading-tight text-balance">{book.title}</span>
-          <span className="truncate text-xs text-muted">{book.author || tx({ ru: "без автора", en: "Unknown author", kk: "Авторы белгісіз" })}</span>
-        </div>
-      )}
-      <span className="absolute top-2 left-2 z-[2] rounded-full bg-bg/80 px-2 py-0.5 text-xs tracking-wide text-muted uppercase">
-        {book.format}
-      </span>
-      {minutes ? (
-        <span className="absolute right-2 bottom-3 z-[2] rounded-full bg-bg/80 px-2 py-0.5 text-xs text-muted">~{minutes} {tx({ ru: "мин", en: "min", kk: "мин" })}</span>
-      ) : null}
-      <span className="absolute inset-x-0 bottom-0 z-[2] h-1 bg-fg/10">
-        <span className="block h-full bg-accent" style={{ width: `${Math.min(100, pct)}%` }} />
-      </span>
+    <div className="lz-cover" data-plain={book.cover ? undefined : ""} style={{ "--lz-hue": hue } as CSSProperties}>
+      {book.cover ? <><img src={book.cover} alt="" className="lz-cover-back" /><img src={book.cover} alt="" loading="lazy" className="lz-cover-art" /></> : <strong>{book.title}</strong>}
+      <span className="lz-tag">{book.format}</span>
+      {pct > 0 || minutes ? <div className="lz-read">
+        <p>{pct > 0 ? <b>{pct}%</b> : null}{minutes ? <span>~{minutes} {tx({ ru: "мин", en: "min", kk: "мин" })}</span> : null}</p>
+        {pct > 0 ? <i><i style={{ inlineSize: `${pct}%` }} /></i> : null}
+      </div> : null}
     </div>
   );
 }

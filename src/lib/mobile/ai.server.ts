@@ -2,6 +2,8 @@ import { asCloudChat, finishCloudReply, persistCloudChat } from "@/lib/ai/cloud"
 import { documentText } from "@/lib/files/document-text";
 import { getSql } from "@/lib/db";
 import type { Chat, ChatFile, ChatMessage, ChatPart } from "@/lib/ai/types";
+import { availableReasoning } from "@/lib/ai/reasoning";
+import { TASK_ID } from "@/lib/ai/tasks/types";
 import { mobileError } from "./http.server";
 
 const CHAT_ID = /^[A-Za-z0-9-]{8,80}$/;
@@ -49,10 +51,34 @@ export async function aiChat(userId: string, query: URLSearchParams) {
       ...(item.error ? { error: item.error } : {}), ...(item.live ? { live: true } : {}), ...(item.stopped ? { stopped: true } : {}),
       ...(item.imageUrl && !item.imageUrl.startsWith("data:") ? { imageUrl: item.imageUrl } : {}),
       ...(item.sources?.length ? { sources: item.sources.map(({ title, url }) => ({ title, url })) } : {}),
-      ...(item.steps?.length ? { steps: item.steps } : {}), ...(item.taskId ? { taskId: item.taskId } : {}),
+      ...(item.steps?.length ? { steps: item.steps } : {}), ...(item.reasoning ? { reasoning: item.reasoning.slice(0, 12_000) } : {}), ...(item.taskId ? { taskId: item.taskId } : {}),
       ...(item.files?.length ? { files: item.files.map(({ id, name, mime, kind, size, url, dataUrl }) => ({ id, name, mime, kind, size, url, ...(dataUrl && dataUrl.length < 60_000 ? { thumb: dataUrl } : {}) })) } : {}),
     })),
   };
+}
+
+/** What the settings of the chat offer: the same choices as on the site. */
+export async function aiOptions(userId: string) {
+  const [{ readPublicModels, readImageModels }, { personaShopOf }] = await Promise.all([import("@/lib/social/admin"), import("@/lib/social/personas")]);
+  const [models, images, shop] = await Promise.all([readPublicModels(), readImageModels(), personaShopOf(userId)]);
+  const small = (icon: string | undefined) => (icon && icon.length < 40_000 ? icon : "");
+  return {
+    models: models.map((row) => ({ id: row.name, name: row.displayName, premium: row.premiumOnly === true, icon: small(row.icon), reasoning: row.reasoning ? availableReasoning(row.reasoning) : [] })),
+    images: images.map((row) => ({ id: row.name, name: row.displayName, icon: small(row.icon) })),
+    personas: shop.items.map((row) => ({ id: row.id, name: row.name, role: row.role, face: row.face, open: row.owned || row.viaPremium, price: row.price })),
+    persona: shop.activeId,
+  };
+}
+
+/** One job of the agent: its plan, steps, question and files. */
+export async function aiTask(userId: string, query: URLSearchParams) {
+  const id = query.get("id") ?? "";
+  if (!TASK_ID.test(id)) return mobileError(404, "Задание не найдено");
+  const { readTask } = await import("@/lib/ai/tasks/run.server");
+  const rev = Number(query.get("rev"));
+  const task = await readTask(userId, id, query.has("rev") && Number.isInteger(rev) ? rev : undefined);
+  if (!task) return mobileError(404, "Задание не найдено");
+  return task === "same" ? { same: true } : { task };
 }
 
 export async function aiAct(userId: string, body: Record<string, unknown>) {
@@ -61,6 +87,22 @@ export async function aiAct(userId: string, body: Record<string, unknown>) {
     await sql`delete from saved_chats where user_id = ${userId}`;
     await sql`delete from agent_tasks where user_id = ${userId}`;
     return { ok: true };
+  }
+  if (body.action === "persona") {
+    const { choosePersona } = await import("@/lib/social/personas");
+    const shop = await choosePersona(userId, typeof body.id === "string" ? body.id : "").catch((error: unknown) => mobileError(400, error instanceof Error ? error.message : "Роль не выбрана"));
+    return { active: shop.activeId };
+  }
+  if (typeof body.action === "string" && body.action.startsWith("task-")) {
+    const tasks = await import("@/lib/ai/tasks/run.server");
+    const task = typeof body.id === "string" && TASK_ID.test(body.id) ? body.id : mobileError(404, "Задание не найдено");
+    if (body.action === "task-stop") return { ok: await tasks.stopTask(userId, task) };
+    if (body.action === "task-resume") { const result = await tasks.resumeTask(userId, task); return "ok" in result ? result : mobileError(400, result.error); }
+    if (body.action === "task-answer") {
+      const word = (value: unknown, size: number) => (typeof value === "string" ? value.slice(0, size) : undefined);
+      return { ok: await tasks.answerTask(userId, task, { questionId: word(body.questionId, 80) ?? "", choice: word(body.choice, 200), text: word(body.text, 2_000) }) };
+    }
+    return mobileError(400, "Действие не найдено");
   }
   const id = idOf(body.chatId);
   if (body.action === "delete") {
@@ -77,7 +119,7 @@ export async function aiAct(userId: string, body: Record<string, unknown>) {
   return mobileError(400, "Действие не найдено");
 }
 
-type Input = { model: string; messages: { role: "user" | "assistant"; content: string }[]; chatId?: string; images?: string[]; files?: string[]; save?: true };
+type Input = { model: string; messages: { role: "user" | "assistant"; content: string }[]; chatId?: string; images?: string[]; files?: string[]; save?: true; format?: "image" | "scenario" | "job"; webSearch?: true; ask?: true };
 
 async function attached(userId: string, ids: string[]): Promise<{ files: ChatFile[]; notes: string[] }> {
   const files: ChatFile[] = [];
@@ -121,8 +163,10 @@ export async function openTurn(userId: string, input: Input, messageId: string):
   if (!stored && (await sql`select 1 from saved_chats where id = ${input.chatId}`).length) throw new Error("Диалог не найден");
   const [label] = await sql<{ label: string }>`select coalesce(nullif(display_name, ''), name) as label from catalog_models where name = ${input.model}`;
   const pictures: ChatFile[] = (input.images ?? []).map((dataUrl, index) => ({ id: `${messageId}-i${index}`, name: `photo-${index + 1}.jpg`, mime: "image/jpeg", kind: "image", ...(dataUrl.length < 180_000 ? { dataUrl } : {}) }));
-  const asked: ChatMessage = { id: crypto.randomUUID(), role: "user", content: question.content, createdAt: now, ...(files.length + pictures.length ? { files: [...pictures, ...files] } : {}) };
-  const reply: ChatMessage = { id: messageId, role: "assistant", content: "", createdAt: now + 1, model: input.model, live: true, ...(label ? { modelLabel: label.label } : {}) };
+  const asked: ChatMessage = { id: crypto.randomUUID(), role: "user", content: question.content, createdAt: now,
+    ...(input.format === "image" ? { image: true } : {}), ...(input.format === "scenario" ? { scenario: true } : {}), ...(input.format === "job" ? { job: true } : {}), ...(input.webSearch ? { web: true } : {}), ...(input.ask ? { ask: true } : {}),
+    ...(files.length + pictures.length ? { files: [...pictures, ...files] } : {}) };
+  const reply: ChatMessage = { id: messageId, role: "assistant", content: "", createdAt: now + 1, model: input.model, live: true, ...(input.format === "image" ? { image: true } : {}), ...(label ? { modelLabel: label.label } : {}) };
   // Asking again replaces the last answer instead of repeating the question.
   const before = stored?.messages ?? [];
   const again = before.at(-1)?.role === "assistant" && before.at(-2)?.role === "user" && before.at(-2)!.content === question.content &&

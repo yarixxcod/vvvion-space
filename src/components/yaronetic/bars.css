@@ -1,0 +1,58 @@
+/* Header and menus as separate islands over the page: no strips and no lines from edge to edge. */
+:root { --isle: color-mix(in oklab, var(--elev) 92%, var(--fg)); --isle-line: color-mix(in oklab, var(--line) 80%, var(--fg) 6%); --isle-shadow: 0 1px 2px rgb(0 0 0 / .16), 0 10px 28px -12px rgb(0 0 0 / .55); }
+html.light { --isle: var(--elev); --isle-shadow: 0 1px 2px rgb(40 30 60 / .06), 0 10px 26px -14px rgb(40 30 60 / .32); }
+.isle {
+  display: inline-flex; align-items: center; justify-content: center; gap: .4rem; flex: none; min-inline-size: 2.75rem; block-size: 2.75rem;
+  border: 1px solid var(--isle-line); border-radius: 1.4rem; background: var(--isle); color: var(--fg); box-shadow: var(--isle-shadow);
+}
+.isle svg { inline-size: 1.15rem; block-size: 1.15rem; }
+.isle--title { flex: 0 1 auto; min-inline-size: 0; justify-content: flex-start; padding-inline: 1.05rem; font-size: 1.0625rem; font-weight: 650; }
+.isle--title > * { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.isle--text { padding-inline: .9rem; font-size: .875rem; font-weight: 600; }
+.isle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (hover: hover) { button.isle:hover { background: var(--subtle); } }
+.isles { display: flex; align-items: center; gap: .5rem; min-block-size: 4rem; padding: calc(.5rem + env(safe-area-inset-top, 0px)) .75rem .5rem; }
+/* These rules are not in a layer, so the hiding is said here and not with utilities. */
+@media (max-width: 63.99rem) { .isles[data-off], .isle--wide { display: none; } }
+@media (min-width: 64rem) { .isle--narrow { display: none; } }
+.isles-gap { flex: 1 1 0; min-inline-size: .25rem; }
+.isles > .isle--face, .isles .isle--face > button { box-shadow: var(--isle-shadow); border-radius: 50%; }
+/* A text title of a chat: two lines in one island. */
+.isle--chat { flex: 1 1 0; max-inline-size: 34rem; flex-direction: column; align-items: flex-start; justify-content: center; gap: 0; line-height: 1.2; font-size: .9375rem; }
+.isle--chat small { max-inline-size: 100%; color: var(--muted); font-size: .75rem; font-weight: 500; }
+
+/* The menu at the bottom. */
+.bar-isle {
+  border: 1px solid var(--isle-line); border-radius: 2rem; background: color-mix(in oklab, var(--isle) 94%, transparent); box-shadow: var(--isle-shadow); padding: .3rem;
+}
+@supports (backdrop-filter: blur(1px)) { html:not(.vv-lowend) .bar-isle { background: color-mix(in oklab, var(--isle) 84%, transparent); -webkit-backdrop-filter: blur(20px) saturate(140%); backdrop-filter: blur(20px) saturate(140%); } }
+@media (prefers-reduced-transparency: reduce) { .bar-isle { background: var(--isle) !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; } }
+.circle-nav {
+  position: absolute; z-index: 30; inset-inline: .75rem; inset-block-end: max(.75rem, env(safe-area-inset-bottom)); margin-inline: auto; max-inline-size: 29rem;
+  display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .1rem;
+}
+.circle-nav-item { display: grid; min-inline-size: 0; color: var(--muted); font-size: .6875rem; line-height: 1; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+.circle-nav-item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 1.65rem; }
+.circle-nav-tile {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .28rem; inline-size: 100%; min-inline-size: 0; min-block-size: 3.4rem; padding-inline: .15rem;
+  border-radius: 1.65rem; pointer-events: none; transition: background-color .2s, color .2s, transform .18s cubic-bezier(.23, 1, .32, 1);
+}
+.circle-nav-tile svg { inline-size: 1.4rem; block-size: 1.4rem; stroke-width: 1.8; }
+.circle-nav-item[aria-current="page"] { color: var(--fg); font-weight: 600; }
+.circle-nav-item[aria-current="page"] .circle-nav-tile { background: color-mix(in oklab, var(--accent) 24%, var(--isle)); }
+.circle-nav-item[aria-current="page"] svg { stroke-width: 2.1; }
+.circle-nav-item:active .circle-nav-tile { transform: scale(.95); }
+@media (prefers-reduced-motion: reduce) { .circle-nav-tile { transform: none !important; transition: none; } }
+html.vv-reduce-motion .circle-nav-tile { transform: none !important; transition: none; }
+html.vv-kb-open .circle-nav { display: none; }
+@media (min-width: 48rem) { .circle-nav { display: none; } }
+.circle-nav[data-off] { display: none; }
+/* The page goes on under the menu and still scrolls clear of it. */
+@media (max-width: 47.99rem) {
+  .circle-column[data-nav] [data-circle-pane] { padding-block-end: 0; }
+  .circle-column[data-nav] [data-circle-pane] :is(.flex-1, .h-full, .absolute, .ms-list).overflow-y-auto:not(.overflow-y-auto *),
+  .circle-column[data-nav] [data-circle-pane] .ms-list { padding-block-end: calc(var(--nav-room, 5.5rem) + var(--player-dock, 0px)); scroll-padding-block-end: var(--nav-room, 5.5rem); }
+}
+
+/* The app draws these bars itself: the page only keeps their room. */
+html.vv-native-bars [data-site-bar] { visibility: hidden !important; pointer-events: none !important; }

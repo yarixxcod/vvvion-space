@@ -2,6 +2,8 @@ import { Link } from "@tanstack/react-router";
 import { Clapperboard, CodeXml, MessagesSquare, Shapes } from "lucide-react";
 import { useLang } from "@/lib/lang";
 import { cn } from "@/lib/utils";
+import { useNativeBars } from "@/lib/native-bars";
+import "./bars.css";
 import "./workspace-dock.css";
 
 const TABS = [
@@ -16,8 +18,9 @@ const NAV = { ru: "Рабочие разделы", en: "Workspaces", kk: "Жұм
 
 export function WorkspaceDock({ active, className }: { active: WorkspaceTab; className?: string }) {
   const lang = useLang();
+  useNativeBars({ tabs: "work", tab: active, title: active === "chat" ? "VVVion" : TABS.find((item) => item.id === active)!.label[lang], head: false, back: "", unread: 0 });
   return (
-    <nav className={cn("wd", className)} aria-label={NAV[lang]}>
+    <nav data-site-bar className={cn("wd bar-isle", className)} aria-label={NAV[lang]}>
       {TABS.map(({ id, to, icon: Icon, label }) => (
         // The language is the only search parameter every workspace shares, so one typed route stands for all.
         <Link key={id} to={to as "/"} search={lang === "ru" ? {} : { lang }} className="press wd-tab" title={label[lang]}

@@ -1,33 +1,27 @@
-/* The Android 4.0.2 mark: fixed optical bounds and one orbiting highlight. */
-.vv-orbit-mark {
-  display: block;
-  flex: none;
-  inline-size: clamp(4.25rem, 12vw, 6rem);
-  aspect-ratio: 1;
-  overflow: visible;
-  color: var(--accent);
-  background: radial-gradient(circle closest-side, color-mix(in srgb, currentColor 21%, transparent), transparent);
-}
+/* One mark for the whole system: the start, a section, a row, a button (the last one in spinner.tsx). */
+.vv-orbit-mark { position: relative; display: block; flex: none; inline-size: clamp(5rem, 22vw, 7rem); aspect-ratio: 1; color: var(--accent); }
+.vv-orbit-mark > * { position: absolute; inset: 0; display: block; }
+.vv-orbit-mark > svg { inline-size: 100%; block-size: 100%; overflow: visible; }
+.vv-orbit-halo { border-radius: 50%; background: radial-gradient(closest-side, color-mix(in srgb, currentColor 34%, transparent), transparent); animation: vv-orbit-breathe 3s ease-in-out infinite; }
+.vv-orbit-outer { animation: vv-orbit-turn 4.8s linear infinite; }
+.vv-orbit-inner { color: var(--ok); animation: vv-orbit-turn 7.2s linear infinite reverse; }
+.vv-orbit-mark > .vv-orbit-core { inset: 39%; border-radius: 50%; animation: vv-orbit-pulse 2.2s ease-in-out infinite;
+  background: radial-gradient(circle at 35% 35%, color-mix(in srgb, currentColor 30%, #fff), currentColor 58%, color-mix(in srgb, currentColor 62%, #37217a)); box-shadow: 0 0 1.4rem color-mix(in srgb, currentColor 42%, transparent); }
+.vv-orbit-mark--compact { inline-size: 1.625rem; }
+.vv-orbit-mark--compact .vv-orbit-halo { display: none; }
+.vv-orbit-mark--compact .vv-orbit-outer { animation-duration: 1.5s; }
+.vv-orbit-mark--compact > .vv-orbit-core { inset: 34%; box-shadow: none; }
 
-.vv-orbit-mark--compact {
-  inline-size: 1.625rem;
-}
+.vv-orbit-inline { display: inline-grid; place-items: center; vertical-align: middle; }
 
-.vv-orbit-inline {
-  display: inline-grid;
-  place-items: center;
-  vertical-align: middle;
-}
+@keyframes vv-orbit-turn { to { transform: rotate(360deg); } }
+@keyframes vv-orbit-pulse { 50% { transform: scale(1.14); } }
+@keyframes vv-orbit-breathe { 0%, 100% { opacity: .5; transform: scale(.94); } 50% { opacity: .95; transform: scale(1.08); } }
 
-.vv-orbit-mark__glint {
-  transform-origin: 50% 50%;
-  transform: rotate(-48deg);
-  animation: vv-orbit-turn 2350ms linear infinite;
-}
-
-@keyframes vv-orbit-turn {
-  to { transform: rotate(312deg); }
-}
+/* How long it takes is not known, so the line shows movement and not an invented percentage. */
+.vv-page-loader__line { position: relative; display: block; inline-size: 9rem; block-size: .1875rem; margin-block-start: .9rem; overflow: hidden; border-radius: 1rem; background: color-mix(in srgb, var(--fg) 9%, transparent); }
+.vv-page-loader__line i { position: absolute; inset-block: 0; inset-inline-start: 0; inline-size: 45%; border-radius: inherit; background: linear-gradient(90deg, transparent, var(--accent) 45%, var(--ok)); animation: vv-loader-line 1.5s cubic-bezier(.45, .05, .55, .95) infinite; }
+@keyframes vv-loader-line { from { transform: translateX(-110%); } to { transform: translateX(235%); } }
 
 .vv-page-loader {
   display: grid;
@@ -72,9 +66,9 @@
 .vv-page-loader__wordmark {
   margin-block-start: .35rem;
   font-family: var(--font-display, system-ui);
-  font-size: clamp(1rem, 2vw, 1.25rem);
-  font-weight: 650;
-  letter-spacing: .115em;
+  font-size: 1.375rem;
+  font-weight: 700;
+  letter-spacing: .04em;
   line-height: 1.15;
 }
 
@@ -99,24 +93,23 @@
 }
 .vv-page-loader__retry:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-@media (min-width: 48rem) {
-  .vv-orbit-mark:not(.vv-orbit-mark--compact) { inline-size: 5.25rem; }
-}
-
-@media (min-width: 75rem) {
-  .vv-orbit-mark:not(.vv-orbit-mark--compact) { inline-size: 6rem; }
-}
+.vv-page-loader--viewport { background: radial-gradient(circle at 50% 44%, color-mix(in srgb, var(--accent) 13%, var(--bg)), var(--bg) 58%); }
 
 @media (max-height: 30rem) {
-  .vv-orbit-mark:not(.vv-orbit-mark--compact) { inline-size: 4rem; }
+  .vv-orbit-mark:not(.vv-orbit-mark--compact) { inline-size: 4.25rem; }
+  .vv-page-loader__line { margin-block-start: .4rem; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .vv-orbit-mark__glint { animation: none; }
-  .vv-orbit-mark__core { animation: vv-core-breathe 1.8s ease-in-out infinite; }
+  .vv-orbit-halo, .vv-orbit-outer, .vv-orbit-inner, .vv-page-loader__line i { animation: none; }
+  .vv-page-loader__line { display: none; }
+  .vv-orbit-core { animation: vv-core-breathe 1.8s ease-in-out infinite; }
 }
 
-:where(.vv-lowend, .vv-reduce-motion) .vv-orbit-mark__glint { animation: none; }
-/* Without rotation the mark still shows that work is going on. */
-:where(.vv-lowend, .vv-reduce-motion) .vv-orbit-mark__core { animation: vv-core-breathe 1.8s steps(6) infinite; }
+/* A weak phone keeps the one cheap turn; "no animations" keeps only the calm core. */
+:where(.vv-lowend) :is(.vv-orbit-halo, .vv-orbit-inner, .vv-orbit-core, .vv-page-loader__line i) { animation: none; }
+:where(.vv-lowend) .vv-page-loader__line { display: none; }
+:where(.vv-reduce-motion) :is(.vv-orbit-halo, .vv-orbit-outer, .vv-orbit-inner, .vv-page-loader__line i) { animation: none; }
+:where(.vv-reduce-motion) .vv-page-loader__line { display: none; }
+:where(.vv-reduce-motion) .vv-orbit-core { animation: vv-core-breathe 1.8s steps(6) infinite; }
 @keyframes vv-core-breathe { 50% { opacity: .35; } }

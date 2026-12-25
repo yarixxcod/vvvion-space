@@ -23,8 +23,8 @@
 | Диск | GET `/disk?path=/` | сессия; не кэшировать; папка `/<id>`, ссылки на существующий ACL-обработчик |
 | Читальня | GET `/play/books` | сессия; не кэшировать |
 | Виджеты | GET `/apps/widgets` | сессия; не кэшировать |
-| Чаты с людьми | GET `/circle/rooms`, `/circle/room?id=&before=&beforeAt=`, `/circle/find?q=&room=`, `/circle/shelf?room=&tab=&before=`, `/circle/peek?id=`, `/circle/link?url=`, `/circle/file?id=`, `/circle/stream?room=`, `/circle/stickers` (публичный); POST `/circle/act`, `/circle/ask`, `/circle/upload` | сессия; не кэшировать |
-| История ИИ | GET `/ai/chats`, `/ai/chat?id=`; POST `/ai/act` | сессия; не кэшировать |
+| Чаты с людьми | GET `/circle/rooms`, `/circle/room?id=&before=&beforeAt=`, `/circle/find?q=&room=`, `/circle/shelf?room=&tab=&before=`, `/circle/peek?id=`, `/circle/link?url=`, `/circle/file?id=`, `/circle/stream?room=`, `/circle/stickers`; POST `/circle/act`, `/circle/ask`, `/circle/upload`, `/circle/sticker?pack=ID` | сессия; не кэшировать |
+| История ИИ | GET `/ai/chats`, `/ai/chat?id=`, `/ai/options`, `/ai/task?id=&rev=`; POST `/ai/act` | сессия; не кэшировать |
 | Синхронизация | GET `/sync?since=<ISO UTC>` | сессия; не кэшировать |
 
 Публичные GET/HEAD возвращают ETag и 304 без тела при совпадении. Персональный
@@ -92,7 +92,19 @@ POST `/chat` с моделью из `/models`:
 текст PDF, Word, Excel, PowerPoint и обычных файлов читает сервер. Тело с картинками —
 до 3,4 МБ и только с `Authorization: Bearer`. `/chat/stop` останавливает и сохранённый ответ.
 
-`/ai/act`: `action` = `rename` (`chatId`, `title`), `delete` (`chatId`), `clear`.
+`/ai/act`: `action` = `rename` (`chatId`, `title`), `delete` (`chatId`), `clear`, `persona` (`id`),
+`task-stop`, `task-resume` (`id`), `task-answer` (`id`, `questionId`, `choice` или `text`).
+
+### Настройки ответа
+
+`/ai/options` отдаёт то же, что лист «Настройки чата» на сайте: `models` с уровнями
+`reasoning`, `images` (модели картинок), `personas` и активную `persona`.
+В POST `/chat` можно передать `format`: `image`, `scenario` или `job` (долгое задание
+агента), `imageModel`, `reasoning` (`auto` не передаётся в модель), `persona`,
+`ask: true` (модель может задать вопрос карточкой) и `trace: true` (присылать ход
+рассуждения событиями `reason`). Без `trace` рассуждение не передаётся.
+Событие `task {id}` сообщает о задании агента: его план, шаги, вопрос и файлы
+читает `/ai/task`; с тем же `rev` ответ — `{same: true}`.
 
 ## Чаты с людьми
 
@@ -116,6 +128,22 @@ POST `/chat` с моделью из `/models`:
 
 Переписка хранится на сервере и передаётся по TLS. Сквозного шифрования нет, не
 показывайте его в интерфейсе.
+
+### Свои стикеры
+
+`/circle/stickers` сначала отдаёт наборы человека (`own: true`, `mine`, `added`,
+`author`), затем встроенные. Код своего стикера — `u-<24 hex>`. Новый набор —
+`/circle/act` `pack-new` (`title`); картинка — `POST /circle/sticker?pack=ID` телом
+файла PNG или WebP до 512 КБ. Ещё действия: `pack-of` (`sticker`), `pack-rename`,
+`pack-delete`, `pack-drop-sticker` (`stickerId`), `pack-add`, `pack-remove` (`packId`).
+До 30 наборов по 120 стикеров.
+
+## Полосы приложения
+
+С User-Agent `VVVionShell/2` страница оставляет место под шапку и меню, но не рисует
+их: состояние лежит JSON в `document.documentElement.dataset.vvBars`, нажатия
+приходят событием окна `vv-native-act` с `detail {name, value}`
+(`src/lib/native-bars.ts`).
 
 ## Синхронизация
 

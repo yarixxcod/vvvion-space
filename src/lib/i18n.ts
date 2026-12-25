@@ -149,11 +149,11 @@ const UI = {
     en: "Short posts and replies from people in your circle.",
     kk: "Шеңбердегі адамдардың қысқа жазбалары мен жауаптары.",
   },
-  tourPlayTitle: { ru: "Развлечения", en: "Play", kk: "Ойын-сауық" },
+  tourPlayTitle: { ru: "Досуг", en: "Leisure", kk: "Демалыс" },
   tourPlayBody: {
-    ru: "Книги, ролики и игры. Читальня и смотрельня живут здесь.",
-    en: "Books, video and games. The reader and the player live here.",
-    kk: "Кітап, бейне және ойын. Оқу мен көру осында.",
+    ru: "Книги, ролики, музыка, подкасты и игры.",
+    en: "Books, video, music, podcasts and games.",
+    kk: "Кітап, бейне, музыка, подкаст және ойын.",
   },
   tourServicesTitle: { ru: "Сервисы", en: "Services", kk: "Қызметтер" },
   tourServicesBody: {
@@ -199,7 +199,7 @@ const UI = {
   toChat: { ru: "К чату", en: "To chat", kk: "Чатқа" },
   messages: { ru: "Сообщения", en: "Messages", kk: "Хабарламалар" },
   feed: { ru: "Лента", en: "Feed", kk: "Таспа" },
-  play: { ru: "Развлечения", en: "Play", kk: "Ойын-сауық" },
+  play: { ru: "Досуг", en: "Leisure", kk: "Демалыс" },
   services: { ru: "Сервисы", en: "Services", kk: "Қызметтер" },
   disk: { ru: "Диск", en: "Disk", kk: "Диск" },
   bank: { ru: "Банк", en: "Bank", kk: "Банк" },
@@ -689,9 +689,9 @@ const PLACES: Record<string, Record<Lang, PlaceCopy>> = {
     kk: { name: "Таспа", title: "Таспа — vvvion.space шеңбері", description: "vvvion.space шеңберінің жазбасы мен жауабы: мәтін, сурет және талқы.", lead: "Шеңбердегі адамдардың қысқа жазбасы. Жауап бөлек чатта емес, жазбаның астында." },
   },
   play: {
-    ru: { name: "Развлечения", title: "Читальня, смотрельня и игры — vvvion.space", description: "Книги, ролики и игры внутри vvvion.space.", lead: "Читальня держит EPUB, FB2, TXT и PDF. Смотрельня показывает ролики по ссылке. В играх заказы сдаются за вубли." },
-    en: { name: "Play", title: "Books, video and games — vvvion.space", description: "Books, video and games inside vvvion.space.", lead: "The shelf keeps EPUB, FB2, TXT and PDF. The player shows a video from a link. Games pay orders in vubles." },
-    kk: { name: "Ойын-сауық", title: "Кітап, бейне және ойын — vvvion.space", description: "vvvion.space ішіндегі кітап, бейне және ойын.", lead: "Сөреде EPUB, FB2, TXT және PDF. Ойнатқыш сілтемедегі бейнені көрсетеді. Ойында тапсырыс вубльге өтеді." },
+    ru: { name: "Досуг", title: "Читальня, смотрельня и игры — vvvion.space", description: "Книги, ролики и игры внутри vvvion.space.", lead: "Читальня держит EPUB, FB2, TXT и PDF. Смотрельня показывает ролики по ссылке. В играх заказы сдаются за вубли." },
+    en: { name: "Leisure", title: "Books, video and games — vvvion.space", description: "Books, video and games inside vvvion.space.", lead: "The shelf keeps EPUB, FB2, TXT and PDF. The player shows a video from a link. Games pay orders in vubles." },
+    kk: { name: "Демалыс", title: "Кітап, бейне және ойын — vvvion.space", description: "vvvion.space ішіндегі кітап, бейне және ойын.", lead: "Сөреде EPUB, FB2, TXT және PDF. Ойнатқыш сілтемедегі бейнені көрсетеді. Ойында тапсырыс вубльге өтеді." },
   },
   services: {
     ru: { name: "Сервисы", title: "Погода, новости, курсы, Connect и календарь — vvvion.space", description: "Погода, новости, курсы, Connect и личный календарь внутри vvvion.space.", lead: "Погода, новости, курсы, Connect и календарь." },

@@ -3,10 +3,11 @@ import { askInput, deskId, shelfInput } from "@/lib/social/circle-desk";
 import { splitAiNote } from "@/lib/social/circle-desk-core";
 import { splitChat } from "@/lib/screen/mark";
 import { reasonOf } from "@/lib/social/support-core";
-import { isKnownSticker, stickerBody, stickerCode, stickerLabel, stickerUrl, STICKER_PACKS } from "@/lib/stickers";
+import { isSticker, stickerBody, stickerCode, stickerLabel, stickerUrl, STICKER_PACKS } from "@/lib/stickers";
 import { parseCircleReaction } from "@/lib/social/circle-reactions";
 import type { RoomMessage } from "@/lib/social/messenger";
-import { MobileFailure, mobileActor, mobileError, mobileErrorReply, mobileMutationAllowed, type MobileActor } from "./http.server";
+import { MAX_STICKER_BYTES, type StickerPackView } from "@/lib/social/sticker-packs-core";
+import { MobileFailure, mobileActor, mobileError, mobileErrorReply, mobileJson, mobileMutationAllowed, type MobileActor } from "./http.server";
 import { assertActive } from "@/lib/social/access";
 
 /** Messages written for people in Russian are safe to show; anything else stays on the server. */
@@ -57,7 +58,7 @@ async function drawn(rows: RoomMessage[]) {
   const quote = (body: string) => stickerCode(body) ? "Стикер" : splitChat(splitAiNote(body).text).text;
   return rows.map((row, index) => {
     const code = stickerCode(row.body);
-    const sticker = code && isKnownSticker(code) ? { code, url: stickerUrl(code), label: stickerLabel(code) } : null;
+    const sticker = code && isSticker(code) ? { code, url: stickerUrl(code), label: stickerLabel(code) } : null;
     const note = splitAiNote(parts[index]!.text);
     const { books, posts, mega, screen } = parts[index]!;
     return {
@@ -111,8 +112,24 @@ export async function circleAsk(userId: string, body: Record<string, unknown>) {
 }
 
 /** All sticker packs with the addresses of their pictures. */
-export function circleStickers() {
-  return { packs: STICKER_PACKS.map((pack) => ({ id: pack.id, title: pack.label, items: pack.codes.map((code) => ({ code, url: stickerUrl(code), label: stickerLabel(code) })) })) };
+export async function circleStickers(userId: string) {
+  const { packsOf } = await import("@/lib/social/sticker-packs.server");
+  const own = await packsOf(userId);
+  return { packs: [...own.map(ownPack), ...STICKER_PACKS.map((pack) => ({ id: pack.id, title: pack.label, items: pack.codes.map((code) => ({ code, url: stickerUrl(code), label: stickerLabel(code) })) }))] };
+}
+
+const ownPack = (pack: StickerPackView) => ({ id: pack.id, title: pack.title, mine: pack.mine, added: pack.added, author: pack.author, own: true, items: pack.items.map((item) => ({ ...item, label: "Стикер" })) });
+
+/** One picture for a pack, as raw bytes: PNG or WebP. */
+export async function circleSticker(request: Request): Promise<Response> {
+  if (!mobileMutationAllowed(request)) return mobileErrorReply(request, 403, "Запрос не с доверенного адреса приложения");
+  const userId = await reader(request);
+  if (userId instanceof Response) return userId;
+  const { putSticker, smallBody } = await import("@/lib/social/sticker-packs.server");
+  const bytes = await smallBody(request, MAX_STICKER_BYTES);
+  if (!bytes) return mobileErrorReply(request, 413, "Стикер больше 512 КБ");
+  try { return mobileJson(request, { pack: ownPack(await putSticker(userId, new URL(request.url).searchParams.get("pack"), bytes)) }); }
+  catch (error) { return mobileErrorReply(request, 400, error instanceof Error && /^[А-ЯЁ]/.test(error.message) ? error.message : "Стикер не сохранился"); }
 }
 
 /** Everything that changes something in the messenger. One address: `action` says what to do. */
@@ -127,7 +144,7 @@ export async function circleAct(userId: string, body: Record<string, unknown>) {
     const done = { ok: true } as const;
     switch (body.action) {
       case "send": {
-        const sticker = typeof body.sticker === "string" && isKnownSticker(body.sticker) ? stickerBody(body.sticker) : "";
+        const sticker = typeof body.sticker === "string" && isSticker(body.sticker) ? stickerBody(body.sticker) : "";
         const words = sticker || text(body.text, 4_000);
         if (!words) mobileError(400, "Напишите сообщение");
         return chat.deliverRoomMessage(userId, { roomId: room(), body: words, files: [], replyToId: body.replyToId == null ? null : deskId(body.replyToId) });
@@ -168,6 +185,13 @@ export async function circleAct(userId: string, body: Record<string, unknown>) {
         return done;
       }
       case "add": case "remove": case "transfer": await manage.modifyCircleGroup(userId, room(), { action: body.action, personId: person() }); return done;
+      case "pack-new": { const { makePack } = await import("@/lib/social/sticker-packs.server"); return { pack: ownPack(await makePack(userId, body.title)) }; }
+      case "pack-of": { const { packOfSticker } = await import("@/lib/social/sticker-packs.server"); return { pack: ownPack(await packOfSticker(userId, typeof body.sticker === "string" ? body.sticker.replace(/^u-/, "") : "")) }; }
+      case "pack-rename": case "pack-delete": case "pack-drop-sticker": case "pack-add": case "pack-remove": {
+        const { changePack } = await import("@/lib/social/sticker-packs.server");
+        await changePack(userId, { op: body.action.slice(5) as "rename" | "delete" | "drop-sticker" | "add" | "remove", id: body.packId, title: body.title, stickerId: body.stickerId });
+        return done;
+      }
       case "leave": await chat.leaveGroup(userId, room()); return done;
       case "members": {
         const sql = await getSql();

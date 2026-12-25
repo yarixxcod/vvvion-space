@@ -1,11 +1,12 @@
-import { useEffect, useRef, useState } from "react";
-import { Search, X } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Plus, Search, X } from "lucide-react";
+import { NewPack, OwnPack, useStickerPacks } from "./sticker-packs";
 import {
   STICKER_PACKS,
   isKnownSticker,
+  isOwnSticker,
   stickerLabel,
   stickerUrl,
-  type StickerPackId,
 } from "@/lib/stickers";
 
 export function StickerImage({
@@ -45,13 +46,13 @@ export function StickerPicker({
   disabled?: boolean;
   ai?: boolean;
 }) {
-  const [pack, setPack] = useState<StickerPackId | "recent">("cosmo");
+  const [pack, setPack] = useState<string>("cosmo");
   const [query, setQuery] = useState("");
   const [recent, setRecent] = useState<string[]>(() => {
     try {
       const v = JSON.parse(localStorage.getItem("vvvion.stickers.recent") || "[]");
       return Array.isArray(v)
-        ? v.filter((c) => typeof c === "string" && isKnownSticker(c)).slice(0, 20)
+        ? v.filter((c) => typeof c === "string" && (isKnownSticker(c) || (!ai && isOwnSticker(c)))).slice(0, 20)
         : [];
     } catch {
       return [];
@@ -64,6 +65,14 @@ export function StickerPicker({
       return true;
     }
   });
+  function remember(code: string) {
+    const next = [code, ...recent.filter((c) => c !== code)].slice(0, 20);
+    setRecent(next);
+    try { localStorage.setItem("vvvion.stickers.recent", JSON.stringify(next)); } catch { /* private mode */ }
+  }
+  // The models know only the built-in stickers, so own packs are for people.
+  const { packs: own, put } = useStickerPacks(!ai);
+  const mine = own?.find((item) => item.id === pack) ?? null;
   const codes = query.trim()
     ? STICKER_PACKS.flatMap((p) => [...p.codes]).filter((c) =>
         stickerLabel(c).toLocaleLowerCase("ru").includes(query.trim().toLocaleLowerCase("ru")),
@@ -99,14 +108,17 @@ export function StickerPicker({
         ) : null}
       </div>
       <div className="mt-2 flex gap-1 overflow-x-auto" role="group" aria-label="Наборы стикеров">
-        {[{ id: "recent", label: "Недавние" }, ...STICKER_PACKS].map((p) => (
+        {ai ? null : <button type="button" aria-pressed={pack === "new" && !query} aria-label="Новый набор стикеров" title="Новый набор стикеров"
+          className={`press grid min-h-11 min-w-11 shrink-0 sticky left-0 z-10 place-items-center rounded-full ${pack === "new" && !query ? "bg-accent text-accent-fg" : "bg-subtle text-fg"}`}
+          onClick={() => { setPack("new"); setQuery(""); }}><Plus className="size-4" aria-hidden /></button>}
+        {[{ id: "recent", label: "Недавние" }, ...(own ?? []).map((item) => ({ id: item.id, label: item.title })), ...STICKER_PACKS].map((p) => (
           <button
             key={p.id}
             type="button"
             aria-pressed={pack === p.id && !query}
             className={`press min-h-11 shrink-0 rounded-full px-3 text-xs ${pack === p.id && !query ? "bg-accent text-accent-fg" : "text-muted"}`}
             onClick={() => {
-              setPack(p.id as StickerPackId | "recent");
+              setPack(p.id);
               setQuery("");
             }}
           >
@@ -115,6 +127,10 @@ export function StickerPicker({
         ))}
       </div>
       {pack === "winter" && !query && ai ? <p className="px-2 pt-2 text-xs leading-relaxed text-muted">ИИ использует этот набор с 15 декабря по 10 января. В другое время — только по вашей просьбе. Вы можете отправлять его круглый год.</p> : null}
+      {pack === "new" && !query ? <NewPack onMade={(next) => { put(next); setPack(next.id); }} /> : mine && !query ? (
+        <OwnPack key={mine.id} pack={mine} disabled={disabled} onPack={put} onGone={() => { put(mine, true); setPack("recent"); }}
+          onPick={(code) => { remember(code); onPick(code); }} />
+      ) : <>
       <div className="mt-1 grid max-h-52 grid-cols-[repeat(auto-fill,minmax(72px,1fr))] gap-1 overflow-y-auto overscroll-contain">
         {codes.map((code) => (
           <button
@@ -125,13 +141,7 @@ export function StickerPicker({
             title={stickerLabel(code)}
             className="press grid aspect-square min-w-0 place-items-center rounded-xl hover:bg-subtle disabled:opacity-40"
             onClick={() => {
-              const next = [code, ...recent.filter((c) => c !== code)].slice(0, 20);
-              setRecent(next);
-              try {
-                localStorage.setItem("vvvion.stickers.recent", JSON.stringify(next));
-              } catch {
-                /* private mode */
-              }
+              remember(code);
               onPick(code);
             }}
           >
@@ -144,6 +154,7 @@ export function StickerPicker({
           {query ? "Стикеры не найдены" : "Здесь появятся отправленные стикеры"}
         </p>
       ) : null}
+      </>}
       {ai ? (
         <label className="mt-2 flex min-h-11 items-center gap-2 border-t border-line pt-2 text-xs">
           <input

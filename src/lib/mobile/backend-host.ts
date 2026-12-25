@@ -52,9 +52,9 @@ export function secureFirstPartyTransport(request: Request, expectedHost: string
 const MOBILE_READ_PATHS = new Set([
   "/apps/widgets", "/bank", "/config", "/disk", "/feed", "/me", "/models",
   "/play/books", "/services", "/shop", "/sync",
-  "/ai/chat", "/ai/chats", "/circle/file", "/circle/find", "/circle/link", "/circle/peek", "/circle/room", "/circle/rooms", "/circle/shelf", "/circle/stickers",
+  "/ai/chat", "/ai/chats", "/ai/options", "/ai/task", "/circle/file", "/circle/find", "/circle/link", "/circle/peek", "/circle/room", "/circle/rooms", "/circle/shelf", "/circle/stickers",
 ]);
-const MOBILE_WRITE_PATHS = new Set(["/ai/act", "/chat", "/chat/stop", "/circle/act", "/circle/ask", "/circle/upload", "/connect/config", "/reply"]);
+const MOBILE_WRITE_PATHS = new Set(["/ai/act", "/chat", "/chat/stop", "/circle/act", "/circle/ask", "/circle/sticker", "/circle/upload", "/connect/config", "/reply"]);
 const PREFIX = "/api/mobile/v1";
 const UUID_PATH = "[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}";
 const BOOK_COVER = new RegExp(`^/play/books/${UUID_PATH}/cover$`);

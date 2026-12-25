@@ -92,13 +92,14 @@ try {
   const current = page.locator("li").filter({ hasText: "audit-60@example.invalid" });
   await current.getByText("audit-60@example.invalid", { exact: true }).waitFor();
   assert.ok(await page.getByText("Страница 1").count());
-  await current.getByRole("button", { name: "Сделать админом" }).click();
+  await current.getByRole("button", { name: "Управление: Audit member 60" }).click();
+  await page.getByRole("dialog", { name: "audit-60@example.invalid" }).getByRole("button", { name: "Сделать админом" }).click();
   const confirm = page.getByRole("dialog", { name: "Выдать права администратора?" });
   await confirm.getByText("Audit member 60 · audit-60@example.invalid", { exact: true }).waitFor();
   assert.equal(await confirm.getByRole("button", { name: "Отмена" }).evaluate((button) => document.activeElement === button), true);
   await page.keyboard.press("Escape");
   await confirm.waitFor({ state: "hidden" });
-  await current.getByRole("button", { name: "Сделать админом" }).waitFor();
+  await current.getByRole("button", { name: "Управление: Audit member 60" }).waitFor();
   await page.getByRole("button", { name: "Дальше", exact: true }).click();
   await page.getByText("Страница 2", { exact: true }).waitFor();
   const panelUrl = (await page.url());
@@ -110,7 +111,7 @@ try {
   await page.reload();
   await page.getByRole("button", { name: "Поддержка", exact: true, pressed: true }).waitFor();
 
-  await page.getByRole("button", { name: "Статистика", exact: true }).click();
+  await page.getByRole("tab", { name: "Сводка", exact: true }).click();
   await page.waitForURL("**/*adminTab=stats*");
   const providers = page.locator("section").filter({ has: page.getByRole("heading", { name: "Модели и провайдеры", exact: true }) }).last();
   const modelRate = providers.getByText("Тестовая модель", { exact: true }).locator("..");

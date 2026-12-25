@@ -22,6 +22,8 @@ import { ArtifactOpener, dropDraft, peekDraft } from "@/components/yaronetic/art
 import "@/components/yaronetic/artifacts.css";
 import { TaskList, TaskStrip } from "@/components/yaronetic/task-strip";
 import { useAgentTasks } from "@/components/yaronetic/use-agent-task";
+import { cn } from "@/lib/utils";
+import { useNativeAct, type NativeAct } from "@/lib/native-bars";
 import { WorkspaceDock } from "@/components/yaronetic/workspace-dock";
 import { extractArtifacts, findArtifact, revisePrompt } from "@/lib/artifacts";
 import { useKeptArtifacts } from "@/components/yaronetic/use-kept-artifacts";
@@ -125,6 +127,7 @@ export function App({
   const settingsHeld = useRef(false);
   if (settings) settingsHeld.current = true;
   const [voiceCall, setVoiceCall] = useState(false);
+  useNativeAct(useCallback((name: NativeAct) => { if (name === "call") { stopVoice(); setVoiceCall(true); } }, []));
   const [headerMenu, setHeaderMenu] = useState(false);
   const [jobsOpen, setJobsOpen] = useState(false);
   const [keysOpen, setKeysOpen] = useState(false);
@@ -629,42 +632,40 @@ export function App({
       />
       <div className="relative z-20 flex min-w-0 flex-1 flex-col">
         <header data-chat-header className="chat-header relative z-[70] shrink-0">
-          <div className="chat-header-row flex min-h-16 min-w-0 items-center gap-2 px-2.5 py-2 sm:gap-3 sm:px-4">
+          <div className="chat-header-row isles min-w-0 sm:px-4">
             <button
               type="button"
-              className="press inline-flex size-11 shrink-0 items-center justify-center rounded-2xl border border-line bg-elev/80 text-muted"
+              className="press isle"
               data-tour="history"
               aria-label={sidebar ? ui(lang, "hideHistory") : ui(lang, "showHistory")}
               title={`${sidebar ? ui(lang, "hideHistory") : ui(lang, "showHistory")} (${modLabel()}+B)`}
               onClick={toggleSidebar}
             >
-              <PanelLeft className="size-4" />
+              <PanelLeft />
             </button>
-            <div className="min-w-0 flex-1 sm:flex sm:items-center sm:gap-3">
-              <p className="shrink-0 text-sm leading-tight font-semibold text-fg sm:text-base">VVVion</p>
-              {activeChat ? <span className="mt-0.5 line-clamp-2 text-xs leading-tight font-medium text-muted [overflow-wrap:anywhere] sm:mt-0 sm:line-clamp-1 sm:border-s sm:border-line sm:ps-3 sm:text-sm"
-                title={showChatTitle(activeChat.title)}>
-                {showChatTitle(activeChat.title)}
-              </span> : null}
+            <div className={cn("isle isle--title", activeChat && "isle--chat")}>
+              <p>VVVion</p>
+              {activeChat ? <small title={showChatTitle(activeChat.title)}>{showChatTitle(activeChat.title)}</small> : null}
             </div>
-            <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+            <span className="isles-gap" />
+            <div className="flex shrink-0 items-center gap-2">
               <button type="button" onClick={focusSearch} aria-label={searchLabel(lang)}
                 title={`${searchLabel(lang)} (${modLabel()}+K)`} aria-haspopup="dialog"
-                className="press inline-flex size-11 shrink-0 items-center justify-center rounded-2xl border border-line bg-elev text-muted hover:bg-subtle">
-                <Search className="size-4" aria-hidden="true" />
+                className="press isle">
+                <Search aria-hidden="true" />
               </button>
               <span data-site-nav="circle">
                 <button
                   ref={circleBtn}
                   type="button"
-                  className="press inline-flex min-h-11 items-center justify-center gap-1.5 rounded-2xl border border-line bg-elev px-3 text-sm hover:border-line-strong hover:bg-subtle"
+                  className="press isle isle--text"
                   aria-label={ui(lang, "circle")}
                   aria-haspopup="dialog"
                   data-tour="circle"
                   onClick={() => (circle ? closeCircle() : openPlace("chat"))}
                 >
-                  <CircleIcon className="size-4 shrink-0" aria-hidden="true" />
-                  <span className="hidden min-[360px]:inline">{ui(lang, "circle")}</span>
+                  <CircleIcon aria-hidden="true" />
+                  <span className="hidden min-[400px]:inline">{ui(lang, "circle")}</span>
                   {unread > 0 ? (
                     <span className="grid min-w-5 place-items-center rounded-full bg-accent px-1 text-xs font-medium tabular-nums text-accent-fg">
                       {unread > 9 ? "9+" : unread}
@@ -674,13 +675,13 @@ export function App({
               </span>
               <button
                 type="button"
-                className="press relative inline-flex size-11 items-center justify-center rounded-2xl border border-line bg-elev text-muted hover:bg-subtle"
+                className="press isle relative"
                 aria-label={ui(lang, "more")}
                 aria-haspopup="dialog"
                 aria-expanded={headerMenu}
                 onClick={() => setHeaderMenu(true)}
               >
-                <MoreHorizontal className="size-4" />
+                <MoreHorizontal />
                 {release ? <span aria-hidden="true" className="pointer-events-none absolute right-2 top-2 size-2 rounded-full bg-accent" /> : null}
               </button>
             </div>
@@ -859,7 +860,7 @@ export function App({
       </Suspense> : null}
       {studio.needAccount ? <AccountGate onClose={studio.dismissAccountGate} /> : null}
       {circle && !studio.needAccount && !signIn ? (
-          <aside role="dialog" aria-modal="true" aria-label={ui(lang, "circle")} data-circle className="fixed inset-0 z-40 flex min-w-0 flex-col bg-elev">
+          <aside role="dialog" aria-modal="true" aria-label={ui(lang, "circle")} data-circle className="fixed inset-0 z-40 flex min-w-0 flex-col bg-bg">
             <Suspense fallback={<PageLoader />}>
               <Circle onSearch={focusSearch} onClose={closeCircle} tab={place} onTab={openPlace} theme={studio.theme} onTheme={studio.setTheme} unread={unread} roomId={openRoom} svc={svc} eventId={eventId} />
             </Suspense>

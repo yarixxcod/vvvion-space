@@ -5,8 +5,12 @@ import { isServiceModel, servicePurpose, serviceModelName, type ServicePurpose }
 import { MAX_MODEL_PROVIDERS } from "@/lib/ai/model-access";
 import { ProviderStats } from "./provider-stats";
 import { useEffect, useRef, useState } from "react";
-import { Archive, BarChart3, FileText, Terminal, ShieldCheck, Cpu, Image, Key, LifeBuoy, Mic, Send, Server, Smartphone, Tag, Users, type LucideIcon } from "lucide-react";
+import { Archive, BarChart3, Coins, Crown, FileText, LayoutGrid, Lock, MoreHorizontal, Trash2, Terminal, ShieldCheck, Cpu, Image, Key, LifeBuoy, Mic, Send, Server, Smartphone, Tag, Users, type LucideIcon } from "lucide-react";
 import { toast } from "sonner";
+import { HoldSheet } from "./hold-sheet";
+import { adminOverview, type AdminOverview } from "@/lib/social/admin-overview";
+import "./leisure.css";
+import "./admin-panel.css";
 import { AdminActionDialog } from "./admin-action-dialog";
 import { adminDate } from "@/lib/admin-date";
 import { readUiLang, useLang, useTx } from "@/lib/lang";
@@ -76,6 +80,14 @@ const TABS: { id: TabId; label: string; icon: LucideIcon }[] = [
   { id: "api", label: "API", icon: Key },
   { id: "backup", label: "Бэкап", icon: Archive },
 ];
+/** Fifteen sections by meaning: four groups on top, the sections of the open one below. */
+const GROUPS: { id: string; label: string; tabs: TabId[] }[] = [
+  { id: "people", label: "Люди", tabs: ["people", "desk"] },
+  { id: "ai", label: "ИИ и цены", tabs: ["models", "images", "prompt", "agent", "service", "prices"] },
+  { id: "stats", label: "Сводка", tabs: ["stats"] },
+  { id: "system", label: "Система", tabs: ["servers", "telegram", "api", "release", "backup", "legal"] },
+];
+const tabOf = (id: TabId) => TABS.find((item) => item.id === id)!;
 
 
 type DraftProvider = AdminProvider & { apiKey: string; clearKey: boolean; keepLegacyKey: boolean };
@@ -283,29 +295,40 @@ export function AdminPanel() {
     try { sessionStorage.setItem("vvvion.admin.tab", id); } catch { /* private storage is optional */ }
   }
 
+  const [all, setAll] = useState(false);
+  const group = GROUPS.find((item) => item.tabs.includes(tab)) ?? GROUPS[0];
+  const [overview, setOverview] = useState<AdminOverview | null>(null);
+  useEffect(() => {
+    let gone = false;
+    const read = () => { if (!document.hidden) void adminOverview().then((next) => { if (!gone) setOverview(next); }, () => undefined); };
+    read();
+    const timer = window.setInterval(read, 60_000);
+    return () => { gone = true; window.clearInterval(timer); };
+  }, []);
+  const name = (id: TabId) => (id === "prompt" ? tx({ ru: "Системный промпт", en: "System prompt", kk: "Жүйелік промпт" }) : tabOf(id).label);
+  // The busiest of the three tells how the machine feels.
+  const load = overview ? Math.max(overview.host.cpu ?? 0, overview.host.memory ?? 0, overview.host.disk ?? 0) : 0;
+
   return (
-    <div ref={scroll} className="h-full overflow-y-auto px-3 py-4 sm:px-4">
-      <h3 className="font-serif text-2xl tracking-tight">Админ</h3>
+    <div ref={scroll} className="adm h-full overflow-y-auto px-3 pt-1 pb-6 sm:px-4">
       <BackupChip />
-      <p className="mt-1 text-sm text-muted">Модели, лимиты и участники. В чате видно название, запрос уходит с именем модели провайдера.</p>
-      <div className="mt-4 grid grid-cols-3 gap-1.5 min-[420px]:grid-cols-4 lg:grid-cols-6">
-        {TABS.map((item) => {
-          const Icon = item.icon;
-          const on = tab === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              aria-pressed={on}
-              className={on ? "press flex min-h-16 flex-col items-center justify-center gap-1 rounded-2xl bg-accent px-1 text-xs font-medium text-accent-fg shadow-sm" : "press flex min-h-16 flex-col items-center justify-center gap-1 rounded-2xl bg-subtle px-1 text-xs text-muted hover:text-fg"}
-              onClick={() => selectTab(item.id)}
-            >
-              <Icon className="size-4" aria-hidden="true" />
-              <span className="max-w-full break-words text-center leading-tight">{item.id === "prompt" ? tx({ ru: "Системный промпт", en: "System prompt", kk: "Жүйелік промпт" }) : item.label}</span>
-            </button>
-          );
-        })}
+      <div className="adm-live">
+        <button type="button" className="press" onClick={() => selectTab("stats")}><span>Сервер</span><b data-state={!overview ? undefined : load >= 90 ? "bad" : load >= 75 ? "warn" : "ok"}>{!overview ? "…" : load >= 90 ? "Перегружен" : load >= 75 ? "Загружен" : "Норма"}</b></button>
+        <button type="button" className="press" onClick={() => selectTab("people")}><span>В сети</span><b>{overview?.online ?? "…"}</b></button>
+        <button type="button" className="press" onClick={() => selectTab("desk")}><span>Обращения</span><b data-state={overview?.tickets ? "warn" : undefined}>{overview?.tickets ?? "…"}</b></button>
       </div>
+      <div className="adm-groups" role="tablist" aria-label="Группы разделов">
+        {GROUPS.map((item) => <button key={item.id} type="button" role="tab" aria-selected={item.id === group.id} className="press" onClick={() => { if (item.id !== group.id) selectTab(item.tabs[0]!); }}>{item.label}</button>)}
+        <button type="button" className="press adm-all" onClick={() => setAll(true)} aria-label="Все разделы" title="Все разделы"><LayoutGrid aria-hidden="true" /></button>
+      </div>
+      {group.tabs.length > 1 ? <div className="lz-chips adm-tabs" role="group" aria-label={group.label}>
+        {group.tabs.map((id) => { const Icon = tabOf(id).icon; return <button key={id} type="button" className="press" aria-pressed={tab === id} onClick={() => selectTab(id)}><Icon aria-hidden="true" />{name(id)}</button>; })}
+      </div> : null}
+      {all ? <HoldSheet title="Все разделы" onClose={() => setAll(false)}>
+        <div className="adm-map">{GROUPS.map((item) => <section key={item.id}><h4>{item.label}</h4><div>
+          {item.tabs.map((id) => { const Icon = tabOf(id).icon; return <button key={id} type="button" className="press" aria-current={tab === id ? "page" : undefined} onClick={() => { setAll(false); selectTab(id); }}><Icon aria-hidden="true" />{name(id)}</button>; })}
+        </div></section>)}</div>
+      </HoldSheet> : null}
       {tab === "telegram" ? <TelegramAdmin /> : null}
       {tab === "legal" ? <LegalAdmin /> : null}
       {tab === "agent" ? <AgentAdmin /> : null}
@@ -315,13 +338,14 @@ export function AdminPanel() {
       {tab === "images" ? <CatalogLoad load={images}><Images models={images.value} onChange={images.setValue} /></CatalogLoad> : null}
       {tab === "service" ? <div className="mt-4 space-y-5"><p className="text-sm text-muted">Внутренние модели сайта. Whisper и TTS используются в голосе и звонках; служебные модели скрыты из чата и публичного API.</p><WhisperCard/><CatalogLoad load={voices}><Voices models={voices.value} onChange={voices.setValue}/></CatalogLoad><StudioAdmin/><CatalogLoad load={models}><Models key="service" service models={models.value} policy={null} onModels={models.setValue} onPolicy={policy.setValue}/></CatalogLoad></div> : null}
       {tab === "desk" ? <ModerationDesk journal={<Journal />} /> : null}
-      {tab === "stats" ? <Stats /> : null}
+      {tab === "stats" ? <><Overview data={overview} /><Stats /></> : null}
       {tab === "release" ? <AppReleaseCard /> : null}
       {tab === "prices" ? <PriceAdmin /> : null}
       {tab === "api" ? <ApiAdmin /> : null}
       {tab === "backup" ? <BackupAdmin /> : null}
       {tab === "servers" ? (
         <div className="mt-4">
+          <Host data={overview} />
           <VpnDeskCard />
           <div className="mt-6">
             <MegaAdmin />
@@ -345,7 +369,7 @@ function People() {
   const [search, setSearch] = useState("");
   const [submittedSearch, setSubmittedSearch] = useState("");
   const [filter, setFilter] = useState<"all" | "admin" | "banned" | "premium">("all");
-  const [sort, setSort] = useState<"oldest" | "newest">("newest");
+  const [sort, setSort] = useState<"oldest" | "newest" | "balance">("newest");
   const [revision, setRevision] = useState(0);
   const [failed, setFailed] = useState(false);
   const [pendingId, setPendingId] = useState<string | null>(null);
@@ -356,6 +380,7 @@ function People() {
   const [grantTo, setGrantTo] = useState<string | null>(null);
   const [grantAmount, setGrantAmount] = useState("");
   const [grantReason, setGrantReason] = useState("");
+  const [openId, setOpenId] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -413,107 +438,95 @@ function People() {
         <button className={action} disabled={busy}>Найти</button>
         {submittedSearch ? <button type="button" className={action} disabled={busy} onClick={() => { setSearch(""); applyQuery(""); }}>Сбросить поиск</button> : null}
       </form>
-      <div className="mb-3 flex flex-wrap items-center gap-3 text-sm">
-        <label>Показать <select className="field ml-1" value={filter} disabled={busy} onChange={(event) => { setFilter(event.target.value as typeof filter); applyQuery(submittedSearch); }}>
-          <option value="all">Всех</option><option value="admin">Администраторов</option><option value="banned">Заблокированных</option><option value="premium">С Premium</option>
-        </select></label>
-        <label>Порядок <select className="field ml-1" value={sort} disabled={busy} onChange={(event) => { setSort(event.target.value as typeof sort); applyQuery(submittedSearch); }}>
-          <option value="newest">Сначала новые</option><option value="oldest">Сначала давние</option>
-        </select></label>
+      <div className="mb-3 grid grid-cols-2 gap-2 text-sm">
+        <select className="field" aria-label="Показать" value={filter} disabled={busy} onChange={(event) => { setFilter(event.target.value as typeof filter); applyQuery(submittedSearch); }}>
+          <option value="all">Все участники</option><option value="premium">С Premium</option><option value="admin">Администраторы</option><option value="banned">Заблокированные</option>
+        </select>
+        <select className="field" aria-label="Порядок" value={sort} disabled={busy} onChange={(event) => { setSort(event.target.value as typeof sort); applyQuery(submittedSearch); }}>
+          <option value="newest">Сначала новые</option><option value="oldest">Сначала давние</option><option value="balance">По Вублям</option>
+        </select>
       </div>
       {submittedSearch ? <p className="mb-3 break-words text-sm text-muted">Результаты по запросу «{submittedSearch}»</p> : null}
       {!page ? failed ? <SectionUnavailable retry={reload} network={false} /> : <PageLoader /> : null}
       {page?.rows.length === 0 ? <p className="text-sm text-muted">Участники не найдены.</p> : null}
-      <ul className="space-y-2">
+      <ul className="adm-people">
       {page?.rows.map((member) => {
         const self = member.id === page.viewerId;
         return (
-        <li key={member.id} aria-busy={pendingId === member.id} className="rounded-2xl border border-line bg-elev px-3 py-3">
-          <div className="flex items-center gap-3">
-            <PersonFace name={member.name} image={member.image} userId={member.id} size={40} />
-            <div className="min-w-0 flex-1">
-              <p className="break-words text-sm">
-                <MemberMatch text={member.name} query={submittedSearch} />
-                {self ? <span className="ml-2 text-xs text-faint">вы</span> : null}
-                {member.role === "admin" ? <span className="ml-2 text-xs text-faint">админ</span> : null}
-                {member.banned ? <span className="ml-2 text-xs text-danger">доступ закрыт</span> : null}
-              </p>
-              <p className="break-words text-xs text-muted"><MemberMatch text={member.email} query={submittedSearch} /></p>
-              <p className="mt-1 text-xs text-muted">{member.balance.toLocaleString(uiLocale(lang))} Вубли · регистрация {adminDate(member.createdAt, lang)}</p>
-              {member.premiumUntil ? <p className="text-xs text-muted">Premium до {adminDate(member.premiumUntil, lang, true)}</p> : null}
-              {pendingId === member.id ? <p role="status" className="mt-1 text-xs text-accent">Сохраняю изменение…</p> : null}
-            </div>
+        <li key={member.id} aria-busy={pendingId === member.id} data-banned={member.banned || undefined}>
+          <PersonFace name={member.name} image={member.image} userId={member.id} size={42} />
+          <div className="min-w-0 flex-1">
+            <p className="adm-name"><b><MemberMatch text={member.name} query={submittedSearch} /></b>
+              {self ? <i>вы</i> : null}{member.role === "admin" ? <i data-kind="admin">админ</i> : null}{member.premiumUntil ? <i data-kind="premium">Premium</i> : null}{member.banned ? <i data-kind="ban">закрыт</i> : null}</p>
+            <p className="truncate text-xs text-muted"><MemberMatch text={member.email} query={submittedSearch} /></p>
+            <p className="mt-1 text-xs text-muted"><strong className="font-semibold text-accent">{member.balance.toLocaleString(uiLocale(lang))} вуб</strong> · {adminDate(member.createdAt, lang)}</p>
+            {pendingId === member.id ? <p role="status" className="mt-1 text-xs text-accent">Сохраняю изменение…</p> : null}
           </div>
-          <div className="mt-2 flex flex-wrap gap-1.5">
-            <button type="button" disabled={disabled || self} className={action}
-              onClick={() => setConfirmation({
-                member, title: member.role === "admin" ? "Снять роль администратора?" : "Выдать права администратора?",
-                detail: member.role === "admin" ? "Доступ к панели управления будет закрыт." : "Участник получит доступ к управлению сервисом. Если аккаунт заблокирован, его блок будет снят.",
-                danger: true, task: () => setRole({ data: { id: member.id, role: member.role === "admin" ? "member" : "admin" } }),
-                ok: member.role === "admin" ? "Роль снята" : "Теперь админ",
-              })}>
-              {member.role === "admin" ? "Снять админа" : "Сделать админом"}
-            </button>
-            <button type="button" disabled={disabled || self || member.role === "admin"} className={action}
-              onClick={() => setConfirmation({
-                member, title: member.banned ? "Разблокировать аккаунт?" : "Заблокировать аккаунт?",
-                detail: member.banned ? undefined : "Текущие сессии этого участника будут завершены.",
-                danger: !member.banned, task: () => setBan({ data: { id: member.id, banned: !member.banned } }),
-                ok: member.banned ? "Доступ открыт" : "Доступ закрыт",
-              })}>
-              {member.banned ? "Разблокировать" : "Заблокировать"}
-            </button>
-            <button type="button" disabled={disabled || self} className={action} onClick={() => { setGrantTo(grantTo === member.id ? null : member.id); setGrantAmount(""); setGrantReason(""); }}>Начислить Вубли</button>
-            <button type="button" disabled={disabled} className={action}
-              onClick={() => setConfirmation({
-                member, title: member.premiumUntil ? "Снять Premium?" : "Выдать Premium?",
-                task: () => setMemberPremium({ data: { id: member.id, grant: !member.premiumUntil } }),
-                ok: member.premiumUntil ? "Premium снят" : "Premium выдан",
-              })}>
-              {member.premiumUntil ? "Снять Premium" : "Дать Premium"}
-            </button>
-          </div>
-          {self ? <p className="mt-2 text-xs text-muted">Свою роль нельзя снять здесь. Блокировка администратора возможна после снятия роли. Начисление может сделать другой администратор.</p> : member.role === "admin" ? <p className="mt-2 text-xs text-muted">Чтобы закрыть доступ к аккаунту, сначала снимите роль администратора.</p> : null}
-          {member.role !== "admin" && member.name.trim().toLowerCase() !== "vvvion agent" ? (
-            <button type="button" disabled={disabled} className={action + " mt-2 text-danger"}
-              onClick={() => { setEraseId(eraseId === member.id ? null : member.id); setEraseEmail(""); }}>
-              Удалить аккаунт
-            </button>
-          ) : null}
-          {eraseId === member.id ? (
-            <div className="mt-2 space-y-2 rounded-xl border border-danger/40 p-3">
-              <p className="text-sm">Удаление аккаунта необратимо. Закрытые резервные копии очищаются по их сроку хранения.</p>
-              <label className="block text-sm text-muted">
-                Введите {member.email} для подтверждения
-                <input className="field mt-1 w-full" type="email" autoComplete="off" maxLength={320}
-                  value={eraseEmail} onChange={(event) => setEraseEmail(event.target.value)} />
-              </label>
-              <button type="button" disabled={disabled || eraseEmail.trim().toLowerCase() !== member.email.toLowerCase()}
-                className={action + " text-danger"}
-                onClick={() => void run(member.id, async () => {
-                  await permanentlyDeleteMember({ data: { id: member.id, confirmation: eraseEmail } });
-                  setEraseId(null);
-                  setEraseEmail("");
-                }, "Аккаунт удалён")}>
-                Удалить безвозвратно
-              </button>
-            </div>
-          ) : null}
-          {grantTo === member.id ? (
-            <div className="mt-3 space-y-2 rounded-xl border border-line p-3">
-              <p className="text-sm text-muted">Начисление Вубли · {member.name} · {member.email}</p>
-              <input className="field w-full" aria-label="Количество Вубли" inputMode="numeric" placeholder="Количество (1–100000)" value={grantAmount} onChange={(e) => setGrantAmount(e.target.value.replace(/\D/g, "").slice(0, 6))} />
-              <input className="field w-full" aria-label="Причина начисления" maxLength={180} placeholder="Причина начисления" value={grantReason} onChange={(e) => setGrantReason(e.target.value)} />
-              <button type="button" className={action} disabled={disabled || !grantReason.trim() || !Number.isSafeInteger(Number(grantAmount)) || Number(grantAmount) < 1 || Number(grantAmount) > 100000} onClick={() => void run(member.id, async () => {
-                await grantMemberVubli({ data: { id: member.id, amount: Number(grantAmount), reason: grantReason } });
-                setGrantTo(null); setGrantAmount(""); setGrantReason("");
-              }, "Вубли начислены")}>Подтвердить начисление</button>
-            </div>
-          ) : null}
+          <button type="button" className="press adm-more" disabled={disabled} aria-haspopup="dialog" aria-label={`Управление: ${member.name}`} onClick={() => { setOpenId(member.id); setEraseId(null); setEraseEmail(""); setGrantTo(null); }}><MoreHorizontal aria-hidden="true" /></button>
         </li>
       );
       })}
       </ul>
+      {(() => {
+        const member = page?.rows.find((item) => item.id === openId);
+        if (!member || !page) return null;
+        const self = member.id === page.viewerId;
+        const close = () => setOpenId(null);
+        const ask = (request: Omit<NonNullable<typeof confirmation>, "member">) => { close(); setConfirmation({ member, ...request }); };
+        return <HoldSheet title={member.email} onClose={close}>
+          <div className="adm-sheet">
+            <h3>{member.name}</h3>
+            <p className="text-sm text-muted">{member.balance.toLocaleString(uiLocale(lang))} Вубли{member.premiumUntil ? ` · Premium до ${adminDate(member.premiumUntil, lang, true)}` : ""}</p>
+            {grantTo === member.id ? (
+              <div className="grid gap-2">
+                <input className="field w-full" aria-label="Количество Вубли" inputMode="numeric" placeholder="Количество (1–100000)" value={grantAmount} onChange={(e) => setGrantAmount(e.target.value.replace(/\D/g, "").slice(0, 6))} />
+                <input className="field w-full" aria-label="Причина начисления" maxLength={180} placeholder="Причина начисления" value={grantReason} onChange={(e) => setGrantReason(e.target.value)} />
+                <button type="button" className="press adm-main" disabled={disabled || !grantReason.trim() || !Number.isSafeInteger(Number(grantAmount)) || Number(grantAmount) < 1 || Number(grantAmount) > 100000} onClick={() => { close(); void run(member.id, async () => {
+                  await grantMemberVubli({ data: { id: member.id, amount: Number(grantAmount), reason: grantReason } });
+                  setGrantTo(null); setGrantAmount(""); setGrantReason("");
+                }, "Вубли начислены"); }}>Подтвердить начисление</button>
+              </div>
+            ) : <div className="adm-acts">
+              <button type="button" disabled={disabled || self} className="press adm-main" onClick={() => { setGrantTo(member.id); setGrantAmount("500"); setGrantReason(""); }}><Coins aria-hidden="true" />Начислить Вубли</button>
+              <button type="button" disabled={disabled} className="press" onClick={() => ask({
+                title: member.premiumUntil ? "Снять Premium?" : "Выдать Premium?",
+                task: () => setMemberPremium({ data: { id: member.id, grant: !member.premiumUntil } }),
+                ok: member.premiumUntil ? "Premium снят" : "Premium выдан",
+              })}><Crown aria-hidden="true" />{member.premiumUntil ? "Снять Premium" : "Дать Premium"}</button>
+              <button type="button" disabled={disabled || self} className="press" onClick={() => ask({
+                title: member.role === "admin" ? "Снять роль администратора?" : "Выдать права администратора?",
+                detail: member.role === "admin" ? "Доступ к панели управления будет закрыт." : "Участник получит доступ к управлению сервисом. Если аккаунт заблокирован, его блок будет снят.",
+                danger: true, task: () => setRole({ data: { id: member.id, role: member.role === "admin" ? "member" : "admin" } }),
+                ok: member.role === "admin" ? "Роль снята" : "Теперь админ",
+              })}><ShieldCheck aria-hidden="true" />{member.role === "admin" ? "Снять админа" : "Сделать админом"}</button>
+            </div>}
+            {self ? <p className="text-xs text-muted">Свою роль нельзя снять здесь. Начисление может сделать другой администратор.</p> : member.role === "admin" ? <p className="text-xs text-muted">Чтобы закрыть доступ к аккаунту, сначала снимите роль администратора.</p> : null}
+            {!self && member.role !== "admin" ? <section className="adm-danger" aria-label="Опасные действия">
+              <h4>Опасные действия</h4>
+              {eraseId === member.id ? (
+                <div className="grid gap-2">
+                  <p className="text-sm">Удаление аккаунта необратимо. Закрытые резервные копии очищаются по их сроку хранения.</p>
+                  <label className="block text-sm text-muted">Введите {member.email} для подтверждения
+                    <input className="field mt-1 w-full" type="email" autoComplete="off" maxLength={320} value={eraseEmail} onChange={(event) => setEraseEmail(event.target.value)} /></label>
+                  <button type="button" disabled={disabled || eraseEmail.trim().toLowerCase() !== member.email.toLowerCase()} className="press"
+                    onClick={() => { close(); void run(member.id, async () => {
+                      await permanentlyDeleteMember({ data: { id: member.id, confirmation: eraseEmail } });
+                      setEraseId(null); setEraseEmail("");
+                    }, "Аккаунт удалён"); }}>Удалить безвозвратно</button>
+                </div>
+              ) : <div className="adm-acts">
+                <button type="button" disabled={disabled} className="press" onClick={() => ask({
+                  title: member.banned ? "Разблокировать аккаунт?" : "Заблокировать аккаунт?",
+                  detail: member.banned ? undefined : "Текущие сессии этого участника будут завершены.",
+                  danger: !member.banned, task: () => setBan({ data: { id: member.id, banned: !member.banned } }),
+                  ok: member.banned ? "Доступ открыт" : "Доступ закрыт",
+                })}><Lock aria-hidden="true" />{member.banned ? "Разблокировать" : "Заблокировать"}</button>
+                {member.name.trim().toLowerCase() !== "vvvion agent" ? <button type="button" disabled={disabled} className="press" onClick={() => { setEraseId(member.id); setEraseEmail(""); }}><Trash2 aria-hidden="true" />Удалить аккаунт</button> : null}
+              </div>}
+            </section> : null}
+          </div>
+        </HoldSheet>;
+      })()}
       {page && (index > 0 || page.hasMore) ? <nav className="mt-4 flex flex-wrap items-center justify-between gap-2 text-sm" aria-label="Страницы участников">
         <button type="button" className={action} disabled={disabled || index === 0} onClick={() => { setIndex(index - 1); reload(); }}>Назад</button>
         <span>Страница {index + 1}</span>
@@ -1209,6 +1222,40 @@ function Journal() {
       </div>
     </div>
   );
+}
+
+function Meter({ label, value }: { label: string; value: number | null }) {
+  return <div className="adm-meter" data-state={value === null ? undefined : value >= 90 ? "bad" : value >= 75 ? "warn" : undefined}>
+    <p><span>{label}</span><b>{value === null ? "нет данных" : `${value}%`}</b></p><i><i style={{ inlineSize: `${value ?? 0}%` }} /></i></div>;
+}
+
+/** The load of the machine that runs the site. */
+function Host({ data }: { data: AdminOverview | null }) {
+  if (!data) return null;
+  const hours = Math.floor(data.host.uptime / 3600);
+  return <section className="adm-card mb-4"><h4>Сервер сайта</h4>
+    <Meter label="Процессор" value={data.host.cpu} /><Meter label="Память" value={data.host.memory} /><Meter label="Диск" value={data.host.disk} />
+    <p className="text-xs text-muted">Работает без перезапуска {hours >= 48 ? `${Math.floor(hours / 24)} дн.` : hours ? `${hours} ч` : `${Math.max(1, Math.floor(data.host.uptime / 60))} мин`}. {data.backupAt ? `Последний перенос копии: ${adminDate(data.backupAt, "ru", true)}.` : "Переноса копии на другой сервер ещё не было."}</p></section>;
+}
+
+function Overview({ data }: { data: AdminOverview | null }) {
+  const lang = useLang();
+  const num = (value: number) => value.toLocaleString(uiLocale(lang));
+  if (!data) return null;
+  const change = data.askedBefore ? Math.round(((data.asked - data.askedBefore) / data.askedBefore) * 100) : null;
+  const top = Math.max(1, ...data.days.map((item) => item.requests));
+  const day = new Intl.DateTimeFormat(uiLocale(lang), { weekday: "short", timeZone: "UTC" });
+  return <>
+    <div className="adm-tiles">
+      <div><span>Запросы за 24 часа</span><b>{num(data.asked)}</b><small>{change === null ? "вчера запросов не было" : `${change > 0 ? "+" : ""}${change}% к прошлым суткам`}</small></div>
+      <div><span>Без ответа</span><b data-state={data.asked > 20 && data.failed / data.asked > .15 ? "warn" : undefined}>{num(data.failed)}</b><small>{data.asked ? `${Math.round((data.failed / data.asked) * 100)}% за 24 часа` : "за 24 часа"}</small></div>
+      <div><span>Новые за неделю</span><b>{num(data.week)}</b><small>всего {num(data.members)}</small></div>
+      <div><span>Артефакты</span><b>{num(data.made)}</b><small>сохранено за неделю</small></div>
+    </div>
+    <section className="adm-card" aria-label="Запросы по дням"><h4>Запросы, 7 дней</h4>
+      <div className="adm-bars">{data.days.map((item) => <div key={item.day}><b>{num(item.requests)}</b><i style={{ blockSize: `${Math.max(2, (item.requests / top) * 100)}%` }} /><span>{day.format(new Date(`${item.day}T00:00:00Z`))}</span></div>)}</div>
+    </section>
+  </>;
 }
 
 function Stats() {

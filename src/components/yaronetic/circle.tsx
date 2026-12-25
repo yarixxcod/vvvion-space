@@ -3,7 +3,7 @@ import { sectionIcons } from "./section-icons";
 import { PageLoader } from "./page-loader";
 import { SectionBoundary } from "@/components/yaronetic/section-unavailable";
 import { useSectionScroll } from "@/lib/section-scroll";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { ChevronLeft, MoreHorizontal, Search, Shield } from "lucide-react";
 import { useReducedMotion } from "motion/react";
@@ -28,6 +28,10 @@ import { ui, type UiKey } from "@/lib/i18n";
 import { useLang, useTx } from "@/lib/lang";
 import { cn } from "@/lib/utils";
 import { haptic } from "@/lib/haptic";
+import { useNativeAct, useNativeBars, type NativeAct } from "@/lib/native-bars";
+import { openAccountPanel } from "@/lib/account-panel";
+import { openPersonCard } from "@/components/yaronetic/person-card";
+import "./bars.css";
 import { useGestureSurface, pushBackLayer } from "@/lib/app-back";
 import { useSwipe } from "@/lib/gestures/use-swipe";
 
@@ -155,9 +159,11 @@ function Home({
     if (!nav) return;
     const root = document.documentElement;
     const update = () => {
-      const height = nav.getBoundingClientRect().height;
-      if (height > 0) root.style.setProperty("--player-bottom", `calc(${Math.ceil(height)}px + .5rem)`);
-      else root.style.removeProperty("--player-bottom");
+      const box = nav.getBoundingClientRect();
+      // The menu floats over the page: everything above it counts from its upper edge.
+      const taken = box.height > 0 ? Math.ceil(window.innerHeight - box.top) : 0;
+      if (taken > 0) { root.style.setProperty("--player-bottom", `calc(${taken}px + .5rem)`); root.style.setProperty("--nav-room", `calc(${taken}px + .75rem)`); }
+      else { root.style.removeProperty("--player-bottom"); root.style.removeProperty("--nav-room"); }
     };
     update();
     const observer = new ResizeObserver(update);
@@ -167,6 +173,7 @@ function Home({
       observer.disconnect();
       window.removeEventListener("resize", update);
       root.style.removeProperty("--player-bottom");
+      root.style.removeProperty("--nav-room");
     };
   }, [nested, inThread]);
 
@@ -324,7 +331,7 @@ function Home({
   const banned = access?.banned === true;
   const titleKey: UiKey =
     tab === "admin" ? "admin" : tab === "feed" ? "feed" : tab === "play" ? "play" : tab === "services" ? "services" : tab === "disk" ? "disk" : tab === "bank" ? "bank" : tab === "shop" ? "shop" : tab === "apps" ? "apps" : "messages";
-  const title = ui(lang, titleKey);
+  const title = tab === "play" ? tx({ ru: "Досуг", en: "Leisure", kk: "Демалыс" }) : ui(lang, titleKey);
   const order: CircleTab[] = ["chat", "feed", "play", "services", "disk", "bank", "shop", "apps"];
   const column =
     tab === "feed" ? "max-w-3xl" : tab === "bank" || tab === "apps" ? "max-w-6xl" : tab === "shop" ? "max-w-[64rem]" : tab === "disk" ? "max-w-[45rem]" : tab === "services" ? (calendarWide ? "max-w-[80rem]" : "max-w-[60rem]") : tab === "play" ? "max-w-[60rem]" : "max-w-none";
@@ -332,6 +339,17 @@ function Home({
   const moreLabel = tx({ ru: "Ещё", en: "More", kk: "Тағы" });
   const mainTabs: CircleTab[] = ["chat", "feed", "play", "services"];
   const moreTabs: CircleTab[] = admin ? ["disk", "bank", "shop", "apps", "admin"] : ["disk", "bank", "shop", "apps"];
+
+  const me = useCurrentUserState().user;
+  useNativeBars({ tabs: inService || inThread ? "" : "circle", tab, title, head: !inThread, back: inService ? "service" : onClose ? "home" : "", unread, admin, over: true });
+  useNativeAct(useCallback((name: NativeAct, value: string) => {
+    if (name === "search") onSearch?.();
+    else if (name === "tab") { if (value === tab) scrollTop(); else pick(value as CircleTab, true); }
+    else if (name === "back") { if (inService) window.dispatchEvent(new Event("vv-service-back")); else onClose?.(); }
+    else if (name === "account" && me) openPersonCard(me.id);
+    else if (name === "settings" || name === "profile") openAccountPanel(name);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- "pick" only reads the values listed here
+  }, [inService, me, onClose, onSearch, tab]));
 
   function scrollTop() {
     document.querySelector("[data-circle-pane] .overflow-y-auto")?.scrollTo({ top: 0 });
@@ -344,8 +362,8 @@ function Home({
   }
 
   return (
-    <div className="flex h-full min-h-0 bg-elev">
-      <nav className="hidden w-52 shrink-0 flex-col border-r border-line lg:flex xl:w-60" aria-label={ui(lang, "circle")} data-site-nav="sections" data-tour="sections-nav">
+    <div className="flex h-full min-h-0 bg-bg">
+      <nav className="hidden w-52 shrink-0 flex-col border-r border-line bg-elev lg:flex xl:w-60" aria-label={ui(lang, "circle")} data-site-nav="sections" data-tour="sections-nav">
         <div className="p-3">
           {onClose ? <ToChat onClick={onClose} wide /> : null}
         </div>
@@ -360,31 +378,32 @@ function Home({
           <UserButton compact onTheme={onTheme ? () => onTheme(theme === "dark" ? "light" : "dark") : undefined} theme={theme} />
         </div>
       </nav>
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className={cn("min-h-14 shrink-0 items-center gap-2 border-b border-line px-2 pt-[env(safe-area-inset-top)]", inThread ? "hidden lg:flex" : "flex")}>
+      <div className="circle-column relative flex min-w-0 flex-1 flex-col" data-nav={inService || inThread ? undefined : ""}>
+        <header data-site-bar data-off={inThread ? "" : undefined} className="isles shrink-0">
           {onClose ? (
-            <button type="button" className="press inline-flex size-11 items-center justify-center rounded-2xl text-fg lg:hidden" aria-label={inService ? ui(lang, "services") : ui(lang, "toChat")} data-site-nav="home" onClick={() => {
+            <button type="button" className="press isle isle--narrow" aria-label={inService ? ui(lang, "services") : ui(lang, "toChat")} data-site-nav="home" onClick={() => {
               if (inService) {
                 window.dispatchEvent(new Event("vv-service-back"));
                 return;
               }
               onClose();
             }}>
-              <ChevronLeft className="size-5" strokeWidth={2.25} aria-hidden="true" />
+              <ChevronLeft strokeWidth={2.25} aria-hidden="true" />
             </button>
           ) : null}
-          <h1 className="min-w-0 flex-1 truncate font-serif text-xl leading-tight">{title}</h1>
+          <h1 className="isle isle--title font-serif"><span>{title}</span></h1>
+          <span className="isles-gap" />
           {onSearch ? <button type="button" aria-label={searchLabel(lang)} title={searchLabel(lang)}
             aria-haspopup="dialog" onClick={onSearch}
-            className="press grid size-11 shrink-0 place-items-center rounded-xl text-muted hover:bg-subtle">
-            <Search className="size-4" aria-hidden="true" />
+            className="press isle">
+            <Search aria-hidden="true" />
           </button> : null}
           {admin ? (
-            <button type="button" className="desktop-only-nav press h-9 items-center rounded-xl border border-line px-2.5 text-xs" onClick={() => pick("admin", true)}>
+            <button type="button" className="press isle isle--text isle--wide" onClick={() => pick("admin", true)}>
               {ui(lang, "admin")}
             </button>
           ) : null}
-          <span className="lg:hidden">
+          <span className="isle--face isle--narrow">
             <UserButton compact onTheme={onTheme ? () => onTheme(theme === "dark" ? "light" : "dark") : undefined} theme={theme} />
           </span>
         </header>
@@ -430,12 +449,12 @@ function Home({
             </SectionBoundary>
           </div>
         </SectionSwipe>
-        <nav ref={mobileNavRef} data-site-nav="sections" className={cn("circle-nav relative grid shrink-0 grid-cols-5 border-t border-line bg-elev pt-1.5 pb-[max(0.9rem,env(safe-area-inset-bottom))] md:hidden", (inService || inThread) && "hidden")} aria-label={ui(lang, "circle")}>
+        <nav ref={mobileNavRef} data-site-nav="sections" data-site-bar data-off={inService || inThread ? "" : undefined} className="circle-nav bar-isle" aria-label={ui(lang, "circle")}>
           {mainTabs.map((id) => (
             <button
               key={id}
               type="button"
-              className={cn("circle-nav-item min-h-16 min-w-0 text-[11px] leading-none min-[400px]:text-xs", tab === id ? "text-fg" : "text-muted")}
+              className="circle-nav-item"
               data-tour={`place-${id}`}
               aria-current={tab === id ? "page" : undefined}
               onClick={() => {
@@ -448,13 +467,13 @@ function Home({
                   <TabIcon id={id} big />
                   {id === "chat" ? <UnreadBadge count={unread} className="absolute -top-1 -end-2" /> : null}
                 </span>
-                <span className="max-w-full truncate">{id === "play" ? tx({ ru: "Досуг", en: "Play", kk: "Ойын" }) : id === "chat" ? tx({ ru: "Чаты", en: "Chats", kk: "Чаттар" }) : ui(lang, id)}</span>
+                <span className="max-w-full truncate">{id === "play" ? tx({ ru: "Досуг", en: "Leisure", kk: "Демалыс" }) : id === "chat" ? tx({ ru: "Чаты", en: "Chats", kk: "Чаттар" }) : ui(lang, id)}</span>
               </span>
             </button>
           ))}
           <button
             type="button"
-            className={cn("circle-nav-item min-h-16 min-w-0 text-[11px] leading-none min-[400px]:text-xs", moreTabs.includes(tab) ? "text-fg" : "text-muted")}
+            className="circle-nav-item"
             aria-current={moreTabs.includes(tab) ? "page" : undefined}
             data-tour="place-more"
             aria-expanded={more}
@@ -464,7 +483,7 @@ function Home({
             }}
           >
             <span className="circle-nav-tile">
-              <MoreHorizontal className="size-6" />
+              <MoreHorizontal aria-hidden="true" />
               <span className="max-w-full truncate">{moreLabel}</span>
             </span>
           </button>

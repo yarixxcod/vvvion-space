@@ -315,7 +315,7 @@ async function writeProviders(
     select count(*) from saved`;
 }
 
-type MemberQuery = { search: string; page: number; filter: "all" | "admin" | "banned" | "premium"; sort: "newest" | "oldest" };
+type MemberQuery = { search: string; page: number; filter: "all" | "admin" | "banned" | "premium"; sort: "newest" | "oldest" | "balance" };
 export type MemberPage = { rows: MemberRow[]; hasMore: boolean; viewerId: string };
 
 function memberQuery(input: unknown): MemberQuery {
@@ -324,7 +324,7 @@ function memberQuery(input: unknown): MemberQuery {
     search: typeof raw.search === "string" ? raw.search.trim().slice(0, 254).toLowerCase() : "",
     page: Number.isSafeInteger(raw.page) && Number(raw.page) >= 0 ? Math.min(Number(raw.page), 10000) : 0,
     filter: raw.filter === "admin" || raw.filter === "banned" || raw.filter === "premium" ? raw.filter : "all",
-    sort: raw.sort === "oldest" ? "oldest" : "newest",
+    sort: raw.sort === "oldest" || raw.sort === "balance" ? raw.sort : "newest",
   };
 }
 
@@ -349,7 +349,8 @@ async function readMembers(input: MemberQuery, viewerId: string): Promise<Member
         or (${input.filter} = 'banned' and m.banned_at is not null)
         or (${input.filter} = 'premium' and g.until_at > now()))
     order by case when ${input.sort} = 'oldest' then u."createdAt" end asc,
-             case when ${input.sort} = 'newest' then u."createdAt" end desc, u.id
+             case when ${input.sort} = 'balance' then coalesce(w.balance, 0) end desc,
+             case when ${input.sort} <> 'oldest' then u."createdAt" end desc, u.id
     limit 51 offset ${input.page * 50}
   `;
   return { viewerId, hasMore: rows.length > 50, rows: rows.slice(0, 50).map((row) => ({

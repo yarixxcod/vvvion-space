@@ -8,6 +8,8 @@ import { assertActive } from "@/lib/social/access";
 import { mobileActor, mobileErrorReply, mobileJson, mobileMutationAllowed } from "./http.server";
 import { adaptChatStream, MobileReplay } from "./chat-stream.ts";
 import { failTurn, openTurn } from "./ai.server";
+import { parseReasoningChoice, type ReasoningChoice } from "@/lib/ai/reasoning";
+import { pluginNote } from "@/lib/ai/calc";
 
 const GUEST = "__Host-vvvion_mobile_guest";
 const QUOTA = "vvvion_guest";
@@ -42,6 +44,15 @@ type ChatInput = {
   files?: string[];
   /** Keep the conversation in the account, so the site and other devices show it. */
   save?: true;
+  /** The kind of answer: a picture, a script or a long job of the agent. An ordinary answer has none. */
+  format?: "image" | "scenario" | "job";
+  imageModel?: string;
+  reasoning?: ReasoningChoice;
+  persona?: string;
+  /** The model may ask back with a card. */
+  ask?: true;
+  /** Send the thoughts of the model too. */
+  trace?: true;
 };
 
 type Scope = { digest: string; userId: string | null; guestQuota?: string; cookies: string[] };
@@ -155,6 +166,12 @@ function parseChat(raw: unknown): ChatInput | null {
   if (!Array.isArray(files) || files.length > 6 || files.some((item) => typeof item !== "string" || !UUID.test(item))) return null;
   const engine = row.searchEngine;
   if (engine != null && engine !== "tinyfish" && engine !== "duck" && engine !== "freeserp") return null;
+  const format = row.format;
+  if (format != null && format !== "image" && format !== "scenario" && format !== "job") return null;
+  if (row.imageModel != null && (typeof row.imageModel !== "string" || !MODEL.test(row.imageModel))) return null;
+  if (row.persona != null && (typeof row.persona !== "string" || !/^[a-z0-9_-]{1,60}$/i.test(row.persona))) return null;
+  const reasoning = parseReasoningChoice(row.reasoning);
+  if (row.reasoning != null && !reasoning) return null;
   return {
     model: row.model,
     messages,
@@ -169,6 +186,12 @@ function parseChat(raw: unknown): ChatInput | null {
     ...(images.length ? { images: images as string[] } : {}),
     ...(files.length ? { files: files as string[] } : {}),
     ...(row.save === true && typeof chatId === "string" ? { save: true as const } : {}),
+    ...(format ? { format } : {}),
+    ...(typeof row.imageModel === "string" ? { imageModel: row.imageModel } : {}),
+    ...(reasoning && reasoning !== "auto" ? { reasoning } : {}),
+    ...(typeof row.persona === "string" ? { persona: row.persona } : {}),
+    ...(row.ask === true ? { ask: true as const } : {}),
+    ...(row.trace === true ? { trace: true as const } : {}),
   };
 }
 
@@ -259,9 +282,15 @@ async function produce(run: Run, input: ChatInput, request: Request, scope: Scop
   }
   if (turn?.saved) run.savedFor = scope.userId!;
   const body = JSON.stringify({
-    kind: "builtin", mode: "chat", model: input.model, messages: turn?.messages ?? input.messages,
+    kind: "builtin", mode: input.format === "image" && scope.userId ? "image" : "chat", model: input.model, messages: turn?.messages ?? input.messages,
     ...(turn?.saved ? { track: { chatId: input.chatId, messageId } } : {}),
     timeZone: input.timeZone, webSearch: input.webSearch, searchEngine: input.searchEngine,
+    ...(input.imageModel ? { imageModel: input.imageModel } : {}),
+    ...(input.reasoning ? { reasoningChoice: input.reasoning } : {}),
+    ...(input.format === "scenario" ? { scenario: true } : {}),
+    ...(input.format === "job" && scope.userId ? { agentTask: true } : {}),
+    ...(input.persona && scope.userId ? { personaId: input.persona } : {}),
+    ...(input.ask && input.format !== "image" ? { toolNote: pluginNote({ calc: false, clock: false, brief: false, translate: false, ask: true }, input.messages.at(-1)!.content) } : {}),
     agent: {
       autonomy: input.agent?.autonomy ?? "auto",
       web: input.agent?.web ?? true,
@@ -283,7 +312,7 @@ async function produce(run: Run, input: ChatInput, request: Request, scope: Scop
       if (!run.stop.signal.aborted) run.replay.write({ event: "error", data: denied });
       if (turn?.saved && scope.userId) await failTurn(scope.userId, input.chatId!, messageId, denied.message);
     } else {
-      const complete = await adaptChatStream(answer.body, frame => run.replay.write(frame), signal);
+      const complete = await adaptChatStream(answer.body, frame => run.replay.write(frame), signal, Boolean(input.trace && scope.userId));
       if (!complete && !run.stop.signal.aborted) run.replay.write({ event: "error", data: errorText(503) });
     }
   } catch {

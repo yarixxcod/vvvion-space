@@ -25,7 +25,7 @@ function route(method, path, origin = backend, headers = {}) {
 test("all and only the existing native API route methods are enumerated", () => {
   const root = "src/routes/api/mobile/v1";
   const files = readdirSync(root, { recursive: true }).filter((p) => p.endsWith(".ts"));
-  assert.equal(files.length, 34);
+  assert.equal(files.length, 37);
   for (const file of files) {
     const source = readFileSync(`${root}/${file}`, "utf8");
     const path = source.match(/createFileRoute\("([^"]+)"\)/)?.[1].replaceAll("$id", uuid);

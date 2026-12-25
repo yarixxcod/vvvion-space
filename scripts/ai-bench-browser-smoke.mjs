@@ -50,12 +50,12 @@ async function assertGuestCanBrowse(page, lang) {
     const center = await status.boundingBox();
     const optical = await mark.boundingBox();
     const width = page.viewportSize().width;
-    assert.equal(Math.round(optical.width), width >= 1200 ? 96 : width >= 768 ? 84 : 68);
+    assert.equal(Math.round(optical.width), Math.round(Math.min(112, Math.max(80, width * .22))));
     assert.ok(Math.abs(optical.width - optical.height) < 1);
     assert.ok(optical.x >= 0 && optical.x + optical.width <= width + 1);
     assert.ok(Math.abs(bounds.x + bounds.width / 2 - (center.x + center.width / 2)) < 2);
     assert.ok(Math.abs(bounds.y + bounds.height / 2 - (center.y + center.height / 2)) < 2);
-    const glint = mark.locator(".vv-orbit-mark__glint");
+    const glint = mark.locator(".vv-orbit-outer");
     assert.equal(await glint.evaluate(el => getComputedStyle(el).animationName), "vv-orbit-turn");
     await page.emulateMedia({ reducedMotion: "reduce" });
     assert.equal(await glint.evaluate(el => getComputedStyle(el).animationName), "none");

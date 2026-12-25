@@ -208,17 +208,26 @@ const STICKER_ALIASES: Record<string, string> = {
   "newyear-tree": "winter-tree",
   "newyear-gift": "winter-gift",
 };
+/** A sticker from a pack that a person made: "u-" and the id of the picture. */
+const OWN = /^u-([0-9a-f]{24})$/;
+export const ownStickerCode = (id: string) => `u-${id}`;
+export const isOwnSticker = (code: string) => OWN.test(canonicalSticker(code));
+/** Anything that can be drawn as a sticker. */
+export const isSticker = (code: string) => isKnownSticker(code) || isOwnSticker(code);
+
 export function canonicalSticker(code: string): string {
   const lower = code
     .trim()
     .toLowerCase()
     .replace(/[_–—\s-]+/g, "-");
   if (STICKER_ALIASES[lower]) return STICKER_ALIASES[lower];
-  return /^(cosmo|winter)-/.test(lower) ? lower : lower.toUpperCase().replace(/-FE0F$/, "");
+  return /^(cosmo|winter)-/.test(lower) || OWN.test(lower) ? lower : lower.toUpperCase().replace(/-FE0F$/, "");
 }
 
 export function stickerUrl(code: string): string {
   code = canonicalSticker(code);
+  const own = OWN.exec(code)?.[1];
+  if (own) return `/api/sticker/${own}`;
   if (/^(cosmo|winter)-/.test(code) && isKnownSticker(code)) return `/stickers/${code}-v1.webp`;
   if (isKnownSticker(code)) return `/stickers/openmoji/${code}.svg`;
   return /^[0-9A-F]{3,8}$/.test(code) ? `${CDN}/${code}.svg` : "";

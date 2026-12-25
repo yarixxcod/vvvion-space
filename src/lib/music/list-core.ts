@@ -4,7 +4,7 @@ export type ListSong = { src: string; file: string; title: string; artist: strin
 export type MusicList = { id: string; kind: "list" | "liked"; name: string; count: number };
 
 /** Only files of the site itself, without tokens or download switches. */
-const SRC = /^\/api\/(?:mega|disk|circle-file|post-file)\/[A-Za-z0-9_-]{1,120}$/;
+const SRC = /^\/api\/(?:mega|disk|circle-file|post-file|podcast)\/[A-Za-z0-9_-]{1,120}$/;
 
 export function listSrc(value: unknown): string | null {
   if (typeof value !== "string" || value.length > 400) return null;

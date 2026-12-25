@@ -80,6 +80,8 @@ import { Route as ApiDiskIdRouteImport } from './routes/api/disk/$id'
 import { Route as ApiMegaIdRouteImport } from './routes/api/mega/$id'
 import { Route as ApiMegaJoinRouteImport } from './routes/api/mega/join'
 import { Route as ApiPostFileIdRouteImport } from './routes/api/post-file/$id'
+import { Route as ApiPodcastIdRouteImport } from './routes/api/podcast/$id'
+import { Route as ApiStickerIdRouteImport } from './routes/api/sticker/$id'
 import { Route as ApiPushCronRouteImport } from './routes/api/push/cron'
 import { Route as ApiPushRegisterRouteImport } from './routes/api/push/register'
 import { Route as ApiPushSeenRouteImport } from './routes/api/push/seen'
@@ -109,6 +111,9 @@ import { Route as ApiMobileV1FeedRouteRouteImport } from './routes/api/mobile/v1
 import { Route as ApiMobileV1MeRouteImport } from './routes/api/mobile/v1/me'
 import { Route as ApiMobileV1ModelsRouteImport } from './routes/api/mobile/v1/models'
 import { Route as ApiMobileV1ReplyRouteImport } from './routes/api/mobile/v1/reply'
+import { Route as ApiMobileV1AiOptionsRouteImport } from './routes/api/mobile/v1/ai/options'
+import { Route as ApiMobileV1AiTaskRouteImport } from './routes/api/mobile/v1/ai/task'
+import { Route as ApiMobileV1CircleStickerRouteImport } from './routes/api/mobile/v1/circle/sticker'
 import { Route as ApiMobileV1CircleStickersRouteImport } from './routes/api/mobile/v1/circle/stickers'
 import { Route as ApiMobileV1CircleRoomsRouteImport } from './routes/api/mobile/v1/circle/rooms'
 import { Route as ApiMobileV1CircleRoomRouteImport } from './routes/api/mobile/v1/circle/room'
@@ -503,6 +508,16 @@ const ApiPostFileIdRoute = ApiPostFileIdRouteImport.update({
   path: '/api/post-file/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPodcastIdRoute = ApiPodcastIdRouteImport.update({
+  id: '/api/podcast/$id',
+  path: '/api/podcast/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiStickerIdRoute = ApiStickerIdRouteImport.update({
+  id: '/api/sticker/$id',
+  path: '/api/sticker/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPushCronRoute = ApiPushCronRouteImport.update({
   id: '/api/push/cron',
   path: '/api/push/cron',
@@ -646,6 +661,21 @@ const ApiMobileV1ModelsRoute = ApiMobileV1ModelsRouteImport.update({
 const ApiMobileV1ReplyRoute = ApiMobileV1ReplyRouteImport.update({
   id: '/api/mobile/v1/reply',
   path: '/api/mobile/v1/reply',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMobileV1AiOptionsRoute = ApiMobileV1AiOptionsRouteImport.update({
+  id: '/api/mobile/v1/ai/options',
+  path: '/api/mobile/v1/ai/options',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMobileV1AiTaskRoute = ApiMobileV1AiTaskRouteImport.update({
+  id: '/api/mobile/v1/ai/task',
+  path: '/api/mobile/v1/ai/task',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMobileV1CircleStickerRoute = ApiMobileV1CircleStickerRouteImport.update({
+  id: '/api/mobile/v1/circle/sticker',
+  path: '/api/mobile/v1/circle/sticker',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiMobileV1CircleStickersRoute = ApiMobileV1CircleStickersRouteImport.update({
@@ -914,6 +944,8 @@ export interface FileRoutesByFullPath {
   '/api/mega/$id': typeof ApiMegaIdRoute
   '/api/mega/join': typeof ApiMegaJoinRoute
   '/api/post-file/$id': typeof ApiPostFileIdRoute
+  '/api/podcast/$id': typeof ApiPodcastIdRoute
+  '/api/sticker/$id': typeof ApiStickerIdRoute
   '/api/push/cron': typeof ApiPushCronRoute
   '/api/push/register': typeof ApiPushRegisterRoute
   '/api/push/seen': typeof ApiPushSeenRoute
@@ -943,6 +975,9 @@ export interface FileRoutesByFullPath {
   '/api/mobile/v1/me': typeof ApiMobileV1MeRoute
   '/api/mobile/v1/models': typeof ApiMobileV1ModelsRoute
   '/api/mobile/v1/reply': typeof ApiMobileV1ReplyRoute
+  '/api/mobile/v1/ai/options': typeof ApiMobileV1AiOptionsRoute
+  '/api/mobile/v1/ai/task': typeof ApiMobileV1AiTaskRoute
+  '/api/mobile/v1/circle/sticker': typeof ApiMobileV1CircleStickerRoute
   '/api/mobile/v1/circle/stickers': typeof ApiMobileV1CircleStickersRoute
   '/api/mobile/v1/circle/rooms': typeof ApiMobileV1CircleRoomsRoute
   '/api/mobile/v1/circle/room': typeof ApiMobileV1CircleRoomRoute
@@ -1053,6 +1088,8 @@ export interface FileRoutesByTo {
   '/api/mega/$id': typeof ApiMegaIdRoute
   '/api/mega/join': typeof ApiMegaJoinRoute
   '/api/post-file/$id': typeof ApiPostFileIdRoute
+  '/api/podcast/$id': typeof ApiPodcastIdRoute
+  '/api/sticker/$id': typeof ApiStickerIdRoute
   '/api/push/cron': typeof ApiPushCronRoute
   '/api/push/register': typeof ApiPushRegisterRoute
   '/api/push/seen': typeof ApiPushSeenRoute
@@ -1082,6 +1119,9 @@ export interface FileRoutesByTo {
   '/api/mobile/v1/me': typeof ApiMobileV1MeRoute
   '/api/mobile/v1/models': typeof ApiMobileV1ModelsRoute
   '/api/mobile/v1/reply': typeof ApiMobileV1ReplyRoute
+  '/api/mobile/v1/ai/options': typeof ApiMobileV1AiOptionsRoute
+  '/api/mobile/v1/ai/task': typeof ApiMobileV1AiTaskRoute
+  '/api/mobile/v1/circle/sticker': typeof ApiMobileV1CircleStickerRoute
   '/api/mobile/v1/circle/stickers': typeof ApiMobileV1CircleStickersRoute
   '/api/mobile/v1/circle/rooms': typeof ApiMobileV1CircleRoomsRoute
   '/api/mobile/v1/circle/room': typeof ApiMobileV1CircleRoomRoute
@@ -1193,6 +1233,8 @@ export interface FileRoutesById {
   '/api/mega/$id': typeof ApiMegaIdRoute
   '/api/mega/join': typeof ApiMegaJoinRoute
   '/api/post-file/$id': typeof ApiPostFileIdRoute
+  '/api/podcast/$id': typeof ApiPodcastIdRoute
+  '/api/sticker/$id': typeof ApiStickerIdRoute
   '/api/push/cron': typeof ApiPushCronRoute
   '/api/push/register': typeof ApiPushRegisterRoute
   '/api/push/seen': typeof ApiPushSeenRoute
@@ -1222,6 +1264,9 @@ export interface FileRoutesById {
   '/api/mobile/v1/me': typeof ApiMobileV1MeRoute
   '/api/mobile/v1/models': typeof ApiMobileV1ModelsRoute
   '/api/mobile/v1/reply': typeof ApiMobileV1ReplyRoute
+  '/api/mobile/v1/ai/options': typeof ApiMobileV1AiOptionsRoute
+  '/api/mobile/v1/ai/task': typeof ApiMobileV1AiTaskRoute
+  '/api/mobile/v1/circle/sticker': typeof ApiMobileV1CircleStickerRoute
   '/api/mobile/v1/circle/stickers': typeof ApiMobileV1CircleStickersRoute
   '/api/mobile/v1/circle/rooms': typeof ApiMobileV1CircleRoomsRoute
   '/api/mobile/v1/circle/room': typeof ApiMobileV1CircleRoomRoute
@@ -1334,6 +1379,8 @@ export interface FileRouteTypes {
     | '/api/mega/$id'
     | '/api/mega/join'
     | '/api/post-file/$id'
+    | '/api/podcast/$id'
+    | '/api/sticker/$id'
     | '/api/push/cron'
     | '/api/push/register'
     | '/api/push/seen'
@@ -1363,6 +1410,9 @@ export interface FileRouteTypes {
     | '/api/mobile/v1/me'
     | '/api/mobile/v1/models'
     | '/api/mobile/v1/reply'
+    | '/api/mobile/v1/ai/options'
+    | '/api/mobile/v1/ai/task'
+    | '/api/mobile/v1/circle/sticker'
     | '/api/mobile/v1/circle/stickers'
     | '/api/mobile/v1/circle/rooms'
     | '/api/mobile/v1/circle/room'
@@ -1473,6 +1523,8 @@ export interface FileRouteTypes {
     | '/api/mega/$id'
     | '/api/mega/join'
     | '/api/post-file/$id'
+    | '/api/podcast/$id'
+    | '/api/sticker/$id'
     | '/api/push/cron'
     | '/api/push/register'
     | '/api/push/seen'
@@ -1502,6 +1554,9 @@ export interface FileRouteTypes {
     | '/api/mobile/v1/me'
     | '/api/mobile/v1/models'
     | '/api/mobile/v1/reply'
+    | '/api/mobile/v1/ai/options'
+    | '/api/mobile/v1/ai/task'
+    | '/api/mobile/v1/circle/sticker'
     | '/api/mobile/v1/circle/stickers'
     | '/api/mobile/v1/circle/rooms'
     | '/api/mobile/v1/circle/room'
@@ -1612,6 +1667,8 @@ export interface FileRouteTypes {
     | '/api/mega/$id'
     | '/api/mega/join'
     | '/api/post-file/$id'
+    | '/api/podcast/$id'
+    | '/api/sticker/$id'
     | '/api/push/cron'
     | '/api/push/register'
     | '/api/push/seen'
@@ -1641,6 +1698,9 @@ export interface FileRouteTypes {
     | '/api/mobile/v1/me'
     | '/api/mobile/v1/models'
     | '/api/mobile/v1/reply'
+    | '/api/mobile/v1/ai/options'
+    | '/api/mobile/v1/ai/task'
+    | '/api/mobile/v1/circle/sticker'
     | '/api/mobile/v1/circle/stickers'
     | '/api/mobile/v1/circle/rooms'
     | '/api/mobile/v1/circle/room'
@@ -1739,6 +1799,8 @@ export interface RootRouteChildren {
   ApiCircleStoriesRoute: typeof ApiCircleStoriesRouteWithChildren
   ApiCronCryptopayReconcileRoute: typeof ApiCronCryptopayReconcileRoute
   ApiPostFileIdRoute: typeof ApiPostFileIdRoute
+  ApiPodcastIdRoute: typeof ApiPodcastIdRoute
+  ApiStickerIdRoute: typeof ApiStickerIdRoute
   ApiPushCronRoute: typeof ApiPushCronRoute
   ApiPushRegisterRoute: typeof ApiPushRegisterRoute
   ApiPushSeenRoute: typeof ApiPushSeenRoute
@@ -1763,6 +1825,9 @@ export interface RootRouteChildren {
   ApiMobileV1MeRoute: typeof ApiMobileV1MeRoute
   ApiMobileV1ModelsRoute: typeof ApiMobileV1ModelsRoute
   ApiMobileV1ReplyRoute: typeof ApiMobileV1ReplyRoute
+  ApiMobileV1AiOptionsRoute: typeof ApiMobileV1AiOptionsRoute
+  ApiMobileV1AiTaskRoute: typeof ApiMobileV1AiTaskRoute
+  ApiMobileV1CircleStickerRoute: typeof ApiMobileV1CircleStickerRoute
   ApiMobileV1CircleStickersRoute: typeof ApiMobileV1CircleStickersRoute
   ApiMobileV1CircleRoomsRoute: typeof ApiMobileV1CircleRoomsRoute
   ApiMobileV1CircleRoomRoute: typeof ApiMobileV1CircleRoomRoute
@@ -2289,6 +2354,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPostFileIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/podcast/$id': {
+      id: '/api/podcast/$id'
+      path: '/api/podcast/$id'
+      fullPath: '/api/podcast/$id'
+      preLoaderRoute: typeof ApiPodcastIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/sticker/$id': {
+      id: '/api/sticker/$id'
+      path: '/api/sticker/$id'
+      fullPath: '/api/sticker/$id'
+      preLoaderRoute: typeof ApiStickerIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/push/cron': {
       id: '/api/push/cron'
       path: '/api/push/cron'
@@ -2490,6 +2569,27 @@ declare module '@tanstack/react-router' {
       path: '/api/mobile/v1/reply'
       fullPath: '/api/mobile/v1/reply'
       preLoaderRoute: typeof ApiMobileV1ReplyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/mobile/v1/ai/options': {
+      id: '/api/mobile/v1/ai/options'
+      path: '/api/mobile/v1/ai/options'
+      fullPath: '/api/mobile/v1/ai/options'
+      preLoaderRoute: typeof ApiMobileV1AiOptionsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/mobile/v1/ai/task': {
+      id: '/api/mobile/v1/ai/task'
+      path: '/api/mobile/v1/ai/task'
+      fullPath: '/api/mobile/v1/ai/task'
+      preLoaderRoute: typeof ApiMobileV1AiTaskRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/mobile/v1/circle/sticker': {
+      id: '/api/mobile/v1/circle/sticker'
+      path: '/api/mobile/v1/circle/sticker'
+      fullPath: '/api/mobile/v1/circle/sticker'
+      preLoaderRoute: typeof ApiMobileV1CircleStickerRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/mobile/v1/circle/stickers': {
@@ -3031,6 +3131,8 @@ const rootRouteChildren: RootRouteChildren = {
   ApiCircleStoriesRoute: ApiCircleStoriesRouteWithChildren,
   ApiCronCryptopayReconcileRoute: ApiCronCryptopayReconcileRoute,
   ApiPostFileIdRoute: ApiPostFileIdRoute,
+  ApiPodcastIdRoute: ApiPodcastIdRoute,
+  ApiStickerIdRoute: ApiStickerIdRoute,
   ApiPushCronRoute: ApiPushCronRoute,
   ApiPushRegisterRoute: ApiPushRegisterRoute,
   ApiPushSeenRoute: ApiPushSeenRoute,
@@ -3055,6 +3157,9 @@ const rootRouteChildren: RootRouteChildren = {
   ApiMobileV1MeRoute: ApiMobileV1MeRoute,
   ApiMobileV1ModelsRoute: ApiMobileV1ModelsRoute,
   ApiMobileV1ReplyRoute: ApiMobileV1ReplyRoute,
+  ApiMobileV1AiOptionsRoute: ApiMobileV1AiOptionsRoute,
+  ApiMobileV1AiTaskRoute: ApiMobileV1AiTaskRoute,
+  ApiMobileV1CircleStickerRoute: ApiMobileV1CircleStickerRoute,
   ApiMobileV1CircleStickersRoute: ApiMobileV1CircleStickersRoute,
   ApiMobileV1CircleRoomsRoute: ApiMobileV1CircleRoomsRoute,
   ApiMobileV1CircleRoomRoute: ApiMobileV1CircleRoomRoute,

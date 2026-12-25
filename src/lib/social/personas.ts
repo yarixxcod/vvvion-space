@@ -1,4 +1,4 @@
-import { createServerFn } from "@tanstack/react-start";
+import { createServerFn, createServerOnlyFn } from "@tanstack/react-start";
 import { authMiddleware } from "@/lib/auth/middleware";
 import { getSql } from "@/lib/db";
 import { assertActive } from "@/lib/social/access";
@@ -155,29 +155,30 @@ export const buyPersona = createServerFn({ method: "POST" })
     return purchasePersona(context.userId, id);
   });
 
+export const personaShopOf = createServerOnlyFn((userId: string) => readShop(userId));
+
+export const choosePersona = createServerOnlyFn(async (userId: string, id: string): Promise<PersonaShop> => {
+  await assertActive(userId);
+  const sql = await getSql();
+  if (!id) {
+    await sql`delete from active_persona where user_id = ${userId}`;
+    return readShop(userId);
+  }
+  const { PERSONAS } = await catalog();
+  if (!PERSONAS.some((item) => item.id === id)) throw new Error("Такого персонажа нет");
+  const owned = await sql<{ persona_id: string }>`select persona_id from owned_personas where user_id = ${userId} and persona_id = ${id}`;
+  if (!owned.length && !personaIsFree(id) && !(await isPremium(userId))) throw new Error("Сначала купите персонажа в магазине");
+  await sql`
+    insert into active_persona (user_id, persona_id) values (${userId}, ${id})
+    on conflict (user_id) do update set persona_id = ${id}
+  `;
+  return readShop(userId);
+});
+
 export const setActivePersona = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: unknown) => input)
   .handler(async ({ context, data }): Promise<PersonaShop> => {
-    await assertActive(context.userId);
     const raw = typeof data === "string" ? data : data && typeof data === "object" ? (data as { id?: unknown }).id : "";
-    const id = typeof raw === "string" ? raw.trim() : "";
-    const sql = await getSql();
-    if (!id) {
-      await sql`delete from active_persona where user_id = ${context.userId}`;
-      return readShop(context.userId);
-    }
-    const { PERSONAS } = await catalog();
-    if (!PERSONAS.some((item) => item.id === id)) throw new Error("Такого персонажа нет");
-    const owned = await sql<{ persona_id: string }>`
-      select persona_id from owned_personas
-      where user_id = ${context.userId} and persona_id = ${id}
-    `;
-    if (!owned.length && !personaIsFree(id) && !(await isPremium(context.userId))) throw new Error("Сначала купите персонажа в магазине");
-    await sql`
-      insert into active_persona (user_id, persona_id)
-      values (${context.userId}, ${id})
-      on conflict (user_id) do update set persona_id = ${id}
-    `;
-    return readShop(context.userId);
+    return choosePersona(context.userId, typeof raw === "string" ? raw.trim() : "");
   });

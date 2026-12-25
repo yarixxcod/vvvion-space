@@ -12,6 +12,18 @@ html.vv-lowend .ms-glass { background: var(--elev); -webkit-backdrop-filter: non
 .ms-side { display: flex; flex-direction: column; inline-size: 100%; min-block-size: 0; }
 .ms-side[data-away] { display: none; }
 .ms-top { flex: none; border-block-end: 1px solid var(--ms-hair); }
+/* On a phone the section title is already in the header: search and the two buttons share one row, nothing lies on a strip. */
+@media (max-width: 63.99rem) {
+  .ms-top.ms-glass { display: grid; grid-template-columns: minmax(0, 1fr) auto; border: 0; background: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .ms-top > :not(.ms-brand, .ms-find) { grid-column: 1 / -1; }
+  .ms-top > .ms-find { grid-area: 1 / 1; margin: .1rem 0 0 .75rem; }
+  .ms-top > .ms-brand { grid-area: 1 / 2; gap: .4rem; padding: .1rem .75rem 0 .5rem; }
+  .ms-top > .ms-brand > div { display: none; }
+  .ms-top .ms-icon { border: 1px solid var(--isle-line); border-radius: 1.4rem; background: var(--isle); }
+  .ms-top .ms-find .ms-icon { border: 0; background: none; }
+  .ms-top :is(.ms-find input, .ms-tabs) { border-radius: 1.4rem; }
+  .ms-top .ms-tabs button { border-radius: 1.2rem; }
+}
 .ms-brand { display: flex; align-items: center; gap: .25rem; padding: .75rem .75rem .25rem 1rem; }
 .ms-brand h1 { font-family: var(--font-display); font-size: 1.125rem; font-weight: 700; line-height: 1.15; }
 .ms-brand p { font-size: .75rem; color: color-mix(in oklab, var(--accent) 85%, var(--fg)); }
@@ -25,6 +37,7 @@ html.vv-lowend .ms-glass { background: var(--elev); -webkit-backdrop-filter: non
 .ms-find > svg { position: absolute; inset-block-start: 50%; inset-inline-start: .85rem; inline-size: 1rem; block-size: 1rem; color: var(--faint); transform: translateY(-50%); pointer-events: none; }
 .ms-find input { inline-size: 100%; block-size: 2.75rem; padding-inline: 2.4rem 2.75rem; border: 1px solid var(--ms-hair); border-radius: .9rem; background: var(--ms-soft); color: var(--fg); font-size: 1rem; outline: none; }
 .ms-find input::placeholder { color: var(--faint); opacity: 1; }
+.ms-find input:placeholder-shown { padding-inline-end: .75rem; text-overflow: ellipsis; }
 .ms-find input:focus { border-color: color-mix(in oklab, var(--accent) 55%, transparent); }
 .ms-find input::-webkit-search-cancel-button { display: none; }
 .ms-find button { position: absolute; inset-block: 0; inset-inline-end: 0; }
@@ -61,8 +74,11 @@ html.vv-lowend .ms-glass { background: var(--elev); -webkit-backdrop-filter: non
 .ms-main { position: relative; display: none; flex: 1; flex-direction: column; min-inline-size: 0; min-block-size: 0; }
 .ms-main[data-open] { display: flex; }
 .ms-chat { display: flex; flex-direction: column; block-size: 100%; min-block-size: 0; }
-.ms-head { position: relative; z-index: 3; display: flex; flex: none; align-items: center; gap: .25rem; padding: max(.5rem, env(safe-area-inset-top)) .4rem .5rem .4rem; border-block-end: 1px solid var(--ms-hair); }
-.ms-who { display: flex; flex: 1; min-inline-size: 0; align-items: center; gap: .65rem; min-block-size: 2.75rem; text-align: start; border-radius: .9rem; }
+.ms-head { position: relative; z-index: 3; display: flex; flex: none; align-items: center; gap: .45rem; padding: calc(.5rem + env(safe-area-inset-top, 0px)) .6rem .5rem; }
+.ms-head.ms-glass, .ms-foot.ms-glass { background: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.ms-head > button, .ms-head .ms-icon, .ms-head .ms-digest, .ms-who { border: 1px solid var(--isle-line); border-radius: 1.5rem; background: var(--isle); box-shadow: var(--isle-shadow); }
+.ms-head .ms-digest { background: color-mix(in oklab, var(--accent) 18%, var(--isle)); }
+.ms-who { display: flex; flex: 1; min-inline-size: 0; align-items: center; gap: .6rem; min-block-size: 3rem; padding: .15rem .9rem .15rem .2rem; text-align: start; }
 .ms-who > span:last-child { flex: 1; min-inline-size: 0; }
 .ms-who h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .975rem; font-weight: 600; line-height: 1.25; }
 .ms-who p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .75rem; color: var(--muted); }
@@ -70,7 +86,9 @@ html.vv-lowend .ms-glass { background: var(--elev); -webkit-backdrop-filter: non
 .ms-digest { display: inline-flex; flex: none; align-items: center; justify-content: center; gap: .4rem; min-block-size: 2.75rem; min-inline-size: 2.75rem; padding-inline: .7rem; border: 1px solid var(--ms-edge); border-radius: .9rem; background: var(--ms-tint); color: color-mix(in oklab, var(--accent) 88%, var(--fg)); font-size: .8125rem; font-weight: 600; }
 .ms-digest svg { inline-size: 1rem; block-size: 1rem; }
 .ms-digest span { display: none; }
-.ms-feed { block-size: 100%; overflow-y: auto; overscroll-behavior: contain; padding: .5rem .75rem 1.25rem; }
+.ms-feed { block-size: 100%; overflow-y: auto; overscroll-behavior: contain; padding: .75rem .75rem 1.25rem; }
+/* Messages leave softly under the islands instead of being cut by a line. */
+html:not(.vv-lowend) .ms-feed { mask-image: linear-gradient(transparent, #000 1rem, #000 calc(100% - .9rem), transparent); }
 html:not([data-paper]) .ms-feed, html[data-paper="plain"] .ms-feed, html[data-paper=""] .ms-feed { background-image: radial-gradient(ellipse 60% 45% at 78% 8%, color-mix(in oklab, var(--accent) 8%, transparent), transparent), radial-gradient(ellipse 50% 40% at 12% 92%, color-mix(in oklab, var(--ok) 6%, transparent), transparent); background-attachment: local, local; }
 .ms-col { display: grid; gap: .55rem; inline-size: 100%; max-inline-size: 48rem; margin-inline: auto; }
 .ms-col[data-wait] { block-size: 100%; }
@@ -152,9 +170,11 @@ html:not([data-paper]) .ms-feed, html[data-paper="plain"] .ms-feed, html[data-pa
 .vp-kind { display: block; margin-block-end: .2rem; font-size: .75rem; font-weight: 600; color: var(--vp-ink); }
 
 /* Writing */
-.ms-foot { position: relative; z-index: 3; flex: none; border-block-start: 1px solid var(--ms-hair); padding: .55rem .5rem max(.55rem, env(safe-area-inset-bottom)); }
+.ms-foot { position: relative; z-index: 3; flex: none; padding: .35rem .6rem max(.7rem, env(safe-area-inset-bottom)); }
 .ms-foot > div { inline-size: 100%; max-inline-size: 48rem; margin-inline: auto; }
-.ms-write { display: flex; align-items: flex-end; gap: .25rem; }
+.ms-write { display: flex; align-items: flex-end; gap: .4rem; }
+.ms-write > .ms-icon, .ms-write .ms-field { border: 1px solid var(--isle-line); background: var(--isle); box-shadow: var(--isle-shadow); }
+.ms-write > .ms-icon { border-radius: 1.4rem; }
 .ms-field { display: flex; flex: 1; min-inline-size: 0; align-items: flex-end; border: 1px solid var(--ms-hair); border-radius: 1.4rem; background: var(--ms-soft); transition: border-color .15s; }
 .ms-field:focus-within { border-color: color-mix(in oklab, var(--accent) 55%, transparent); }
 .ms-field textarea { flex: 1; min-inline-size: 0; max-block-size: 8.5rem; min-block-size: 2.75rem; padding: .62rem 0 .62rem .95rem; border: 0; background: none; color: var(--fg); font-size: 1rem; line-height: 1.45; resize: none; outline: none; field-sizing: content; }
@@ -234,7 +254,6 @@ html.vv-reduce-motion .ms-ghost i { animation: none; }
   .ms-digest span { display: inline; }
   .ms-feed { padding-inline: 1.5rem; }
   .ms-foot, .ms-head { padding-inline: 1rem; }
-  .ms-head { gap: .5rem; }
 }
 @media (min-width: 64rem) {
   .ms-side, .ms-side[data-away] { display: flex; inline-size: 20rem; flex: none; border-inline-end: 1px solid var(--ms-hair); }

@@ -85,7 +85,7 @@ try {
     await page.waitForFunction(() => document.activeElement?.hasAttribute("data-tour-launch"));
     if (width === 390 || width === 1440) {
       await launch.click();
-      for (const title of ["The message", "Response settings", "History", "Circle", "Messages", "Feed", "Play", "Services", "More sections", "Disk", "Bank", "Shop", "Apps"]) {
+      for (const title of ["The message", "Response settings", "History", "Circle", "Messages", "Feed", "Leisure", "Services", "More sections", "Disk", "Bank", "Shop", "Apps"]) {
         const overlay = page.locator("[data-tour-card]");
         await overlay.getByRole("heading", { name: title, exact: true }).waitFor();
         const card = await overlay.boundingBox();

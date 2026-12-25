@@ -6,6 +6,7 @@ import { AGENT_ROOM_ID, readAgentProfile } from "@/lib/social/circle-agent";
 import {LinkText,LinkPreviews} from "./chat-link";
 import { pastedFiles } from "@/lib/clipboard-images";
 import { ImageViewer } from "./chat-image";
+import { PackSheet } from "./sticker-packs";
 import {StickerPicker, StickerImage} from "@/components/yaronetic/sticker-picker";
 import {setRoomMessageLike} from "@/lib/social/messenger";
 import { Fragment, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
@@ -38,7 +39,7 @@ import { isNetworkError, loadError } from "@/lib/load-error";
 import { useCircleNest } from "@/lib/circle-history";
 import { useEdgeBack } from "@/lib/gestures/use-edge-back";
 import { ReportDialog } from "@/components/yaronetic/report-dialog";
-import { isKnownSticker, stickerBody, stickerCode } from "@/lib/stickers";
+import { isOwnSticker, isSticker, stickerBody, stickerCode } from "@/lib/stickers";
 import {
   createGroup,
   listFriends,
@@ -679,8 +680,9 @@ export function Thread({ room, owner, onBack, outbox, canWrite, otherRooms, onRo
   const [plus, setPlus] = useState(false);
   /** Null: closed. An empty string asks for the digest. */
   const [digest, setDigest] = useState<string | null>(null);
-  const [about, setAbout] = useState(() => typeof window !== "undefined" && window.matchMedia("(min-width: 80rem)").matches && readAbout());
-  const openAbout = (open: boolean) => { setAbout(open); if (window.matchMedia("(min-width: 80rem)").matches) saveAbout(open); };
+  const [packOf, setPackOf] = useState<string | null>(null);
+  const [about, setAbout] = useState(() => typeof window !== "undefined" && window.matchMedia("(min-width: 88rem)").matches && readAbout());
+  const openAbout = (open: boolean) => { setAbout(open); if (window.matchMedia("(min-width: 88rem)").matches) saveAbout(open); };
   const [likeBusy,setLikeBusy]=useState<string[]>([]);
   const liking=useRef(new Set<string>());
   const likeEpoch=useRef(0);
@@ -1234,7 +1236,7 @@ export function Thread({ room, owner, onBack, outbox, canWrite, otherRooms, onRo
           <ArrowLeft aria-hidden />
         </button>
         <div className="ms-who">
-          <span className="ms-face">{room.saved ? <span className="ms-badge" data-kind="saved"><Bookmark aria-hidden /></span> : <Avatar name={room.title} image={room.image} userId={room.peerId} size={42} />}{room.online ? <i /> : null}</span>
+          <span className="ms-face">{room.saved ? <span className="ms-badge" data-kind="saved"><Bookmark aria-hidden /></span> : <Avatar name={room.title} image={room.image} userId={room.peerId} size={40} />}{room.online ? <i /> : null}</span>
           <span><h2>{room.saved ? tx({ ru: "Избранное", en: "Saved", kk: "Таңдаулы" }) : room.title}</h2>
             <p data-online={room.online || undefined}>{room.saved ? tx({ ru: "Видите только вы", en: "Only you can see it", kk: "Тек сіз көресіз" })
               : room.kind === "group" ? tx({ ru: "Группа", en: "Group", kk: "Топ" })
@@ -1274,7 +1276,7 @@ export function Thread({ room, owner, onBack, outbox, canWrite, otherRooms, onRo
             const day = threadDay(message.createdAt);
             const showDay = day && (!index || day !== threadDay(rendered[index - 1].createdAt));
             const code = stickerCode(message.body);
-            const sticker = code && isKnownSticker(code) ? code : null;
+            const sticker = code && isSticker(code) ? code : null;
             const voice = message.files.find((file) => (isVoiceAudio(file.name, file.mime) || (file.mime.startsWith("audio/") && !isMusicFile(file.name, file.mime))));
             const rest = message.files.filter((file) => file !== voice);
             const clip = splitChat(message.body);
@@ -1322,7 +1324,8 @@ export function Thread({ room, owner, onBack, outbox, canWrite, otherRooms, onRo
                       onCommit={(reactions) => onReactions(message.id, reactions)} /> : undefined}
                     body={sticker ? (
                       <div className="max-w-[9.5rem]">
-                        <StickerImage code={sticker} />
+                        {isOwnSticker(sticker) ? <button type="button" className="press block" onClick={() => setPackOf(sticker)}
+                          aria-label={tx({ ru: "Стикер. Открыть набор", en: "Sticker. Open the pack", kk: "Стикер. Жинақты ашу" })}><StickerImage code={sticker} /></button> : <StickerImage code={sticker} />}
                         <Meta whenAt={message.createdAt} mine={message.mine && !room.saved} read={message.read} pending={local} group={room.kind === "group"} readBy={message.readBy} readerCount={message.readerCount} />
                       </div>
                     ) : (
@@ -1474,6 +1477,7 @@ export function Thread({ room, owner, onBack, outbox, canWrite, otherRooms, onRo
           )}
         </div>
       </div></form>}
+      {packOf ? <PackSheet code={packOf} onClose={() => setPackOf(null)} /> : null}
       {digest !== null ? <RoomDigest roomId={room.id} question={digest} canSend={canWrite} onClose={() => setDigest(null)}
         onSend={(text) => void deliver(`${AI_NOTE}\n${text}`.slice(0, 4000), [], false)} /> : null}
     </div>
@@ -1492,7 +1496,7 @@ export function Thread({ room, owner, onBack, outbox, canWrite, otherRooms, onRo
 /** One line of a quoted message, without the marks it is stored with. */
 function quoted(body: string) {
   const code = stickerCode(body);
-  if (code && isKnownSticker(code)) return txNow({ ru: "Стикер", en: "Sticker", kk: "Стикер" });
+  if (code && isSticker(code)) return txNow({ ru: "Стикер", en: "Sticker", kk: "Стикер" });
   return splitAiNote(splitChat(body).text).text;
 }
 
