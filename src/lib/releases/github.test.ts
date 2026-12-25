@@ -41,6 +41,26 @@ test("Windows: the pre-release of a version tag with its updater signature", () 
   assert.equal(good.signature, "c2ln");
 });
 
+test("Linux: both packages with their own signatures and checksums", () => {
+  const [deb, rpm] = ["VVVion.Space_0.6.0_amd64.deb", "VVVion.Space-0.6.0-1.x86_64.rpm"];
+  const exe = "VVVion.Space_0.6.0_x64-setup.exe";
+  const files = [asset(1, "SHA256SUMS"), asset(2, exe), asset(3, `${exe}.sig`), asset(4, deb), asset(5, `${deb}.sig`), asset(6, rpm, "b".repeat(64)), asset(7, `${rpm}.sig`)];
+  const both = release({ tag_name: "v0.6.0", assets: files });
+  const windowsOnly = release({ tag_name: "v0.7.0", published_at: "2027-01-01T00:00:00Z", assets: files.slice(0, 3) });
+  assert.equal(pickRelease("linux", [windowsOnly, both])?.tag_name, "v0.6.0");
+  assert.equal(pickRelease("windows", [windowsOnly, both])?.tag_name, "v0.7.0");
+  const sums = `${sum}  ${exe}\n${sum}  ${deb}\n${"b".repeat(64)}  ${rpm}\n`;
+  const good = checkRelease("linux", both, { signature: "ZGVi\n", rpmSignature: "cnBt\n", sums });
+  assert.equal(good.version, "0.6.0");
+  assert.deepEqual(good.packages?.map((file) => [file.kind, file.fileName, file.assetId, file.signature]), [
+    ["deb", "vvvion-space-desktop-0.6.0-amd64.deb", 4, "ZGVi"],
+    ["rpm", "vvvion-space-desktop-0.6.0-x86_64.rpm", 6, "cnBt"],
+  ]);
+  assert.equal(checkRelease("windows", both, { signature: "c2ln", sums }).fileName, "vvvion-space-desktop-0.6.0-x64-setup.exe");
+  assert.throws(() => checkRelease("linux", both, { sums: sums.replaceAll("b".repeat(64), "c".repeat(64)) }), /не совпала/);
+  assert.throws(() => neededFiles("linux", release({ tag_name: "v0.6.0", assets: files.slice(0, 5) })), /x86_64.rpm/);
+});
+
 test("release notes drop build links", () => {
   assert.equal(releaseNotes("**Full Changelog**: https://github.com/x"), "");
   assert.equal(releaseNotes(null), "");

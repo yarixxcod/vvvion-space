@@ -181,9 +181,9 @@ const UI = {
   },
   tourAppsTitle: { ru: "Приложения", en: "Apps", kk: "Қолданбалар" },
   tourAppsBody: {
-    ru: "Свежие программы для Windows и Android. На компьютере раздел в списке слева, на телефоне — в «Ещё».",
-    en: "Fresh apps for Windows and Android. On a computer it is in the list on the left, on a phone it is under More.",
-    kk: "Windows пен Android үшін жаңа бағдарламалар. Компьютерде сол жақ тізімде, телефонда «Тағы» ішінде.",
+    ru: "Свежие программы для Windows, Linux и Android. На компьютере раздел в списке слева, на телефоне — в «Ещё».",
+    en: "Fresh apps for Windows, Linux and Android. On a computer it is in the list on the left, on a phone it is under More.",
+    kk: "Windows, Linux және Android үшін жаңа бағдарламалар. Компьютерде сол жақ тізімде, телефонда «Тағы» ішінде.",
   },
   emptyPersonal: {
     ru: "Вопросы под ваши интересы. Напишите внизу или выберите карточку. Сменить темы можно в настройках.",
@@ -214,7 +214,7 @@ const UI = {
   subDisk: { ru: "Картинки и голосовые", en: "Pictures and voice", kk: "Сурет пен дауыс" },
   subBank: { ru: "Вубли и переводы", en: "Vubles and transfers", kk: "Вубль және аударым" },
   subShop: { ru: "Подписка, место и персонажи", en: "Plan, space and characters", kk: "Жазылым, орын және кейіпкер" },
-  subApps: { ru: "Windows, Android и этот браузер", en: "Windows, Android and this browser", kk: "Windows, Android және осы браузер" },
+  subApps: { ru: "Windows, Linux, Android и этот браузер", en: "Windows, Linux, Android and this browser", kk: "Windows, Linux, Android және осы браузер" },
   subChat: { ru: "Друзья, диалоги и файлы", en: "Friends, chats and files", kk: "Достар, диалог және файл" },
   banned: {
     ru: "Аккаунт заблокирован. Сообщения, лента и встроенный чат для этого входа закрыты.",
@@ -295,15 +295,16 @@ const UI = {
     kk: "Браузер мәзірінде «Қолданбаны орнату» немесе «Үй экранына қосу» бар.",
   },
   desktopOpen: {
-    ru: "Вы в приложении VVVion Space для Windows (версия {version}).",
-    en: "You are in the VVVion Space app for Windows (version {version}).",
-    kk: "Сіз VVVion Space Windows қолданбасындасыз (нұсқа {version}).",
+    ru: "Вы в приложении VVVion Space для {system} (версия {version}).",
+    en: "You are in the VVVion Space app for {system} (version {version}).",
+    kk: "Сіз VVVion Space {system} қолданбасындасыз (нұсқа {version}).",
   },
   windowsDownload: {
     ru: "Скачать для Windows",
     en: "Download for Windows",
     kk: "Windows үшін жүктеу",
   },
+  linuxDownload: { ru: "Скачать для Linux", en: "Download for Linux", kk: "Linux үшін жүктеу" },
   updatesTitle: { ru: "Что менялось", en: "What changed", kk: "Не өзгерді" },
   updatesLead: {
     ru: "Сейчас версия {version}. Ниже — журнал выпусков.",
@@ -713,9 +714,9 @@ const PLACES: Record<string, Record<Lang, PlaceCopy>> = {
     kk: { name: "Дүкен", title: "Дүкен — vvvion.space", description: "Жазылым, дискідегі орын және ЖИ чатына арналған кейіпкер.", lead: "30 күндік жазылым, дискідегі орын және кейіпкер. Вубль — ішкі ұсақ бірлік, ақша емес." },
   },
   apps: {
-    ru: { name: "Приложения", title: "Приложения — vvvion.space", description: "Свежие приложения VVVion Space для Windows и Android и сайт в браузере.", lead: "Скачайте программу для Windows или Android. В браузере тот же аккаунт и те же разделы." },
-    en: { name: "Apps", title: "Apps — vvvion.space", description: "The latest VVVion Space apps for Windows and Android, and the site in a browser.", lead: "Download the Windows or Android app. The browser uses the same account and the same sections." },
-    kk: { name: "Қолданбалар", title: "Қолданбалар — vvvion.space", description: "Windows пен Android үшін жаңа VVVion Space қолданбасы және браузердегі сайт.", lead: "Windows немесе Android қолданбасын жүктеңіз. Браузерде сол аккаунт және сол бөлімдер." },
+    ru: { name: "Приложения", title: "Приложения — vvvion.space", description: "Свежие приложения VVVion Space для Windows, Linux и Android и сайт в браузере.", lead: "Скачайте программу для Windows, Linux или Android. В браузере тот же аккаунт и те же разделы." },
+    en: { name: "Apps", title: "Apps — vvvion.space", description: "The latest VVVion Space apps for Windows, Linux and Android, and the site in a browser.", lead: "Download the Windows, Linux or Android app. The browser uses the same account and the same sections." },
+    kk: { name: "Қолданбалар", title: "Қолданбалар — vvvion.space", description: "Windows, Linux және Android үшін жаңа VVVion Space қолданбасы және браузердегі сайт.", lead: "Windows, Linux немесе Android қолданбасын жүктеңіз. Браузерде сол аккаунт және сол бөлімдер." },
   },
 };
 

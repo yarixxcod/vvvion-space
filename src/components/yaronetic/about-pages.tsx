@@ -8,7 +8,7 @@ import { PageLoader } from "@/components/yaronetic/page-loader";
 import { PLACES, absoluteUrl, placePath } from "@/lib/places";
 import { ShareLink } from "@/components/yaronetic/public-page";
 import { aboutCopy, fill, placeCopy, ui, type Lang } from "@/lib/i18n";
-import { isApp, isDesktop } from "@/lib/app-bridge";
+import { desktopSystem, isApp, isDesktop } from "@/lib/app-bridge";
 import { useLang } from "@/lib/lang";
 import { faqJsonLd } from "@/lib/seo";
 
@@ -200,7 +200,7 @@ function InstallHint() {
   }, []);
 
   if (isDesktop()) {
-    return <p>{fill(ui(lang, "desktopOpen"), { version: window.VvvionDesktop?.version || "—" })}</p>;
+    return <p>{fill(ui(lang, "desktopOpen"), { system: desktopSystem() === "linux" ? "Linux" : "Windows", version: window.VvvionDesktop?.version || "—" })}</p>;
   }
 
   if (standalone) {

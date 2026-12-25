@@ -3,7 +3,7 @@ import { UPLOAD_MAX_BYTES } from "../files/upload-limit.ts";
 export const RELEASE_CHUNK = 512 * 1024;
 export const ANDROID_MIN = 1000;
 export const WINDOWS_MIN = 1024 * 1024;
-const RELEASE_SIZE_LIMITS = { android: ANDROID_MIN, windows: WINDOWS_MIN } as const;
+const RELEASE_SIZE_LIMITS = { android: ANDROID_MIN, windows: WINDOWS_MIN, linux: WINDOWS_MIN } as const;
 
 export function releaseSizeOk(platform: keyof typeof RELEASE_SIZE_LIMITS, size: number): boolean {
   return Number.isSafeInteger(size) && size >= RELEASE_SIZE_LIMITS[platform] && size <= UPLOAD_MAX_BYTES;
@@ -31,6 +31,12 @@ export function semverNewer(next: string, current: string): boolean {
 
 export function exeName(version: string): string {
   return `vvvion-space-desktop-${version}-x64-setup.exe`;
+}
+
+export type LinuxPackage = "deb" | "rpm";
+
+export function linuxName(version: string, kind: LinuxPackage): string {
+  return `vvvion-space-desktop-${version}-${kind === "deb" ? "amd64" : "x86_64"}.${kind}`;
 }
 
 export function chunkCount(size: number, chunkBytes = RELEASE_CHUNK): number {
@@ -64,7 +70,7 @@ export function parseUpdatePath(pathname: string): UpdatePath {
 }
 
 export function updateWanted(path: UpdatePath): boolean {
-  return Boolean(path && path.target === "windows" && path.arch === "x86_64" && semverOk(path.version));
+  return Boolean(path && (path.target === "windows" || path.target === "linux") && path.arch === "x86_64" && semverOk(path.version));
 }
 
 export function updaterBody(input: { version: string; notes: string; publishedAt: string; url: string; signature: string }) {

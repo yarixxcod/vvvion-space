@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { appCheckUpdates, appHas, appOpenSettings, appCopy, desktopHas, isApp, isDesktop } from "@/lib/app-bridge";
+import { appCheckUpdates, appHas, appOpenSettings, appCopy, desktopHas, desktopSystem, isApp, isDesktop } from "@/lib/app-bridge";
 import { useTx } from "@/lib/lang";
 
 export function AppAbout() {
@@ -21,7 +21,7 @@ export function AppAbout() {
       <div className="vv-account-settings-group p-3 sm:p-4">
         <p className="text-sm">{tx({ ru: "О приложении", en: "About the app", kk: "Қолданба туралы" })}</p>
         <p className="mt-1 text-sm text-muted">{version}</p>
-        <p className="mt-0.5 text-[13px] text-faint">Windows</p>
+        <p className="mt-0.5 text-[13px] text-faint">{desktopSystem() === "linux" ? "Linux" : "Windows"}</p>
         {desktopHas("checkUpdates") ? (
           <button type="button" className="press mt-3 min-h-11 rounded-xl border border-line px-3 text-sm" onClick={() => appCheckUpdates()}>
             {tx({ ru: "Проверить обновления", en: "Check for updates", kk: "Жаңартуды тексеру" })}

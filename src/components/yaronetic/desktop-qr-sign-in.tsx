@@ -86,7 +86,7 @@ export function DesktopQrSignIn({ onBack }: { onBack: () => void }) {
     <section className="grid justify-items-center gap-4 p-3 text-center">
       <h2 className="font-serif text-2xl tracking-tight">Вход по QR-коду</h2>
       <div className="qr-card" data-state={done ? "done" : image ? "ready" : message ? "ended" : "wait"}>
-        {image ? <img src={image} alt="QR-код для входа в VVVion Space на Windows" /> : null}
+        {image ? <img src={image} alt="QR-код для входа в VVVion Space на компьютере" /> : null}
         {!image && message ? (
           <button type="button" className="press qr-again" onClick={() => { setMessage(""); setAttempt((value) => value + 1); }}>
             <RefreshCw className="size-6" aria-hidden="true" />

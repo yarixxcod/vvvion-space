@@ -8,12 +8,13 @@ import { adminDate } from "@/lib/admin-date";
 
 type Source = "github" | "live" | "builtin";
 type App = {
-  platform: "android" | "windows"; repo: string; checkedAt: number | null; error: string | null;
+  platform: "android" | "windows" | "linux"; repo: string; checkedAt: number | null; error: string | null;
   current: { source: Source; version: string; code?: number; size: number; notes: string } | null;
   github: { version: string; tag: string; publishedAt: string; page: string; sha256: string; force: boolean } | null;
 };
 type Info = { token: boolean; apps: App[] };
 
+const NAMES: Record<App["platform"], string> = { android: "Android", windows: "Windows", linux: "Linux" };
 const SOURCES: Record<Source, string> = { github: "GitHub", live: "прежняя загрузка на сайт", builtin: "встроена в сайт" };
 
 /** Read-only: the site takes the apps from GitHub releases by itself. */
@@ -37,7 +38,7 @@ export function AppReleaseCard() {
     <div className="mt-4 space-y-3">
       <p className="text-sm text-muted">Сайт сам смотрит релизы на GitHub каждые 10 минут, проверяет файл и отдаёт его телефонам и компьютерам. Чтобы выпустить обновление, опубликуйте релиз в репозитории.</p>
       {info.token ? null : <p role="status" className="rounded-2xl bg-danger/10 p-3 text-sm">На сервере нет ключа GitHub. Репозитории закрытые, поэтому без ключа <code>GITHUB_RELEASES_TOKEN</code> сайт их не видит и отдаёт прежние файлы.</p>}
-      <div className="grid gap-3 lg:grid-cols-2">{info.apps.map((app) => <AppCard key={app.platform} app={app} />)}</div>
+      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{info.apps.map((app) => <AppCard key={app.platform} app={app} />)}</div>
     </div>
   );
 }
@@ -54,10 +55,10 @@ function AppCard({ app }: { app: App }) {
     ["Последняя проверка", app.checkedAt ? adminDate(new Date(app.checkedAt).toISOString()) : "ещё не было"],
   ];
   return (
-    <section className="rounded-3xl border border-line bg-elev p-4" aria-label={app.platform === "android" ? "Android" : "Windows"}>
+    <section className="rounded-3xl border border-line bg-elev p-4" aria-label={NAMES[app.platform]}>
       <div className="flex items-center gap-3">
         <span className="grid size-11 place-items-center rounded-2xl bg-accent/12 text-accent"><Icon className="size-5" aria-hidden /></span>
-        <div className="min-w-0 flex-1"><h3 className="text-sm text-muted">{app.platform === "android" ? "Android" : "Windows"}</h3><p className="font-serif text-2xl leading-tight">{app.current?.version ?? "Нет файла"}</p></div>
+        <div className="min-w-0 flex-1"><h3 className="text-sm text-muted">{NAMES[app.platform]}</h3><p className="font-serif text-2xl leading-tight">{app.current?.version ?? "Нет файла"}</p></div>
         <span className="flex items-center gap-1.5 text-xs font-semibold">{ok ? <CircleCheck className="size-4 text-ok" aria-hidden /> : <CircleAlert className="size-4 text-danger" aria-hidden />}{ok ? "Работает" : "Нужно внимание"}</span>
       </div>
       {app.error ? <p className="mt-3 rounded-2xl bg-danger/10 p-3 text-sm">{app.error}</p> : null}

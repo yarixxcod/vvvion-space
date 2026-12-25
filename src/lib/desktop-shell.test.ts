@@ -17,7 +17,8 @@ test("android webview is not the windows shell", () => {
   assert.equal(windowsShellFrom("Mozilla/5.0 vvvionApp/3.0.7 VVVionDesktop/0.2.2"), false);
   assert.equal(windowsShellFrom("Mozilla/5.0"), false);
   assert.equal(windowsShellFrom("Mozilla/5.0", { isDesktop: true, platform: "windows" }), true);
-  assert.equal(windowsShellFrom("Mozilla/5.0", { isDesktop: true, platform: "linux" }), false);
+  assert.equal(windowsShellFrom("Mozilla/5.0", { isDesktop: true, platform: "linux" }), true);
+  assert.equal(windowsShellFrom("Mozilla/5.0", { isDesktop: true, platform: "macos" }), false);
   assert.equal(windowsShellFrom("Mozilla/5.0 vvvionApp/1", { isDesktop: true, platform: "windows" }), false);
 });
 

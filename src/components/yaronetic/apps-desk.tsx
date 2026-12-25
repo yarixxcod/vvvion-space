@@ -1,13 +1,13 @@
 import { useEffect, useState } from "react";
-import { Monitor, Share2, Smartphone } from "lucide-react";
+import { Monitor, Share2, Smartphone, Terminal } from "lucide-react";
 import { toast } from "sonner";
-import { isApp, isDesktop } from "@/lib/app-bridge";
+import { desktopSystem, isApp } from "@/lib/app-bridge";
 import { ui } from "@/lib/i18n";
 import { useLang, useTx } from "@/lib/lang";
 import { absoluteUrl } from "@/lib/places";
 import { isSiteHost } from "@/lib/site-hosts";
 
-type WindowsRelease = { version: string; notes: string; href: string };
+type DesktopRelease = { version: string; href: string };
 type AndroidRelease = { versionName: string; apkUrl: string; changelog: string };
 
 type BeforeInstallPromptEvent = Event & {
@@ -18,12 +18,13 @@ type BeforeInstallPromptEvent = Event & {
 export function AppsDesk() {
   const lang = useLang();
   const tx = useTx();
-  const [windows, setWindows] = useState<WindowsRelease | null>(null);
+  const [windows, setWindows] = useState<DesktopRelease | null>(null);
+  const [linux, setLinux] = useState<DesktopRelease | null>(null);
   const [android, setAndroid] = useState<AndroidRelease | null>(null);
   const [prompt, setPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [ios, setIos] = useState(false);
   const [standalone, setStandalone] = useState(false);
-  const here = isDesktop();
+  const here = desktopSystem();
   const pageUrl = absoluteUrl("/?place=apps");
 
   async function sharePage() {
@@ -57,13 +58,14 @@ export function AppsDesk() {
 
   useEffect(() => {
     let dead = false;
-    if (!here) {
-      void fetch("/api/app/desktop/update/windows/x86_64/0.0.0")
+    for (const [system, show, latest] of [["windows", setWindows, "/app/desktop/latest"], ["linux", setLinux, "/app/desktop/latest.deb"]] as const) {
+      if (here === system) continue;
+      void fetch(`/api/app/desktop/update/${system}/x86_64/0.0.0`)
         .then(async (res) => {
           if (dead || res.status !== 200) return;
-          const body = (await res.json()) as { version?: string; notes?: string; url?: string };
+          const body = (await res.json()) as { version?: string; url?: string };
           const href = typeof body.url === "string" ? safeDesktop(body.url) : null;
-          if (body.version) setWindows({ version: body.version, notes: typeof body.notes === "string" ? body.notes : "", href: href || "/app/desktop/latest" });
+          if (body.version) show({ version: body.version, href: href || latest });
         })
         .catch(() => undefined);
     }
@@ -96,7 +98,7 @@ export function AppsDesk() {
           </button>
           <p className="min-w-0 truncate font-mono text-xs text-faint">{pageUrl}</p>
         </div>
-        <div className="mt-5 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+        <div className="mt-5 grid gap-3 md:grid-cols-2">
           <article className="flex min-h-72 flex-col rounded-[1.6rem] border border-line bg-elev p-4">
             <Device art="windows" />
             <p className="mt-4 text-xs tracking-[0.16em] text-faint uppercase">Windows</p>
@@ -104,7 +106,7 @@ export function AppsDesk() {
               {tx({ ru: "Для компьютера", en: "For the computer", kk: "Компьютерге" })}
             </h3>
             <p className="mt-2 flex-1 text-sm text-muted">
-              {here
+              {here === "windows"
                 ? tx({
                     ru: `Вы уже в программе для Windows${window.VvvionDesktop?.version ? `, версия ${window.VvvionDesktop.version}` : ""}. Обновление приходит само.`,
                     en: `You are already in the Windows app${window.VvvionDesktop?.version ? `, version ${window.VvvionDesktop.version}` : ""}. It updates itself.`,
@@ -122,12 +124,51 @@ export function AppsDesk() {
                       kk: "Windows жинағы әлі шықпады. Шыққанда түйме соңғы орнатқышты жүктейді.",
                     })}
             </p>
-            {windows && !here ? (
+            {windows && here !== "windows" ? (
               <a className="press mt-4 inline-flex h-11 items-center justify-center rounded-2xl bg-accent px-4 text-sm font-medium text-accent-fg" href={windows.href} download>
                 {ui(lang, "windowsDownload")}
               </a>
             ) : (
-              <p className="mt-4 text-xs text-faint">{here ? tx({ ru: "Отдельная загрузка не нужна", en: "No separate download", kk: "Бөлек жүктеу керек емес" }) : tx({ ru: "Скоро", en: "Soon", kk: "Жақында" })}</p>
+              <p className="mt-4 text-xs text-faint">{here === "windows" ? tx({ ru: "Отдельная загрузка не нужна", en: "No separate download", kk: "Бөлек жүктеу керек емес" }) : tx({ ru: "Скоро", en: "Soon", kk: "Жақында" })}</p>
+            )}
+          </article>
+
+          <article className="flex min-h-72 flex-col rounded-[1.6rem] border border-line bg-elev p-4">
+            <Device art="linux" />
+            <p className="mt-4 text-xs tracking-[0.16em] text-faint uppercase">Linux</p>
+            <h3 className="mt-1 font-serif text-2xl tracking-tight">
+              {tx({ ru: "Для компьютера с Linux", en: "For a Linux computer", kk: "Linux компьютеріне" })}
+            </h3>
+            <p className="mt-2 flex-1 text-sm text-muted">
+              {here === "linux"
+                ? tx({
+                    ru: `Вы уже в программе для Linux, версия ${window.VvvionDesktop?.version ?? "—"}. О новой версии она скажет сама.`,
+                    en: `You are already in the Linux app, version ${window.VvvionDesktop?.version ?? "—"}. It tells you about a new version by itself.`,
+                    kk: `Сіз Linux қолданбасындасыз, нұсқа ${window.VvvionDesktop?.version ?? "—"}. Жаңа нұсқа туралы өзі айтады.`,
+                  })
+                : linux
+                  ? tx({
+                      ru: `Версия ${linux.version}, 64-бит. Пакет deb подходит для Ubuntu 22.04, Debian 12, Mint 21 и новее, rpm — для Fedora.`,
+                      en: `Version ${linux.version}, 64-bit. The deb package suits Ubuntu 22.04, Debian 12, Mint 21 and newer, the rpm one suits Fedora.`,
+                      kk: `Нұсқа ${linux.version}, 64-бит. deb пакеті Ubuntu 22.04, Debian 12, Mint 21 және жаңалары үшін, rpm — Fedora үшін.`,
+                    })
+                  : tx({
+                      ru: "Сборка для Linux ещё не выложена. Когда она появится, здесь будут пакеты deb и rpm.",
+                      en: "The Linux build is not published yet. When it is, the deb and rpm packages will be here.",
+                      kk: "Linux жинағы әлі шықпады. Шыққанда deb және rpm пакеттері осында болады.",
+                    })}
+            </p>
+            {linux && here !== "linux" ? (
+              <div className="mt-4 flex gap-2">
+                <a className="press inline-flex h-11 min-w-0 flex-1 items-center justify-center rounded-2xl bg-accent px-3 text-sm font-medium text-accent-fg" href={linux.href} download>
+                  {ui(lang, "linuxDownload")}
+                </a>
+                <a className="press inline-flex h-11 items-center justify-center rounded-2xl border border-line px-4 text-sm font-medium" href="/app/desktop/latest.rpm" download aria-label={tx({ ru: "Скачать пакет rpm для Fedora", en: "Download the rpm package for Fedora", kk: "Fedora үшін rpm пакетін жүктеу" })}>
+                  rpm
+                </a>
+              </div>
+            ) : (
+              <p className="mt-4 text-xs text-faint">{here === "linux" ? tx({ ru: "Отдельная загрузка не нужна", en: "No separate download", kk: "Бөлек жүктеу керек емес" }) : tx({ ru: "Скоро", en: "Soon", kk: "Жақында" })}</p>
             )}
           </article>
 
@@ -159,7 +200,7 @@ export function AppsDesk() {
             )}
           </article>
 
-          <article className="flex min-h-72 flex-col rounded-[1.6rem] border border-line bg-elev p-4 md:col-span-2 xl:col-span-1">
+          <article className="flex min-h-72 flex-col rounded-[1.6rem] border border-line bg-elev p-4">
             <Device art="web" />
             <p className="mt-4 text-xs tracking-[0.16em] text-faint uppercase">{tx({ ru: "Браузер", en: "Browser", kk: "Браузер" })}</p>
             <h3 className="mt-1 font-serif text-2xl tracking-tight">
@@ -197,7 +238,7 @@ function safeDesktop(url: string): string | null {
   try {
     const parsed = new URL(url, "https://vvvion.space");
     if (parsed.protocol !== "https:" || !isSiteHost(parsed.hostname)) return null;
-    if (!/^\/app\/desktop\/[\w.-]+\.exe$/i.test(parsed.pathname)) return null;
+    if (!/^\/app\/desktop\/[\w.-]+\.(exe|deb|rpm)$/i.test(parsed.pathname)) return null;
     return parsed.pathname;
   } catch {
     return null;
@@ -216,7 +257,7 @@ function safeApk(url: string): string | null {
   }
 }
 
-function Device({ art }: { art: "windows" | "android" | "web" }) {
+function Device({ art }: { art: "windows" | "linux" | "android" | "web" }) {
   if (art === "android") {
     return (
       <div className="grid h-28 place-items-center rounded-2xl bg-bg">
@@ -245,7 +286,7 @@ function Device({ art }: { art: "windows" | "android" | "web" }) {
     <div className="grid h-28 place-items-center rounded-2xl bg-bg">
       <span className="flex flex-col items-center">
         <span className="grid h-14 w-24 place-items-center rounded-lg border border-line bg-elev">
-          <Monitor className="size-5 text-accent" />
+          {art === "linux" ? <Terminal className="size-5 text-accent" /> : <Monitor className="size-5 text-accent" />}
         </span>
         <span className="h-2 w-8 rounded-b bg-line" />
         <span className="h-1 w-12 rounded-full bg-line" />

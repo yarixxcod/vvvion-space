@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 import type { Sql } from "@/lib/db";
-import { desktopBytes, desktopLatest, desktopSignature, desktopUpdate } from "@/lib/social/desktop-release.server";
+import { desktopBytes, desktopLatest, desktopSignature, desktopUpdate, linuxBytes } from "@/lib/social/desktop-release.server";
 import { memoryReleaseStore, releasePrefix, streamObject, streamStoredApk } from "@/lib/social/release-blob.server";
 import { RELEASE_CHUNK, cleanSignature, compareSemver, exeName, parseUpdatePath, semverNewer, semverOk, updateWanted, updaterBody, versionDocument } from "@/lib/social/release-rules";
 
@@ -71,7 +71,8 @@ test("semver, path and signature rules", () => {
   assert.equal(semverOk("1.2"), false);
   assert.deepEqual(parseUpdatePath("/api/app/desktop/update/windows/x86_64/0.1.0"), { target: "windows", arch: "x86_64", version: "0.1.0" });
   assert.equal(parseUpdatePath("/app/version.json"), null);
-  assert.equal(updateWanted({ target: "linux", arch: "x86_64", version: "0.1.0" }), false);
+  assert.equal(updateWanted({ target: "linux", arch: "x86_64", version: "0.1.0" }), true);
+  assert.equal(updateWanted({ target: "darwin", arch: "x86_64", version: "0.1.0" }), false);
   assert.equal(updateWanted({ target: "windows", arch: "aarch64", version: "0.1.0" }), false);
   assert.equal(updateWanted({ target: "windows", arch: "x86_64", version: "abc" }), false);
   assert.equal(updateWanted({ target: "windows", arch: "x86_64", version: "0.1.0" }), true);
@@ -113,6 +114,8 @@ test("an installer uploaded before GitHub keeps updating computers", async () =>
     assert.equal((await desktopLatest(sql, ask("/app/desktop/latest"))).status, 404);
     const file = installer();
     await store(sql, blobs, "0.2.0", file);
+    assert.equal((await desktopUpdate(sql, ask("/api/app/desktop/update/linux/x86_64/0.1.0?bundle=deb"))).status, 204, "a Windows file never goes to Linux");
+    assert.equal((await linuxBytes(ask("/app/desktop/latest.deb"), "latest.deb")).status, 404);
     const update = await desktopUpdate(sql, ask("/api/app/desktop/update/windows/x86_64/0.1.0"));
     assert.equal(update.status, 200);
     const body = await update.json();

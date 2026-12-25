@@ -99,7 +99,7 @@ declare global {
 
 type VvvionDesktop = {
   isDesktop: true;
-  platform: "windows";
+  platform: "windows" | "linux";
   version: string;
   apiVersion: number;
   features: readonly string[];
@@ -114,6 +114,9 @@ type VvvionDesktop = {
 
 export const isApp = () => typeof navigator !== "undefined" && /vvvionApp\//.test(navigator.userAgent);
 
+/** The system of the desktop program, or null in a browser and on a phone. */
+export const desktopSystem = () => (isDesktop() ? (window.VvvionDesktop!.platform === "linux" ? "linux" : "windows") : null);
+
 export const isDesktop = () => typeof window !== "undefined" && window.VvvionDesktop?.isDesktop === true;
 
 export function desktopHas(feature: string): boolean {
@@ -124,7 +127,7 @@ export function desktopHas(feature: string): boolean {
   }
 }
 
-/** Nobody is looking at the page. In the Windows program a page is never "hidden", even in the tray: there the focus tells. */
+/** Nobody is looking at the page. In the desktop program a page is never "hidden", even in the tray: there the focus tells. */
 export const pageAway = () => document.hidden || (isDesktop() && !document.hasFocus());
 
 export const nativeShell = () => isApp() || isDesktop();

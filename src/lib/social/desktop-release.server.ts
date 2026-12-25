@@ -4,7 +4,7 @@ import { cleanSignature, parseUpdatePath, semverNewer, updateWanted, updaterBody
 import { releasePrefix, streamObject, type BlobStore } from "@/lib/social/release-blob.server";
 import { releaseReader, type StoredRelease } from "@/lib/social/release-stored.server";
 import { githubRelease, sendRelease } from "@/lib/releases/github.server";
-import type { SiteRelease } from "@/lib/releases/github";
+import type { ReleasePackage, SiteRelease } from "@/lib/releases/github";
 
 type Row = StoredRelease & {
   version_name: string;
@@ -54,9 +54,31 @@ export async function desktopCurrent(sql: Sql): Promise<Current | null> {
   return row && { source: "live", version: row.version_name, fileName: row.file_name, notes: row.changelog, signature: row.signature, size: row.size, publishedAt: row.published_at, release: null, row };
 }
 
+async function linuxPackage(test: (file: ReleasePackage) => boolean): Promise<{ release: SiteRelease; file: ReleasePackage } | null> {
+  const { release } = await githubRelease("linux");
+  const file = release?.packages?.find(test);
+  return release && file ? { release, file } : null;
+}
+
+/** `latest.deb` and `latest.rpm` lead to the newest package, its own name gives the file. */
+export async function linuxBytes(request: Request, name: string): Promise<Response> {
+  const latest = /^latest\.(deb|rpm)$/.exec(name)?.[1];
+  const found = await linuxPackage((file) => (latest ? file.kind === latest : file.fileName === name));
+  if (!found) return new Response("Не найдено", { status: 404, headers: { "cache-control": "no-store" } });
+  if (latest) return Response.redirect(`${originOf(request)}/app/desktop/${found.file.fileName}`, 302);
+  return sendRelease("linux", { ...found.release, ...found.file }, request);
+}
+
 export async function desktopUpdate(sql: Sql, request: Request): Promise<Response> {
   const path = parseUpdatePath(new URL(request.url).pathname);
   if (!path || !updateWanted(path)) return empty();
+  if (path.target === "linux") {
+    const kind = new URL(request.url).searchParams.get("bundle") === "rpm" ? "rpm" : "deb";
+    const found = await linuxPackage((file) => file.kind === kind);
+    if (!found || !semverNewer(found.release.version, path.version)) return empty();
+    const { release, file } = found;
+    return json(200, updaterBody({ version: release.version, notes: release.notes, publishedAt: release.publishedAt, url: `${originOf(request)}/app/desktop/${file.fileName}`, signature: file.signature }));
+  }
   const row = await desktopCurrent(sql);
   if (!row || !semverNewer(row.version, path.version)) return empty();
   const origin = originOf(request);

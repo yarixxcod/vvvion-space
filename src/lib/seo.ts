@@ -92,7 +92,7 @@ export function appsJsonLd(lang: Lang) {
     "@type": "SoftwareApplication",
     name: "VVVion Space",
     applicationCategory: "CommunicationApplication",
-    operatingSystem: "Windows, Android",
+    operatingSystem: "Windows, Linux, Android",
     url,
     description: copy?.description ?? "",
     inLanguage: lang,

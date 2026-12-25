@@ -7,7 +7,7 @@ import { auth } from "@/lib/auth/server";
 import { getSql } from "@/lib/db";
 import { assertAdmin } from "@/lib/social/access";
 import { releasePrefix, releaseStore, streamObject, streamStoredApk } from "@/lib/social/release-blob.server";
-import { desktopBytes, desktopCurrent, desktopLatest, desktopSignature } from "@/lib/social/desktop-release.server";
+import { desktopBytes, desktopCurrent, desktopLatest, desktopSignature, linuxBytes } from "@/lib/social/desktop-release.server";
 import { versionDocument } from "@/lib/social/release-rules";
 import { githubRelease, releaseToken, sendRelease } from "@/lib/releases/github.server";
 import { RELEASE_REPOS, type SiteRelease } from "@/lib/releases/github";
@@ -200,15 +200,16 @@ export async function handleAppRelease(request: Request): Promise<Response> {
   if (admin instanceof Response) return admin;
   if (request.method !== "GET") return json(405, { message: "Приложения берутся из релизов GitHub, загружать их сюда не нужно" });
   // Opening the section is a check by itself, but not more than once a minute.
-  const [android, windows] = await Promise.all([githubRelease("android", 60_000), githubRelease("windows", 60_000)]);
+  const [android, windows, linux] = await Promise.all([githubRelease("android", 60_000), githubRelease("windows", 60_000), githubRelease("linux", 60_000)]);
   const [phone, desktop] = await Promise.all([releaseStatus(), desktopCurrent(await getSql())]);
-  const card = (platform: "android" | "windows", state: typeof android, current: { source: string; version: string; code?: number; size: number; notes: string } | null) => ({
+  const card = (platform: "android" | "windows" | "linux", state: typeof android, current: { source: string; version: string; code?: number; size: number; notes: string } | null) => ({
     platform, repo: RELEASE_REPOS[platform], checkedAt: state.checkedAt, error: state.error, current,
     github: state.release && { version: state.release.version, tag: state.release.tag, publishedAt: state.release.publishedAt, page: state.release.page, sha256: state.release.sha256, force: state.release.force },
   });
   return json(200, { token: Boolean(releaseToken()), apps: [
     card("android", android, phone && { source: phone.source, version: phone.versionName, code: phone.versionCode, size: phone.size, notes: phone.changelog }),
     card("windows", windows, desktop && { source: desktop.source, version: desktop.version, size: desktop.size, notes: desktop.notes }),
+    card("linux", linux, linux.release && { source: "github", version: linux.release.version, size: linux.release.size, notes: linux.release.notes }),
   ] });
 }
 
@@ -225,6 +226,7 @@ export async function handlePublicApp(request: Request): Promise<Response> {
     if (path.startsWith("/app/desktop/") && path.toLowerCase().endsWith(".exe")) {
       return desktopBytes(await getSql(), releaseStore(), request, path.slice("/app/desktop/".length));
     }
+    if (path.startsWith("/app/desktop/") && /\.(deb|rpm)$/.test(path)) return await linuxBytes(request, path.slice("/app/desktop/".length));
     if (path.startsWith("/app/")) return await apkFileResponse(request, path.slice("/app/".length));
     return new Response("Не найдено", { status: 404 });
   } catch {

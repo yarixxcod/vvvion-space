@@ -1,4 +1,4 @@
-/** Product token the Windows client appends to the WebView2 user agent. Version changes per release. */
+/** Product token the desktop client (Windows and Linux) appends to the user agent. Version changes per release. */
 export const DESKTOP_UA_SOURCE = "(?:^|\\s)VVVionDesktop\\/[0-9][^\\s]*(?=\\s|$)";
 
 const DESKTOP_UA = new RegExp(DESKTOP_UA_SOURCE, "u");
@@ -16,7 +16,7 @@ export function androidUserAgent(ua: string): boolean {
 export function windowsShellFrom(ua: string, bridge?: { isDesktop?: boolean; platform?: string } | null): boolean {
   if (androidUserAgent(ua)) return false;
   if (desktopUserAgent(ua)) return true;
-  return bridge?.isDesktop === true && bridge.platform === "windows";
+  return bridge?.isDesktop === true && (bridge.platform === "windows" || bridge.platform === "linux");
 }
 
 /** The version of the Android app from the browser name: "... VVVionAndroid/4.0.5 ...". */

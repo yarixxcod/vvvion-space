@@ -64,8 +64,9 @@ async function refresh(platform: ReleasePlatform): Promise<void> {
     const { texts } = neededFiles(platform, picked);
     const read = Object.fromEntries(await Promise.all(Object.entries(texts).map(async ([key, asset]) => [key, await assetText(platform, asset.id)] as const)));
     const release = checkRelease(platform, picked, read);
-    if (!releaseSizeOk(platform, release.size)) throw new Error("Размер установщика не подходит");
-    if (platform === "windows" && !cleanSignature(release.signature)) throw new Error("Подпись установщика не читается");
+    const files = release.packages ?? [release];
+    if (files.some((file) => !releaseSizeOk(platform, file.size))) throw new Error("Размер установщика не подходит");
+    if (platform !== "android" && files.some((file) => !cleanSignature(file.signature))) throw new Error("Подпись установщика не читается");
     await sql`update github_releases set release = ${JSON.stringify(release)}::jsonb, etag = ${response.headers.get("etag")}, error = null where platform = ${platform}`;
   } catch (error) {
     // The last good release keeps working. Without the tag the next check reads everything again.
