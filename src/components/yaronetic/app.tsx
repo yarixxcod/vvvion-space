@@ -62,7 +62,7 @@ import { useReleaseFlag } from "@/lib/release";
 import { gestureSurface, pushBackLayer } from "@/lib/app-back";
 import { circleExitDelta } from "@/lib/circle-history";
 import { circleUnderlay } from "@/lib/app-nav";
-import { shareOut } from "@/lib/app-bridge";
+import { appNotify, isDesktop, pageAway, shareOut } from "@/lib/app-bridge";
 import { modLabel, useChatShortcuts } from "@/lib/chat-shortcuts";
 import { haptic } from "@/lib/haptic";
 import { AppTour } from "@/components/yaronetic/app-tour";
@@ -151,11 +151,12 @@ export function App({
   const { user, isPending } = useCurrentUserState();
   const hasAccount = Boolean(user && !user.isDevFallback);
   const jobs = useAgentTasks(hasAccount, (job) => {
-    if (job.status !== "failed") playSound("ready");
-    if (job.chatId === studio.activeChatId) return;
     const words = job.status === "done" ? txNow({ ru: "Задание готово", en: "The job is done", kk: "Тапсырма дайын" })
       : job.status === "waiting" ? txNow({ ru: "Агент ждёт твоего ответа", en: "The agent needs your answer", kk: "Агент жауабыңды күтуде" })
       : txNow({ ru: "Задание остановилось", en: "The job stopped", kk: "Тапсырма тоқтады" });
+    if (isDesktop() && pageAway()) appNotify({ id: `job:${job.id}:${job.status}`, channel: "ai", title: words, body: job.title, url: `/?chat=${job.chatId}` });
+    else if (job.status !== "failed") playSound("ready");
+    if (job.chatId === studio.activeChatId) return;
     toast(words, { description: job.title, action: { label: txNow({ ru: "Открыть", en: "Open", kk: "Ашу" }), onClick: () => studio.selectChat(job.chatId) } });
   });
   useEffect(() => {
@@ -171,6 +172,16 @@ export function App({
       window.clearTimeout(timer);
     };
   }, [desktopAccount, isPending, hasAccount]);
+  const { newChat } = studio;
+  useEffect(() => {
+    // Ctrl + Alt + Space in the Windows program: an empty chat with the cursor in the field.
+    const ask = () => {
+      newChat();
+      window.setTimeout(() => document.getElementById("composer")?.focus({ preventScroll: true }), 60);
+    };
+    window.addEventListener("vv-desktop-ask", ask);
+    return () => window.removeEventListener("vv-desktop-ask", ask);
+  }, [newChat]);
   useEffect(() => { if (studio.needAccount) setVoiceCall(false); }, [studio.needAccount]);
   const accountId = !isPending ? user?.id ?? null : null;
   const unread = useCircleUnread(accountId, Boolean(place));

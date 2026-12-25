@@ -104,7 +104,10 @@ type VvvionDesktop = {
   apiVersion: number;
   features: readonly string[];
   has(feature: string): boolean;
-  notify(payload: { id: string; title: string; body?: string; onlyWhenBackground?: boolean }): Promise<boolean>;
+  notify(payload: { id: string; title: string; body?: string; onlyWhenBackground?: boolean; url?: string }): Promise<boolean>;
+  /** Since 0.5.0, announced as features of the same names. */
+  badge?: (count: number) => Promise<boolean>;
+  checkUpdates?: () => Promise<boolean>;
   openTorrent(magnet: string): Promise<boolean>;
   importVpn?: (url: string, name?: string) => Promise<boolean>;
 };
@@ -120,6 +123,9 @@ export function desktopHas(feature: string): boolean {
     return false;
   }
 }
+
+/** Nobody is looking at the page. In the Windows program a page is never "hidden", even in the tray: there the focus tells. */
+export const pageAway = () => document.hidden || (isDesktop() && !document.hasFocus());
 
 export const nativeShell = () => isApp() || isDesktop();
 
@@ -172,6 +178,10 @@ export function setWidgetCity(city: string) {
 }
 
 export function appBadge(count: number) {
+  if (desktopHas("badge")) {
+    void window.VvvionDesktop?.badge?.(Math.max(0, Math.floor(count)));
+    return;
+  }
   if (!isApp() || !appHas("badge")) return;
   if (count > 0 && !appNotificationsEnabled()) return;
   try {
@@ -231,6 +241,8 @@ export function appNotify(payload: {
         title: payload.title.slice(0, 80),
         body: payload.body?.slice(0, 180),
         onlyWhenBackground: payload.onlyWhenBackground ?? true,
+        // Actions on a click exist since 0.5.0; older versions ignore the field.
+        ...(payload.url?.startsWith("/") ? { url: payload.url.slice(0, 300) } : {}),
       });
       return true;
     } catch {
@@ -316,6 +328,10 @@ export function appOpenSettings(): boolean {
 }
 
 export function appCheckUpdates(): boolean {
+  if (desktopHas("checkUpdates")) {
+    void window.VvvionDesktop?.checkUpdates?.();
+    return true;
+  }
   return callApp("checkUpdates", () => {
     window.VvvionApp?.checkForUpdates?.();
   });

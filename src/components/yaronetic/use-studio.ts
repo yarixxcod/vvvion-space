@@ -49,7 +49,7 @@ import { applyPaper, readStoredPaper, PREF_PAPER, type PaperId } from "@/lib/ai/
 import { readLivePersona } from "@/lib/social/persona-live";
 import { listImageModels, listModels } from "@/lib/social/admin";
 import { getBearerToken } from "@/lib/auth/client";
-import { appNotify, messagePreviewOn, nativeShell } from "@/lib/app-bridge";
+import { appNotify, messagePreviewOn, nativeShell, pageAway } from "@/lib/app-bridge";
 import { plainText } from "@/lib/social/push-policy";
 import { playSound } from "@/lib/sounds";
 import { announceTasks, stopAgentTask } from "./use-agent-task";
@@ -1299,7 +1299,7 @@ export function useStudio(
         }
         if (liveRuns.current.get(chatId)?.asstId === asstId) liveRuns.current.delete(chatId);
         markRuns();
-        if (!taskId && nativeShell() && document.hidden && !stopped && !left && (!error || acc.trim() || imageUrl)) {
+        if (!taskId && nativeShell() && pageAway() && !stopped && !left && (!error || acc.trim() || imageUrl)) {
           const chatTitle = showChatTitle(chatsRef.current.find((item) => item.id === chatId)?.title?.trim() || "");
           const preview = messagePreviewOn() ? plainText(peelModelReaction(acc, true).text).slice(0, 1500) : "";
           appNotify({

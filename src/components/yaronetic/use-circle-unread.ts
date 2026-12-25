@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { playSound } from "@/lib/sounds";
-import { appBadge, appNotify, cancelAppNotification, messagePreviewOn, nativeShell } from "@/lib/app-bridge";
+import { appBadge, appNotify, cancelAppNotification, messagePreviewOn, nativeShell, pageAway } from "@/lib/app-bridge";
 import { publicNotifyIcon } from "@/lib/social/push-policy";
 import { countUnread, listRooms } from "@/lib/social/messenger";
 
@@ -38,7 +38,7 @@ export function useCircleUnread(owner: string | null, circleOpen: boolean) {
       void countUnread()
         .then((row) => {
           if (dead || !Number.isSafeInteger(row.n) || row.n < 0) return;
-          if (!document.hidden && seen.current != null && row.n > seen.current) playSound("message");
+          if (!pageAway() && seen.current != null && row.n > seen.current) playSound("message");
           seen.current = row.n;
           setResult({ owner, n: row.n });
           if (badged.current !== row.n) {
@@ -67,7 +67,7 @@ export function useCircleUnread(owner: string | null, circleOpen: boolean) {
             const prev = roomsSeen.current.get(room.id);
             roomsSeen.current.set(room.id, room.unread);
             if (prev == null) continue;
-            if (document.hidden && room.unread > prev) {
+            if (pageAway() && room.unread > prev) {
               const text = (room.preview || "Новое сообщение").slice(0, 120);
               const shown = messagePreviewOn();
               appNotify({
