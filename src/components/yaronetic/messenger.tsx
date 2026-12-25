@@ -1094,7 +1094,7 @@ export function Thread({ room, owner, onBack, outbox, canWrite, otherRooms, onRo
       createdAt: new Date().toISOString(),
       files: pending.map((file, fileIndex) => {
         const id = `local-file-${optimisticId}-${fileIndex}`;
-        optimisticFile(id, () => URL.createObjectURL(file));
+        optimisticFile(id, () => { const url = URL.createObjectURL(file); rememberImageBlob(url, file); return url; });
         return { id, name: file.name, mime: file.type || "application/octet-stream", size: file.size, blob: true };
       }),
     };

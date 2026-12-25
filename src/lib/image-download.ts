@@ -19,6 +19,15 @@ export function forgetImageBlob(url: string) {
   localBlobs.delete(url);
 }
 
+/** What is already on this device is read directly: the page policy lets fetch() reach only real addresses. */
+export function localFile(url: string): Blob | null {
+  const kept = localBlobs.get(url);
+  if (kept) return kept;
+  const inline = /^data:([\w.+-]+\/[\w.+-]+)(?:;[\w=.-]+)*;base64,([A-Za-z0-9+/=]+)$/.exec(url);
+  if (!inline) return null;
+  try { return new Blob([Uint8Array.from(atob(inline[2]!), (char) => char.charCodeAt(0))], { type: inline[1] }); } catch { return null; }
+}
+
 export function imageDownloadName(name: string, type: string) {
   const ext = EXTENSIONS[type.split(";")[0].toLowerCase()];
   if (!ext) throw Error("Сервер вернул файл вместо изображения");

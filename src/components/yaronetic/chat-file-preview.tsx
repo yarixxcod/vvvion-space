@@ -8,6 +8,7 @@ import { chatTarget } from "@/lib/chat-links";
 import { officeKind } from "@/lib/files/office-preview";
 import { readSiteAsset, siteNeighbours } from "@/lib/files/documents.fn";
 import { pushBackLayer } from "@/lib/app-back";
+import { localFile } from "@/lib/image-download";
 import { useTx } from "@/lib/lang";
 import { DocPreview } from "./doc-preview";
 import { PageLoader } from "./page-loader";
@@ -102,12 +103,12 @@ function FileSheet({ file, label, onClose }: {
   useEffect(() => pushBackLayer(onClose), [onClose]);
   useEffect(() => {
     const controller = new AbortController();
-    const fetchFile = (init?: RequestInit) => fetch(file.src, {
+    const local = localFile(file.src);
+    const fetchFile = (init?: RequestInit) => local ? Promise.resolve(new Response(local)) : fetch(file.src, {
       credentials: "same-origin", signal: controller.signal, redirect: "error", ...init,
     });
     void (async () => {
-      // A file picked on this device is already here: nothing to ask for in parts.
-      const metadata = await fetchFile(file.src.startsWith("blob:") || file.src.startsWith("data:") ? undefined : { headers: { Range: "bytes=0-0" } });
+      const metadata = await fetchFile({ headers: { Range: "bytes=0-0" } });
       if (!metadata.ok && metadata.status !== 416) throw new Error("unavailable");
       const name = nameOf(metadata.headers.get("content-disposition"), label);
       const mime = (metadata.headers.get("content-type") || "").split(";")[0];

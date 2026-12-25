@@ -1,0 +1,92 @@
+// CI only, beside the smoke containers: a file sent over a bad connection. It lives in one place, survives lost pieces and arrives once.
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { serializeSignedCookie } from "better-call";
+import { chromium } from "playwright";
+import { checkedUrl } from "./browser-guard.mjs";
+
+const base = new URL(checkedUrl(process.argv[2] || "http://127.0.0.1:18080/"));
+assert.ok(["127.0.0.1", "localhost"].includes(base.hostname));
+const COOKIE = "__Host-grok-auth.session_token";
+const sql = (text) => execFileSync("docker", ["exec", "-i", "smoke-db", "psql", "-v", "ON_ERROR_STOP=1", "-U", "vvvion", "-d", "vvvion", "-AtX"], { input: text, encoding: "utf8" }).trim();
+const step = (name) => console.log(`step ${name}`);
+const ROOM = "7d0c5a52-6f0e-4b0e-9a55-1f3f7f0c1a11";
+
+sql(`insert into "user" (id, name, email, "emailVerified") values ('smoke-f1','Anna','f1@example.test',true), ('smoke-f2','Boris','f2@example.test',true);
+insert into session (id, token, "userId", "expiresAt", "updatedAt") values ('smoke-f1-s','smoke-files-session-token-00000001','smoke-f1', now() + interval '1 day', now());
+insert into user_interests (user_id, topics, tone, skipped) values ('smoke-f1','','clear',true);
+insert into friend_links (from_id, to_id, status) values ('smoke-f1','smoke-f2','accepted');
+insert into rooms (id, kind, dm_key, created_by) values ('${ROOM}','dm','smoke-f1:smoke-f2','smoke-f1');
+insert into room_members (room_id, user_id) values ('${ROOM}','smoke-f1'), ('${ROOM}','smoke-f2');
+insert into saved_artifacts (id, user_id, source_key, title, kind, versions, auto) values ('smoke-a1','smoke-f1','forge:smokeproject1','Кофейня','html','[{"messageId":"","at":1,"code":"<h1>Меню</h1>"}]',true);`);
+
+const cookie = (await serializeSignedCookie(COOKIE, "smoke-files-session-token-00000001", "disposable-smoke-test-secret-not-for-production")).split(";")[0];
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined, args: ["--no-sandbox", "--disable-dev-shm-usage"] });
+try {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: "ru-RU", serviceWorkers: "block" });
+  await context.addCookies([{ name: COOKIE, value: cookie.slice(COOKIE.length + 1), domain: "127.0.0.1", path: "/", secure: true, httpOnly: true, sameSite: "Lax" }]);
+  const page = await context.newPage();
+  page.setDefaultTimeout(20_000);
+  const problems = [];
+  page.on("pageerror", (error) => problems.push(error.message));
+  page.on("console", (message) => { if (/Content Security Policy/.test(message.text())) problems.push(message.text().slice(0, 300)); });
+  let chunks = 0;
+  let release;
+  const held = new Promise((resolve) => { release = resolve; });
+  await page.route("**/api/circle-file", async (route) => {
+    const body = route.request().postDataJSON();
+    if (body?.op !== "chunk") return route.continue();
+    chunks += 1;
+    if (chunks === 1) return route.abort("connectionreset");
+    if (chunks === 2) await held;
+    return route.continue();
+  });
+  await page.goto(new URL(`/?place=chat&room=${ROOM}&lang=ru`, base).href);
+  const form = page.locator("form[data-circle-thread-composer]");
+  await form.waitFor();
+
+  step("a tap on a picked file shows it");
+  const text = "systemctl restart ssh\nsecond line";
+  await page.locator("#circle-file").setInputFiles({ name: "ssh-fix-commands.txt", mimeType: "text/plain", buffer: Buffer.from(text) });
+  await form.locator(".ft-open").click();
+  const sheet = page.getByRole("dialog", { name: "ssh-fix-commands.txt" });
+  await sheet.getByText("systemctl restart ssh").waitFor();
+  await sheet.getByRole("button", { name: "Закрыть" }).click();
+  await sheet.waitFor({ state: "hidden" });
+
+  step("on its way the file is only in the message");
+  await form.locator("button[type=submit]").click();
+  const ring = page.locator("[data-circle-message] .pgr");
+  await ring.waitFor();
+  assert.equal(await form.locator(".ft").count(), 0, "nothing is left above the field");
+  assert.equal(await ring.evaluate((node) => getComputedStyle(node).boxShadow), "none", "no square around the circle");
+  await page.locator("[data-circle-message]").getByText("Ждёт сеть").waitFor();
+
+  step("a text goes out meanwhile");
+  await form.locator("textarea").fill("Лови файл");
+  await form.locator("button[type=submit]").click();
+  await page.locator("[data-circle-message]").getByText("Лови файл").waitFor();
+  for (let i = 0; i < 60 && sql(`select count(*) from room_messages where room_id = '${ROOM}' and body = 'Лови файл'`) !== "1"; i += 1) await page.waitForTimeout(250);
+  assert.equal(sql(`select count(*) from room_messages where room_id = '${ROOM}' and body = 'Лови файл'`), "1");
+
+  step("the file arrives once");
+  release();
+  await ring.waitFor({ state: "detached" });
+  await page.waitForTimeout(1_500);
+  assert.equal(await page.locator("[data-circle-message]").count(), 2);
+  assert.equal(await form.locator(".ft").count(), 0);
+  assert.equal(sql(`select count(*) || ':' || sum(size) from room_files where room_id = '${ROOM}'`), `1:${Buffer.byteLength(text)}`);
+  await page.locator("[data-circle-message] .ft-open").click();
+  await page.getByRole("dialog", { name: "ssh-fix-commands.txt" }).getByText("second line").waitFor();
+  await page.keyboard.press("Escape");
+
+  step("artifacts and Forge");
+  await page.goto(new URL("/artifacts?lang=ru", base).href);
+  await page.getByText("Страница · Forge").waitFor();
+  await page.getByRole("button", { name: /Кофейня/ }).first().click();
+  await page.locator(".ap iframe").contentFrame().getByRole("heading", { name: "Меню" }).waitFor();
+  assert.deepEqual(problems, []);
+  console.log("Files over a bad connection: preview before sending, one message, text meanwhile, no leftovers; artifacts from Forge open.");
+} finally {
+  await browser.close();
+}

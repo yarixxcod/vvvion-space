@@ -1,6 +1,7 @@
 import { FriendlyErrorText } from "@/components/yaronetic/section-unavailable";
 import { useEffect, useRef, useState } from "react";
 import { FileText } from "lucide-react";
+import { localFile } from "@/lib/image-download";
 import { useTx } from "@/lib/lang";
 import { PageLoader } from "@/components/yaronetic/page-loader";
 import { officeKind, readOffice, type OfficeView } from "@/lib/files/office-preview";
@@ -37,7 +38,8 @@ export function DocPreview({
     setView(null);
     setError("");
     void (async () => {
-      const res = await fetch(src, { credentials: "same-origin", headers: headerRef.current, signal: ctrl.signal });
+      const local = localFile(src);
+      const res = local ? new Response(local) : await fetch(src, { credentials: "same-origin", headers: headerRef.current, signal: ctrl.signal });
       if (!res.ok) throw new Error("Файл не открылся");
       const announced = Number(res.headers.get("content-length") || 0);
       if (announced > MAX) throw new Error("Слишком большой для превью. Его можно скачать.");

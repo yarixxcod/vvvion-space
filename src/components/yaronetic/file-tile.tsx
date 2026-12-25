@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useState, type ReactNode } from "react";
 import { FileArchive, FileAudio, FileCode, FileImage, FileSpreadsheet, FileText, FileVideo, X } from "lucide-react";
 import { sizeLabel } from "@/components/yaronetic/upload-meter";
+import { forgetImageBlob, rememberImageBlob } from "@/lib/image-download";
 import { useLang, useTx } from "@/lib/lang";
 import { cn } from "@/lib/utils";
 import { ProgressRing } from "./progress-ring";
@@ -51,9 +52,15 @@ export function FileTile({ name, mime, size, src, file, view, progress, idle, hr
   const lang = useLang();
   const sending = progress !== undefined;
   const [shown, setShown] = useState<string | null>(null);
-  const close = useCallback(() => setShown((url) => { if (url?.startsWith("blob:") && url !== view) URL.revokeObjectURL(url); return null; }), [view]);
+  const close = useCallback(() => setShown((url) => { if (url?.startsWith("blob:") && url !== view) { forgetImageBlob(url); URL.revokeObjectURL(url); } return null; }), [view]);
   const open = onOpen ?? (sending || href ? undefined : file || view
-    ? () => setShown(typeof view === "string" ? view : URL.createObjectURL(file ?? new Blob([typeof view === "object" && view ? view.text : ""], { type: mime?.startsWith("text/") ? mime : "text/plain" })))
+    ? () => {
+      if (typeof view === "string") { setShown(view); return; }
+      const blob = file ?? new Blob([view ? view.text : ""], { type: mime?.startsWith("text/") ? mime : "text/plain" });
+      const url = URL.createObjectURL(blob);
+      rememberImageBlob(url, blob);
+      setShown(url);
+    }
     : undefined);
   const body = <>
     <FileFace name={name} mime={mime} src={src} file={file} progress={progress} idle={idle} onStop={sending ? onRemove : undefined} />
