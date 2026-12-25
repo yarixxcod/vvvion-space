@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { directAgentTask } from "./intent.ts";
+import { directAgentTask, moreThanLookup, searchQueries, wantsDocument } from "./intent.ts";
 import { guardPublicSearchIntent, searchBrief, wantsFreshFacts } from "../search-intent-guard.ts";
 
 const web = (text: string) => guardPublicSearchIntent([{ role: "user", content: text }], text);
@@ -34,4 +34,18 @@ test("a request for a finished document is a job for the agent", () => {
     assert.equal(directAgentTask(text), true, text);
   for (const text of ["Как сделать презентацию?", "Напиши скрипт, который создаёт pdf", "Напиши слово на английском", "Что такое pdf файл", "Не делай презентацию, просто расскажи про кофе", "Напиши docker compose для сайта"])
     assert.equal(directAgentTask(text), false, text);
+});
+
+test("a file is recognised in any order of words, and a file the person only refers to is not a result", () => {
+  for (const text of ["Найди мне ИИ провайдеров частных как naga.ac и api.navy и создай pdf","Найди мне ИИ провайдеров частных как naga.ac и api.navy, презентацию сделай с тарифами","Найди мне ИИ провайдеров частных как naga.ac и api.navy, нужна презентация","Найди мне ИИ провайдеров частных как naga.ac и а также navy, и презентацию","Сделай презентацию","презентацию сделай","сделай pdf","а теперь в ворде","Теперь в pdf","Можешь сделать презу про кофе?","Хочу презентацию по тарифам операторов","Сделай презентацию без картинок","Не ищи в интернете, сделай презентацию про кофе","Расскажи про кофе и сделай презентацию","Сделай из этого текста презентацию","Преврати этот pdf в презентацию","Собери цены на ноутбуки в эксель","Отчёт по продажам нужен в excel","Подготовь отчёт по продажам в pdf и word","Преврати этот текст в презентацию","Составь договор аренды в docx","Make a pitch deck about our app","I need slides about coffee","Сделай три документа: план, смету и договор, все в пдф","Сделай презентацию про API нашего сервиса","Кофе туралы презентация жаса","Найди провайдеров и оформи результат в виде слайдов","Сделай презентацию из этого pdf","Convert this to word"])
+    assert.equal(wantsDocument(text), true, text);
+  for (const text of ["Как сделать презентацию?","Напиши скрипт, который создаёт pdf","Напиши слово на английском","Что такое pdf файл","Не делай презентацию, просто расскажи про кофе","Напиши docker compose для сайта","Найди презентацию Apple 2026","Перескажи этот pdf","Что в этом pdf?","Найди мне pdf книгу Война и мир","Write a word that rhymes with cat","Напиши формулу для excel","Прочитай презентацию и скажи о чём она","Нужна помощь с этой презентацией","Напиши код на python для слайдов","Сделай краткий пересказ по этому pdf","Дай ссылку на сайт","Найди лучшие спортзалы Алматы","Как открыть docx?","Send me a word"])
+    assert.equal(wantsDocument(text), false, text);
+});
+
+test("a search with a second half is more than a search, and named sites get their own queries", () => {
+  assert.equal(moreThanLookup("Найди кафе и напиши адреса"), true);
+  assert.equal(moreThanLookup("Найди лучшие кафе и рестораны Алматы"), false);
+  assert.deepEqual(searchQueries("провайдеры как naga.ac и api.navy с тарифами"), ["провайдеры как naga.ac и api.navy с тарифами", "naga.ac цены тарифы", "api.navy цены тарифы"]);
+  assert.deepEqual(searchQueries("кофейни Алматы", ["лучшие кофейни 2026", "Кофейни Алматы"]), ["кофейни Алматы", "лучшие кофейни 2026"]);
 });

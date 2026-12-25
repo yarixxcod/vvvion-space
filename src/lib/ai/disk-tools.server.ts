@@ -23,7 +23,7 @@ export function diskWriteIntent(text: string) {
   if (chatOnlyArtifact(value)) return false;
   if (/(сохран|запиш|записать|\bsave\b|\bwrite\b)/i.test(value)) return true;
   const verb = /(созда|сдела|добав|напиш|написать|помести|полож|редакт|измени|дополн|собер|сверста|оформи|подготов|сгенерир|update|append|edit|\bcreate\b|\bbuild\b|сақта|жина|құра|әзірле|дайында)/i.test(value);
-  const target = /(файл|папк|диск|мега|html|сайт|страниц|документ|каталог|проект|лендинг|отч[её]т|презентаци|слайд|\bpdf\b|\bdocx?\b|\bpptx?\b|\bword\b|\bворд|powerpoint|presentation|landing|\bfile\b|\bfolder\b|\bdisk\b|\bproject\b|\.(?:md|txt|json|html|csv)\b)/i.test(value);
+  const target = /(файл|папк|диск|мега|html|сайт|страниц|документ|каталог|проект|лендинг|отч[её]т|презентаци|слайд|\bpdf\b|\bdocx?\b|\bpptx?\b|\bxlsx?\b|\bexcel\b|эксел|\bword\b|\bворд|powerpoint|presentation|landing|\bfile\b|\bfolder\b|\bdisk\b|\bproject\b|\.(?:md|txt|json|html|csv)\b)/i.test(value);
   return verb && target;
 }
 

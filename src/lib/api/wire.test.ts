@@ -149,7 +149,7 @@ test("empty daily limits and a million output tokens can turn the API on", () =>
   assert.equal(settings.dailyTokens, null);
   assert.equal(settings.dailyImages, null);
   assert.equal(settings.maxKeys, 0);
-  assert.throws(() => settingsInput({ maxOutputTokens: 1_000_001 }), /1000000/);
+  assert.throws(() => settingsInput({ maxOutputTokens: 2_147_483_648 }), /2147483647/);
 });
 
 test("a stream keeps ping comments and ends with DONE", async () => {

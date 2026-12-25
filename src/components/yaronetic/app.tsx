@@ -780,7 +780,7 @@ export function App({
                 scenarioMode={studio.scenarioMode}
                 onScenarioMode={studio.setScenarioMode}
                 jobMode={studio.jobMode}
-                onJobMode={hasAccount && studio.activeProvider.kind === "builtin" ? studio.setJobMode : undefined}
+                onJobMode={hasAccount ? studio.setJobMode : undefined}
                 onImageMode={studio.setImageMode}
                 onWebMode={studio.setWebMode}
                 files={studio.attachments}

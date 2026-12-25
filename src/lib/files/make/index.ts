@@ -5,14 +5,16 @@ import { readPicture, type Picture } from "./picture.ts";
 import { pptx } from "./pptx.ts";
 import { scenes } from "./scene.ts";
 import { isColor, theme, type ColorName } from "./theme.ts";
+import { workbook } from "./sheet.ts";
 import { word } from "./word.ts";
 
-export const FORMATS = ["pdf", "docx", "pptx"] as const;
+export const FORMATS = ["pdf", "docx", "pptx", "xlsx"] as const;
 export type Format = (typeof FORMATS)[number];
 export const MIME: Record<Format, string> = {
   pdf: "application/pdf",
   docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
 };
 export type DocumentInput = {
   format: Format; kind: "document" | "presentation"; title: string; subtitle?: string; author?: string; content: string;
@@ -37,6 +39,10 @@ export function makeDocument(input: DocumentInput): Made {
     if (same || (input.kind === "presentation" && tops === 1 && blocks.some((block) => block.t === "heading" && block.level === 2))) blocks = blocks.slice(1);
   }
   if (!blocks.length) throw new Error("В content нет содержания");
+  if (input.format === "xlsx") {
+    const made = workbook({ blocks, title, author: input.author?.trim() ?? "", now: input.now ?? new Date(), theme: theme(isColor(input.color) ? input.color : "blue", false) });
+    return { bytes: made.bytes, pages: null, warnings };
+  }
   const pictures = new Map<string, Picture>();
   for (const src of new Set(blocks.flatMap((block) => (block.t === "image" ? [block.src] : [])))) {
     const bytes = input.images?.get(src), picture = bytes ? readPicture(bytes) : null;

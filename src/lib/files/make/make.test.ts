@@ -83,6 +83,20 @@ test("Markdown of models becomes slides", () => {
   for (const text of ["|a|b|\n|-|-|", "```", "- ", "> ", "![", "| a |\n|--|", "#".repeat(500), "*".repeat(3_000), "[".repeat(3_000), "**a".repeat(2_000)]) assert.ok(Array.isArray(parseBlocks(text)));
 });
 
+test("tables become a workbook with numbers, formats and formulas", () => {
+  const content = "## Тарифы\n\n| Сервис | Цена | Скидка | Телефон |\n|---|---|---|---|\n| Naga | 1 200,50 ₽ | 15 % | 0701 |\n| Navy | $9 | 5% | +7 708 513 |\n| Итого | =SUM(B2:B3) | =WEBSERVICE(\"http://x\") |  |\n\n## Тарифы\n\n| A | B |\n|---|---|\n| 1 | 2 |";
+  const made = makeDocument({ format: "xlsx", kind: "document", title: "Цены", content });
+  const files = unzipSync(made.bytes), read = (name: string) => strFromU8(files[name]!);
+  const first = read("xl/worksheets/sheet1.xml");
+  assert.match(read("xl/workbook.xml"), /name="Тарифы"[\s\S]*name="Тарифы 2"/);
+  assert.match(first, /<v>1200\.5<\/v>/);
+  assert.match(first, /<v>0\.15<\/v>/);
+  assert.match(first, /<f>SUM\(B2:B3\)<\/f>/);
+  assert.ok(!/<f>[^<]*WEBSERVICE/.test(first) && first.includes("0701"), "outside calls and codes stay text");
+  assert.match(first, /<autoFilter ref="A1:D4"\/>/);
+  assert.throws(() => makeDocument({ format: "xlsx", kind: "document", title: "Нет", content: "Просто текст" }), /таблица/);
+});
+
 test("broken and hostile files end with a reason", () => {
   for (const bytes of [new Uint8Array(0), new TextEncoder().encode("%PDF-1.4\n1 0 obj << /Type /Page /Parent 1 0 R /Kids [1 0 R] >> endobj trailer << /Root 1 0 R >>"), make("pdf", "document").bytes.slice(0, 5_000)]) {
     const read = documentText("a.pdf", bytes);

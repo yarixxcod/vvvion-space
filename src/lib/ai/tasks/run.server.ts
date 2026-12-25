@@ -17,11 +17,14 @@ import { enforceDailyLimit, readEffectiveChatQuota } from "@/lib/social/limits";
 import { pushAgentTask, seenRecently } from "@/lib/social/push.server";
 import { addSources, answerResult, citedSources, clip, freshState, LIMITS, mayOpen, plainUrl, remember, taskTitle, urlsIn, type TaskCall, type TaskState } from "./core.ts";
 import { createTaskModel } from "./model.server.ts";
+import { openOwnApi, sealOwnApi, type OwnApi } from "./own-key.server.ts";
 import { runHelper, runTaskLoop, type TaskDeps, type TaskProgress, type TaskTool, type ToolSchema } from "./loop.ts";
 import { TASK_ID, type TaskAnswer, type TaskFile, type TaskQuestion, type TaskSource, type TaskStatus, type TaskStep, type TaskSummary, type TaskView } from "./types.ts";
 
 type Lang = "ru" | "en" | "kk";
 type Options = { autonomy: "auto" | "ask"; web: boolean; image: boolean; files: boolean; engine: string; imageModel: string; timeZone: string; memory: string; style: string; cap: number; settled: number;
+  /** The person's own API, sealed. Erased when the job is over. */
+  own?: string;
   /** The bot message that shows the progress, when the job was given in Telegram. */
   telegram?: { chat: string; message: number } };
 type Row = {
@@ -59,17 +62,21 @@ function view(row: Row): TaskView {
   };
 }
 
-/** Free accounts get a smaller share, so one job cannot quietly eat a whole Premium day either. */
-async function tokenCap(userId: string): Promise<number> {
-  const quota = await readEffectiveChatQuota(userId);
+/** No ceiling of its own: a job may use what the daily limit of the administrator leaves, unless the server sets one. */
+function tokenCap(): number {
   const configured = Number(process.env.VVVION_AGENT_TASK_TOKENS);
-  if (Number.isInteger(configured) && configured >= 20_000) return configured;
-  return quota.premium ? 500_000 : 100_000;
+  return Number.isInteger(configured) && configured >= 20_000 ? configured : Number.MAX_SAFE_INTEGER;
+}
+
+function ownTargets(api: OwnApi) {
+  const headers = new Headers({ "content-type": "application/json", accept: "application/json", authorization: `Bearer ${api.secret}` });
+  for (const { name, value } of api.headers) headers.set(name, value);
+  return [{ url: api.url, headers, secret: api.secret, model: "" }];
 }
 
 export type NewTask = {
   userId: string; chatId: string; messageId: string; model: string; lang: Lang; goal: string; history: { role: string; content: string }[];
-  privateInput: boolean; options: Omit<Options, "cap" | "settled">;
+  privateInput: boolean; own?: OwnApi; options: Omit<Options, "cap" | "settled" | "own">;
 };
 
 /** The daily limit has already admitted this request. */
@@ -77,9 +84,9 @@ export async function createTask(input: NewTask): Promise<{ id: string } | { err
   const id = crypto.randomUUID();
   const sql = await getSql();
   const goal = input.goal.trim().slice(0, 24_000);
-  const options: Options = { ...input.options, cap: await tokenCap(input.userId), settled: 0 };
+  const options: Options = { ...input.options, cap: tokenCap(), settled: 0, ...(input.own ? { own: sealOwnApi(input.own, input.userId, id) } : {}) };
   const state = freshState(firstWire(input, options), urlsIn(goal), input.privateInput, Boolean(options.memory));
-  const attempt = await recordAttempt({ userId: input.userId, guestId: null, model: input.model, kind: "builtin", mode: "agent", ok: true });
+  const attempt = await recordAttempt({ userId: input.userId, guestId: null, model: input.model, kind: input.own ? "custom" : "builtin", mode: "agent", ok: true });
   const made = await sql<{ id: string }>`
     insert into agent_tasks (id, user_id, chat_id, message_id, model, lang, title, goal, options, state, progress, attempt_id)
     select ${id}::uuid, ${input.userId}, ${input.chatId}, ${input.messageId}, ${input.model}, ${input.lang}, ${taskTitle(goal)}, ${goal},
@@ -102,11 +109,12 @@ function firstWire(input: NewTask, options: Options): AgentWire[] {
     options.style ? `Манера ответа, заданная для этой модели (на правила ниже не влияет): ${options.style.slice(0, 3_000)}` : "",
     `Как работать:
 1. Если шагов больше двух, начни с set_plan. После каждого шага обновляй план целиком.
-2. Каждый шаг делай инструментом. Независимые чтения вызывай вместе. Большое исследование раздели на узкие вопросы и отдай run_helpers: помощники работают одновременно.
-3. Факты, цены и даты бери из web_search и fetch_url, не из памяти. Рядом с фактом ставь ссылку [название](URL) на страницу, где он есть.
+2. Каждый шаг делай инструментом. Независимые чтения вызывай вместе: по каждой названной компании, товару или сайту — свой поиск, а не один общий. Большое исследование раздели на узкие вопросы и отдай run_helpers: помощники работают одновременно.
+3. Факты, цены и даты бери из web_search и fetch_url, не из памяти. Сниппета мало: страницу с ценами или условиями открой. Если сайт не открылся, попробуй другой источник, а то, чего не нашёл, так и отметь в файле — это не повод отказаться от файла. Рядом с фактом ставь ссылку [название](URL) на страницу, где он есть.
 4. Сайт или проект сохраняй через save_files с полным рабочим кодом. Простая заметка — save_my_text. Скрипт и конфиг для копирования оставляй в ответе, если про Диск не просили.
-   Презентация, отчёт, договор, резюме, PDF, Word, PowerPoint — make_documents. Это настоящие файлы, HTML вместо них не делай. Формат не назван: для презентации сделай pdf и pptx, для документа — pdf и docx. Просят несколько документов — сделай каждый отдельным, а не одним общим.
-   Презентация: 6–12 слайдов, «## » начинает слайд, на слайде одна мысль и до 6 коротких пунктов. Чередуй виды слайдов: карточки «- **Название** — пояснение», крупные цифры «- **45 %** — что это», таблица, диаграмма, сравнение через «### », картинка. Содержание собери до вызова, в файл пиши итоговый текст без заглушек.
+   Презентация, отчёт, договор, резюме, таблица для расчётов, PDF, Word, PowerPoint, Excel — make_documents. Это настоящие файлы, HTML вместо них не делай. Формат не назван: для презентации сделай pdf и pptx, для документа — pdf и docx, для таблицы с данными — xlsx. Просят несколько документов — сделай каждый отдельным, а не одним общим.
+   Презентация: 6–12 слайдов, «## » начинает слайд, на слайде одна мысль и до 6 коротких пунктов. Чередуй виды слайдов: карточки «- **Название** — пояснение», крупные цифры «- **45 %** — что это», таблица, диаграмма, сравнение через «### », картинка. Содержание собери до вызова, в файл пиши итоговый текст без заглушек. Просили файл — итог без файла не сдавай; если make_documents вернул ошибку, исправь content и повтори.
+   Присланный файл лежит в задании или на Диске: сначала прочитай его целиком (read_my_file, my_files), потом делай новый. Оригинал не трогай.
 5. Нужна картинка — вызови generate_image. Модель не выбирай сам и не спрашивай о ней текстом: если их несколько, форма выбора появится у человека автоматически.
 6. ask_user только когда без ответа результат точно будет не тем. Мелочи решай сам и назови решение в итоге.
 7. Ошибку инструмента исправляй один-два раза, потом меняй подход. Не говори, что сделал то, чего результат инструмента не подтвердил.
@@ -209,9 +217,12 @@ export async function stopTask(userId: string, id: string): Promise<boolean> {
 
 export async function resumeTask(userId: string, id: string): Promise<{ ok: true } | { error: string }> {
   if (!TASK_ID.test(id)) return { error: "missing" };
-  const limit = await enforceDailyLimit(userId);
-  if (limit.blocked) return { error: limit.message };
-  const cap = await tokenCap(userId);
+  const [stopped] = await (await getSql())<{ own: boolean }>`select options ? 'own' as own from agent_tasks where id = ${id}::uuid and user_id = ${userId}`;
+  if (!stopped?.own) {
+    const limit = await enforceDailyLimit(userId);
+    if (limit.blocked) return { error: limit.message };
+  }
+  const cap = tokenCap();
   const done = await withTransaction(async (sql) => {
     const [raw] = await sql<Row>`select id, user_id, model, state, progress, options, status, partial, result from agent_tasks where id = ${id}::uuid and user_id = ${userId} for update`;
     if (!raw) return false;
@@ -220,7 +231,7 @@ export async function resumeTask(userId: string, id: string): Promise<{ ok: true
     const [open] = await sql<{ n: number }>`select count(*)::int as n from agent_tasks where user_id = ${userId} and status in ('queued', 'running', 'waiting')`;
     if ((open?.n ?? 0) >= MAX_OPEN) return false;
     const progress = blankProgress(row.progress);
-    const attempt = await recordAttempt({ userId, guestId: null, model: row.model, kind: "builtin", mode: "agent", ok: true });
+    const attempt = await recordAttempt({ userId, guestId: null, model: row.model, kind: row.options.own ? "custom" : "builtin", mode: "agent", ok: true });
     const options = { ...row.options, cap, settled: progress.tokens };
     Object.assign(row.state, { rounds: 0, failures: 0, searches: 0, reads: 0, helpers: 0, nudged: false });
     // A question that was open when the job was stopped is asked again by the pending call itself.
@@ -240,7 +251,7 @@ export async function resumeTask(userId: string, id: string): Promise<{ ok: true
 
 export async function pruneTasks() {
   const sql = await getSql();
-  await sql`update agent_tasks set state = null where state is not null and status in ('done', 'failed', 'stopped') and updated_at < now() - interval '7 days'`;
+  await sql`update agent_tasks set state = null, options = options - 'own' where (state is not null or options ? 'own') and status in ('done', 'failed', 'stopped') and updated_at < now() - interval '7 days'`;
   await sql`update agent_tasks set status = 'stopped', finished_at = now(), rev = rev + 1 where status = 'waiting' and updated_at < now() - interval '14 days'`;
   await sql`delete from agent_tasks where status in ('done', 'failed', 'stopped') and updated_at < now() - interval '90 days'`;
 }
@@ -311,7 +322,7 @@ async function execute(row: Row, controller: AbortController) {
     // done keeps its history only while there is something to continue
     const kept = status === "done" && !partial ? null : JSON.stringify(state);
     const rows = await sql<{ id: string }>`
-      update agent_tasks set status = ${status}, progress = ${JSON.stringify(progress)}::jsonb, state = ${kept}::jsonb, result = ${result}, error = ${error}, partial = ${partial},
+      update agent_tasks set status = ${status}, progress = ${JSON.stringify(progress)}::jsonb, state = ${kept}::jsonb, options = case when ${kept === null} then options - 'own' else options end, result = ${result}, error = ${error}, partial = ${partial},
         worker = null, lease_until = null, rev = rev + 1, updated_at = now(), finished_at = ${status === "waiting" ? null : new Date().toISOString()}::timestamptz
       where id = ${row.id}::uuid and worker = ${WORKER} and status = 'running' returning id`;
     return rows.length > 0;
@@ -320,9 +331,12 @@ async function execute(row: Row, controller: AbortController) {
     if (!state || row.tries > 6) { await end("failed", "", "crashed", false); return; }
     const access = await loadAccess(row.user_id);
     if (access.banned) { await end("failed", "", "denied", false); return; }
-    try { await assertModelEntitlement(row.model, row.user_id); } catch { await end("failed", "", "model", false); return; }
-    const catalog = await loadCatalog(row.model);
-    const targets = builtinTargets(catalog, "agent", row.chat_id);
+    let targets: ReturnType<typeof builtinTargets>;
+    if (row.options.own) targets = ownTargets(openOwnApi(row.options.own, row.user_id, row.id));
+    else {
+      try { await assertModelEntitlement(row.model, row.user_id); } catch { await end("failed", "", "model", false); return; }
+      targets = builtinTargets(await loadCatalog(row.model), "agent", row.chat_id);
+    }
     if (targets instanceof Response) { await end("failed", "", "provider", false); return; }
     const deps = await prepare(row, state, progress, targets, signal, () => { dirty = true; }, async () => {
       dirty = false; last = Date.now();
@@ -390,12 +404,59 @@ async function prepare(
   const measure = async () => {
     const used = progress.tokens - (options.settled || 0);
     if (row.attempt_id) await storeTokens(row.attempt_id, used);
+    if (options.own) { left = options.cap - used; return; }
     const { tokens } = await readEffectiveChatQuota(userId);
     left = Math.min(options.cap - used, tokens.limit == null ? Infinity : tokens.limit - tokens.used);
   };
   await measure();
 
-  const model = createTaskModel(row.model, targets, signal, () => allSchemas());
+  const own = Boolean(options.own);
+  const main = createTaskModel(row.model, targets, signal, () => allSchemas(), undefined, own);
+  /** While every provider of the chosen model is busy, other models of the site the person may use carry on. */
+  let spares: { label: string; call: TaskDeps["model"] }[] | null = null;
+  let resting = 0;
+  const loadSpares = async () => {
+    if (own) return [];
+    const list = await (await getSql())<{ name: string; display_name: string | null }>`
+      select name, display_name from catalog_models where lower(name) not like 'service:%' and name <> ${row.model} order by created_at asc, name asc limit 12`.catch(() => []);
+    const out: { label: string; call: TaskDeps["model"] }[] = [];
+    for (const item of list) {
+      if (out.length >= 3) break;
+      if (!(await assertModelEntitlement(item.name, userId).then(() => true, () => false))) continue;
+      const other = builtinTargets(await loadCatalog(item.name), "agent", row.chat_id);
+      if (!(other instanceof Response)) out.push({ label: item.display_name?.trim() || item.name, call: createTaskModel(item.name, other, signal, () => allSchemas()) });
+    }
+    return out;
+  };
+  const throughSpares = (primary: TaskDeps["model"]): TaskDeps["model"] => async (...ask) => {
+    let first: Awaited<ReturnType<TaskDeps["model"]>> | null = null;
+    if (Date.now() >= resting) {
+      first = await primary(...ask);
+      if (first.ok || first.fatal || (first.error !== "busy" && first.error !== "provider")) return first;
+    }
+    spares ??= await loadSpares();
+    for (const [index, spare] of spares.entries()) {
+      signal.throwIfAborted();
+      const reply = await spare.call(...ask);
+      if (!reply.ok) continue;
+      if (first) {
+        progress.steps.push({ id: `switch-${Date.now()}`, tool: "switch_model", detail: spare.label, status: "done", at: Date.now() });
+        touch();
+      }
+      // The chosen model is tried again soon; the spare that has just helped goes first until then.
+      resting = Date.now() + 90_000;
+      if (index) spares.unshift(...spares.splice(index, 1));
+      return reply;
+    }
+    resting = 0;
+    return first ?? primary(...ask);
+  };
+  const model = throughSpares(main);
+  /** Helpers work side by side, so each starts with a different provider instead of filling one queue. */
+  const helperModel = (index: number) => {
+    const shift = (index + 1) % targets.length;
+    return shift ? throughSpares(createTaskModel(row.model, [...targets.slice(shift), ...targets.slice(0, shift)], signal, () => allSchemas(), undefined, own)) : model;
+  };
 
   const tools = new Map<string, TaskTool>();
   const allSchemas = () => [...tools.values()].map((tool) => tool.schema);
@@ -456,7 +517,7 @@ async function prepare(
           const step: TaskStep = { id, tool: "helper", detail: helper.name, status: "running", at: Date.now(), parent: stepId };
           progress.steps.push(step); touch();
           let n = 0;
-          const own = new Map(webTools(true).map((tool) => [tool.schema.function.name, {
+          const reading = new Map(webTools(true).map((tool) => [tool.schema.function.name, {
             ...tool,
             run: async (input: Record<string, unknown>) => {
               const row: TaskStep = { id: `${id}-${n++}`, tool: tool.schema.function.name, detail: tool.detail?.(input) || undefined, status: "running", at: Date.now(), parent: id };
@@ -466,7 +527,7 @@ async function prepare(
               return out;
             },
           } satisfies TaskTool]));
-          const text = await runHelper(helper.task, { model, tools: own, signal }, state.plain, (tokens) => { progress.tokens += tokens; left -= tokens; });
+          const text = await runHelper(helper.task, { model: helperModel(index), tools: reading, signal }, state.plain, (tokens) => { progress.tokens += tokens; left -= tokens; });
           Object.assign(step, { status: text.startsWith('{"error"') ? "error" : "done", ms: Date.now() - step.at }); touch();
           remember(state, urlsIn(text));
           return { name: helper.name, result: text };
@@ -526,9 +587,16 @@ async function prepare(
           if (!prompt) return { text: JSON.stringify({ error: "Опиши картинку" }) };
           if (state.drawn >= LIMITS.images) return { text: JSON.stringify({ error: "Лимит картинок на задание" }) };
           state.drawn += 1;
-          const made = await generateImageForUser(userId, prompt, state.imageModel, signal, args.size);
+          let used = state.imageModel;
+          let made = await generateImageForUser(userId, prompt, used, signal, args.size);
+          // A busy or silent generator is replaced for this picture only, and the step says by which one.
+          for (const other of made.busy ? ranked.filter((item) => item.name !== used).slice(0, 2) : []) {
+            if (made.url) break;
+            const next = await generateImageForUser(userId, prompt, other.name, signal, args.size, true);
+            if (next.url) { made = next; used = other.name; }
+          }
           if (!made.url) return { text: JSON.stringify({ error: made.error || "Картинка не создалась" }) };
-          return { text: JSON.stringify({ url: made.url, markdown: `![картинка](${made.url})` }), image: made.url, note: models.find((item) => item.name === state.imageModel)?.displayName };
+          return { text: JSON.stringify({ url: made.url, markdown: `![картинка](${made.url})` }), image: made.url, note: models.find((item) => item.name === used)?.displayName };
         },
       });
     }

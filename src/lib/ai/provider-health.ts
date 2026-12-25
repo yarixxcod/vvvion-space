@@ -44,6 +44,12 @@ export function providerResting(id: string | undefined, now = Date.now()) {
   return Boolean(id && (state.get(id)?.openUntil ?? 0) > now);
 }
 
+/** How long until the first of these providers may be asked again. */
+export function soonestReturn(targets: readonly { id?: string }[], now = Date.now()): number {
+  const waits = targets.map((target) => Math.max(0, (target.id ? state.get(target.id)?.openUntil ?? 0 : 0) - now));
+  return waits.length ? Math.min(...waits) : 0;
+}
+
 function freshSpeed(id: string | undefined, now: number) {
   const health = id ? state.get(id) : undefined;
   return health?.ms !== undefined && health.samples >= MIN_SAMPLES && now - health.seenAt <= FRESH_MS ? health.ms : undefined;

@@ -17,24 +17,29 @@ import * as plan from "../src/lib/ai/semantic-plan.ts";
 import * as calendar from "../src/lib/calendar/tools.ts";
 import * as core from "../src/lib/ai/tasks/core.ts";
 import * as loop from "../src/lib/ai/tasks/loop.ts";
+import * as health from "../src/lib/ai/provider-health.ts";
+import * as ownKey from "../src/lib/ai/tasks/own-key.server.ts";
 import * as types from "../src/lib/ai/tasks/types.ts";
 import { toolCallsFromMessage } from "../src/lib/ai/agent-loop.ts";
 
+process.env.BETTER_AUTH_SECRET ||= "unit-only-secret";
 const CHAT = "chat-0001-0001", MESSAGE = "message-0001";
 
 async function setup() {
   const db = new PGlite();
   await db.exec(`create table "user"(id text primary key); insert into "user" values ('owner'),('other');
     create table image_models(name text primary key, display_name text, created_at timestamptz default now());
-    insert into image_models(name, display_name) values ('one','One'),('two','Two');`);
+    insert into image_models(name, display_name) values ('one','One'),('two','Two');
+    create table catalog_models(name text primary key, display_name text, created_at timestamptz default now());
+    insert into catalog_models(name, display_name) values ('model','Main'),('service:x','Hidden'),('spare','Spare');`);
   await db.exec(readFileSync("migrations/0106_agent_tasks.sql", "utf8"));
   const makeSql = (session) => async (strings, ...values) => (await session.query(strings.reduce((text, part, i) => text + part + (i < values.length ? `$${i + 1}` : ""), ""), values)).rows;
-  const log = { replies: [], delivered: [], pushed: [], tokens: [], events: [], drawn: [], requests: [], told: [], seen: true };
+  const log = { replies: [], delivered: [], pushed: [], tokens: [], events: [], drawn: [], requests: [], calls: [], busy: new Set(), told: [], seen: true };
   let hold = null;
   const deps = {
     "@/lib/db": { getSql: async () => makeSql(db), withTransaction: (fn) => db.transaction((tx) => fn(makeSql(tx))) },
     "@/lib/ai/agent-web": { createWebTools: () => ({ invoke: async () => JSON.stringify({ sources: [{ title: "Источник", url: "https://a.kz/x", excerpt: "цена" }] }) }) },
-    "@/lib/ai/agent-context": agentContext, "@/lib/ai/chat-context": chatContext, "@/lib/ai/calc": calc, "@/lib/ai/provider-router": router,
+    "@/lib/ai/agent-context": agentContext, "@/lib/ai/chat-context": chatContext, "@/lib/ai/calc": calc, "@/lib/ai/provider-router": router, "@/lib/ai/provider-health": health, "./own-key.server.ts": ownKey,
     "@/lib/ai/provider-usage": usage, "@/lib/ai/reasoning": reasoning, "@/lib/ai/reply-limit": replyLimit, "@/lib/ai/search-engine": engines,
     "@/lib/ai/chat-intent": intent, "@/lib/ai/semantic-plan": plan, "@/lib/calendar/tools": calendar,
     "@/lib/ai/cloud": { finishCloudReply: async (...args) => { log.delivered.push(args); } },
@@ -42,9 +47,11 @@ async function setup() {
     "@/lib/ai/mcp-settings.server": { loadAccountMcp: async () => [] }, "@/lib/ai/mcp.server": { prepareMcp: async () => null },
     "@/lib/ai/model-profile": { modelProfile: () => ({ maxOutputTokens: 8_000 }) },
     "@/lib/ai/proxy.server": {
-      builtinTargets: () => [{ url: "https://model.example/v1/chat/completions", headers: new Headers(), secret: "unit", model: "m" }],
-      callChat: async (_url, _headers, payload) => {
+      builtinTargets: (catalog) => [{ url: "https://model.example/v1/chat/completions", headers: new Headers(), secret: "unit", model: catalog.name }],
+      callChat: async (url, headers, payload) => {
         log.requests.push(payload);
+        log.calls.push({ url, auth: headers.get("authorization"), model: payload.model });
+        if (log.busy.has(payload.model)) return { failed: true, response: Response.json({ message: "slow down" }, { status: 429, headers: { "Retry-After": "30" } }), retryAfterMs: 30_000 };
         if (hold) await hold;
         const next = log.replies.shift();
         if (!next) return { failed: true, response: Response.json({ message: "down" }, { status: 503 }) };
@@ -53,7 +60,7 @@ async function setup() {
         return { failed: false, response: Response.json({ choices: [{ index: 0, message, finish_reason: typeof next === "string" ? "stop" : "tool_calls" }], usage: { prompt_tokens: 90, completion_tokens: 10, total_tokens: 100 } }) };
       },
       generateImageForUser: async (user, prompt, model) => { log.drawn.push([user, prompt, model]); return { url: "/api/disk/picture-1" }; },
-      loadCatalog: async () => ({ name: "model", prompt: "", providers: [] }),
+      loadCatalog: async (name) => ({ name, prompt: "", providers: [] }),
       recordAttempt: async () => "attempt", storeTokens: async (_id, n) => { log.tokens.push(n); },
       splitAnswer: (body) => ({ text: body.choices[0].message.content ?? "", reason: "" }), toolCallsOf: (body) => toolCallsFromMessage(body.choices[0].message),
     },
@@ -213,5 +220,38 @@ test("a job from the bot reports to the bot, one from the site only when nobody 
     await until((await create("С сайта ещё")).id, "done");
     await settle();
     assert.deepEqual(log.told, [["owner", "done", 0]]);
+  } finally { await db.close(); }
+});
+
+test("a model whose providers answer 429 hands the job to another model and says so", async () => {
+  const { db, log, create, until } = await setup();
+  try {
+    log.busy.add("model");
+    log.replies.push([["web_search", { query: "тарифы" }]], "Готово [Источник](https://a.kz/x)");
+    const { id } = await create("Собери тарифы");
+    const done = await until(id, "done", "failed");
+    assert.equal(done.status, "done", done.error);
+    assert.deepEqual([...new Set(log.calls.map((call) => call.model))], ["model", "spare"]);
+    assert.equal(log.calls.filter((call) => call.model === "model").length, 1, "the busy one rests for a while");
+    assert.equal(done.steps.find((step) => step.tool === "switch_model")?.detail, "Spare");
+  } finally { await db.close(); }
+});
+
+test("a person's own API runs the job, its key is never stored in the open and is erased at the end", async () => {
+  const { db, server, log, create, until, pause } = await setup();
+  try {
+    const go = pause();
+    log.replies.push("Готово");
+    const { id } = await create("Сделай план", { model: "my-model", own: { url: "https://own.example/v1/chat/completions", secret: "sk-very-private", headers: [{ name: "x-team", value: "1" }] } });
+    const { rows: [during] } = await db.query("select options::text as o, state::text as s from agent_tasks where id = $1", [id]);
+    assert.ok(/"own"/.test(during.o) && !/sk-very-private/.test(during.o + during.s));
+    go();
+    const done = await until(id, "done", "failed");
+    assert.equal(done.status, "done", done.error);
+    assert.deepEqual(log.calls[0], { url: "https://own.example/v1/chat/completions", auth: "Bearer sk-very-private", model: "my-model" });
+    const { rows: [after] } = await db.query("select options from agent_tasks where id = $1", [id]);
+    assert.equal(after.options.own, undefined);
+    assert.throws(() => ownKey.openOwnApi(ownKey.sealOwnApi({ url: "u", secret: "s", headers: [] }, "owner", "a"), "other", "a"));
+    assert.equal(await server.readTask("other", id), null);
   } finally { await db.close(); }
 });

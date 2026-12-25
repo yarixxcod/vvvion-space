@@ -11,6 +11,7 @@ import "./agent-task.css";
 type Tx = ReturnType<typeof useTx>;
 
 const reason = (code: string, tx: Tx) => ({
+  busy: tx({ ru: "Провайдеры просят подождать: слишком много запросов. Сделанное сохранено, продолжите чуть позже.", en: "The providers ask to wait: too many requests. The work so far is saved, continue a little later.", kk: "Провайдерлер күтуді сұрайды: сұрау тым көп. Жасалғаны сақталды, сәл кейін жалғастырыңыз." }),
   provider: tx({ ru: "Модель несколько раз не ответила. Сделанное сохранено.", en: "The model did not answer several times. The work so far is saved.", kk: "Модель бірнеше рет жауап бермеді. Жасалғаны сақталды." }),
   empty: tx({ ru: "Модель вернула пустой ответ. Сделанное сохранено.", en: "The model returned an empty reply. The work so far is saved.", kk: "Модель бос жауап қайтарды. Жасалғаны сақталды." }),
   context: tx({ ru: "Задание не помещается в память этой модели. Раздели его на части или выбери другую модель.", en: "The job does not fit into this model's memory. Split it or choose another model.", kk: "Тапсырма бұл модельдің жадына сыймайды. Бөліңіз немесе басқа модель таңдаңыз." }),

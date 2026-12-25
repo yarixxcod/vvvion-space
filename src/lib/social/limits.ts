@@ -21,19 +21,22 @@ export type LimitDecision = {
 
 function cleanCap(value: unknown): number | null {
   if (value == null || value === "") return null;
-  const n = typeof value === "number" ? value : Number(value);
-  if (!Number.isInteger(n) || n < 0 || n > 10_000_000) throw new Error("Лимит — целое число или пустое поле");
+  const n = typeof value === "number" ? value : Number(String(value).replace(/[\s\u00a0_]/g, ""));
+  if (!Number.isSafeInteger(n) || n < 0) throw new Error("Лимит — целое число от нуля или пустое поле");
   return n;
 }
 
+/** A bigint column arrives as text. */
+const whole = (value: number | string | null) => (value == null ? null : Number(value));
+
 export async function readUsagePolicy(conn?: Sql): Promise<UsagePolicy> {
   const sql = conn ?? await getSql();
-  const rows = await sql<{ daily_requests: number | null; daily_tokens: number | null }>`
+  const rows = await sql<{ daily_requests: number | string | null; daily_tokens: number | string | null }>`
     select daily_requests, daily_tokens from usage_policy where id = 1 limit 1
   `;
   return {
-    dailyRequests: rows[0] ? rows[0].daily_requests : FREE_DAILY_REQUESTS,
-    dailyTokens: rows[0] ? rows[0].daily_tokens : FREE_DAILY_TOKENS,
+    dailyRequests: rows[0] ? whole(rows[0].daily_requests) : FREE_DAILY_REQUESTS,
+    dailyTokens: rows[0] ? whole(rows[0].daily_tokens) : FREE_DAILY_TOKENS,
   };
 }
 

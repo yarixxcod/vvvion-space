@@ -4,7 +4,7 @@ import { LIMITS, parsePlan, parseReview, pruneWire, clip, type TaskCall, type Ta
 import type { PlanItem, TaskFile, TaskQuestion, TaskSource, TaskStep } from "./types.ts";
 
 export type ToolSchema = { type: "function"; function: { name: string; description?: string; parameters?: unknown } };
-export type ModelReply = { ok: true; text: string; reasoning?: string; calls: TaskCall[]; tokens: number; cut: boolean; plain: boolean } | { ok: false; error: string; fatal?: boolean };
+export type ModelReply = { ok: true; text: string; reasoning?: string; calls: TaskCall[]; tokens: number; cut: boolean; plain: boolean } | { ok: false; error: string; fatal?: boolean; /** Every provider asked to come back later. */ waitMs?: number };
 
 export type ToolOutcome = {
   text: string;
@@ -207,8 +207,13 @@ export async function runTaskLoop(goal: string, state: TaskState, progress: Task
       progress.steps = progress.steps.filter((item) => item !== thinking);
       if (!reply.ok) {
         state.failures += 1;
-        if (reply.fatal || state.failures >= 3) return { kind: "failed", error: reply.error };
-        await deps.sleep(4_000 * state.failures ** 2);
+        // A rate limit passes by itself, so it gets more patience than a real failure.
+        const busy = reply.error === "busy";
+        if (reply.fatal || state.failures >= (busy ? 7 : 3)) return { kind: "failed", error: reply.error };
+        const pause = busy ? Math.min(60_000, Math.max(5_000 * state.failures, reply.waitMs ?? 0)) : 4_000 * state.failures ** 2;
+        const waiting = busy ? open({ id: `busy-${state.rounds}`, tool: "wait_provider" }) : null;
+        await deps.sleep(pause);
+        if (waiting) close(waiting, "done");
         continue;
       }
       state.failures = 0;

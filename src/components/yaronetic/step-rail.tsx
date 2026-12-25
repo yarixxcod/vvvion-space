@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { BrainCircuit, CalendarDays, CalendarPlus, Calculator, Check, ChevronDown, FileSearch, FileText, FolderPlus, Globe, HelpCircle, Image as ImageIcon, PenLine, Plug, Presentation, Search, ShieldCheck, UserRound, Users, X } from "lucide-react";
+import { BrainCircuit, CalendarDays, CalendarPlus, Calculator, Check, ChevronDown, Clock, FileSearch, FileText, FolderPlus, Globe, HelpCircle, Image as ImageIcon, PenLine, Plug, Presentation, Search, ShieldCheck, Shuffle, UserRound, Users, X } from "lucide-react";
 import { Spinner } from "@/components/yaronetic/spinner";
 import { useTx } from "@/lib/lang";
 import type { TaskStep } from "@/lib/ai/tasks/types";
@@ -25,6 +25,8 @@ export function stepTitle(tool: string, tx: Tx): string {
     case "create_my_folder": return tx({ ru: "Новая папка", en: "New folder", kk: "Жаңа қалта" });
     case "calendar_create": return tx({ ru: "Событие в календаре", en: "Calendar event", kk: "Күнтізбедегі оқиға" });
     case "calendar_list": case "calendar_search": case "calendar_free": return tx({ ru: "Просмотр календаря", en: "Checking the calendar", kk: "Күнтізбені қарау" });
+    case "switch_model": return tx({ ru: "Модель занята, продолжает другая", en: "The model is busy, another one goes on", kk: "Модель бос емес, басқасы жалғастырады" });
+    case "wait_provider": return tx({ ru: "Ждёт очереди у провайдера", en: "Waiting for the provider", kk: "Провайдердің кезегін күтуде" });
     case "ask_user": return tx({ ru: "Вопрос тебе", en: "A question for you", kk: "Саған сұрақ" });
     case "review": return tx({ ru: "Проверка результата", en: "Checking the result", kk: "Нәтижені тексеру" });
     case "write_answer": return tx({ ru: "Пишет итог", en: "Writing the result", kk: "Қорытынды жазу" });
@@ -45,6 +47,8 @@ function icon(tool: string) {
   if (tool === "make_documents") return Presentation;
   if (tool === "calendar_create") return CalendarPlus;
   if (tool.startsWith("calendar_")) return CalendarDays;
+  if (tool === "switch_model") return Shuffle;
+  if (tool === "wait_provider") return Clock;
   if (tool === "ask_user") return HelpCircle;
   if (tool === "review" || tool === "artifact_verify") return ShieldCheck;
   if (tool === "write_answer") return PenLine;

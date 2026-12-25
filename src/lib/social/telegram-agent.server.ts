@@ -138,7 +138,7 @@ async function sendResult(token: string, chat: string, userId: string, task: Tas
 
 /** PDF, Word and PowerPoint files of a job. Sites and notes stay links: they are meant to be opened on the site. */
 async function sendDocuments(token: string, chat: string, userId: string, task: TaskView) {
-  const ids = task.files.filter((file) => file.url?.startsWith("/api/disk/") && /\.(?:pdf|docx|pptx)$/i.test(file.name)).map((file) => file.id).slice(-12);
+  const ids = task.files.filter((file) => file.url?.startsWith("/api/disk/") && /\.(?:pdf|docx|pptx|xlsx)$/i.test(file.name)).map((file) => file.id).slice(-12);
   const sql = ids.length ? await getSql() : null;
   for (const id of ids) {
     const [file] = await sql!<{ data: string; mime: string; name: string }>`select data, mime, name from disk_files where id = ${id} and user_id = ${userId} and bytes <= 20000000`;

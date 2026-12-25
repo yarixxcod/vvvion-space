@@ -12,7 +12,7 @@ export const DOCUMENTS_TOOL = {
   type: "function" as const,
   function: {
     name: "make_documents",
-    description: `Собрать настоящие файлы PDF, Word (docx) и PowerPoint (pptx) и сохранить их на Диск. До ${MAX_DOCUMENTS} разных документов за вызов, каждый сразу в нескольких formats. Большие документы (больше 10 слайдов или 6000 знаков) делай по одному за вызов. content — Markdown на языке документа: заголовки, списки, таблицы, цитаты, **жирный**, ссылки, картинки ![подпись](/api/disk/ID) с Диска или из generate_image. Диаграмма: блок \`\`\`chart, в нём первая строка — заголовок, дальше «Подпись: 45 %». В презентации «## » начинает новый слайд, «# » — разделитель частей; список «- **Название** — пояснение» (2–6 пунктов) становится карточками, «- **45 %** — пояснение» — крупными цифрами, два-три «### » на слайде — колонками. Титульный слайд собирается из title и subtitle, в content его не пиши.`,
+    description: `Собрать настоящие файлы PDF, Word (docx), PowerPoint (pptx) и Excel (xlsx) и сохранить их на Диск. До ${MAX_DOCUMENTS} разных документов за вызов, каждый сразу в нескольких formats. Большие документы (больше 10 слайдов или 6000 знаков) делай по одному за вызов. content — Markdown на языке документа: заголовки, списки, таблицы, цитаты, **жирный**, ссылки, картинки ![подпись](/api/disk/ID) с Диска или из generate_image. Диаграмма: блок \`\`\`chart, в нём первая строка — заголовок, дальше «Подпись: 45 %». В презентации «## » начинает новый слайд, «# » — разделитель частей; список «- **Название** — пояснение» (2–6 пунктов) становится карточками, «- **45 %** — пояснение» — крупными цифрами, два-три «### » на слайде — колонками. Титульный слайд собирается из title и subtitle, в content его не пиши. Excel: каждый «## » с таблицей Markdown под ним — отдельный лист; числа, проценты и суммы с валютой становятся числами; формулы пиши как в Excel на английском: =SUM(B2:B9), первая строка листа — заголовки таблицы, если над ней нет текста.`,
     parameters: {
       type: "object",
       properties: {
@@ -24,7 +24,7 @@ export const DOCUMENTS_TOOL = {
             properties: {
               name: { type: "string", description: "Имя файла без расширения" },
               kind: { type: "string", enum: ["presentation", "document"] },
-              formats: { type: "array", items: { type: "string", enum: [...FORMATS] }, minItems: 1, maxItems: 3 },
+              formats: { type: "array", items: { type: "string", enum: [...FORMATS] }, minItems: 1, maxItems: 4 },
               title: { type: "string" },
               subtitle: { type: "string" },
               author: { type: "string", description: "Автор или дата, если нужны" },
@@ -74,9 +74,9 @@ export async function saveDocuments(
   for (const item of list.slice(0, MAX_DOCUMENTS)) {
     const row = (item && typeof item === "object" ? item : {}) as Record<string, unknown>;
     const title = line(row.title, 200) || line(row.name, 200);
-    const wanted = [row.formats, row.format].flat().map((value) => String(value ?? "").toLowerCase().replace(/^\./, "").replace(/^doc$|^word$/, "docx").replace(/^ppt$|^powerpoint$/, "pptx"));
+    const wanted = [row.formats, row.format].flat().map((value) => String(value ?? "").toLowerCase().replace(/^\./, "").replace(/^doc$|^word$/, "docx").replace(/^ppt$|^powerpoint$/, "pptx").replace(/^xls$|^excel$/, "xlsx"));
     const formats = FORMATS.filter((format) => wanted.includes(format));
-    const base = (line(row.name, 75) || title || "Документ").replace(/\.(?:pdf|docx?|pptx?)$/i, "").replace(/[/\\:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 60) || "Документ";
+    const base = (line(row.name, 75) || title || "Документ").replace(/\.(?:pdf|docx?|pptx?|xlsx?)$/i, "").replace(/[/\\:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 60) || "Документ";
     const content = typeof row.content === "string" ? row.content : "";
     if (!content.trim() || content.length > MAX_CONTENT) { files.push({ name: base, error: content ? "content длиннее 90 000 знаков, раздели на части" : "Нет content" }); continue; }
     const images = await loadPictures(userId, pictureSources(content));

@@ -60,7 +60,7 @@ import { applyChatReasoning, extractPieces, parseReasoningChoice, reasoningCapab
 import { formatSearch, searchWeb } from "@/lib/ai/search.server";
 import { isSearchEngine } from "@/lib/ai/search-engine";
 import { TASK_PLACEHOLDER } from "@/lib/ai/tasks/types";
-import { directAgentTask } from "@/lib/ai/tasks/intent";
+import { directAgentTask, moreThanLookup, searchQueries, wantsDocument } from "@/lib/ai/tasks/intent";
 import type { ChatFile, ChatPart, Source, Usage } from "@/lib/ai/types";
 
 type HeaderIn = { name?: string; value?: string };
@@ -998,14 +998,17 @@ async function inlineImage(url: string, signal: AbortSignal) {
 	}
 	return url;
 }
-async function generateImageForUser(userId: string, prompt: string, imageModel: unknown, signal: AbortSignal, size?: unknown): Promise<{ url?: string; error?: string }> {
+/** `busy` means that this generator is overloaded or down and another one may well work. */
+async function generateImageForUser(userId: string, prompt: string, imageModel: unknown, signal: AbortSignal, size?: unknown, again = false): Promise<{ url?: string; error?: string; busy?: boolean }> {
 	try {
 		const rate = await checkChatRate(`image:tool:${userId}`, 8);
 		if (rate !== 200) return { error: rate === 429 ? "Слишком много картинок. Подождите пару минут." : "Генерация временно недоступна." };
 		const room = await assertDiskRoom(userId);
 		if (room) return { error: room };
-		const limit = await enforceDailyLimit(userId);
-		if (limit.blocked) return { error: limit.message };
+		if (!again) {
+			const limit = await enforceDailyLimit(userId);
+			if (limit.blocked) return { error: limit.message };
+		}
 		const picked = await resolveBuiltinImageModel(imageModel);
 		if (!picked.exact) return { error: "Выбранная модель больше недоступна" };
 		if (!picked.apiKey) return { error: "Встроенная модель сейчас недоступна" };
@@ -1020,7 +1023,7 @@ async function generateImageForUser(userId: string, prompt: string, imageModel: 
 			else if (size === "portrait") payload.size = qwen ? "1024*1536" : "1024x1536";
 		}
 		const res = await publicFetch(endpoint, { method: "POST", headers, body: JSON.stringify(payload), signal }, { hops: 0, timeoutMs: IMAGE_WAIT });
-		if (!res.ok) return { error: upstreamErrorMessage(res.status, await res.text(), picked.apiKey) };
+		if (!res.ok) return { error: upstreamErrorMessage(res.status, await res.text(), picked.apiKey), busy: res.status === 402 || res.status === 429 || res.status >= 500 };
 		const parsed = await res.json();
 		const failed = extractError(parsed, picked.apiKey);
 		if (failed) return { error: sanitize(failed, picked.apiKey) };
@@ -1374,16 +1377,20 @@ async function handleChatRequest(request: Request, verified?: { mobileActorId: s
         const researchFollowup = !privateInput && !scenario && !selection && !quickImage && !quickDisk && !quickPage &&
           (body.researchFollowup === true || priorResearchReply)
           ? resolveResearchFollowup(messages, userAsk) : null;
-        const quickLookup = !forge && !scenario && !selection && !quickImage && !quickDisk && !quickPage
+        const lookupOnly = !forge && !scenario && !selection && !quickImage && !quickDisk && !quickPage
           ? (researchFollowup ? { lane: "web" as const, brief: researchFollowup.query, target: "" }
             : guardPublicSearchIntent(messages, userAsk, { privateInput })) : null;
+        // "Найди … и сделай …" is more than a search: the planner reads it, the plain search stays as a spare.
+        const quickLookup = lookupOnly && !researchFollowup && moreThanLookup(userAsk) ? null : lookupOnly;
         // A clear public lookup or explicit generation doesn't depend on a model
         // emitting the right protocol. Ambiguous requests still go to the planner.
         const firstParty: SemanticPlan | null = selection?.kind === "chosen"
           ? { lane: "image", brief: selection.prompt, target: selection.id } : quickImage ?? quickDisk ?? quickPage ?? quickLookup;
         // Several kinds of work in one request, or the agent named outright: no need to ask a router model.
-        const directJob = Boolean(actorUser && track && !verified && !forge && !scenario && !selection && kind === "builtin" &&
-          agent.autonomy === "auto" && body.agentTask !== false && directAgentTask(userAsk));
+        // A finished file is made only by the agent, so asking for one starts it in the careful mode too: there it asks before saving.
+        const fileJob = wantsDocument(userAsk);
+        const directJob = Boolean(actorUser && track && !verified && !forge && !scenario && !selection &&
+          body.agentTask !== false && (fileJob || (agent.autonomy === "auto" && directAgentTask(userAsk))));
         // The template can be read while the optional semantic planner runs;
         // it is fresh per turn and no tool authorization is changed.
         const engineeringPending = kind === "builtin" && !forge ? readEngineeringOverride().catch(() => {
@@ -1434,10 +1441,14 @@ async function handleChatRequest(request: Request, verified?: { mobileActorId: s
           } else if (routing.status === "ready") plan = routing.plan;
           else plannerUnavailable = true;
         }
+        if (lookupOnly && !quickLookup && !firstParty && plan.lane === "reply" && !directJob) {
+          plan = lookupOnly;
+          plannerUnavailable = false;
+        }
         // A long job leaves this request: it runs in the background and survives a restart of the site.
         const wantTask = body.agentTask === true || directJob || (plan.lane === "agent" && agent.autonomy === "auto" && body.agentTask !== false);
         if (plan.lane === "agent") plan = { lane: "reply", brief: "", target: "" };
-        if (wantTask && !verified && !forge && !scenario && kind === "builtin" && typeof lastUser?.content === "string") {
+        if (wantTask && !verified && !forge && !scenario && typeof lastUser?.content === "string") {
           if (!actorUser || !track) {
             if (body.agentTask === true) return replyImmediately(tx("Войдите в VVVion, чтобы дать агенту задание.", "Sign in to VVVion to give the agent a job.", "Агентке тапсырма беру үшін VVVion аккаунтына кіріңіз."));
           } else {
@@ -1446,8 +1457,9 @@ async function handleChatRequest(request: Request, verified?: { mobileActorId: s
             const task = await createTask({
               userId: actorUser, chatId: track.chatId, messageId: track.messageId, model: catalog?.name || model, lang, goal: lastUser.content,
               history: messages.slice(0, last).map((item) => ({ role: item.role, content: contentToText(item.content) })), privateInput,
+              ...(kind === "custom" ? { own: { url: targets[0]!.url, secret, headers: extraHeaderList(body.extraHeaders) } } : {}),
               options: {
-                autonomy: agent.autonomy, web: (agent.web || body.webSearch === true) && !explicitlyNoPublicSearch(userAsk), image: agent.image, files: agent.files,
+                autonomy: agent.autonomy, web: (agent.web || body.webSearch === true) && !explicitlyNoPublicSearch(userAsk), image: agent.image, files: agent.files || fileJob,
                 engine: typeof body.searchEngine === "string" ? body.searchEngine : "duck", imageModel: typeof body.imageModel === "string" ? body.imageModel : "",
                 timeZone: stickerZone, memory: memoryOn ? memoryText : "", style: [catalogPrompt || userPrompt, personaText].filter(Boolean).join("\n\n"),
               },
@@ -1535,14 +1547,22 @@ async function handleChatRequest(request: Request, verified?: { mobileActorId: s
           ? userAsk.slice(0, 180) : "";
         const rawQuery = autoSearch && explicit?.tool === "web_search" ? explicit.query : toolbarQuery;
         if (rawQuery) {
-          const result = agent.fallback ? await searchWithFallback(searchWeb, rawQuery, engine, signal, true) : await searchWeb(rawQuery, engine, signal);
-          sources = result.sources;
-          searchSummary = result.summary;
+          const look = (query: string) => agent.fallback ? searchWithFallback(searchWeb, query, engine, signal, true) : searchWeb(query, engine, signal);
+          // Several named sites or products get a query each; the first one is the question itself.
+          const [result, ...more] = await Promise.all(searchQueries(rawQuery, plan.queries).map((query, index) => index ? look(query).catch(() => null) : look(query)));
+          const lists = [result!.sources, ...more.map((item) => item?.sources ?? [])];
+          const merged: Source[] = [];
+          for (let at = 0; at < 8 && merged.length < 10; at += 1) for (const list of lists) {
+            const source = list[at];
+            if (source && merged.length < 10 && !merged.some((item) => item.url === source.url)) merged.push(source);
+          }
+          sources = merged;
+          searchSummary = merged.length ? { ...result!.summary, status: "found" } : result!.summary;
           sink.sources = sources;
           sink.search = searchSummary;
-          const note = formatSearch(sources, result.summary.query, result.summary.status === "unavailable");
+          const note = formatSearch(sources, result!.summary.query, !sources.length && result!.summary.status === "unavailable");
           if (note) searchNote = `${note}\n\nПоиск выполнен сервером. Используй эти результаты; не утверждай, что поиска не было. При необходимости можно искать дальше через web_search.`;
-          console.info("[search]", { requested: engine, status: result.summary.status, engines: result.summary.used, count: sources.length, ms: result.summary.durationMs, cached: Boolean(result.summary.cached), attempts: result.summary.attempts.map(({engine,status,ms}) => ({engine,status,ms})) });
+          console.info("[search]", { requested: engine, status: result!.summary.status, engines: result!.summary.used, count: sources.length, queries: lists.length, ms: result!.summary.durationMs, cached: Boolean(result!.summary.cached), attempts: result!.summary.attempts.map(({engine,status,ms}) => ({engine,status,ms})) });
         }
         const providerRouter = createProviderRouter(targets, (url, headers, body, signal, secret) => callChat(url, headers, applyChatReasoning(body, typeof body.model === "string" ? body.model : "", model, { choice: reasoningChoice, userText: userAsk, endpoint: url }), signal, secret), signal, undefined, { reasoning: reasoningOn && targets.some(target => reasoningCapability(target.model || model, model, target.url).kind !== "never"), nativeTools: kind === "custom" && typeof body.nativeTools === "boolean" ? body.nativeTools : undefined });
         const diskMutation = plan.lane === "disk_write" || scenario;
@@ -1620,6 +1640,7 @@ async function handleChatRequest(request: Request, verified?: { mobileActorId: s
             productHelpNote(userAsk, contentToText(messages.filter(message => message.role === "user").at(-2)?.content).slice(0, 2_000)),
             plannerUnavailable && !rawQuery ? "В этом запросе не удалось автоматически выбрать инструмент. Поиск и другие инструменты не запускались. Дай полезный ответ в пределах доступных данных; не выдумывай свежие цены, наличие, источник или выполненное действие. Если без проверки ответить нельзя, ясно скажи, что не смог подтвердить сведения именно в этом запросе. Не утверждай, что в чате вообще нет инструментов." : "",
             plan.lane === "study" ? STUDY_PROMPT : "",
+            fileJob && !actorUser ? "Пользователь просит готовый файл. Файлы собирает агент, он доступен после бесплатного входа. Скажи об этом одной фразой и сразу дай полное содержание будущего файла текстом." : "",
             plan.lane === "mcp" && !mcpEndpoints.length ? "Внешнее подключение MCP не доступно для этого запроса. Предложи открыть настройки MCP, включить нужное подключение или назвать его. Не заявляй, что вызвал MCP." : "",
             diskNeedsFile && wantDisk ? "Пользователь просит сохранение. Используй содержание текущего запроса и недавних реплик. Для обычной заметки вызови save_my_text с осмысленным именем .md; для нескольких файлов вызови save_files. Подтверди только то, что инструмент действительно сохранил." : "",
             (plan.lane === "disk_read" || plan.lane === "disk_write") && !wantDisk ? "Доступ к Диску выключен либо нет входа. Подскажи: Настройки ИИ-чата → ИИ-агент → Доступ к Диску и Мегадиску. Не утверждай, что читал, создал или изменил файл." : "",

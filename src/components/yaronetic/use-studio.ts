@@ -890,7 +890,7 @@ export function useStudio(
       const provider =
         providersRef.current.find((item) => item.id === activeProviderId) ?? providersRef.current[0];
       if (!provider) return;
-      const wantJob = !opts?.voice && !wantImage && !wantScenario && provider.kind === "builtin" && (opts?.job ?? opts?.reuseUser?.job) === true;
+      const wantJob = !opts?.voice && !wantImage && !wantScenario && (opts?.job ?? opts?.reuseUser?.job) === true;
       if (provider.kind === "custom") {
         if (!provider.baseUrl.trim()) {
           toast.error("Укажите Base URL в настройках");
