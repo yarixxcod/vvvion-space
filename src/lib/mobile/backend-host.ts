@@ -52,8 +52,9 @@ export function secureFirstPartyTransport(request: Request, expectedHost: string
 const MOBILE_READ_PATHS = new Set([
   "/apps/widgets", "/bank", "/config", "/disk", "/feed", "/me", "/models",
   "/play/books", "/services", "/shop", "/sync",
+  "/ai/chat", "/ai/chats", "/circle/file", "/circle/find", "/circle/link", "/circle/peek", "/circle/room", "/circle/rooms", "/circle/shelf",
 ]);
-const MOBILE_WRITE_PATHS = new Set(["/chat", "/chat/stop", "/connect/config", "/reply"]);
+const MOBILE_WRITE_PATHS = new Set(["/ai/act", "/chat", "/chat/stop", "/circle/act", "/circle/ask", "/circle/upload", "/connect/config", "/reply"]);
 const PREFIX = "/api/mobile/v1";
 const UUID_PATH = "[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}";
 const BOOK_COVER = new RegExp(`^/play/books/${UUID_PATH}/cover$`);
@@ -65,7 +66,7 @@ export function backendRouteAllowed(path: string, method: string) {
   if (method === "GET" || method === "HEAD") {
     return MOBILE_READ_PATHS.has(route) ||
       BOOK_COVER.test(route) ||
-      (method === "GET" && route === "/connect/status");
+      (method === "GET" && (route === "/connect/status" || route === "/circle/stream"));
   }
   return method === "POST" && (MOBILE_WRITE_PATHS.has(route) ||
     FEED_WRITE.test(route));

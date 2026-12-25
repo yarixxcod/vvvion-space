@@ -9,6 +9,7 @@ import { byteRange } from "@/lib/http/byte-range";
 import { storedBytesResponse } from "@/lib/http/db-blob";
 import { getSql, withTransaction, type Sql } from "@/lib/db";
 import { lockCirclePair, lockCircleSend } from "./circle-send-policy.server";
+import { isSelfRoom } from "./circle-self.server";
 import { assertActive } from "@/lib/social/access";
 import { grantAchievement } from "@/lib/social/achievements";
 
@@ -45,7 +46,8 @@ function isUuid(value: string): boolean {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 }
 
-const requireUser = createServerOnlyFn(async (request: Request): Promise<string | Response> => {
+const requireUser = createServerOnlyFn(async (request: Request, known?: string): Promise<string | Response> => {
+  if (known) return known;
   const { auth } = await import("@/lib/auth/server");
   // Use the normal cookie or Authorization header only, never URL credentials.
   const session = await auth.api.getSession({ headers: request.headers });
@@ -111,8 +113,9 @@ async function readMeta(id: string, sql?: Sql, lock = false): Promise<Meta | nul
   };
 }
 
-export async function handleCircleUpload(request: Request): Promise<Response> {
-  const userId = await requireUser(request);
+/** `known`: the person the mobile API has already checked. */
+export async function handleCircleUpload(request: Request, known?: string): Promise<Response> {
+  const userId = await requireUser(request, known);
   if (userId instanceof Response) return userId;
   let body: Record<string, unknown>;
   try {
@@ -225,13 +228,15 @@ async function finishUpload(userId: string, body: Record<string, unknown>): Prom
 
     const kind = await assertMember(initial.roomId, userId, sql);
     let peer: string | undefined;
+    let own = false;
     if (kind === "dm") {
       const peers = await sql<{ user_id: string }>`
         select user_id from room_members where room_id = ${initial.roomId} and user_id <> ${userId}
       `;
       peer = peers[0]?.user_id;
-      if (!peer) throw new Error("Переписка не найдена");
-      await lockCirclePair(sql, userId, peer);
+      own = !peer && await isSelfRoom(sql, initial.roomId, userId);
+      if (!peer && !own) throw new Error("Переписка не найдена");
+      if (peer) await lockCirclePair(sql, userId, peer);
     }
     // Same order as other message writes: pair, sender, room, then upload row.
     await lockCircleSend(sql, userId, { messages: 0, files: 0 });
@@ -248,7 +253,7 @@ async function finishUpload(userId: string, body: Record<string, unknown>): Prom
       if (attachTo && attachTo !== placed[0].message_id) throw new Error("Файл уже прикреплён к другому сообщению");
       return { type: "existing" as const, messageId: placed[0].message_id };
     }
-    if (kind === "dm" && (!peer || !(await isFriend(userId, peer, sql)))) {
+    if (kind === "dm" && !own && (!peer || !(await isFriend(userId, peer, sql)))) {
       throw new Error("Этот диалог доступен только друзьям");
     }
     await lockCircleSend(sql, userId, { messages: attachTo ? 0 : 1, files: 1 });
@@ -375,9 +380,9 @@ async function chunkBody(request: Request, id: string, name: string, mime: strin
   return new Response(stream, { status: 200, headers });
 }
 
-export async function readCircleFile(request: Request, id: string): Promise<Response> {
+export async function readCircleFile(request: Request, id: string, known?: string): Promise<Response> {
   if (!isUuid(id)) return json(404, { message: "Файл не найден" });
-  const userId = await requireUser(request);
+  const userId = await requireUser(request, known);
   if (userId instanceof Response) return userId;
   const sql = await getSql();
   // `data` (the base64 file) is NOT selected: HEAD / Range / chunked files never need it,

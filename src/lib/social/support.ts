@@ -1,4 +1,4 @@
-import { createServerFn } from "@tanstack/react-start";
+import { createServerFn, createServerOnlyFn } from "@tanstack/react-start";
 import { getSql, withTransaction, type Sql } from "@/lib/db";
 import { authMiddleware } from "@/lib/auth/middleware";
 import { assertActive, assertAdmin } from "@/lib/social/access";
@@ -235,6 +235,65 @@ export const listNotices = createServerFn({ method: "GET" })
     `;
   });
 
+type ReportInput = { targetType: ReturnType<typeof targetOf>; targetId: string; reason: ReturnType<typeof reasonOf>; comment: string };
+/** One way to report for the site and the mobile API. The caller has checked who is asking. */
+export const reportContent = createServerOnlyFn(async (userId: string, data: ReportInput) => {
+  await assertActive(userId);
+  const sql = await getSql();
+  const recent = await sql<{ n: number }>`
+    select count(*)::int as n from content_reports
+    where reporter_id = ${userId} and created_at > now() - interval '1 hour'
+  `;
+  const open = await sql<{ id: string }>`
+    select id from content_reports
+    where reporter_id = ${userId} and target_type = ${data.targetType} and target_id = ${data.targetId}
+      and status in ('new', 'open')
+    limit 1
+  `;
+  const blocked = reportAllowed(Number(recent[0]?.n ?? 0), open.length > 0);
+  if (blocked) throw new Error(blocked);
+  let authorId = "";
+  let snapshot = "";
+  if (data.targetType === "user") {
+    const rows = await sql<{ id: string; name: string | null }>`select id, name from "user" where id = ${data.targetId} limit 1`;
+    if (!rows[0]) throw new Error("Участник не найден");
+    authorId = rows[0].id;
+    snapshot = snapshotOf(rows[0].name || "Участник");
+  } else if (data.targetType === "post") {
+    const rows = await sql<{ id: string; user_id: string; body: string }>`
+      select id, user_id, body from posts where id = ${data.targetId} limit 1
+    `;
+    if (!rows[0]) throw new Error("Запись не найдена");
+    authorId = rows[0].user_id;
+    snapshot = snapshotOf(rows[0].body);
+  } else {
+    const rows = await sql<{ id: string; user_id: string; body: string }>`
+      select m.id, m.user_id, m.body
+      from room_messages m
+      join room_members r on r.room_id = m.room_id and r.user_id = ${userId}
+      where m.id = ${data.targetId}
+      limit 1
+    `;
+    if (!rows[0]) throw new Error("Сообщение не найдено");
+    authorId = rows[0].user_id;
+    snapshot = snapshotOf(rows[0].body);
+  }
+  if (authorId === userId) throw new Error("На себя пожаловаться нельзя");
+  const priority = data.reason === "threat" || data.reason === "fraud" ? "high" : "normal";
+  const id = crypto.randomUUID();
+  try {
+    await sql`
+      insert into content_reports (id, reporter_id, target_type, target_id, author_id, reason, comment, snapshot, priority)
+      values (${id}, ${userId}, ${data.targetType}, ${data.targetId}, ${authorId}, ${data.reason}, ${data.comment}, ${snapshot}, ${priority})
+    `;
+  } catch (err) {
+    if (isUniqueViolation(err)) throw new Error("Вы уже отправили жалобу на это");
+    throw err;
+  }
+  await logEvent(sql, userId, "report", id, data.targetType);
+  return { id };
+});
+
 export const fileReport = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: unknown) => {
@@ -247,62 +306,7 @@ export const fileReport = createServerFn({ method: "POST" })
       comment: clipText(raw.comment, 500),
     };
   })
-  .handler(async ({ context, data }) => {
-    await assertActive(context.userId);
-    const sql = await getSql();
-    const recent = await sql<{ n: number }>`
-      select count(*)::int as n from content_reports
-      where reporter_id = ${context.userId} and created_at > now() - interval '1 hour'
-    `;
-    const open = await sql<{ id: string }>`
-      select id from content_reports
-      where reporter_id = ${context.userId} and target_type = ${data.targetType} and target_id = ${data.targetId}
-        and status in ('new', 'open')
-      limit 1
-    `;
-    const blocked = reportAllowed(Number(recent[0]?.n ?? 0), open.length > 0);
-    if (blocked) throw new Error(blocked);
-    let authorId = "";
-    let snapshot = "";
-    if (data.targetType === "user") {
-      const rows = await sql<{ id: string; name: string | null }>`select id, name from "user" where id = ${data.targetId} limit 1`;
-      if (!rows[0]) throw new Error("Участник не найден");
-      authorId = rows[0].id;
-      snapshot = snapshotOf(rows[0].name || "Участник");
-    } else if (data.targetType === "post") {
-      const rows = await sql<{ id: string; user_id: string; body: string }>`
-        select id, user_id, body from posts where id = ${data.targetId} limit 1
-      `;
-      if (!rows[0]) throw new Error("Запись не найдена");
-      authorId = rows[0].user_id;
-      snapshot = snapshotOf(rows[0].body);
-    } else {
-      const rows = await sql<{ id: string; user_id: string; body: string }>`
-        select m.id, m.user_id, m.body
-        from room_messages m
-        join room_members r on r.room_id = m.room_id and r.user_id = ${context.userId}
-        where m.id = ${data.targetId}
-        limit 1
-      `;
-      if (!rows[0]) throw new Error("Сообщение не найдено");
-      authorId = rows[0].user_id;
-      snapshot = snapshotOf(rows[0].body);
-    }
-    if (authorId === context.userId) throw new Error("На себя пожаловаться нельзя");
-    const priority = data.reason === "threat" || data.reason === "fraud" ? "high" : "normal";
-    const id = crypto.randomUUID();
-    try {
-      await sql`
-        insert into content_reports (id, reporter_id, target_type, target_id, author_id, reason, comment, snapshot, priority)
-        values (${id}, ${context.userId}, ${data.targetType}, ${data.targetId}, ${authorId}, ${data.reason}, ${data.comment}, ${snapshot}, ${priority})
-      `;
-    } catch (err) {
-      if (isUniqueViolation(err)) throw new Error("Вы уже отправили жалобу на это");
-      throw err;
-    }
-    await logEvent(sql, context.userId, "report", id, data.targetType);
-    return { id };
-  });
+  .handler(({ context, data }) => reportContent(context.userId, data));
 
 export const listMySanctions = createServerFn({ method: "GET" })
   .middleware([authMiddleware])

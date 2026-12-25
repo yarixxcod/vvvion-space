@@ -36,6 +36,7 @@ test("Circle pages preserve recent files, safely acknowledge writes, and keep pe
   const messenger = load("src/lib/social/messenger.ts", (id) => {
     if (id === "@/lib/db") return db;
     if (id === "./circle-send-policy.server") return sends;
+    if (id === "./circle-self.server") return load("src/lib/social/circle-self.server.ts", require);
     if (id === "@/lib/auth/middleware") return {};
     if (id === "@/lib/social/access") return { assertActive: async () => {} };
     if (id === "@/lib/social/achievements") return { grantAchievement: async () => {} };
@@ -116,6 +117,22 @@ test("Circle pages preserve recent files, safely acknowledge writes, and keep pe
   assert.equal(sent.createdAt, posted.createdAt);
   assert.deepEqual(posted.replyTo, { id: "m-129", body: "x129", name: "Bob" });
   assert.equal(posted.files.length, 1);
+
+  // The private room: opened once, writable, shown under its own name, never "online".
+  const own = await Promise.all([messenger.openDm("alice"), messenger.openDm("alice")]);
+  assert.equal(own[0].id, own[1].id);
+  await messenger.sendRoomMessage({ roomId: own[0].id, body: "заметка" });
+  await sql`insert into circle_presence(user_id, seen_at) values ('bob', now())`;
+  const rooms = await messenger.listRooms();
+  const saved = rooms.find((room) => room.saved);
+  assert.deepEqual([saved.id, saved.title, saved.preview, saved.mine, saved.online, saved.peerId], [own[0].id, "Избранное", "заметка", true, false, null]);
+  assert.equal(rooms.filter((room) => room.saved).length, 1);
+  assert.equal(rooms.find((room) => room.id === dmId).online, true);
+  assert.equal(rooms.find((room) => room.id === "group").files, true);
+  caller = "bob";
+  await assert.rejects(messenger.sendRoomMessage({ roomId: own[0].id, body: "чужое" }), /не найдена/);
+  assert.equal((await messenger.listRooms()).some((room) => room.saved), false);
+  caller = "alice";
 
   await sql`insert into circle_blocks (blocker_id, blocked_id) values ('bob','alice')`;
   await assert.rejects(messenger.openDm("bob"), /друзья/);

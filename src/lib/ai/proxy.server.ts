@@ -136,6 +136,8 @@ function rememberStop(userId: string, chatId: string) {
 	const run = chatRuns.get(key);
 	if (run) run.abort();
 }
+/** Stops a saved answer from outside the page, such as the native app. */
+export function stopChatRun(userId: string, chatId: string) { rememberStop(userId, chatId); }
 function takeStop(userId: string, chatId: string) {
 	const key = chatRunKey(userId, chatId);
 	const exp = chatStops.get(key);

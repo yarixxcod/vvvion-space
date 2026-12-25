@@ -1,0 +1,141 @@
+import { asCloudChat, finishCloudReply, persistCloudChat } from "@/lib/ai/cloud";
+import { documentText } from "@/lib/files/document-text";
+import { getSql } from "@/lib/db";
+import type { Chat, ChatFile, ChatMessage, ChatPart } from "@/lib/ai/types";
+import { mobileError } from "./http.server";
+
+const CHAT_ID = /^[A-Za-z0-9-]{8,80}$/;
+const FILE_TEXT = 12_000;
+const idOf = (value: unknown) => typeof value === "string" && CHAT_ID.test(value) ? value : mobileError(404, "Диалог не найден");
+
+/** The list of conversations without their texts: a phone opens one at a time. */
+export async function aiChats(userId: string) {
+  const sql = await getSql();
+  const rows = await sql<{ id: string; title: string; unread: boolean | null; at: string; preview: string | null; live: boolean }>`
+    select c.id, c.title, c.unread, (extract(epoch from c.updated_at) * 1000)::bigint::text as at,
+      left(regexp_replace(coalesce(last.e->>'content', ''), '\\s+', ' ', 'g'), 140) as preview,
+      coalesce(last.e->>'live' = 'true', false) and c.updated_at > now() - interval '5 minutes' as live
+    from saved_chats c
+    left join lateral (
+      select t.e from jsonb_array_elements(case jsonb_typeof(c.messages) when 'array' then c.messages when 'string' then (c.messages #>> '{}')::jsonb else '[]'::jsonb end)
+        with ordinality as t(e, i) order by t.i desc limit 1
+    ) last on true
+    where c.user_id = ${userId} order by c.updated_at desc limit 80
+  `;
+  return { chats: rows.map((row) => ({ id: row.id, title: row.title, preview: row.preview ?? "", at: Number(row.at), unread: row.unread === true, live: row.live })) };
+}
+
+async function readChat(userId: string, id: string): Promise<Chat | null> {
+  const sql = await getSql();
+  const [row] = await sql<{ title: string; messages: unknown; created: number | string; updated: number | string }>`
+    select title, messages, extract(epoch from created_at) * 1000 as created, extract(epoch from updated_at) * 1000 as updated
+    from saved_chats where id = ${id} and user_id = ${userId}
+  `;
+  return row ? asCloudChat({ id, title: row.title, createdAt: Math.round(Number(row.created)), updatedAt: Math.round(Number(row.updated)),
+    messages: typeof row.messages === "string" ? JSON.parse(row.messages) : row.messages }) : null;
+}
+
+/** One conversation. Heavy inline pictures stay out: a phone asks for them by address. */
+export async function aiChat(userId: string, query: URLSearchParams) {
+  const chat = await readChat(userId, idOf(query.get("id")));
+  if (!chat) return mobileError(404, "Диалог не найден");
+  const sql = await getSql();
+  await sql`update saved_chats set unread = false where id = ${chat.id} and user_id = ${userId} and unread`;
+  return {
+    id: chat.id, title: chat.title, at: chat.updatedAt,
+    messages: chat.messages.slice(-200).map((item) => ({
+      id: item.id, role: item.role, text: item.content, at: item.createdAt,
+      ...(item.model ? { model: item.model, modelLabel: item.modelLabel ?? item.model } : {}),
+      ...(item.error ? { error: item.error } : {}), ...(item.live ? { live: true } : {}), ...(item.stopped ? { stopped: true } : {}),
+      ...(item.imageUrl && !item.imageUrl.startsWith("data:") ? { imageUrl: item.imageUrl } : {}),
+      ...(item.sources?.length ? { sources: item.sources.map(({ title, url }) => ({ title, url })) } : {}),
+      ...(item.steps?.length ? { steps: item.steps } : {}), ...(item.taskId ? { taskId: item.taskId } : {}),
+      ...(item.files?.length ? { files: item.files.map(({ id, name, mime, kind, size, url, dataUrl }) => ({ id, name, mime, kind, size, url, ...(dataUrl && dataUrl.length < 60_000 ? { thumb: dataUrl } : {}) })) } : {}),
+    })),
+  };
+}
+
+export async function aiAct(userId: string, body: Record<string, unknown>) {
+  const sql = await getSql();
+  if (body.action === "clear") {
+    await sql`delete from saved_chats where user_id = ${userId}`;
+    await sql`delete from agent_tasks where user_id = ${userId}`;
+    return { ok: true };
+  }
+  const id = idOf(body.chatId);
+  if (body.action === "delete") {
+    await sql`delete from saved_chats where id = ${id} and user_id = ${userId}`;
+    await sql`delete from agent_tasks where chat_id = ${id} and user_id = ${userId}`;
+    return { ok: true };
+  }
+  if (body.action === "rename") {
+    const title = typeof body.title === "string" ? body.title.trim().slice(0, 80) : "";
+    if (!title) mobileError(400, "Введите название");
+    const changed = await sql`update saved_chats set title = ${title}, updated_at = updated_at + interval '1 millisecond' where id = ${id} and user_id = ${userId} returning id`;
+    return changed.length ? { ok: true } : mobileError(404, "Диалог не найден");
+  }
+  return mobileError(400, "Действие не найдено");
+}
+
+type Input = { model: string; messages: { role: "user" | "assistant"; content: string }[]; chatId?: string; images?: string[]; files?: string[]; save?: true };
+
+async function attached(userId: string, ids: string[]): Promise<{ files: ChatFile[]; notes: string[] }> {
+  const files: ChatFile[] = [];
+  const notes: string[] = [];
+  const sql = await getSql();
+  for (const id of ids) {
+    const [meta] = await sql<{ name: string; mime: string; size: number }>`
+      select name, mime, size from file_uploads where id = ${id} and user_id = ${userId} and room_id = 'chat' and received = size
+    `;
+    if (!meta) throw new Error("Файл не найден. Приложите его ещё раз");
+    const url = `/api/circle-file/${id}`;
+    if (Number(meta.size) > 12_000_000) {
+      files.push({ id, name: meta.name, mime: meta.mime, kind: "file", size: Number(meta.size), url });
+      notes.push(`Приложен файл «${meta.name}», он больше 12 МБ и не прочитан.`);
+      continue;
+    }
+    const parts = await sql<{ data: string }>`select data from file_chunks where id = ${id} order by idx`;
+    const bytes = Buffer.concat(parts.map((part) => Buffer.from(part.data, "base64")));
+    const plain = !bytes.subarray(0, 4_000).includes(0) && !/^(?:application\/pdf|image|audio|video)/.test(meta.mime);
+    const read = plain ? { text: bytes.toString("utf8") } : documentText(meta.name, bytes, meta.mime);
+    const text = read.text.trim();
+    files.push({ id, name: meta.name, mime: meta.mime, kind: text ? "text" : "file", size: Number(meta.size), url, ...(text ? { text: text.slice(0, 8_000) } : {}) });
+    notes.push(text ? `Файл «${meta.name}»:\n${text.slice(0, FILE_TEXT)}` : `Приложен файл «${meta.name}». ${"problem" in read && read.problem ? read.problem : "Его текст не прочитан."}`);
+  }
+  return { files, notes };
+}
+
+/** Prepares a question from the phone: reads its files, adds its pictures and, when asked, stores both sides in the account. */
+export async function openTurn(userId: string, input: Input, messageId: string): Promise<{ saved: boolean; messages: { role: string; content: string | ChatPart[] }[] }> {
+  const question = input.messages.at(-1)!;
+  const { files, notes } = await attached(userId, input.files ?? []);
+  const words = [question.content, ...notes].join("\n\n").slice(0, 24_000);
+  const content: string | ChatPart[] = input.images?.length
+    ? [{ type: "text", text: words }, ...input.images.map((url) => ({ type: "image_url" as const, image_url: { url } }))]
+    : words;
+  const messages = [...input.messages.slice(0, -1), { role: "user", content }];
+  if (!input.save || !input.chatId) return { saved: false, messages };
+  const now = Date.now();
+  const stored = await readChat(userId, input.chatId);
+  const sql = await getSql();
+  if (!stored && (await sql`select 1 from saved_chats where id = ${input.chatId}`).length) throw new Error("Диалог не найден");
+  const [label] = await sql<{ label: string }>`select coalesce(nullif(display_name, ''), name) as label from catalog_models where name = ${input.model}`;
+  const pictures: ChatFile[] = (input.images ?? []).map((dataUrl, index) => ({ id: `${messageId}-i${index}`, name: `photo-${index + 1}.jpg`, mime: "image/jpeg", kind: "image", ...(dataUrl.length < 180_000 ? { dataUrl } : {}) }));
+  const asked: ChatMessage = { id: crypto.randomUUID(), role: "user", content: question.content, createdAt: now, ...(files.length + pictures.length ? { files: [...pictures, ...files] } : {}) };
+  const reply: ChatMessage = { id: messageId, role: "assistant", content: "", createdAt: now + 1, model: input.model, live: true, ...(label ? { modelLabel: label.label } : {}) };
+  // Asking again replaces the last answer instead of repeating the question.
+  const before = stored?.messages ?? [];
+  const again = before.at(-1)?.role === "assistant" && before.at(-2)?.role === "user" && before.at(-2)!.content === question.content &&
+    input.messages.length > 0 && !(input.files?.length || input.images?.length) && Boolean(before.at(-1)!.error || before.at(-1)!.stopped);
+  const chat: Chat = {
+    id: input.chatId, title: stored?.title ?? (question.content.replace(/\s+/g, " ").trim().slice(0, 60) || "Новый диалог"),
+    createdAt: stored?.createdAt ?? now, updatedAt: Math.max(now, (stored?.updatedAt ?? 0) + 1),
+    messages: [...(again ? before.slice(0, -2) : before), asked, reply],
+  };
+  const kept = await persistCloudChat(userId, asCloudChat(chat));
+  return { saved: kept.ok, messages };
+}
+
+export async function failTurn(userId: string, chatId: string, messageId: string, error: string) {
+  await finishCloudReply(userId, chatId, messageId, { content: "", error, sync: 2_000_000_000 }).catch(() => undefined);
+}

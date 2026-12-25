@@ -52,6 +52,13 @@ function chatFixture({ gate, chunk, tick } = {}) {
       mobileMutationAllowed: req => req.headers.get("origin") === "https://vvvion.space" && req.headers.get("x-vvvion-app") === "1",
     },
     "./chat-stream.ts": { adaptChatStream, MobileReplay },
+    "./ai.server": {
+      openTurn: async (userId, input, messageId) => {
+        if (input.files) throw new Error("Файл не найден. Приложите его ещё раз");
+        return { saved: Boolean(input.save), messages: [{ role: "user", content: `${userId}:${messageId}:${input.images?.length ?? 0}` }] };
+      },
+      failTurn: async () => undefined,
+    },
   };
   new Function("require", "exports", code)(name => {
     if (!(name in deps)) throw new Error(name);
@@ -170,4 +177,26 @@ test("mobile chat rejects an invalid origin, missing write key and custom/unsafe
   assert.equal((await fixture.mobileChat(req("example-key",{body:{...sample,kind:"custom"}}))).status, 400);
   assert.equal((await fixture.mobileChat(req("example-key",{body:{...sample,mode:"stop"}}))).status, 400);
   assert.equal(fixture.requests(), 0);
+});
+
+test("a saved question reaches the model once with its own chat, and pictures need an account", async () => {
+  const chat = chatFixture();
+  const picture = "data:image/jpeg;base64,/9j/4AAQ";
+  const saved = await chat.mobileChat(req("saved-turn-0001", { body: { ...sample, save: true, images: [picture], messageId: "answer-0001" } }));
+  assert.match(await saved.text(), /"done":true/);
+  const { body } = chat.actual();
+  assert.deepEqual(body.track, { chatId: "fixture-chat", messageId: "answer-0001" });
+  assert.equal(body.messages[0].content, "alice:answer-0001:1");
+
+  const plain = await chat.mobileChat(req("plain-turn-0001"));
+  await plain.text();
+  assert.equal(chat.actual().body.track, undefined);
+
+  const before = chat.requests();
+  const missing = await chat.mobileChat(req("lost-file-00001", { body: { ...sample, files: ["e9a8316c-57a9-4862-94b2-c79c5cc71683"] } }));
+  assert.match(await missing.text(), /Файл не найден/);
+  assert.equal(chat.requests(), before);
+  for (const bad of [{ images: ["https://example.com/a.jpg"] }, { images: Array(5).fill(picture) }, { files: ["../secret"] }]) {
+    assert.equal((await chat.mobileChat(req("bad-turn-00001", { body: { ...sample, ...bad } }))).status, 400);
+  }
 });

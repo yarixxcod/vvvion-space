@@ -1,5 +1,5 @@
 import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
-import { handleChat } from "@/lib/ai/proxy.server";
+import { handleChat, stopChatRun } from "@/lib/ai/proxy.server";
 import { checkChatRate } from "@/lib/ai/chat-rate.server";
 import { ACCOUNT_REQUIRED_MESSAGE } from "@/lib/ai/guest-limit";
 import { getSql } from "@/lib/db";
@@ -7,6 +7,7 @@ import { clientAddress } from "@/lib/mirror-identity.server";
 import { assertActive } from "@/lib/social/access";
 import { mobileActor, mobileErrorReply, mobileJson, mobileMutationAllowed } from "./http.server";
 import { adaptChatStream, MobileReplay } from "./chat-stream.ts";
+import { failTurn, openTurn } from "./ai.server";
 
 const GUEST = "__Host-vvvion_mobile_guest";
 const QUOTA = "vvvion_guest";
@@ -16,6 +17,9 @@ const GUEST_TOKEN = /^[a-f0-9]{48}$/;
 const KEY = /^[A-Za-z0-9._:-]{8,128}$/;
 const MODEL = /^[A-Za-z0-9._:/-]{1,120}$/;
 const MAX_BODY_BYTES = 320_000;
+/** Pictures travel inside the request. The phone makes them smaller first. */
+const MAX_IMAGE_BODY_BYTES = 3_400_000;
+const IMAGE = /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
 const MAX_RUNS = 42;
 const MAX_ACTIVE = 16;
 const MAX_OWNER_ACTIVE = 3;
@@ -32,6 +36,12 @@ type ChatInput = {
   agent?: { autonomy: "auto" | "ask"; web: boolean; image: boolean; files: boolean; fallback?: boolean };
   webSearch?: true;
   searchEngine?: "tinyfish" | "duck" | "freeserp";
+  /** Pictures for the last question. */
+  images?: string[];
+  /** Files uploaded with /circle/upload (scope "chat"): the server reads their text. */
+  files?: string[];
+  /** Keep the conversation in the account, so the site and other devices show it. */
+  save?: true;
 };
 
 type Scope = { digest: string; userId: string | null; guestQuota?: string; cookies: string[] };
@@ -42,6 +52,8 @@ type Run = {
   chatId?: string;
   messageId: string;
   stop: AbortController;
+  /** The account whose saved chat receives this answer. */
+  savedFor?: string;
   finishedAt?: number;
 };
 
@@ -96,7 +108,9 @@ async function scopeFor(request: Request, createGuest: boolean): Promise<Scope |
 
 async function bodyJson(request: Request): Promise<unknown> {
   if (!/^application\/json(?:\s*;|$)/i.test(request.headers.get("content-type") || "")) return null;
-  if (Number(request.headers.get("content-length")) > MAX_BODY_BYTES) return null;
+  // Only an account may send pictures; the token itself is checked before anything starts.
+  const cap = /^Bearer \S/i.test(request.headers.get("authorization") ?? "") ? MAX_IMAGE_BODY_BYTES : MAX_BODY_BYTES;
+  if (Number(request.headers.get("content-length")) > cap) return null;
   const reader = request.body?.getReader();
   if (!reader) return null;
   const chunks: Uint8Array[] = [];
@@ -106,7 +120,7 @@ async function bodyJson(request: Request): Promise<unknown> {
       const part = await reader.read();
       if (part.done) return JSON.parse(utf.decode(Buffer.concat(chunks, size)));
       size += part.value.byteLength;
-      if (size > MAX_BODY_BYTES) return null;
+      if (size > cap) return null;
       chunks.push(part.value);
     }
   } catch { return null; }
@@ -135,6 +149,10 @@ function parseChat(raw: unknown): ChatInput | null {
   const agent = rawAgent as Record<string, unknown> | undefined;
   if (agent && ((agent.autonomy != null && agent.autonomy !== "auto" && agent.autonomy !== "ask") ||
     [agent.web, agent.image, agent.files, agent.fallback].some(value => value != null && typeof value !== "boolean"))) return null;
+  const images = row.images ?? [];
+  const files = row.files ?? [];
+  if (!Array.isArray(images) || images.length > 4 || images.some((item) => typeof item !== "string" || item.length > 1_500_000 || !IMAGE.test(item))) return null;
+  if (!Array.isArray(files) || files.length > 6 || files.some((item) => typeof item !== "string" || !UUID.test(item))) return null;
   const engine = row.searchEngine;
   if (engine != null && engine !== "tinyfish" && engine !== "duck" && engine !== "freeserp") return null;
   return {
@@ -147,6 +165,10 @@ function parseChat(raw: unknown): ChatInput | null {
       image: agent.image !== false, files: agent.files === true, fallback: agent.fallback === true } : undefined,
     webSearch: row.webSearch === true ? true : undefined,
     searchEngine: engine ?? undefined,
+    // Absent when unused: the fingerprint of an ordinary request stays the same.
+    ...(images.length ? { images: images as string[] } : {}),
+    ...(files.length ? { files: files as string[] } : {}),
+    ...(row.save === true && typeof chatId === "string" ? { save: true as const } : {}),
   };
 }
 
@@ -225,8 +247,20 @@ async function produce(run: Run, input: ChatInput, request: Request, scope: Scop
   headers.delete("last-event-id");
   headers.delete("idempotency-key");
   if (scope.guestQuota) headers.set("cookie", `${QUOTA}=${scope.guestQuota}`);
+  let turn: Awaited<ReturnType<typeof openTurn>> | null = null;
+  try {
+    if (scope.userId && (input.save || input.images || input.files)) turn = await openTurn(scope.userId, input, messageId);
+  } catch (error) {
+    run.replay.write({ event: "error", data: { code: "bad_request", message: error instanceof Error && /^[А-ЯЁ]/.test(error.message) ? error.message.slice(0, 180) : "Не удалось подготовить вопрос." } });
+    run.replay.finish(messageId, false);
+    run.finishedAt = Date.now();
+    if (run.chatId && activeChats.get(run.owner + ":" + run.chatId) === run) activeChats.delete(run.owner + ":" + run.chatId);
+    return;
+  }
+  if (turn?.saved) run.savedFor = scope.userId!;
   const body = JSON.stringify({
-    kind: "builtin", mode: "chat", model: input.model, messages: input.messages,
+    kind: "builtin", mode: "chat", model: input.model, messages: turn?.messages ?? input.messages,
+    ...(turn?.saved ? { track: { chatId: input.chatId, messageId } } : {}),
     timeZone: input.timeZone, webSearch: input.webSearch, searchEngine: input.searchEngine,
     agent: {
       autonomy: input.agent?.autonomy ?? "auto",
@@ -247,6 +281,7 @@ async function produce(run: Run, input: ChatInput, request: Request, scope: Scop
         if (payload?.code === "account_required") denied = { code: "forbidden", message: ACCOUNT_REQUIRED_MESSAGE };
       } else void answer.body?.cancel().catch(() => undefined);
       if (!run.stop.signal.aborted) run.replay.write({ event: "error", data: denied });
+      if (turn?.saved && scope.userId) await failTurn(scope.userId, input.chatId!, messageId, denied.message);
     } else {
       const complete = await adaptChatStream(answer.body, frame => run.replay.write(frame), signal);
       if (!complete && !run.stop.signal.aborted) run.replay.write({ event: "error", data: errorText(503) });
@@ -349,6 +384,7 @@ export async function mobileChatStop(request: Request) {
     const receipt = await claim(scope.digest, hash(key), "stop", await ownerDigest("stop-request:" + chatId));
     if (receipt === "conflict") return mobileErrorReply(request, 409, "Этот ключ уже использован для другого запроса.");
     if (receipt === "claimed" && target) {
+      if (target.savedFor) stopChatRun(target.savedFor, chatId);
       target.stop.abort();
       target.replay.finish(target.messageId, true);
     }

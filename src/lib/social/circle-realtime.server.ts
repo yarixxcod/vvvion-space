@@ -88,19 +88,20 @@ async function sample() {
 
 const noCache = { "Cache-Control": "private, no-store, no-transform" };
 
-export async function handleCircleStream(request: Request): Promise<Response> {
+/** `known`: the person the mobile API has already checked. */
+export async function handleCircleStream(request: Request, known?: string): Promise<Response> {
   const empty = (status: number) => new Response(null, { status, headers: noCache });
   const url = new URL(request.url);
   const site = request.headers.get("sec-fetch-site");
   const origin = request.headers.get("origin");
-  if ((site && site !== "same-origin") || (origin && origin !== url.origin)) return empty(403);
+  if (!known && ((site && site !== "same-origin") || (origin && origin !== url.origin))) return empty(403);
   if (!request.headers.get("accept")?.includes("text/event-stream")) return empty(406);
   if (process.env.VVVION_DISABLE_CIRCLE_STREAM === "1" ||
       subscribers.size >= MAX_STREAMS) return empty(503);
   const room = url.searchParams.get("room") ?? "";
   if (!room || room.length > 128 || /[\s"'<>]/.test(room)) return empty(404);
   try {
-    const user = await getSessionUser();
+    const user = known ? { id: known } : await getSessionUser();
     if (!user) return empty(401);
     try { await assertActive(user.id); } catch { return empty(403); }
     const sql = await getSql();

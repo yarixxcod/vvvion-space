@@ -4,6 +4,7 @@ import type { CircleReaction, CircleReactionCount } from "./circle-reactions";
 import { setMessageLike } from "./message-likes-core";
 import { retryCircleBlobGc } from "./circle-blob-gc.server";
 import { lockCirclePair, lockCircleSend } from "./circle-send-policy.server";
+import { isSelfRoom } from "./circle-self.server";
 
 type RoomKind = "dm" | "group";
 type GroupAction = { action: "rename"; title: string } | { action: "add" | "remove" | "transfer"; personId: string };
@@ -45,20 +46,20 @@ async function memberRoom(sql: Sql, roomId: string, userId: string) {
   return room;
 }
 
+/** Null in the private room of the reader: there is nobody else in it. */
 async function dmPeer(sql: Sql, roomId: string, userId: string) {
   const [peer] = await sql<{ user_id: string }>`
     select user_id from room_members where room_id = ${roomId} and user_id <> ${userId}
     limit 1
   `;
-  if (!peer) throw new Error("Переписка не найдена");
-  return peer.user_id;
+  if (!peer && !(await isSelfRoom(sql, roomId, userId))) throw new Error("Переписка не найдена");
+  return peer?.user_id ?? null;
 }
 
 async function requireVisibleRoom(sql: Sql, roomId: string, userId: string) {
   const room = await memberRoom(sql, roomId, userId);
-  if (room.kind === "dm" && await circleHasBlock(sql, userId, await dmPeer(sql, roomId, userId))) {
-    throw new Error("Переписка не найдена");
-  }
+  const peer = room.kind === "dm" ? await dmPeer(sql, roomId, userId) : null;
+  if (peer && await circleHasBlock(sql, userId, peer)) throw new Error("Переписка не найдена");
   return room;
 }
 
@@ -123,8 +124,10 @@ export async function changeRoomMessage(
 async function requireCircleReactionMessage(sql: Sql, userId: string, data: { roomId: string; messageId: string }) {
   if ((await readMemberRoom(sql, data.roomId, userId)).kind === "dm") {
     const peer = await dmPeer(sql, data.roomId, userId);
-    await lockCirclePair(sql, userId, peer);
-    await requireContact(sql, userId, peer);
+    if (peer) {
+      await lockCirclePair(sql, userId, peer);
+      await requireContact(sql, userId, peer);
+    }
   }
   await requireVisibleRoom(sql, data.roomId, userId);
   const [message] = await sql`
@@ -182,7 +185,8 @@ export async function forwardRoomText(userId: string, roomId: string, messageId:
     const ids = [...new Set([roomId, toRoomId])].sort();
     const peers = new Map<string, string>();
     for (const id of ids) {
-      if ((await readMemberRoom(sql, id, userId)).kind === "dm") peers.set(id, await dmPeer(sql, id, userId));
+      const peer = (await readMemberRoom(sql, id, userId)).kind === "dm" ? await dmPeer(sql, id, userId) : null;
+      if (peer) peers.set(id, peer);
     }
     const lockKeys = [...new Set(peers.values())].sort();
     for (const peer of lockKeys) await lockCirclePair(sql, userId, peer);

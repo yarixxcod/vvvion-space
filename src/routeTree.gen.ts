@@ -109,6 +109,20 @@ import { Route as ApiMobileV1FeedRouteRouteImport } from './routes/api/mobile/v1
 import { Route as ApiMobileV1MeRouteImport } from './routes/api/mobile/v1/me'
 import { Route as ApiMobileV1ModelsRouteImport } from './routes/api/mobile/v1/models'
 import { Route as ApiMobileV1ReplyRouteImport } from './routes/api/mobile/v1/reply'
+import { Route as ApiMobileV1CircleRoomsRouteImport } from './routes/api/mobile/v1/circle/rooms'
+import { Route as ApiMobileV1CircleRoomRouteImport } from './routes/api/mobile/v1/circle/room'
+import { Route as ApiMobileV1CircleFindRouteImport } from './routes/api/mobile/v1/circle/find'
+import { Route as ApiMobileV1CircleShelfRouteImport } from './routes/api/mobile/v1/circle/shelf'
+import { Route as ApiMobileV1CirclePeekRouteImport } from './routes/api/mobile/v1/circle/peek'
+import { Route as ApiMobileV1CircleLinkRouteImport } from './routes/api/mobile/v1/circle/link'
+import { Route as ApiMobileV1CircleStreamRouteImport } from './routes/api/mobile/v1/circle/stream'
+import { Route as ApiMobileV1CircleFileRouteImport } from './routes/api/mobile/v1/circle/file'
+import { Route as ApiMobileV1CircleActRouteImport } from './routes/api/mobile/v1/circle/act'
+import { Route as ApiMobileV1CircleAskRouteImport } from './routes/api/mobile/v1/circle/ask'
+import { Route as ApiMobileV1CircleUploadRouteImport } from './routes/api/mobile/v1/circle/upload'
+import { Route as ApiMobileV1AiChatsRouteImport } from './routes/api/mobile/v1/ai/chats'
+import { Route as ApiMobileV1AiChatRouteImport } from './routes/api/mobile/v1/ai/chat'
+import { Route as ApiMobileV1AiActRouteImport } from './routes/api/mobile/v1/ai/act'
 import { Route as ApiMobileV1ServicesRouteImport } from './routes/api/mobile/v1/services'
 import { Route as ApiMobileV1ShopRouteImport } from './routes/api/mobile/v1/shop'
 import { Route as ApiMobileV1SyncRouteImport } from './routes/api/mobile/v1/sync'
@@ -633,6 +647,76 @@ const ApiMobileV1ReplyRoute = ApiMobileV1ReplyRouteImport.update({
   path: '/api/mobile/v1/reply',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiMobileV1CircleRoomsRoute = ApiMobileV1CircleRoomsRouteImport.update({
+  id: '/api/mobile/v1/circle/rooms',
+  path: '/api/mobile/v1/circle/rooms',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMobileV1CircleRoomRoute = ApiMobileV1CircleRoomRouteImport.update({
+  id: '/api/mobile/v1/circle/room',
+  path: '/api/mobile/v1/circle/room',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMobileV1CircleFindRoute = ApiMobileV1CircleFindRouteImport.update({
+  id: '/api/mobile/v1/circle/find',
+  path: '/api/mobile/v1/circle/find',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMobileV1CircleShelfRoute = ApiMobileV1CircleShelfRouteImport.update({
+  id: '/api/mobile/v1/circle/shelf',
+  path: '/api/mobile/v1/circle/shelf',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMobileV1CirclePeekRoute = ApiMobileV1CirclePeekRouteImport.update({
+  id: '/api/mobile/v1/circle/peek',
+  path: '/api/mobile/v1/circle/peek',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMobileV1CircleLinkRoute = ApiMobileV1CircleLinkRouteImport.update({
+  id: '/api/mobile/v1/circle/link',
+  path: '/api/mobile/v1/circle/link',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMobileV1CircleStreamRoute = ApiMobileV1CircleStreamRouteImport.update({
+  id: '/api/mobile/v1/circle/stream',
+  path: '/api/mobile/v1/circle/stream',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMobileV1CircleFileRoute = ApiMobileV1CircleFileRouteImport.update({
+  id: '/api/mobile/v1/circle/file',
+  path: '/api/mobile/v1/circle/file',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMobileV1CircleActRoute = ApiMobileV1CircleActRouteImport.update({
+  id: '/api/mobile/v1/circle/act',
+  path: '/api/mobile/v1/circle/act',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMobileV1CircleAskRoute = ApiMobileV1CircleAskRouteImport.update({
+  id: '/api/mobile/v1/circle/ask',
+  path: '/api/mobile/v1/circle/ask',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMobileV1CircleUploadRoute = ApiMobileV1CircleUploadRouteImport.update({
+  id: '/api/mobile/v1/circle/upload',
+  path: '/api/mobile/v1/circle/upload',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMobileV1AiChatsRoute = ApiMobileV1AiChatsRouteImport.update({
+  id: '/api/mobile/v1/ai/chats',
+  path: '/api/mobile/v1/ai/chats',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMobileV1AiChatRoute = ApiMobileV1AiChatRouteImport.update({
+  id: '/api/mobile/v1/ai/chat',
+  path: '/api/mobile/v1/ai/chat',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMobileV1AiActRoute = ApiMobileV1AiActRouteImport.update({
+  id: '/api/mobile/v1/ai/act',
+  path: '/api/mobile/v1/ai/act',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiMobileV1ServicesRoute = ApiMobileV1ServicesRouteImport.update({
   id: '/api/mobile/v1/services',
   path: '/api/mobile/v1/services',
@@ -853,6 +937,20 @@ export interface FileRoutesByFullPath {
   '/api/mobile/v1/me': typeof ApiMobileV1MeRoute
   '/api/mobile/v1/models': typeof ApiMobileV1ModelsRoute
   '/api/mobile/v1/reply': typeof ApiMobileV1ReplyRoute
+  '/api/mobile/v1/circle/rooms': typeof ApiMobileV1CircleRoomsRoute
+  '/api/mobile/v1/circle/room': typeof ApiMobileV1CircleRoomRoute
+  '/api/mobile/v1/circle/find': typeof ApiMobileV1CircleFindRoute
+  '/api/mobile/v1/circle/shelf': typeof ApiMobileV1CircleShelfRoute
+  '/api/mobile/v1/circle/peek': typeof ApiMobileV1CirclePeekRoute
+  '/api/mobile/v1/circle/link': typeof ApiMobileV1CircleLinkRoute
+  '/api/mobile/v1/circle/stream': typeof ApiMobileV1CircleStreamRoute
+  '/api/mobile/v1/circle/file': typeof ApiMobileV1CircleFileRoute
+  '/api/mobile/v1/circle/act': typeof ApiMobileV1CircleActRoute
+  '/api/mobile/v1/circle/ask': typeof ApiMobileV1CircleAskRoute
+  '/api/mobile/v1/circle/upload': typeof ApiMobileV1CircleUploadRoute
+  '/api/mobile/v1/ai/chats': typeof ApiMobileV1AiChatsRoute
+  '/api/mobile/v1/ai/chat': typeof ApiMobileV1AiChatRoute
+  '/api/mobile/v1/ai/act': typeof ApiMobileV1AiActRoute
   '/api/mobile/v1/services': typeof ApiMobileV1ServicesRoute
   '/api/mobile/v1/shop': typeof ApiMobileV1ShopRoute
   '/api/mobile/v1/sync': typeof ApiMobileV1SyncRoute
@@ -977,6 +1075,20 @@ export interface FileRoutesByTo {
   '/api/mobile/v1/me': typeof ApiMobileV1MeRoute
   '/api/mobile/v1/models': typeof ApiMobileV1ModelsRoute
   '/api/mobile/v1/reply': typeof ApiMobileV1ReplyRoute
+  '/api/mobile/v1/circle/rooms': typeof ApiMobileV1CircleRoomsRoute
+  '/api/mobile/v1/circle/room': typeof ApiMobileV1CircleRoomRoute
+  '/api/mobile/v1/circle/find': typeof ApiMobileV1CircleFindRoute
+  '/api/mobile/v1/circle/shelf': typeof ApiMobileV1CircleShelfRoute
+  '/api/mobile/v1/circle/peek': typeof ApiMobileV1CirclePeekRoute
+  '/api/mobile/v1/circle/link': typeof ApiMobileV1CircleLinkRoute
+  '/api/mobile/v1/circle/stream': typeof ApiMobileV1CircleStreamRoute
+  '/api/mobile/v1/circle/file': typeof ApiMobileV1CircleFileRoute
+  '/api/mobile/v1/circle/act': typeof ApiMobileV1CircleActRoute
+  '/api/mobile/v1/circle/ask': typeof ApiMobileV1CircleAskRoute
+  '/api/mobile/v1/circle/upload': typeof ApiMobileV1CircleUploadRoute
+  '/api/mobile/v1/ai/chats': typeof ApiMobileV1AiChatsRoute
+  '/api/mobile/v1/ai/chat': typeof ApiMobileV1AiChatRoute
+  '/api/mobile/v1/ai/act': typeof ApiMobileV1AiActRoute
   '/api/mobile/v1/services': typeof ApiMobileV1ServicesRoute
   '/api/mobile/v1/shop': typeof ApiMobileV1ShopRoute
   '/api/mobile/v1/sync': typeof ApiMobileV1SyncRoute
@@ -1102,6 +1214,20 @@ export interface FileRoutesById {
   '/api/mobile/v1/me': typeof ApiMobileV1MeRoute
   '/api/mobile/v1/models': typeof ApiMobileV1ModelsRoute
   '/api/mobile/v1/reply': typeof ApiMobileV1ReplyRoute
+  '/api/mobile/v1/circle/rooms': typeof ApiMobileV1CircleRoomsRoute
+  '/api/mobile/v1/circle/room': typeof ApiMobileV1CircleRoomRoute
+  '/api/mobile/v1/circle/find': typeof ApiMobileV1CircleFindRoute
+  '/api/mobile/v1/circle/shelf': typeof ApiMobileV1CircleShelfRoute
+  '/api/mobile/v1/circle/peek': typeof ApiMobileV1CirclePeekRoute
+  '/api/mobile/v1/circle/link': typeof ApiMobileV1CircleLinkRoute
+  '/api/mobile/v1/circle/stream': typeof ApiMobileV1CircleStreamRoute
+  '/api/mobile/v1/circle/file': typeof ApiMobileV1CircleFileRoute
+  '/api/mobile/v1/circle/act': typeof ApiMobileV1CircleActRoute
+  '/api/mobile/v1/circle/ask': typeof ApiMobileV1CircleAskRoute
+  '/api/mobile/v1/circle/upload': typeof ApiMobileV1CircleUploadRoute
+  '/api/mobile/v1/ai/chats': typeof ApiMobileV1AiChatsRoute
+  '/api/mobile/v1/ai/chat': typeof ApiMobileV1AiChatRoute
+  '/api/mobile/v1/ai/act': typeof ApiMobileV1AiActRoute
   '/api/mobile/v1/services': typeof ApiMobileV1ServicesRoute
   '/api/mobile/v1/shop': typeof ApiMobileV1ShopRoute
   '/api/mobile/v1/sync': typeof ApiMobileV1SyncRoute
@@ -1228,6 +1354,20 @@ export interface FileRouteTypes {
     | '/api/mobile/v1/me'
     | '/api/mobile/v1/models'
     | '/api/mobile/v1/reply'
+    | '/api/mobile/v1/circle/rooms'
+    | '/api/mobile/v1/circle/room'
+    | '/api/mobile/v1/circle/find'
+    | '/api/mobile/v1/circle/shelf'
+    | '/api/mobile/v1/circle/peek'
+    | '/api/mobile/v1/circle/link'
+    | '/api/mobile/v1/circle/stream'
+    | '/api/mobile/v1/circle/file'
+    | '/api/mobile/v1/circle/act'
+    | '/api/mobile/v1/circle/ask'
+    | '/api/mobile/v1/circle/upload'
+    | '/api/mobile/v1/ai/chats'
+    | '/api/mobile/v1/ai/chat'
+    | '/api/mobile/v1/ai/act'
     | '/api/mobile/v1/services'
     | '/api/mobile/v1/shop'
     | '/api/mobile/v1/sync'
@@ -1352,6 +1492,20 @@ export interface FileRouteTypes {
     | '/api/mobile/v1/me'
     | '/api/mobile/v1/models'
     | '/api/mobile/v1/reply'
+    | '/api/mobile/v1/circle/rooms'
+    | '/api/mobile/v1/circle/room'
+    | '/api/mobile/v1/circle/find'
+    | '/api/mobile/v1/circle/shelf'
+    | '/api/mobile/v1/circle/peek'
+    | '/api/mobile/v1/circle/link'
+    | '/api/mobile/v1/circle/stream'
+    | '/api/mobile/v1/circle/file'
+    | '/api/mobile/v1/circle/act'
+    | '/api/mobile/v1/circle/ask'
+    | '/api/mobile/v1/circle/upload'
+    | '/api/mobile/v1/ai/chats'
+    | '/api/mobile/v1/ai/chat'
+    | '/api/mobile/v1/ai/act'
     | '/api/mobile/v1/services'
     | '/api/mobile/v1/shop'
     | '/api/mobile/v1/sync'
@@ -1476,6 +1630,20 @@ export interface FileRouteTypes {
     | '/api/mobile/v1/me'
     | '/api/mobile/v1/models'
     | '/api/mobile/v1/reply'
+    | '/api/mobile/v1/circle/rooms'
+    | '/api/mobile/v1/circle/room'
+    | '/api/mobile/v1/circle/find'
+    | '/api/mobile/v1/circle/shelf'
+    | '/api/mobile/v1/circle/peek'
+    | '/api/mobile/v1/circle/link'
+    | '/api/mobile/v1/circle/stream'
+    | '/api/mobile/v1/circle/file'
+    | '/api/mobile/v1/circle/act'
+    | '/api/mobile/v1/circle/ask'
+    | '/api/mobile/v1/circle/upload'
+    | '/api/mobile/v1/ai/chats'
+    | '/api/mobile/v1/ai/chat'
+    | '/api/mobile/v1/ai/act'
     | '/api/mobile/v1/services'
     | '/api/mobile/v1/shop'
     | '/api/mobile/v1/sync'
@@ -1583,6 +1751,20 @@ export interface RootRouteChildren {
   ApiMobileV1MeRoute: typeof ApiMobileV1MeRoute
   ApiMobileV1ModelsRoute: typeof ApiMobileV1ModelsRoute
   ApiMobileV1ReplyRoute: typeof ApiMobileV1ReplyRoute
+  ApiMobileV1CircleRoomsRoute: typeof ApiMobileV1CircleRoomsRoute
+  ApiMobileV1CircleRoomRoute: typeof ApiMobileV1CircleRoomRoute
+  ApiMobileV1CircleFindRoute: typeof ApiMobileV1CircleFindRoute
+  ApiMobileV1CircleShelfRoute: typeof ApiMobileV1CircleShelfRoute
+  ApiMobileV1CirclePeekRoute: typeof ApiMobileV1CirclePeekRoute
+  ApiMobileV1CircleLinkRoute: typeof ApiMobileV1CircleLinkRoute
+  ApiMobileV1CircleStreamRoute: typeof ApiMobileV1CircleStreamRoute
+  ApiMobileV1CircleFileRoute: typeof ApiMobileV1CircleFileRoute
+  ApiMobileV1CircleActRoute: typeof ApiMobileV1CircleActRoute
+  ApiMobileV1CircleAskRoute: typeof ApiMobileV1CircleAskRoute
+  ApiMobileV1CircleUploadRoute: typeof ApiMobileV1CircleUploadRoute
+  ApiMobileV1AiChatsRoute: typeof ApiMobileV1AiChatsRoute
+  ApiMobileV1AiChatRoute: typeof ApiMobileV1AiChatRoute
+  ApiMobileV1AiActRoute: typeof ApiMobileV1AiActRoute
   ApiMobileV1ServicesRoute: typeof ApiMobileV1ServicesRoute
   ApiMobileV1ShopRoute: typeof ApiMobileV1ShopRoute
   ApiMobileV1SyncRoute: typeof ApiMobileV1SyncRoute
@@ -2297,6 +2479,104 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiMobileV1ReplyRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/mobile/v1/circle/rooms': {
+      id: '/api/mobile/v1/circle/rooms'
+      path: '/api/mobile/v1/circle/rooms'
+      fullPath: '/api/mobile/v1/circle/rooms'
+      preLoaderRoute: typeof ApiMobileV1CircleRoomsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/mobile/v1/circle/room': {
+      id: '/api/mobile/v1/circle/room'
+      path: '/api/mobile/v1/circle/room'
+      fullPath: '/api/mobile/v1/circle/room'
+      preLoaderRoute: typeof ApiMobileV1CircleRoomRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/mobile/v1/circle/find': {
+      id: '/api/mobile/v1/circle/find'
+      path: '/api/mobile/v1/circle/find'
+      fullPath: '/api/mobile/v1/circle/find'
+      preLoaderRoute: typeof ApiMobileV1CircleFindRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/mobile/v1/circle/shelf': {
+      id: '/api/mobile/v1/circle/shelf'
+      path: '/api/mobile/v1/circle/shelf'
+      fullPath: '/api/mobile/v1/circle/shelf'
+      preLoaderRoute: typeof ApiMobileV1CircleShelfRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/mobile/v1/circle/peek': {
+      id: '/api/mobile/v1/circle/peek'
+      path: '/api/mobile/v1/circle/peek'
+      fullPath: '/api/mobile/v1/circle/peek'
+      preLoaderRoute: typeof ApiMobileV1CirclePeekRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/mobile/v1/circle/link': {
+      id: '/api/mobile/v1/circle/link'
+      path: '/api/mobile/v1/circle/link'
+      fullPath: '/api/mobile/v1/circle/link'
+      preLoaderRoute: typeof ApiMobileV1CircleLinkRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/mobile/v1/circle/stream': {
+      id: '/api/mobile/v1/circle/stream'
+      path: '/api/mobile/v1/circle/stream'
+      fullPath: '/api/mobile/v1/circle/stream'
+      preLoaderRoute: typeof ApiMobileV1CircleStreamRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/mobile/v1/circle/file': {
+      id: '/api/mobile/v1/circle/file'
+      path: '/api/mobile/v1/circle/file'
+      fullPath: '/api/mobile/v1/circle/file'
+      preLoaderRoute: typeof ApiMobileV1CircleFileRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/mobile/v1/circle/act': {
+      id: '/api/mobile/v1/circle/act'
+      path: '/api/mobile/v1/circle/act'
+      fullPath: '/api/mobile/v1/circle/act'
+      preLoaderRoute: typeof ApiMobileV1CircleActRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/mobile/v1/circle/ask': {
+      id: '/api/mobile/v1/circle/ask'
+      path: '/api/mobile/v1/circle/ask'
+      fullPath: '/api/mobile/v1/circle/ask'
+      preLoaderRoute: typeof ApiMobileV1CircleAskRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/mobile/v1/circle/upload': {
+      id: '/api/mobile/v1/circle/upload'
+      path: '/api/mobile/v1/circle/upload'
+      fullPath: '/api/mobile/v1/circle/upload'
+      preLoaderRoute: typeof ApiMobileV1CircleUploadRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/mobile/v1/ai/chats': {
+      id: '/api/mobile/v1/ai/chats'
+      path: '/api/mobile/v1/ai/chats'
+      fullPath: '/api/mobile/v1/ai/chats'
+      preLoaderRoute: typeof ApiMobileV1AiChatsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/mobile/v1/ai/chat': {
+      id: '/api/mobile/v1/ai/chat'
+      path: '/api/mobile/v1/ai/chat'
+      fullPath: '/api/mobile/v1/ai/chat'
+      preLoaderRoute: typeof ApiMobileV1AiChatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/mobile/v1/ai/act': {
+      id: '/api/mobile/v1/ai/act'
+      path: '/api/mobile/v1/ai/act'
+      fullPath: '/api/mobile/v1/ai/act'
+      preLoaderRoute: typeof ApiMobileV1AiActRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/mobile/v1/services': {
       id: '/api/mobile/v1/services'
       path: '/api/mobile/v1/services'
@@ -2755,6 +3035,20 @@ const rootRouteChildren: RootRouteChildren = {
   ApiMobileV1MeRoute: ApiMobileV1MeRoute,
   ApiMobileV1ModelsRoute: ApiMobileV1ModelsRoute,
   ApiMobileV1ReplyRoute: ApiMobileV1ReplyRoute,
+  ApiMobileV1CircleRoomsRoute: ApiMobileV1CircleRoomsRoute,
+  ApiMobileV1CircleRoomRoute: ApiMobileV1CircleRoomRoute,
+  ApiMobileV1CircleFindRoute: ApiMobileV1CircleFindRoute,
+  ApiMobileV1CircleShelfRoute: ApiMobileV1CircleShelfRoute,
+  ApiMobileV1CirclePeekRoute: ApiMobileV1CirclePeekRoute,
+  ApiMobileV1CircleLinkRoute: ApiMobileV1CircleLinkRoute,
+  ApiMobileV1CircleStreamRoute: ApiMobileV1CircleStreamRoute,
+  ApiMobileV1CircleFileRoute: ApiMobileV1CircleFileRoute,
+  ApiMobileV1CircleActRoute: ApiMobileV1CircleActRoute,
+  ApiMobileV1CircleAskRoute: ApiMobileV1CircleAskRoute,
+  ApiMobileV1CircleUploadRoute: ApiMobileV1CircleUploadRoute,
+  ApiMobileV1AiChatsRoute: ApiMobileV1AiChatsRoute,
+  ApiMobileV1AiChatRoute: ApiMobileV1AiChatRoute,
+  ApiMobileV1AiActRoute: ApiMobileV1AiActRoute,
   ApiMobileV1ServicesRoute: ApiMobileV1ServicesRoute,
   ApiMobileV1ShopRoute: ApiMobileV1ShopRoute,
   ApiMobileV1SyncRoute: ApiMobileV1SyncRoute,
