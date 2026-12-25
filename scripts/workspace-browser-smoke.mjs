@@ -38,7 +38,7 @@ for (const width of [320, 390, 768, 1440]) {
       }
       assert.equal(await page.locator('.wd-tab[aria-current="page"]').count(), 1, `${where}: one active tab`);
     };
-    await page.goto(base, { waitUntil: "networkidle" });
+    await page.goto(`${base}/?app=1`, { waitUntil: "networkidle" });
     await page.locator("#composer:not([disabled])").waitFor({ timeout: 20_000 });
     await fits("chat");
     const wideLayout = width >= 1024;

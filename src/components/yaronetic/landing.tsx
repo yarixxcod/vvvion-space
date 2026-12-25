@@ -64,7 +64,7 @@ export function Landing() {
                 <ul>
                   {group.items.map((item) => (
                     <li key={item.name}>
-                      <h4>{item.slug ? <Link to="/c/$slug" params={{ slug: item.slug }} search={{ lang }}>{item.name}</Link> : item.name}</h4>
+                      <h4>{item.slug ? <Link to="/c/$section" params={{ section: item.slug }} search={{ lang }}>{item.name}</Link> : item.name}</h4>
                       <p>{item.text}</p>
                     </li>
                   ))}
@@ -104,7 +104,7 @@ export function Landing() {
             <Link to="/about" search={{ lang }}>{text.foot.about}</Link>
             <Link to="/updates" search={{ lang }}>{text.foot.updates}</Link>
             <Link to="/ai-bench" search={{ lang }}>{text.foot.api}</Link>
-            <Link to="/c/$slug" params={{ slug: "apps" }} search={{ lang }}>{text.nav.apps}</Link>
+            <Link to="/c/$section" params={{ section: "apps" }} search={{ lang }}>{text.nav.apps}</Link>
             <Link to="/legal" search={{ lang }}>{text.foot.legal}</Link>
           </nav>
           <p>{text.foot.note}</p>
@@ -317,7 +317,7 @@ function Apps({ text }: { text: LandingText }) {
               <p>{about}{file ? `, ${fill(text.apps.version, { v: file.version })}` : ""}{mine === device ? <strong>{text.apps.mine}</strong> : null}</p>
               <span className="lp-apps-get">
                 {device === "iphone" ? <em>{text.apps.iphoneSteps}</em>
-                  : !file ? <Link to="/c/$slug" params={{ slug: "apps" }} search={{ lang }} className="lp-btn lp-btn-quiet">{text.apps.page}</Link>
+                  : !file ? <Link to="/c/$section" params={{ section: "apps" }} search={{ lang }} className="lp-btn lp-btn-quiet">{text.apps.page}</Link>
                   : device === "linux" ? <><a className="lp-btn" href="/app/desktop/latest.deb">{text.apps.download} deb</a><a className="lp-btn" href="/app/desktop/latest.rpm">{text.apps.download} rpm</a></>
                   : <a className="lp-btn" href={file.href}>{text.apps.download}</a>}
               </span>

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { newcomer } from "./home-view.ts";
+import { newcomer } from "./newcomer.ts";
 
 const phone = "Mozilla/5.0 (Linux; Android 15) Chrome/140 Mobile";
 
