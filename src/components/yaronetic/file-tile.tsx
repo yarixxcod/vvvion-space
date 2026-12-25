@@ -1,10 +1,12 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState, type ReactNode } from "react";
 import { FileArchive, FileAudio, FileCode, FileImage, FileSpreadsheet, FileText, FileVideo, X } from "lucide-react";
 import { sizeLabel } from "@/components/yaronetic/upload-meter";
 import { useLang, useTx } from "@/lib/lang";
 import { cn } from "@/lib/utils";
 import { ProgressRing } from "./progress-ring";
 import "./file-tile.css";
+
+const FilePreview = lazy(() => import("./chat-file-preview"));
 
 function extension(name: string) {
   const dot = name.lastIndexOf(".");
@@ -22,7 +24,7 @@ function iconOf(name: string, mime: string) {
 }
 
 /** The square face of a file: its picture, or its type. Used wherever files are shown. */
-export function FileFace({ name, mime = "", src, file, progress }: { name: string; mime?: string; src?: string | null; file?: File; progress?: number }) {
+export function FileFace({ name, mime = "", src, file, progress, idle, onStop }: { name: string; mime?: string; src?: string | null; file?: File; progress?: number; idle?: boolean; onStop?: () => void }) {
   const [local, setLocal] = useState<string | null>(null);
   const [broken, setBroken] = useState(false);
   const type = mime || file?.type || "";
@@ -36,25 +38,34 @@ export function FileFace({ name, mime = "", src, file, progress }: { name: strin
   const Icon = iconOf(name, type);
   return <span className="ft-box">
     {picture && !broken ? <img src={picture} alt="" loading="lazy" decoding="async" onError={() => setBroken(true)} /> : <span className="ft-kind"><Icon aria-hidden /><span>{extension(name)}</span></span>}
-    {progress !== undefined ? <span className="ft-shade"><ProgressRing ratio={progress} label={name} /></span> : null}
+    {progress !== undefined ? <span className="ft-shade"><ProgressRing ratio={progress} label={name} idle={idle} onCancel={onStop} /></span> : null}
   </span>;
 }
 
-export function FileTile({ name, mime, size, src, file, progress, href, download, onOpen, onRemove, className, children }: {
-  name: string; mime?: string; size?: number; src?: string | null; file?: File; progress?: number;
+export function FileTile({ name, mime, size, src, file, view, progress, idle, href, download, onOpen, onRemove, className, children }: {
+  name: string; mime?: string; size?: number; src?: string | null; file?: File; progress?: number; idle?: boolean;
+  /** What a tap shows: an address, or the text itself. A picked file needs neither. */ view?: string | { text: string } | null;
   href?: string; download?: string; onOpen?: () => void; onRemove?: () => void; className?: string; children?: ReactNode;
 }) {
   const tx = useTx();
   const lang = useLang();
+  const sending = progress !== undefined;
+  const [shown, setShown] = useState<string | null>(null);
+  const close = useCallback(() => setShown((url) => { if (url?.startsWith("blob:") && url !== view) URL.revokeObjectURL(url); return null; }), [view]);
+  const open = onOpen ?? (sending || href ? undefined : file || view
+    ? () => setShown(typeof view === "string" ? view : URL.createObjectURL(file ?? new Blob([typeof view === "object" && view ? view.text : ""], { type: mime?.startsWith("text/") ? mime : "text/plain" })))
+    : undefined);
   const body = <>
-    <FileFace name={name} mime={mime} src={src} file={file} progress={progress} />
+    <FileFace name={name} mime={mime} src={src} file={file} progress={progress} idle={idle} onStop={sending ? onRemove : undefined} />
     <span className="ft-name">{name}</span>
-    {size !== undefined ? <span className="ft-size">{sizeLabel(size, lang)}</span> : null}
+    {size !== undefined ? <span className="ft-size">{sending && idle ? tx({ ru: "Ждёт сеть", en: "No network", kk: "Желі күтуде" }) : sending ? `${Math.round(Math.min(1, progress) * 100)}% · ${sizeLabel(size, lang)}` : sizeLabel(size, lang)}</span> : null}
   </>;
   return <span className={cn("ft", className)} title={name}>
     {href ? <a className="press ft-open" href={href} download={download} target={download ? undefined : "_blank"} rel="noreferrer">{body}</a>
-      : onOpen ? <button type="button" className="press ft-open" onClick={onOpen}>{body}</button> : body}
-    {onRemove ? <button type="button" className="press ft-drop" aria-label={`${tx({ ru: "Убрать файл", en: "Remove file", kk: "Файлды алып тастау" })}: ${name}`} onClick={onRemove}><span><X aria-hidden /></span></button> : null}
+      : open ? <button type="button" className="press ft-open" onClick={open}>{body}</button> : body}
+    {onRemove && sending ? <button type="button" className="press ft-stop" aria-label={`${tx({ ru: "Остановить загрузку", en: "Stop the upload", kk: "Жүктеуді тоқтату" })}: ${name}`} onClick={onRemove} />
+    : onRemove ? <button type="button" className="press ft-drop" aria-label={`${tx({ ru: "Убрать файл", en: "Remove file", kk: "Файлды алып тастау" })}: ${name}`} onClick={onRemove}><span><X aria-hidden /></span></button> : null}
     {children}
+    {shown ? <Suspense fallback={null}><FilePreview file={{ src: shown, download: shown }} label={name} onClose={close} /></Suspense> : null}
   </span>;
 }

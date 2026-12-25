@@ -15,6 +15,7 @@ const copy = {
 
 export const Route = createFileRoute("/forge")({
   head: () => ({ meta: [{ title: "VVVion Forge" }, { name: "robots", content: "noindex, nofollow" }] }),
+  validateSearch: (search: Record<string, unknown>): { project?: string } => typeof search.project === "string" && /^[\w-]{8,80}$/.test(search.project) ? { project: search.project } : {},
   component: ForgePage,
 });
 
@@ -22,6 +23,7 @@ type Access = Awaited<ReturnType<typeof getForgeAccess>> | "loading" | "error";
 function ForgePage() {
   const lang = useLang();
   const navigate = useNavigate();
+  const { project } = Route.useSearch();
   const { isPending, user } = useCurrentUserState();
   const owner = !user?.isDevFallback ? user?.id : undefined;
   const [result, setResult] = useState<{ owner: string; access: Access }>();
@@ -52,14 +54,14 @@ function ForgePage() {
 
   const loading = <p role="status" className="grid min-h-dvh place-items-center bg-bg px-4 text-muted">{words.loading}</p>;
   if (access === "loading") return loading;
-  if (access === "allowed" && owner) return <Suspense fallback={loading}><Forge key={owner} owner={owner} dock={<WorkspaceDock active="forge" />}
+  if (access === "allowed" && owner) return <Suspense fallback={loading}><Forge key={owner} owner={owner} openId={project} dock={<WorkspaceDock active="forge" />}
     onClose={() => void navigate({ to: "/", search: { lang } })} /></Suspense>;
   const button = "inline-flex min-h-11 items-center justify-center rounded-xl border border-line bg-elev px-4 text-sm font-semibold hover:bg-subtle";
   return (
     <div className="flex min-h-dvh flex-col bg-bg text-fg">
     <main className="grid flex-1 place-items-center p-4">
       <section className="w-full max-w-md rounded-3xl border border-line bg-elev p-5 sm:p-8">
-        <CodeXml className="mb-4 size-8 text-orange-400" aria-hidden="true" />
+        <CodeXml className="mb-4 size-8 text-accent" aria-hidden="true" />
         <h1 className="mb-2 text-2xl font-semibold">VVVion Forge</h1>
         <p className="text-muted">{access === "allowed" ? words.error : words[access]}</p>
         <div className="mt-6 flex flex-wrap gap-2">

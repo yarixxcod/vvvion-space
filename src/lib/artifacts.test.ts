@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { artifactHeading, documentExcerpt, artifactFileName, artifactKind, artifactPreview, extractArtifacts, fencedBlocks, findArtifact, revisePrompt } from "./artifacts.ts";
+import { artifactHeading, documentExcerpt, artifactFileName, artifactKind, artifactPreview, extractArtifacts, fencedBlocks, findArtifact, revisePrompt, artifactFile, forgeProjectOf, worthKeeping } from "./artifacts.ts";
 
 const page = (title: string, body = "x".repeat(200)) => `<!doctype html><html><head><title>${title}</title></head><body>${body}</body></html>`;
 const msg = (id: string, role: "user" | "assistant", content: string, createdAt = Number(id)) => ({ id, role, content, createdAt });
@@ -51,4 +51,24 @@ test("nameless code is called by its first comment and documents preview as text
   assert.equal(artifactHeading(code("free -h", "bash 2")), "bash 2");
   assert.equal(artifactHeading(code("# note\nls", "deploy.sh")), "deploy.sh");
   assert.equal(documentExcerpt("# Заголовок\n\n| Место | Цена |\n|---|---|\n| **Кафе** | 100 |\n- [сайт](https://a.b)"), "Заголовок\n\nМесто · Цена\nКафе · 100\n• сайт");
+});
+
+test("only finished work from a chat is kept by itself", () => {
+  const item = (kind: "html" | "svg" | "document" | "code", code: string, title = "ts", more = 0) => ({ kind, title, lang: "ts", versions: Array.from({ length: 1 + more }, (_, at) => ({ messageId: String(at), at, code })) });
+  assert.equal(worthKeeping(item("html", `<h1>${"а".repeat(500)}</h1>`)), true);
+  assert.equal(worthKeeping(item("html", `<b>${"а".repeat(200)}</b>`)), false);
+  assert.equal(worthKeeping(item("code", "x\n".repeat(30))), false, "a snippet in an explanation");
+  assert.equal(worthKeeping(item("code", "x\n".repeat(30), "server.ts")), true, "a named file");
+  assert.equal(worthKeeping(item("code", "x\n".repeat(80))), true);
+  assert.equal(worthKeeping(item("document", "# А\n\n## Б\n\n" + "текст ".repeat(100))), true);
+  assert.equal(worthKeeping(item("code", "x", "ts", 1)), true, "asked to be reworked");
+});
+
+test("a file artifact opens only our own storage", () => {
+  const file = (url: string) => artifactFile({ kind: "file", versions: [{ messageId: "", at: 1, code: JSON.stringify({ url, name: "План.pptx", bytes: 1 }) }] });
+  assert.equal(file("/api/disk/abcdefgh1")?.name, "План.pptx");
+  assert.equal(file("https://example.com/x"), null);
+  assert.equal(file("/api/disk/../../x"), null);
+  assert.equal(forgeProjectOf("forge:abcdefgh1"), "abcdefgh1");
+  assert.equal(forgeProjectOf("chat:html:a"), null);
 });

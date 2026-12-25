@@ -1,5 +1,7 @@
 /** Turns fenced blocks of a chat into named, versioned artifacts. Pure: shared by the chat, the gallery and tests. */
-export type ArtifactKind = "html" | "svg" | "document" | "code";
+export type ArtifactKind = "html" | "svg" | "document" | "code" | "file";
+/** The content of a "file" artifact: where the finished file lies on the Disk. */
+export type ArtifactFile = { url: string; name: string; bytes: number };
 export type ArtifactVersion = { messageId: string; at: number; code: string };
 export type Artifact = {
   key: string;
@@ -86,7 +88,33 @@ export function documentExcerpt(code: string): string {
     .join("\n").trim().slice(0, 700);
 }
 
-const FALLBACK: Record<ArtifactKind, string> = { html: "HTML", svg: "SVG", document: "Markdown", code: "Code" };
+const FALLBACK: Record<ArtifactKind, string> = { html: "HTML", svg: "SVG", document: "Markdown", code: "Code", file: "File" };
+
+export function artifactFile(item: Pick<Artifact, "kind" | "versions">): ArtifactFile | null {
+  if (item.kind !== "file") return null;
+  try {
+    const file = JSON.parse(item.versions.at(-1)?.code ?? "") as ArtifactFile;
+    return /^\/api\/(?:disk|mega)\/[\w-]{8,80}$/.test(file.url) && typeof file.name === "string" ? file : null;
+  } catch { return null; }
+}
+
+/** The project a Forge artifact was built from. */
+export const forgeProjectOf = (key: string): string | null => /^forge:([\w-]{8,80})$/.exec(key)?.[1] ?? null;
+
+/**
+ * Which finished results of an ordinary chat are kept by themselves. A page, a drawing, a written document and a real file of code are work;
+ * a snippet in an explanation is not. Anything the person asked to rework is work whatever its size.
+ */
+export function worthKeeping(item: Pick<Artifact, "kind" | "title" | "lang" | "versions">): boolean {
+  if (item.versions.length > 1) return true;
+  const code = item.versions.at(-1)?.code.trim() ?? "";
+  if (item.kind === "html") return code.length >= 400;
+  if (item.kind === "svg") return code.length >= 300;
+  if (item.kind === "document") return code.length >= 1_200 || (code.length >= 500 && (code.match(/^#{1,3}\s/gm)?.length ?? 0) >= 2);
+  if (item.kind !== "code") return false;
+  const lines = code.split("\n").length;
+  return lines >= 60 || (lines >= CODE_LINES && /\.[a-z][a-z0-9]{0,5}$/i.test(item.title));
+}
 
 export function extractArtifacts(chat: { id: string; title: string; messages: readonly ArtifactMessage[] }): Artifact[] {
   const found = new Map<string, Artifact>();

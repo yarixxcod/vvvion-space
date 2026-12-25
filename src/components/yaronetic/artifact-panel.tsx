@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils";
 import { Markdown } from "./markdown";
 import "./artifacts.css";
 
-const MIME = { html: "text/html", svg: "image/svg+xml", document: "text/markdown", code: "text/plain" };
+const MIME = { html: "text/html", svg: "image/svg+xml", document: "text/markdown", code: "text/plain", file: "application/octet-stream" };
 
 export function ArtifactPanel({ artifact, startVersion, canSave, saved, onSaved, onClose, onRevise, reviseLabel, docked = false }: {
   artifact: Artifact;
@@ -63,7 +63,7 @@ export function ArtifactPanel({ artifact, startVersion, canSave, saved, onSaved,
     if (busy) return;
     setBusy(true);
     try {
-      await saveArtifact({ data: { key: artifact.key, title: artifact.title, kind: artifact.kind, lang: artifact.lang, chatId: artifact.chatId, versions: artifact.versions } });
+      await saveArtifact({ data: { key: artifact.key, title: artifact.title, kind: artifact.kind, lang: artifact.lang, chatId: artifact.chatId, versions: artifact.versions, auto: false } });
       setKept(true);
       onSaved?.();
       toast(tx({ ru: "Сохранено в артефактах", en: "Saved to artifacts", kk: "Артефактілерге сақталды" }));

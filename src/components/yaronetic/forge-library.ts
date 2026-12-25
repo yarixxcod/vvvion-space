@@ -1,26 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { forgeDisk } from "@/lib/social/forge-disk";
-import { FORGE_SEED, readForgeFiles, type ForgeFile } from "@/lib/forge-project";
+import { FORGE_SEED, FORGE_STARTERS, readForgeFiles, type ForgeFile } from "@/lib/forge-project";
 
 export type Turn = { task:string; summary:string };
 type Entry = {id:string;name:string;date:string;bytes:number};
 type Book = { name:string; history:Turn[]; files:ForgeFile[] };
-
-export const starters: Record<string,ForgeFile[]> = {
-  "Landing": [
-    {path:"index.html",content:'<main>\n  <small>01 / STUDIO</small>\n  <h1>Aurora.</h1>\n  <p>Design for a brighter tomorrow.</p>\n</main>'},
-    {path:"styles.css",content:'body { margin:0; background:radial-gradient(at 100% 0%,#894e89,transparent 65%),#141225; color:#fff; font:18px system-ui }\nmain { padding:14vh 8vw; min-height:72vh }\nh1 { font-size:clamp(3rem,15vw,11rem); letter-spacing:-.07em; margin:.3em 0 }\nsmall { color:#ffc2ad; letter-spacing:.2em }'},
-  ],
-  "JavaScript": [
-    {path:"index.html",content:'<main><h1>Counter</h1><button id="count">0</button></main>\n<script src="app.js"></script>'},
-    {path:"app.js",content:'const button = document.querySelector("#count");\nlet count = 0;\nbutton.onclick = () => { button.textContent = String(++count); };'},
-    {path:"styles.css",content:"body { background:#102024; color:white; text-align:center; font:20px system-ui }\nbutton { background:#98efd0; border:none; border-radius:24px; padding:24px; font-size:36px }"},
-  ],
-  "TypeScript": [{path:"src/main.ts",content:'type Item = { name: string; price: number };\n\nexport function total(items: Item[]): number {\n  return items.reduce((sum, item) => sum + item.price, 0);\n}\n'}],
-  "React TSX": [{path:"src/App.tsx",content:'import { useState } from "react";\n\nexport default function App() {\n  const [count,setCount] = useState(0);\n  return <button onClick={() => setCount(count + 1)}>{count}</button>;\n}\n'}],
-  "Markdown": [{path:"README.md",content:"# Project\n\n## Overview\n\nWrite a short description.\n\n## Tasks\n\n- [ ] First release\n"}],
-  "JSON": [{path:"data.json",content:'{\n  "title": "Aurora",\n  "items": []\n}'}],
-};
 
 export function useForgeLibrary(key:string, files:ForgeFile[], load:(files:ForgeFile[])=>void) {
   const [session] = useState(() => {
@@ -77,7 +61,7 @@ export function useForgeLibrary(key:string, files:ForgeFile[], load:(files:Forge
     persist(body,body!==saved.current);
     if (body===saved.current) return;
     setStatus("saving");
-    const timer = setTimeout(() => void flush(),900);
+    const timer = setTimeout(() => void flush(),1200);
     return () => clearTimeout(timer);
   },[body,flush,persist]);
 
@@ -97,7 +81,7 @@ export function useForgeLibrary(key:string, files:ForgeFile[], load:(files:Forge
       if (!await flush()) return;
       let next:Book;
       if (template) {
-        next = {name:template,files:imported ?? starters[template],history:[]};
+        next = {name:template,files:imported ?? FORGE_STARTERS[template]!,history:[]};
         ref.current = {id:"",version:""};
         saved.current = "";
         setStatus("saving");
@@ -120,5 +104,5 @@ export function useForgeLibrary(key:string, files:ForgeFile[], load:(files:Forge
       if (template) void flush();
     } catch { setListError(true); } finally { setLoading(false); }
   }
-  return {name,setName,history,setHistory,entries,more,list,listError,loading,status,flush,switchTo};
+  return {id:ref.current.id,name,setName,history,setHistory,entries,more,list,listError,loading,status,flush,switchTo};
 }

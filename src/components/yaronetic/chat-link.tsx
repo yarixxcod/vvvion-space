@@ -100,7 +100,7 @@ function Preview({ url }: { url: string }) {
   return (
     <div
       ref={ref}
-      className="not-prose mt-2 max-w-full overflow-hidden rounded-2xl border border-current/15 bg-bg/40 text-fg"
+      className="not-prose mt-2 max-w-full overflow-hidden rounded-2xl border border-line bg-elev text-fg"
       data-link-preview
     >
       <ChatLink href={url} className="block no-underline">

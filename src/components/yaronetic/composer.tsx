@@ -423,6 +423,7 @@ export function Composer({
       {files.length > 0 || upload ? (
         <div className="ft-row">
           {files.map((file) => <FileTile key={file.id} name={file.name} mime={file.mime} size={file.size} src={file.kind === "image" ? file.dataUrl || file.url : null}
+            view={file.url || file.dataUrl || (file.text ? { text: file.text } : null)}
             onRemove={() => changeFiles(filesRef.current.filter((item) => item.id !== file.id))} />)}
           {upload ? <UploadMeter view={upload} onCancel={cancelUpload} /> : null}
         </div>

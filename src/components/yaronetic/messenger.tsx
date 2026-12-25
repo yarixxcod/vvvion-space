@@ -12,6 +12,7 @@ import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, use
 import { SourcePicker } from "@/components/yaronetic/source-picker";
 import { FileTile } from "@/components/yaronetic/file-tile";
 import { PICK_MAX } from "@/lib/pick-files";
+import { ProgressRing } from "@/components/yaronetic/progress-ring";
 import { sizeLabel, UploadMeter, type UploadView } from "@/components/yaronetic/upload-meter";
 import { ArrowLeft, AudioLines, BookOpen, Check, Library, MessageCircle, Mic, Newspaper, Paperclip, Pin, Search, Send, Smile, UserPlus, Users, UsersRound, X } from "lucide-react";
 import { CircleStories, type StoryFriend } from "./circle-stories";
@@ -607,6 +608,7 @@ function Avatar({ name, image, userId, size = 36 }: { name: string; image?: stri
   return <PersonFace name={name} image={image} size={size} userId={userId} />;
 }
 
+type Sending = { localId: string; index: number; uploadId?: string; messageId?: string; resumed: boolean; view: UploadView };
 type InlineFile = { name: string; mime: string; data: string };
 type UploadRetry = CircleUploadBatch<File>;
 type VoiceRetry = { transcript: string; file: InlineFile };
@@ -662,7 +664,9 @@ export function Thread({ room, owner, onBack, outbox, canWrite, otherRooms, onRo
   const [gallery, setGallery] = useState<string | null>(null);
   const swipe = useRef<{ pointerId: number; id: string; x: number; y: number; at: number } | null>(null);
   const [busy, setBusy] = useState(false);
-  const [progress, setProgress] = useState<UploadView | null>(null);
+  /** The batch on its way. Its files show their own progress inside the message; only a resumed batch shows it above the field. */
+  const [sending, setSending] = useState<Sending | null>(null);
+  const sendingRef = useRef(false);
   const [fromCircle, setFromCircle] = useState(false);
   const [stickers, setStickers] = useState(false);
   const [likeBusy,setLikeBusy]=useState<string[]>([]);
@@ -685,7 +689,12 @@ export function Thread({ room, owner, onBack, outbox, canWrite, otherRooms, onRo
   const heard = useRef<Set<string>>(new Set());
   const primed = useRef(false);
   const edge = useEdgeBack(true, onBack);
-  const rendered = useMemo(() => messages && mergeCircleRows(older, messages), [older, messages]);
+  const rendered = useMemo(() => {
+    const rows = messages && mergeCircleRows(older, messages);
+    if (!rows || !sending || sending.resumed) return rows;
+    // The server may show the message before its answer reaches this phone: one message, not two.
+    return rows.filter(row => row.id !== sending.messageId && !(row.mine && sending.uploadId && row.files.some(file => file.id === sending.uploadId)));
+  }, [older, messages, sending]);
   const loadedSearchIds = useMemo(() => new Set(rendered?.map(row => row.id)), [rendered]);
   const galleryFiles = useMemo(() => (rendered ?? []).flatMap(row => row.files.filter(file => file.mime.startsWith("image/"))), [rendered]);
 
@@ -1031,7 +1040,6 @@ export function Thread({ room, owner, onBack, outbox, canWrite, otherRooms, onRo
 
   async function onPick(list: FileList | File[] | null) {
     if (!list?.length) return;
-    if (busyRef.current) return;
     const next:File[] = [];
     for (const file of [...list]) {
       if (next.length + files.length >= PICK_MAX) {
@@ -1069,9 +1077,10 @@ export function Thread({ room, owner, onBack, outbox, canWrite, otherRooms, onRo
   }
 
   async function sendAttachments(batch: UploadRetry, newBatch: boolean) {
-    if (busyRef.current || !canWrite || batch.index >= batch.files.length) return;
-    busyRef.current = true;
-    setBusy(true);
+    if (sendingRef.current || !canWrite || batch.index >= batch.files.length) return;
+    // Text, stickers and voice notes can go out while a heavy file is still on its way.
+    sendingRef.current = true;
+    const resumed = Boolean(batch.messageId);
     const pending = batch.files;
     const optimisticId = `local-${crypto.randomUUID()}`;
     const optimistic: RoomMessage = {
@@ -1101,17 +1110,17 @@ export function Thread({ room, owner, onBack, outbox, canWrite, otherRooms, onRo
     try {
       const sent = await sendCircleBatch(batch, async (file, checkpoint) => {
         const index = checkpoint.index;
-        const name = pending.length > 1 ? `${file.name} · ${index + 1}/${pending.length}` : file.name;
         const ctrl = new AbortController();
         uploadAbort.current = ctrl;
-        setProgress({ name, file, ratio: 0, loaded: 0, total: file.size });
+        setSending({ localId: optimisticId, index, messageId: checkpoint.messageId, resumed, view: { name: file.name, file, ratio: 0, loaded: 0, total: file.size } });
         return uploadCircleFile({
           roomId: room.id,
           file,
           body: index === 0 ? batch.body : "",
           messageId: checkpoint.messageId,
           replyToId: checkpoint.replyToId,
-          onProgress: tick => setProgress({ name, file, ...tick }),
+          onStart: uploadId => setSending(now => now && { ...now, uploadId }),
+          onProgress: tick => setSending(now => now && { ...now, view: { name: file.name, file, idle: false, ...tick } }),
           signal: ctrl.signal,
         });
       });
@@ -1127,10 +1136,9 @@ export function Thread({ room, owner, onBack, outbox, canWrite, otherRooms, onRo
         else { haptic("error"); toast.error(message); }
       }
     } finally {
-      setProgress(null);
+      setSending(null);
       uploadAbort.current = null;
-      busyRef.current = false;
-      setBusy(false);
+      sendingRef.current = false;
     }
   }
 
@@ -1188,6 +1196,7 @@ export function Thread({ room, owner, onBack, outbox, canWrite, otherRooms, onRo
     const body = draft.trim();
     if (!canWrite || (!body && files.length === 0)) return;
     if (files.length > 0) {
+      if (sendingRef.current) { toast(txNow({ ru: "Предыдущие файлы ещё отправляются.", en: "The previous files are still being sent.", kk: "Алдыңғы файлдар әлі жіберілуде." })); return; }
       if (retryUpload) { toast(txNow({ ru: "Сначала повторите или отмените предыдущую загрузку.", en: "Retry or cancel the previous upload first.", kk: "Алдымен алдыңғы жүктеуді қайталаңыз немесе тоқтатыңыз." })); return; }
       void sendAttachments({ body, files, index: 0, replyToId: reply?.id }, true);
     }
@@ -1259,6 +1268,12 @@ export function Thread({ room, owner, onBack, outbox, canWrite, otherRooms, onRo
               clip.posts.length === 0 &&
               clip.mega.length === 0;
             const local = message.id.startsWith("local-");
+            const way = local && sending?.localId === message.id ? sending : null;
+            const upload = (file: FileMeta): UploadState | undefined => {
+              if (!way) return undefined;
+              const at = message.files.indexOf(file);
+              return at < way.index ? undefined : { ratio: at === way.index ? way.view.ratio : 0, idle: at === way.index && way.view.idle, stop: () => uploadAbort.current?.abort() };
+            };
             return (
               <Fragment key={message.id}>
               {showDay ? <p className="sticky top-0 z-10 mx-auto my-2 w-fit rounded-full border border-line bg-elev px-3 py-1 text-center text-xs font-medium text-muted"><time dateTime={message.createdAt}>{threadDate(message.createdAt, lang, "divider")}</time></p> : null}
@@ -1334,9 +1349,9 @@ export function Thread({ room, owner, onBack, outbox, canWrite, otherRooms, onRo
                         {clip.mega.map((id) => (
                           <MegaCard key={id} id={id} mine={message.mine} />
                         ))}
-                        {images.length > 0 ? <PhotoPile files={images} onOpen={(file) => setGallery(file.id)} /> : null}
+                        {images.length > 0 ? <PhotoPile files={images} upload={upload} onOpen={(file) => setGallery(file.id)} /> : null}
                         {others.map((file) => (
-                          <Attachment key={file.id} file={file} mine={message.mine} />
+                          <Attachment key={file.id} file={file} mine={message.mine} upload={upload(file)} />
                         ))}
                         <Meta whenAt={message.createdAt} mine={message.mine} read={message.read} pending={local} group={room.kind === "group"} readBy={message.readBy} readerCount={message.readerCount} faint={photoOnly || !message.mine} />
                       </div>
@@ -1379,8 +1394,8 @@ export function Thread({ room, owner, onBack, outbox, canWrite, otherRooms, onRo
             <span className="min-w-0 flex-1">{retryUpload.messageId
               ? tx({ ru: "Часть файлов отправлена. Остальные можно догрузить.", en: "Some files were sent. You can resume the rest.", kk: "Кейбір файлдар жіберілді. Қалғанын жалғастыра аласыз." })
               : tx({ ru: "Файлы не отправлены.", en: "Files were not sent.", kk: "Файлдар жіберілмеді." })}</span>
-            <button type="button" disabled={busy} className="min-h-11 px-2 text-accent" onClick={() => void sendAttachments(retryUpload, false)}>{tx({ ru: "Повторить", en: "Retry", kk: "Қайталау" })}</button>
-            <button type="button" disabled={busy} className="min-h-11 px-2 text-muted" onClick={() => setRetryUpload(null)}>{tx({ ru: "Не отправлять", en: "Discard", kk: "Жібермеу" })}</button>
+            <button type="button" className="min-h-11 px-2 text-accent" onClick={() => void sendAttachments(retryUpload, false)}>{tx({ ru: "Повторить", en: "Retry", kk: "Қайталау" })}</button>
+            <button type="button" className="min-h-11 px-2 text-muted" onClick={() => setRetryUpload(null)}>{tx({ ru: "Не отправлять", en: "Discard", kk: "Жібермеу" })}</button>
           </div>
         ) : null}
         {retryVoice ? (
@@ -1390,9 +1405,9 @@ export function Thread({ room, owner, onBack, outbox, canWrite, otherRooms, onRo
             <button type="button" disabled={busy} className="min-h-11 px-2 text-muted" onClick={() => setRetryVoice(null)}>{tx({ ru: "Удалить запись", en: "Discard recording", kk: "Жазбаны өшіру" })}</button>
           </div>
         ) : null}
-        {progress || files.length > 0 ? (
+        {sending?.resumed || files.length > 0 ? (
           <div className="ft-row mb-1">
-            {progress ? <UploadMeter view={progress} onCancel={() => uploadAbort.current?.abort()} /> : null}
+            {sending?.resumed ? <UploadMeter view={sending.view} onCancel={() => uploadAbort.current?.abort()} /> : null}
             {files.map((file) => <FileTile key={`${file.name}-${file.size}-${file.lastModified}`} name={file.name} size={file.size} file={file}
               onRemove={() => setFiles((current) => current.filter((item) => item !== file))} />)}
           </div>
@@ -1444,7 +1459,7 @@ export function Thread({ room, owner, onBack, outbox, canWrite, otherRooms, onRo
             placeholder={tx({ ru: "Сообщение", en: "Message", kk: "Хабарлама" })}
             className="field field-line max-h-32 min-w-0 flex-1 resize-none rounded-3xl text-base"
             onChange={(event) => setDraft(event.target.value)}
-            onPaste={event=>{const pasted=pastedFiles(event.clipboardData);if(!pasted.length)return;event.preventDefault();if(!busyRef.current)void onPick(pasted);}}
+            onPaste={event=>{const pasted=pastedFiles(event.clipboardData);if(!pasted.length)return;event.preventDefault();void onPick(pasted);}}
 
             onKeyDown={(event) => {
               if (event.nativeEvent.isComposing || event.keyCode === 229) return;
@@ -1548,10 +1563,12 @@ function useRoomImage(file: FileMeta): string | null {
   return useRoomFileUrl(file, true).url;
 }
 
-function PhotoPile({ files, onOpen }: { files: FileMeta[]; onOpen: (file: FileMeta) => void }) {
+type UploadState = { ratio: number; idle?: boolean; stop: () => void };
+
+function PhotoPile({ files, upload, onOpen }: { files: FileMeta[]; upload: (file: FileMeta) => UploadState | undefined; onOpen: (file: FileMeta) => void }) {
   return (
     <div className="ft-wrap mt-1">
-      {files.map((file) => <Shot key={file.id} file={file} many={files.length > 1} onOpen={onOpen} />)}
+      {files.map((file) => <Shot key={file.id} file={file} many={files.length > 1} upload={upload(file)} onOpen={onOpen} />)}
     </div>
   );
 }
@@ -1586,10 +1603,17 @@ function RoomGalleryImage({ file, onClose, navigation }: { file: FileMeta; onClo
   </div>;
 }
 
-function Shot({ file, many, onOpen }: { file: FileMeta; many: boolean; onOpen: (file: FileMeta) => void }) {
+function Shot({ file, many, upload, onOpen }: { file: FileMeta; many: boolean; upload?: UploadState; onOpen: (file: FileMeta) => void }) {
   const url = useRoomImage(file);
   const size = many ? "size-28" : "size-44";
   if (!url) return <span className={cn("grid place-items-center rounded-2xl bg-black/10", size)}><LoaderMark /></span>;
+  if (upload) return (
+    <span className={cn("ft relative overflow-hidden rounded-2xl", size)}>
+      <img src={url} alt={file.name} className="size-full object-cover" />
+      <span className="ft-shade bg-black/25"><ProgressRing ratio={upload.ratio} idle={upload.idle} label={file.name} onCancel={upload.stop} /></span>
+      <button type="button" className="absolute inset-0" aria-label={`${txNow({ ru: "Остановить загрузку", en: "Stop the upload", kk: "Жүктеуді тоқтату" })}: ${file.name}`} onClick={upload.stop} />
+    </span>
+  );
   return (
     <button type="button" className={cn("press block overflow-hidden rounded-2xl", size)} onClick={() => onOpen(file)}>
       <img src={url} loading="lazy" decoding="async" alt={file.name} className="size-full object-cover" />
@@ -1597,10 +1621,10 @@ function Shot({ file, many, onOpen }: { file: FileMeta; many: boolean; onOpen: (
   );
 }
 
-function Attachment({ file, mine }: { file: FileMeta; mine: boolean }) {
-  return isVoiceAudio(file.name, file.mime) ? <VoiceNote file={file} mine={mine} /> : <FileAttachment file={file} mine={mine} />;
+function Attachment({ file, mine, upload }: { file: FileMeta; mine: boolean; upload?: UploadState }) {
+  return isVoiceAudio(file.name, file.mime) ? <VoiceNote file={file} mine={mine} /> : <FileAttachment file={file} mine={mine} upload={upload} />;
 }
-function FileAttachment({ file, mine }: { file: FileMeta; mine: boolean }) {
+function FileAttachment({ file, mine, upload }: { file: FileMeta; mine: boolean; upload?: UploadState }) {
   const tx = useTx();
   const music = isMusicFile(file.name, file.mime);
   const video = file.mime.startsWith("video/");
@@ -1619,6 +1643,7 @@ function FileAttachment({ file, mine }: { file: FileMeta; mine: boolean }) {
     }
   }
 
+  if (upload) return <FileTile className="mt-1.5" name={file.name} mime={file.mime} size={file.size} progress={upload.ratio} idle={upload.idle} onRemove={upload.stop} />;
   if (music || video) {
     if (url) return music ? <MusicCard name={file.name} src={url} mine={mine} /> : <FileVideo src={url} name={file.name} />;
     return <button type="button" disabled={pending} className={chip(mine)} onClick={load}>
@@ -1632,7 +1657,7 @@ function FileAttachment({ file, mine }: { file: FileMeta; mine: boolean }) {
     return <ChatImage src={url} name={file.name} className="size-44 object-cover" />;
   }
   return <FileTile className="mt-1.5" name={file.name} mime={file.mime} size={file.size}
-    {...(url ? { href: url, download: file.name } : file.blob ? { onOpen: () => void saveLarge() } : {})} />;
+    {...(url ? { view: url } : file.blob ? { onOpen: () => void saveLarge() } : {})} />;
 }
 
 function chip(mine: boolean) {

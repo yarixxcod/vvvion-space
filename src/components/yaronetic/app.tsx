@@ -24,6 +24,7 @@ import { TaskList, TaskStrip } from "@/components/yaronetic/task-strip";
 import { useAgentTasks } from "@/components/yaronetic/use-agent-task";
 import { WorkspaceDock } from "@/components/yaronetic/workspace-dock";
 import { extractArtifacts, findArtifact, revisePrompt } from "@/lib/artifacts";
+import { useKeptArtifacts } from "@/components/yaronetic/use-kept-artifacts";
 import { stopVoice } from "@/lib/ai/voice-note";
 import { McpStatusBadge } from "@/components/yaronetic/mcp-status-badge";
 import { InterestSurvey } from "@/components/yaronetic/interests";
@@ -206,6 +207,7 @@ export function App({
     () => extractArtifacts({ id: activeChatId ?? "", title: "", messages: settledMessages }),
     [activeChatId, settledMessages],
   );
+  useKeptArtifacts({ artifacts, chatId: activeChatId, streaming: streamingHere, lastMessage: settledMessages.at(-1), enabled: Boolean(accountId) });
   const openArtifact = useCallback((code: string) => {
     const hit = findArtifact(artifacts, code);
     if (hit) setArtifactOpen({ chat: activeChatId, key: hit.artifact.key, version: hit.version });

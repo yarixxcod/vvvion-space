@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { Bookmark, Pencil, Plus, Search, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
@@ -7,20 +7,25 @@ import { GUEST_OWNER } from "@/lib/ai/chat-owner";
 import { loadChats } from "@/lib/ai/db";
 import { PREF_CHAT_OWNER, showChatTitle } from "@/lib/ai/defaults";
 import type { Chat } from "@/lib/ai/types";
-import { artifactFileName, artifactHeading, artifactPreview, documentExcerpt, extractArtifacts, revisePrompt, type Artifact, type ArtifactKind } from "@/lib/artifacts";
+import { artifactFile, artifactFileName, forgeProjectOf, artifactHeading, artifactPreview, documentExcerpt, extractArtifacts, revisePrompt, type Artifact, type ArtifactKind } from "@/lib/artifacts";
+import { chatFileTarget } from "@/lib/chat-links";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { useLang, useTx } from "@/lib/lang";
 import { deleteSavedArtifact, listSavedArtifacts, renameSavedArtifact, type SavedArtifact } from "@/lib/social/saved-artifacts";
 import { handDraft } from "./artifact-context";
 import { useKindLabel } from "./artifact-card";
 import { ArtifactPanel } from "./artifact-panel";
+import { FileFace } from "./file-tile";
+import { FORGE_TASK_KEY } from "./forge-text";
+import { keepsArtifacts, setKeepsArtifacts } from "./use-kept-artifacts";
 import { PageLoader } from "./page-loader";
 import { WorkspaceDock } from "./workspace-dock";
 import "./artifacts.css";
 
-type Entry = Artifact & { savedId?: string };
+type Entry = Artifact & { savedId?: string; auto?: boolean };
 type Filter = "all" | ArtifactKind;
-const KINDS = ["html", "document", "svg", "code"] as const;
+const KINDS = ["html", "file", "document", "svg", "code"] as const;
+const ChatFilePreview = lazy(() => import("./chat-file-preview"));
 const PAGE = 24;
 
 /** Another person's history on a shared device is never read. */
@@ -46,6 +51,8 @@ export function ArtifactsPage() {
   const [query, setQuery] = useState("");
   const [shown, setShown] = useState(PAGE);
   const [open, setOpen] = useState<string | null>(null);
+  const [auto, setAuto] = useState(true);
+  useEffect(() => setAuto(keepsArtifacts()), []);
 
   const load = useCallback(async () => {
     setFailed(false);
@@ -62,7 +69,7 @@ export function ArtifactsPage() {
     const merged: Entry[] = live.map((item) => {
       const kept = saved.get(item.key);
       saved.delete(item.key);
-      return kept ? { ...item, title: kept.title, savedId: kept.savedId } : item;
+      return kept ? { ...item, title: kept.title, savedId: kept.savedId, auto: kept.auto } : item;
     });
     return [...merged, ...saved.values()].sort((a, b) => b.updatedAt - a.updatedAt);
   }, [data]);
@@ -73,6 +80,8 @@ export function ArtifactsPage() {
   const visible = matching.filter((item) => filter === "all" || item.kind === filter);
   const current = entries.find((item) => item.key === open);
   const search = lang === "ru" ? {} : { lang };
+  const file = current ? artifactFile(current) : null;
+  const project = current ? forgeProjectOf(current.key) : null;
 
   function create(text = "") {
     if (text) handDraft(text);
@@ -101,6 +110,7 @@ export function ArtifactsPage() {
     document: tx({ ru: "Документы", en: "Documents", kk: "Құжаттар" }),
     svg: tx({ ru: "Графика", en: "Graphics", kk: "Графика" }),
     code: tx({ ru: "Код", en: "Code", kk: "Код" }),
+    file: tx({ ru: "Файлы", en: "Files", kk: "Файлдар" }),
   };
   // Only the kinds this person has: no empty choices and nothing to scroll sideways.
   const filters: Filter[] = present.length > 1 ? ["all", ...present] : [];
@@ -174,16 +184,17 @@ export function ArtifactsPage() {
                         {/* Thumbnails never run scripts. */}
                         {item.kind === "html" || item.kind === "svg"
                           ? <iframe tabIndex={-1} loading="lazy" title="" sandbox="" referrerPolicy="no-referrer" srcDoc={artifactPreview(item.kind, code)} />
+                          : item.kind === "file" ? <FileFace name={artifactFile(item)?.name ?? name} />
                           : item.kind === "document" ? <p>{documentExcerpt(code)}</p> : <pre>{code.slice(0, 900)}</pre>}
                       </div>
                       <div className="ag-meta">
                         <strong>{name}</strong>
-                        <span>{[label(item.kind), item.chatTitle].filter(Boolean).join(" · ")}</span>
+                        <span>{[item.kind === "file" ? item.lang.toUpperCase() : label(item.kind), forgeProjectOf(item.key) ? "Forge" : item.chatTitle].filter(Boolean).join(" · ")}</span>
                       </div>
                     </button>
                     {item.savedId ? (
                       <footer>
-                        <span>{tx({ ru: "Сохранён", en: "Saved", kk: "Сақталған" })}</span>
+                        <span>{item.auto ? tx({ ru: "Сохранён сам", en: "Kept automatically", kk: "Өзі сақталды" }) : tx({ ru: "Сохранён", en: "Saved", kk: "Сақталған" })}</span>
                         <div>
                           <button type="button" className="press ap-icon" onClick={() => rename(item)} aria-label={`${tx({ ru: "Переименовать", en: "Rename", kk: "Атын өзгерту" })}: ${item.title}`}><Pencil aria-hidden /></button>
                           <button type="button" className="press ap-icon" onClick={() => remove(item)} aria-label={`${tx({ ru: "Убрать из сохранённых", en: "Remove from saved", kk: "Сақталғандардан алу" })}: ${item.title}`}><Trash2 aria-hidden /></button>
@@ -197,12 +208,25 @@ export function ArtifactsPage() {
             {visible.length > shown ? <button type="button" className="press wp-button mt-5" onClick={() => setShown((count) => count + PAGE)}>{tx({ ru: "Показать ещё", en: "Show more", kk: "Тағы көрсету" })}</button> : null}
           </>
         )}
+        {userId && data ? (
+          <label className="ag-auto">
+            <input type="checkbox" checked={auto} onChange={(event) => { setAuto(event.target.checked); setKeepsArtifacts(event.target.checked); }} />
+            <span>{tx({ ru: "Сохранять готовое из чата автоматически", en: "Keep finished chat results automatically", kk: "Чаттағы дайын нәтижені автоматты сақтау" })}
+              <small>{tx({ ru: "Страницы, графика, большие документы и файлы кода. Проекты Forge и файлы агента сохраняются всегда.", en: "Pages, graphics, longer documents and code files. Forge projects and the agent’s files are always kept.", kk: "Беттер, графика, үлкен құжаттар және код файлдары. Forge жобалары мен агент файлдары әрқашан сақталады." })}</small></span>
+          </label>
+        ) : null}
       </main>
       <div className="wd-page"><WorkspaceDock active="artifacts" /></div>
-      {current ? (
+      {current && file ? <Suspense fallback={null}><ChatFilePreview file={chatFileTarget(file.url, window.location.origin) ?? { src: file.url, download: file.url }} label={file.name} onClose={() => setOpen(null)} /></Suspense>
+      : current ? (
         <ArtifactPanel key={current.key} artifact={current} canSave={Boolean(userId)} saved={Boolean(current.savedId)} onSaved={() => void load()} onClose={() => setOpen(null)}
-          reviseLabel={tx({ ru: "Что изменить? Откроется чат", en: "What should change? Opens the chat", kk: "Нені өзгерту керек? Чат ашылады" })}
+          reviseLabel={project ? tx({ ru: "Что изменить? Откроется Forge", en: "What should change? Opens Forge", kk: "Нені өзгерту керек? Forge ашылады" }) : tx({ ru: "Что изменить? Откроется чат", en: "What should change? Opens the chat", kk: "Нені өзгерту керек? Чат ашылады" })}
           onRevise={(wish) => {
+            if (project) {
+              try { sessionStorage.setItem(FORGE_TASK_KEY, wish); } catch { /* the project still opens */ }
+              void navigate({ to: "/forge", search: { ...search, project } });
+              return;
+            }
             const inChat = data?.chats.some((chat) => chat.id === current.chatId);
             // Without the source chat the model has not seen the content, so it travels as an attachment.
             const code = current.versions[current.versions.length - 1].code;

@@ -3,6 +3,13 @@ import { getBearerToken } from "@/lib/auth/client";
 import { rememberImageBlob } from "@/lib/image-download";
 
 const CHUNK = 1_500_000;
+const CHUNK_SMALL = 128_000;
+/** The first piece is small; the next ones are as large as this connection carries in about five seconds. */
+const CHUNK_FIRST = 256_000;
+const PIECE_MS = 5_000;
+/** Silence for this long means the connection is gone, however slow it was before. */
+const STALL_MS = 45_000;
+const PAUSES = [1_000, 2_000, 4_000, 8_000, 15_000, 30_000];
 export const CIRCLE_MAX_BYTES = UPLOAD_MAX_BYTES;
 
 async function pushBytes(
@@ -13,16 +20,21 @@ async function pushBytes(
 ): Promise<void> {
   let offset = 0;
   let index = 0;
+  let step = CHUNK_FIRST;
   onProgress?.(tick(0, file.size));
   while (offset < file.size) {
     if (signal?.aborted) throw uploadCanceled();
-    const slice = file.slice(offset, offset + CHUNK);
+    const slice = file.slice(offset, offset + step);
     const raw = new Uint8Array(await slice.arrayBuffer());
     const from = offset;
-    await post({ op: "chunk", id, index, data: bytesToBase64(raw) }, (loaded, total) => {
+    const body = { op: "chunk", id, index, data: bytesToBase64(raw) };
+    const began = performance.now();
+    await patiently(() => post(body, (loaded, total) => {
       const part = total ? loaded / total : 0;
       onProgress?.(tick(from + part * raw.length, file.size));
-    }, signal);
+    }, signal), signal, () => onProgress?.({ ...tick(from, file.size), idle: true }));
+    const speed = raw.length / Math.max(1, performance.now() - began);
+    step = Math.round(Math.min(CHUNK, Math.max(CHUNK_SMALL, speed * PIECE_MS)));
     offset += raw.length;
     index += 1;
     onProgress?.(tick(offset, file.size));
@@ -31,7 +43,35 @@ async function pushBytes(
 
 type UploadReply = { message?: string; id?: string; messageId?: string };
 
-class UploadTransportError extends Error {}
+export class UploadTransportError extends Error {}
+
+/** Waits for the network, and at least the given pause. */
+function rest(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    let ready = false;
+    const finish = () => { cleanup(); resolve(); };
+    const stop = () => { cleanup(); reject(uploadCanceled()); };
+    const online = () => { if (ready) finish(); };
+    const timer = setTimeout(() => { ready = true; if (typeof navigator === "undefined" || navigator.onLine !== false) finish(); }, ms);
+    const cleanup = () => { clearTimeout(timer); globalThis.removeEventListener?.("online", online); signal?.removeEventListener("abort", stop); };
+    globalThis.addEventListener?.("online", online);
+    signal?.addEventListener("abort", stop, { once: true });
+    if (signal?.aborted) stop();
+  });
+}
+
+/** Repeats a step the network interrupted. A refusal by the server is final and is not repeated. */
+export async function patiently<T>(step: () => Promise<T>, signal?: AbortSignal, onWait?: () => void, pauses = PAUSES): Promise<T> {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await step();
+    } catch (error) {
+      if (!(error instanceof UploadTransportError) || attempt >= pauses.length || signal?.aborted) throw error;
+      onWait?.();
+      await rest(pauses[attempt]!, signal);
+    }
+  }
+}
 
 const uploadCanceled = () => new DOMException("Upload canceled", "AbortError");
 export function isCircleUploadCanceled(error: unknown): boolean {
@@ -47,19 +87,21 @@ async function post(body: unknown, onWire?: (loaded: number, total: number) => v
     const xhr = new XMLHttpRequest();
     xhr.open("POST", "/api/circle-file");
     xhr.withCredentials = true;
-    xhr.timeout = 60_000;
     xhr.setRequestHeader("content-type", "application/json");
     const token = getBearerToken();
     if (token) xhr.setRequestHeader("Authorization", `Bearer ${token}`);
     const stop = () => xhr.abort();
     signal?.addEventListener("abort", stop, { once: true });
+    let stalled: ReturnType<typeof setTimeout>;
+    const alive = () => { clearTimeout(stalled); stalled = setTimeout(() => { reject(new UploadTransportError("Не удалось подтвердить отправку файла")); xhr.abort(); }, STALL_MS); };
+    alive();
     xhr.upload.onprogress = (event) => {
+      alive();
       if (onWire && event.lengthComputable) onWire(event.loaded, event.total);
     };
     xhr.onerror = () => reject(new UploadTransportError("Не удалось подтвердить отправку файла"));
-    xhr.ontimeout = () => reject(new UploadTransportError("Не удалось подтвердить отправку файла"));
     xhr.onabort = () => reject(uploadCanceled());
-    xhr.onloadend = () => signal?.removeEventListener("abort", stop);
+    xhr.onloadend = () => { clearTimeout(stalled); signal?.removeEventListener("abort", stop); };
     xhr.onload = () => {
       let parsed: UploadReply | null = null;
       try {
@@ -78,7 +120,7 @@ async function post(body: unknown, onWire?: (loaded: number, total: number) => v
   });
 }
 
-export type UploadTick = { ratio: number; loaded: number; total: number };
+export type UploadTick = { ratio: number; loaded: number; total: number; idle?: boolean };
 
 function tick(loaded: number, total: number): UploadTick {
   return { ratio: total ? loaded / total : 1, loaded, total };
@@ -100,6 +142,8 @@ export async function uploadCircleFile(options: {
   messageId?: string;
   replyToId?: string;
   onProgress?: (tick: UploadTick) => void;
+  /** The stored file keeps this id, so the sent message can be recognised even without an answer. */
+  onStart?: (id: string) => void;
   signal?: AbortSignal;
 }): Promise<{ messageId: string }> {
   if (options.file.size < 1) throw new Error("Файл пустой");
@@ -107,15 +151,16 @@ export async function uploadCircleFile(options: {
   const attachTo = options.messageId || "";
   let finish = pendingFinish.get(options.file);
   if (!finish || finish.roomId !== options.roomId || finish.messageId !== attachTo) {
-    const started = await post({
+    const started = await patiently(() => post({
       op: "start",
       roomId: options.roomId,
       name: options.file.name,
       mime: options.file.type || "application/octet-stream",
       size: options.file.size,
-    }, undefined, options.signal);
+    }, undefined, options.signal), options.signal, () => options.onProgress?.({ ...tick(0, options.file.size), idle: true }));
     const id = typeof started.id === "string" ? started.id : "";
     if (!id) throw new Error("Не удалось начать загрузку");
+    options.onStart?.(id);
     try {
       await pushBytes(id, options.file, options.onProgress, options.signal);
     } catch (error) {
@@ -124,17 +169,12 @@ export async function uploadCircleFile(options: {
     }
     finish = { id, roomId: options.roomId, messageId: attachTo, body: attachTo ? "" : options.body || "", replyToId: options.replyToId };
     pendingFinish.set(options.file, finish);
-  }
+  } else options.onStart?.(finish.id);
   const payload = { op: "finish", id: finish.id, body: finish.body, messageId: finish.messageId, replyToId: finish.replyToId };
   try {
-    let done: UploadReply;
-    try {
-      done = await post(payload, undefined, options.signal);
-    } catch (error) {
-      if (!(error instanceof UploadTransportError) || options.signal?.aborted) throw error;
-      // The server may already have committed; repeat the same upload ID.
-      done = await post(payload, undefined, options.signal);
-    }
+    // The server may already have committed; the same upload ID is repeated, never a second message.
+    const done = await patiently(() => post(payload, undefined, options.signal), options.signal,
+      () => options.onProgress?.({ ...tick(options.file.size, options.file.size), idle: true }));
     const messageId = typeof done.messageId === "string" ? done.messageId : "";
     if (!messageId) throw new UploadTransportError("Не удалось подтвердить отправку файла");
     pendingFinish.delete(options.file);
@@ -153,18 +193,18 @@ export async function uploadCircleFile(options: {
 export async function uploadChatFile(file: File, onProgress?: (tick: UploadTick) => void, signal?: AbortSignal): Promise<{ id: string }> {
   if (file.size < 1) throw new Error("Файл пустой");
   if (file.size > CIRCLE_MAX_BYTES) throw new Error("Файл больше 200 МБ");
-  const started = await post({
+  const started = await patiently(() => post({
     op: "start",
     scope: "chat",
     name: file.name,
     mime: file.type || "application/octet-stream",
     size: file.size,
-  }, undefined, signal);
+  }, undefined, signal), signal);
   const id = typeof started.id === "string" ? started.id : "";
   if (!id) throw new Error("Не удалось начать загрузку");
   try {
     await pushBytes(id, file, onProgress, signal);
-    await post({ op: "finish", id, scope: "chat" }, undefined, signal);
+    await patiently(() => post({ op: "finish", id, scope: "chat" }, undefined, signal), signal);
     return { id };
   } catch (error) {
     await post({ op: "cancel", id }).catch(() => undefined);

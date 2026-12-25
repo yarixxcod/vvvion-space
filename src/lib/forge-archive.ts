@@ -1,7 +1,7 @@
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
-import { forgePath, readForgeFiles, type ForgeFile } from "./forge-project.ts";
+import { forgePath, MAX_FORGE_FILE, MAX_FORGE_FILES, MAX_FORGE_PROJECT, readForgeFiles, type ForgeFile } from "./forge-project.ts";
 
-const MAX_ARCHIVE = 128_000;
+const MAX_ARCHIVE = 400_000;
 export function exportForgeZip(files: ForgeFile[]) {
   const checked = readForgeFiles(files);
   if (!checked) throw new Error("Invalid project");
@@ -15,8 +15,8 @@ export function importForgeZip(bytes: Uint8Array) {
   try {
     const files = unzipSync(bytes, {filter: entry => {
       if (entry.name.endsWith("/") && entry.originalSize === 0) return false;
-      if (++count > 8 || !forgePath(entry.name) || seen.has(entry.name.toLowerCase()) ||
-        entry.originalSize > 32_000 || (bytesTotal += entry.originalSize) > 64_000) throw new Error("Invalid archive entry");
+      if (++count > MAX_FORGE_FILES || !forgePath(entry.name) || seen.has(entry.name.toLowerCase()) ||
+        entry.originalSize > MAX_FORGE_FILE * 4 || (bytesTotal += entry.originalSize) > MAX_FORGE_PROJECT * 4) throw new Error("Invalid archive entry");
       seen.add(entry.name.toLowerCase());
       return true;
     }});

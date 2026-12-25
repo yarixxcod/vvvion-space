@@ -1,3 +1,4 @@
+import { keepAgentFiles } from "@/lib/social/kept-artifacts.server";
 import { createHash } from "node:crypto";
 import { agentName, createAgentFolder, saveAgentText } from "@/lib/ai/agent-files.server";
 import { getSql } from "@/lib/db";
@@ -466,6 +467,7 @@ export async function prepareDiskTools(
             files.push({ path: asked, error: error instanceof Error ? error.message : "Не сохранилось" });
           }
         }
+        await keepAgentFiles(userId, files);
         return JSON.stringify({
           folder: folderInfo,
           files,
@@ -477,6 +479,7 @@ export async function prepareDiskTools(
         writable(true);
         const made = await saveDocuments(userId, args, { folder: recentFolder, signal, check: () => writable(true) });
         if (made.folder) recentFolder = { id: made.folder.id, storage: made.folder.storage };
+        await keepAgentFiles(userId, made.files);
         return JSON.stringify(made);
       }
       throw new Error("Неизвестный инструмент");

@@ -1,9 +1,9 @@
 import { Spinner } from "./spinner";
-import { ChevronRight, CodeXml, FileText, Globe, Shapes } from "lucide-react";
+import { ChevronRight, CodeXml, FileCheck2, FileText, Globe, Shapes } from "lucide-react";
 import { artifactTitle, type ArtifactKind } from "@/lib/artifacts";
 import { useTx } from "@/lib/lang";
 
-const ICONS = { html: Globe, svg: Shapes, document: FileText, code: CodeXml };
+const ICONS = { html: Globe, svg: Shapes, document: FileText, code: CodeXml, file: FileCheck2 };
 
 export function ArtifactIcon({ kind }: { kind: ArtifactKind }) {
   const Icon = ICONS[kind];
@@ -15,6 +15,7 @@ export function useKindLabel() {
   return (kind: ArtifactKind) => kind === "html" ? tx({ ru: "Страница", en: "Web page", kk: "Бет" })
     : kind === "svg" ? tx({ ru: "Графика", en: "Graphic", kk: "Графика" })
     : kind === "document" ? tx({ ru: "Документ", en: "Document", kk: "Құжат" })
+    : kind === "file" ? tx({ ru: "Файл", en: "File", kk: "Файл" })
     : tx({ ru: "Код", en: "Code", kk: "Код" });
 }
 

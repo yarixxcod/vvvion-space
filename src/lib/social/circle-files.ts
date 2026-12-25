@@ -168,6 +168,11 @@ async function takeChunk(userId: string, body: Record<string, unknown>): Promise
   return withTransaction(async (sql) => {
     const meta = await readMeta(id, sql, true);
     if (!meta || meta.userId !== userId) throw new Error("Загрузка не найдена");
+    if (index === meta.next - 1) {
+      // The piece arrived and only the answer was lost: the sender repeats it.
+      const [last] = await sql<{ same: boolean }>`select data = ${data} as same from file_chunks where id = ${id} and idx = ${index}`;
+      if (last?.same) return json(200, { received: meta.received });
+    }
     if (index !== meta.next) throw new Error("Кусок файла пришёл не по порядку");
     if (meta.received + bytes.length > meta.size) throw new Error("Файл больше заявленного размера");
     await sql`insert into file_chunks (id, idx, data, bytes) values (${id}, ${index}, ${data}, ${bytes.length})`;

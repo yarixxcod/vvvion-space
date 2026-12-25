@@ -67,7 +67,7 @@ export function PostAttachments({ files, urlFor, onLike }: { files: FeedFile[]; 
       ))}
       {docs.length > 0 ? (
         <div className="ft-wrap">
-          {docs.map((file) => <FileTile key={file.id} name={file.name} mime={file.mime} size={file.size} href={urlFor(file)} download={file.name} />)}
+          {docs.map((file) => <FileTile key={file.id} name={file.name} mime={file.mime} size={file.size} view={urlFor(file)} />)}
         </div>
       ) : null}
       {open ? <PhotoLightbox src={open} onClose={() => setOpen(null)} /> : null}

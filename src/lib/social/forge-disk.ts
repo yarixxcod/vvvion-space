@@ -6,7 +6,7 @@ import { assertActive } from "@/lib/social/access";
 import { isPremium, PREMIUM_DISK } from "@/lib/social/premium";
 import { DISK_BASE, newId } from "@/lib/social/disk";
 import { DISK_ID } from "@/lib/social/disk-path";
-import { readForgeFiles } from "@/lib/forge-project";
+import { forgeArtifact, readForgeFiles } from "@/lib/forge-project";
 
 const mime = "application/vnd.vvvion.forge+json";
 
@@ -17,7 +17,7 @@ function validate(value: unknown) {
   if (typeof id !== "string" || (id !== "" && !DISK_ID.test(id))) throw new Error("Invalid id");
   if (op === "open" && id) return {op,id} as const;
   if (op !== "save" || typeof version !== "string" || (id && !/^[a-f0-9]{32}$/.test(version)) ||
-      typeof body !== "string" || body.length > 180000) throw new Error("Invalid project");
+      typeof body !== "string" || body.length > 420000) throw new Error("Invalid project");
   return {op,id,version,body:serialize(body)} as const;
 }
 
@@ -31,6 +31,20 @@ function serialize(body: string) {
     return {task:item.task.slice(0,2000),summary:item.summary.slice(0,2000)};
   });
   return JSON.stringify({version:1,name,files,history});
+}
+
+/** Every project is also an artifact: a new version for each answer of the model, edits by hand refresh the last one. */
+async function shelve(user: string, id: string, body: string) {
+  try {
+    const project = JSON.parse(body) as {name:string;files:{path:string;content:string}[];history:{task:string;summary:string}[]};
+    const made = forgeArtifact(project.files);
+    if (!made?.code.trim()) return;
+    const [{keepArtifact},{createHash}] = await Promise.all([import("@/lib/social/kept-artifacts.server"),import("node:crypto")]);
+    const turn = project.history.at(-1);
+    const version = createHash("sha256").update(JSON.stringify([project.history.length,turn ?? null])).digest("hex").slice(0,24);
+    await keepArtifact(user,{key:`forge:${id}`,title:project.name,kind:made.kind,lang:made.lang,chatId:"",auto:true,append:true,rename:true,
+      versions:[{messageId:version,at:Date.now(),code:made.code}]});
+  } catch (error) { console.error("[artifacts]", error instanceof Error ? error.message : "error"); }
 }
 
 export const getForgeAccess = createServerFn({method:"GET"})
@@ -73,7 +87,7 @@ export const forgeDisk = createServerFn({method:"POST"})
     const bytes = encoded.byteLength;
     const source = encoded.toString("base64");
     const filename = JSON.parse(data.body).name + ".forge.json";
-    return withTransaction(async tx => {
+    const result = await withTransaction(async tx => {
       await tx`insert into disk_accounts(user_id,bonus_bytes) values(${user},0) on conflict do nothing`;
       const [account] = await tx<{bonus_bytes:number}>`select bonus_bytes from disk_accounts where user_id=${user} for update`;
       const [usage] = await tx<{used:string}>`select coalesce(sum(bytes),0)::text as used from disk_files where user_id=${user} and id<>${data.id}`;
@@ -89,4 +103,6 @@ export const forgeDisk = createServerFn({method:"POST"})
           returning id,md5(data) as version`;
       return row ? {op:"saved",id:row.id,version:row.version} as const : {op:"conflict"} as const;
     });
+    if (result.op === "saved") await shelve(user, result.id, data.body);
+    return result;
   });

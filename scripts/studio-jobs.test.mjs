@@ -10,6 +10,8 @@ const pg = new PGlite();
 await pg.exec('create table "user"(id text primary key)');
 await pg.exec(readFileSync("migrations/0100_studio_artifacts.sql", "utf8"));
 await pg.exec(readFileSync("migrations/0100_studio_artifacts.sql", "utf8"));
+await pg.exec(readFileSync("migrations/0109_kept_artifacts.sql", "utf8"));
+await pg.exec(readFileSync("migrations/0109_kept_artifacts.sql", "utf8"));
 await pg.exec(`insert into "user" values ('anna'), ('boris'), ('root')`);
 const over = (db) => async (strings, ...values) =>
   (await db.query(strings.reduce((text, part, i) => text + part + (i < values.length ? `$${i + 1}` : ""), ""), values)).rows;
@@ -43,7 +45,7 @@ function load(path) {
   const exports = {};
   cache.set(path, exports);
   const js = ts.transpileModule(readFileSync(path, "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
-  new Function("require", "exports", js)((id) => mocks[id] ?? (id.startsWith("./") ? load(`src/lib/social/${id.slice(2)}.ts`) : id === "@/lib/artifacts" ? {} : require(id)), exports);
+  new Function("require", "exports", js)((id) => mocks[id] ?? (id.startsWith("./") ? load(`src/lib/social/${id.slice(2)}.ts`) : id === "@/lib/social/kept-artifacts.server" ? load("src/lib/social/kept-artifacts.server.ts") : id === "@/lib/artifacts" ? {} : require(id)), exports);
   return exports;
 }
 const studio = load("src/lib/social/studio.server.ts");
@@ -129,4 +131,37 @@ test("saved artifacts are private, keep a given name and refresh their versions"
   await saved.deleteSavedArtifact({ data: first.savedId });
   caller = "anna";
   assert.equal((await saved.listSavedArtifacts()).length, 1);
+});
+
+test("work kept by itself gives way, what a person kept never does", async () => {
+  const kept = load("src/lib/social/kept-artifacts.server.ts");
+  await pg.exec("delete from saved_artifacts");
+  caller = "anna";
+  const item = (key, more = {}) => ({ key, title: key, kind: "html", lang: "html", chatId: "", versions: [{ messageId: "m", at: 1, code: key }], auto: true, ...more });
+  await kept.keepArtifact("anna", item("mine", { auto: false }));
+  await kept.keepArtifact("anna", item("oldest"));
+  await pg.exec("update saved_artifacts set updated_at = now() - interval '1 day'");
+  await pg.query("insert into saved_artifacts (id, user_id, source_key, title, kind, versions, auto) select 'x' || n, 'anna', 'x' || n, 'x', 'code', '[]', false from generate_series(1, $1) n", [kept.MAX_ARTIFACTS - 2]);
+  assert.equal(await kept.keepArtifact("anna", item("new")), true);
+  assert.deepEqual((await pg.query("select source_key from saved_artifacts where source_key in ('mine', 'oldest', 'new') order by 1")).rows.map((row) => row.source_key), ["mine", "new"]);
+  await pg.exec("update saved_artifacts set auto = false");
+  assert.equal(await kept.keepArtifact("anna", item("more")), false);
+  await assert.rejects(saved.saveArtifact({ data: item("hand", { auto: false }) }), /заполнена/);
+  assert.deepEqual(await saved.saveArtifact({ data: item("quiet") }), { ok: true });
+  await assert.rejects(saved.saveArtifact({ data: item("forge:abcdefgh1") }), /Некорректный/, "server-made records are not written from a page");
+});
+
+test("a project grows by versions, and a file of the agent is kept once", async () => {
+  const kept = load("src/lib/social/kept-artifacts.server.ts");
+  await pg.exec("delete from saved_artifacts");
+  caller = "boris";
+  const step = (messageId, code, title = "Сайт") => kept.keepArtifact("boris", { key: "forge:abcdefgh1", title, kind: "html", lang: "html", chatId: "", auto: true, append: true, rename: true, versions: [{ messageId, at: 1, code }] });
+  await step("a", "1");
+  await step("a", "1 с правкой");
+  await step("b", "2", "Сайт кофейни");
+  const [project] = await saved.listSavedArtifacts();
+  assert.deepEqual([project.title, project.auto, project.versions.map((version) => version.code)], ["Сайт кофейни", true, ["1 с правкой", "2"]]);
+  const file = (name, id) => ({ id, name, url: `/api/disk/${id}`, bytes: 5, saved: true });
+  await kept.keepAgentFiles("boris", [file("about.html", "aaaaaaaa1"), file("index.html", "aaaaaaaa2"), file("site.css", "aaaaaaaa3"), file("План.pptx", "aaaaaaaa4"), { name: "x.pdf", error: "нет места" }]);
+  assert.deepEqual((await saved.listSavedArtifacts()).filter((row) => row.kind === "file").map((row) => row.title).sort(), ["index.html", "План.pptx"]);
 });

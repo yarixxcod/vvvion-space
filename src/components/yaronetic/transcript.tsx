@@ -486,7 +486,7 @@ function UserBubble({
                 ) : file.kind === "image" && (file.dataUrl || file.url) ? (
                   <ChatImage key={file.id} src={(file.dataUrl || file.url)!} name={file.name} className={message.files!.length > 1 ? "size-28 object-cover" : "size-44 object-cover"} />
                 ) : (
-                  <FileTile key={file.id} name={file.name} mime={file.mime} size={file.size} href={file.url} />
+                  <FileTile key={file.id} name={file.name} mime={file.mime} size={file.size} view={file.url || file.dataUrl || (file.text ? { text: file.text } : null)} />
                 ),
               )}
             </div>

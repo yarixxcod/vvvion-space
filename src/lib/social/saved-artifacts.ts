@@ -1,14 +1,14 @@
 import { createServerFn } from "@tanstack/react-start";
 import { authMiddleware } from "@/lib/auth/middleware";
-import { getSql, withTransaction } from "@/lib/db";
+import { getSql } from "@/lib/db";
 import { assertActive } from "@/lib/social/access";
 import type { Artifact, ArtifactKind, ArtifactVersion } from "@/lib/artifacts";
 
 const MAX_CHARS = 600_000;
-const MAX_ITEMS = 200;
-const KINDS: readonly ArtifactKind[] = ["html", "svg", "document", "code"];
-export type SavedArtifact = Artifact & { savedId: string };
-type SaveInput = Pick<Artifact, "key" | "title" | "kind" | "lang" | "chatId" | "versions">;
+const MAX_ITEMS = 400;
+const KINDS: readonly ArtifactKind[] = ["html", "svg", "document", "code", "file"];
+export type SavedArtifact = Artifact & { savedId: string; auto: boolean };
+type SaveInput = Pick<Artifact, "key" | "title" | "kind" | "lang" | "chatId" | "versions"> & { auto: boolean };
 
 function idOf(value: unknown): string {
   if (typeof value !== "string" || !/^[0-9a-f-]{36}$/.test(value)) throw new Error("Артефакт не найден");
@@ -24,8 +24,9 @@ function titleOf(value: unknown): string {
 function saveInput(value: unknown): SaveInput {
   if (!value || typeof value !== "object") throw new Error("Некорректный артефакт");
   const raw = value as Record<string, unknown>;
-  const kind = KINDS.find((item) => item === raw.kind);
-  const key = typeof raw.key === "string" ? raw.key.slice(0, 300) : "";
+  // Files are kept by the server itself, next to the act of saving them.
+  const kind = KINDS.find((item) => item === raw.kind && item !== "file");
+  const key = typeof raw.key === "string" && !/^(?:file|forge):/.test(raw.key) ? raw.key.slice(0, 300) : "";
   if (!kind || !key || !Array.isArray(raw.versions)) throw new Error("Некорректный артефакт");
   let room = MAX_CHARS;
   const versions: ArtifactVersion[] = [];
@@ -38,7 +39,7 @@ function saveInput(value: unknown): SaveInput {
   }
   if (!versions.length) throw new Error("Артефакт слишком большой для сохранения");
   return {
-    kind, key, versions, title: titleOf(raw.title),
+    kind, key, versions, title: titleOf(raw.title), auto: raw.auto === true,
     lang: typeof raw.lang === "string" ? raw.lang.slice(0, 30) : "",
     chatId: typeof raw.chatId === "string" && /^[\w-]{0,80}$/.test(raw.chatId) ? raw.chatId : "",
   };
@@ -48,11 +49,11 @@ export const listSavedArtifacts = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .handler(async ({ context }): Promise<SavedArtifact[]> => {
     const sql = await getSql();
-    const rows = await sql<{ id: string; source_key: string; title: string; kind: ArtifactKind; lang: string; chat_id: string; versions: string; updated_at: string }>`
-      select id, source_key, title, kind, lang, chat_id, versions, updated_at::text as updated_at
+    const rows = await sql<{ id: string; source_key: string; title: string; kind: ArtifactKind; lang: string; chat_id: string; versions: string; updated_at: string; auto: boolean }>`
+      select id, source_key, title, kind, lang, chat_id, versions, auto, updated_at::text as updated_at
       from saved_artifacts where user_id = ${context.userId} order by updated_at desc limit ${MAX_ITEMS}`;
     return rows.map((row) => ({
-      savedId: row.id, key: row.source_key, title: row.title, kind: row.kind, lang: row.lang, chatId: row.chat_id, chatTitle: "",
+      savedId: row.id, auto: row.auto, key: row.source_key, title: row.title, kind: row.kind, lang: row.lang, chatId: row.chat_id, chatTitle: "",
       updatedAt: new Date(row.updated_at).getTime() || 0, versions: JSON.parse(row.versions) as ArtifactVersion[],
     }));
   });
@@ -62,17 +63,10 @@ export const saveArtifact = createServerFn({ method: "POST" })
   .validator(saveInput)
   .handler(async ({ context, data }) => {
     await assertActive(context.userId);
-    const id = crypto.randomUUID();
-    await withTransaction(async (tx) => {
-      await tx`select id from "user" where id = ${context.userId} for update`;
-      const [count] = await tx<{ n: number }>`
-        select count(*)::int as n from saved_artifacts where user_id = ${context.userId} and source_key <> ${data.key}`;
-      if (count.n >= MAX_ITEMS) throw new Error(`Можно сохранить до ${MAX_ITEMS} артефактов`);
-      // A name the owner gave earlier stays; only the content is refreshed.
-      await tx`insert into saved_artifacts (id, user_id, source_key, title, kind, lang, chat_id, versions)
-        values (${id}, ${context.userId}, ${data.key}, ${data.title}, ${data.kind}, ${data.lang}, ${data.chatId}, ${JSON.stringify(data.versions)})
-        on conflict (user_id, source_key) do update set versions = excluded.versions, updated_at = now()`;
-    });
+    const { keepArtifact } = await import("@/lib/social/kept-artifacts.server");
+    const kept = await keepArtifact(context.userId, data);
+    // What is kept by itself must not bother anyone when it does not fit.
+    if (!kept && !data.auto) throw new Error("Полка артефактов заполнена. Уберите ненужные и попробуйте снова.");
     return { ok: true };
   });
 

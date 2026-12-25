@@ -106,7 +106,8 @@ function FileSheet({ file, label, onClose }: {
       credentials: "same-origin", signal: controller.signal, redirect: "error", ...init,
     });
     void (async () => {
-      const metadata = await fetchFile({ headers: { Range: "bytes=0-0" } });
+      // A file picked on this device is already here: nothing to ask for in parts.
+      const metadata = await fetchFile(file.src.startsWith("blob:") || file.src.startsWith("data:") ? undefined : { headers: { Range: "bytes=0-0" } });
       if (!metadata.ok && metadata.status !== 416) throw new Error("unavailable");
       const name = nameOf(metadata.headers.get("content-disposition"), label);
       const mime = (metadata.headers.get("content-type") || "").split(";")[0];

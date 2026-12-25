@@ -77,3 +77,10 @@
 .ag-meta span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .8125rem; color: var(--muted); }
 .ag-item footer { display: flex; justify-content: space-between; align-items: center; padding: 0 .3rem .3rem .8rem; font-size: .75rem; color: var(--muted); }
 .ag-item footer div { display: flex; margin-inline-start: auto; }
+
+.ag-auto { display: flex; align-items: flex-start; gap: .75rem; max-inline-size: 38rem; margin-block-start: 2rem; padding-block: .75rem; cursor: pointer; line-height: 1.4; }
+.ag-auto input { inline-size: 1.25rem; block-size: 1.25rem; flex: none; margin-block-start: .1rem; accent-color: var(--accent); }
+.ag-auto small { display: block; margin-block-start: .15rem; font-size: .8125rem; color: var(--muted); }
+.ag-thumb .ft-box { position: absolute; inset: 0; block-size: 100%; aspect-ratio: auto; border: 0; border-radius: 0; }
+.ag-thumb .ft-kind { font-size: .8125rem; }
+.ag-thumb .ft-kind svg { inline-size: 2.5rem; block-size: 2.5rem; }
