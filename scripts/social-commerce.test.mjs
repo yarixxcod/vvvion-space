@@ -88,7 +88,7 @@ test("usernames resolve consistently across gifts, friends and transfers; self g
     const handles = load("lib/social/handles.ts", common);
     const gifts = load("lib/social/gifts.ts", { ...common, "@/lib/social/handles": handles });
     const bank = load("lib/social/bank.ts", common);
-    const messenger = load("lib/social/messenger.ts", { ...common, "./circle-send-policy.server": load("lib/social/circle-send-policy.server.ts") });
+    const messenger = load("lib/social/messenger.ts", { ...common, "./circle-self.server": {}, "./circle-send-policy.server": load("lib/social/circle-send-policy.server.ts") });
     for (const input of ["@Test_Name", "test_name", "  @TEST_NAME  "]) {
       assert.equal((await handles.lookupHandle({ data: { handle: input } })).handle, "test_name");
       assert.deepEqual(

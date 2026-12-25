@@ -23,6 +23,8 @@
 | Диск | GET `/disk?path=/` | сессия; не кэшировать; папка `/<id>`, ссылки на существующий ACL-обработчик |
 | Читальня | GET `/play/books` | сессия; не кэшировать |
 | Виджеты | GET `/apps/widgets` | сессия; не кэшировать |
+| Чаты с людьми | GET `/circle/rooms`, `/circle/room?id=&before=&beforeAt=`, `/circle/find?q=&room=`, `/circle/shelf?room=&tab=&before=`, `/circle/peek?id=`, `/circle/link?url=`, `/circle/file?id=`, `/circle/stream?room=`; POST `/circle/act`, `/circle/ask`, `/circle/upload` | сессия; не кэшировать |
+| История ИИ | GET `/ai/chats`, `/ai/chat?id=`; POST `/ai/act` | сессия; не кэшировать |
 | Синхронизация | GET `/sync?since=<ISO UTC>` | сессия; не кэшировать |
 
 Публичные GET/HEAD возвращают ETag и 304 без тела при совпадении. Персональный
@@ -81,6 +83,40 @@ POST `/chat` с моделью из `/models`:
 поток можно POST `/chat/stop` с `{"chatId":"client-chat-id"}` и новым ключом
 самой операции остановки.
 
+### Вложения и история ИИ-чата
+
+В POST `/chat` можно передать `save: true` вместе с `chatId`: вопрос и ответ
+сохраняются в аккаунте и видны на сайте. Ответ получает `messageId` из запроса.
+`images` — до 4 картинок `data:image/jpeg|png|webp;base64` для последнего вопроса,
+`files` — до 6 id файлов, загруженных через `/circle/upload` со `scope: "chat"`;
+текст PDF, Word, Excel, PowerPoint и обычных файлов читает сервер. Тело с картинками —
+до 3,4 МБ и только с `Authorization: Bearer`. `/chat/stop` останавливает и сохранённый ответ.
+
+`/ai/act`: `action` = `rename` (`chatId`, `title`), `delete` (`chatId`), `clear`.
+
+## Чаты с людьми
+
+`/circle/rooms` отдаёт `me`, `rooms`, `friends`, `requests`, `unread`. У комнаты есть
+`online`, `mine`, `files`, `saved` (личная комната «Избранное»). `/circle/room` отдаёт
+готовые к показу сообщения: `sticker`, `cards`, `ai`, `replyTo`, `reactions`, `files`;
+чтение новой страницы отмечает её прочитанной. `stamp=1` возвращает только отпечаток
+комнаты для редкого опроса, когда поток недоступен.
+
+`/circle/stream` — SSE: `ready` и `invalidate` без содержимого, после них клиент
+запрашивает `/circle/room`. Поток живёт до 55 секунд, затем подключайтесь снова.
+
+`/circle/act`: `send` (`roomId`, `text` или `sticker`, `replyToId`), `place`, `heart`,
+`react`, `edit`, `delete`, `hide`, `forward`, `clear`, `open` (`personId`; без него —
+«Избранное»), `group`, `rename`, `add`, `remove`, `transfer`, `leave`, `members`,
+`friend`, `accept`, `decline`, `unfriend`, `block`, `unblock`, `blocked`, `report`.
+
+`/circle/ask`: `{roomId, question, lang}` — выжимка (пустой вопрос) или ответ о переписке,
+`{fileId}` — расшифровка голосового. `/circle/upload` повторяет протокол
+`/api/circle-file`: `start`, `chunk` (до 2 МБ, base64), `finish`, `cancel`.
+
+Переписка хранится на сервере и передаётся по TLS. Сквозного шифрования нет, не
+показывайте его в интерфейсе.
+
 ## Синхронизация
 
 Без `since` возвращается начальный снимок. Передавайте в следующий запрос
@@ -97,7 +133,7 @@ POST `/chat` с моделью из `/models`:
 
 ## Границы первой версии
 
-- Мобильный запрос чата принимает текстовые сообщения. Возобновление
+- Возобновление ответа
   ограничено буфером процесса; после рестарта повтор не запускает
   автоматически новую генерацию. Новое подключение не гарантирует время
   первого токена внешней модели.

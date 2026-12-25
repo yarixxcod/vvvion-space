@@ -101,8 +101,34 @@ try {
   await page.getByRole("button", { name: "К списку" }).click();
   await page.getByRole("button", { name: /Избранное.*Чек-лист релиза/s }).waitFor();
   await page.getByRole("button", { name: "Файлы", exact: true }).click();
-  await page.getByRole("button", { name: /Boris/ }).waitFor();
+  await page.locator(".ms-row", { hasText: "Boris" }).waitFor();
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "no sideways scroll");
+
+  step("the native app gets the same chats through the mobile API");
+  const api = async (path, body) => {
+    const answer = await fetch(new URL(`/api/mobile/v1/${path}`, base), {
+      method: body ? "POST" : "GET", body: body && JSON.stringify(body),
+      headers: { cookie, origin: "https://vvvion.space", "x-vvvion-app": "1", ...(body ? { "content-type": "application/json", "idempotency-key": crypto.randomUUID() } : {}) },
+    });
+    const json = await answer.json();
+    assert.equal(answer.status, 200, `${path}: ${JSON.stringify(json)}`);
+    return json;
+  };
+  const home = await api("circle/rooms");
+  assert.deepEqual(home.rooms.map((room) => [room.title, Boolean(room.saved)]).sort(), [["Boris", false], ["Избранное", true]]);
+  const sent = await api("circle/act", { action: "send", roomId: ROOM, text: "Из приложения" });
+  await api("circle/act", { action: "react", roomId: ROOM, messageId: sent.id, reaction: "thumbs", on: true });
+  const native = (await api(`circle/room?id=${ROOM}`)).rows.at(-1);
+  assert.deepEqual([native.body, native.mine, native.sticker, native.reactions[0]?.reaction], ["Из приложения", true, null, "thumbs"]);
+  const things = (await api(`circle/shelf?room=${ROOM}&tab=code`)).items;
+  assert.equal(things[0].name, "ssh-fix-commands.txt");
+  assert.match((await api(`circle/peek?id=${things[0].id}`)).text, /^systemctl restart ssh/);
+  assert.equal((await api("circle/find?q=приложения")).rooms.length, 1);
+  sql(`insert into saved_chats (id, user_id, title, messages) values ('smoke-chat-0001','smoke-f1','Разговор','[{"id":"m-1","role":"user","content":"Привет","createdAt":1},{"id":"m-2","role":"assistant","content":"Здравствуйте","createdAt":2,"model":"m"}]')`);
+  assert.equal((await api("ai/chats")).chats[0].preview, "Здравствуйте");
+  await api("ai/act", { action: "rename", chatId: "smoke-chat-0001", title: "Новое имя" });
+  const talk = await api("ai/chat?id=smoke-chat-0001");
+  assert.deepEqual([talk.title, talk.messages.length, talk.messages[1].text], ["Новое имя", 2, "Здравствуйте"]);
 
   step("artifacts and Forge");
   await page.goto(new URL("/artifacts?lang=ru", base).href);
