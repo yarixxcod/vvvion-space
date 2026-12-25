@@ -61,6 +61,8 @@ export function acceptUpload(claimedRaw: string, head: Uint8Array): string | nul
   if (DANGEROUS.has(claimed) || claimed.endsWith("+xml")) return null;
   const sniffed = sniffMime(head);
   if (sniffed === "reject") return null;
+  // A phone recorder writes sound into the same container as video.
+  if (sniffed === "video/mp4" && claimed === "audio/mp4") return "audio/mp4";
   if (sniffed && ALLOWED.has(sniffed)) return sniffed;
   if (sniffed && !ALLOWED.has(sniffed)) return null;
   if (claimed === "text/plain") {
