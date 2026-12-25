@@ -1,0 +1,360 @@
+#!/usr/bin/env bash
+# Build the tested release with the new player, Better Auth 1.7 and playlists, and update only the existing Oracle web service.
+set -Eeuo pipefail
+[[ $EUID == 0 && $(hostname -s) == vvvion-amd-micro && $(uname -m) == x86_64 && $# == 0 ]] ||
+  { echo 'Запусти на VPS сайта от root, без аргументов.'; exit 1; }
+umask 077
+expected_release=b6fd79db00600ab70ce71191a11874977063b8fc
+# Releases this one was built on top of. Anything else is newer or unknown and is never overwritten.
+known=(
+  82b333be5df1734a82b19356eecf366dfd760dbd
+  3019bd67c0bd7e722c5f54e9664a0346c69aa405
+  1bb48d0c4dd783326fd82baa97eeecc53426c71c
+  2aff83b291fe379ffcfbea2fc9a38225862ff6db
+  c1013bacde92c7ebc08e6e9bb97e3f0575264cf5
+  2aa25f1aa2c9fbfbc55a5262db754125f1d78066
+  4857ae60ae4c7f2fe6cb7cd18b7759bf86d90cd9
+  c06185f8a13f60abdc2ceea8a629bf185ec0a278
+  8c8a39d356efdff732c555f4857deaec70f2e2df
+  cc9639deea9f38b30a5ba051a1d1573587ba5b54
+  2e17283902ffdd39eaac769e62473a4dae1b020e
+  6f2cb194f2282c7db75039a94b3a3d46521d98be
+)
+live_ref() {
+  curl --noproxy '*' -fsS --max-time 15 --resolve vvvion.space:443:127.0.0.1 https://vvvion.space/api/health |
+    python3 -c 'import json,sys; j=json.load(sys.stdin); assert j.get("ok") is True and j.get("db") is True; print(j.get("commit",""))'
+}
+current=$(live_ref)
+site_ready=0
+if [[ "$current" == "$expected_release" ]]; then site_ready=1; echo "VVVION_WEB_LIVE=$current"; fi
+previous=""
+for item in "${known[@]}"; do if [[ "$current" == "$item" ]]; then previous=$item; fi; done
+[[ -n "$previous" ]] || (( site_ready )) ||
+  { echo "На сайте другой коммит: ${current:-неизвестен}. Ничего не изменено, пришли эту строку."; exit 1; }
+docker buildx version >/dev/null ||
+  { echo 'Buildx не найден; ничего не изменено'; exit 1; }
+exec 8>/run/lock/vvvion-local-build.lock
+flock -n 8 || { echo 'Локальная сборка уже идёт'; exit 1; }
+
+# The key is typed here, not in the command: it stays out of the shell history and of the process list.
+github_ok() {
+  local repo code
+  for repo in vvvion-space-android vvvion-space-desktop; do
+    code=$(printf 'header = "Authorization: Bearer %s"\n' "$1" |
+      curl -sS --max-time 20 -K - -o /dev/null -w '%{http_code}' "https://api.github.com/repos/yarixxcod/$repo/releases?per_page=1") || code=000
+    [[ "$code" == 200 ]] || { echo "Ключ не подошёл к $repo (ответ $code)."; return 1; }
+  done
+}
+github_token=""
+env_file=/srv/vvvion/.env
+[[ -f "$env_file" && ! -L "$env_file" ]]
+if grep -Eq '^GITHUB_RELEASES_TOKEN=.+' "$env_file"; then
+  echo 'Ключ GitHub для релизов уже есть.'
+elif (( ! site_ready )) && [[ -t 0 ]]; then
+  for attempt in 1 2 3; do
+    printf 'Вставь ключ GitHub и нажми Enter (символы не видны). Без ключа просто Enter: '
+    IFS= read -rs github_token || github_token=""
+    echo
+    [[ -n "$github_token" ]] || { echo 'Без ключа: сайт обновится, приложения останутся прежними.'; break; }
+    if [[ "$github_token" =~ ^(github_pat_|ghp_)[A-Za-z0-9_]{20,300}$ ]] && github_ok "$github_token"; then echo 'Ключ подходит.'; break; fi
+    github_token=""
+  done
+fi
+
+sha=$expected_release
+tag="vvvion-local:sha-$sha"
+builder="vvvion-local-$$"
+root=$(docker info --format '{{.DockerRootDir}}')
+if (( ! site_ready )); then
+for path in "$root" /tmp /var/lib/containerd; do
+  [[ -d "$path" ]] || continue
+  free=$(df -Pk -- "$path" | awk 'END{print $4}')
+  (( free >= 8 * 1024 * 1024 )) ||
+    { echo "Нужно 8 ГиБ свободного места на $path"; exit 1; }
+done
+awk '/^SwapFree:/ {ok=($2 >= 4194304)} END {exit !ok}' /proc/meminfo ||
+  { echo 'Нужно минимум 4 ГиБ свободного swap'; exit 1; }
+fi
+
+w=$(mktemp -d)
+builder_created=0
+cleanup() {
+  if (( builder_created )); then docker buildx rm "$builder" >/dev/null 2>&1 || :; fi
+  rm -rf -- "$w"
+}
+trap cleanup EXIT
+printf '[worker.oci]\n  max-parallelism = 1\n' > "$w/buildkit.toml"
+git init -q "$w/src"
+github=https://github.com/yarixxcod/vvvion-space.git
+echo "Скачиваю проверенный коммит $sha с GitHub…"
+GIT_TERMINAL_PROMPT=0 git -C "$w/src" -c credential.helper= -c http.followRedirects=false fetch -q --depth=1 --no-tags "$github" "$sha"
+test "$(git -C "$w/src" rev-parse FETCH_HEAD)" = "$sha"
+git -C "$w/src" checkout -q --detach FETCH_HEAD
+
+if (( ! site_ready )); then
+if ! docker image inspect "$tag" >/dev/null 2>&1; then
+  docker buildx create --name "$builder" --driver docker-container \
+    --buildkitd-config "$w/buildkit.toml" \
+    --driver-opt memory=512m,memory-swap=4g,cpu-period=100000,cpu-quota=50000 >/dev/null
+  builder_created=1
+  docker buildx build --builder "$builder" --platform linux/amd64 --load \
+    --build-arg "VVVION_BUILD_SHA=$sha" --build-arg NODE_OPTIONS=--max-old-space-size=1536 \
+    --label "org.opencontainers.image.revision=$sha" -t "$tag" "$w/src"
+fi
+test "$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$tag")" = "$sha"
+docker image inspect -f 'VVVION_LOCAL_IMAGE={{.Id}}' "$tag"
+echo "VVVION_IMAGE_READY=$tag"
+
+[[ $(live_ref) == "$previous" ]] || { echo "Прод поменялся во время сборки. Рабочий контейнер не трогаю."; exit 1; }
+f="$w/local-rollout.sh"
+image=$(docker image inspect -f '{{.Id}}' "$tag")
+cp -- "$w/src/scripts/vps-wave-rollout.sh" "$f"
+printf '%s  %s\n' '77d933bc3ef85a4f8407e9a68580cd6632053f56ce6707773382099b086a0330' "$f" | sha256sum -c -
+python3 - "$f" "$previous" <<'PY'
+import sys
+from pathlib import Path
+p = Path(sys.argv[1])
+s = p.read_text()
+previous = sys.argv[2]
+def replace(a, b):
+    global s
+    if s.count(a) != 1:
+        raise SystemExit("Не совпал шаблон скрипта; выкладка не начата.")
+    s = s.replace(a, b, 1)
+
+a = s.index("digest=${2:-}\n")
+b = s.index("compose=(", a)
+s = s[:a] + '''[[ "$sha" =~ ^[a-f0-9]{40}$ ]]
+new="vvvion-local:sha-$sha"
+expected=${2:-}
+[[ "$expected" =~ ^sha256:[a-f0-9]{64}$ ]]
+[[ $(docker image inspect -f '{{.Id}} {{.Os}}/{{.Architecture}} {{index .Config.Labels "org.opencontainers.image.revision"}}' "$new") == "$expected linux/amd64 $sha" ]] ||
+  { echo 'Образ или его идентификатор не совпал. Сайт не переключался.'; exit 1; }
+''' + s[b:]
+a = s.index('[[ "$old" == "$repo@sha256:"')
+b = s.index('docker image inspect "$old"', a)
+s = s[:a] + '''[[ "$old" =~ ^[a-zA-Z0-9./:_-]+@sha256:[a-f0-9]{64}$ || "$old" =~ ^vvvion-local:sha-[a-f0-9]{40}$ ]] &&
+  [[ $("${compose[@]}" -f "$cfg" config --images web) == "$old" ]] ||
+  { echo 'Текущий образ не закреплён или не совпадает с Compose. Остановлено.'; exit 1; }
+'''.replace("\\$", "$") + s[b:]
+replace('old=$(running)\n', """old=$(running)
+web_get https://vvvion.space/api/health | python3 -c 'import json,sys; j=json.load(sys.stdin); sys.exit(not (j.get("ok") is True and j.get("db") is True and j.get("commit") == "PREVIOUS"))'
+""".replace("PREVIOUS", previous))
+replace('work=$(mktemp -d)\n', 'work=$(mktemp -d)\nprobe="vvvion-release-probe-$stamp"\n')
+replace('  set +e\n', '  set +e\n  if [[ -n ${probe_id:-} ]]; then docker rm -f "$probe_id" >/dev/null 2>&1; fi\n')
+a = s.index("echo 'Качаю образ.")
+b = s.index("docker pull postgres:17-alpine", a)
+s = s[:a] + '''echo 'Проверяю образ в отдельном контейнере без сети и боевой БД…'
+probe_id=$(docker run -d --name "$probe" --network none \\
+  -e PGLITE_DATA_DIR=memory -e YANDEX_METRICA_COUNTER_ID= \\
+  --entrypoint sh "$new" -ec '
+    test -s migrations/0093_google_oidc.sql
+    test -s migrations/0094_google_metrica_legal.sql
+    test -s migrations/0095_forge_model_access.sql
+    test -s migrations/0096_forge_disk.sql
+    test -s migrations/0097_ai_plan_limits.sql
+    test -s migrations/0098_browser_push.sql
+    test -s migrations/0099_chat_attempt_quota_tokens.sql
+    test -s migrations/0100_studio_artifacts.sql
+    test -s migrations/0101_provider_health.sql
+    test -s migrations/0102_fx_and_mcp_tools.sql
+    test -s migrations/0103_arena_wallets_releases.sql
+    test -s migrations/0104_scheduled_jobs.sql
+    test -s migrations/0105_music_lists.sql
+    test -s migrations/0106_agent_tasks.sql
+    d=/app/node_modules/@electric-sql/pglite/dist
+    out=/app/.output/server/_libs
+    mkdir -p "$out"
+    for f in "$d"/*.wasm "$d"/*.data "$d"/*.tar.gz; do
+      [ -f "$f" ] || continue
+      [ -s "$out/${f##*/}" ] || cp -- "$f" "$out/"
+    done
+    test -s "$out/pglite.data"
+    exec node .output/server/index.mjs
+  ')
+deadline=$((SECONDS+240))
+until docker exec "$probe_id" node -e '
+  fetch("http://127.0.0.1:8080/api/health", {signal:AbortSignal.timeout(15000)})
+    .then(async r=>{const j=await r.json(); if(!r.ok||!j.ok||!j.db||j.commit!==process.argv[1])process.exit(1)})
+    .catch(()=>process.exit(1))
+' "$sha" 2>/dev/null; do
+  if (( SECONDS >= deadline )) || [[ $(docker inspect -f '{{.State.Running}}' "$probe_id") != true ]]; then
+    docker logs --tail 25 "$probe_id" >&2
+    echo 'Временный образ проверку не прошёл. Рабочий сайт не переключался.'
+    exit 1
+  fi
+  sleep 3
+done
+docker rm -f "$probe_id" >/dev/null
+probe_id=""
+echo 'Изолированная проверка пройдена.'
+'''+s[b:]
+replace("web_get 'https://vvvion.space/?lang=ru' -o", """web_get https://vvvion.space/api/health | python3 -c 'import json,sys; j=json.load(sys.stdin); sys.exit(j.get("commit") != sys.argv[1])' "$sha"
+web_get 'https://vvvion.space/forge' -o "$work/forge.html"
+grep -Fq '<title>VVVion Forge</title>' "$work/forge.html"
+web_get 'https://vvvion.space/studio' -o "$work/studio.html"
+grep -Fq '<title>VVVion Studio</title>' "$work/studio.html"
+web_get 'https://vvvion.space/?lang=ru' -o""")
+p.write_text(s)
+PY
+bash -n "$f"
+(
+  cd /srv/vvvion
+  [[ -f .env && ! -L .env ]]
+  exec 7>/run/lock/vvvion-webpush-env.lock
+  flock -n 7
+  state=$(python3 - <<'PUSH_STATE'
+import re, sys
+from pathlib import Path
+data = Path(".env").read_bytes()
+rows = re.findall(rb"(?m)^[ \t]*(?:export[ \t]+)?(WEB_PUSH_(?:PUBLIC_KEY|PRIVATE_KEY|CONTACT))[ \t]*=[^\r\n]*", data)
+if not rows:
+    print("new")
+elif len(rows) == 3 and len(set(rows)) == 3:
+    print("existing")
+else:
+    sys.exit("В .env неполная или повторяющаяся конфигурация Web Push; ключи не менял.")
+PUSH_STATE
+  )
+  if [[ $state == new ]]; then
+    docker run --rm --network none --entrypoint node "$tag" -e '
+      const {privateKey}=require("node:crypto").generateKeyPairSync("ec",{namedCurve:"prime256v1"});
+      const {x,y,d}=privateKey.export({format:"jwk"});
+      const point=Buffer.concat([Buffer.from([4]),Buffer.from(x,"base64url"),Buffer.from(y,"base64url")]);
+      console.log("WEB_PUSH_PUBLIC_KEY=" + point.toString("base64url"));
+      console.log("WEB_PUSH_PRIVATE_KEY=" + d);
+      console.log("WEB_PUSH_CONTACT=mailto:vvvion.space@mail.ru");
+    ' > "$w/vapid"
+    python3 - "$w/vapid" <<'PUSH_SAVE'
+import os, re, sys, tempfile
+from pathlib import Path
+p = Path(".env")
+st = p.stat()
+data = p.read_bytes()
+if re.search(rb"(?m)^[ \t]*(?:export[ \t]+)?WEB_PUSH_(?:PUBLIC_KEY|PRIVATE_KEY|CONTACT)[ \t]*=", data):
+    sys.exit("Конфигурация изменилась, ключи не менял.")
+keys = Path(sys.argv[1]).read_bytes()
+if not re.fullmatch(rb"WEB_PUSH_PUBLIC_KEY=[A-Za-z0-9_-]{87}\nWEB_PUSH_PRIVATE_KEY=[A-Za-z0-9_-]{43}\nWEB_PUSH_CONTACT=mailto:vvvion\.space@mail\.ru\n", keys):
+    sys.exit("Проверка формата VAPID не прошла.")
+fd, name = tempfile.mkstemp(prefix=".env.browser-push.", dir=".")
+try:
+    with os.fdopen(fd, "wb") as f:
+        os.fchown(f.fileno(), st.st_uid, st.st_gid)
+        os.fchmod(f.fileno(), 0o600)
+        f.write(data + (b"\n" if data and not data.endswith(b"\n") else b"") + keys)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(name, p)
+finally:
+    if os.path.exists(name): os.unlink(name)
+PUSH_SAVE
+  fi
+  if ! docker compose --env-file /dev/null -p vvvion-oracle -f compose-oracle.yml config --format json |
+    python3 -c 'import json,sys; e=json.load(sys.stdin)["services"]["web"].get("environment",{}); sys.stdout.write(json.dumps({k:e.get(k) for k in ("WEB_PUSH_PUBLIC_KEY","WEB_PUSH_PRIVATE_KEY","WEB_PUSH_CONTACT")}))' |
+    docker run --rm --network none -i --entrypoint node "$tag" -e '
+      try {
+        const crypto=require("node:crypto"), env=JSON.parse(require("node:fs").readFileSync(0,"utf8"));
+        const key=crypto.createECDH("prime256v1");
+        const raw=env.WEB_PUSH_PRIVATE_KEY || "";
+        if (!/^[A-Za-z0-9_-]{43}$/.test(raw)) process.exit(1);
+        key.setPrivateKey(Buffer.from(raw,"base64url"));
+        if (key.getPublicKey().toString("base64url")!==env.WEB_PUSH_PUBLIC_KEY ||
+            !/^mailto:[^\s@]+@[^\s@]+\.[^\s@]+$/.test(env.WEB_PUSH_CONTACT || "")) process.exit(1);
+      } catch { process.exit(1); }
+    '; then
+    echo 'Web Push не дошёл из .env до сервиса web или ключи неверны. Сайт не переключён.'
+    exit 1
+  fi
+  echo 'VVVION_BROWSER_PUSH_CONFIG_READY'
+)
+if [[ -n "$github_token" ]]; then
+  GITHUB_NEW_TOKEN="$github_token" python3 - "$env_file" <<'TOKEN_SAVE'
+import os, re, sys, tempfile
+from pathlib import Path
+p = Path(sys.argv[1])
+st = p.stat()
+data = re.sub(rb"(?m)^GITHUB_RELEASES_TOKEN=[^\r\n]*(?:\r?\n|\Z)", b"", p.read_bytes())
+line = b"GITHUB_RELEASES_TOKEN=" + os.environ["GITHUB_NEW_TOKEN"].encode("ascii") + b"\n"
+fd, name = tempfile.mkstemp(prefix=".env.releases.", dir=str(p.parent))
+try:
+    with os.fdopen(fd, "wb") as f:
+        os.fchown(f.fileno(), st.st_uid, st.st_gid)
+        os.fchmod(f.fileno(), 0o600)
+        f.write(data + (b"\n" if data and not data.endswith(b"\n") else b"") + line)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(name, p)
+finally:
+    if os.path.exists(name): os.unlink(name)
+TOKEN_SAVE
+  github_token=""
+  if (cd /srv/vvvion && docker compose --env-file /dev/null -p vvvion-oracle -f compose-oracle.yml config --format json) |
+      python3 -c 'import json,sys; sys.exit(not json.load(sys.stdin)["services"]["web"].get("environment",{}).get("GITHUB_RELEASES_TOKEN"))'; then
+    echo 'VVVION_GITHUB_RELEASES_READY'
+  else
+    echo 'Ключ записан, но сервис web его не видит. Сайт обновится, пришли мне эту строку.'
+  fi
+fi
+# One line switches the timers on. The old version ignores it, so a rollback needs no change here.
+python3 - "$env_file" <<'TIMERS_SAVE'
+import os, re, sys, tempfile
+from pathlib import Path
+p = Path(sys.argv[1])
+st = p.stat()
+data = p.read_bytes()
+if not re.search(rb"(?m)^VVVION_SCHEDULER=", data):
+    fd, name = tempfile.mkstemp(prefix=".env.timers.", dir=str(p.parent))
+    try:
+        with os.fdopen(fd, "wb") as f:
+            os.fchown(f.fileno(), st.st_uid, st.st_gid)
+            os.fchmod(f.fileno(), 0o600)
+            f.write(data + (b"\n" if data and not data.endswith(b"\n") else b"") + b"VVVION_SCHEDULER=1\n")
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(name, p)
+    finally:
+        if os.path.exists(name): os.unlink(name)
+TIMERS_SAVE
+(cd /srv/vvvion && docker compose --env-file /dev/null -p vvvion-oracle -f compose-oracle.yml config --format json) |
+  python3 -c 'import json,sys; sys.exit(json.load(sys.stdin)["services"]["web"].get("environment",{}).get("VVVION_SCHEDULER") != "1")' ||
+  { echo 'Таймеры не дошли из .env до сервиса web. Сайт не переключён, пришли эту строку.'; exit 1; }
+bash "$f" "$sha" "$image"
+[[ $(live_ref) == "$sha" ]]
+fi
+(( site_ready )) || echo "VVVION_WEB_LIVE=$sha"
+if curl -fsS --retry 1 --max-time 15 https://rus.vvvion.space/api/health |
+    python3 -c 'import json,sys; d=json.load(sys.stdin); assert d.get("ok") is True and d.get("db") is True and d.get("commit")==sys.argv[1]' "$sha" &&
+   curl -fsS --retry 1 --max-time 15 https://rus.vvvion.space/forge -o "$w/forge-mirror.html" &&
+   grep -Fq '<title>VVVion Forge</title>' "$w/forge-mirror.html"; then
+  echo 'VVVION_FORGE_MIRROR_OK'
+else
+  echo 'Основной сайт обновлён; зеркало пока не подтвердило новый Forge.'
+fi
+
+if curl --noproxy '*' -fsS --max-time 15 --resolve vvvion.space:443:127.0.0.1 https://vvvion.space/api/auth/ok | grep -q '"ok":true'; then
+  echo 'VVVION_SIGN_IN_OK'
+else
+  echo 'Вход не подтвердился. Пришли эту строку.'
+fi
+
+echo 'Настраиваю сжатие и HSTS в Caddy…'
+caddy_ok=1
+bash "$w/src/scripts/vps-caddy-speed.sh" || { caddy_ok=0; echo 'Сайт обновлён, но Caddy остался прежним. Пришли вывод выше.'; }
+
+echo 'Жду первый запуск задач по расписанию (до 3 минут)…'
+timers=0
+for n in {1..36}; do
+  if [[ $(docker logs vvvion-oracle-web-1 2>&1 | grep -Fc '[jobs] timers are running') -ge 1 ]]; then timers=1; break; fi
+  sleep 5
+done
+if (( timers )); then echo 'VVVION_TIMERS_OK'; else
+  echo 'Задачи пока не отметились. Последние строки журнала:'
+  docker logs --tail 200 vvvion-oracle-web-1 2>&1 | grep -F '[jobs]' | tail -n 5 || :
+fi
+font=$(basename -- "$(ls "$w"/src/public/fonts/*.woff2 | head -n 1)")
+if curl --noproxy '*' -fsS --max-time 15 --resolve vvvion.space:443:127.0.0.1 -o /dev/null -D "$w/font-headers" "https://vvvion.space/fonts/$font" && grep -qi '^cache-control:.*immutable' "$w/font-headers"; then
+  echo 'VVVION_FONT_CACHE_OK'
+else
+  echo 'Кеш шрифтов не подтвердился.'
+fi
+if (( caddy_ok && timers )); then echo 'ГОТОВО'; fi
