@@ -124,11 +124,11 @@ try {
   assert.match(await pick("Gallery", [shot(1)]) ?? "", /image/, "the gallery is asked for pictures");
   const tiles = app.locator("form .ft");
   // The tile with the circle gives way to the finished one, so measure that one, at once.
-  await app.waitForFunction(() => document.querySelectorAll("form .ft").length === 1 && !document.querySelector("form .ring"));
+  await app.waitForFunction(() => document.querySelectorAll("form .ft").length === 1 && !document.querySelector("form .pgr"));
   const [wide, high] = await tiles.first().evaluate((node) => { const box = node.querySelector(".ft-box").getBoundingClientRect(); return [box.width, box.height]; });
   assert.ok(wide > 60 && Math.abs(wide - high) < 1, `a file is a square: ${wide} x ${high}`);
   await pick("Files", Array.from({ length: 12 }, (_, i) => shot(i + 2)));
-  await app.waitForFunction(() => document.querySelectorAll("form .ft").length === 10 && !document.querySelector("form .ring"));
+  await app.waitForFunction(() => document.querySelectorAll("form .ft").length === 10 && !document.querySelector("form .pgr"));
   await app.getByRole("button", { name: "Remove file: photo-1.png" }).click();
   await app.waitForFunction(() => document.querySelectorAll("form .ft").length === 9);
   assert.equal(await app.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
