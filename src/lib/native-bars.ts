@@ -18,18 +18,26 @@ export type NativeBars = {
   /** Circle lies over the page with the models: its bars win. */
   over?: boolean;
 };
-export type NativeAct = "search" | "back" | "account" | "settings" | "profile" | "support" | "call" | "tab";
+export type NativeAct = "search" | "back" | "account" | "settings" | "profile" | "support" | "call" | "jobs" | "chat-settings" | "tab";
 
 export const nativeBarsOn = () => typeof navigator !== "undefined" && /\bVVVionShell\/2\b/.test(navigator.userAgent);
 
 /** A dialog of the page covers the whole screen, so the bars of the app step aside. */
 function dialogOpen() {
-  for (const node of document.querySelectorAll<HTMLElement>("[aria-modal='true'],dialog[open],[data-vv-cover]")) {
-    if (node.matches("[data-circle]") || node.closest("[inert]") || !node.getClientRects().length) continue;
+  for (const node of document.querySelectorAll<HTMLElement>("[aria-modal='true'],dialog[open],[data-vv-cover],[role$='dialog'][data-state='open']")) {
+    if (node.matches("[data-circle]") || node.closest("[data-radix-popper-content-wrapper]") || node.closest("[inert]") || !node.getClientRects().length) continue;
     return true;
   }
   return false;
 }
+
+/** How far above the bottom edge the menu stands, in CSS pixels. Null: this menu is not on the screen now (typing, a wide window). */
+function low(tabs: NativeBars["tabs"]): number | null {
+  const bar = tabs && document.querySelector(tabs === "circle" ? ".circle-nav" : ".wd");
+  const box = bar && bar.getClientRects()[0];
+  return box ? Math.max(0, Math.round(innerHeight - box.bottom)) : null;
+}
+const headShown = () => Boolean(document.querySelector("header[data-site-bar]")?.getClientRects().length);
 
 let shown: NativeBars[] = [];
 let timer = 0;
@@ -38,7 +46,7 @@ function publish() {
   timer = 0;
   const now = shown.filter((item) => item.over).at(-1) ?? shown.at(-1);
   const root = document.documentElement;
-  const next = now ? JSON.stringify({ v: 1, ...now, cover: dialogOpen() }) : "";
+  const next = now ? JSON.stringify({ v: 1, ...now, head: now.head && headShown(), low: low(now.tabs), cover: dialogOpen() }) : "";
   if ((root.dataset.vvBars ?? "") === next) return;
   if (next) root.dataset.vvBars = next; else delete root.dataset.vvBars;
 }
@@ -53,6 +61,9 @@ export function useNativeBars(bars: NativeBars) {
     if (!watching) {
       watching = true;
       new MutationObserver(soon).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["aria-modal", "hidden", "inert"] });
+      // The player under the menu and the keyboard move it through the root element.
+      new MutationObserver(soon).observe(document.documentElement, { attributes: true, attributeFilter: ["class", "style"] });
+      window.addEventListener("resize", soon);
     }
     soon();
     return () => { shown = shown.filter((item) => item !== mine); soon(); };

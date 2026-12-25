@@ -29,8 +29,6 @@ import { useLang, useTx } from "@/lib/lang";
 import { cn } from "@/lib/utils";
 import { haptic } from "@/lib/haptic";
 import { useNativeAct, useNativeBars, type NativeAct } from "@/lib/native-bars";
-import { openAccountPanel } from "@/lib/account-panel";
-import { openPersonCard } from "@/components/yaronetic/person-card";
 import "./bars.css";
 import { useGestureSurface, pushBackLayer } from "@/lib/app-back";
 import { useSwipe } from "@/lib/gestures/use-swipe";
@@ -340,16 +338,12 @@ function Home({
   const mainTabs: CircleTab[] = ["chat", "feed", "play", "services"];
   const moreTabs: CircleTab[] = admin ? ["disk", "bank", "shop", "apps", "admin"] : ["disk", "bank", "shop", "apps"];
 
-  const me = useCurrentUserState().user;
   useNativeBars({ tabs: inService || inThread ? "" : "circle", tab, title, head: !inThread, back: inService ? "service" : onClose ? "home" : "", unread, admin, over: true });
   useNativeAct(useCallback((name: NativeAct, value: string) => {
-    if (name === "search") onSearch?.();
-    else if (name === "tab") { if (value === tab) scrollTop(); else pick(value as CircleTab, true); }
+    if (name === "tab") { if (value === tab) scrollTop(); else pick(value as CircleTab, true); }
     else if (name === "back") { if (inService) window.dispatchEvent(new Event("vv-service-back")); else onClose?.(); }
-    else if (name === "account" && me) openPersonCard(me.id);
-    else if (name === "settings" || name === "profile") openAccountPanel(name);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- "pick" only reads the values listed here
-  }, [inService, me, onClose, onSearch, tab]));
+  }, [inService, onClose, tab]));
 
   function scrollTop() {
     document.querySelector("[data-circle-pane] .overflow-y-auto")?.scrollTo({ top: 0 });

@@ -7,7 +7,8 @@ import { PREF_PAPER, readStoredPaper, type PaperId } from "@/lib/ai/paper";
 import { localizeKnownUiError } from "@/lib/public-ui-error";
 import { createPortal } from "react-dom";
 import { openPersonCard } from "@/components/yaronetic/person-card";
-import { type AccountPanel } from "@/lib/account-panel";
+import { useNativeAct, type NativeAct } from "@/lib/native-bars";
+import { openAccountPanel, type AccountPanel } from "@/lib/account-panel";
 import { pushBackLayer } from "@/lib/app-back";
 import { ServiceStatus } from "@/components/yaronetic/service-status";
 import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
@@ -126,6 +127,11 @@ export function AccountPanelHost() {
     return () => window.removeEventListener("vv-account-panel", open);
   }, []);
   useEffect(() => { setView(null); setSupport(false); }, [user?.id]);
+  useNativeAct(useCallback((name: NativeAct) => {
+    if (name === "account" && user) openPersonCard(user.id);
+    else if (name === "settings" || name === "profile") openAccountPanel(name);
+    else if (name === "support") { openAccountPanel("settings"); setSupport(true); }
+  }, [user]));
   function go(next: AccountPanel) { setPrevious(view); setView(next); }
   function back() { if (previous) { setView(previous); setPrevious(null); } else { setView(null); if (user) openPersonCard(user.id); } }
   useEffect(() => { if (!view) return; return pushBackLayer(back); }, [view, previous, user?.id]);

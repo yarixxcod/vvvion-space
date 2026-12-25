@@ -127,7 +127,12 @@ export function App({
   const settingsHeld = useRef(false);
   if (settings) settingsHeld.current = true;
   const [voiceCall, setVoiceCall] = useState(false);
-  useNativeAct(useCallback((name: NativeAct) => { if (name === "call") { stopVoice(); setVoiceCall(true); } }, []));
+  useNativeAct(useCallback((name: NativeAct) => {
+    if (name === "call") { stopVoice(); setVoiceCall(true); }
+    else if (name === "search") setSearchOpen(true);
+    else if (name === "jobs") setJobsOpen(true);
+    else if (name === "chat-settings") setSettings(true);
+  }, []));
   const [headerMenu, setHeaderMenu] = useState(false);
   const [jobsOpen, setJobsOpen] = useState(false);
   const [keysOpen, setKeysOpen] = useState(false);
