@@ -13,7 +13,7 @@ const source = readFileSync("src/lib/ai/disk-tools.server.ts", "utf8")
   .replace(/import[\s\S]*?from ["'][^"']+["'];\n/g, "")
   .replace(
     "export async function prepareDiskTools",
-    "const { documentText, isReadableDocument, READABLE_MAX, DOCUMENTS_TOOL, saveDocuments, getSql, assertActive, readMegaDownload, peekMegaFile, storeMegaBytes, readTags, createHash, verifySavedArtifacts, agentName, createAgentFolder, saveAgentText } = globalThis.__diskToolsTest;\nexport async function prepareDiskTools",
+    "const { keepAgentFiles, documentText, isReadableDocument, READABLE_MAX, DOCUMENTS_TOOL, saveDocuments, getSql, assertActive, readMegaDownload, peekMegaFile, storeMegaBytes, readTags, createHash, verifySavedArtifacts, agentName, createAgentFolder, saveAgentText } = globalThis.__diskToolsTest;\nexport async function prepareDiskTools",
   );
 async function pack(request = "Покажи файлы", mode) {
   globalThis.__diskToolsTest = deps;
@@ -28,6 +28,7 @@ async function pack(request = "Покажи файлы", mode) {
 function reset() {
   deps = {
     createHash,
+    keepAgentFiles: async (user, files) => { deps.kept = [user, files.filter((file) => file.saved).map((file) => file.name)]; },
     documentText,
     isReadableDocument,
     READABLE_MAX,

@@ -276,8 +276,10 @@ export function Forge({ owner, onClose, openId, dock }: { owner: string; onClose
     const controller = new AbortController();
     run.current = controller;
     setError("");
+    setTask("");
     setView((now) => now === "talk" || now === "preview" ? now : "talk");
     let failure = "";
+    let done = false;
     try {
       for (let index = 0; index < limit; index++) {
         if (controller.signal.aborted) return;
@@ -315,7 +317,7 @@ export function Forge({ owner, onClose, openId, dock }: { owner: string; onClose
         turns.push(turn);
         if (index === 0 && book.name === "Forge") book.setName(wanted.slice(0, 42));
         book.setHistory((old) => [...old.slice(-19), turn]);
-        setTask("");
+        done = true;
         if (mode === "review" && suggested.files.length) { setProposal(suggested); break; }
         if (JSON.stringify(merged) === JSON.stringify(project)) break;
         if (index === 0) checkpoint();
@@ -329,13 +331,14 @@ export function Forge({ owner, onClose, openId, dock }: { owner: string; onClose
     } catch (caught) {
       if (!controller.signal.aborted || failure) {
         setError(failure || (caught instanceof Error ? caught.message : t.error));
-        setTask((now) => now || wanted);
         setView("talk");
         // Access may end while the workspace is already open.
         refresh();
       }
     } finally {
       if (run.current === controller) { run.current = null; setLive(null); }
+      // Stopped or failed before the first answer: the words are not lost.
+      if (!done && mode === way) setTask((now) => now || wanted);
     }
   }
   function apply(path?: string) {
