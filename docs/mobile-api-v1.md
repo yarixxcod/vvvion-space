@@ -23,7 +23,7 @@
 | Диск | GET `/disk?path=/` | сессия; не кэшировать; папка `/<id>`, ссылки на существующий ACL-обработчик |
 | Читальня | GET `/play/books` | сессия; не кэшировать |
 | Виджеты | GET `/apps/widgets` | сессия; не кэшировать |
-| Чаты с людьми | GET `/circle/rooms`, `/circle/room?id=&before=&beforeAt=`, `/circle/find?q=&room=`, `/circle/shelf?room=&tab=&before=`, `/circle/peek?id=`, `/circle/link?url=`, `/circle/file?id=`, `/circle/stream?room=`; POST `/circle/act`, `/circle/ask`, `/circle/upload` | сессия; не кэшировать |
+| Чаты с людьми | GET `/circle/rooms`, `/circle/room?id=&before=&beforeAt=`, `/circle/find?q=&room=`, `/circle/shelf?room=&tab=&before=`, `/circle/peek?id=`, `/circle/link?url=`, `/circle/file?id=`, `/circle/stream?room=`, `/circle/stickers` (публичный); POST `/circle/act`, `/circle/ask`, `/circle/upload` | сессия; не кэшировать |
 | История ИИ | GET `/ai/chats`, `/ai/chat?id=`; POST `/ai/act` | сессия; не кэшировать |
 | Синхронизация | GET `/sync?since=<ISO UTC>` | сессия; не кэшировать |
 

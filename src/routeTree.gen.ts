@@ -109,6 +109,7 @@ import { Route as ApiMobileV1FeedRouteRouteImport } from './routes/api/mobile/v1
 import { Route as ApiMobileV1MeRouteImport } from './routes/api/mobile/v1/me'
 import { Route as ApiMobileV1ModelsRouteImport } from './routes/api/mobile/v1/models'
 import { Route as ApiMobileV1ReplyRouteImport } from './routes/api/mobile/v1/reply'
+import { Route as ApiMobileV1CircleStickersRouteImport } from './routes/api/mobile/v1/circle/stickers'
 import { Route as ApiMobileV1CircleRoomsRouteImport } from './routes/api/mobile/v1/circle/rooms'
 import { Route as ApiMobileV1CircleRoomRouteImport } from './routes/api/mobile/v1/circle/room'
 import { Route as ApiMobileV1CircleFindRouteImport } from './routes/api/mobile/v1/circle/find'
@@ -647,6 +648,11 @@ const ApiMobileV1ReplyRoute = ApiMobileV1ReplyRouteImport.update({
   path: '/api/mobile/v1/reply',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiMobileV1CircleStickersRoute = ApiMobileV1CircleStickersRouteImport.update({
+  id: '/api/mobile/v1/circle/stickers',
+  path: '/api/mobile/v1/circle/stickers',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiMobileV1CircleRoomsRoute = ApiMobileV1CircleRoomsRouteImport.update({
   id: '/api/mobile/v1/circle/rooms',
   path: '/api/mobile/v1/circle/rooms',
@@ -937,6 +943,7 @@ export interface FileRoutesByFullPath {
   '/api/mobile/v1/me': typeof ApiMobileV1MeRoute
   '/api/mobile/v1/models': typeof ApiMobileV1ModelsRoute
   '/api/mobile/v1/reply': typeof ApiMobileV1ReplyRoute
+  '/api/mobile/v1/circle/stickers': typeof ApiMobileV1CircleStickersRoute
   '/api/mobile/v1/circle/rooms': typeof ApiMobileV1CircleRoomsRoute
   '/api/mobile/v1/circle/room': typeof ApiMobileV1CircleRoomRoute
   '/api/mobile/v1/circle/find': typeof ApiMobileV1CircleFindRoute
@@ -1075,6 +1082,7 @@ export interface FileRoutesByTo {
   '/api/mobile/v1/me': typeof ApiMobileV1MeRoute
   '/api/mobile/v1/models': typeof ApiMobileV1ModelsRoute
   '/api/mobile/v1/reply': typeof ApiMobileV1ReplyRoute
+  '/api/mobile/v1/circle/stickers': typeof ApiMobileV1CircleStickersRoute
   '/api/mobile/v1/circle/rooms': typeof ApiMobileV1CircleRoomsRoute
   '/api/mobile/v1/circle/room': typeof ApiMobileV1CircleRoomRoute
   '/api/mobile/v1/circle/find': typeof ApiMobileV1CircleFindRoute
@@ -1214,6 +1222,7 @@ export interface FileRoutesById {
   '/api/mobile/v1/me': typeof ApiMobileV1MeRoute
   '/api/mobile/v1/models': typeof ApiMobileV1ModelsRoute
   '/api/mobile/v1/reply': typeof ApiMobileV1ReplyRoute
+  '/api/mobile/v1/circle/stickers': typeof ApiMobileV1CircleStickersRoute
   '/api/mobile/v1/circle/rooms': typeof ApiMobileV1CircleRoomsRoute
   '/api/mobile/v1/circle/room': typeof ApiMobileV1CircleRoomRoute
   '/api/mobile/v1/circle/find': typeof ApiMobileV1CircleFindRoute
@@ -1354,6 +1363,7 @@ export interface FileRouteTypes {
     | '/api/mobile/v1/me'
     | '/api/mobile/v1/models'
     | '/api/mobile/v1/reply'
+    | '/api/mobile/v1/circle/stickers'
     | '/api/mobile/v1/circle/rooms'
     | '/api/mobile/v1/circle/room'
     | '/api/mobile/v1/circle/find'
@@ -1492,6 +1502,7 @@ export interface FileRouteTypes {
     | '/api/mobile/v1/me'
     | '/api/mobile/v1/models'
     | '/api/mobile/v1/reply'
+    | '/api/mobile/v1/circle/stickers'
     | '/api/mobile/v1/circle/rooms'
     | '/api/mobile/v1/circle/room'
     | '/api/mobile/v1/circle/find'
@@ -1630,6 +1641,7 @@ export interface FileRouteTypes {
     | '/api/mobile/v1/me'
     | '/api/mobile/v1/models'
     | '/api/mobile/v1/reply'
+    | '/api/mobile/v1/circle/stickers'
     | '/api/mobile/v1/circle/rooms'
     | '/api/mobile/v1/circle/room'
     | '/api/mobile/v1/circle/find'
@@ -1751,6 +1763,7 @@ export interface RootRouteChildren {
   ApiMobileV1MeRoute: typeof ApiMobileV1MeRoute
   ApiMobileV1ModelsRoute: typeof ApiMobileV1ModelsRoute
   ApiMobileV1ReplyRoute: typeof ApiMobileV1ReplyRoute
+  ApiMobileV1CircleStickersRoute: typeof ApiMobileV1CircleStickersRoute
   ApiMobileV1CircleRoomsRoute: typeof ApiMobileV1CircleRoomsRoute
   ApiMobileV1CircleRoomRoute: typeof ApiMobileV1CircleRoomRoute
   ApiMobileV1CircleFindRoute: typeof ApiMobileV1CircleFindRoute
@@ -2479,6 +2492,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiMobileV1ReplyRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/mobile/v1/circle/stickers': {
+      id: '/api/mobile/v1/circle/stickers'
+      path: '/api/mobile/v1/circle/stickers'
+      fullPath: '/api/mobile/v1/circle/stickers'
+      preLoaderRoute: typeof ApiMobileV1CircleStickersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/mobile/v1/circle/rooms': {
       id: '/api/mobile/v1/circle/rooms'
       path: '/api/mobile/v1/circle/rooms'
@@ -3035,6 +3055,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiMobileV1MeRoute: ApiMobileV1MeRoute,
   ApiMobileV1ModelsRoute: ApiMobileV1ModelsRoute,
   ApiMobileV1ReplyRoute: ApiMobileV1ReplyRoute,
+  ApiMobileV1CircleStickersRoute: ApiMobileV1CircleStickersRoute,
   ApiMobileV1CircleRoomsRoute: ApiMobileV1CircleRoomsRoute,
   ApiMobileV1CircleRoomRoute: ApiMobileV1CircleRoomRoute,
   ApiMobileV1CircleFindRoute: ApiMobileV1CircleFindRoute,

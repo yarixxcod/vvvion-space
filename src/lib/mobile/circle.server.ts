@@ -3,7 +3,7 @@ import { askInput, deskId, shelfInput } from "@/lib/social/circle-desk";
 import { splitAiNote } from "@/lib/social/circle-desk-core";
 import { splitChat } from "@/lib/screen/mark";
 import { reasonOf } from "@/lib/social/support-core";
-import { isKnownSticker, stickerBody, stickerCode, stickerLabel, stickerUrl } from "@/lib/stickers";
+import { isKnownSticker, stickerBody, stickerCode, stickerLabel, stickerUrl, STICKER_PACKS } from "@/lib/stickers";
 import { parseCircleReaction } from "@/lib/social/circle-reactions";
 import type { RoomMessage } from "@/lib/social/messenger";
 import { MobileFailure, mobileActor, mobileError, mobileErrorReply, mobileMutationAllowed, type MobileActor } from "./http.server";
@@ -108,6 +108,11 @@ export async function circleAsk(userId: string, body: Record<string, unknown>) {
     const desk = await import("@/lib/social/circle-desk.server");
     return typeof body.fileId === "string" ? desk.transcribeRoomFile(userId, deskId(body.fileId)) : desk.askRoom(userId, askInput(body));
   });
+}
+
+/** All sticker packs with the addresses of their pictures. */
+export function circleStickers() {
+  return { packs: STICKER_PACKS.map((pack) => ({ id: pack.id, title: pack.label, items: pack.codes.map((code) => ({ code, url: stickerUrl(code), label: stickerLabel(code) })) })) };
 }
 
 /** Everything that changes something in the messenger. One address: `action` says what to do. */

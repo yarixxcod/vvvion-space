@@ -124,7 +124,11 @@ try {
   assert.equal(things[0].name, "ssh-fix-commands.txt");
   assert.match((await api(`circle/peek?id=${things[0].id}`)).text, /^systemctl restart ssh/);
   assert.equal((await api("circle/find?q=приложения")).rooms.length, 1);
-  sql(`insert into saved_chats (id, user_id, title, messages) values ('smoke-chat-0001','smoke-f1','Разговор','[{"id":"m-1","role":"user","content":"Привет","createdAt":1},{"id":"m-2","role":"assistant","content":"Здравствуйте","createdAt":2,"model":"m"}]')`);
+  const packs = (await api("circle/stickers")).packs;
+  assert.ok(packs.length > 1 && packs[0].items[0].url.startsWith("/stickers/"));
+  const cat = await api("circle/act", { action: "send", roomId: ROOM, sticker: packs[0].items[0].code });
+  assert.equal((await api(`circle/room?id=${ROOM}`)).rows.find((row) => row.id === cat.id).sticker.url, packs[0].items[0].url);
+  sql(`insert into saved_chats (id, user_id, title, created_at, updated_at, messages) values ('smoke-chat-0001','smoke-f1','Разговор', now(), now(),'[{"id":"m-1","role":"user","content":"Привет","createdAt":1},{"id":"m-2","role":"assistant","content":"Здравствуйте","createdAt":2,"model":"m"}]')`);
   assert.equal((await api("ai/chats")).chats[0].preview, "Здравствуйте");
   await api("ai/act", { action: "rename", chatId: "smoke-chat-0001", title: "Новое имя" });
   const talk = await api("ai/chat?id=smoke-chat-0001");
