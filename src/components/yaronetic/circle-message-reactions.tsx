@@ -5,13 +5,14 @@ import type { CircleReactionCount } from "@/lib/social/circle-reactions";
 import { setRoomReaction } from "@/lib/social/messenger";
 import { MessageReactions, type MessageReaction } from "./message-reactions";
 
-export function CircleMessageReactions({ roomId, messageId, counts, likes, liked, own, canWrite, heartPending, onHeart, onCommit }: {
+export function CircleMessageReactions({ roomId, messageId, counts, likes, liked, own, canWrite, heartPending, onHeart, onCommit, row }: {
   roomId: string;
   messageId: string;
   counts: CircleReactionCount[];
   likes?: number;
   liked?: boolean;
   own: boolean;
+  row?: boolean;
   canWrite: boolean;
   heartPending: boolean;
   onHeart: () => void;
@@ -36,7 +37,7 @@ export function CircleMessageReactions({ roomId, messageId, counts, likes, liked
       setPending(false);
     }
   }
-  return <MessageReactions align={own ? "end" : "start"} disabled={pending || heartPending}
+  return <MessageReactions row={row} align={own ? "end" : "start"} disabled={pending || heartPending}
     reactions={[{ reaction: "heart", count: likes ?? 0, selected: liked }, ...counts.map(({ reaction, count, mine }) => ({ reaction, count, selected: mine }))]}
     onToggle={canWrite ? (reaction) => void toggle(reaction) : undefined} />;
 }

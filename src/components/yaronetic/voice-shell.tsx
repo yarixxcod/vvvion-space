@@ -36,7 +36,7 @@ export function VoiceShell({ label, badge, surface = "card", playing, loading, a
             onChange={(event) => onSeek(Number(event.currentTarget.value))} />
         </label>
         <div className="vp-line">
-          <span>{at > 0 || playing ? voiceClock(at) : total ? voiceClock(total) : "–:––"}</span>
+          <span>{total ? `${voiceClock(at)} / ${voiceClock(total)}` : at > 0 || playing ? voiceClock(at) : "–:––"}</span>
           {badge ? <span>{badge}</span> : null}
         </div>
       </div>

@@ -76,9 +76,33 @@ try {
   assert.equal(await page.locator("[data-circle-message]").count(), 2);
   assert.equal(await form.locator(".ft").count(), 0);
   assert.equal(sql(`select count(*) || ':' || sum(size) from room_files where room_id = '${ROOM}'`), `1:${Buffer.byteLength(text)}`);
-  await page.locator("[data-circle-message] .ft-open").click();
+  const card = page.locator("[data-circle-message] [data-room-file]");
+  await card.locator(".fc-code").getByText("systemctl restart ssh").waitFor();
+  await card.locator(".fc-open").click();
   await page.getByRole("dialog", { name: "ssh-fix-commands.txt" }).getByText("second line").waitFor();
   await page.keyboard.press("Escape");
+
+  step("the chat has a panel with everything sent, and only real promises about safety");
+  await page.getByRole("button", { name: "О чате и файлы" }).click();
+  const about = page.getByRole("complementary", { name: "О чате и файлы" });
+  await about.getByRole("button", { name: /ssh-fix-commands\.txt/ }).waitFor();
+  assert.equal(await about.getByText(/E2EE|сквозн/i).count(), 0);
+  await about.getByRole("button", { name: "Закрыть" }).click();
+  await about.waitFor({ state: "detached" });
+
+  step("the private room opens, keeps a note and shows it in the list");
+  await page.goto(new URL("/?place=chat&lang=ru", base).href);
+  await page.getByRole("button", { name: /Избранное/ }).click();
+  await form.locator("textarea").fill("Чек-лист релиза");
+  await form.locator("button[type=submit]").click();
+  await page.locator("[data-circle-message]").getByText("Чек-лист релиза").waitFor();
+  for (let i = 0; i < 60 && sql("select count(*) from room_messages m join rooms r on r.id = m.room_id where r.dm_key = 'self:smoke-f1'") !== "1"; i += 1) await page.waitForTimeout(250);
+  assert.equal(sql("select body from room_messages m join rooms r on r.id = m.room_id where r.dm_key = 'self:smoke-f1'"), "Чек-лист релиза");
+  await page.getByRole("button", { name: "К списку" }).click();
+  await page.getByRole("button", { name: /Избранное.*Чек-лист релиза/s }).waitFor();
+  await page.getByRole("button", { name: "Файлы", exact: true }).click();
+  await page.getByRole("button", { name: /Boris/ }).waitFor();
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "no sideways scroll");
 
   step("artifacts and Forge");
   await page.goto(new URL("/artifacts?lang=ru", base).href);

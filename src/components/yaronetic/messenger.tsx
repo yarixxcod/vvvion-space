@@ -5,22 +5,30 @@ import { AgentThread } from "@/components/yaronetic/agent-thread";
 import { AGENT_ROOM_ID, readAgentProfile } from "@/lib/social/circle-agent";
 import {LinkText,LinkPreviews} from "./chat-link";
 import { pastedFiles } from "@/lib/clipboard-images";
-import { ChatImage, ImageViewer } from "./chat-image";
+import { ImageViewer } from "./chat-image";
 import {StickerPicker, StickerImage} from "@/components/yaronetic/sticker-picker";
 import {setRoomMessageLike} from "@/lib/social/messenger";
-import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { Fragment, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { SourcePicker } from "@/components/yaronetic/source-picker";
 import { FileTile } from "@/components/yaronetic/file-tile";
 import { PICK_MAX } from "@/lib/pick-files";
 import { ProgressRing } from "@/components/yaronetic/progress-ring";
-import { sizeLabel, UploadMeter, type UploadView } from "@/components/yaronetic/upload-meter";
-import { ArrowLeft, AudioLines, BookOpen, Check, Library, MessageCircle, Mic, Newspaper, Paperclip, Pin, Search, Send, Smile, UserPlus, Users, UsersRound, X } from "lucide-react";
+import { sizeLabel, type UploadView } from "@/components/yaronetic/upload-meter";
+import * as Popover from "@radix-ui/react-popover";
+import { ArrowLeft, ArrowRight, AudioLines, Bell, Bookmark, BookOpen, Check, Images, Library, Mic, Newspaper, PanelRight, Paperclip, Search, Settings2, Smile, Sparkles, UserPlus, Users, UsersRound, X } from "lucide-react";
+import { RoomFileCard } from "./room-file-card";
+import { DigestText, RoomDigest } from "./room-digest";
+import { RoomAbout } from "./room-about";
+import { AI_NOTE, aiCommand, splitAiNote } from "@/lib/social/circle-desk-core";
+import { globalCircleSearch } from "@/lib/social/global-search";
+import "./messenger.css";
 import { CircleStories, type StoryFriend } from "./circle-stories";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { CircleMessageReactions } from "./circle-message-reactions";
 import { CircleRoomSearch } from "./circle-room-search";
 import { BackButton } from "@/components/yaronetic/back-button";
 import { PersonFace } from "@/components/yaronetic/person-face";
+import { openPersonCard } from "@/components/yaronetic/person-card";
 import { toast } from "sonner";
 import { LoaderMark, PageLoader } from "@/components/yaronetic/page-loader";
 import { playSound } from "@/lib/sounds";
@@ -55,7 +63,6 @@ import {
 import { FileVideo } from "@/components/yaronetic/fit-video";
 import { MusicCard } from "@/components/yaronetic/music-dock";
 import { ScreenClip } from "@/components/yaronetic/screen-clip";
-import { HoldHint } from "@/components/yaronetic/hold-hint";
 import { getBearerToken } from "@/lib/auth/client";
 import { readUiLang, txNow, useLang, useTx } from "@/lib/lang";
 import { localizeKnownUiError } from "@/lib/public-ui-error";
@@ -117,6 +124,19 @@ function MessengerSession({ owner, account, openRoom, onThreadOpen }: { owner: s
   const lang = useLang();
   const tx = useTx();
   const openingDm = useRef(false);
+  async function openSaved() {
+    const known = rooms.find((room) => room.saved);
+    if (known) { selectRoom(known.id); return; }
+    if (openingDm.current) return;
+    openingDm.current = true;
+    try {
+      const room = await openDm({ data: owner });
+      await refreshLists();
+      selectRoom(room.id);
+    } catch (err) {
+      toast.error(threadError(err, txNow({ ru: "Не удалось открыть диалог", en: "Could not open the chat", kk: "Чатты ашу мүмкін болмады" })));
+    } finally { openingDm.current = false; }
+  }
   const story = useSearch({ strict: false, select: (search) => search.story });
   const navigate = useNavigate();
   const [openingPerson, setOpeningPerson] = useState<string | null>(null);
@@ -129,9 +149,9 @@ function MessengerSession({ owner, account, openRoom, onThreadOpen }: { owner: s
   const [pendingRequests, setPendingRequests] = useState<ReadonlySet<string>>(() => new Set());
   const requestLocks = useRef(new Set<string>());
   const [pane, setPane] = useState<"chats" | "friends">("chats");
-  const [searchOpen, setSearchOpen] = useState(false);
+  const [filter, setFilter] = useState<"all" | "personal" | "ai" | "files">("all");
+  const [hits, setHits] = useState<Awaited<ReturnType<typeof globalCircleSearch>>>([]);
   const searchInput = useRef<HTMLInputElement>(null);
-  const searchButton = useRef<HTMLButtonElement>(null);
   const [query, setQuery] = useState("");
   const [found, setFound] = useState<FoundPerson[] | null>(null);
   const [roomId, setRoomId] = useState<string | null>(openRoom);
@@ -222,8 +242,11 @@ function MessengerSession({ owner, account, openRoom, onThreadOpen }: { owner: s
     const q = query.trim().replace(/^@/, "");
     let active = true;
     setFound(null);
+    setHits([]);
     if (q.length < 2) return;
     const timer = window.setTimeout(() => {
+      // Words inside the chats; people are found separately.
+      void globalCircleSearch({ data: query.trim().slice(0, 120) }).then((rows) => { if (active) setHits(rows); }).catch(() => undefined);
       void searchPeople({ data: q })
         .then((people) => { if (active) setFound(people); })
         .catch((err) => {
@@ -243,7 +266,6 @@ function MessengerSession({ owner, account, openRoom, onThreadOpen }: { owner: s
       const room = await openDm({ data: person.id });
       setQuery("");
       setFound(null);
-      setSearchOpen(false);
       setPane("chats");
       setRoomId(room.id);
       void refreshLists();
@@ -281,29 +303,25 @@ function MessengerSession({ owner, account, openRoom, onThreadOpen }: { owner: s
   }
 
   const active = rooms.find((room) => room.id === roomId) ?? null;
-  const personal = rooms.filter((room) => room.kind === "dm");
-  const groups = rooms.filter((room) => room.kind === "group");
+  const needle = query.trim().toLowerCase();
+  const saved = rooms.find((room) => room.saved) ?? null;
+  const shown = rooms.filter((room) => !room.saved
+    && (filter === "all" || (filter === "personal" && room.kind === "dm") || (filter === "files" && room.files))
+    && (!needle || room.title.toLowerCase().includes(needle) || room.preview.toLowerCase().includes(needle)));
+  const words = hits.filter((hit) => hit.snippet && !shown.some((room) => room.id === hit.roomId));
+  const savedLabel = tx({ ru: "Избранное", en: "Saved", kk: "Таңдаулы" });
   const searchLabel = tx({ ru: "Найти друга", en: "Find a friend", kk: "Дос табу" });
-  const roomsLabel = tx({ ru: "Диалоги", en: "Chats", kk: "Чаттар" });
   const friendsLabel = tx({ ru: "Друзья", en: "Friends", kk: "Достар" });
-  const focusSearch = () => {
-    setSearchOpen(true);
-    if (searchOpen) searchInput.current?.focus();
-  };
+  const focusSearch = () => searchInput.current?.focus();
   const closeSearch = () => {
-    setSearchOpen(false);
     setQuery("");
     setFound(null);
-    searchButton.current?.focus();
+    setHits([]);
   };
-  useEffect(() => { if (searchOpen) searchInput.current?.focus(); }, [searchOpen]);
   const selectPane = (next: "chats" | "friends") => {
     if (next === pane) return;
     haptic("selection");
     setPane(next);
-    setSearchOpen(false);
-    setQuery("");
-    setFound(null);
   };
   const selectRoom = (id: string) => {
     haptic("selection");
@@ -311,45 +329,36 @@ function MessengerSession({ owner, account, openRoom, onThreadOpen }: { owner: s
   };
 
   return (
-    <div className="relative flex h-full min-h-0">
-      <div className={cn("flex min-h-0 w-full flex-col lg:w-[20rem] lg:shrink-0 lg:border-r lg:border-line xl:w-[23rem]", roomId && "hidden lg:flex")}>
-        <header className="shrink-0 border-b border-line bg-elev">
-          <div className="flex items-center gap-1.5 px-3 pt-3">
-            <div role="group" aria-label={tx({ ru: "Вкладки чата", en: "Chat views", kk: "Чат қойындылары" })} className="grid min-w-0 flex-1 grid-cols-2 gap-0.5 rounded-2xl border border-line bg-bg p-0.5">
-              {([{ id: "chats", label: roomsLabel, count: rooms.length + 1 }, { id: "friends", label: friendsLabel, count: friends.length }] as const).map(({ id, label, count }) => (
-                <button key={id} type="button" aria-pressed={pane === id} onClick={() => selectPane(id)}
-                  className={cn("press flex min-h-10 min-w-0 items-center justify-center gap-1 rounded-[0.85rem] px-1 text-[13px] font-medium", pane === id ? "bg-subtle text-fg shadow-sm" : "text-muted hover:text-fg")}>
-                  <span className="truncate">{label}</span>
-                  <span aria-hidden="true" className="shrink-0 text-[10px] tabular-nums text-muted">· {count > 99 ? "99+" : count}</span>
-                  <span className="sr-only">: {count}</span>
-                </button>
-              ))}
-            </div>
-            <button ref={searchButton} type="button" className={circleIcon} aria-label={searchLabel} title={searchLabel} aria-expanded={searchOpen} onClick={() => searchOpen ? closeSearch() : focusSearch()}>
-              <Search className="size-4" aria-hidden />
+    <div className="ms">
+      <div className="ms-side" data-away={roomId ? "" : undefined}>
+        <header className="ms-top ms-glass">
+          <div className="ms-brand">
+            <div><h1>{pane === "friends" ? friendsLabel : tx({ ru: "Сообщения", en: "Messages", kk: "Хабарламалар" })}</h1><p>VVVion Messenger</p></div>
+            <button type="button" className="press ms-icon" aria-pressed={pane === "friends"} onClick={() => selectPane(pane === "friends" ? "chats" : "friends")}
+              aria-label={requests.length ? `${friendsLabel}. ${tx({ ru: "Есть заявки", en: "New requests", kk: "Сұраулар бар" })}` : friendsLabel} title={friendsLabel}>
+              <Users aria-hidden />{requests.length ? <span className="ms-dotmark" /> : null}
             </button>
-            <button type="button" className={circleIcon}
+            <button type="button" className="press ms-icon"
               aria-label={tx({ ru: "Новая группа", en: "New group", kk: "Жаңа топ" })}
               title={tx({ ru: "Новая группа", en: "New group", kk: "Жаңа топ" })}
               onClick={() => setGroupOpen(true)}>
-              <UsersRound className="size-4" aria-hidden />
+              <UsersRound aria-hidden />
             </button>
           </div>
-          {searchOpen ? (
-            <div className="flex gap-1.5 px-3 pt-2 pb-0.5">
-              <input
-                id="circle-people" ref={searchInput} value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                aria-label={searchLabel}
-                placeholder={tx({ ru: "Имя, @ник или почта", en: "Name, @handle or email", kk: "Аты, @лақап аты немесе пошта" })}
-                className="field min-w-0 flex-1"
-                onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); closeSearch(); } }}
-              />
-              <button type="button" className={circleIcon}
-                aria-label={tx({ ru: "Закрыть поиск", en: "Close search", kk: "Іздеуді жабу" })}
-                onClick={closeSearch}><X className="size-4" aria-hidden /></button>
-            </div>
-          ) : null}
+          <div className="ms-find" role="search">
+            <Search aria-hidden />
+            <input id="circle-people" type="search" ref={searchInput} value={query} maxLength={120} autoComplete="off"
+              onChange={(event) => setQuery(event.target.value)}
+              aria-label={tx({ ru: "Поиск чатов, сообщений и людей", en: "Search chats, messages and people", kk: "Чаттарды, хабарламаларды және адамдарды іздеу" })}
+              placeholder={tx({ ru: "Чаты, сообщения, люди", en: "Chats, messages, people", kk: "Чаттар, хабарламалар, адамдар" })}
+              onKeyDown={(event) => { if (event.key === "Escape" && query) { event.preventDefault(); event.stopPropagation(); closeSearch(); } }} />
+            {query ? <button type="button" className="press ms-icon" onClick={closeSearch}
+              aria-label={tx({ ru: "Очистить поиск", en: "Clear search", kk: "Іздеуді тазалау" })}><X aria-hidden /></button> : null}
+          </div>
+          {pane === "chats" ? <div className="ms-tabs" role="group" aria-label={tx({ ru: "Какие чаты показать", en: "Which chats to show", kk: "Қай чаттарды көрсету" })}>
+            {([["all", tx({ ru: "Все", en: "All", kk: "Бәрі" })], ["personal", tx({ ru: "Личные", en: "Direct", kk: "Жеке" })], ["ai", tx({ ru: "ИИ", en: "AI", kk: "ЖИ" })], ["files", tx({ ru: "Файлы", en: "Files", kk: "Файлдар" })]] as const).map(([id, label]) =>
+              <button key={id} type="button" className="press" aria-pressed={filter === id} onClick={() => { haptic("selection"); setFilter(id); }}>{label}</button>)}
+          </div> : <div className="h-2.5" />}
           <div data-no-swipe>
             <CircleStories friends={friends} accountId={owner} account={account} linkedId={story} onDismissLink={dismissStory}
               onReply={(id) => {
@@ -362,9 +371,9 @@ function MessengerSession({ owner, account, openRoom, onThreadOpen }: { owner: s
             }} />
           </div>
         </header>
-        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-3 py-3">
+        <div className="ms-list">
           {error && isNetworkError(error) ? <SectionUnavailable retry={() => void refreshLists()} /> : error ? <p className="px-2 py-2 text-sm text-danger">{loadError(error, txNow({ ru: "Круг недоступен", en: "Circle is unavailable", kk: "Круг қолжетімсіз" }))}</p> : null}
-          {found ? (
+          {found && (found.length > 0 || (!shown.length && !words.length)) ? (
             <section aria-label={tx({ ru: "Люди", en: "People", kk: "Адамдар" })}>
               <CircleListLabel>{tx({ ru: "Люди", en: "People", kk: "Адамдар" })}</CircleListLabel>
               {found.length === 0 ? (
@@ -425,69 +434,60 @@ function MessengerSession({ owner, account, openRoom, onThreadOpen }: { owner: s
               ))}
             </section>
           ) : null}
-          {!found && pane === "chats" ? (
+          {words.length ? <section aria-label={tx({ ru: "Сообщения", en: "Messages", kk: "Хабарламалар" })}>
+            <CircleListLabel>{tx({ ru: "В сообщениях", en: "In messages", kk: "Хабарламаларда" })}</CircleListLabel>
+            <ul>{words.map((hit) => <li key={hit.roomId}><button type="button" className="press ms-row" onClick={() => selectRoom(hit.roomId)}>
+              <span className="min-w-0 flex-1"><span className="ms-line"><span className="ms-name">{hit.title || savedLabel}</span></span><span className="ms-line"><span className="ms-last">{hit.snippet}</span></span></span>
+            </button></li>)}</ul>
+          </section> : null}
+          {pane === "chats" ? (
             <>
-              <section className="space-y-2" aria-label={tx({ ru: "Закреплено", en: "Pinned", kk: "Бекітілген" })}>
-                <CircleListLabel><Pin className="size-3.5" aria-hidden />{tx({ ru: "Закреплено", en: "Pinned", kk: "Бекітілген" })}</CircleListLabel>
-                <button type="button" aria-current={roomId === AGENT_ROOM_ID ? "true" : undefined}
-                  className={cn("press flex min-h-16 w-full items-center gap-2.5 rounded-[1.25rem] border border-line bg-bg px-2.5 py-2 text-start hover:bg-subtle", roomId === AGENT_ROOM_ID && "border-accent/50 bg-accent/10")}
-                  onClick={() => selectRoom(AGENT_ROOM_ID)}>
-                  <span className="grid size-11 shrink-0 place-items-center rounded-full border border-accent/65 bg-accent/12 text-sm font-semibold text-accent" aria-hidden="true">
-                    {agent?.image ? <PersonFace name="VVVion Agent" image={agent.image} size={39} pressable={false} /> : "AI"}
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-semibold">VVVion Agent</span>
-                    <span className="mt-0.5 block text-xs leading-snug text-muted">
-                      {tx({ ru: "Объявления и уведомления", en: "Announcements and notifications", kk: "Хабарландырулар мен ескертулер" })}
+              <ul>
+                {(filter === "all" || filter === "ai") && !needle ? <>
+                  {filter === "ai" ? <li><button type="button" className="press ms-row" onClick={() => void navigate({ to: "/", search: () => ({}) })}>
+                    <span className="ms-face"><span className="ms-badge" data-kind="ai"><Sparkles aria-hidden /></span></span>
+                    <span className="min-w-0 flex-1"><span className="ms-line"><span className="ms-name">VVVion AI</span></span>
+                      <span className="ms-line"><span className="ms-last">{tx({ ru: "Спросить, найти, сделать файл", en: "Ask, search, make a file", kk: "Сұрау, іздеу, файл жасау" })}</span></span></span>
+                  </button></li> : null}
+                  <li><button type="button" aria-current={roomId === AGENT_ROOM_ID ? "true" : undefined} className="press ms-row" onClick={() => selectRoom(AGENT_ROOM_ID)}>
+                    <span className="ms-face">{agent?.image ? <PersonFace name="VVVion Agent" image={agent.image} size={42} pressable={false} /> : <span className="ms-badge"><Bell aria-hidden /></span>}</span>
+                    <span className="min-w-0 flex-1"><span className="ms-line"><span className="ms-name">VVVion Agent</span></span>
+                      <span className="ms-line"><span className="ms-last">{tx({ ru: "Объявления и уведомления", en: "Announcements and notifications", kk: "Хабарландырулар мен ескертулер" })}</span></span></span>
+                  </button></li>
+                </> : null}
+                {filter !== "ai" && (filter !== "files" || saved?.files) && (!needle || savedLabel.toLowerCase().includes(needle) || saved?.preview.toLowerCase().includes(needle)) ? <li>
+                  <button type="button" aria-current={saved && roomId === saved.id ? "true" : undefined} className="press ms-row" onClick={() => void openSaved()}>
+                    <span className="ms-face"><span className="ms-badge" data-kind="saved"><Bookmark aria-hidden /></span></span>
+                    <span className="min-w-0 flex-1"><span className="ms-line"><span className="ms-name">{savedLabel}</span>{saved ? <time className="ms-when" dateTime={saved.at}>{threadDate(saved.at, lang, "list")}</time> : null}</span>
+                      <span className="ms-line"><span className="ms-last">{saved?.at && saved.preview !== "Нет сообщений" ? saved.preview : tx({ ru: "Заметки и файлы для себя", en: "Notes and files for yourself", kk: "Өзіңізге жазбалар мен файлдар" })}</span></span></span>
+                  </button></li> : null}
+                {shown.map((room) => <li key={room.id}>
+                  <button type="button" onClick={() => selectRoom(room.id)} aria-current={room.id === roomId ? "true" : undefined} className="press ms-row" data-unread={room.unread > 0 || undefined}>
+                    <span className="ms-face"><PersonFace name={room.title} image={room.image} userId={room.peerId} size={42} pressable={false} />{room.online ? <i /> : null}</span>
+                    <span className="min-w-0 flex-1">
+                      <span className="ms-line"><span className="ms-name">{room.title}</span><time className="ms-when" dateTime={room.at}>{threadDate(room.at, lang, "list")}</time></span>
+                      <span className="ms-line"><span className="ms-last">{room.mine ? `${tx({ ru: "Вы", en: "You", kk: "Сіз" })}: ${room.preview}` : room.preview}</span>
+                        {room.unread > 0 ? <span className="ms-count" aria-hidden="true">{room.unread > 99 ? "99+" : room.unread}</span> : null}</span>
                     </span>
-                  </span>
-                  <span className="max-w-[7rem] shrink-0 truncate rounded-full bg-accent/12 px-2 py-0.5 text-[10px] font-semibold text-accent">
-                    {tx({ ru: "Система", en: "System", kk: "Жүйе" })}
-                  </span>
-                </button>
-              </section>
-              {([[personal, tx({ ru: "Личные чаты", en: "Direct chats", kk: "Жеке чаттар" })], [groups, tx({ ru: "Группы", en: "Groups", kk: "Топтар" })]] as const).map(([list, label]) => (
-                list.length > 0 ? <section className="space-y-2" aria-label={label} key={label}>
-                  <CircleListLabel>{label}</CircleListLabel>
-                  <ul className="space-y-1.5">
-                    {list.map((room) => (
-                      <li key={room.id}>
-                        <button type="button" onClick={() => selectRoom(room.id)} aria-current={room.id === roomId ? "true" : undefined}
-                          className={cn("press flex min-h-16 w-full items-center gap-2.5 rounded-[1.25rem] border border-line bg-bg px-2.5 py-2 text-start hover:bg-subtle",
-                            room.id === roomId ? "border-accent/55 bg-accent/10" : room.unread > 0 && "border-accent/35 bg-accent/6")}>
-                          <span className="shrink-0"><PersonFace name={room.title} image={room.image} userId={room.peerId} size={40} pressable={false} /></span>
-                          <span className="min-w-0 flex-1">
-                            <span className="flex items-baseline gap-1.5">
-                              <span className="min-w-0 flex-1 truncate text-sm font-semibold">{room.title}</span>
-                              <span className="shrink-0 text-[11px] text-muted">{threadDate(room.at, lang, "list")}</span>
-                            </span>
-                            <span className="mt-0.5 flex min-w-0 items-center gap-2">
-                              <span className="flex-1 truncate text-xs text-muted">{room.preview}</span>
-                              {room.unread > 0 ? <span className="size-2 shrink-0 rounded-full bg-accent" aria-hidden="true" /> : null}
-                            </span>
-                          </span>
-                          {room.unread > 0 ? <span className="sr-only">
-                            {tx({ ru: `Непрочитанных: ${room.unread}`, en: `Unread: ${room.unread}`, kk: `Оқылмаған: ${room.unread}` })}
-                          </span> : null}
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                </section> : null
-              ))}
-              {rooms.length === 0 && loadedRooms && !error ? (
-                <div className="rounded-[1.25rem] border border-dashed border-line px-3 py-4 text-center">
-                  <MessageCircle className="mx-auto mb-1.5 size-5 text-muted" aria-hidden />
-                  <p className="text-sm font-medium">{tx({ ru: "Личных чатов пока нет", en: "No chats yet", kk: "Әзірге чат жоқ" })}</p>
-                  <button type="button" className="press mt-1 min-h-11 rounded-xl px-2 text-xs font-semibold text-accent" onClick={focusSearch}>{searchLabel}</button>
+                    {room.online ? <span className="sr-only">{tx({ ru: "В сети", en: "Online", kk: "Желіде" })}</span> : null}
+                    {room.unread > 0 ? <span className="sr-only">
+                      {tx({ ru: `Непрочитанных: ${room.unread}`, en: `Unread: ${room.unread}`, kk: `Оқылмаған: ${room.unread}` })}
+                    </span> : null}
+                  </button>
+                </li>)}
+              </ul>
+              {loadedRooms && !error && !needle && !shown.length && filter !== "ai" ? (
+                <div className="ms-hint">
+                  <strong>{filter === "files" ? tx({ ru: "Файлов пока нет", en: "No files yet", kk: "Әзірге файл жоқ" }) : tx({ ru: "Личных чатов пока нет", en: "No chats yet", kk: "Әзірге чат жоқ" })}</strong>
+                  {filter === "files" ? tx({ ru: "Здесь появятся чаты, где есть файлы, фото или голосовые.", en: "Chats with files, photos or voice messages will appear here.", kk: "Мұнда файлы, фотосы не дауыстық хабары бар чаттар шығады." })
+                    : <button type="button" className="press ms-textbtn" onClick={focusSearch}>{searchLabel}</button>}
                 </div>
               ) : null}
             </>
           ) : null}
-          {!found && pane === "friends" ? (
+          {!needle && pane === "friends" ? (
             <section aria-label={friendsLabel} className="space-y-2">
-              <div className="flex flex-wrap items-center justify-between gap-1.5">
-                <CircleListLabel><Users className="size-3.5" aria-hidden />{friendsLabel}</CircleListLabel>
+              <div className="flex justify-end">
                 <CircleContacts showLabel onChanged={() => void refreshLists()} />
               </div>
               {friends.map((person) => (
@@ -513,15 +513,20 @@ function MessengerSession({ owner, account, openRoom, onThreadOpen }: { owner: s
             </section>
           ) : null}
         </div>
+        <div className="ms-me ms-glass">
+          <span className="ms-face"><PersonFace name={account.name || "?"} image={account.image} userId={owner} size={36} /><i /></span>
+          <span className="min-w-0 flex-1"><p>{account.name || tx({ ru: "Ваш профиль", en: "Your profile", kk: "Профиліңіз" })}</p><small>{tx({ ru: "В сети", en: "Online", kk: "Желіде" })}</small></span>
+          <button type="button" className="press ms-icon" onClick={() => openPersonCard(owner)} aria-label={tx({ ru: "Ваш профиль", en: "Your profile", kk: "Профиліңіз" })} title={tx({ ru: "Ваш профиль", en: "Your profile", kk: "Профиліңіз" })}><Settings2 aria-hidden /></button>
+        </div>
       </div>
-      <div className={cn("min-h-0 min-w-0 flex-1 flex-col", roomId ? "flex" : "hidden lg:flex")}>
+      <div className="ms-main" data-open={roomId ? "" : undefined}>
         {roomId === AGENT_ROOM_ID ? <AgentThread profile={agent} onProfile={setAgent} onBack={closeRoom} /> : roomId && active && owner ? (
           <Thread
             key={`${owner}:${active.id}`}
             owner={owner}
             outbox={outbox.current}
             room={active}
-            canWrite={active.kind === "group" || friends.some(friend => friend.id === active.peerId)}
+            canWrite={active.kind === "group" || Boolean(active.saved) || friends.some(friend => friend.id === active.peerId)}
             otherRooms={rooms}
             onRoomsChanged={() => void refreshLists()}
             onBack={closeRoom}
@@ -568,10 +573,8 @@ function MessengerSession({ owner, account, openRoom, onThreadOpen }: { owner: s
   );
 }
 
-const circleIcon = "press inline-grid size-11 shrink-0 place-items-center rounded-2xl border border-line text-muted hover:bg-subtle";
-
 function CircleListLabel({ children }: { children: ReactNode }) {
-  return <h2 className="flex items-center gap-1.5 px-0.5 text-[10px] font-semibold tracking-[0.15em] text-muted uppercase">{children}</h2>;
+  return <h2 className="ms-label">{children}</h2>;
 }
 
 function PersonRow({
@@ -613,6 +616,10 @@ type InlineFile = { name: string; mime: string; data: string };
 type UploadRetry = CircleUploadBatch<File>;
 type VoiceRetry = { transcript: string; file: InlineFile };
 type UnsentRoomItems = { upload: UploadRetry | null; voice: VoiceRetry | null };
+
+const ABOUT_KEY = "vv-circle-about";
+function readAbout() { try { return localStorage.getItem(ABOUT_KEY) !== "0"; } catch { return true; } }
+function saveAbout(open: boolean) { try { localStorage.setItem(ABOUT_KEY, open ? "1" : "0"); } catch { /* The choice lasts until the page closes. */ } }
 
 function readThreadDraft(key: string): string {
   if (typeof window === "undefined") return "";
@@ -669,6 +676,11 @@ export function Thread({ room, owner, onBack, outbox, canWrite, otherRooms, onRo
   const sendingRef = useRef(false);
   const [fromCircle, setFromCircle] = useState(false);
   const [stickers, setStickers] = useState(false);
+  const [plus, setPlus] = useState(false);
+  /** Null: closed. An empty string asks for the digest. */
+  const [digest, setDigest] = useState<string | null>(null);
+  const [about, setAbout] = useState(() => typeof window !== "undefined" && window.matchMedia("(min-width: 80rem)").matches && readAbout());
+  const openAbout = (open: boolean) => { setAbout(open); if (window.matchMedia("(min-width: 80rem)").matches) saveAbout(open); };
   const [likeBusy,setLikeBusy]=useState<string[]>([]);
   const liking=useRef(new Set<string>());
   const likeEpoch=useRef(0);
@@ -696,6 +708,7 @@ export function Thread({ room, owner, onBack, outbox, canWrite, otherRooms, onRo
     return rows.filter(row => row.id !== sending.messageId && !(row.mine && sending.uploadId && row.files.some(file => file.id === sending.uploadId)));
   }, [older, messages, sending]);
   const loadedSearchIds = useMemo(() => new Set(rendered?.map(row => row.id)), [rendered]);
+  const shelfVersion = messages?.filter(row => !row.id.startsWith("local-")).at(-1)?.id ?? "";
   const galleryFiles = useMemo(() => (rendered ?? []).flatMap(row => row.files.filter(file => file.mime.startsWith("image/"))), [rendered]);
 
   function quote(message: RoomMessage) {
@@ -1038,6 +1051,14 @@ export function Thread({ room, owner, onBack, outbox, canWrite, otherRooms, onRo
     onRoomsChanged();
   }
 
+  function onReactions(id: string, reactions: RoomMessage["reactions"]) {
+    likeEpoch.current++;
+    refreshNeeded.current = true;
+    const update = (rows: RoomMessage[]) => rows.map(row => row.id === id ? { ...row, reactions } : row);
+    setMessages(rows => rows && update(rows));
+    setOlder(update);
+  }
+
   async function onPick(list: FileList | File[] | null) {
     if (!list?.length) return;
     const next:File[] = [];
@@ -1194,6 +1215,8 @@ export function Thread({ room, owner, onBack, outbox, canWrite, otherRooms, onRo
   function submit(event?: FormEvent) {
     event?.preventDefault();
     const body = draft.trim();
+    const question = files.length ? null : aiCommand(body);
+    if (question !== null) { setDraft(""); setDigest(question); return; }
     if (!canWrite || (!body && files.length === 0)) return;
     if (files.length > 0) {
       if (sendingRef.current) { toast(txNow({ ru: "Предыдущие файлы ещё отправляются.", en: "The previous files are still being sent.", kk: "Алдыңғы файлдар әлі жіберілуде." })); return; }
@@ -1204,32 +1227,31 @@ export function Thread({ room, owner, onBack, outbox, canWrite, otherRooms, onRo
   }
 
   return (
-    <div className="flex h-full min-h-0 flex-col" {...edge} style={edge.style}>
-      <header className="flex shrink-0 items-center gap-2 border-b border-line px-2 pt-[max(0.5rem,env(safe-area-inset-top))] pb-2 lg:pt-2">
-        <button
-          type="button"
-          className="press inline-flex size-11 items-center justify-center rounded-2xl text-muted lg:hidden"
-          aria-label={tx({ ru: "К списку", en: "Back to chats", kk: "Чаттар тізіміне оралу" })}
-          onClick={onBack}
-        >
-          <ArrowLeft className="size-4" />
+    <div className="flex h-full min-h-0 flex-1" {...edge} style={edge.style}>
+    <div className="ms-chat relative min-w-0 flex-1">
+      <header className="ms-head ms-glass">
+        <button type="button" className="press ms-icon ms-back" aria-label={tx({ ru: "К списку", en: "Back to chats", kk: "Чаттар тізіміне оралу" })} onClick={onBack}>
+          <ArrowLeft aria-hidden />
         </button>
-        <Avatar name={room.title} image={room.image} userId={room.peerId} />
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-medium">{room.title}</p>
-          <p className="text-xs text-faint">{room.kind === "group" ? tx({ ru: "Группа", en: "Group", kk: "Топ" }) : tx({ ru: "Личный диалог", en: "Direct message", kk: "Жеке чат" })}</p>
+        <div className="ms-who">
+          <span className="ms-face">{room.saved ? <span className="ms-badge" data-kind="saved"><Bookmark aria-hidden /></span> : <Avatar name={room.title} image={room.image} userId={room.peerId} size={42} />}{room.online ? <i /> : null}</span>
+          <span><h2>{room.saved ? tx({ ru: "Избранное", en: "Saved", kk: "Таңдаулы" }) : room.title}</h2>
+            <p data-online={room.online || undefined}>{room.saved ? tx({ ru: "Видите только вы", en: "Only you can see it", kk: "Тек сіз көресіз" })
+              : room.kind === "group" ? tx({ ru: "Группа", en: "Group", kk: "Топ" })
+              : room.online ? tx({ ru: "В сети", en: "Online", kk: "Желіде" }) : tx({ ru: "Личный диалог", en: "Direct message", kk: "Жеке чат" })}</p></span>
         </div>
+        <button type="button" className="press ms-digest" onClick={() => setDigest("")} aria-label={tx({ ru: "AI-выжимка диалога", en: "AI digest of the chat", kk: "Чаттың AI түйіні" })} title={tx({ ru: "AI-выжимка диалога", en: "AI digest of the chat", kk: "Чаттың AI түйіні" })}>
+          <Sparkles aria-hidden /><span>{tx({ ru: "AI-выжимка", en: "AI digest", kk: "AI түйін" })}</span>
+        </button>
         <CircleRoomSearch roomId={room.id} loaded={loadedSearchIds} onMessage={locateMessage} />
-        {room.kind === "group" ? <CircleGroupActions roomId={room.id} onChanged={onRoomsChanged} onLeave={onBack}
-          historyAction={<CircleClearHistory roomId={room.id} onCleared={onHistoryCleared} inline />} />
-          : room.peerId ? <CircleContacts peerId={room.peerId} onChanged={onBack}
-            historyAction={<CircleClearHistory roomId={room.id} onCleared={onHistoryCleared} inline />} />
-          : <CircleClearHistory roomId={room.id} onCleared={onHistoryCleared} />}
+        <button type="button" className="press ms-icon" aria-expanded={about} onClick={() => openAbout(!about)} aria-label={tx({ ru: "О чате и файлы", en: "Chat info and files", kk: "Чат және файлдар" })} title={tx({ ru: "О чате и файлы", en: "Chat info and files", kk: "Чат және файлдар" })}>
+          <PanelRight aria-hidden />
+        </button>
       </header>
       <div className="relative min-h-0 flex-1">
       <div
         ref={scroller}
-        className="chat-paper h-full overflow-y-auto px-3 py-3"
+        className="chat-paper ms-feed"
         onScroll={(event) => {
           const el = event.currentTarget;
           stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
@@ -1237,7 +1259,7 @@ export function Thread({ room, owner, onBack, outbox, canWrite, otherRooms, onRo
           setFar(el.scrollHeight - el.scrollTop - el.clientHeight > Math.max(JUMP_DISTANCE, el.clientHeight / 2));
         }}
       >
-        <div className={cn("mx-auto w-full max-w-[46rem] space-y-1.5", rendered === null && !loadFailure && "h-full")}>
+        <div className="ms-col" data-wait={rendered === null && !loadFailure ? "" : undefined}>
         {((hasMore ?? ((messages?.filter(message => !message.id.startsWith("local-")).length ?? 0) >= 120))) ? (
           <button type="button" className="mx-auto mb-3 block min-h-11 rounded-xl border border-line bg-elev px-4 text-sm text-muted" disabled={loadingOlder} onClick={() => void loadOlder()}>
             {loadingOlder ? tx({ ru: "Загружаем…", en: "Loading…", kk: "Жүктелуде…" }) : tx({ ru: "Показать более ранние сообщения", en: "Show earlier messages", kk: "Бұрынғы хабарламаларды көрсету" })}
@@ -1246,7 +1268,7 @@ export function Thread({ room, owner, onBack, outbox, canWrite, otherRooms, onRo
         {rendered === null ? (
           loadFailure ? <SectionUnavailable retry={() => void pull().catch(() => undefined)} /> : <PageLoader fill />
         ) : rendered.length === 0 ? (
-          <p className="text-sm text-muted">{tx({ ru: "Напишите первое сообщение, отправьте стикер или голосовое.", en: "Send the first message, sticker or voice note.", kk: "Алғашқы хабарламаны, стикерді немесе дауыстық хабарламаны жіберіңіз." })}</p>
+          <p className="ms-hint">{room.saved ? tx({ ru: "Пишите сюда заметки и отправляйте файлы: они откроются на всех ваших устройствах.", en: "Write notes and send files here: they open on all your devices.", kk: "Мұнда жазба жазып, файл жіберіңіз: олар барлық құрылғыда ашылады." }) : tx({ ru: "Напишите первое сообщение, отправьте стикер или голосовое.", en: "Send the first message, sticker or voice note.", kk: "Алғашқы хабарламаны, стикерді немесе дауыстық хабарламаны жіберіңіз." })}</p>
         ) : (
           rendered.map((message, index) => {
             const day = threadDay(message.createdAt);
@@ -1258,15 +1280,7 @@ export function Thread({ room, owner, onBack, outbox, canWrite, otherRooms, onRo
             const clip = splitChat(message.body);
             const images = rest.filter((file) => file.mime.startsWith("image/"));
             const others = rest.filter((file) => !file.mime.startsWith("image/"));
-            const photoOnly =
-              images.length > 0 &&
-              !clip.text &&
-              !voice &&
-              others.length === 0 &&
-              clip.screen.length === 0 &&
-              clip.books.length === 0 &&
-              clip.posts.length === 0 &&
-              clip.mega.length === 0;
+            const note = splitAiNote(clip.text);
             const local = message.id.startsWith("local-");
             const way = local && sending?.localId === message.id ? sending : null;
             const upload = (file: FileMeta): UploadState | undefined => {
@@ -1276,8 +1290,8 @@ export function Thread({ room, owner, onBack, outbox, canWrite, otherRooms, onRo
             };
             return (
               <Fragment key={message.id}>
-              {showDay ? <p className="sticky top-0 z-10 mx-auto my-2 w-fit rounded-full border border-line bg-elev px-3 py-1 text-center text-xs font-medium text-muted"><time dateTime={message.createdAt}>{threadDate(message.createdAt, lang, "divider")}</time></p> : null}
-              <article data-circle-message={message.id} tabIndex={-1} className={cn("group/msg flex items-end gap-2", message.mine ? "justify-end" : "justify-start")}
+              {showDay ? <p className="ms-day"><time dateTime={message.createdAt}>{threadDate(message.createdAt, lang, "divider")}</time></p> : null}
+              <article data-circle-message={message.id} tabIndex={-1} className="ms-msg" data-mine={message.mine ? "" : undefined}
                 style={canWrite && !local ? { touchAction: "pan-y pinch-zoom" } : undefined}
                 onPointerDown={(event) => {
                   if (event.pointerType !== "touch" || !event.isPrimary || !canWrite || local || !(event.target instanceof Element) || event.target.closest("a,button,input,textarea,video,audio,iframe,[data-no-swipe]")) return;
@@ -1293,67 +1307,53 @@ export function Thread({ room, owner, onBack, outbox, canWrite, otherRooms, onRo
                     quote(message);
                   }
                 }}>
-                {message.mine ? null : <PersonFace name={message.name} image={message.image} size={28} userId={message.userId} />}
-                <div className={cn("flex min-w-0 max-w-[min(85%,32rem)] flex-col", photoOnly && "max-w-[16rem]", message.mine ? "items-end" : "items-start")}>
+                {message.mine || room.kind !== "group" ? null : <PersonFace name={message.name} image={message.image} size={30} userId={message.userId} />}
+                <div className="ms-hold" data-wide={voice || others.length || clip.screen.length ? "" : undefined}>
                   <CircleMessageActions roomId={room.id} message={message} otherRooms={otherRooms}
                     disabled={local} canQuote={canWrite} onChanged={onMessageChanged} onQuote={quote}
                     onReport={!message.mine && !local ? () => setReportId(message.id) : undefined}
-                    footer={!local ? <CircleMessageReactions roomId={room.id} messageId={message.id}
+                    quiet footer={!local && (message.likes || message.reactions?.length) ? <CircleMessageReactions roomId={room.id} messageId={message.id}
                       counts={message.reactions ?? []} likes={message.likes} liked={message.liked} own={message.mine}
                       canWrite={canWrite} heartPending={likeBusy.includes(message.id)} onHeart={() => void like(message)}
-                      onCommit={(reactions) => {
-                        likeEpoch.current++;
-                        refreshNeeded.current = true;
-                        const update = (rows: RoomMessage[]) => rows.map(row => row.id === message.id ? { ...row, reactions } : row);
-                        setMessages(rows => rows && update(rows));
-                        setOlder(update);
-                      }} /> : undefined}
+                      onCommit={(reactions) => onReactions(message.id, reactions)} /> : undefined}
+                    top={!local && canWrite ? <CircleMessageReactions row roomId={room.id} messageId={message.id}
+                      counts={message.reactions ?? []} likes={message.likes} liked={message.liked} own={message.mine}
+                      canWrite={canWrite} heartPending={likeBusy.includes(message.id)} onHeart={() => void like(message)}
+                      onCommit={(reactions) => onReactions(message.id, reactions)} /> : undefined}
                     body={sticker ? (
                       <div className="max-w-[9.5rem]">
                         <StickerImage code={sticker} />
-                        <Meta whenAt={message.createdAt} mine={message.mine} read={message.read} pending={local} group={room.kind === "group"} readBy={message.readBy} readerCount={message.readerCount} />
+                        <Meta whenAt={message.createdAt} mine={message.mine && !room.saved} read={message.read} pending={local} group={room.kind === "group"} readBy={message.readBy} readerCount={message.readerCount} />
                       </div>
                     ) : (
-                      <div
-                        className={cn(
-                          photoOnly
-                            ? "text-base"
-                            : cn(
-                                "rounded-3xl px-3 py-2 text-base leading-6 shadow-sm",
-                                message.mine ? "rounded-br-lg bg-accent text-accent-fg" : "rounded-bl-lg border border-line bg-elev text-fg",
-                              ),
-                        )}
-                      >
-                        {!message.mine && room.kind === "group" ? (
-                          <p className="mb-0.5 text-xs font-medium text-muted">{message.name}</p>
-                        ) : null}
+                      <div className="ms-bubble" data-pad={images.length ? "tight" : voice || others.length ? "card" : undefined}>
+                        {!message.mine && room.kind === "group" ? <p className="ms-author">{message.name}</p> : null}
                         {message.replyTo ? (
-                          <blockquote className="mb-1 max-w-full truncate border-s-2 border-current/35 ps-2 text-xs opacity-80">
-                            <strong>{message.replyTo.name}</strong> · {message.replyTo.body || tx({ ru: "Вложение", en: "Attachment", kk: "Тіркеме" })}
-                          </blockquote>
+                          <button type="button" className="ms-quote" onClick={() => { const id = message.replyTo?.id; if (id) void locateMessage(id, new AbortController().signal); }}>
+                            <strong>{message.replyTo.name}</strong><span>{quoted(message.replyTo.body) || tx({ ru: "Вложение", en: "Attachment", kk: "Тіркеме" })}</span>
+                          </button>
                         ) : null}
-                        {message.editedAt ? <span className="sr-only">{tx({ ru: "Изменено", en: "Edited", kk: "Өңделген" })}</span> : null}
-                        {voice ? <VoiceNote file={voice} mine={message.mine} /> : null}
-                        {clip.text && !voice ? <p className="bubble-text whitespace-pre-wrap break-words"><LinkText text={clip.text}/></p> : null}
-                        {clip.text && voice ? <p className={cn("bubble-text mt-1 text-xs leading-relaxed", message.mine ? "text-accent-fg/80" : "text-muted")}><LinkText text={clip.text}/></p> : null}
-                        {clip.text?<LinkPreviews text={clip.text}/>:null}
+                        {note.ai ? <p className="ms-note"><Sparkles className="size-3" aria-hidden />VVVion AI</p> : null}
+                        {images.length > 0 ? <PhotoPile files={images} upload={upload} onOpen={(file) => setGallery(file.id)} /> : null}
+                        {voice ? <VoiceNote file={voice} /> : null}
+                        {note.text ? <div className={cn("ms-text", voice && "mt-2 text-sm", images.length > 0 && "pt-1.5")}>{note.ai ? <DigestText text={note.text} /> : <LinkText text={note.text} chips />}</div> : null}
+                        {note.text ? <LinkPreviews text={note.text} single /> : null}
                         {clip.screen.map((id) => (
                           <ScreenClip key={id} id={id} />
                         ))}
                         {clip.books.map((id) => (
-                          <BookCard key={id} id={id} mine={message.mine} />
+                          <BookCard key={id} id={id} />
                         ))}
                         {clip.posts.map((id) => (
-                          <PostCard key={id} id={id} mine={message.mine} />
+                          <PostCard key={id} id={id} />
                         ))}
                         {clip.mega.map((id) => (
-                          <MegaCard key={id} id={id} mine={message.mine} />
+                          <MegaCard key={id} id={id} />
                         ))}
-                        {images.length > 0 ? <PhotoPile files={images} upload={upload} onOpen={(file) => setGallery(file.id)} /> : null}
                         {others.map((file) => (
-                          <Attachment key={file.id} file={file} mine={message.mine} upload={upload(file)} />
+                          <Attachment key={file.id} file={file} upload={upload(file)} />
                         ))}
-                        <Meta whenAt={message.createdAt} mine={message.mine} read={message.read} pending={local} group={room.kind === "group"} readBy={message.readBy} readerCount={message.readerCount} faint={photoOnly || !message.mine} />
+                        <Meta whenAt={message.createdAt} edited={Boolean(message.editedAt)} mine={message.mine && !room.saved} read={message.read} pending={local} group={room.kind === "group"} readBy={message.readBy} readerCount={message.readerCount} />
                       </div>
                     )} />
                 </div>
@@ -1380,13 +1380,13 @@ export function Thread({ room, owner, onBack, outbox, canWrite, otherRooms, onRo
         onPost={(id) => void place("post", id)}
       />
       {reportId ? <ReportDialog targetType="message" targetId={reportId} onClose={() => setReportId(null)} /> : null}
-      {!canWrite ? <p data-circle-thread-composer className="border-t border-line bg-bg p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] text-sm text-muted">{tx({
+      {!canWrite ? <p data-circle-thread-composer className="ms-foot ms-glass px-3 py-3 text-sm text-muted">{tx({
         ru: "Отправлять сообщения можно только друзьям. История доступна для чтения.",
         en: "Only friends can send messages here. You can still read the history.",
         kk: "Мұнда тек достар хабарлама жібере алады. Тарихты әлі оқуға болады.",
-      })}</p> : <form data-circle-thread-composer className="border-t border-line bg-bg p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]" onSubmit={(event) => void submit(event)}><div className="mx-auto w-full max-w-[46rem]">
+      })}</p> : <form data-circle-thread-composer className="ms-foot ms-glass" onSubmit={(event) => void submit(event)}><div>
         {reply ? <div className="mb-2 flex items-center gap-2 rounded-xl border-s-2 border-accent bg-elev px-2 text-sm">
-          <p className="min-w-0 flex-1 truncate">{tx({ ru: "Ответ", en: "Reply", kk: "Жауап" })} {reply.name}: {reply.body || tx({ ru: "Вложение", en: "Attachment", kk: "Тіркеме" })}</p>
+          <p className="min-w-0 flex-1 truncate">{tx({ ru: "Ответ", en: "Reply", kk: "Жауап" })} {reply.name}: {quoted(reply.body) || tx({ ru: "Вложение", en: "Attachment", kk: "Тіркеме" })}</p>
           <button type="button" className="grid size-11 place-items-center text-muted" aria-label={tx({ ru: "Не отвечать цитатой", en: "Cancel reply", kk: "Жауаптан бас тарту" })} onClick={() => setReply(null)}><X className="size-4" /></button>
         </div> : null}
         {retryUpload ? (
@@ -1405,14 +1405,18 @@ export function Thread({ room, owner, onBack, outbox, canWrite, otherRooms, onRo
             <button type="button" disabled={busy} className="min-h-11 px-2 text-muted" onClick={() => setRetryVoice(null)}>{tx({ ru: "Удалить запись", en: "Discard recording", kk: "Жазбаны өшіру" })}</button>
           </div>
         ) : null}
-        {sending?.resumed || files.length > 0 ? (
+        {sending && (sending.resumed || far) ? <div className="ms-way" role="status">
+          <div><p><span>{sending.view.name}</span><span className="ms-mono">{sending.view.idle ? tx({ ru: "Ждёт сеть", en: "No network", kk: "Желі күтуде" }) : `${Math.round(sending.view.ratio * 100)}%`}</span></p>
+            <span className="ms-bar"><i style={{ inlineSize: `${Math.max(3, Math.round(sending.view.ratio * 100))}%` }} /></span></div>
+          <button type="button" className="press ms-icon" onClick={() => uploadAbort.current?.abort()} aria-label={`${tx({ ru: "Остановить загрузку", en: "Stop the upload", kk: "Жүктеуді тоқтату" })}: ${sending.view.name}`}><X aria-hidden /></button>
+        </div> : null}
+        {files.length > 0 ? (
           <div className="ft-row mb-1">
-            {sending?.resumed ? <UploadMeter view={sending.view} onCancel={() => uploadAbort.current?.abort()} /> : null}
             {files.map((file) => <FileTile key={`${file.name}-${file.size}-${file.lastModified}`} name={file.name} size={file.size} file={file}
               onRemove={() => setFiles((current) => current.filter((item) => item !== file))} />)}
           </div>
         ) : null}
-        <div className="flex items-end gap-2">
+        <div className="ms-write">
           <input
             ref={fileRef}
             id="circle-file"
@@ -1422,42 +1426,21 @@ export function Thread({ room, owner, onBack, outbox, canWrite, otherRooms, onRo
             multiple
             onChange={(event) => void onPick(event.target.files)}
           />
-          <HoldHint text={tx({ ru: "Файлы. До 10 сразу, каждый до 200 МБ", en: "Files. Up to 10 at a time, 200 MB each.", kk: "Файлдар. Бірден 10-ға дейін, әрқайсысы 200 МБ-қа дейін." })}>
-          <button
-            type="button"
-            className="press inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted"
-            aria-label={tx({ ru: "Приложить файлы", en: "Attach files", kk: "Файлдарды тіркеу" })}
-            onClick={() => fileRef.current?.click()}
-          >
-            <Paperclip className="size-4" />
-          </button>
-          </HoldHint>
-          <HoldHint text={tx({ ru: "Книга, запись, видео и файлы", en: "Book, post, video and files", kk: "Кітап, жазба, видео және файлдар" })}>
-          <button
-            type="button"
-            className="press inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted"
-            aria-label={tx({ ru: "Выбрать из круга", en: "Choose from Circle", kk: "Кругтан таңдау" })}
-            onClick={() => setFromCircle((value) => !value)}
-          >
-            <Library className="size-4" />
-          </button>
-          </HoldHint>
-          <button
-            type="button"
-            className={cn("press inline-flex size-11 shrink-0 items-center justify-center rounded-full", stickers ? "text-fg" : "text-muted")}
-            aria-label={tx({ ru: "Стикеры", en: "Stickers", kk: "Стикерлер" })}
-            aria-pressed={stickers}
-            onClick={() => setStickers((value) => !value)}
-          >
-            <Smile className="size-5" />
-          </button>
+          <Popover.Root open={plus} onOpenChange={setPlus}>
+            <Popover.Trigger type="button" className="press ms-icon" aria-label={tx({ ru: "Добавить", en: "Add", kk: "Қосу" })}><Paperclip aria-hidden /></Popover.Trigger>
+            <Popover.Portal><Popover.Content side="top" align="start" sideOffset={10} collisionPadding={10} className="ms-plus" onEscapeKeyDown={(event) => event.stopPropagation()}>
+              <button type="button" className="press" onClick={() => { setPlus(false); fileRef.current?.click(); }}><Images aria-hidden />{tx({ ru: "Фото и файлы", en: "Photos and files", kk: "Фото және файлдар" })}</button>
+              <button type="button" className="press" onClick={() => { setPlus(false); setFromCircle(true); }}><Library aria-hidden />{tx({ ru: "Книга, запись, видео, Диск", en: "Book, post, video, Disk", kk: "Кітап, жазба, видео, Диск" })}</button>
+              <button type="button" className="press" onClick={() => { setPlus(false); setDraft("/ai "); requestAnimationFrame(() => textboxRef.current?.focus()); }}><Sparkles aria-hidden />{tx({ ru: "Спросить ИИ о переписке", en: "Ask AI about the chat", kk: "ЖИ-ден чат туралы сұрау" })}</button>
+            </Popover.Content></Popover.Portal>
+          </Popover.Root>
+          <div className="ms-field">
           <textarea
             ref={textboxRef}
             value={draft}
             rows={1}
             maxLength={4000}
             placeholder={tx({ ru: "Сообщение", en: "Message", kk: "Хабарлама" })}
-            className="field field-line max-h-32 min-w-0 flex-1 resize-none rounded-3xl text-base"
             onChange={(event) => setDraft(event.target.value)}
             onPaste={event=>{const pasted=pastedFiles(event.clipboardData);if(!pasted.length)return;event.preventDefault();void onPick(pasted);}}
 
@@ -1470,14 +1453,18 @@ export function Thread({ room, owner, onBack, outbox, canWrite, otherRooms, onRo
               }
             }}
           />
+          <button type="button" className="press ms-icon" aria-label={tx({ ru: "Стикеры", en: "Stickers", kk: "Стикерлер" })} aria-pressed={stickers} onClick={() => setStickers((value) => !value)}>
+            <Smile aria-hidden />
+          </button>
+          </div>
           {draft.trim() || files.length > 0 ? (
             <button
               type="submit"
               disabled={busy}
-              className="press inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-accent text-accent-fg disabled:opacity-40"
+              className="press ms-send"
               aria-label={tx({ ru: "Отправить", en: "Send", kk: "Жіберу" })}
             >
-              <Send className="size-4" />
+              <ArrowRight aria-hidden />
             </button>
           ) : (
             <VoiceHold
@@ -1487,22 +1474,41 @@ export function Thread({ room, owner, onBack, outbox, canWrite, otherRooms, onRo
           )}
         </div>
       </div></form>}
+      {digest !== null ? <RoomDigest roomId={room.id} question={digest} canSend={canWrite} onClose={() => setDigest(null)}
+        onSend={(text) => void deliver(`${AI_NOTE}\n${text}`.slice(0, 4000), [], false)} /> : null}
+    </div>
+    {about ? <RoomAbout roomId={room.id} group={room.kind === "group"} saved={Boolean(room.saved)} version={shelfVersion} onClose={() => openAbout(false)}
+      onMessage={(id) => locateMessage(id, new AbortController().signal)}>
+      {room.kind === "group" ? <CircleGroupActions roomId={room.id} onChanged={onRoomsChanged} onLeave={onBack}
+        historyAction={<CircleClearHistory roomId={room.id} onCleared={onHistoryCleared} inline />} />
+        : room.peerId ? <CircleContacts showLabel peerId={room.peerId} onChanged={onBack}
+          historyAction={<CircleClearHistory roomId={room.id} onCleared={onHistoryCleared} inline />} />
+        : <CircleClearHistory roomId={room.id} onCleared={onHistoryCleared} inline />}
+    </RoomAbout> : null}
     </div>
   );
 }
 
-function WaTicks({ read }: { read: boolean }) {
+/** One line of a quoted message, without the marks it is stored with. */
+function quoted(body: string) {
+  const code = stickerCode(body);
+  if (code && isKnownSticker(code)) return txNow({ ru: "Стикер", en: "Sticker", kk: "Стикер" });
+  return splitAiNote(splitChat(body).text).text;
+}
+
+/** One mark: sent. Two marks: read. */
+function Ticks({ read }: { read: boolean }) {
   return (
-    <svg width="16" height="11" viewBox="0 0 16 11" aria-hidden="true" className={cn("ml-0.5 inline shrink-0", read ? "text-[#53bdeb]" : "text-current opacity-55")}>
-      <path d="M1.2 5.6 3.4 7.9 8.2 2.4" fill="none" stroke="currentColor" strokeWidth="1.45" strokeLinecap="round" strokeLinejoin="round" />
-      <path d="M5.1 5.6 7.3 7.9 12.1 2.4" fill="none" stroke="currentColor" strokeWidth="1.45" strokeLinecap="round" strokeLinejoin="round" />
+    <svg viewBox="0 0 16 11" aria-hidden="true" data-read={read || undefined}>
+      <path d="M1.2 5.6 3.4 7.9 8.2 2.4" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+      {read ? <path d="M5.6 6.2 7.3 7.9 12.1 2.4" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /> : null}
     </svg>
   );
 }
 
-function Meta({ whenAt, mine, read, pending, faint, group, readBy, readerCount }: {
-  whenAt: string; mine?: boolean; read?: boolean; pending: boolean; faint?: boolean;
-  group?: boolean; readBy?: number; readerCount?: number;
+function Meta({ whenAt, mine, read, pending, group, readBy, readerCount, edited }: {
+  whenAt: string; mine?: boolean; read?: boolean; pending: boolean;
+  group?: boolean; readBy?: number; readerCount?: number; edited?: boolean;
 }) {
   const tx = useTx();
   const lang = useLang();
@@ -1511,9 +1517,10 @@ function Meta({ whenAt, mine, read, pending, faint, group, readBy, readerCount }
       : tx({ ru: `Прочитали ${readBy ?? 0} из ${readerCount}`, en: `Read by ${readBy ?? 0} of ${readerCount}`, kk: `${readerCount} адамның ${readBy ?? 0} оқыды` })
     : read ? tx({ ru: "Прочитано", en: "Read", kk: "Оқылды" }) : tx({ ru: "Отправлено", en: "Sent", kk: "Жіберілді" });
   return (
-    <p className={cn("mt-0.5 flex items-center justify-end gap-0.5 text-[11px] tabular-nums leading-none", faint || !mine ? "text-faint" : "text-accent-fg/75")}>
+    <p className="ms-meta">
+      {edited ? <span>{tx({ ru: "изменено", en: "edited", kk: "өңделген" })}</span> : null}
       <time dateTime={whenAt}>{threadDate(whenAt, lang, "message")}</time>
-      {mine && !pending ? <span className="inline-flex" role="img" aria-label={label} title={label}><WaTicks read={Boolean(read)} /></span> : null}
+      {mine && !pending ? <span className="inline-flex" role="img" aria-label={label} title={label}><Ticks read={Boolean(read)} /></span> : null}
     </p>
   );
 }
@@ -1567,8 +1574,8 @@ type UploadState = { ratio: number; idle?: boolean; stop: () => void };
 
 function PhotoPile({ files, upload, onOpen }: { files: FileMeta[]; upload: (file: FileMeta) => UploadState | undefined; onOpen: (file: FileMeta) => void }) {
   return (
-    <div className="ft-wrap mt-1">
-      {files.map((file) => <Shot key={file.id} file={file} many={files.length > 1} upload={upload(file)} onOpen={onOpen} />)}
+    <div className="ms-shots" data-many={files.length > 1 ? "" : undefined}>
+      {files.map((file) => <Shot key={file.id} file={file} upload={upload(file)} onOpen={onOpen} />)}
     </div>
   );
 }
@@ -1603,71 +1610,71 @@ function RoomGalleryImage({ file, onClose, navigation }: { file: FileMeta; onClo
   </div>;
 }
 
-function Shot({ file, many, upload, onOpen }: { file: FileMeta; many: boolean; upload?: UploadState; onOpen: (file: FileMeta) => void }) {
+function Shot({ file, upload, onOpen }: { file: FileMeta; upload?: UploadState; onOpen: (file: FileMeta) => void }) {
   const url = useRoomImage(file);
-  const size = many ? "size-28" : "size-44";
-  if (!url) return <span className={cn("grid place-items-center rounded-2xl bg-black/10", size)}><LoaderMark /></span>;
+  if (!url) return <span className="ms-shot grid place-items-center"><LoaderMark /></span>;
   if (upload) return (
-    <span className={cn("ft relative overflow-hidden rounded-2xl", size)}>
-      <img src={url} alt={file.name} className="size-full object-cover" />
-      <span className="ft-shade bg-black/25"><ProgressRing ratio={upload.ratio} idle={upload.idle} label={file.name} onCancel={upload.stop} /></span>
-      <button type="button" className="absolute inset-0" aria-label={`${txNow({ ru: "Остановить загрузку", en: "Stop the upload", kk: "Жүктеуді тоқтату" })}: ${file.name}`} onClick={upload.stop} />
+    <span className="ms-shot">
+      <img src={url} alt={file.name} />
+      <i><ProgressRing ratio={upload.ratio} idle={upload.idle} label={file.name} onCancel={upload.stop} /></i>
+      <button type="button" className="ms-over" aria-label={`${txNow({ ru: "Остановить загрузку", en: "Stop the upload", kk: "Жүктеуді тоқтату" })}: ${file.name}`} onClick={upload.stop} />
     </span>
   );
   return (
-    <button type="button" className={cn("press block overflow-hidden rounded-2xl", size)} onClick={() => onOpen(file)}>
-      <img src={url} loading="lazy" decoding="async" alt={file.name} className="size-full object-cover" />
+    <button type="button" className="press ms-shot" onClick={() => onOpen(file)}>
+      <img src={url} loading="lazy" decoding="async" alt={file.name} />
     </button>
   );
 }
 
-function Attachment({ file, mine, upload }: { file: FileMeta; mine: boolean; upload?: UploadState }) {
-  return isVoiceAudio(file.name, file.mime) ? <VoiceNote file={file} mine={mine} /> : <FileAttachment file={file} mine={mine} upload={upload} />;
+function Attachment({ file, upload }: { file: FileMeta; upload?: UploadState }) {
+  return isVoiceAudio(file.name, file.mime) ? <VoiceNote file={file} /> : <FileAttachment file={file} upload={upload} />;
 }
-function FileAttachment({ file, mine, upload }: { file: FileMeta; mine: boolean; upload?: UploadState }) {
+const FilePreview = lazy(() => import("./chat-file-preview"));
+function FileAttachment({ file, upload }: { file: FileMeta; upload?: UploadState }) {
   const tx = useTx();
   const music = isMusicFile(file.name, file.mime);
   const video = file.mime.startsWith("video/");
-  const { url, pending, failed, load } = useRoomFileUrl(file, music || video, Boolean(file.blob && file.size > AUTO_ATTACHMENT_BYTES));
+  const player = music || video;
+  // A document is fetched when someone opens, copies or saves it.
+  const { url, pending, failed, load } = useRoomFileUrl(file, player, !player || Boolean(file.blob && file.size > AUTO_ATTACHMENT_BYTES));
+  const [shown, setShown] = useState<string | null>(null);
+  const whole = useRef<Promise<string> | null>(null);
+  useEffect(() => () => { void whole.current?.then((address) => { forgetImageBlob(address); URL.revokeObjectURL(address); }).catch(() => undefined); }, []);
+  function address() {
+    whole.current ??= (file.blob ? fetchCircleBlob(file.id) : readRoomFile({ data: file.id }).then((row) => b64Url(row.data, row.mime))).catch((error: unknown) => { whole.current = null; throw error; });
+    return whole.current;
+  }
+  const cannot = () => toast.error(txNow({ ru: "Файл не открывается", en: "Could not open the file", kk: "Файлды ашу мүмкін болмады" }));
 
-  async function saveLarge() {
+  async function save() {
     try {
-      const next = url || (await fetchCircleBlob(file.id));
       const link = document.createElement("a");
-      link.href = next;
+      link.href = await address();
       link.download = file.name;
       link.click();
-      if (!url) window.setTimeout(() => { forgetImageBlob(next); URL.revokeObjectURL(next); }, 15_000);
-    } catch {
-      toast.error(txNow({ ru: "Файл не открывается", en: "Could not open the file", kk: "Файлды ашу мүмкін болмады" }));
-    }
+    } catch { cannot(); }
   }
 
-  if (upload) return <FileTile className="mt-1.5" name={file.name} mime={file.mime} size={file.size} progress={upload.ratio} idle={upload.idle} onRemove={upload.stop} />;
-  if (music || video) {
-    if (url) return music ? <MusicCard name={file.name} src={url} mine={mine} /> : <FileVideo src={url} name={file.name} />;
-    return <button type="button" disabled={pending} className={chip(mine)} onClick={load}>
+  if (upload) return <RoomFileCard file={file} progress={upload.ratio} idle={upload.idle} onStop={upload.stop} onOpen={() => undefined} onSave={save} loadText={address} />;
+  if (player) {
+    if (url) return music ? <MusicCard name={file.name} src={url} /> : <FileVideo src={url} name={file.name} />;
+    return <button type="button" disabled={pending} className={chip} onClick={load}>
       <Paperclip className="size-3.5 shrink-0" />
       <span className="min-w-0 flex-1 truncate">{pending ? tx({ ru: "Загружаем…", en: "Loading…", kk: "Жүктелуде…" }) : failed ? tx({ ru: "Загрузить ещё раз", en: "Retry download", kk: "Қайта жүктеу" }) : tx({ ru: "Загрузить для воспроизведения", en: "Load to play", kk: "Ойнату үшін жүктеу" })} · {file.name}</span>
       <span className="shrink-0 opacity-70">{sizeLabel(file.size)}</span>
     </button>;
   }
 
-  if (file.mime.startsWith("image/") && url) {
-    return <ChatImage src={url} name={file.name} className="size-44 object-cover" />;
-  }
-  return <FileTile className="mt-1.5" name={file.name} mime={file.mime} size={file.size}
-    {...(url ? { view: url } : file.blob ? { onOpen: () => void saveLarge() } : {})} />;
+  return <>
+    <RoomFileCard file={file} onSave={save} loadText={address} onOpen={() => void address().then(setShown, cannot)} />
+    {shown ? <Suspense fallback={null}><FilePreview file={{ src: shown, download: shown }} label={file.name} onClose={() => setShown(null)} /></Suspense> : null}
+  </>;
 }
 
-function chip(mine: boolean) {
-  return cn(
-    "mt-1.5 flex w-full items-center gap-2 rounded-2xl p-1.5 text-left text-sm",
-    mine ? "bg-black/10" : "border border-line",
-  );
-}
+const chip = "press mt-1.5 flex w-full min-h-11 items-center gap-2.5 rounded-2xl border border-line p-1.5 text-left text-sm";
 
-function BookCard({ id, mine }: { id: string; mine: boolean }) {
+function BookCard({ id }: { id: string }) {
   const tx = useTx();
   const [card, setCard] = useState<{ title: string; author: string; cover: string } | null | undefined>(undefined);
   useEffect(() => {
@@ -1686,7 +1693,7 @@ function BookCard({ id, mine }: { id: string; mine: boolean }) {
   if (card === null) return <p className="mt-1 text-xs opacity-70">{tx({ ru: "Книга не открывается", en: "Could not open the book", kk: "Кітапты ашу мүмкін болмады" })}</p>;
   if (!card) return <p className="mt-1 text-xs opacity-70">{tx({ ru: "Книга…", en: "Loading book…", kk: "Кітап жүктелуде…" })}</p>;
   return (
-    <button type="button" className={chip(mine)} onClick={() => rememberJump({ book: id })}>
+    <button type="button" className={chip} onClick={() => rememberJump({ book: id })}>
       {card.cover ? <img src={card.cover} alt="" className="size-12 shrink-0 rounded-xl object-cover" /> : (
         <span className="grid size-12 shrink-0 place-items-center rounded-xl bg-black/10">
           <BookOpen className="size-4" />
@@ -1700,7 +1707,7 @@ function BookCard({ id, mine }: { id: string; mine: boolean }) {
   );
 }
 
-function PostCard({ id, mine }: { id: string; mine: boolean }) {
+function PostCard({ id }: { id: string }) {
   const tx = useTx();
   const [card, setCard] = useState<{ author: string; body: string } | null | undefined>(undefined);
   useEffect(() => {
@@ -1719,7 +1726,7 @@ function PostCard({ id, mine }: { id: string; mine: boolean }) {
   if (card === null) return <p className="mt-1 text-xs opacity-70">{tx({ ru: "Запись не открывается", en: "Could not open the post", kk: "Жазбаны ашу мүмкін болмады" })}</p>;
   if (!card) return <p className="mt-1 text-xs opacity-70">{tx({ ru: "Запись…", en: "Loading post…", kk: "Жазба жүктелуде…" })}</p>;
   return (
-    <button type="button" className={chip(mine)} onClick={() => rememberJump({ post: id })}>
+    <button type="button" className={chip} onClick={() => rememberJump({ post: id })}>
       <span className="grid size-12 shrink-0 place-items-center rounded-xl bg-black/10">
         <Newspaper className="size-4" />
       </span>
@@ -1731,7 +1738,7 @@ function PostCard({ id, mine }: { id: string; mine: boolean }) {
   );
 }
 
-function MegaCard({ id, mine }: { id: string; mine: boolean }) {
+function MegaCard({ id }: { id: string }) {
   const tx = useTx();
   const [card, setCard] = useState<{ name: string; mime: string; bytes: number } | null | undefined>(undefined);
   useEffect(() => {
@@ -1749,18 +1756,18 @@ function MegaCard({ id, mine }: { id: string; mine: boolean }) {
   }, [id]);
   if (card === null) return <p className="mt-1 text-xs opacity-70">{tx({ ru: "Файл не открывается", en: "Could not open the file", kk: "Файлды ашу мүмкін болмады" })}</p>;
   if (!card) return <p className="mt-1 text-xs opacity-70">{tx({ ru: "Файл…", en: "Loading file…", kk: "Файл жүктелуде…" })}</p>;
-  if (isMusicFile(card.name, card.mime)) return <MusicCard name={card.name} src={megaFileUrl(id, "view", true)} mine={mine} />;
+  if (isMusicFile(card.name, card.mime)) return <MusicCard name={card.name} src={megaFileUrl(id, "view", true)} />;
   return (
     <FileTile className="mt-1.5" name={card.name} mime={card.mime} size={card.bytes} href={megaFileUrl(id, "file", true)} download={card.name} src={card.mime.startsWith("image/") ? megaFileUrl(id, "view", true) : null} />
   );
 }
 
-function VoiceNote({ file, mine }: { file: FileMeta; mine: boolean }) {
+function VoiceNote({ file }: { file: FileMeta }) {
   const tx = useTx();
   const { url, pending, failed, load } = useRoomFileUrl(file, true, Boolean(file.blob && file.size > AUTO_ATTACHMENT_BYTES));
   return url
-    ? <VoicePlayer src={url} name={file.name} bytes={file.size} surface={mine ? "accent" : "bubble"} transcriptKey={file.id} />
-    : <button type="button" className={chip(mine)} onClick={load} disabled={pending}><AudioLines className="size-4 shrink-0" />{pending ? tx({ru:"Загружаю…",en:"Loading…",kk:"Жүктелуде…"}) : failed ? tx({ru:"Повторить загрузку",en:"Retry download",kk:"Қайта жүктеу"}) : tx({ru:"Загрузить голосовое",en:"Load voice note",kk:"Дауыстық хабарламаны жүктеу"})}</button>;
+    ? <VoicePlayer src={url} name={file.name} bytes={file.size} surface="bubble" download={false} transcriptKey={file.id} />
+    : <button type="button" className={chip} onClick={load} disabled={pending}><AudioLines className="size-4 shrink-0" />{pending ? tx({ru:"Загружаю…",en:"Loading…",kk:"Жүктелуде…"}) : failed ? tx({ru:"Повторить загрузку",en:"Retry download",kk:"Қайта жүктеу"}) : tx({ru:"Загрузить голосовое",en:"Load voice note",kk:"Дауыстық хабарламаны жүктеу"})}</button>;
 }
 
 function mimeType() {
@@ -1920,10 +1927,10 @@ function VoiceHold({
     return <div className="flex shrink-0 items-center gap-1" onKeyDown={(event) => {
       if (event.key === "Escape") { event.stopPropagation(); discard(); }
     }}>
-      <button type="button" className="press grid size-11 place-items-center rounded-full border border-line text-muted"
+      <button type="button" className="press ms-icon"
         aria-label={remove} title={remove} onClick={discard}><X className="size-4" aria-hidden /></button>
-      <button type="button" className="press grid size-11 place-items-center rounded-full bg-accent text-accent-fg disabled:opacity-40"
-        aria-label={send} title={send} disabled={disabled} onClick={() => void confirmSend()}><Send className="size-4" aria-hidden /></button>
+      <button type="button" className="press ms-send"
+        aria-label={send} title={send} disabled={disabled} onClick={() => void confirmSend()}><ArrowRight aria-hidden /></button>
     </div>;
   }
 
@@ -1934,7 +1941,7 @@ function VoiceHold({
     <button
       type="button"
       disabled={disabled}
-      className="press inline-flex size-11 shrink-0 touch-none items-center justify-center rounded-full bg-accent text-accent-fg disabled:opacity-40"
+      className="press ms-send touch-none" data-rec={phase === "rec" ? "" : undefined}
       aria-label={hint}
       title={hint}
       onPointerDown={(event) => {

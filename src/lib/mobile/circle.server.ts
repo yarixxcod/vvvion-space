@@ -2,6 +2,7 @@ import { getSql, type Sql } from "@/lib/db";
 import { askInput, deskId, shelfInput } from "@/lib/social/circle-desk";
 import { splitAiNote } from "@/lib/social/circle-desk-core";
 import { splitChat } from "@/lib/screen/mark";
+import { reasonOf } from "@/lib/social/support-core";
 import { isKnownSticker, stickerBody, stickerCode, stickerLabel, stickerUrl } from "@/lib/stickers";
 import { parseCircleReaction } from "@/lib/social/circle-reactions";
 import type { RoomMessage } from "@/lib/social/messenger";
@@ -182,7 +183,7 @@ export async function circleAct(userId: string, body: Record<string, unknown>) {
         return { people: await sql`select u.id, coalesce(u.name, 'Участник') as name, u.image from circle_blocks b join "user" u on u.id = b.blocked_id where b.blocker_id = ${userId} order by b.created_at desc limit 500` };
       }
       case "report": {
-        const { reportContent, reasonOf } = await import("@/lib/social/support");
+        const { reportContent } = await import("@/lib/social/support");
         return reportContent(userId, { targetType: "message", targetId: message(), reason: reasonOf(body.reason), comment: text(body.comment, 500) });
       }
       default: return mobileError(400, "Действие не найдено");

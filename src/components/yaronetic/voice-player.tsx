@@ -140,7 +140,7 @@ function VoicePlayerInner({ src, name, bytes, synthetic = false, surface = "card
           aria-label={open ? tx({ ru: "Скрыть текст", en: "Hide text", kk: "Мәтінді жасыру" }) : tx({ ru: "Показать текст", en: "Show text", kk: "Мәтінді көрсету" })}><span aria-hidden="true">Аа</span></button> : null}
       </>}>
       {open ? <div id={textId} className="vp-text" role="status">
-        {words ? words : problem ? <>
+        {words ? <><span className="vp-kind">{synthetic ? tx({ ru: "Текст", en: "Text", kk: "Мәтін" }) : tx({ ru: "AI-расшифровка", en: "AI transcript", kk: "AI мәтіні" })}</span>{words}</> : problem ? <>
           {problem === "busy" ? tx({ ru: "Слишком много расшифровок подряд. Нажмите «Аа» через пару минут.", en: "Too many transcripts in a row. Tap “Аа” again in a few minutes.", kk: "Қатарынан тым көп сұрау. Бірнеше минуттан кейін «Аа» басыңыз." })
             : problem === "silent" ? tx({ ru: "В записи не удалось разобрать слова.", en: "No words could be made out.", kk: "Жазбадан сөздер анықталмады." })
             : tx({ ru: "Расшифровать не получилось. Нажмите «Аа», чтобы повторить.", en: "Couldn’t transcribe. Tap “Аа” to try again.", kk: "Мәтінге айналдыру мүмкін болмады. Қайталау үшін «Аа» басыңыз." })}

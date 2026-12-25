@@ -15,8 +15,9 @@ export function MessageAction({ className, danger, ...props }: ButtonHTMLAttribu
   return <button {...props} type={props.type ?? "button"} className={cn("press flex min-h-11 w-full items-center gap-2.5 rounded-xl px-3 py-1 text-start text-sm hover:bg-subtle disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0", danger && "text-danger", className)} />;
 }
 
-export function MessageActionMenu({ body, bodyClassName, footer, align = "start", disabled = false, onOpenChange, children }: {
+export function MessageActionMenu({ body, bodyClassName, footer, align = "start", disabled = false, quiet = false, onOpenChange, children }: {
   body: ReactNode;
+  quiet?: boolean;
   bodyClassName?: string;
   footer?: ReactNode;
   align?: "start" | "end";
@@ -59,7 +60,7 @@ export function MessageActionMenu({ body, bodyClassName, footer, align = "start"
   useEffect(() => () => cancelRef.current(), []);
   return <Popover.Root open={open && !disabled} onOpenChange={change}>
     {pointAnchor ? <Popover.Anchor virtualRef={pointAnchor} /> : null}
-    <div className={cn("flex max-w-full min-w-0 flex-col", align === "end" ? "items-end" : "items-start")}>
+    <div data-quiet={quiet || undefined} className={cn("flex max-w-full min-w-0 flex-col", align === "end" ? "items-end" : "items-start")}>
       <div className={cn("max-w-full min-w-0", bodyClassName)}
           onPointerDown={event => {
             if (event.isPrimary) {
@@ -92,12 +93,15 @@ export function MessageActionMenu({ body, bodyClassName, footer, align = "start"
               change(true);
             }
           }}>{body}</div>
-      {!disabled || footer ? <div className={cn("flex max-w-full flex-wrap items-center gap-x-1", align === "end" && "justify-end")}>
+      {(!disabled && !quiet) || footer ? <div className={cn("flex max-w-full flex-wrap items-center gap-x-1", align === "end" && "justify-end")}>
         {footer}
-        {!disabled ? <Popover.Trigger type="button" aria-label={title} title={title} className="press inline-grid size-11 shrink-0 place-items-center rounded-full text-muted hover:bg-subtle">
+        {!disabled && !quiet ? <Popover.Trigger type="button" aria-label={title} title={title} className="press inline-grid size-11 shrink-0 place-items-center rounded-full text-muted hover:bg-subtle">
           <Ellipsis className="size-4" aria-hidden="true" />
         </Popover.Trigger> : null}
       </div> : null}
+      {!disabled && quiet ? <Popover.Trigger type="button" aria-label={title} title={title} data-message-more className="press inline-grid size-11 shrink-0 place-items-center rounded-full text-muted hover:bg-subtle">
+          <Ellipsis className="size-4" aria-hidden="true" />
+        </Popover.Trigger> : null}
     </div>
     {!disabled ? <Popover.Portal>
       <Popover.Content data-message-actions aria-label={title} side="bottom" align={point ? "start" : align} sideOffset={6} collisionPadding={10} onEscapeKeyDown={event => event.stopPropagation()}

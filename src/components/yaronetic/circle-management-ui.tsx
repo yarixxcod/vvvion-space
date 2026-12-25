@@ -317,11 +317,12 @@ export function CircleGroupActions({ roomId, onChanged, onLeave, historyAction }
 
 export type CircleMessageChange = { action: "edit" | "delete" | "hide"; id: string; body?: string };
 
-export function CircleMessageActions({ roomId, message, otherRooms, onChanged, onQuote, onReport, body, footer, disabled, canQuote }: {
+export function CircleMessageActions({ roomId, message, otherRooms, onChanged, onQuote, onReport, body, footer, top, quiet, disabled, canQuote }: {
   roomId: string; message: RoomMessage; otherRooms: RoomSummary[]; onChanged: (change?: CircleMessageChange) => void;
   onQuote: (message: RoomMessage) => void;
   onReport?: () => void;
   body: ReactNode; footer?: ReactNode; disabled?: boolean; canQuote?: boolean;
+  /** Shown above the actions. */ top?: ReactNode; /** The menu button stays beside the bubble and shows up on hover. */ quiet?: boolean;
 }) {
   const tx = useTx();
   const [mode, setMode] = useState<"edit" | "forward" | null>(null);
@@ -354,7 +355,7 @@ export function CircleMessageActions({ roomId, message, otherRooms, onChanged, o
     finally { setBusy(false); }
   }
   return (
-    <MessageActionMenu body={body} footer={footer} disabled={disabled} align={message.mine ? "end" : "start"} onOpenChange={opened}>
+    <MessageActionMenu quiet={quiet} body={body} footer={footer} disabled={disabled} align={message.mine ? "end" : "start"} onOpenChange={opened}>
       {close => mode ? <form className="grid gap-2 p-1" onSubmit={(event) => { event.preventDefault(); void action(mode, close); }}>
         {mode === "edit" ? <>
           <label htmlFor={formId} className="text-sm font-medium">{tx({ ru: "Текст сообщения", en: "Message text", kk: "Хабарлама мәтіні" })}</label>
@@ -370,6 +371,7 @@ export function CircleMessageActions({ roomId, message, otherRooms, onChanged, o
         <button type="submit" className={control} disabled={busy || (mode === "edit" ? !draft.trim() || draft.trim() === message.body : !target)}>{mode === "edit" ? tx({ ru: "Сохранить", en: "Save", kk: "Сақтау" }) : tx({ ru: "Переслать текст", en: "Forward text", kk: "Мәтінді жіберу" })}</button>
         <MessageAction disabled={busy} onClick={() => setMode(null)}><ArrowLeft aria-hidden />{tx({ ru: "Назад", en: "Back", kk: "Артқа" })}</MessageAction>
       </form> : <div className="grid">
+        {top}
         {canQuote && <MessageAction onClick={() => { close(); onQuote(message); }}><Reply aria-hidden />{tx({ ru: "Ответить", en: "Reply", kk: "Жауап беру" })}</MessageAction>}
         {plain && <MessageAction onClick={() => void copyText(plain).then((done) => { if (done) close(); })}><Copy aria-hidden />{tx({ ru: "Копировать текст", en: "Copy text", kk: "Мәтінді көшіру" })}</MessageAction>}
         {plain && destinations.length > 0 && <MessageAction onClick={() => setMode("forward")}><Forward aria-hidden />{tx({ ru: "Переслать текст", en: "Forward text", kk: "Мәтінді жіберу" })}</MessageAction>}

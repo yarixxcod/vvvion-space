@@ -27,7 +27,8 @@ export function ChatLink({ href, children, onClick, ...props }: ComponentProps<"
     </>
   );
 }
-export function LinkText({ text }: { text: string }) {
+/** `chips`: only the first address stays whole, the others shrink to a label. */
+export function LinkText({ text, chips = false }: { text: string; chips?: boolean }) {
   const matches = [...text.matchAll(/https?:\/\/[^\s<>"`]+/gi)];
   let offset = 0;
   return (
@@ -43,9 +44,9 @@ export function LinkText({ text }: { text: string }) {
             {before}
             <ChatLink
               href={url}
-              className="underline decoration-current/40 underline-offset-2 break-all"
+              className={chips && i > 0 ? "lk-chip" : "underline decoration-current/40 underline-offset-2 break-all"}
             >
-              {url}
+              {chips && i > 0 ? shortLink(url) : url}
             </ChatLink>
           </span>
         );
@@ -54,7 +55,11 @@ export function LinkText({ text }: { text: string }) {
     </>
   );
 }
-function Preview({ url }: { url: string }) {
+function shortLink(url: string) {
+  const short = url.replace(/^https?:\/\/(?:www\.)?/i, "").replace(/\/$/, "");
+  return short.length > 34 ? `${short.slice(0, 32)}…` : short;
+}
+function Preview({ url, single = false }: { url: string; single?: boolean }) {
   const lang = useLang();
   const ref = useRef<HTMLDivElement>(null);
   const [visible, setVisible] = useState(false);
@@ -97,6 +102,12 @@ function Preview({ url }: { url: string }) {
   }, [visible, target]);
   if (!target) return null;
   const title = data?.title || (target.internal ? "VVVion Space" : target.host);
+  if (single) return <div ref={ref} data-link-preview>
+    {data || target.internal ? <ChatLink href={url} className="press lk">
+      <span><small>{target.host}</small><b>{title}</b>{data?.description ? <em>{data.description}</em> : null}</span>
+      {data?.image ? <img src={"/api/link-preview?image=" + encodeURIComponent(data.image)} alt="" loading="lazy" onError={(event) => { event.currentTarget.hidden = true; }} /> : null}
+    </ChatLink> : null}
+  </div>;
   return (
     <div
       ref={ref}
@@ -139,11 +150,12 @@ function Preview({ url }: { url: string }) {
     </div>
   );
 }
-export function LinkPreviews({ text }: { text: string }) {
+/** `single`: one compact card for the first address, as in the messenger. */
+export function LinkPreviews({ text, single = false }: { text: string; single?: boolean }) {
   return (
     <>
-      {textLinks(text).map((url) => (
-        <Preview key={url} url={url} />
+      {textLinks(text).slice(0, single ? 1 : undefined).map((url) => (
+        <Preview key={url} url={url} single={single} />
       ))}
     </>
   );
