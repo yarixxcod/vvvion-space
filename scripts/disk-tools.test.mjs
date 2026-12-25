@@ -133,7 +133,7 @@ test("bounded text reads report truncation instead of inventing binary document 
     await binary.invoke("read_my_file", { id: "abcdefghijklmnop", storage: "mega" }),
   );
   assert.equal(result.text, undefined);
-  assert.match(result.note, /Binary document/);
+  assert.match(result.note, /не прочитан/);
 });
 
 test("folders and disk text files use storage and returned folder ids", async () => {
