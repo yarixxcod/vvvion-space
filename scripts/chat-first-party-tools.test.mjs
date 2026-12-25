@@ -7,6 +7,7 @@ import * as researchDelivery from "../src/lib/ai/research-delivery.ts";
 import * as researchFollowup from "../src/lib/ai/research-followup.ts";
 import { test } from "node:test";
 import * as imageChoice from "../src/lib/ai/image-choice.server.ts";
+import * as taskIntent from "../src/lib/ai/tasks/intent.ts";
 import * as searchGuard from "../src/lib/ai/search-intent-guard.ts";
 import { defaultRequestedImageModel } from "../src/lib/ai/chat-intent.ts";
 import { directDiskSave, plannerMessages, readSemanticPlan, runSemanticPlanner, selectPlannedConnections } from "../src/lib/ai/semantic-plan.ts";
@@ -184,6 +185,7 @@ test("real chat handler routes contextual photo, generation and web through boun
     "@/lib/ai/image-choice.server": imageChoice,
     "@/lib/ai/search-intent-guard": searchGuard,
     "@/lib/ai/chat-intent": loadFixture("src/lib/ai/chat-intent.ts"),
+    "@/lib/ai/tasks/intent": taskIntent,
     "@/lib/ai/semantic-plan": loadFixture("src/lib/ai/semantic-plan.ts"),
     "@/lib/ai/research-report": researchReport,
     "@/lib/ai/research-delivery": researchDelivery,

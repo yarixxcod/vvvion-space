@@ -30,7 +30,7 @@ try {
     return route.fulfill({ contentType: "text/event-stream", body: reply });
   });
   const page = await context.newPage();
-  await page.goto(new URL("/?lang=ru", base).href);
+  await page.goto(new URL("/?app=1&lang=ru", base).href);
   await page.locator("textarea#composer:not([disabled])").fill("Привет");
   await page.getByRole("button", { name: "Отправить", exact: true }).filter({ visible: true }).click();
   const player = page.getByRole("group", { name: "Голосовое от ИИ" });

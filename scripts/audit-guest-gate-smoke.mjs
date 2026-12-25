@@ -4,6 +4,7 @@ import { checkedUrl } from "./browser-guard.mjs";
 
 const url = new URL(checkedUrl(process.argv[2] || "http://127.0.0.1:8080/"));
 url.searchParams.set("lang", "en");
+url.searchParams.set("app", "1");
 const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM_PATH || undefined,
   args: ["--no-sandbox", "--disable-dev-shm-usage"],
@@ -21,7 +22,7 @@ try {
     return route.fulfill({status:429, json:{message:settle}});
   });
   await page.goto(url.href);
-  await page.getByText("Questions without signing in: 1 of 3 left").waitFor();
+  await page.getByText("Questions without signing in: 1 of 3 left, pictures: 0").waitFor();
   await page.locator("#composer").fill("Local guest limit regression");
   await page.getByRole("button", {name:"Send",exact:true}).click();
   const gate = page.getByRole("dialog").filter({has: page.getByRole("button", {name:"Back to chat", exact: true})});

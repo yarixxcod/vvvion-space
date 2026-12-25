@@ -54,8 +54,8 @@ import { getSessionUser } from "@/lib/auth/verify.server";
 import { rateFailure, trustedRateIp } from "@/lib/security/request-rate.server";
 import { assertBuiltinChat, assertModelEntitlement, loadAccess } from "@/lib/social/access";
 import { explainApiError, readApiFailure } from "@/lib/ai/api-error";
-import { ACCOUNT_REQUIRED_MESSAGE } from "@/lib/ai/guest-limit";
-import { peekGuest, takeGuestQuestion, withGuestCookie } from "@/lib/ai/guest.server";
+import { ACCOUNT_REQUIRED_MESSAGE, PICTURE_ACCOUNT_MESSAGE } from "@/lib/ai/guest-limit";
+import { peekGuest, takeGuest, withGuestCookie, type GuestKind } from "@/lib/ai/guest.server";
 import { applyChatReasoning, extractPieces, parseReasoningChoice, reasoningCapability, softenReasoning, ThinkGate } from "@/lib/ai/reasoning";
 import { formatSearch, searchWeb } from "@/lib/ai/search.server";
 import { isSearchEngine } from "@/lib/ai/search-engine";
@@ -1121,7 +1121,8 @@ async function storeTokens(id: string | null, total: number, discount = 0) {
 		console.error("[attempts] token update failed");
 	}
 }
-async function chargeBuiltinGuest(request: Request, verified?: { mobileActorId: string | null }) {
+const guestStop = (kind: GuestKind) => json(403, { code: "account_required", message: kind === "picture" ? PICTURE_ACCOUNT_MESSAGE : ACCOUNT_REQUIRED_MESSAGE });
+async function chargeBuiltinGuest(request: Request, verified?: { mobileActorId: string | null }, kind: GuestKind = "question") {
 	const userId = verified ? verified.mobileActorId : (await getSessionUser())?.id;
 	if (userId) return {
 		seal: null,
@@ -1129,13 +1130,10 @@ async function chargeBuiltinGuest(request: Request, verified?: { mobileActorId: 
 		userId,
 		guestId: null
 	};
-	const peek = await peekGuest(request);
+	const peek = await peekGuest(request, kind);
 	if (!peek.ok) return {
 		seal: peek.setCookie,
-		blocked: json(403, {
-			code: "account_required",
-			message: ACCOUNT_REQUIRED_MESSAGE
-		}),
+		blocked: guestStop(kind),
 		userId: null,
 		guestId: peek.id
 	};
@@ -1146,14 +1144,11 @@ async function chargeBuiltinGuest(request: Request, verified?: { mobileActorId: 
 		guestId: peek.id
 	};
 }
-async function commitBuiltinGuest(request: any,  seal: any) {
-	const ticket = await takeGuestQuestion(request);
+async function commitBuiltinGuest(request: any, seal: any, kind: GuestKind = "question") {
+	const ticket = await takeGuest(request, kind);
 	if (!ticket.ok) return {
 		seal: ticket.setCookie ?? seal,
-		blocked: json(403, {
-			code: "account_required",
-			message: ACCOUNT_REQUIRED_MESSAGE
-		})
+		blocked: guestStop(kind)
 	};
 	return {
 		seal: ticket.setCookie ?? seal,
@@ -2368,7 +2363,7 @@ async function handleImage(request: Request, body: ChatBody, kind: "builtin" | "
 			if (userId) {
 				if ((await loadAccess(userId)).banned) return json(403, { message: "Аккаунт заблокирован" });
 			} else {
-				const gate = await chargeBuiltinGuest(request, verified);
+				const gate = await chargeBuiltinGuest(request, verified, "picture");
 				guestSeal = gate.seal;
 				guestId = gate.guestId;
 				if (gate.blocked) {
@@ -2479,7 +2474,7 @@ async function handleImage(request: Request, body: ChatBody, kind: "builtin" | "
 			else if (remote) image = remote;
 		}
 		if (guest) {
-			const spent = await commitBuiltinGuest(request, guestSeal);
+			const spent = await commitBuiltinGuest(request, guestSeal, "picture");
 			guestSeal = spent.seal;
 			if (spent.blocked) {
 				drop();

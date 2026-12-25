@@ -2,7 +2,7 @@
   "name": "vvvion.space",
   "short_name": "vvvion",
   "id": "/",
-  "start_url": "/",
+  "start_url": "/?app=1",
   "scope": "/",
   "display": "standalone",
   "display_override": ["standalone", "minimal-ui"],

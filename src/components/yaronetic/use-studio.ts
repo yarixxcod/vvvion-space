@@ -38,7 +38,7 @@ import { GUEST_OWNER, localChatAccess } from "@/lib/ai/chat-owner";
 import { initialChat } from "@/lib/ai/chat-startup";
 import { cloudChatsStamp, deleteCloudChat, deleteAllCloudChats, listCloudChats } from "@/lib/ai/cloud";
 import { saveCloudChatNotice } from "@/lib/ai/cloud-notice";
-import { ACCOUNT_REQUIRED_MESSAGE } from "@/lib/ai/guest-limit";
+import { ACCOUNT_REQUIRED_MESSAGE, PICTURE_ACCOUNT_MESSAGE } from "@/lib/ai/guest-limit";
 import { ChatProviderFailure, FreeChatQuotaError, streamChat } from "@/lib/ai/stream-client";
 import { markResearchFollowup } from "@/lib/ai/research-followup";
 import { pluginNote } from "@/lib/ai/calc";
@@ -328,7 +328,17 @@ export function useStudio(
   const draftMatches = draftSnapshot && draftSnapshot.owner === draftOwner && draftSnapshot.chat === activeChatId;
   const draft = draftMatches ? draftSnapshot.text : "";
   const draftReady = Boolean(draftMatches && loadedHistoryOwner === (draftOwner ?? GUEST_OWNER));
+  const guestLeftRef = useRef<number | null>(null);
+  const picturesLeftRef = useRef<number | null>(null);
   const [guestLeft, setGuestLeft] = useState<number | null>(null);
+  const [picturesLeft, setPicturesLeft] = useState<number | null>(null);
+  const showGuest = useCallback((data: { limited?: boolean; remaining?: number | null; pictures?: number }) => {
+    if (!data.limited || typeof data.remaining !== "number") return;
+    guestLeftRef.current = data.remaining;
+    setGuestLeft(data.remaining);
+    picturesLeftRef.current = data.pictures ?? 0;
+    setPicturesLeft(data.pictures ?? 0);
+  }, []);
   const [needAccount, setNeedAccount] = useState(false);
   const dismissAccountGate = useCallback(() => setNeedAccount(false), []);
   const [imageMode, setImageMode] = useState(false);
@@ -406,7 +416,6 @@ export function useStudio(
     if (current && current.owner === draftOwner && current.chat === activeChatId) return;
     publishDraft(draftOwner, activeChatId, readDraft(draftOwner, activeChatId));
   }, [draftOwner, activeChatId, publishDraft]);
-  const guestLeftRef = useRef<number | null>(null);
   const attachmentsRef = useRef<ChatFile[]>([]);
 
   useEffect(() => {
@@ -864,11 +873,10 @@ export function useStudio(
       if (
         !userIdRef.current &&
         providerEarly?.kind !== "custom" &&
-        guestLeftRef.current !== null &&
-        guestLeftRef.current <= 0
+        ((wantImage ? picturesLeftRef : guestLeftRef).current ?? 1) <= 0
       ) {
         setNeedAccount(true);
-        toast(ACCOUNT_REQUIRED_MESSAGE);
+        toast(wantImage ? PICTURE_ACCOUNT_MESSAGE : ACCOUNT_REQUIRED_MESSAGE);
         return;
       }
       preparing.current = true;
@@ -1264,6 +1272,11 @@ export function useStudio(
           setGuestLeft(0);
           setNeedAccount(true);
         }
+        if (error === PICTURE_ACCOUNT_MESSAGE && !ownerAtSend) {
+          picturesLeftRef.current = 0;
+          setPicturesLeft(0);
+          setNeedAccount(true);
+        }
         if (detached) {
           const have = chatsRef.current.find((item) => item.id === chatId);
           watches.current.set(chatId, {
@@ -1318,11 +1331,7 @@ export function useStudio(
         if (!userIdRef.current) {
           void fetch("/api/chat", { method: "GET", credentials: "same-origin" })
             .then((res) => res.json())
-            .then((data: { limited?: boolean; remaining?: number | null }) => {
-              if (!sameOwner() || !data.limited || typeof data.remaining !== "number") return;
-              guestLeftRef.current = data.remaining;
-              setGuestLeft(data.remaining);
-            })
+            .then((data) => { if (sameOwner()) showGuest(data); })
             .catch(() => undefined);
         }
         }
@@ -1442,21 +1451,19 @@ export function useStudio(
       setNeedAccount(false);
       setGuestLeft(null);
       guestLeftRef.current = null;
+      setPicturesLeft(null);
+      picturesLeftRef.current = null;
       return;
     }
     let cancelled = false;
     void fetch("/api/chat", { method: "GET", credentials: "same-origin" })
       .then((res) => res.json())
-      .then((data: { limited?: boolean; remaining?: number | null }) => {
-        if (cancelled || !data.limited || typeof data.remaining !== "number") return;
-        guestLeftRef.current = data.remaining;
-        setGuestLeft(data.remaining);
-      })
+      .then((data) => { if (!cancelled) showGuest(data); })
       .catch(() => undefined);
     return () => {
       cancelled = true;
     };
-  }, [isPending, user]);
+  }, [isPending, user, showGuest]);
 
   useEffect(() => {
     if (!ready || isPending) return;
@@ -1853,9 +1860,10 @@ export function useStudio(
     draftReady,
     setDraft,
     guestLeft,
+    picturesLeft,
     needAccount,
     dismissAccountGate,
-    guestQuotaExhausted: !user && activeProvider.kind !== "custom" && guestLeft !== null && guestLeft <= 0,
+    guestQuotaExhausted: !user && activeProvider.kind !== "custom" && guestLeft !== null && guestLeft <= 0 && (picturesLeft ?? 0) <= 0,
     imageMode,
     webMode,
     scenarioMode,

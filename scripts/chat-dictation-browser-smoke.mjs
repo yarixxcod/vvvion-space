@@ -56,7 +56,7 @@ try {
     return route.fulfill({json: {text:"добавленный текст"}}).catch(() => {});
   });
   const page = await context.newPage();
-  await page.goto(new URL("/?lang=ru", base).href, {waitUntil: "domcontentloaded"});
+  await page.goto(new URL("/?app=1&lang=ru", base).href, {waitUntil: "domcontentloaded"});
   const input = page.locator("textarea#composer");
   const visible = name => page.getByRole("button", {name}).filter({visible:true});
   const mic = () => visible(/^Диктовать текст/);

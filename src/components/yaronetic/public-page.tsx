@@ -109,7 +109,7 @@ export function PublicPage({
           aria-label={ui(lang, "toChat")}
           onClick={() => {
             if (window.history.length > 1) router.history.back();
-            else void router.navigate({ to: "/" });
+            else void router.navigate({ to: "/", search: { app: true } });
           }}
         >
           <ChevronLeft className="size-6" strokeWidth={1.75} />
@@ -118,7 +118,7 @@ export function PublicPage({
         <Wordmark large />
         <div className="ml-auto flex items-center gap-2">
           <LangSwitch compact />
-          <Link to="/" search={lang === "ru" ? {} : { lang }} className="press inline-flex h-11 shrink-0 items-center rounded-2xl border border-line bg-elev px-3 text-sm">
+          <Link to="/" search={lang === "ru" ? { app: true } : { lang, app: true }} className="press inline-flex h-11 shrink-0 items-center rounded-2xl border border-line bg-elev px-3 text-sm">
             {ui(lang, "toChat")}
           </Link>
         </div>

@@ -60,7 +60,7 @@ function Login() {
     <main className="grid min-h-dvh content-start justify-items-center bg-bg px-3 py-4 text-fg sm:py-10">
       <div className="w-full max-w-md rounded-3xl border border-line bg-elev p-4 sm:p-6">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-x-2">
-          <Link to="/" search={{ lang }} className="press -ml-1 inline-flex min-h-11 items-center gap-1 rounded-xl px-1 text-sm font-medium hover:bg-subtle">
+          <Link to="/" search={{ lang, app: true }} className="press -ml-1 inline-flex min-h-11 items-center gap-1 rounded-xl px-1 text-sm font-medium hover:bg-subtle">
             <ChevronLeft className="size-4 shrink-0" aria-hidden="true" />
             {tx({ ru: "Вернуться в чат", en: "Back to chat", kk: "Чатқа оралу" })}
           </Link>

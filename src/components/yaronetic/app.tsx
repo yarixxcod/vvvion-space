@@ -17,6 +17,7 @@ import { openAccountPanel } from "@/lib/account-panel";
 import { windowsShellFrom } from "@/lib/desktop-shell";
 import { AuthForm } from "@/components/yaronetic/auth-form";
 import { Composer } from "@/components/yaronetic/composer";
+import { keepApp } from "@/lib/home-view";
 import { ArtifactOpener, dropDraft, peekDraft } from "@/components/yaronetic/artifact-context";
 import "@/components/yaronetic/artifacts.css";
 import { TaskList, TaskStrip } from "@/components/yaronetic/task-strip";
@@ -81,9 +82,9 @@ const GUEST_DISMISS = {
   kk: "Чатқа оралу",
 };
 const GUEST_QUESTIONS = {
-  ru: "Вопросы без входа: осталось {left} из {limit}",
-  en: "Questions without signing in: {left} of {limit} left",
-  kk: "Кірмей қоятын сұрақтар: {limit} ішінен {left} қалды",
+  ru: "Без входа осталось вопросов: {left} из {limit}, картинок: {pictures}",
+  en: "Questions without signing in: {left} of {limit} left, pictures: {pictures}",
+  kk: "Кірмей қоятын сұрақтар: {limit} ішінен {left} қалды, сурет: {pictures}",
 };
 
 const VoiceCallDialog = lazy(() => import("./voice-call-dialog").then(mod => ({ default: mod.VoiceCallDialog })));
@@ -115,6 +116,7 @@ export function App({
 }) {
   const navigate = useNavigate();
   const lang = useLang();
+  useEffect(keepApp, []);
   const studio = useStudio(initialModels, startNew ? undefined : openChat);
   const [sidebar, setSidebar] = useState(false);
   const [narrow, setNarrow] = useState(false);
@@ -193,7 +195,7 @@ export function App({
   const personaShop = rawPersonaShop && { ...rawPersonaShop, items: rawPersonaShop.items.map(item => localizePersona(item, lang)) };
   const personalAssistantName = shownAssistantName(studio.personalAssistantName, personaShop?.items.find(item => item.id === personaShop.activeId)?.name, studio.displayName);
   const streamingHere = studio.streaming && studio.streamingChatId === studio.activeChatId;
-  const { activeChatId, messages, setDraft, setAttachments } = studio;
+  const { activeChatId, messages, setDraft, setAttachments, send } = studio;
 
   // Artifacts are read from the finished conversation, not from every streamed token.
   const [artifactOpen, setArtifactOpen] = useState<{ chat: string | null; key: string; version: number } | null>(null);
@@ -244,12 +246,18 @@ export function App({
   useEffect(() => {
     if (!studio.ready || !studio.draftReady || startNew) return;
     const handed = peekDraft();
+    if (handed?.send && isPending) return;
     if (!handed || (handed.chat ? activeChatId !== handed.chat : messages.length > 0)) return;
     dropDraft();
+    // Asked on the start page: the visitor already pressed the button there.
+    if (handed.send) {
+      void send(handed.text, { image: handed.send === "picture" });
+      return;
+    }
     setDraft(handed.text);
     if (handed.file) setAttachments([{ id: crypto.randomUUID(), kind: "text", size: handed.file.text.length, ...handed.file }]);
     document.getElementById("composer")?.focus({ preventScroll: true });
-  }, [studio.ready, studio.draftReady, startNew, activeChatId, messages.length, setDraft, setAttachments]);
+  }, [studio.ready, studio.draftReady, startNew, activeChatId, messages.length, setDraft, setAttachments, send, isPending]);
 
   const circleBtn = useRef<HTMLButtonElement>(null);
   const chatShell = useRef<HTMLDivElement>(null);
@@ -762,7 +770,7 @@ export function App({
               ) : null}
               {!user && !isPending && studio.guestLeft !== null && !studio.needAccount ? (
                 <div className="guest-strip mb-2 flex min-h-11 items-center justify-between gap-2 rounded-2xl border border-line bg-elev pl-3 pr-1 text-xs text-muted">
-                  <span>{studio.guestQuotaExhausted ? GUEST_READ_ONLY[lang] : fill(GUEST_QUESTIONS[lang], { left: studio.guestLeft, limit: GUEST_QUESTION_LIMIT })}</span>
+                  <span>{studio.guestQuotaExhausted ? GUEST_READ_ONLY[lang] : fill(GUEST_QUESTIONS[lang], { left: studio.guestLeft, limit: GUEST_QUESTION_LIMIT, pictures: studio.picturesLeft ?? 0 })}</span>
                   <button id="guest-sign-in" type="button" className="press min-h-11 min-w-11 shrink-0 rounded-xl px-3 font-semibold text-accent hover:bg-subtle" onClick={() => setSignIn(true)}>{ui(lang, "signIn")}</button>
                 </div>
               ) : null}

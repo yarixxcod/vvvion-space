@@ -25,7 +25,7 @@ try {
       return route.fulfill({ contentType: "text/event-stream", body: `event: delta\ndata: ${JSON.stringify({ text: answer })}\n\nevent: done\ndata: {}\n\n` });
     });
     const page = await ctx.newPage();
-    await page.goto(new URL("/?lang=ru", base).href);
+    await page.goto(new URL("/?app=1&lang=ru", base).href);
     await page.locator("#composer").fill("Проверка указателя");
     await page.getByRole("button", { name: "Отправить", exact: true }).filter({ visible: true }).click();
     await page.getByText("Абзац 70. Проверка прокрутки.", { exact: true }).waitFor();
