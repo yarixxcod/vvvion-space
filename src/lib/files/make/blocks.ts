@@ -15,8 +15,10 @@ export type Block =
 
 const MARKS = /\*\*\*([^*]+?)\*\*\*|\*\*(.+?)\*\*|__(.+?)__|(?<![\p{L}\p{N}*])\*([^*\s](?:[^*]*?[^*\s])?)\*(?![\p{L}\p{N}])|(?<![\p{L}\p{N}_])_([^_\s](?:[^_]*?[^_\s])?)_(?![\p{L}\p{N}_])|`([^`]+)`|~~(.+?)~~|\[([^\]]+)\]\(\s*<?([^\s)>]+)>?(?:\s+"[^"]*")?\s*\)|(https?:\/\/[^\s<>)\]]+)/gu;
 
+const PICTURE = /!\[([^\]]*)\]\(\s*<?([^\s)>]+)>?[^)]*\)/g;
+
 export function inline(source: string, style: Omit<Run, "text"> = {}): Run[] {
-  const text = source.replace(/<br\s*\/?>/gi, "\n").replace(/<\/?(?:b|i|u|em|strong|span|p|div|center|sup|sub|small)(?:\s[^>]*)?>/gi, "");
+  const text = source.replace(PICTURE, "$1").replace(/<br\s*\/?>/gi, "\n").replace(/<\/?(?:b|i|u|em|strong|span|p|div|center|sup|sub|small)(?:\s[^>]*)?>/gi, "");
   const out: Run[] = [];
   const put = (value: string, extra: Omit<Run, "text"> = {}) => { if (value) out.push({ text: value.replace(/\\([\\*_`[\]()#~|>-])/g, "$1"), ...style, ...extra }); };
   let at = 0;
@@ -129,13 +131,17 @@ export function parseBlocks(source: string): Block[] {
         else break;
       }
       i -= 1;
+      const pictures = items.flatMap((item) => [...item.text.matchAll(PICTURE)].map((match): Block => ({ t: "image", alt: match[1]!, src: match[2]! })));
+      for (const item of items) item.text = item.text.replace(PICTURE, "").trim();
       const steps = [...new Set(items.map((item) => item.indent))].sort((a, b) => a - b);
-      out.push({ t: "list", ordered: items[0]!.mark !== "•", items: items.map((item) => ({ level: Math.min(2, steps.indexOf(item.indent)), mark: item.mark, runs: inline(item.text.replace(/^\[ \]\s*/, "☐ ").replace(/^\[[xх]\]\s*/i, "✓ ")) })) });
+      out.push({ t: "list", ordered: items[0]!.mark !== "•", items: items.map((item) => ({ level: Math.min(2, steps.indexOf(item.indent)), mark: item.mark, runs: inline(item.text.replace(/^\[ \]\s*/, "☐ ").replace(/^\[[xх]\]\s*/i, "✓ ")) })).filter((item) => plain(item.runs).trim()) }, ...pictures);
+      const list = out.at(-1 - pictures.length);
+      if (list?.t === "list" && !list.items.length) out.splice(out.indexOf(list), 1);
       continue;
     }
     // A picture inside a sentence still deserves its own place.
-    const inside = [...line.matchAll(/!\[([^\]]*)\]\(\s*<?([^\s)>]+)>?[^)]*\)/g)];
-    words.push(line.replace(/!\[[^\]]*\]\([^)]*\)/g, "").replace(/\s{2,}$/, "\n"));
+    const inside = [...line.matchAll(PICTURE)];
+    words.push(line.replace(PICTURE, "").replace(/\s{2,}$/, "\n"));
     if (inside.length) { flush(); for (const item of inside) out.push({ t: "image", alt: item[1]!, src: item[2]! }); }
   }
   flush();

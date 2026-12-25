@@ -40,7 +40,7 @@ export function font(face: Face): Font {
   return made;
 }
 
-const SWAP: Record<string, string> = { "\u00ad": "", "\u2011": "-", "\u2009": " ", "\u200a": " ", "\u202f": " ", "\u2007": " ", "\u2060": "", "\u200b": "", "\ufeff": "", "☐": "□", "□": "○", "✔": "✓", "✅": "✓", "☑": "✓", "✖": "✗", "❌": "✗", "⭐": "★", "➡": "→", "➜": "→", "➔": "→", "▪": "■", "◆": "■", "‑": "-", "−": "–" };
+const SWAP: Record<string, string> = { "\u00ad": "", "\u2011": "-", "\u2009": " ", "\u200a": " ", "\u202f": " ", "\u2007": " ", "\u2060": "", "\u200b": "", "\ufeff": "", "☐": "□", "□": "○", "✔": "✓", "✅": "✓", "☑": "✓", "✖": "✗", "❌": "✗", "⭐": "★", "➡": "→", "➜": "→", "➔": "→", "▪": "■", "◆": "■", "−": "–" };
 /** Only what the font can draw: an emoji would otherwise print as an empty box. */
 export function drawable(text: string, face: Face): string {
   const { glyphs } = font(face);
