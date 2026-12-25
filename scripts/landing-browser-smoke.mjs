@@ -15,6 +15,20 @@ for (const [lang, title] of Object.entries(titles)) {
   assert.ok(/"@type":"FAQPage"/.test(page), `${lang}: questions for search engines`);
   assert.ok(new RegExp(`rel="canonical" href="https://vvvion.space/\\?lang=${lang}"`).test(page), `${lang}: canonical address`);
 }
+const words = (page) => page.replace(/&amp;/g, "&").replace(/&quot;/g, '"');
+for (const topic of ["presentations", "images", "documents", "spreadsheets", "telegram"]) for (const lang of ["ru", "en", "kk"]) {
+  const page = words(await html(`/ai/${topic}?lang=${lang}`));
+  const title = /<title[^>]*>([^<]+)/.exec(page)?.[1];
+  assert.ok(title && page.includes(`rel="canonical" href="https://vvvion.space/ai/${topic}?lang=${lang}"`), `${topic} ${lang}: title and address`);
+  assert.ok(page.includes(`property="og:image" content="https://vvvion.space/og-${lang}.jpg"`), `${topic} ${lang}: link picture`);
+  const description = /<meta name="description" content="([^"]+)"/.exec(page)?.[1];
+  assert.ok(description && page.includes(`property="og:description" content="${description}"`), `${topic} ${lang}: link description`);
+  assert.ok(/<h1>[^<]+<\/h1>/.test(page) && /"@type":"BreadcrumbList"/.test(page) && /"@type":"FAQPage"/.test(page), `${topic} ${lang}: content`);
+}
+assert.equal((await fetch(at("/ai/nothing-here"))).status, 404);
+for (const file of ["/og-ru.jpg", "/og-en.jpg", "/og-kk.jpg", "/start/cafe-1152.webp", "/start/glass-640.webp"]) assert.equal((await fetch(at(file))).status, 200, file);
+const map = await html("/sitemap.xml");
+for (const [, url] of map.matchAll(/<loc>https:\/\/vvvion\.space([^<]+)/g)) assert.equal((await fetch(at(url.replace(/&amp;/g, "&")))).status, 200, `sitemap: ${url}`);
 assert.ok(!(await html("/?lang=ru", { "user-agent": "Mozilla/5.0 VVVionDesktop/0.6.0" })).includes(titles.ru), "the desktop app opens the chat");
 assert.ok(!(await html("/?app=1&lang=ru")).includes(titles.ru), "the chat address opens the chat");
 const quota = await (await fetch(at("/api/chat"))).json();
@@ -23,8 +37,8 @@ assert.deepEqual([quota.remaining, quota.pictures], [3, 1], "three questions and
 const event = (name, data) => `event: ${name}\ndata: ${JSON.stringify(data)}\n\n`;
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined, args: ["--no-sandbox", "--disable-dev-shm-usage"] });
 try {
-  const visit = async (width, height) => {
-    const context = await browser.newContext({ viewport: { width, height }, serviceWorkers: "block", reducedMotion: "reduce" });
+  const visit = async (width, height, timezoneId = "Asia/Almaty") => {
+    const context = await browser.newContext({ viewport: { width, height }, serviceWorkers: "block", reducedMotion: "reduce", timezoneId });
     const page = await context.newPage();
     page.setDefaultTimeout(20_000);
     const errors = [];
@@ -57,6 +71,22 @@ try {
     assert.deepEqual(errors, [], `${width}: page errors`);
     await context.close();
   }
+
+  for (const [zone, sign] of [["Asia/Almaty", "₸"], ["Europe/Moscow", "₽"], ["Europe/Berlin", "€"], ["America/New_York", "$"]]) {
+    const { context, page, errors } = await visit(390, 844, zone);
+    await page.goto(at("/?lang=en"), { waitUntil: "networkidle" });
+    assert.ok((await page.locator(".lp-slide-total").innerText()).includes(sign), `${zone}: ${sign}`);
+    assert.ok((await page.locator("#prices article").first().innerText()).includes(sign), `${zone}: price in ${sign}`);
+    assert.deepEqual(errors, []);
+    await context.close();
+  }
+  const topicPage = await visit(320, 640);
+  await topicPage.page.goto(at("/ai/spreadsheets?lang=ru"), { waitUntil: "networkidle" });
+  assert.ok(await topicPage.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await topicPage.page.locator(".lp-other a").first().click();
+  await topicPage.page.waitForURL(/\/ai\/presentations/);
+  assert.deepEqual(topicPage.errors, []);
+  await topicPage.context.close();
 
   const guest = await visit(390, 844);
   await guest.page.goto(at("/?lang=ru"), { waitUntil: "networkidle" });

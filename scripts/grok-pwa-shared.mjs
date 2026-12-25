@@ -307,6 +307,11 @@ export function titleFromDocument(html) {
   return match ? unescapeHtml(match[1]).trim() : "";
 }
 
+export function descriptionFromDocument(html) {
+  const tag = /<meta\b(?=[^>]*\bname=["']description["'])[^>]*>/i.exec(String(html ?? ""))?.[0] ?? "";
+  return unescapeHtml(/\bcontent="([^"]*)"/i.exec(tag)?.[1] ?? "").trim();
+}
+
 export function resolveOgTitle(
   site = {},
   appName = DEFAULT_APP_NAME,
@@ -348,6 +353,8 @@ export function grokOgHeadTags({
   appName = DEFAULT_APP_NAME,
   site = {},
   documentTitle = "",
+  documentDescription = "",
+  documentLang = "",
   cwd = process.cwd(),
   firstParty = false,
 } = {}) {
@@ -357,7 +364,8 @@ export function grokOgHeadTags({
     `<meta name="twitter:card" content="summary_large_image">`,
     `<meta property="og:title" content="${escapeHtml(title)}">`,
   ];
-  const description = String(site.description ?? "").trim();
+  // A shared link describes the page it opens, in that page's language.
+  const description = documentDescription || String(site.description ?? "").trim();
   if (description) {
     tags.push(`<meta property="og:description" content="${escapeHtml(description)}">`);
   }
@@ -365,7 +373,7 @@ export function grokOgHeadTags({
     tags.push(`<meta property="og:type" content="x:game">`);
   }
   if (publicHost) {
-    const asset = firstParty ? "/og.jpg" : resolveOgCardAsset(site, cwd);
+    const asset = firstParty ? (/^(?:ru|en|kk)$/.test(documentLang) ? `/og-${documentLang}.jpg` : "/og.jpg") : resolveOgCardAsset(site, cwd);
     const custom = Boolean(asset);
     let image = custom
       ? `https://${publicHost}${asset.startsWith("/") ? asset : `/${asset}`}`
@@ -470,7 +478,11 @@ export function injectGrokPwaHead(html, ctx = {}) {
 
   next = insertAfterHeadOpen(
     next,
-    grokOgHeadTags({ host, appName, site, documentTitle, cwd, firstParty }).join(""),
+    grokOgHeadTags({
+      host, appName, site, documentTitle, cwd, firstParty,
+      documentDescription: firstParty ? descriptionFromDocument(html) : "",
+      documentLang: firstParty ? /<html\b[^>]*\blang=["']([a-z]{2})["']/i.exec(html)?.[1] ?? "" : "",
+    }).join(""),
   );
 
   if (extensionsEnabled && !next.includes("/grok-app-builder/extensions.js")) {

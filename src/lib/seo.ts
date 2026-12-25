@@ -60,7 +60,7 @@ export function websiteJsonLd(description: string) {
         "@type": "SoftwareApplication",
         name: "vvvion.space",
         applicationCategory: "CommunicationApplication",
-        operatingSystem: "Web, Android, iOS",
+        operatingSystem: "Web, Android, Windows, Linux",
         url: origin,
         description,
         inLanguage: ["ru", "en", "kk"],

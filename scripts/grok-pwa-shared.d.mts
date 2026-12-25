@@ -63,6 +63,8 @@ export declare function grokOgHeadTags(ctx?: {
   appName?: string;
   site?: OgSite;
   documentTitle?: string;
+  documentDescription?: string;
+  documentLang?: string;
   cwd?: string;
 }): string[];
 export declare function stripShareMetaTags(html: string): string;

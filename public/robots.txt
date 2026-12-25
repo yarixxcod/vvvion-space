@@ -33,6 +33,10 @@ Allow: /
 
 User-agent: Googlebot-Image
 Allow: /og.jpg
+Allow: /og-ru.jpg
+Allow: /og-en.jpg
+Allow: /og-kk.jpg
+Allow: /start/
 Allow: /icon-512.png
 Allow: /icon-192.png
 

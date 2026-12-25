@@ -1,21 +1,24 @@
 import type { FaqItem, Lang } from "@/lib/i18n";
 
+type Plan = { name: string; price: string; items: string[]; not?: string[] };
 type Feature = { name: string; text: string; slug?: string };
 
 export type LandingText = {
   title: string; description: string;
-  nav: { features: string; apps: string; faq: string; open: string; signIn: string };
+  nav: { features: string; results: string; prices: string; apps: string; faq: string; open: string; signIn: string };
   h1: string; lead: string;
   ask: { label: string; question: string; picture: string; askHint: string; drawHint: string; send: string; draw: string; left: string; none: string; noneLink: string };
   questions: string[]; pictures: string[];
   demo: {
     label: string; ask: string; change: string; seats: string; formats: Record<"pptx" | "pdf" | "docx" | "xlsx", string>;
-    steps: [string, string, string]; heading: string; intro: string; costs: [string, string, string, string]; total: string; sheet: [string, string]; note: string; account: string;
-    money: { sign: string; scale: number; round: number };
+    steps: [string, string, string]; heading: string; intro: string; costs: [string, string, string, string]; total: string; sheet: [string, string]; note: string; account: string; word: [string, string];
   };
-  features: { title: string; groups: { name: string; items: Feature[] }[] };
+  features: { title: string; lead: string; main: Feature[]; moreTitle: string; more: Feature[] };
   apps: { title: string; lead: string; mine: string; download: string; page: string; version: string; android: string; windows: string; linux: string; iphone: string; iphoneSteps: string };
-  account: { title: string; without: string; with: string; rows: [string, string, string][]; create: string };
+  models: { name: string; own: string };
+  results: { title: string; lead: string; cafe: [string, string]; glass: [string, string]; ask: string; answer: string; sources: string };
+  prices: { title: string; lead: string; free: Plan; account: Plan & { perDay: string; noCap: string }; premium: Plan & { perDay: string; about: string; coins: string }; tryUp: string; create: string; more: string };
+  topics: string; bot: string;
   faqTitle: string; faq: FaqItem[];
   foot: { about: string; legal: string; updates: string; api: string; note: string };
 };
@@ -24,7 +27,7 @@ export const LANDING: Record<Lang, LandingText> = {
   ru: {
     title: "VVVion Space — чат с ИИ: ответы, картинки и готовые файлы",
     description: "Чат с ИИ на русском: отвечает, ищет в интернете, рисует картинки и делает презентации, PDF, Word и Excel. Три вопроса и картинка без регистрации.",
-    nav: { features: "Возможности", apps: "Приложения", faq: "Вопросы", open: "Открыть чат", signIn: "Войти" },
+    nav: { features: "Возможности", results: "Примеры", prices: "Тарифы", apps: "Приложения", faq: "Вопросы", open: "Открыть чат", signIn: "Войти" },
     h1: "Чат с ИИ, который доводит дело до готового файла",
     lead: "Отвечает, ищет в интернете, рисует и собирает презентации, PDF, Word и Excel. Начать можно прямо здесь, без регистрации.",
     ask: {
@@ -43,29 +46,26 @@ export const LANDING: Record<Lang, LandingText> = {
       costs: ["Ремонт зала", "Оборудование", "Мебель", "Запас 10 %"], total: "Итого", sheet: ["Статья", "Сумма"],
       note: "Цифры условные. Передвиньте ползунок, и файлы пересчитаются, как после сообщения в чате.",
       account: "Файлы делаются после бесплатного входа",
-      money: { sign: "₽", scale: 1, round: 10_000 },
+      word: ["Для запуска кофейни на {n} мест нужно около {total}, с запасом 10 % на непредвиденное.", "Больше всего уйдёт на ремонт ({fit}) и оборудование ({gear}). Мебель обойдётся в {chairs}."],
     },
     features: {
-      title: "Что здесь есть",
-      groups: [
-        { name: "Работа с ИИ", items: [
-          { name: "Документы", text: "Презентация, PDF, Word и Excel по одному сообщению, можно сразу несколько. Присланный файл прочитает и переделает." },
-          { name: "Большие задания", text: "Идут на сервере, пока вы заняты. Страницу можно закрыть: результат придёт в чат." },
-          { name: "Поиск", text: "Свежие ответы со ссылками на страницы, откуда они взяты." },
-          { name: "Картинки", text: "Несколько моделей на выбор. Можно попросить исправить готовое." },
-          { name: "Голос", text: "Диктуйте вопрос, слушайте ответ или говорите с ИИ вживую." },
-          { name: "Свой ключ", text: "Подойдёт любой адрес, совместимый с OpenAI. Задания и файлы работают и с ним." },
-        ] },
-        { name: "Люди рядом", items: [
-          { name: "Сообщения", text: "Личные чаты, группы, голосовые, стикеры и файлы.", slug: "messages" },
-          { name: "Лента", text: "Записи и ответы тех, с кем вы в круге.", slug: "feed" },
-          { name: "Бот в Telegram", text: "Тот же ИИ в мессенджере: ищет, рисует, делает файлы." },
-        ] },
-        { name: "Для себя", items: [
-          { name: "Диск", text: "Картинки, документы и всё, что сделал ИИ, в одном месте.", slug: "disk" },
-          { name: "Книги, видео и игры", text: "Читальня, смотрельня и несколько коротких игр.", slug: "play" },
-          { name: "Погода, новости, курсы", text: "Коротко и без перехода на другие сайты.", slug: "services" },
-        ] },
+      title: "Что здесь есть", lead: "Чат, который не только отвечает, но и доделывает работу.",
+      main: [
+        { name: "Документы", text: "Презентация, PDF, Word и Excel по одному сообщению, можно сразу несколько. Присланный файл прочитает и переделает." },
+        { name: "Большие задания", text: "Идут на сервере, пока вы заняты. Страницу можно закрыть: результат придёт в чат." },
+        { name: "Поиск", text: "Свежие ответы со ссылками на страницы, откуда они взяты." },
+        { name: "Картинки", text: "Несколько моделей на выбор. Можно попросить исправить готовое." },
+        { name: "Голос", text: "Диктуйте вопрос, слушайте ответ или говорите с ИИ вживую." },
+        { name: "Свой ключ", text: "Подойдёт любой адрес, совместимый с OpenAI. Задания и файлы работают и с ним." },
+      ],
+      moreTitle: "Ещё в том же аккаунте",
+      more: [
+        { name: "Сообщения", text: "Личные чаты, группы, голосовые, стикеры и файлы.", slug: "messages" },
+        { name: "Лента", text: "Записи и ответы тех, с кем вы в круге.", slug: "feed" },
+        { name: "Бот в Telegram", text: "Тот же ИИ в мессенджере: ищет, рисует, делает файлы." },
+        { name: "Диск", text: "Картинки, документы и всё, что сделал ИИ, в одном месте.", slug: "disk" },
+        { name: "Книги, видео и игры", text: "Читальня, смотрельня и несколько коротких игр.", slug: "play" },
+        { name: "Погода, новости, курсы", text: "Коротко и без перехода на другие сайты.", slug: "services" },
       ],
     },
     apps: {
@@ -73,17 +73,21 @@ export const LANDING: Record<Lang, LandingText> = {
       android: "Телефоны и планшеты", windows: "64-бит, обновляется само", linux: "deb для Ubuntu, Debian и Mint, rpm для Fedora и openSUSE",
       iphone: "Ставится из Safari", iphoneSteps: "«Поделиться», затем «На экран Домой»",
     },
-    account: {
-      title: "Без входа и с аккаунтом", without: "Без входа", with: "С аккаунтом",
-      rows: [
-        ["Вопросы", "3 на пробу", "новый запас каждый день"],
-        ["Картинки", "1 на пробу", "из того же запаса"],
-        ["Файлы и большие задания", "нет", "есть"],
-        ["История чатов", "только в этом браузере", "на всех устройствах"],
-        ["Цена", "бесплатно", "бесплатно, Premium по желанию"],
-      ],
-      create: "Создать аккаунт",
+    models: { name: "Сейчас в чате:", own: "и любая модель по вашему ключу" },
+    results: {
+      title: "Что получается", lead: "Попросили обычными словами, получили готовое.",
+      cafe: ["Нарисуй кофейню: тёплое дерево, дневной свет, много растений", "Светлая кофейня с деревянными столами, стойкой и растениями у окна, картинка ИИ"],
+      glass: ["Фон для слайдов: стеклянные сферы на тёмном", "Прозрачные стеклянные сферы на тёмном фоне, картинка ИИ"],
+      ask: "Какая гора в Казахстане самая высокая?", answer: "Хан-Тенгри. Её высота 6995 м, а вместе с ледником на вершине около 7010 м.", sources: "Откуда ответ",
     },
+    prices: {
+      title: "Сколько стоит", lead: "Начните без регистрации. Платить нужно, только если захотите больше.",
+      free: { name: "Без входа", price: "0", items: ["3 вопроса на пробу", "1 картинка на пробу", "История в этом браузере"], not: ["Файлы и большие задания"] },
+      account: { name: "С аккаунтом", price: "Бесплатно", perDay: "{n} запросов в сутки", noCap: "Запросы каждый день", items: ["Файлы PowerPoint, PDF, Word и Excel", "Большие задания на сервере", "История на всех устройствах", "Свой API-ключ"] },
+      premium: { name: "Premium", price: "{coins} вублей", perDay: "{n} запросов в сутки", about: "примерно {money} на {days} дней", coins: "на {days} дней", items: ["В 5 раз больше токенов ИИ", "Модели Premium и Forge", "+500 МБ на диске", "Персонажи и рамка Premium"] },
+      tryUp: "Попробовать", create: "Создать аккаунт", more: "Вубли — внутренняя валюта сайта. Цена в вашей валюте примерная и меняется вместе с курсом.",
+    },
+    topics: "Подробнее о возможностях", bot: "Открыть бота",
     faqTitle: "Частые вопросы",
     faq: [
       { q: "Это бесплатно?", a: "Да. Без входа можно задать три вопроса и нарисовать одну картинку. С бесплатным аккаунтом запас запросов обновляется каждый день. Premium увеличивает этот запас." },
@@ -98,7 +102,7 @@ export const LANDING: Record<Lang, LandingText> = {
   en: {
     title: "VVVion Space — AI chat for answers, pictures and finished files",
     description: "An AI chat that answers, searches the web, draws pictures and makes PowerPoint, PDF, Word and Excel files. Three questions and a picture without signing up.",
-    nav: { features: "Features", apps: "Apps", faq: "Questions", open: "Open the chat", signIn: "Sign in" },
+    nav: { features: "Features", results: "Examples", prices: "Pricing", apps: "Apps", faq: "Questions", open: "Open the chat", signIn: "Sign in" },
     h1: "The AI chat that hands you the finished file",
     lead: "It answers, searches the web, draws, and builds PowerPoint, PDF, Word and Excel files. Start right here, no sign-up.",
     ask: {
@@ -117,29 +121,26 @@ export const LANDING: Record<Lang, LandingText> = {
       costs: ["Fitting out", "Equipment", "Furniture", "10% reserve"], total: "Total", sheet: ["Item", "Amount"],
       note: "The numbers are made up. Move the slider and the files are redone, as they would be after a message in the chat.",
       account: "Files need a free account",
-      money: { sign: "$", scale: 1 / 80, round: 100 },
+      word: ["Opening a café for {n} seats takes about {total}, with a 10% reserve for surprises.", "Most of it goes on fitting out ({fit}) and equipment ({gear}). Furniture comes to {chairs}."],
     },
     features: {
-      title: "What you get",
-      groups: [
-        { name: "Working with AI", items: [
-          { name: "Documents", text: "Slides, PDF, Word and Excel from one message, several at once if you like. Send a file and it will read and rework it." },
-          { name: "Long jobs", text: "They run on the server while you are busy. Close the page: the result comes to your chat." },
-          { name: "Search", text: "Fresh answers with links to the pages they came from." },
-          { name: "Pictures", text: "Several models to choose from. Ask for changes to a finished picture." },
-          { name: "Voice", text: "Dictate a question, listen to the answer, or talk to the AI live." },
-          { name: "Your own key", text: "Any OpenAI-compatible address works, for long jobs and files too." },
-        ] },
-        { name: "People", items: [
-          { name: "Messages", text: "Direct chats, groups, voice notes, stickers and files.", slug: "messages" },
-          { name: "Feed", text: "Posts and replies from people in your circle.", slug: "feed" },
-          { name: "Telegram bot", text: "The same AI in the messenger: it searches, draws and makes files." },
-        ] },
-        { name: "For yourself", items: [
-          { name: "Disk", text: "Pictures, documents and everything the AI made, in one place.", slug: "disk" },
-          { name: "Books, video and games", text: "A reading room, a video room and a few short games.", slug: "play" },
-          { name: "Weather, news, rates", text: "Short, and without leaving for other sites.", slug: "services" },
-        ] },
+      title: "What you get", lead: "A chat that answers and also finishes the job.",
+      main: [
+        { name: "Documents", text: "Slides, PDF, Word and Excel from one message, several at once if you like. Send a file and it will read and rework it." },
+        { name: "Long jobs", text: "They run on the server while you are busy. Close the page: the result comes to your chat." },
+        { name: "Search", text: "Fresh answers with links to the pages they came from." },
+        { name: "Pictures", text: "Several models to choose from. Ask for changes to a finished picture." },
+        { name: "Voice", text: "Dictate a question, listen to the answer, or talk to the AI live." },
+        { name: "Your own key", text: "Any OpenAI-compatible address works, for long jobs and files too." },
+      ],
+      moreTitle: "In the same account",
+      more: [
+        { name: "Messages", text: "Direct chats, groups, voice notes, stickers and files.", slug: "messages" },
+        { name: "Feed", text: "Posts and replies from people in your circle.", slug: "feed" },
+        { name: "Telegram bot", text: "The same AI in the messenger: it searches, draws and makes files." },
+        { name: "Disk", text: "Pictures, documents and everything the AI made, in one place.", slug: "disk" },
+        { name: "Books, video and games", text: "A reading room, a video room and a few short games.", slug: "play" },
+        { name: "Weather, news, rates", text: "Short, and without leaving for other sites.", slug: "services" },
       ],
     },
     apps: {
@@ -147,17 +148,21 @@ export const LANDING: Record<Lang, LandingText> = {
       android: "Phones and tablets", windows: "64-bit, updates itself", linux: "deb for Ubuntu, Debian and Mint, rpm for Fedora and openSUSE",
       iphone: "Installed from Safari", iphoneSteps: "Share, then Add to Home Screen",
     },
-    account: {
-      title: "Without signing in, and with an account", without: "Without signing in", with: "With an account",
-      rows: [
-        ["Questions", "3 to try", "a new allowance every day"],
-        ["Pictures", "1 to try", "from the same allowance"],
-        ["Files and long jobs", "no", "yes"],
-        ["Chat history", "in this browser only", "on all devices"],
-        ["Price", "free", "free, Premium if you want it"],
-      ],
-      create: "Create an account",
+    models: { name: "In the chat now:", own: "and any model with your own key" },
+    results: {
+      title: "What comes out", lead: "Asked for in plain words, ready to use.",
+      cafe: ["Draw a café: warm wood, daylight, lots of plants", "A bright café with wooden tables, a counter and plants by the window, an AI picture"],
+      glass: ["A slide background: glass spheres on dark", "Clear glass spheres on a dark background, an AI picture"],
+      ask: "What is the highest mountain in Kazakhstan?", answer: "Khan Tengri. It is 6,995 m high, or about 7,010 m with the ice cap on its summit.", sources: "Where this comes from",
     },
+    prices: {
+      title: "What it costs", lead: "Start without signing up. You pay only if you want more.",
+      free: { name: "Without signing in", price: "0", items: ["3 questions to try", "1 picture to try", "History in this browser"], not: ["Files and long jobs"] },
+      account: { name: "With an account", price: "Free", perDay: "{n} requests a day", noCap: "Requests every day", items: ["PowerPoint, PDF, Word and Excel files", "Long jobs on the server", "History on all devices", "Your own API key"] },
+      premium: { name: "Premium", price: "{coins} vubli", perDay: "{n} requests a day", about: "about {money} for {days} days", coins: "for {days} days", items: ["5 times more AI tokens", "Premium models and Forge", "+500 MB on your disk", "Premium characters and border"] },
+      tryUp: "Try it", create: "Create an account", more: "Vubli are the site’s own coins. The price in your currency is approximate and moves with the rate.",
+    },
+    topics: "More about what it does", bot: "Open the bot",
     faqTitle: "Common questions",
     faq: [
       { q: "Is it free?", a: "Yes. Without signing in you can ask three questions and draw one picture. A free account gets a new allowance of requests every day. Premium makes that allowance larger." },
@@ -172,7 +177,7 @@ export const LANDING: Record<Lang, LandingText> = {
   kk: {
     title: "VVVion Space — ЖИ чаты: жауап, сурет және дайын файл",
     description: "ЖИ чаты жауап береді, интернеттен іздейді, сурет салады, PowerPoint, PDF, Word және Excel файлдарын жасайды. Үш сұрақ пен бір сурет тіркелусіз.",
-    nav: { features: "Мүмкіндіктер", apps: "Қолданбалар", faq: "Сұрақтар", open: "Чатты ашу", signIn: "Кіру" },
+    nav: { features: "Мүмкіндіктер", results: "Үлгілер", prices: "Тарифтер", apps: "Қолданбалар", faq: "Сұрақтар", open: "Чатты ашу", signIn: "Кіру" },
     h1: "Істі дайын файлға дейін жеткізетін ЖИ чаты",
     lead: "Жауап береді, интернеттен іздейді, сурет салады, PowerPoint, PDF, Word және Excel файлдарын жинайды. Тіркелмей-ақ осы жерден бастаңыз.",
     ask: {
@@ -191,29 +196,26 @@ export const LANDING: Record<Lang, LandingText> = {
       costs: ["Залды жөндеу", "Жабдық", "Жиһаз", "10 % қор"], total: "Барлығы", sheet: ["Бап", "Сома"],
       note: "Сандар шартты. Жүгірткіні жылжытыңыз: чаттағы хабарламадан кейінгідей файлдар қайта есептеледі.",
       account: "Файлдар тегін кіргеннен кейін жасалады",
-      money: { sign: "₸", scale: 5.5, round: 50_000 },
+      word: ["{n} орындық кофехана ашуға шамамен {total} керек, оның ішінде күтпеген шығынға 10 % қор бар.", "Ең көп ақша жөндеуге ({fit}) және жабдыққа ({gear}) кетеді. Жиһаз құны {chairs}."],
     },
     features: {
-      title: "Мұнда не бар",
-      groups: [
-        { name: "ЖИ-мен жұмыс", items: [
-          { name: "Құжаттар", text: "Бір хабарламамен презентация, PDF, Word және Excel, бірден бірнешеуі де болады. Жіберген файлды оқып, қайта жасайды." },
-          { name: "Үлкен тапсырмалар", text: "Сіз бос болмағанда серверде орындалады. Бетті жаба беріңіз: нәтиже чатқа келеді." },
-          { name: "Іздеу", text: "Дереккөз беттеріне сілтемесі бар жаңа жауаптар." },
-          { name: "Суреттер", text: "Таңдауға бірнеше модель бар. Дайын суретті түзетуді сұрауға болады." },
-          { name: "Дауыс", text: "Сұрақты айтып жаздырыңыз, жауапты тыңдаңыз немесе ЖИ-мен тікелей сөйлесіңіз." },
-          { name: "Өз кілтіңіз", text: "OpenAI-үйлесімді кез келген мекенжай жарайды. Тапсырмалар мен файлдар онымен де істейді." },
-        ] },
-        { name: "Адамдар", items: [
-          { name: "Хабарламалар", text: "Жеке чаттар, топтар, дауыс хабарлары, стикерлер және файлдар.", slug: "messages" },
-          { name: "Таспа", text: "Шеңберіңіздегі адамдардың жазбалары мен жауаптары.", slug: "feed" },
-          { name: "Telegram боты", text: "Мессенджердегі сол ЖИ: іздейді, салады, файл жасайды." },
-        ] },
-        { name: "Өзіңіз үшін", items: [
-          { name: "Диск", text: "Суреттер, құжаттар және ЖИ жасағанның бәрі бір жерде.", slug: "disk" },
-          { name: "Кітап, бейне және ойын", text: "Оқу залы, көру залы және бірнеше қысқа ойын.", slug: "play" },
-          { name: "Ауа райы, жаңалық, бағам", text: "Қысқа әрі басқа сайтқа өтпей-ақ.", slug: "services" },
-        ] },
+      title: "Мұнда не бар", lead: "Жауап беріп қана қоймай, жұмысты аяғына жеткізетін чат.",
+      main: [
+        { name: "Құжаттар", text: "Бір хабарламамен презентация, PDF, Word және Excel, бірден бірнешеуі де болады. Жіберген файлды оқып, қайта жасайды." },
+        { name: "Үлкен тапсырмалар", text: "Сіз бос болмағанда серверде орындалады. Бетті жаба беріңіз: нәтиже чатқа келеді." },
+        { name: "Іздеу", text: "Дереккөз беттеріне сілтемесі бар жаңа жауаптар." },
+        { name: "Суреттер", text: "Таңдауға бірнеше модель бар. Дайын суретті түзетуді сұрауға болады." },
+        { name: "Дауыс", text: "Сұрақты айтып жаздырыңыз, жауапты тыңдаңыз немесе ЖИ-мен тікелей сөйлесіңіз." },
+        { name: "Өз кілтіңіз", text: "OpenAI-үйлесімді кез келген мекенжай жарайды. Тапсырмалар мен файлдар онымен де істейді." },
+      ],
+      moreTitle: "Осы аккаунттың ішінде",
+      more: [
+        { name: "Хабарламалар", text: "Жеке чаттар, топтар, дауыс хабарлары, стикерлер және файлдар.", slug: "messages" },
+        { name: "Таспа", text: "Шеңберіңіздегі адамдардың жазбалары мен жауаптары.", slug: "feed" },
+        { name: "Telegram боты", text: "Мессенджердегі сол ЖИ: іздейді, салады, файл жасайды." },
+        { name: "Диск", text: "Суреттер, құжаттар және ЖИ жасағанның бәрі бір жерде.", slug: "disk" },
+        { name: "Кітап, бейне және ойын", text: "Оқу залы, көру залы және бірнеше қысқа ойын.", slug: "play" },
+        { name: "Ауа райы, жаңалық, бағам", text: "Қысқа әрі басқа сайтқа өтпей-ақ.", slug: "services" },
       ],
     },
     apps: {
@@ -221,17 +223,21 @@ export const LANDING: Record<Lang, LandingText> = {
       android: "Телефондар мен планшеттер", windows: "64-бит, өзі жаңарады", linux: "Ubuntu, Debian, Mint үшін deb, Fedora мен openSUSE үшін rpm",
       iphone: "Safari арқылы орнатылады", iphoneSteps: "«Бөлісу», содан кейін «Үй экранына»",
     },
-    account: {
-      title: "Кірмей және аккаунтпен", without: "Кірмей", with: "Аккаунтпен",
-      rows: [
-        ["Сұрақтар", "сынауға 3", "күн сайын жаңа қор"],
-        ["Суреттер", "сынауға 1", "сол қордан"],
-        ["Файлдар мен үлкен тапсырмалар", "жоқ", "бар"],
-        ["Чат тарихы", "тек осы браузерде", "барлық құрылғыда"],
-        ["Бағасы", "тегін", "тегін, қаласаңыз Premium"],
-      ],
-      create: "Аккаунт ашу",
+    models: { name: "Қазір чатта:", own: "және өз кілтіңізбен кез келген модель" },
+    results: {
+      title: "Не шығады", lead: "Қарапайым сөзбен сұрадыңыз, дайынын алдыңыз.",
+      cafe: ["Кофехана сал: жылы ағаш, күн жарығы, көп өсімдік", "Ағаш үстелдері, сөресі және терезе жанында өсімдіктері бар жарық кофехана, ЖИ суреті"],
+      glass: ["Слайдқа фон: қараңғы түсте шыны шарлар", "Қараңғы фондағы мөлдір шыны шарлар, ЖИ суреті"],
+      ask: "Қазақстандағы ең биік тау қайсы?", answer: "Хан Тәңірі. Биіктігі 6995 м, ұшындағы мұздықпен бірге шамамен 7010 м.", sources: "Жауап қайдан алынды",
     },
+    prices: {
+      title: "Бағасы", lead: "Тіркелмей бастаңыз. Көбірек керек болса ғана төлейсіз.",
+      free: { name: "Кірмей", price: "0", items: ["Сынауға 3 сұрақ", "Сынауға 1 сурет", "Тарих осы браузерде"], not: ["Файлдар мен үлкен тапсырмалар"] },
+      account: { name: "Аккаунтпен", price: "Тегін", perDay: "Тәулігіне {n} сұрау", noCap: "Күн сайын сұраулар", items: ["PowerPoint, PDF, Word және Excel файлдары", "Сервердегі үлкен тапсырмалар", "Тарих барлық құрылғыда", "Өз API кілтіңіз"] },
+      premium: { name: "Premium", price: "{coins} вубль", perDay: "Тәулігіне {n} сұрау", about: "{days} күнге шамамен {money}", coins: "{days} күнге", items: ["ЖИ токендері 5 есе көп", "Premium модельдері мен Forge", "Дискіде +500 МБ", "Premium кейіпкерлері мен жиегі"] },
+      tryUp: "Байқап көру", create: "Аккаунт ашу", more: "Вубль — сайттың ішкі валютасы. Сіздің валютаңыздағы баға шамамен алынған және бағаммен бірге өзгереді.",
+    },
+    topics: "Мүмкіндіктер туралы толығырақ", bot: "Ботты ашу",
     faqTitle: "Жиі қойылатын сұрақтар",
     faq: [
       { q: "Бұл тегін бе?", a: "Иә. Кірмей үш сұрақ қойып, бір сурет салуға болады. Тегін аккаунтта сұрау қоры күн сайын жаңарады. Premium бұл қорды көбейтеді." },

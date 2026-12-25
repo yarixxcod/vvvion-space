@@ -3,6 +3,7 @@ import { adminTab, type AdminTabId } from "@/lib/admin-tab";
 import { App } from "@/components/yaronetic/app";
 import { Landing } from "@/components/yaronetic/landing";
 import { LANDING } from "@/components/yaronetic/landing-text";
+import { getLandingFacts, NO_FACTS } from "@/lib/landing-facts";
 import { storyLinkId } from "@/lib/app-nav";
 import { documentHeadLang, normalizeLang, placeCopy, type Lang } from "@/lib/i18n";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
@@ -61,7 +62,8 @@ export const Route = createFileRoute("/")({
   loaderDeps: () => ({}),
   loader: async () => {
     const [models, newcomer] = await Promise.all([listModels().catch(() => []), isNewcomer().catch(() => false)]);
-    return { models, newcomer };
+    const facts = newcomer ? await getLandingFacts().catch(() => NO_FACTS) : NO_FACTS;
+    return { models, newcomer, facts };
   },
   head: ({ match, matches }) => {
     const lang = documentHeadLang(match.search.lang, matches);
@@ -81,7 +83,7 @@ export const Route = createFileRoute("/")({
 });
 
 function Home() {
-  const { models, newcomer } = Route.useLoaderData();
+  const { models, newcomer, facts } = Route.useLoaderData();
   const search = Route.useSearch();
   const { place, chat, room, new: startNew, svc, event, desktop } = search;
   const { user } = useCurrentUserState();
@@ -92,7 +94,7 @@ function Home() {
   if (newcomer && bare && !user && !appOpened()) {
     return (
       <>
-        <Landing />
+        <Landing facts={facts} models={[...new Set(models.map((model) => model.displayName))].slice(0, 6)} />
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify([websiteJsonLd(seo.description), faqJsonLd(seo.faq, "/", lang)]) }} />
       </>
     );
