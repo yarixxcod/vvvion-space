@@ -10,6 +10,7 @@ const guest = new Map(Object.entries({
   "lib/ai/share.ts:readSharedChat": "Published, token-gated chat snapshot.",
   "lib/app-data/readiness.ts:getConnectorReadiness": "Boolean for the request's connector header, not token contents.",
   "lib/books/shelf.ts:readSharedBook": "Shared book handle lookup.",
+  "lib/landing-facts.ts:getLandingFacts": "No input, read only: currency by the caller's own country, Premium price, daily allowance, public bot name.",
   "lib/legal/documents.ts:listPublicLegal": "Published legal documents only.",
   "lib/mail/codes.ts:requestPasswordCode": "CAPTCHA and bounded reset-code issuance.",
   "lib/mail/codes.ts:confirmPasswordCode": "CAPTCHA and expiring one-time reset code.",
