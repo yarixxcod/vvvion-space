@@ -602,7 +602,7 @@ async function planCap(planId: string): Promise<number> {
   return Number.isFinite(cap) && cap > 0 ? cap : 3;
 }
 
-async function readShowcase(userId: string): Promise<VpnShowcase> {
+export async function readShowcase(userId: string): Promise<VpnShowcase> {
   const sql = await getSql();
   const nodes = await sql<{
     name: string;

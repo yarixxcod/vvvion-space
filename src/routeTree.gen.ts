@@ -57,6 +57,7 @@ import { Route as StoryIdRouteImport } from './routes/story/$id'
 import { Route as V1MessagesRouteImport } from './routes/v1/messages'
 import { Route as V1ModelsRouteImport } from './routes/v1/models'
 import { Route as V1ResponsesRouteImport } from './routes/v1/responses'
+import { Route as ApiAppConnectPlanRouteImport } from './routes/api/app/connect-plan'
 import { Route as ApiAppWidgetsRouteImport } from './routes/api/app/widgets'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiAvatarUserIdRouteImport } from './routes/api/avatar/$userId'
@@ -368,6 +369,11 @@ const V1ModelsRoute = V1ModelsRouteImport.update({
 const V1ResponsesRoute = V1ResponsesRouteImport.update({
   id: '/v1/responses',
   path: '/v1/responses',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAppConnectPlanRoute = ApiAppConnectPlanRouteImport.update({
+  id: '/api/app/connect-plan',
+  path: '/api/app/connect-plan',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiAppWidgetsRoute = ApiAppWidgetsRouteImport.update({
@@ -790,6 +796,7 @@ export interface FileRoutesByFullPath {
   '/v1/models': typeof V1ModelsRoute
   '/v1/responses': typeof V1ResponsesRouteWithChildren
   '/api/calendar/events': typeof ApiCalendarEventsRouteRouteWithChildren
+  '/api/app/connect-plan': typeof ApiAppConnectPlanRoute
   '/api/app/widgets': typeof ApiAppWidgetsRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/avatar/$userId': typeof ApiAvatarUserIdRoute
@@ -912,6 +919,7 @@ export interface FileRoutesByTo {
   '/v1/models': typeof V1ModelsRoute
   '/v1/responses': typeof V1ResponsesRouteWithChildren
   '/api/calendar/events': typeof ApiCalendarEventsRouteRouteWithChildren
+  '/api/app/connect-plan': typeof ApiAppConnectPlanRoute
   '/api/app/widgets': typeof ApiAppWidgetsRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/avatar/$userId': typeof ApiAvatarUserIdRoute
@@ -1035,6 +1043,7 @@ export interface FileRoutesById {
   '/v1/models': typeof V1ModelsRoute
   '/v1/responses': typeof V1ResponsesRouteWithChildren
   '/api/calendar/events': typeof ApiCalendarEventsRouteRouteWithChildren
+  '/api/app/connect-plan': typeof ApiAppConnectPlanRoute
   '/api/app/widgets': typeof ApiAppWidgetsRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/avatar/$userId': typeof ApiAvatarUserIdRoute
@@ -1159,6 +1168,7 @@ export interface FileRouteTypes {
     | '/v1/models'
     | '/v1/responses'
     | '/api/calendar/events'
+    | '/api/app/connect-plan'
     | '/api/app/widgets'
     | '/api/auth/$'
     | '/api/avatar/$userId'
@@ -1281,6 +1291,7 @@ export interface FileRouteTypes {
     | '/v1/models'
     | '/v1/responses'
     | '/api/calendar/events'
+    | '/api/app/connect-plan'
     | '/api/app/widgets'
     | '/api/auth/$'
     | '/api/avatar/$userId'
@@ -1403,6 +1414,7 @@ export interface FileRouteTypes {
     | '/v1/models'
     | '/v1/responses'
     | '/api/calendar/events'
+    | '/api/app/connect-plan'
     | '/api/app/widgets'
     | '/api/auth/$'
     | '/api/avatar/$userId'
@@ -1525,6 +1537,7 @@ export interface RootRouteChildren {
   V1MessagesRoute: typeof V1MessagesRouteWithChildren
   V1ModelsRoute: typeof V1ModelsRoute
   V1ResponsesRoute: typeof V1ResponsesRouteWithChildren
+  ApiAppConnectPlanRoute: typeof ApiAppConnectPlanRoute
   ApiAppWidgetsRoute: typeof ApiAppWidgetsRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiAvatarUserIdRoute: typeof ApiAvatarUserIdRoute
@@ -1905,6 +1918,13 @@ declare module '@tanstack/react-router' {
       path: '/v1/responses'
       fullPath: '/v1/responses'
       preLoaderRoute: typeof V1ResponsesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/app/connect-plan': {
+      id: '/api/app/connect-plan'
+      path: '/api/app/connect-plan'
+      fullPath: '/api/app/connect-plan'
+      preLoaderRoute: typeof ApiAppConnectPlanRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/app/widgets': {
@@ -2681,6 +2701,7 @@ const rootRouteChildren: RootRouteChildren = {
   V1MessagesRoute: V1MessagesRouteWithChildren,
   V1ModelsRoute: V1ModelsRoute,
   V1ResponsesRoute: V1ResponsesRouteWithChildren,
+  ApiAppConnectPlanRoute: ApiAppConnectPlanRoute,
   ApiAppWidgetsRoute: ApiAppWidgetsRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiAvatarUserIdRoute: ApiAvatarUserIdRoute,
