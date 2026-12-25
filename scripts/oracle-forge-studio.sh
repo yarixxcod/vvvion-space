@@ -4,9 +4,10 @@ set -Eeuo pipefail
 [[ $EUID == 0 && $(hostname -s) == vvvion-amd-micro && $(uname -m) == x86_64 && $# == 0 ]] ||
   { echo 'Запусти на VPS сайта от root, без аргументов.'; exit 1; }
 umask 077
-expected_release=379e36501cc023ca508f9a6dae60704ce86c8d90
+expected_release=4eba6e9f054661fb24a5a70fd360131aa48d61f0
 # Releases this one was built on top of. Anything else is newer or unknown and is never overwritten.
 known=(
+  379e36501cc023ca508f9a6dae60704ce86c8d90
   c40e75a4549f148a16af25f572cfcdb916213c86
   c565e693463b8340fb43ec28e66100617253a522
   69f25cda9305927eef87cbab87190c1ea5318c71
@@ -168,6 +169,7 @@ probe_id=$(docker run -d --name "$probe" --network none \\
     test -s migrations/0106_agent_tasks.sql
     test -s migrations/0107_linux_release.sql
     test -s migrations/0108_no_fixed_limits.sql
+    test -s migrations/0109_kept_artifacts.sql
     d=/app/node_modules/@electric-sql/pglite/dist
     out=/app/.output/server/_libs
     mkdir -p "$out"
