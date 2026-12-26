@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# Build the tested release with calls between people, the photo editor and the account of the app, update the existing Oracle web service and then the proxy of backend.vvvion.space.
+# Take the image built and tested on GitHub, update the existing Oracle web service and then the proxy of backend.vvvion.space.
 set -Eeuo pipefail
 [[ $EUID == 0 && $(hostname -s) == vvvion-amd-micro && $(uname -m) == x86_64 && $# == 0 ]] ||
   { echo 'Запусти на VPS сайта от root, без аргументов.'; exit 1; }
 umask 077
-expected_release=7a246491a4d03a7c35a0947d49ad1bd90a20cba9
+expected_release=a1119cfe7c52ebbd5806395caad70948c40a3414
+remote=ghcr.io/yarixxcod/vvvion-web@sha256:dc2ddb3f65131b3c3df5aadc25cf0faf6f4200b56e82cb5831c29ff179752a67
 # Releases this one was built on top of. Anything else is newer or unknown and is never overwritten.
 known=(
   7249b7955c9f109dec1924d235de6158d0b199f8
@@ -29,6 +30,7 @@ known=(
   2e17283902ffdd39eaac769e62473a4dae1b020e
   6f2cb194f2282c7db75039a94b3a3d46521d98be
   3c188096948460bf876296d8c08750e4ba6f176b
+  7a246491a4d03a7c35a0947d49ad1bd90a20cba9
 )
 live_ref() {
   curl --noproxy '*' -fsS --max-time 15 --resolve vvvion.space:443:127.0.0.1 https://vvvion.space/api/health |
@@ -41,10 +43,8 @@ previous=""
 for item in "${known[@]}"; do if [[ "$current" == "$item" ]]; then previous=$item; fi; done
 [[ -n "$previous" ]] || (( site_ready )) ||
   { echo "На сайте другой коммит: ${current:-неизвестен}. Ничего не изменено, пришли эту строку."; exit 1; }
-docker buildx version >/dev/null ||
-  { echo 'Buildx не найден; ничего не изменено'; exit 1; }
 exec 8>/run/lock/vvvion-local-build.lock
-flock -n 8 || { echo 'Локальная сборка уже идёт'; exit 1; }
+flock -n 8 || { echo 'Другое обновление уже идёт'; exit 1; }
 
 # The key is typed here, not in the command: it stays out of the shell history and of the process list.
 github_ok() {
@@ -73,49 +73,47 @@ fi
 
 sha=$expected_release
 tag="vvvion-local:sha-$sha"
-builder="vvvion-local-$$"
 root=$(docker info --format '{{.DockerRootDir}}')
 if (( ! site_ready )); then
 for path in "$root" /tmp /var/lib/containerd; do
   [[ -d "$path" ]] || continue
   free=$(df -Pk -- "$path" | awk 'END{print $4}')
-  (( free >= 8 * 1024 * 1024 )) ||
-    { echo "Нужно 8 ГиБ свободного места на $path"; exit 1; }
+  (( free >= 4 * 1024 * 1024 )) ||
+    { echo "Нужно 4 ГиБ свободного места на $path"; exit 1; }
 done
-awk '/^SwapFree:/ {ok=($2 >= 4194304)} END {exit !ok}' /proc/meminfo ||
-  { echo 'Нужно минимум 4 ГиБ свободного swap'; exit 1; }
 fi
 
 w=$(mktemp -d)
-builder_created=0
 cleanup() {
-  if (( builder_created )); then docker buildx rm "$builder" >/dev/null 2>&1 || :; fi
   rm -rf -- "$w"
 }
 trap cleanup EXIT
-printf '[worker.oci]\n  max-parallelism = 1\n' > "$w/buildkit.toml"
 git init -q "$w/src"
 github=https://github.com/yarixxcod/vvvion-space.git
-echo "Скачиваю проверенный коммит $sha с GitHub…"
+echo "Беру скрипты коммита $sha с GitHub…"
 GIT_TERMINAL_PROMPT=0 git -C "$w/src" -c credential.helper= -c http.followRedirects=false fetch -q --depth=1 --no-tags "$github" "$sha"
 test "$(git -C "$w/src" rev-parse FETCH_HEAD)" = "$sha"
 git -C "$w/src" checkout -q --detach FETCH_HEAD
 
 if (( ! site_ready )); then
 if ! docker image inspect "$tag" >/dev/null 2>&1; then
-  docker buildx create --name "$builder" --driver docker-container \
-    --buildkitd-config "$w/buildkit.toml" \
-    --driver-opt memory=512m,memory-swap=4g,cpu-period=100000,cpu-quota=50000 >/dev/null
-  builder_created=1
-  docker buildx build --builder "$builder" --platform linux/amd64 --load \
-    --build-arg "VVVION_BUILD_SHA=$sha" --build-arg NODE_OPTIONS=--max-old-space-size=1536 \
-    --label "org.opencontainers.image.revision=$sha" -t "$tag" "$w/src"
+  echo 'Скачиваю готовый образ, собранный на GitHub. Сайт продолжает работать…'
+  # The image is public. An empty config keeps an old saved login from spoiling the request.
+  mkdir "$w/docker"
+  pulled=0
+  for attempt in 1 2 3; do
+    if DOCKER_CONFIG="$w/docker" docker pull --platform linux/amd64 "$remote"; then pulled=1; break; fi
+    sleep 10
+  done
+  (( pulled )) || { echo 'Образ не скачался. Сайт не изменён, запусти команду ещё раз.'; exit 1; }
+  test "$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$remote")" = "$sha"
+  docker tag "$remote" "$tag"
 fi
 test "$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$tag")" = "$sha"
 docker image inspect -f 'VVVION_LOCAL_IMAGE={{.Id}}' "$tag"
 echo "VVVION_IMAGE_READY=$tag"
 
-[[ $(live_ref) == "$previous" ]] || { echo "Прод поменялся во время сборки. Рабочий контейнер не трогаю."; exit 1; }
+[[ $(live_ref) == "$previous" ]] || { echo "Сайт поменялся, пока скачивался образ. Рабочий контейнер не трогаю."; exit 1; }
 f="$w/local-rollout.sh"
 image=$(docker image inspect -f '{{.Id}}' "$tag")
 cp -- "$w/src/scripts/vps-wave-rollout.sh" "$f"
@@ -178,6 +176,7 @@ probe_id=$(docker run -d --name "$probe" --network none \\
     test -s migrations/0110_circle_presence.sql
     test -s migrations/0111_stickers_podcasts.sql
     test -s migrations/0112_calls.sql
+    test -s migrations/0113_referral_pay.sql
     d=/app/node_modules/@electric-sql/pglite/dist
     out=/app/.output/server/_libs
     mkdir -p "$out"
@@ -356,7 +355,7 @@ fi
 plan=$(curl --noproxy '*' -sS --max-time 15 --resolve vvvion.space:443:127.0.0.1 -o /dev/null -w '%{http_code}' https://vvvion.space/api/app/connect-plan) || plan=000
 if [[ "$plan" == 401 ]]; then echo 'VVVION_DESKTOP_PLAN_OK'; else echo "Адрес подписки для приложения ответил $plan. Пришли эту строку."; fi
 
-if curl --noproxy '*' -fsS --max-time 15 --resolve vvvion.space:443:127.0.0.1 'https://vvvion.space/?lang=ru' -o "$w/start.html" && grep -Fq 'id="landing-ask"' "$w/start.html" && grep -Fq 'id="prices"' "$w/start.html"; then
+if curl --noproxy '*' -fsS --max-time 15 --resolve vvvion.space:443:127.0.0.1 'https://vvvion.space/?lang=ru' -o "$w/start.html" && grep -Fq 'id="landing-ask"' "$w/start.html" && grep -Fq 'id="prices"' "$w/start.html" && grep -Fq 'id="all"' "$w/start.html"; then
   echo 'VVVION_START_PAGE_OK'
 else
   echo 'Новая главная для гостей не подтвердилась. Пришли эту строку.'
