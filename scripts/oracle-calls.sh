@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Build the tested release with the feed for the app and an eye on the files of the disks, update the existing Oracle web service and then the proxy of backend.vvvion.space.
+# Build the tested release with calls between people, the photo editor and the account of the app, update the existing Oracle web service and then the proxy of backend.vvvion.space.
 set -Eeuo pipefail
 [[ $EUID == 0 && $(hostname -s) == vvvion-amd-micro && $(uname -m) == x86_64 && $# == 0 ]] ||
   { echo 'Запусти на VPS сайта от root, без аргументов.'; exit 1; }
 umask 077
-expected_release=3c188096948460bf876296d8c08750e4ba6f176b
+expected_release=7a246491a4d03a7c35a0947d49ad1bd90a20cba9
 # Releases this one was built on top of. Anything else is newer or unknown and is never overwritten.
 known=(
   7249b7955c9f109dec1924d235de6158d0b199f8
@@ -28,6 +28,7 @@ known=(
   cc9639deea9f38b30a5ba051a1d1573587ba5b54
   2e17283902ffdd39eaac769e62473a4dae1b020e
   6f2cb194f2282c7db75039a94b3a3d46521d98be
+  3c188096948460bf876296d8c08750e4ba6f176b
 )
 live_ref() {
   curl --noproxy '*' -fsS --max-time 15 --resolve vvvion.space:443:127.0.0.1 https://vvvion.space/api/health |
@@ -176,6 +177,7 @@ probe_id=$(docker run -d --name "$probe" --network none \\
     test -s migrations/0109_kept_artifacts.sql
     test -s migrations/0110_circle_presence.sql
     test -s migrations/0111_stickers_podcasts.sql
+    test -s migrations/0112_calls.sql
     d=/app/node_modules/@electric-sql/pglite/dist
     out=/app/.output/server/_libs
     mkdir -p "$out"
@@ -374,8 +376,11 @@ if bash "$w/src/scripts/vps-mobile-backend-caddy.sh" "$sha"; then
   stories=$(api https://backend.vvvion.space/api/mobile/v1/circle/stories)
   story=$(api 'https://backend.vvvion.space/api/mobile/v1/circle/story?id=00000000-0000-4000-8000-000000000000')
   wall=$(api https://backend.vvvion.space/api/mobile/v1/circle/wall)
-  if [[ "$rooms $chats $options $stories $story $wall" == '401 401 401 401 401 401' ]]; then mobile_ok=1; echo 'VVVION_APP_CHATS_OK'; else
-    echo "Чаты приложения ответили $rooms, $chats, $options, $stories, $story и $wall вместо 401. Пришли эту строку."
+  account=$(api https://backend.vvvion.space/api/mobile/v1/account)
+  calls=$(api https://backend.vvvion.space/api/mobile/v1/calls)
+  login=$(api https://backend.vvvion.space/api/mobile/v1/login)
+  if [[ "$rooms $chats $options $stories $story $wall $account $calls $login" == '401 401 401 401 401 401 401 401 200' ]]; then mobile_ok=1; echo 'VVVION_APP_CHATS_OK'; else
+    echo "Чаты приложения ответили $rooms, $chats, $options, $stories, $story, $wall, $account, $calls и $login вместо 401 (последнее 200). Пришли эту строку."
   fi
 else
   echo 'Сайт обновлён, но адрес приложения остался прежним. Пришли вывод выше.'
