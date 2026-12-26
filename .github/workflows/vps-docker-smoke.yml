@@ -54,7 +54,7 @@ jobs:
           done
           echo 'VVVion did not become ready with PostgreSQL' >&2
           exit 1
-      - name: Publish the verified image to the private VPS preview package
+      - name: Publish the verified image for the server
         if: github.event_name == 'push' && github.ref == 'refs/heads/fix/vps-docker-runtime'
         shell: bash
         env:
@@ -64,11 +64,15 @@ jobs:
           export DOCKER_CONFIG
           DOCKER_CONFIG="$(mktemp -d)"
           trap 'rm -rf "$DOCKER_CONFIG"' EXIT
-          tag="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/vvvion-vps-preview-20261205:sha-${GITHUB_SHA}"
+          image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/vvvion-web"
           printf '%s\n' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          docker tag vvvion-smoke "$tag"
-          docker push "$tag"
-          docker image inspect --format '{{index .RepoDigests 0}}' "$tag" >>"$GITHUB_STEP_SUMMARY"
+          docker tag vvvion-smoke "$image:sha-${GITHUB_SHA}"
+          docker push "$image:sha-${GITHUB_SHA}"
+          digest=$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' vvvion-smoke | grep -F "$image@" | head -n 1)
+          echo "::notice title=image::$digest $(docker image inspect --format '{{.Size}}' vvvion-smoke)"
+          # The server has no key for GitHub: it must be able to take the image as anyone can.
+          docker logout ghcr.io
+          if docker manifest inspect "$digest" >/dev/null; then echo '::notice title=anonymous::yes'; else echo '::warning title=anonymous::The package is private. Open its settings and make it public.'; fi
       - name: Show disposable containers on failure
         if: failure()
         run: |
