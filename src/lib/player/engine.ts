@@ -4,6 +4,7 @@
  * Without effects the element plays the file as it is, nothing touches the sound. The Web Audio
  * graph is built only when a listener turns the equaliser or the even loudness on.
  */
+import { stationOf } from "@/lib/radio/stations";
 import { EQ_FREQUENCIES, eqGains, type EqPreset } from "./eq";
 
 export type BufferSpan = { start: number; end: number };
@@ -20,6 +21,9 @@ type Deck = { node: HTMLAudioElement; src: string; source?: MediaElementAudioSou
 type Graph = { context: AudioContext; bands: BiquadFilterNode[]; preamp: GainNode; levelIn: GainNode; level: DynamicsCompressorNode; limiter: DynamicsCompressorNode };
 
 let decks: [Deck, Deck] | null = null;
+/** Radio plays through an element of its own: a station may send no CORS headers, and then the effects graph would only give silence. */
+let radio: Deck | null = null;
+let onAir = false;
 let active = 0;
 let wanted = false;
 let startAt = 0;
@@ -50,18 +54,18 @@ export function setNext(fn: () => NextTrack) { nextOf = fn; }
 
 function build(): [Deck, Deck] {
   if (decks) return decks;
-  const make = (): Deck => {
+  const make = (live = false): Deck => {
     const node = document.createElement("audio");
-    node.preload = "auto";
+    node.preload = live ? "none" : "auto";
     // Same-origin files keep their cookies; a disk with its own domain answers with CORS headers.
-    node.crossOrigin = "anonymous";
+    if (!live) node.crossOrigin = "anonymous";
     node.setAttribute("playsinline", "");
     node.setAttribute("aria-hidden", "true");
     node.dataset.vvPlayer = "";
     node.hidden = true;
     document.body?.appendChild(node);
     const deck: Deck = { node, src: "" };
-    const mine = () => decks?.[active] === deck;
+    const mine = () => current() === deck;
     for (const type of ["play", "playing", "pause", "loadedmetadata", "durationchange", "progress", "seeked", "ratechange"]) {
       node.addEventListener(type, () => { if (mine()) { if (type === "playing") { tries = 0; watchStall(); } emit("change"); } });
     }
@@ -73,11 +77,12 @@ function build(): [Deck, Deck] {
     return deck;
   };
   decks = [make(), make()];
+  radio = make(true);
   return decks;
 }
 
-const current = () => decks?.[active] ?? null;
-const spare = () => decks?.[1 - active] ?? null;
+const current = () => (onAir ? radio : decks?.[active] ?? null);
+const spare = () => (onAir ? null : decks?.[1 - active] ?? null);
 
 function forget(deck: Deck) {
   deck.src = "";
@@ -89,10 +94,10 @@ function forget(deck: Deck) {
 function load(deck: Deck, src: string, address = src) {
   deck.src = src;
   deck.node.src = address;
-  deck.node.playbackRate = rate;
-  deck.node.defaultPlaybackRate = rate;
+  deck.node.playbackRate = deck === radio ? 1 : rate;
+  deck.node.defaultPlaybackRate = deck === radio ? 1 : rate;
   setLevel(deck, 1);
-  deck.node.load();
+  if (deck !== radio) deck.node.load();
 }
 
 function setLevel(deck: Deck, level: number) {
@@ -167,6 +172,13 @@ function through(src: string) {
 function reload() {
   const deck = current();
   if (!deck?.src) return;
+  if (deck === radio) {
+    // A live stream has no place to go back to: the next address of the station, from this very moment.
+    const streams = stationOf(deck.src)?.streams ?? [deck.src];
+    load(deck, deck.src, streams[tries % streams.length]);
+    if (wanted) start();
+    return;
+  }
   startAt = deck.node.currentTime || startAt;
   load(deck, deck.src, tries > 0 ? through(deck.src) : deck.src);
   if (wanted) start();
@@ -175,7 +187,7 @@ function reload() {
 function broken() {
   const deck = current();
   if (!deck?.src || retryTimer) return;
-  startAt = deck.node.currentTime || startAt;
+  startAt = deck === radio ? 0 : deck.node.currentTime || startAt;
   window.clearTimeout(stallTimer);
   if (navigator.onLine === false) {
     emit("waiting");
@@ -183,7 +195,7 @@ function broken() {
     return;
   }
   // A file of a wrong format fails the same way every time, one more try is enough for it.
-  const limit = deck.node.error?.code === 3 ? 1 : RETRY_MS.length;
+  const limit = deck !== radio && deck.node.error?.code === 3 ? 1 : RETRY_MS.length;
   if (tries >= limit) { tries = 0; emit("failed"); return; }
   const wait = RETRY_MS[tries] ?? 0;
   tries += 1;
@@ -269,6 +281,8 @@ function swap(overlap: number) {
 function finished() {
   window.clearTimeout(handover);
   handover = 0;
+  // A station never ends, it is the connection that did.
+  if (onAir) { broken(); return; }
   emit("ended");
 }
 
@@ -280,6 +294,18 @@ export function enginePlay(src: string, options: { autoplay?: boolean; at?: numb
   tries = 0;
   wanted = options.autoplay !== false;
   startAt = options.at ?? 0;
+  const live = stationOf(src) !== undefined;
+  if (live !== onAir) {
+    for (const deck of live ? pair : [radio]) if (deck?.src) forget(deck);
+    onAir = live;
+  }
+  if (live && radio) {
+    startAt = 0;
+    load(radio, src);
+    if (wanted) start();
+    emit("change");
+    return;
+  }
   const other = spare();
   if (other?.src === src && other.node.readyState > 0) {
     const old = pair[active]!;
@@ -302,7 +328,7 @@ export function enginePlay(src: string, options: { autoplay?: boolean; at?: numb
 export function engineResume() {
   wanted = true;
   const deck = current();
-  if (deck?.src && deck.node.error) { tries = 0; reload(); return; }
+  if (deck?.src && (deck.node.error || (deck === radio && !deck.node.getAttribute("src")))) { tries = 0; reload(); emit("change"); return; }
   if (deck?.node.ended) deck.node.currentTime = 0;
   start();
   emit("change");
@@ -316,7 +342,10 @@ export function enginePause() {
   window.clearTimeout(stallTimer);
   handover = retryTimer = stallTimer = 0;
   dropGesture();
-  current()?.node.pause();
+  const paused = current();
+  paused?.node.pause();
+  // A paused station would go on downloading and would come back with old sound.
+  if (paused && paused === radio) { radio.node.removeAttribute("src"); radio.node.load(); }
   emit("change");
 }
 
@@ -327,19 +356,19 @@ export function engineStop() {
   dropGesture();
   startAt = 0;
   tries = 0;
-  for (const deck of decks) if (deck.src) forget(deck);
+  for (const deck of [...decks, radio]) if (deck?.src) forget(deck);
   emit("change");
 }
 
 export const enginePlaying = () => { const node = current()?.node; return Boolean(node && current()?.src && !node.paused && !node.ended); };
 export const engineWanted = () => wanted;
 export const engineBuffering = () => { const node = current()?.node; return Boolean(wanted && node && current()?.src && (node.readyState < 3 || node.error || retryTimer)); };
-export const engineTime = () => { const node = current()?.node; if (!node) return 0; return startAt > 0.05 ? startAt : Number.isFinite(node.currentTime) ? node.currentTime : 0; };
+export const engineTime = () => { const node = current()?.node; if (!node || onAir) return 0; return startAt > 0.05 ? startAt : Number.isFinite(node.currentTime) ? node.currentTime : 0; };
 export const engineLength = () => { const value = current()?.node.duration ?? 0; return Number.isFinite(value) ? value : 0; };
 
 export function engineSeek(seconds: number) {
   const deck = current();
-  if (!deck?.src || !Number.isFinite(seconds)) return;
+  if (!deck?.src || deck === radio || !Number.isFinite(seconds)) return;
   window.clearTimeout(handover);
   handover = 0;
   if (deck.node.readyState > 0) { startAt = 0; try { deck.node.currentTime = Math.max(0, seconds); } catch { startAt = seconds; } }
@@ -361,7 +390,7 @@ export function engineRate(value: number) {
 
 export function engineVolume(value: number) {
   volume = Math.min(1, Math.max(0, value));
-  if (!fading) for (const deck of decks ?? []) setLevel(deck, 1);
+  if (!fading) for (const deck of [...(decks ?? []), ...(radio ? [radio] : [])]) setLevel(deck, 1);
   emit("change");
 }
 

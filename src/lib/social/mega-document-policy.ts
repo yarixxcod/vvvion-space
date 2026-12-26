@@ -1,4 +1,5 @@
 import { TONES_ORIGIN } from "../notification-tones.ts";
+import { RADIO_HOSTS } from "../radio/stations.ts";
 import { agentPortOk } from "./mega-plan.ts";
 
 export function megaDocumentPolicy(nodes: readonly { domain: string; port: number }[]): string {
@@ -17,7 +18,7 @@ export function megaDocumentPolicy(nodes: readonly { domain: string; port: numbe
     "style-src 'self' 'unsafe-inline'",
     "font-src 'self' data:",
     "img-src 'self' data: blob: https:",
-    `media-src 'self' blob: data:${extra}`,
+    `media-src 'self' blob: data: ${RADIO_HOSTS.join(" ")}${extra}`,
     `connect-src 'self' https://speed.cloudflare.com ${TONES_ORIGIN}${extra}`,
     "worker-src 'self' blob:",
     "report-uri /api/security/csp-report",

@@ -15,6 +15,7 @@ import {
   canFade, clearUpcoming, closePlayer, cycleRepeat, describeTrack, goNext, goPrev, jumpTo, moveTrack, playerBuffered, playerLength, playerPosition, removeTrack, seekTo,
   setMode, setPanel, setSleep, setSound, soundTools, togglePlay, toggleShuffle, type Deck, type Track,
 } from "@/lib/player/store";
+import { isLive } from "@/lib/radio/stations";
 import { MusicLists } from "./music-lists";
 import "./music-player.css";
 
@@ -260,7 +261,9 @@ export default function MusicPlayer({ deck }: { deck: Deck }) {
   const root = useRef<HTMLDivElement>(null);
   const { shift, bind } = useSwipe();
   const [wide, setWide] = useState(() => window.matchMedia("(min-width: 960px)").matches);
-  const panel = wide && deck.panel === "cover" ? "queue" : deck.panel;
+  const live = isLive(track.src);
+  const picked = live && deck.panel === "lyrics" ? "cover" : deck.panel;
+  const panel = wide && picked === "cover" ? "queue" : picked;
   const facts = [track.album, track.genre, musicBits(track, 0)].filter(Boolean).join(" · ");
   const song = songOf(track);
 
@@ -308,15 +311,15 @@ export default function MusicPlayer({ deck }: { deck: Deck }) {
           <div className="vv-player-name">
             <div>
               <h2>{track.title}</h2>
-              <p>{track.artist ? <ArtistNames name={track.artist} className="vv-player-artist" /> : tx({ ru: "Неизвестный исполнитель", en: "Unknown artist", kk: "Белгісіз орындаушы" })}</p>
+              <p>{live ? track.artist : track.artist ? <ArtistNames name={track.artist} className="vv-player-artist" /> : tx({ ru: "Неизвестный исполнитель", en: "Unknown artist", kk: "Белгісіз орындаушы" })}</p>
               {facts && (wide || panel === "cover") ? <small>{facts}</small> : null}
             </div>
             <LikeButton track={track} className="press vv-player-icon" />
             {song ? <button type="button" className="press vv-player-icon" aria-label={tx({ ru: "Добавить в плейлист", en: "Add to a playlist", kk: "Плейлистке қосу" })} onClick={() => askPlaylist([song])}><ListPlus aria-hidden /></button> : null}
           </div>
-          {deck.trouble ? <p className="vv-player-trouble" role="alert">{tx({ ru: "Трек не загрузился. Нажмите «Слушать», чтобы попробовать ещё раз.", en: "The track did not load. Press Play to try again.", kk: "Трек жүктелмеді. Қайталау үшін «Тыңдау» түймесін басыңыз." })}</p> : null}
-          <Seek key={track.key} deck={deck} />
-          <div className="vv-player-keys">
+          {deck.trouble ? <p className="vv-player-trouble" role="alert">{live ? tx({ ru: "Станция сейчас не отвечает. Попробуйте ещё раз или выберите другую.", en: "The station does not answer now. Try again or pick another.", kk: "Станция қазір жауап бермейді. Қайталаңыз не басқасын таңдаңыз." }) : tx({ ru: "Трек не загрузился. Нажмите «Слушать», чтобы попробовать ещё раз.", en: "The track did not load. Press Play to try again.", kk: "Трек жүктелмеді. Қайталау үшін «Тыңдау» түймесін басыңыз." })}</p> : null}
+          {live ? <p className="vv-player-live" data-on={deck.playing && !deck.waiting ? "" : undefined}><i aria-hidden />{deck.waiting ? tx({ ru: "Подключаемся…", en: "Connecting…", kk: "Қосылып жатырмыз…" }) : deck.playing ? tx({ ru: "В эфире", en: "Live", kk: "Эфирде" }) : tx({ ru: "Эфир на паузе", en: "Paused", kk: "Эфир кідіртілді" })}</p> : <Seek key={track.key} deck={deck} />}
+          <div className="vv-player-keys" data-live={live ? "" : undefined}>
             <button type="button" className="press" aria-label={tx({ ru: "Перемешать", en: "Shuffle", kk: "Араластыру" })} aria-pressed={deck.shuffle} onClick={toggleShuffle}><Shuffle aria-hidden /></button>
             <button type="button" className="press" aria-label={tx({ ru: "Назад", en: "Previous", kk: "Алдыңғы" })} onClick={goPrev}><SkipBack aria-hidden /></button>
             <button type="button" className="press vv-player-main" data-vv-play aria-busy={deck.waiting} aria-label={deck.playing ? tx({ ru: "Пауза", en: "Pause", kk: "Кідірту" }) : tx({ ru: "Слушать", en: "Play", kk: "Тыңдау" })} onClick={togglePlay}>
@@ -328,7 +331,7 @@ export default function MusicPlayer({ deck }: { deck: Deck }) {
               {deck.repeat === "one" ? <Repeat1 aria-hidden /> : <Repeat aria-hidden />}</button>
           </div>
           <nav className="vv-player-tools">
-            {tool("lyrics", tx({ ru: "Текст песни", en: "Lyrics", kk: "Ән мәтіні" }), Captions)}
+            {live ? null : tool("lyrics", tx({ ru: "Текст песни", en: "Lyrics", kk: "Ән мәтіні" }), Captions)}
             {tool("queue", tx({ ru: "Очередь", en: "Queue", kk: "Кезек" }), ListMusic)}
             {tool("lists", tx({ ru: "Плейлисты", en: "Playlists", kk: "Плейлисттер" }), Library)}
             {tool("sound", deck.sleep ? tx({ ru: "Звук, таймер сна включён", en: "Sound, sleep timer is on", kk: "Дыбыс, ұйқы таймері қосулы" }) : tx({ ru: "Звук и таймер сна", en: "Sound and sleep timer", kk: "Дыбыс және ұйқы таймері" }), deck.sleep ? Moon : SlidersHorizontal)}

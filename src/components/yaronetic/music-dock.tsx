@@ -9,6 +9,7 @@ import { useMusicLists } from "@/lib/music/lists-client";
 import { musicBits } from "@/lib/music/tags";
 import { nativeState } from "@/lib/player/native";
 import { bootPlayer, closePlayer, EMPTY_DECK, goNext, goPrev, openAlbum, playerLength, playerPosition, readDeck, resumeNativeQueue, setMode, subscribeDeck, togglePlay, type Deck } from "@/lib/player/store";
+import { isLive } from "@/lib/radio/stations";
 import { cn } from "@/lib/utils";
 import "./music-player.css";
 
@@ -114,7 +115,7 @@ export function MusicDock() {
         <span className="ml-1 min-w-0 flex-1">
           <button type="button" className="press block max-w-full truncate text-left text-sm" onClick={() => setMode("full")}>{track.title}</button>
           <span className="block truncate text-xs leading-snug text-faint">
-            {deck.trouble ? tx({ ru: "Не загрузился", en: "Did not load", kk: "Жүктелмеді" }) : track.artist ? <ArtistNames name={track.artist} className="text-faint" /> : tx({ ru: "Музыка", en: "Music", kk: "Музыка" })}
+            {deck.trouble ? tx({ ru: "Не загрузился", en: "Did not load", kk: "Жүктелмеді" }) : isLive(track.src) ? `${tx({ ru: "Эфир", en: "Live", kk: "Эфир" })} · ${track.artist}` : track.artist ? <ArtistNames name={track.artist} className="text-faint" /> : tx({ ru: "Музыка", en: "Music", kk: "Музыка" })}
           </span>
         </span>
         <button type="button" className={`${round} text-muted max-[419px]:hidden`} aria-label={tx({ ru: "Назад", en: "Previous", kk: "Алдыңғы" })} onClick={goPrev}><SkipBack className="size-4 fill-current" aria-hidden /></button>

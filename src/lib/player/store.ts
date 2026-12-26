@@ -13,6 +13,7 @@ import {
   nativePlaying, nativePosition, nativePrev, nativeRemove, nativeRepeat, nativeSeek, nativeShuffle, nativeSound, nativeSpeed, nativeState, nativeStop, nativeTools,
   nativeWatch, type NativePlayerState,
 } from "./native";
+import { isLive, stationCover, stationOf } from "@/lib/radio/stations";
 import { following, moved, movedIndex, shiftedIn, shiftedOut, shuffled, type RepeatMode } from "./queue";
 
 export type { BufferSpan, RepeatMode };
@@ -66,8 +67,10 @@ const painted = (track: Track, info: TrackInfo): Track => ({
   ...track, title: info.title || baseName(track.file), artist: info.artist, album: info.album, genre: info.genre, cover: info.cover, tint: info.tint,
   bitrate: info.bitrate, sampleRate: info.sampleRate, bits: info.bits, known: true,
 });
-const songOf = (item: Song): Track => ({ ...blank(item.src, item.name, item.title, item.artist), ...(item.title ? { cover: item.cover ?? null, known: true } : {}) });
-const mayStay = (src: string) => src.startsWith("/api/") || src.startsWith("/sounds/");
+/** A station as a track of the queue. */
+const stationTrack = (track: Track): Track => { const station = stationOf(track.src); return station ? { ...track, cover: stationCover(station), tint: station.tint[1], known: true } : track; };
+const songOf = (item: Song): Track => ({ ...blank(item.src, item.name, item.title, item.artist), tint: stationOf(item.src)?.tint[1] ?? "", ...(item.title ? { cover: item.cover ?? null, known: true } : {}) });
+const mayStay = (src: string) => src.startsWith("/api/") || src.startsWith("/sounds/") || isLive(src);
 
 const playingNow = () => (nativeOwns() ? nativePlaying() : enginePlaying() || (engineWanted() && engineBuffering()));
 const waitingNow = () => (nativeOwns() ? nativeState()?.buffering === true : engineBuffering());
@@ -409,7 +412,8 @@ function ended() {
 
 function failed() {
   failures += 1;
-  const to = nextIndex(true);
+  // Someone who chose a station wants that station, not the next one.
+  const to = isLive(queue[index]?.src ?? "") ? -1 : nextIndex(true);
   if (to < 0 || to === index || failures >= Math.min(5, queue.length)) { trouble = true; failures = 0; enginePause(); emit(); return; }
   step(to);
   begin();
@@ -454,7 +458,7 @@ function readSaved(): { state: Saved; tracks: Track[]; sameVisit: boolean } | nu
     const text = (value: unknown) => (typeof value === "string" ? value : "");
     const tracks = (state.items as Record<string, unknown>[])
       .filter((item) => item && typeof item === "object" && mayStay(text(item.src)) && typeof item.file === "string")
-      .slice(0, MAX_SAVED).map((item) => blank(text(item.src), text(item.file), text(item.title), text(item.artist)));
+      .slice(0, MAX_SAVED).map((item) => stationTrack(blank(text(item.src), text(item.file), text(item.title), text(item.artist))));
     return tracks.length ? { state, tracks, sameVisit } : null;
   } catch {
     return null;
@@ -462,7 +466,7 @@ function readSaved(): { state: Saved; tracks: Track[]; sameVisit: boolean } | nu
 }
 
 function lone(live: NativePlayerState): Track {
-  return { ...blank(live.url || live.id, live.title || "", live.title, live.artist), album: live.album };
+  return stationTrack({ ...blank(live.url || live.id, live.title || "", live.title, live.artist), album: live.album });
 }
 
 function restore() {

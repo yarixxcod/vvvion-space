@@ -1,4 +1,5 @@
 import { appHas, isApp } from "@/lib/app-bridge";
+import { isLive } from "@/lib/radio/stations";
 
 export type NativePlayerState = {
   event: "queue" | "track" | "play" | "pause" | "buffering" | "ready" | "seek" | "progress" | "ended" | "error" | "stop" | "sync" | "state";
@@ -31,7 +32,8 @@ type Item = { src: string; file: string; title: string; artist: string; album: s
 
 export const nativeSupported = () => isApp() && appHas("nativePlayer");
 
-export const nativePlayable = (src: string) => src.startsWith("/api/") || src.startsWith("https://");
+/** Radio needs app 4.3.0: older ones would keep the stream in the cache of music and play its old beginning. */
+export const nativePlayable = (src: string) => src.startsWith("/api/") || (src.startsWith("https://") && (!isLive(src) || appHas("radio")));
 
 let owns = false;
 let last: NativePlayerState | null = null;

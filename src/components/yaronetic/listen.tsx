@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
-import { Heart, Headphones, ListMusic, Pause, Play, Plus, Podcast, Search, Sparkles, Trash2 } from "lucide-react";
+import { Heart, Headphones, ListMusic, Pause, Play, Plus, Podcast, Radio, Search, Sparkles, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { HoldSheet } from "@/components/yaronetic/hold-sheet";
 import { LoaderMark, PageLoader } from "@/components/yaronetic/page-loader";
@@ -12,6 +12,7 @@ import type { MusicList } from "@/lib/music/list-core";
 import { EMPTY_DECK, openAlbum, readDeck, seekTo, setMode, subscribeDeck, togglePlay, type Song } from "@/lib/player/store";
 import { addPodcast, digestEpisode, dropPodcast, listEpisodes, myPodcasts, searchPodcasts } from "@/lib/podcasts/podcasts";
 import type { EpisodeRow, FoundPodcast, PodcastRow } from "@/lib/podcasts/podcast-core";
+import { isLive, STATIONS, stationCover, type Station } from "@/lib/radio/stations";
 import { uiLocale } from "@/lib/ui-format";
 
 type Shelf = { podcasts: PodcastRow[]; episodes: EpisodeRow[] };
@@ -34,7 +35,7 @@ export function Listen() {
   const deck = useSyncExternalStore(subscribeDeck, readDeck, () => EMPTY_DECK);
   const [shelf, setShelf] = useState<Shelf | null>(null);
   const [failed, setFailed] = useState(false);
-  const [part, setPart] = useState<"all" | "music" | "podcasts">("all");
+  const [part, setPart] = useState<"all" | "radio" | "music" | "podcasts">("all");
   const [adding, setAdding] = useState(false);
   const [podcast, setPodcast] = useState<PodcastRow | null>(null);
   const [about, setAbout] = useState<EpisodeRow | null>(null);
@@ -54,6 +55,13 @@ export function Listen() {
     openAlbum(rows.map(songOf), rows.indexOf(episode), at);
     setMode("mini");
   }
+  const words = lang === "en" ? "en" : lang === "kk" ? "kk" : "ru";
+  function tune(station: Station) {
+    if (deck.track?.src === station.streams[0]) { togglePlay(); return; }
+    openAlbum(STATIONS.map((item) => ({ src: item.streams[0]!, name: item.name, title: item.name, artist: item.about[words], cover: stationCover(item) })), STATIONS.indexOf(station));
+    setMode("mini");
+  }
+  const onAir = deck.track && isLive(deck.track.src) ? deck.track.src : "";
   const episodeRow = (rows: EpisodeRow[]) => (episode: EpisodeRow) => {
     const on = deck.track?.src === srcOf(episode);
     return <div key={episode.id} className="ls-ep">
@@ -67,30 +75,42 @@ export function Listen() {
   };
 
   if (!shelf && !failed) return <PageLoader fill />;
-  const nothing = !lists.length && !shelf?.podcasts.length;
+  const nothing = part === "all" && !lists.length && !shelf?.podcasts.length;
   return (
     <div className="h-full overflow-y-auto px-4 pt-3 pb-10">
       <div className="ls">
         <div className="ls-head">
-          <div><h3>{tx({ ru: "Слушальня", en: "Audio", kk: "Аудио" })}</h3><p>{tx({ ru: "Ваши плейлисты и подкасты", en: "Your playlists and podcasts", kk: "Плейлистеріңіз бен подкасттарыңыз" })}</p></div>
+          <div><h3>{tx({ ru: "Слушальня", en: "Audio", kk: "Аудио" })}</h3><p>{tx({ ru: "Радио, ваши плейлисты и подкасты", en: "Radio, your playlists and podcasts", kk: "Радио, плейлистеріңіз бен подкасттарыңыз" })}</p></div>
           <button type="button" className="press ls-add" onClick={() => setAdding(true)}><Plus aria-hidden />{tx({ ru: "Подкаст", en: "Podcast", kk: "Подкаст" })}</button>
         </div>
-        {lists.length && shelf?.podcasts.length ? <div className="lz-chips" style={{ margin: 0 }} role="group" aria-label={tx({ ru: "Что показать", en: "What to show", kk: "Не көрсету" })}>
-          {([["all", tx({ ru: "Всё", en: "All", kk: "Бәрі" })], ["music", tx({ ru: "Музыка", en: "Music", kk: "Музыка" })], ["podcasts", tx({ ru: "Подкасты", en: "Podcasts", kk: "Подкасттар" })]] as const).map(([id, label]) =>
+        {lists.length || shelf?.podcasts.length ? <div className="lz-chips" style={{ margin: 0 }} role="group" aria-label={tx({ ru: "Что показать", en: "What to show", kk: "Не көрсету" })}>
+          {([["all", tx({ ru: "Всё", en: "All", kk: "Бәрі" })], ["radio", tx({ ru: "Радио", en: "Radio", kk: "Радио" })], ...(lists.length ? [["music", tx({ ru: "Музыка", en: "Music", kk: "Музыка" })] as const] : []), ...(shelf?.podcasts.length ? [["podcasts", tx({ ru: "Подкасты", en: "Podcasts", kk: "Подкасттар" })] as const] : [])] as const).map(([id, label]) =>
             <button key={id} type="button" className="press" aria-pressed={part === id} onClick={() => setPart(id)}>{label}</button>)}
         </div> : null}
+        {part === "all" || part === "radio" ? <section className="ls-radio" aria-label={tx({ ru: "Радио", en: "Radio", kk: "Радио" })}>
+          <h4>{tx({ ru: "Прямой эфир", en: "On air", kk: "Тікелей эфир" })}</h4>
+          <div className={part === "radio" ? "ls-grid" : "ls-row"} data-no-swipe={part === "radio" ? undefined : ""}>{STATIONS.map((station) => {
+            const on = onAir === station.streams[0];
+            return <button key={station.id} type="button" className="press ls-card ls-station" aria-pressed={on} onClick={() => tune(station)}
+              aria-label={`${on && deck.playing ? tx({ ru: "Пауза", en: "Pause", kk: "Кідірту" }) : tx({ ru: "Слушать", en: "Play", kk: "Тыңдау" })}: ${station.name}, ${station.about[words]}`}>
+              <span className="ls-art" style={{ backgroundImage: `linear-gradient(145deg, ${station.tint[0]}, ${station.tint[1]})` }}><em aria-hidden>{station.mark}</em>
+                <i aria-hidden>{on && deck.waiting ? <Spinner /> : on && deck.playing ? <span className="ls-wave"><s /><s /><s /></span> : on ? <Play /> : <Radio />}</i></span>
+              <b>{station.name}</b><small>{station.about[words]}</small></button>;
+          })}</div>
+          {deck.trouble && onAir ? <p className="ls-note" role="alert">{tx({ ru: "Станция сейчас не отвечает. Попробуйте другую.", en: "The station does not answer now. Try another.", kk: "Станция қазір жауап бермейді. Басқасын таңдаңыз." })}</p> : null}
+        </section> : null}
         {failed ? <SectionUnavailable retry={load} /> : null}
         {nothing && !failed ? <div className="ls-empty">
-          <Headphones className="size-7 text-accent" aria-hidden /><strong>{tx({ ru: "Пока тихо", en: "Quiet for now", kk: "Әзірге тыныш" })}</strong>
+          <Headphones className="size-7 text-accent" aria-hidden /><strong>{tx({ ru: "Своё сюда", en: "Add your own", kk: "Өзіңіздікін қосыңыз" })}</strong>
           <p>{tx({ ru: "Добавьте подкаст по названию или ссылке RSS. Музыка появится, когда вы отметите трек сердцем или соберёте плейлист в плеере.", en: "Add a podcast by name or RSS link. Music appears once you like a track or make a playlist in the player.", kk: "Подкастты атауымен не RSS сілтемесімен қосыңыз. Плеерде тректі ұнатсаңыз не плейлист құрсаңыз, музыка осында шығады." })}</p>
           <button type="button" className="press ls-main" onClick={() => setAdding(true)}><Plus aria-hidden />{tx({ ru: "Найти подкаст", en: "Find a podcast", kk: "Подкаст табу" })}</button>
         </div> : null}
-        {lists.length && part !== "podcasts" ? <>
+        {lists.length && (part === "all" || part === "music") ? <>
           <h4>{tx({ ru: "Музыка", en: "Music", kk: "Музыка" })}</h4>
           <div className="ls-row" data-no-swipe>{lists.map((list) => <button key={list.id} type="button" className="press ls-card" onClick={() => void playList(list)}>
             <Art icon={list.kind === "liked" ? Heart : ListMusic} /><b>{nameOf(list)}</b><small>{tx({ ru: `Треков: ${list.count}`, en: `Tracks: ${list.count}`, kk: `Трек: ${list.count}` })}</small></button>)}</div>
         </> : null}
-        {shelf?.podcasts.length && part !== "music" ? <>
+        {shelf?.podcasts.length && (part === "all" || part === "podcasts") ? <>
           <h4>{tx({ ru: "Мои подкасты", en: "My podcasts", kk: "Подкасттарым" })}</h4>
           <div className="ls-row" data-no-swipe>{shelf.podcasts.map((row) => <button key={row.id} type="button" className="press ls-card" onClick={() => setPodcast(row)}>
             <Art image={row.image} /><b>{row.title}</b><small>{tx({ ru: `Выпусков: ${row.episodes}`, en: `Episodes: ${row.episodes}`, kk: `Шығарылым: ${row.episodes}` })}</small></button>)}</div>

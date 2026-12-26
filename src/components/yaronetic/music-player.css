@@ -131,3 +131,9 @@
 @media (prefers-reduced-motion: reduce) {
   .vv-player-cover, .vv-player-art > span, .vv-mini-line > span, .vv-lyrics > button { transition: none !important; }
 }
+
+.vv-player-live { display: flex; align-items: center; justify-content: center; gap: .5rem; min-block-size: 3.25rem; font-size: .9375rem; font-weight: 600; opacity: .8; }
+.vv-player-live i { inline-size: .6rem; block-size: .6rem; border-radius: 50%; background: currentColor; opacity: .5; }
+.vv-player-live[data-on] { opacity: 1; }
+.vv-player-live[data-on] i { background: #ff4d5e; opacity: 1; box-shadow: 0 0 0 .3rem rgb(255 77 94 / .25); }
+.vv-player-keys[data-live] > :is(:first-child, :last-child) { visibility: hidden; }

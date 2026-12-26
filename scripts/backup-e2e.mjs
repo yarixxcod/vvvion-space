@@ -22,14 +22,16 @@ process.env.VVVION_SCHEDULER = "1";
 
 /** `guard`: whether the check "this is the same machine" sees the real machine. */
 async function load(guard) {
-  const stubs = {
-    "@/lib/security/net-guard": "export const lookupPublic = async (host) => [host];",
-    ...(guard ? {} : { "node:fs/promises": "export const readFile = async () => '';" }),
+  /** Only two things differ from the real site: private addresses are allowed, and the machine may be this very one. */
+  const patch = (code) => {
+    const changes = [['import { lookupPublic } from "@/lib/security/net-guard";', "const lookupPublic = async (host) => [host];"], ...(guard ? [] : [['readFile("/proc/sys/kernel/random/boot_id", "utf8")', 'Promise.resolve("")']])];
+    for (const [from, to] of changes) { assert.ok(code.includes(from), from); code = code.replace(from, to); }
+    return code;
   };
   const vite = await createVite({
-    root, configFile: false, logLevel: "error", appType: "custom", server: { middlewareMode: true, hmr: false, watch: null }, optimizeDeps: { noDiscovery: true },
+    root, configFile: false, logLevel: "error", appType: "custom", server: { middlewareMode: true, hmr: false, ws: false, watch: null }, optimizeDeps: { noDiscovery: true },
     resolve: { alias: { "@": `${root}/src` } },
-    plugins: [{ name: "stubs", enforce: "pre", resolveId: (id, from) => id in stubs && from?.includes("ssh.server") ? `\0${id}` : null, load: (id) => stubs[id.slice(1)] ?? null }],
+    plugins: [{ name: "patch", enforce: "pre", transform: (code, id) => id.endsWith("/ssh.server.ts") ? patch(code) : null }],
   });
   return { ssh: await vite.ssrLoadModule("/src/lib/backup/ssh.server.ts"), jobs: await vite.ssrLoadModule("/src/lib/backup/jobs.server.ts"), plan: await vite.ssrLoadModule("/src/lib/backup/plan.ts"), copy: await vite.ssrLoadModule("/src/lib/backup/db-copy.ts"), http: await vite.ssrLoadModule("/src/lib/backup/http.server.ts"), close: () => vite.close() };
 }

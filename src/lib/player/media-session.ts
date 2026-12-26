@@ -21,7 +21,7 @@ export function syncMediaSession(track: Track | null, playing: boolean, position
       title: track.title,
       artist: track.artist || "",
       album: track.album || "",
-      artwork: cover ? [{ src: cover, sizes: "512x512", type: /^data:(image\/[a-z]+)/.exec(cover)?.[1] ?? "image/jpeg" }] : [],
+      artwork: cover ? [{ src: cover, sizes: "512x512", type: /^data:(image\/[a-z+]+)/.exec(cover)?.[1] ?? "image/jpeg" }] : [],
     });
   }
   session.playbackState = playing ? "playing" : "paused";
