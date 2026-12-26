@@ -6,7 +6,7 @@ on:
     branches: [feat/calls-settings, feat/native-feed, feat/move-radio-circles, feat/islands, feat/messenger-native, feat/forge-studio, feat/landing-agent, feat/claude-shell, feat/reliability, feat/voice-polish, feat/files-rates-mcp, feat/arena-crypto-releases, feat/oracle-schedule, feat/app-405, feat/player-auth, feat/agent-tasks, feat/agent-bot, feat/agent-docs, feat/desktop-05]
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   smoke:
@@ -72,5 +72,8 @@ jobs:
           done
       - name: Keep the pictures of the calls
         if: always()
-        uses: actions/upload-artifact@v4
-        with: { name: call-shots, path: /tmp/shots, if-no-files-found: ignore, retention-days: 3 }
+        env:
+          PUSH: https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}
+        run: |
+          [ -d /tmp/shots ] && [ -n "$(ls /tmp/shots)" ] || exit 0
+          cd /tmp/shots && git init -q && git add . && git -c user.name=ci -c user.email=ci@vvvion.space commit -qm "$GITHUB_SHA" && git push -qf "$PUSH" HEAD:ci/site-shots
