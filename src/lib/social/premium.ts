@@ -140,13 +140,6 @@ export const getPremium = createServerFn({ method: "GET" })
     return readPremium(context.userId);
   });
 
-export const buyPremium = createServerFn({ method: "POST" })
-  .middleware([authMiddleware])
-  .handler(async ({ context }): Promise<PremiumState> => {
-    await assertActive(context.userId);
-    return purchasePremium(context.userId);
-  });
-
 export const listFaceMarks = createServerFn({ method: "GET" }).handler(async (): Promise<FaceMarks> => {
   const sql = await getSql();
   const admins = await sql<{ user_id: string }>`select user_id from members where role = 'admin' limit 40`;

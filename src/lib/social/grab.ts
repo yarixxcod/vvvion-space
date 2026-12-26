@@ -420,8 +420,3 @@ export async function runGrab(userId: string, raw: string, onProgress?: (tick: G
     clipFail(502, "Файл не скачался");
   }
 }
-
-export const saveGrab = createServerFn({ method: "POST" })
-  .middleware([authMiddleware])
-  .validator(cleanUrl)
-  .handler(async ({ context, data }): Promise<Grabbed[]> => runGrab(context.userId, data));

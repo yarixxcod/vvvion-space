@@ -18,7 +18,6 @@ const guest = new Map(Object.entries({
   "lib/social/admin.ts:listModels": "Public redacted catalog.",
   "lib/social/admin.ts:listImageModels": "Public redacted image catalog.",
   "lib/social/checkin.ts:claimCheckinLink": "Verified expiring claim capability and CAPTCHA.",
-  "lib/social/disk.fn.ts:readSharedDisk": "Shared file capability.",
   "lib/social/disk.fn.ts:readPublicDisk": "Explicitly public files only.",
   "lib/social/feed.ts:readSharedPost": "Published post capability.",
   "lib/social/mega.ts:readPublicMega": "Explicitly public files only.",

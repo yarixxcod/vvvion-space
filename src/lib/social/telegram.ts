@@ -13,14 +13,6 @@ export type TelegramLinkState = {
 
 const TOKEN_RE = /^\d{5,16}:[A-Za-z0-9_-]{20,90}$/;
 
-export const getTelegramBot = createServerFn({ method: "GET" })
-  .middleware([authMiddleware])
-  .handler(async ({ context }): Promise<TelegramBotState> => {
-    await assertAdmin(context.userId);
-    const { readBotPublic } = await import("@/lib/social/telegram.server");
-    return readBotPublic();
-  });
-
 export const saveTelegramBot = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: unknown) => {

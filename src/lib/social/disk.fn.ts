@@ -133,30 +133,6 @@ export const dropDiskShare = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
-export const readSharedDisk = createServerFn({ method: "GET" })
-  .validator((input: unknown) => {
-    const token = typeof input === "string" ? input : "";
-    if (!DISK_ID.test(token)) throw new Error("Ссылка не действует");
-    return token;
-  })
-  .handler(async ({ data }): Promise<{ owner: string; files: DiskFile[] } | null> => {
-    const sql = await getSql();
-    const rows = await sql<{ user_id: string; name: string | null }>`
-      select s.user_id, u.name
-      from disk_shares s
-      join "user" u on u.id = s.user_id
-      where s.token = ${data}
-      limit 1
-    `;
-    const owner = rows[0];
-    if (!owner) return null;
-    const disk = await readDisk(owner.user_id);
-    return {
-      owner: owner.name || "Участник",
-      files: disk.files.map((file) => ({ ...file, url: `${file.url}?s=${encodeURIComponent(data)}` })),
-    };
-  });
-
 const FOLDER_ID = /^[A-Za-z0-9_-]{8,80}$/;
 
 export const readPublicDisk = createServerFn({ method: "GET" })

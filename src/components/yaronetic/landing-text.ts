@@ -5,15 +5,16 @@ type Feature = { name: string; text: string; slug?: string };
 
 export type LandingText = {
   title: string; description: string;
-  nav: { features: string; results: string; prices: string; apps: string; faq: string; open: string; signIn: string };
-  h1: string; lead: string;
+  nav: { features: string; all: string; results: string; prices: string; apps: string; faq: string; open: string; signIn: string };
+  h1: string; lead: string; also: string;
   ask: { label: string; question: string; picture: string; askHint: string; drawHint: string; send: string; draw: string; left: string; none: string; noneLink: string };
   questions: string[]; pictures: string[];
   demo: {
     label: string; ask: string; change: string; seats: string; formats: Record<"pptx" | "pdf" | "docx" | "xlsx", string>;
     steps: [string, string, string]; heading: string; intro: string; costs: [string, string, string, string]; total: string; sheet: [string, string]; note: string; account: string; word: [string, string];
   };
-  features: { title: string; lead: string; main: Feature[]; moreTitle: string; more: Feature[] };
+  features: { title: string; lead: string; main: Feature[] };
+  all: { title: string; lead: string; parts: { name: string; line: string; text: string; links: [string, string][] }[] };
   apps: { title: string; lead: string; mine: string; download: string; page: string; version: string; android: string; windows: string; linux: string; iphone: string; iphoneSteps: string };
   models: { name: string; own: string };
   results: { title: string; lead: string; cafe: [string, string]; glass: [string, string]; ask: string; answer: string; sources: string };
@@ -27,9 +28,10 @@ export const LANDING: Record<Lang, LandingText> = {
   ru: {
     title: "VVVion Space — чат с ИИ: ответы, картинки и готовые файлы",
     description: "Чат с ИИ на русском: отвечает, ищет в интернете, рисует картинки и делает презентации, PDF, Word и Excel. Три вопроса и картинка без регистрации.",
-    nav: { features: "Возможности", results: "Примеры", prices: "Тарифы", apps: "Приложения", faq: "Вопросы", open: "Открыть чат", signIn: "Войти" },
+    nav: { features: "Возможности", all: "Всё в одном", results: "Примеры", prices: "Тарифы", apps: "Приложения", faq: "Вопросы", open: "Открыть чат", signIn: "Войти" },
     h1: "Чат с ИИ, который доводит дело до готового файла",
     lead: "Отвечает, ищет в интернете, рисует и собирает презентации, PDF, Word и Excel. Начать можно прямо здесь, без регистрации.",
+    also: "А ещё переписка с друзьями, игры за вубли и полезные сервисы. Всё в одном аккаунте.",
     ask: {
       label: "Что нужно сделать?", question: "Вопрос", picture: "Картинка",
       askHint: "Например: сравни ипотеку на 10 и на 20 лет", drawHint: "Например: уютная кофейня зимним вечером, акварель",
@@ -58,14 +60,16 @@ export const LANDING: Record<Lang, LandingText> = {
         { name: "Голос", text: "Диктуйте вопрос, слушайте ответ или говорите с ИИ вживую." },
         { name: "Свой ключ", text: "Подойдёт любой адрес, совместимый с OpenAI. Задания и файлы работают и с ним." },
       ],
-      moreTitle: "Ещё в том же аккаунте",
-      more: [
-        { name: "Сообщения", text: "Личные чаты, группы, голосовые, стикеры и файлы.", slug: "messages" },
-        { name: "Лента", text: "Записи и ответы тех, с кем вы в круге.", slug: "feed" },
-        { name: "Бот в Telegram", text: "Тот же ИИ в мессенджере: ищет, рисует, делает файлы." },
-        { name: "Диск", text: "Картинки, документы и всё, что сделал ИИ, в одном месте.", slug: "disk" },
-        { name: "Книги, видео и игры", text: "Читальня, смотрельня и несколько коротких игр.", slug: "play" },
-        { name: "Погода, новости, курсы", text: "Коротко и без перехода на другие сайты.", slug: "services" },
+    },
+    all: {
+      title: "Всё в одном приложении", lead: "Чат с ИИ — только первая дверь. За ней тот же аккаунт и те же файлы.",
+      parts: [
+        { name: "ИИ", line: "сделает за вас", text: "Ответит, найдёт в сети, нарисует и соберёт готовый файл.",
+          links: [["Бот в Telegram", "telegram"], ["Диск со всем, что сделал ИИ", "disk"], ["Приложения для Android, Windows и Linux", "apps"]] },
+        { name: "Люди", line: "общайтесь с друзьями", text: "Длинную переписку ИИ перескажет в двух словах.",
+          links: [["Чаты, группы, звонки и кружки", "messages"], ["Лента и сторис", "feed"], ["Стикеры и подарки", "shop"]] },
+        { name: "Досуг и инструменты", line: "всё под рукой", text: "Отдохнуть и решить мелкие дела, не уходя на другие сайты.",
+          links: [["Игры, книги, видео и музыка", "play"], ["Погода, новости, курсы и календарь", "services"], ["Кошелёк с вублями", "bank"]] },
       ],
     },
     apps: {
@@ -102,9 +106,10 @@ export const LANDING: Record<Lang, LandingText> = {
   en: {
     title: "VVVion Space — AI chat for answers, pictures and finished files",
     description: "An AI chat that answers, searches the web, draws pictures and makes PowerPoint, PDF, Word and Excel files. Three questions and a picture without signing up.",
-    nav: { features: "Features", results: "Examples", prices: "Pricing", apps: "Apps", faq: "Questions", open: "Open the chat", signIn: "Sign in" },
+    nav: { features: "Features", all: "All in one", results: "Examples", prices: "Pricing", apps: "Apps", faq: "Questions", open: "Open the chat", signIn: "Sign in" },
     h1: "The AI chat that hands you the finished file",
     lead: "It answers, searches the web, draws, and builds PowerPoint, PDF, Word and Excel files. Start right here, no sign-up.",
+    also: "Plus chats with friends, games for vubli and handy services. All in one account.",
     ask: {
       label: "What do you need done?", question: "Question", picture: "Picture",
       askHint: "For example: compare a 10-year and a 20-year mortgage", drawHint: "For example: a cosy café on a winter evening, watercolour",
@@ -133,14 +138,16 @@ export const LANDING: Record<Lang, LandingText> = {
         { name: "Voice", text: "Dictate a question, listen to the answer, or talk to the AI live." },
         { name: "Your own key", text: "Any OpenAI-compatible address works, for long jobs and files too." },
       ],
-      moreTitle: "In the same account",
-      more: [
-        { name: "Messages", text: "Direct chats, groups, voice notes, stickers and files.", slug: "messages" },
-        { name: "Feed", text: "Posts and replies from people in your circle.", slug: "feed" },
-        { name: "Telegram bot", text: "The same AI in the messenger: it searches, draws and makes files." },
-        { name: "Disk", text: "Pictures, documents and everything the AI made, in one place.", slug: "disk" },
-        { name: "Books, video and games", text: "A reading room, a video room and a few short games.", slug: "play" },
-        { name: "Weather, news, rates", text: "Short, and without leaving for other sites.", slug: "services" },
+    },
+    all: {
+      title: "Everything in one app", lead: "The AI chat is only the first door. Behind it are the same account and the same files.",
+      parts: [
+        { name: "AI", line: "does it for you", text: "It answers, searches the web, draws and hands you a finished file.",
+          links: [["Telegram bot", "telegram"], ["A disk with everything the AI made", "disk"], ["Apps for Android, Windows and Linux", "apps"]] },
+        { name: "People", line: "keep in touch with friends", text: "The AI retells a long conversation in a few words.",
+          links: [["Chats, groups, calls and video notes", "messages"], ["Feed and stories", "feed"], ["Stickers and gifts", "shop"]] },
+        { name: "Leisure and tools", line: "all at hand", text: "Take a break and get small things done without leaving for other sites.",
+          links: [["Games, books, video and music", "play"], ["Weather, news, rates and calendar", "services"], ["A wallet with vubli", "bank"]] },
       ],
     },
     apps: {
@@ -177,9 +184,10 @@ export const LANDING: Record<Lang, LandingText> = {
   kk: {
     title: "VVVion Space — ЖИ чаты: жауап, сурет және дайын файл",
     description: "ЖИ чаты жауап береді, интернеттен іздейді, сурет салады, PowerPoint, PDF, Word және Excel файлдарын жасайды. Үш сұрақ пен бір сурет тіркелусіз.",
-    nav: { features: "Мүмкіндіктер", results: "Үлгілер", prices: "Тарифтер", apps: "Қолданбалар", faq: "Сұрақтар", open: "Чатты ашу", signIn: "Кіру" },
+    nav: { features: "Мүмкіндіктер", all: "Бәрі бірге", results: "Үлгілер", prices: "Тарифтер", apps: "Қолданбалар", faq: "Сұрақтар", open: "Чатты ашу", signIn: "Кіру" },
     h1: "Істі дайын файлға дейін жеткізетін ЖИ чаты",
     lead: "Жауап береді, интернеттен іздейді, сурет салады, PowerPoint, PDF, Word және Excel файлдарын жинайды. Тіркелмей-ақ осы жерден бастаңыз.",
+    also: "Оған қоса достармен хат алмасу, вублиге ойындар және пайдалы қызметтер. Бәрі бір аккаунтта.",
     ask: {
       label: "Не істеу керек?", question: "Сұрақ", picture: "Сурет",
       askHint: "Мысалы: 10 және 20 жылдық ипотеканы салыстыр", drawHint: "Мысалы: қысқы кештегі жайлы кофехана, акварель",
@@ -208,14 +216,16 @@ export const LANDING: Record<Lang, LandingText> = {
         { name: "Дауыс", text: "Сұрақты айтып жаздырыңыз, жауапты тыңдаңыз немесе ЖИ-мен тікелей сөйлесіңіз." },
         { name: "Өз кілтіңіз", text: "OpenAI-үйлесімді кез келген мекенжай жарайды. Тапсырмалар мен файлдар онымен де істейді." },
       ],
-      moreTitle: "Осы аккаунттың ішінде",
-      more: [
-        { name: "Хабарламалар", text: "Жеке чаттар, топтар, дауыс хабарлары, стикерлер және файлдар.", slug: "messages" },
-        { name: "Таспа", text: "Шеңберіңіздегі адамдардың жазбалары мен жауаптары.", slug: "feed" },
-        { name: "Telegram боты", text: "Мессенджердегі сол ЖИ: іздейді, салады, файл жасайды." },
-        { name: "Диск", text: "Суреттер, құжаттар және ЖИ жасағанның бәрі бір жерде.", slug: "disk" },
-        { name: "Кітап, бейне және ойын", text: "Оқу залы, көру залы және бірнеше қысқа ойын.", slug: "play" },
-        { name: "Ауа райы, жаңалық, бағам", text: "Қысқа әрі басқа сайтқа өтпей-ақ.", slug: "services" },
+    },
+    all: {
+      title: "Бәрі бір қолданбада", lead: "ЖИ чаты — алғашқы есік қана. Оның ар жағында сол аккаунт пен сол файлдар.",
+      parts: [
+        { name: "ЖИ", line: "сіз үшін жасайды", text: "Жауап береді, желіден табады, сурет салады және дайын файл жинайды.",
+          links: [["Telegram боты", "telegram"], ["ЖИ жасағанның бәрі сақталған диск", "disk"], ["Android, Windows және Linux қолданбалары", "apps"]] },
+        { name: "Адамдар", line: "достармен сөйлесіңіз", text: "Ұзақ хат алмасуды ЖИ бірнеше сөзбен айтып береді.",
+          links: [["Чаттар, топтар, қоңыраулар және бейнехабарлар", "messages"], ["Таспа және сторис", "feed"], ["Стикерлер мен сыйлықтар", "shop"]] },
+        { name: "Демалыс пен құралдар", line: "бәрі қол астында", text: "Басқа сайтқа өтпей-ақ демалып, ұсақ істерді бітіріңіз.",
+          links: [["Ойын, кітап, бейне және музыка", "play"], ["Ауа райы, жаңалық, бағам және күнтізбе", "services"], ["Вубли әмияны", "bank"]] },
       ],
     },
     apps: {

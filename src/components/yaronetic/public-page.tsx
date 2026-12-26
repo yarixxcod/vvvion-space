@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Link, useRouter } from "@tanstack/react-router";
-import { ChevronLeft } from "lucide-react";
+import { ChevronLeft, Share2 } from "lucide-react";
 import { toast } from "sonner";
 import { Mark } from "@/components/yaronetic/mark";
 import { Wordmark } from "@/components/yaronetic/wordmark";
@@ -33,18 +33,9 @@ export function ShareLink({ path, title, text }: { path: string; title: string; 
     await copy();
   }
   return (
-    <div className="mb-4 rounded-3xl border border-line bg-elev p-4">
-      <p className="text-xs tracking-wide text-faint">{ui(lang, "pageLink")}</p>
-      <p className="mt-2 break-all font-mono text-sm text-fg">{url}</p>
-      <div className="mt-3 flex flex-wrap gap-2">
-        <button type="button" className="press h-10 rounded-xl bg-accent px-3 text-sm font-medium text-accent-fg" onClick={() => void share()}>
-          {ui(lang, "share")}
-        </button>
-        <button type="button" className="press h-10 rounded-xl border border-line px-3 text-sm" onClick={() => void copy()}>
-          {ui(lang, "copy")}
-        </button>
-      </div>
-    </div>
+    <button type="button" className="press inline-flex min-h-11 items-center gap-2 rounded-xl px-2 text-sm text-muted hover:text-fg" onClick={() => void share()}>
+      <Share2 className="size-4" aria-hidden="true" />{ui(lang, "share")}
+    </button>
   );
 }
 

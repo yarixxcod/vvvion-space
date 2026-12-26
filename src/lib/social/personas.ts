@@ -28,13 +28,6 @@ async function catalog() {
   return import("@/lib/social/persona-data");
 }
 
-function personaIdOf(known: Set<string>, value: unknown): string {
-  const raw = typeof value === "string" ? value : value && typeof value === "object" ? (value as { id?: unknown }).id : "";
-  const id = typeof raw === "string" ? raw.trim() : "";
-  if (!known.has(id)) throw new Error("Такого персонажа нет");
-  return id;
-}
-
 async function readShop(userId: string): Promise<PersonaShop> {
   const { PERSONAS } = await catalog();
   const sql = await getSql();
@@ -144,16 +137,6 @@ export async function purchasePersona(userId: string, id: string, idem?: string)
   }
   return readShop(userId);
 }
-
-export const buyPersona = createServerFn({ method: "POST" })
-  .middleware([authMiddleware])
-  .validator((input: unknown) => input)
-  .handler(async ({ context, data }): Promise<PersonaShop> => {
-    await assertActive(context.userId);
-    const { PERSONAS } = await catalog();
-    const id = personaIdOf(new Set(PERSONAS.map((item) => item.id)), data);
-    return purchasePersona(context.userId, id);
-  });
 
 export const personaShopOf = createServerOnlyFn((userId: string) => readShop(userId));
 

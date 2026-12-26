@@ -151,25 +151,6 @@ export const readPostCard = createServerFn({ method: "POST" })
     return { author: row.author, body: row.body.replace(/\s+/g, " ").trim().slice(0, 160) };
   });
 
-export const createPost = createServerFn({ method: "POST" })
-  .middleware([authMiddleware])
-  .validator((input: unknown) => {
-    const raw =
-      typeof input === "string"
-        ? { body: input, parentId: "" }
-        : input && typeof input === "object"
-          ? (input as { body?: unknown; parentId?: unknown })
-          : {};
-    if (typeof raw.body !== "string") throw new Error("Напишите текст");
-    const prepared = preparePostSource(raw.body);
-    if (prepared.error) throw new Error(prepared.error);
-    if (!prepared.text) throw new Error("Напишите текст");
-    const parentId = typeof raw.parentId === "string" ? raw.parentId.trim() : "";
-    if (parentId && !/^[0-9a-f-]{16,40}$/i.test(parentId)) throw new Error("Запись не найдена");
-    return { body: prepared.text, parentId };
-  })
-  .handler(async ({ context, data }) => createFeedPost(context.userId, data));
-
 /** Shared write for the web and the authenticated mobile adapter. */
 export async function createFeedPost(userId: string, data: { body: string; parentId: string }) {
     await assertActive(userId);

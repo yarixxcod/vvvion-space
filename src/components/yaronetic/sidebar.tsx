@@ -52,6 +52,7 @@ function writePins(ids: string[]) {
 }
 
 export function Sidebar({
+  loading = false,
   open,
   overlay,
   onClose,
@@ -64,6 +65,8 @@ export function Sidebar({
   onDeleteAll,
   onGuestSignIn,
 }: {
+  /** The history has not come yet: an empty list would be a lie. */
+  loading?: boolean;
   open: boolean;
   overlay: boolean;
   onClose: () => void;
@@ -279,7 +282,11 @@ export function Sidebar({
               </ul>
             </section>
           ) : null}
-          {groups.length === 0 && pinnedChats.length === 0 ? (
+          {loading && chats.length === 0 ? (
+            <div className="space-y-2 px-3 py-4" role="status" aria-label={lang === "en" ? "Loading chats" : lang === "kk" ? "Чаттар жүктелуде" : "Загружаем чаты"}>
+              {["w-4/5", "w-3/5", "w-2/3", "w-1/2", "w-3/4"].map((width) => <span key={width} className={cn("block h-9 rounded-xl bg-subtle motion-safe:animate-pulse", width)} />)}
+            </div>
+          ) : groups.length === 0 && pinnedChats.length === 0 ? (
             <div className="space-y-2 px-3 py-8 text-center text-sm text-muted">
               <p>{query ? ui(lang, "nothingFound") : ui(lang, "noChats")}</p>
               {!query && onGuestSignIn ? <>

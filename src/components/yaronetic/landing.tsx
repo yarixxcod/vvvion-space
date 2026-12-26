@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { Check, Clock3, FileText, ImageIcon, KeyRound, MessageCircle, Mic, Minus, Search } from "lucide-react";
+import { Check, Clock3, FileText, Gamepad2, ImageIcon, KeyRound, MessageCircle, Mic, Minus, Search, Sparkles } from "lucide-react";
 import { LANDING, type LandingText } from "./landing-text";
 import { TOPICS, TOPIC_LABELS, TOPIC_TEXT, type Topic } from "./landing-topics";
 import { handQuestion } from "./artifact-context";
@@ -33,7 +33,7 @@ function useCurrency(known: Currency | null): Currency {
 function Head({ text, home = false }: { text: LandingText; home?: boolean }) {
   const lang = useLang();
   const { user } = useCurrentUserState();
-  const links = [["features", text.nav.features], ["results", text.nav.results], ["prices", text.nav.prices], ["apps", text.nav.apps], ["faq", text.nav.faq]] as const;
+  const links = [["features", text.nav.features], ["all", text.nav.all], ["results", text.nav.results], ["prices", text.nav.prices], ["apps", text.nav.apps], ["faq", text.nav.faq]] as const;
   return (
     <header className="lp-head">
       <div className="lp-wrap">
@@ -47,7 +47,7 @@ function Head({ text, home = false }: { text: LandingText; home?: boolean }) {
             ? <Link to="/" search={{ lang, app: true }} className="lp-btn">{text.nav.open}</Link>
             : <>
                 <Link to="/" search={{ lang, app: true }} className="lp-btn lp-btn-quiet lp-wide">{text.nav.open}</Link>
-                <Link to="/login" search={{ lang }} className="lp-btn">{text.nav.signIn}</Link>
+                <Link to="/login" search={{ lang, mode: "in" }} className="lp-btn">{text.nav.signIn}</Link>
               </>}
         </span>
       </div>
@@ -89,6 +89,7 @@ function Faq({ title, items }: { title: string; items: { q: string; a: string }[
 }
 
 const ICONS = [FileText, Clock3, Search, ImageIcon, Mic, KeyRound];
+const PARTS = [Sparkles, MessageCircle, Gamepad2];
 const PAGES: (Topic | undefined)[] = ["documents", undefined, undefined, "images", undefined, undefined];
 
 /** What a visitor without an account sees on "/". The chat itself is at "/?app=1" and opens with the question asked here. */
@@ -112,6 +113,7 @@ export function Landing({ facts, models }: { facts: LandingFacts; models: string
           <div className="lp-hero-text">
             <h1>{text.h1}</h1>
             <p className="lp-lead">{text.lead}</p>
+            <p className="lp-also">{text.also}</p>
             <Ask text={text} questions={text.questions} />
           </div>
           <Demo text={text} currency={currency} />
@@ -137,17 +139,27 @@ export function Landing({ facts, models }: { facts: LandingFacts; models: string
               );
             })}
           </ul>
-          <h3 className="lp-more-title">{text.features.moreTitle}</h3>
-          <ul className="lp-more">
-            {text.features.more.map((item) => (
-              <li key={item.name}>
-                <h4>{item.slug
-                  ? <Link to="/c/$section" params={{ section: item.slug }} search={{ lang }}>{item.name}</Link>
-                  : <Link to="/ai/$topic" params={{ topic: "telegram" }} search={{ lang }}>{item.name}</Link>}</h4>
-                <p>{item.text}</p>
-              </li>
-            ))}
-          </ul>
+        </section>
+
+        <section id="all" className="lp-wrap lp-section">
+          <h2>{text.all.title}</h2>
+          <p className="lp-section-lead">{text.all.lead}</p>
+          <div className="lp-prices lp-all">
+            {text.all.parts.map((part, i) => {
+              const Icon = PARTS[i] ?? Sparkles;
+              return (
+                <article key={part.name}>
+                  <Icon aria-hidden="true" />
+                  <h3>{part.name}</h3>
+                  <p className="lp-all-line">{part.line}</p>
+                  <p>{part.text}</p>
+                  <ul>{part.links.map(([name, slug]) => <li key={slug}><Check aria-hidden="true" />{slug === "telegram"
+                    ? <Link to="/ai/$topic" params={{ topic: "telegram" }} search={{ lang }}>{name}</Link>
+                    : <Link to="/c/$section" params={{ section: slug }} search={{ lang }}>{name}</Link>}</li>)}</ul>
+                </article>
+              );
+            })}
+          </div>
         </section>
 
         <Results text={text} />

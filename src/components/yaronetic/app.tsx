@@ -623,6 +623,7 @@ export function App({
         <div className="grain" />
       </div>
       <Sidebar
+        loading={!studio.searchHistoryReady}
         open={sidebar}
         overlay={narrow}
         onClose={() => setSidebar(false)}

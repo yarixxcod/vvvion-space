@@ -16,12 +16,13 @@ const COPY = {
 } as const;
 
 export const Route = createFileRoute("/login")({
-  validateSearch: (search: Record<string, unknown>): { lang?: Lang; redirect?: string } => {
+  validateSearch: (search: Record<string, unknown>): { lang?: Lang; redirect?: string; mode?: "in" } => {
     const lang = normalizeLang(search.lang);
     const redirect = typeof search.redirect === "string" ? safeAppPath(search.redirect) : undefined;
     return {
       ...(lang ? { lang } : {}),
       ...(redirect && redirect !== "/" ? { redirect } : {}),
+      ...(search.mode === "in" ? { mode: "in" as const } : {}),
     };
   },
   head: ({ match, matches }) => {
@@ -67,7 +68,7 @@ function Login() {
           <LangSwitch compact />
         </div>
         <div className="mb-3"><Wordmark large /></div>
-        <AuthForm redirectTo={next} />
+        <AuthForm key={search.mode ?? "up"} start={search.mode} redirectTo={next} />
       </div>
     </main>
   );

@@ -5,7 +5,7 @@ import { PublicPage, ShareLink } from "@/components/yaronetic/public-page";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { documentHeadLang, normalizeLang, placeCopy, ui, type Lang } from "@/lib/i18n";
 import { useLang } from "@/lib/lang";
-import { PLACES, absoluteUrl, placeBySlug, placePath } from "@/lib/places";
+import { PLACES, placeBySlug, placePath } from "@/lib/places";
 import { serviceView, type ServiceView } from "@/lib/service-view";
 import { appsJsonLd, seoHead } from "@/lib/seo";
 
@@ -72,21 +72,23 @@ function SectionPage() {
       ]}
     >
       <p className="mb-4 text-sm leading-relaxed text-fg">{copy.lead}</p>
-      <ShareLink path={placePath(place.slug)} title={copy.title} text={copy.description} />
       {place.slug === "apps" ? <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(appsJsonLd(lang)) }} /> : null}
-      <Link to="/login" search={lang === "ru" ? {} : { lang }} className="press mb-6 inline-flex h-11 items-center rounded-2xl border border-line px-3 text-sm">
-        {ui(lang, "signInOpen")}
-      </Link>
+      <div className="mb-8 flex flex-wrap items-center gap-x-4 gap-y-2">
+        <Link to="/login" search={{ lang, redirect: placePath(place.slug) }} className="press inline-flex min-h-12 items-center rounded-2xl bg-accent px-5 text-sm font-medium text-accent-fg">{ui(lang, "signUpGift")}</Link>
+        <Link to="/login" search={{ lang, redirect: placePath(place.slug), mode: "in" }} className="inline-flex min-h-11 items-center text-sm text-muted underline underline-offset-4">{ui(lang, "haveAccountSignIn")}</Link>
+        <ShareLink path={placePath(place.slug)} title={copy.title} text={copy.description} />
+      </div>
       <nav aria-label={ui(lang, "otherSections")}>
-        <ul className="space-y-2">
+        <h2 className="mb-3 font-serif text-2xl">{ui(lang, "otherSections")}</h2>
+        <ul className="grid gap-2 sm:grid-cols-2">
           {PLACES.filter((item) => item.slug !== place.slug).map((item) => {
             const itemCopy = placeCopy(item.slug, lang);
             return (
               <li key={item.slug}>
-                <a href={placePath(item.slug)} className="text-sm text-fg underline-offset-2 hover:underline">
-                  {itemCopy?.name ?? item.name}
-                </a>
-                <p className="break-all font-mono text-xs text-faint">{absoluteUrl(placePath(item.slug))}</p>
+                <Link to="/c/$section" params={{ section: item.slug }} search={{ lang }} className="press block rounded-2xl border border-line bg-elev px-4 py-3 hover:border-line-strong">
+                  <span className="block text-sm font-medium text-fg">{itemCopy?.name ?? item.name}</span>
+                  <span className="mt-0.5 block text-sm leading-snug text-muted">{itemCopy?.lead ?? item.lead}</span>
+                </Link>
               </li>
             );
           })}

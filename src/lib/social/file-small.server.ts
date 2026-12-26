@@ -61,7 +61,7 @@ export async function readCircleSmall(request: Request, id: string): Promise<Res
   const size = Number(seen.headers.get("content-length") ?? 0);
   const none = () => new Response(null, { status: 404, headers: { "cache-control": "no-store" } });
   if (!/^(image|video)\//.test(type) || type.startsWith("image/svg") || size > MAX_SOURCE) return none();
-  let small = await readFile(kept(id)).catch(() => null);
+  let small: Uint8Array | null = await readFile(kept(id)).catch(() => null);
   if (!small) {
     const running = making.get(id) ?? inTurn(() => make(id, () => ask("GET"))).finally(() => making.delete(id));
     making.set(id, running);

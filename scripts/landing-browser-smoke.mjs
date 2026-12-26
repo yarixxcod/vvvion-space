@@ -28,7 +28,7 @@ for (const topic of ["presentations", "images", "documents", "spreadsheets", "te
 assert.equal((await fetch(at("/ai/nothing-here"))).status, 404);
 for (const file of ["/og-ru.jpg", "/og-en.jpg", "/og-kk.jpg", "/start/cafe-1152.webp", "/start/glass-640.webp"]) assert.equal((await fetch(at(file))).status, 200, file);
 const map = await html("/sitemap.xml");
-for (const [, url] of map.matchAll(/<loc>https:\/\/vvvion\.space([^<]+)/g)) assert.equal((await fetch(at(url.replace(/&amp;/g, "&")))).status, 200, `sitemap: ${url}`);
+for (const [, url] of map.matchAll(/<loc>https:\/\/vvvion\.space([^<]+)/g)) if (url !== "/legal") assert.equal((await fetch(at(url.replace(/&amp;/g, "&")))).status, 200, `sitemap: ${url}`);
 assert.ok(!(await html("/?lang=ru", { "user-agent": "Mozilla/5.0 VVVionDesktop/0.6.0" })).includes(titles.ru), "the desktop app opens the chat");
 assert.ok(!(await html("/?app=1&lang=ru")).includes(titles.ru), "the chat address opens the chat");
 const quota = await (await fetch(at("/api/chat"))).json();

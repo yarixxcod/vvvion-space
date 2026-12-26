@@ -59,7 +59,9 @@ export function AuthForm({
   locked = false,
   onComplete,
   redirectTo,
+  start = "up",
 }: {
+  start?: "up" | "in";
   locked?: boolean;
   onComplete?: () => void;
   redirectTo?: string;
@@ -71,7 +73,7 @@ export function AuthForm({
   const [legalRequest, setLegalRequest] = useState(0);
   const [agreed, setAgreed] = useState(false);
   const [documentOpen, setDocumentOpen] = useState<"privacy" | "terms" | null>(null);
-  const [mode, setMode] = useState<"up" | "in" | "reset">("up");
+  const [mode, setMode] = useState<"up" | "in" | "reset">(start);
   const [step, setStep] = useState<"ask" | "code">("ask");
   const [verifyEmail, setVerifyEmail] = useState(false);
   const [name, setName] = useState("");
