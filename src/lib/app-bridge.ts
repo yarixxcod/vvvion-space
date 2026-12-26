@@ -84,6 +84,12 @@ type VvvionApp = {
   setSpeed?: (rate: number) => void;
   forgetMusic?: () => void;
   setSound?: (sound: { preset: string; even: boolean }) => void;
+  /** Since 4.7.0 (feature "playerScreen"): the app draws the player itself. "full" opens it, "mini" folds it. */
+  playerUi?: (mode: "full" | "mini") => void;
+  /** Minutes until the music stops; -1 after this track, 0 off. Works with the screen off. */
+  setSleep?: (minutes: number) => void;
+  /** Since 4.7.0 (feature "toasts"): short notices of the page in the look of the app. */
+  toast?: (notice: { id: string; type: string; title: string; text?: string; action?: string; ms?: number; gone?: boolean }) => void;
   setWidgetCity?: (city: string) => void;
   openAppSettings?: () => void;
   checkForUpdates?: () => void;

@@ -52,7 +52,9 @@ export async function aiChat(userId: string, query: URLSearchParams) {
       ...(item.model ? { model: item.model, modelLabel: item.modelLabel ?? item.model } : {}),
       ...(item.error ? { error: item.error } : {}), ...(item.live ? { live: true } : {}), ...(item.stopped ? { stopped: true } : {}),
       ...(item.imageUrl && !item.imageUrl.startsWith("data:") ? { imageUrl: item.imageUrl } : {}),
-      ...(item.sources?.length ? { sources: item.sources.map(({ title, url }) => ({ title, url })) } : {}),
+      ...(item.sources?.length ? { sources: item.sources.slice(0, 12).map(({ title, url, snippet, publishedAt }) => ({ title, url, snippet: (snippet ?? "").slice(0, 300), ...(publishedAt ? { publishedAt } : {}) })) } : {}),
+      ...(item.search ? { search: item.search } : {}), ...(item.truncated ? { truncated: true } : {}), ...(item.web ? { web: true } : {}), ...(item.image ? { image: true } : {}),
+      ...(item.usage ? { usage: { in: item.usage.prompt_tokens ?? 0, out: item.usage.completion_tokens ?? 0, think: item.usage.reasoning_tokens ?? 0 } } : {}),
       ...(item.reactions?.length ? { reactions: item.reactions } : {}), ...(modelReactions.has(item.id) ? { modelReaction: modelReactions.get(item.id) } : {}),
       ...(item.steps?.length ? { steps: item.steps } : {}), ...(item.reasoning ? { reasoning: item.reasoning.slice(0, 12_000) } : {}), ...(item.taskId ? { taskId: item.taskId } : {}),
       ...(item.files?.length ? { files: item.files.map(({ id, name, mime, kind, size, url, dataUrl }) => ({ id, name, mime, kind, size, url, ...(dataUrl && dataUrl.length < 60_000 ? { thumb: dataUrl } : {}) })) } : {}),
@@ -76,6 +78,7 @@ export async function aiOptions(userId: string) {
 /** One job of the agent: its plan, steps, question and files. */
 export async function aiTask(userId: string, query: URLSearchParams) {
   const id = query.get("id") ?? "";
+  if (query.get("list") === "1") return { tasks: await (await import("@/lib/ai/tasks/run.server")).listTasks(userId) };
   if (!TASK_ID.test(id)) return mobileError(404, "Задание не найдено");
   const { readTask } = await import("@/lib/ai/tasks/run.server");
   const rev = Number(query.get("rev"));
@@ -113,13 +116,15 @@ export async function aiAct(userId: string, body: Record<string, unknown>) {
     await sql`delete from agent_tasks where chat_id = ${id} and user_id = ${userId}`;
     return { ok: true };
   }
-  if (body.action === "react" || body.action === "delete-message") {
+  if (body.action === "react" || body.action === "delete-message" || body.action === "trim") {
     const chat = await readChat(userId, id);
     const at = chat?.messages.findIndex((item) => item.id === body.messageId) ?? -1;
     if (!chat || at < 0) return mobileError(404, "Сообщение не найдено");
     const found = chat.messages[at]!;
     if (chat.messages.some((item) => item.live) && Date.now() - chat.updatedAt < 300_000) return mobileError(409, "Дождитесь конца ответа");
     if (body.action === "delete-message") chat.messages.splice(at, 1);
+    // The question is asked in another way: it and everything after it give place to the new one.
+    else if (body.action === "trim") chat.messages.splice(at);
     else {
       if (!isChatReaction(body.reaction)) return mobileError(400, "Реакция не найдена");
       const kind = body.reaction;

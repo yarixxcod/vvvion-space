@@ -8,7 +8,7 @@ import { trackInfo, type TrackInfo } from "@/lib/music/info";
 import { useMusicLists } from "@/lib/music/lists-client";
 import { musicBits } from "@/lib/music/tags";
 import { nativeState } from "@/lib/player/native";
-import { bootPlayer, closePlayer, EMPTY_DECK, goNext, goPrev, openAlbum, playerLength, playerPosition, readDeck, resumeNativeQueue, setMode, subscribeDeck, togglePlay, type Deck } from "@/lib/player/store";
+import { bootPlayer, closePlayer, EMPTY_DECK, goNext, goPrev, openAlbum, playerInApp, playerLength, playerPosition, readDeck, resumeNativeQueue, setMode, subscribeDeck, togglePlay, type Deck } from "@/lib/player/store";
 import { isLive } from "@/lib/radio/stations";
 import { cn } from "@/lib/utils";
 import "./music-player.css";
@@ -103,6 +103,8 @@ export function MusicDock() {
 
   if (!booted) return null;
   const sheet = asking ? <Suspense><AddToList /></Suspense> : null;
+  // The app draws the player over the page; here stays only its place, so that nothing is hidden under it.
+  if (playerInApp()) return <>{track ? <div ref={mini} aria-hidden data-player-mini className="player-mini-position pointer-events-none invisible fixed inset-x-2 h-16" /> : null}{sheet}</>;
   if (!track) return <><SavedQueueBar />{sheet}</>;
   if (deck.mode === "full") return <><Suspense fallback={<div className="vv-player" aria-busy="true" />}><MusicPlayer deck={deck} /></Suspense>{sheet}</>;
   const round = "press grid size-11 shrink-0 place-items-center rounded-full";

@@ -157,9 +157,9 @@ export async function mobileGet(
   finally { if (timer) clearTimeout(timer); }
 }
 
-export async function readMobileJson(request: Request) {
+export async function readMobileJson(request: Request, limit = TEXT_LIMIT) {
   if (!/^application\/json(?:;|$)/i.test(request.headers.get("content-type") ?? "")) mobileError(400, "Ожидается JSON");
-  if (Number(request.headers.get("content-length")) > TEXT_LIMIT) mobileError(413, "Слишком большой запрос");
+  if (Number(request.headers.get("content-length")) > limit) mobileError(413, "Слишком большой запрос");
   const reader = request.body?.getReader();
   if (!reader) mobileError(400, "Ожидается JSON");
   const chunks: Uint8Array[] = [];
@@ -169,7 +169,7 @@ export async function readMobileJson(request: Request) {
       const next = await reader.read();
       if (next.done) break;
       size += next.value.byteLength;
-      if (size > TEXT_LIMIT) mobileError(413, "Слишком большой запрос");
+      if (size > limit) mobileError(413, "Слишком большой запрос");
       chunks.push(next.value);
     }
     const input: unknown = JSON.parse(Buffer.concat(chunks).toString("utf8"));
@@ -188,6 +188,7 @@ function canonical(value: unknown): unknown {
 
 export async function mobilePost(
   request: Request, scope: string, action: (actor: MobileActor, body: Record<string, unknown>) => Promise<unknown> | unknown,
+  /** Only for requests that carry small pictures inside. */ limit?: number,
 ) {
   const started = Date.now();
   try {
@@ -197,7 +198,7 @@ export async function mobilePost(
     await assertActive(actor.id);
     const key = request.headers.get("idempotency-key") || "";
     if (!TOKEN.test(key)) mobileError(400, "Нужен корректный Idempotency-Key");
-    const body = await readMobileJson(request);
+    const body = await readMobileJson(request, limit);
     const hash = createHash("sha256").update(JSON.stringify(canonical(body))).digest("hex");
     const sql = await getSql();
     if (Date.now() >= nextSweep) {

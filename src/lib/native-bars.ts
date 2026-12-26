@@ -54,6 +54,11 @@ function low(tabs: NativeBars["tabs"]): number | null {
   const box = bar && bar.getClientRects()[0];
   return box ? Math.max(0, Math.round(innerHeight - box.bottom)) : null;
 }
+/** Where the page leaves a place for the mini player of the app, from the bottom edge. */
+function miniPlace(): number | null {
+  const box = document.querySelector("[data-player-mini]")?.getClientRects()[0];
+  return box ? Math.max(0, Math.round(innerHeight - box.bottom)) : null;
+}
 const headShown = () => Boolean(document.querySelector("header[data-site-bar]")?.getClientRects().length);
 
 let shown: NativeBars[] = [];
@@ -80,7 +85,7 @@ function publish() {
     return;
   }
   const root = document.documentElement;
-  const next = now ? JSON.stringify({ v: 1, ...now, head: now.head && headShown(), low: low(now.tabs), cover: dialogOpen(), full: dialogFull() }) : "";
+  const next = now ? JSON.stringify({ v: 1, ...now, head: now.head && headShown(), low: low(now.tabs), mini: miniPlace(), cover: dialogOpen(), full: dialogFull() }) : "";
   if ((root.dataset.vvBars ?? "") === next) return;
   if (next) root.dataset.vvBars = next; else delete root.dataset.vvBars;
 }

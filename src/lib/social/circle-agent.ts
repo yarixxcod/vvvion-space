@@ -1,4 +1,4 @@
-import { createServerFn } from "@tanstack/react-start";
+import { createServerFn, createServerOnlyFn } from "@tanstack/react-start";
 import { getSql } from "@/lib/db";
 import { authMiddleware } from "@/lib/auth/middleware";
 import { assertActive, assertAdmin } from "./access";
@@ -14,23 +14,27 @@ export const readAgentProfile = createServerFn({ method: "GET" })
     return agentAccount();
   });
 
+export const agentChatOf = createServerOnlyFn(async (userId: string) => {
+  await assertActive(userId);
+  const { agentAccount } = await import("./circle-agent.server");
+  const sql = await getSql();
+  const [agent, messages] = await Promise.all([
+    agentAccount(sql),
+    sql<AgentMessage>`
+      select id, title, body, created_at::text as at from circle_agent_messages
+      where recipient_id = ${userId} or recipient_id is null
+      order by created_at desc, id desc limit 150
+    `,
+  ]);
+  return { agent, messages: messages.reverse() };
+});
+
 export const readAgentChat = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .handler(async ({ context }) => {
     const { setResponseHeader } = await import("@tanstack/react-start/server");
     setResponseHeader("cache-control", "private, no-store");
-    await assertActive(context.userId);
-    const { agentAccount } = await import("./circle-agent.server");
-    const sql = await getSql();
-    const [agent, messages] = await Promise.all([
-      agentAccount(sql),
-      sql<AgentMessage>`
-        select id, title, body, created_at::text as at from circle_agent_messages
-        where recipient_id = ${context.userId} or recipient_id is null
-        order by created_at desc, id desc limit 150
-      `,
-    ]);
-    return { agent, messages: messages.reverse() };
+    return agentChatOf(context.userId);
   });
 
 export const readAgentAdmin = createServerFn({ method: "GET" })

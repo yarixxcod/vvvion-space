@@ -1,0 +1,149 @@
+import { getSql } from "@/lib/db";
+import { DISK_ID } from "@/lib/social/disk-path";
+import { splitArtists } from "./artists";
+import { buildLibrary, named, pickSongs, type KnownArtist, type Library, type LibraryPick, type LibraryTrack } from "./library-core";
+import type { ListSong } from "./list-core";
+import { audioStart, isMusicFile, readTags, readTailTags, type MusicTags } from "./tags";
+import { artistKey, askWiki, findArtist, type ArtistFacts } from "./wiki";
+
+/** One visit reads a few files and asks about a few musicians: the page calls again while something is left. */
+const FILES = 10, ASKED = 4, BUDGET_MS = 6_000, HEAD = 196_608, MAX = 5_000;
+const busy = new Set<string>();
+
+type Found = { src: string; name: string; mime: string; bytes: number };
+
+async function filesOf(userId: string): Promise<Found[]> {
+  const sql = await getSql();
+  const [disk, mega] = await Promise.all([
+    sql<{ id: string; name: string; mime: string; bytes: number }>`select id, name, mime, bytes from disk_files where user_id = ${userId} and kind = 'audio' order by created_at desc limit ${MAX}`,
+    sql<{ id: string; name: string; mime: string; bytes: string }>`select id, name, mime, bytes::text as bytes from mega_entries where user_id = ${userId} and kind = 'file' and status = 'ok'
+      and (mime like 'audio/%' or name ~* '\\.(mp3|m4a|flac|ogg|opus|wav|aac)$') order by created_at desc limit ${MAX}`,
+  ]);
+  return [...disk.map((row) => ({ ...row, src: `/api/disk/${row.id}` })), ...mega.map((row) => ({ ...row, bytes: Number(row.bytes), src: `/api/mega/${row.id}?view=1` }))].filter((row) => isMusicFile(row.name, row.mime) && !/^(?:voice|audio|голос)[\s_-]?\d*\.(?:webm|ogg|opus|m4a)$/i.test(row.name));
+}
+
+/** Bytes [from, to) of a file of this person. */
+async function part(userId: string, file: Found, from: number, to: number): Promise<Uint8Array> {
+  const id = file.src.slice(file.src.lastIndexOf("/") + 1).split("?")[0]!;
+  if (!DISK_ID.test(id)) return new Uint8Array();
+  if (file.src.startsWith("/api/disk/")) {
+    const sql = await getSql();
+    // The file lies as base64: four letters hold three bytes.
+    const first = Math.floor(from / 3);
+    const [row] = await sql<{ data: string }>`select substr(data, ${first * 4 + 1}::int, ${(Math.ceil(to / 3) - first) * 4}::int) as data from disk_files where id = ${id} and user_id = ${userId}`;
+    return new Uint8Array(Buffer.from(row?.data ?? "", "base64")).subarray(from - first * 3);
+  }
+  const { readMegaDownload } = await import("@/lib/social/mega");
+  const { response } = await readMegaDownload(userId, id, { start: from, end: Math.min(to, file.bytes) - 1 });
+  if (!response.body) return new Uint8Array();
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    while (size < to - from) { const next = await reader.read(); if (next.done) break; chunks.push(next.value); size += next.value.byteLength; }
+  } finally { void reader.cancel().catch(() => undefined); }
+  return new Uint8Array(Buffer.concat(chunks)).subarray(0, to - from);
+}
+
+async function tagsOf(userId: string, file: Found): Promise<MusicTags> {
+  const head = await part(userId, file, 0, Math.min(file.bytes, HEAD));
+  let tags = readTags(head);
+  // A big cover pushes the names out of the first part; an m4a may keep them at the very end.
+  if (!tags.title && !tags.artist) {
+    const span = Math.min(audioStart(head), 1_200_000);
+    if (span > head.length) tags = readTags(await part(userId, file, 0, Math.min(file.bytes, span + 4_096)));
+    else if (/\.(?:m4a|mp4|aac)$/i.test(file.name) && file.bytes > HEAD) tags = readTailTags(await part(userId, file, Math.max(0, file.bytes - 700_000), file.bytes));
+  }
+  return tags;
+}
+
+async function tracksOf(userId: string): Promise<LibraryTrack[]> {
+  const sql = await getSql();
+  return sql<LibraryTrack>`select src, file, title, artist, album, genre, seconds from music_tracks where user_id = ${userId} order by added_at desc, src limit ${MAX * 2}`;
+}
+async function knownOf(tracks: readonly LibraryTrack[]): Promise<KnownArtist[]> {
+  const keys = [...new Set(tracks.flatMap((track) => splitArtists(track.artist).map(artistKey)))].filter(Boolean);
+  if (!keys.length) return [];
+  const sql = await getSql();
+  return sql<KnownArtist>`select key, title, image, genres, found from music_artists where key = any(${keys}::text[])`;
+}
+
+/** Reads what is new, forgets what was deleted. Returns how much is still left. */
+export async function scanLibrary(userId: string): Promise<{ left: number; total: number }> {
+  const sql = await getSql();
+  const [files, have] = await Promise.all([filesOf(userId), sql<{ src: string; file: string }>`select src, file from music_tracks where user_id = ${userId}`]);
+  const names = new Map(have.map((row) => [row.src, row.file]));
+  const alive = new Set(files.map((file) => file.src));
+  const gone = have.filter((row) => !alive.has(row.src)).map((row) => row.src);
+  if (gone.length) await sql`delete from music_tracks where user_id = ${userId} and src = any(${gone}::text[])`;
+  const fresh = files.filter((file) => !names.has(file.src));
+  let left = fresh.length;
+  if (busy.has(userId)) return { left, total: files.length };
+  busy.add(userId);
+  const until = Date.now() + BUDGET_MS;
+  try {
+    for (const file of fresh.slice(0, FILES)) {
+      if (Date.now() > until) break;
+      const tags = await tagsOf(userId, file).catch(() => null);
+      const { title, artist } = named({ title: tags?.title ?? "", artist: tags?.artist ?? "", file: file.name });
+      const clip = (value: string | undefined, size = 180) => (value ?? "").replace(/\0/g, "").replace(/\s+/g, " ").trim().slice(0, size);
+      await sql`insert into music_tracks (user_id, src, file, title, artist, album, genre, seconds)
+        values (${userId}, ${file.src}, ${clip(file.name)}, ${clip(title)}, ${clip(artist)}, ${clip(tags?.album)}, ${clip(tags?.genre, 80)}, ${Math.min(86_400, Math.round(tags?.duration ?? 0))})
+        on conflict (user_id, src) do nothing`;
+      left -= 1;
+    }
+    const tracks = await tracksOf(userId);
+    const known = new Set((await knownOf(tracks)).map((row) => row.key));
+    const count = new Map<string, { name: string; n: number }>();
+    for (const track of tracks) for (const name of splitArtists(track.artist)) { const key = artistKey(name); if (key && !known.has(key)) count.set(key, { name, n: (count.get(key)?.n ?? 0) + 1 }); }
+    const asked = [...count].sort((a, b) => b[1].n - a[1].n);
+    let done = 0;
+    for (const [, { name }] of asked.slice(0, ASKED)) { if (Date.now() > until || !(await artistFacts(name).then(() => true, () => false))) break; done += 1; }
+    // When Wikipedia is silent the music is ready anyway; the next visit asks again.
+    return { left: left + (done ? Math.max(0, asked.length - done) : 0), total: files.length };
+  } finally { busy.delete(userId); }
+}
+
+export async function libraryOf(userId: string): Promise<Library> {
+  const [tracks, files] = await Promise.all([tracksOf(userId), filesOf(userId)]);
+  const seen = new Set(tracks.map((track) => track.src));
+  return buildLibrary(tracks, await knownOf(tracks), files.filter((file) => !seen.has(file.src)).length);
+}
+
+export function libraryPick(input: unknown): LibraryPick {
+  const row = input && typeof input === "object" ? (input as Record<string, unknown>) : {};
+  const word = (value: unknown) => (typeof value === "string" && value.length <= 140 ? value : "");
+  if (word(row.artist)) return { artist: word(row.artist) };
+  if (word(row.album)) return { album: word(row.album) };
+  if (word(row.mix)) return { mix: word(row.mix) };
+  return { all: true };
+}
+
+export async function librarySongs(userId: string, pick: LibraryPick): Promise<ListSong[]> {
+  const sql = await getSql();
+  const [tracks, liked] = await Promise.all([tracksOf(userId), sql<{ src: string }>`select i.src from music_list_items i join music_lists l on l.id = i.list_id where l.user_id = ${userId} and l.kind = 'liked'`]);
+  const day = new Date(Date.now() + 5 * 3_600_000).toISOString().slice(0, 10);
+  return pickSongs(tracks, await knownOf(tracks), pick, new Set(liked.map((row) => row.src)), day).slice(0, 1_000).map(({ src, file, title, artist }) => ({ src, file, title, artist }));
+}
+
+/** From the table, or from Wikipedia once. Missing names are asked again in a month. */
+export async function artistFacts(name: string): Promise<(ArtistFacts & { found: boolean }) | null> {
+  const key = artistKey(name);
+  if (!key) return null;
+  const sql = await getSql();
+  const [row] = await sql<ArtistFacts & { found: boolean }>`select title, about, url, image, genres, found from music_artists where key = ${key} and (found or checked_at > now() - interval '30 days')`;
+  if (row) return row;
+  const facts = await findArtist(name, askWiki);
+  const next = { title: facts?.title ?? name.slice(0, 120), about: facts?.about ?? "", url: facts?.url ?? "", image: facts?.image ?? "", genres: facts?.genres ?? [], found: Boolean(facts) };
+  await sql`insert into music_artists (key, name, title, about, url, image, genres, found)
+    values (${key}, ${name.slice(0, 120)}, ${next.title}, ${next.about}, ${next.url}, ${next.image}, ${JSON.stringify(next.genres)}::jsonb, ${next.found})
+    on conflict (key) do update set title = excluded.title, about = excluded.about, url = excluded.url, image = excluded.image, genres = excluded.genres, found = excluded.found, checked_at = now()`;
+  return next;
+}
+
+/** A card of a musician with the songs the person has. */
+export async function artistOf(userId: string, name: string) {
+  const facts = await artistFacts(name);
+  const songs = await librarySongs(userId, { artist: artistKey(name) });
+  return { key: artistKey(name), title: facts?.title || name, text: facts?.about ?? "", url: facts?.url ?? "", image: facts?.image ?? "", genres: facts?.genres ?? [], songs };
+}

@@ -107,6 +107,9 @@ import { Route as ApiMobileV1AccountRouteImport } from './routes/api/mobile/v1/a
 import { Route as ApiMobileV1LoginRouteImport } from './routes/api/mobile/v1/login'
 import { Route as ApiMobileV1AvatarRouteImport } from './routes/api/mobile/v1/avatar'
 import { Route as ApiMobileV1CallsRouteImport } from './routes/api/mobile/v1/calls'
+import { Route as ApiMobileV1SupportRouteImport } from './routes/api/mobile/v1/support'
+import { Route as ApiMobileV1NoticesRouteImport } from './routes/api/mobile/v1/notices'
+import { Route as ApiMobileV1MusicRouteImport } from './routes/api/mobile/v1/music'
 import { Route as ApiMobileV1ChatRouteImport } from './routes/api/mobile/v1/chat'
 import { Route as ApiMobileV1ConfigRouteImport } from './routes/api/mobile/v1/config'
 import { Route as ApiMobileV1DiskRouteImport } from './routes/api/mobile/v1/disk'
@@ -649,6 +652,21 @@ const ApiMobileV1CallsRoute = ApiMobileV1CallsRouteImport.update({
   path: '/api/mobile/v1/calls',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiMobileV1SupportRoute = ApiMobileV1SupportRouteImport.update({
+  id: '/api/mobile/v1/support',
+  path: '/api/mobile/v1/support',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMobileV1NoticesRoute = ApiMobileV1NoticesRouteImport.update({
+  id: '/api/mobile/v1/notices',
+  path: '/api/mobile/v1/notices',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMobileV1MusicRoute = ApiMobileV1MusicRouteImport.update({
+  id: '/api/mobile/v1/music',
+  path: '/api/mobile/v1/music',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiMobileV1ChatRoute = ApiMobileV1ChatRouteImport.update({
   id: '/api/mobile/v1/chat',
   path: '/api/mobile/v1/chat',
@@ -1008,6 +1026,9 @@ export interface FileRoutesByFullPath {
   '/api/mobile/v1/login': typeof ApiMobileV1LoginRoute
   '/api/mobile/v1/avatar': typeof ApiMobileV1AvatarRoute
   '/api/mobile/v1/calls': typeof ApiMobileV1CallsRoute
+  '/api/mobile/v1/support': typeof ApiMobileV1SupportRoute
+  '/api/mobile/v1/notices': typeof ApiMobileV1NoticesRoute
+  '/api/mobile/v1/music': typeof ApiMobileV1MusicRoute
   '/api/mobile/v1/chat': typeof ApiMobileV1ChatRouteWithChildren
   '/api/mobile/v1/config': typeof ApiMobileV1ConfigRoute
   '/api/mobile/v1/disk': typeof ApiMobileV1DiskRoute
@@ -1158,6 +1179,9 @@ export interface FileRoutesByTo {
   '/api/mobile/v1/login': typeof ApiMobileV1LoginRoute
   '/api/mobile/v1/avatar': typeof ApiMobileV1AvatarRoute
   '/api/mobile/v1/calls': typeof ApiMobileV1CallsRoute
+  '/api/mobile/v1/support': typeof ApiMobileV1SupportRoute
+  '/api/mobile/v1/notices': typeof ApiMobileV1NoticesRoute
+  '/api/mobile/v1/music': typeof ApiMobileV1MusicRoute
   '/api/mobile/v1/chat': typeof ApiMobileV1ChatRouteWithChildren
   '/api/mobile/v1/config': typeof ApiMobileV1ConfigRoute
   '/api/mobile/v1/disk': typeof ApiMobileV1DiskRoute
@@ -1309,6 +1333,9 @@ export interface FileRoutesById {
   '/api/mobile/v1/login': typeof ApiMobileV1LoginRoute
   '/api/mobile/v1/avatar': typeof ApiMobileV1AvatarRoute
   '/api/mobile/v1/calls': typeof ApiMobileV1CallsRoute
+  '/api/mobile/v1/support': typeof ApiMobileV1SupportRoute
+  '/api/mobile/v1/notices': typeof ApiMobileV1NoticesRoute
+  '/api/mobile/v1/music': typeof ApiMobileV1MusicRoute
   '/api/mobile/v1/chat': typeof ApiMobileV1ChatRouteWithChildren
   '/api/mobile/v1/config': typeof ApiMobileV1ConfigRoute
   '/api/mobile/v1/disk': typeof ApiMobileV1DiskRoute
@@ -1461,6 +1488,9 @@ export interface FileRouteTypes {
     | '/api/mobile/v1/login'
     | '/api/mobile/v1/avatar'
     | '/api/mobile/v1/calls'
+    | '/api/mobile/v1/support'
+    | '/api/mobile/v1/notices'
+    | '/api/mobile/v1/music'
     | '/api/mobile/v1/chat'
     | '/api/mobile/v1/config'
     | '/api/mobile/v1/disk'
@@ -1611,6 +1641,9 @@ export interface FileRouteTypes {
     | '/api/mobile/v1/login'
     | '/api/mobile/v1/avatar'
     | '/api/mobile/v1/calls'
+    | '/api/mobile/v1/support'
+    | '/api/mobile/v1/notices'
+    | '/api/mobile/v1/music'
     | '/api/mobile/v1/chat'
     | '/api/mobile/v1/config'
     | '/api/mobile/v1/disk'
@@ -1761,6 +1794,9 @@ export interface FileRouteTypes {
     | '/api/mobile/v1/login'
     | '/api/mobile/v1/avatar'
     | '/api/mobile/v1/calls'
+    | '/api/mobile/v1/support'
+    | '/api/mobile/v1/notices'
+    | '/api/mobile/v1/music'
     | '/api/mobile/v1/chat'
     | '/api/mobile/v1/config'
     | '/api/mobile/v1/disk'
@@ -1894,6 +1930,9 @@ export interface RootRouteChildren {
   ApiMobileV1LoginRoute: typeof ApiMobileV1LoginRoute
   ApiMobileV1AvatarRoute: typeof ApiMobileV1AvatarRoute
   ApiMobileV1CallsRoute: typeof ApiMobileV1CallsRoute
+  ApiMobileV1SupportRoute: typeof ApiMobileV1SupportRoute
+  ApiMobileV1NoticesRoute: typeof ApiMobileV1NoticesRoute
+  ApiMobileV1MusicRoute: typeof ApiMobileV1MusicRoute
   ApiMobileV1ChatRoute: typeof ApiMobileV1ChatRouteWithChildren
   ApiMobileV1ConfigRoute: typeof ApiMobileV1ConfigRoute
   ApiMobileV1DiskRoute: typeof ApiMobileV1DiskRoute
@@ -2621,6 +2660,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiMobileV1CallsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/mobile/v1/support': {
+      id: '/api/mobile/v1/support'
+      path: '/api/mobile/v1/support'
+      fullPath: '/api/mobile/v1/support'
+      preLoaderRoute: typeof ApiMobileV1SupportRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/mobile/v1/notices': {
+      id: '/api/mobile/v1/notices'
+      path: '/api/mobile/v1/notices'
+      fullPath: '/api/mobile/v1/notices'
+      preLoaderRoute: typeof ApiMobileV1NoticesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/mobile/v1/music': {
+      id: '/api/mobile/v1/music'
+      path: '/api/mobile/v1/music'
+      fullPath: '/api/mobile/v1/music'
+      preLoaderRoute: typeof ApiMobileV1MusicRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/mobile/v1/chat': {
       id: '/api/mobile/v1/chat'
       path: '/api/mobile/v1/chat'
@@ -3274,6 +3334,9 @@ const rootRouteChildren: RootRouteChildren = {
   ApiMobileV1LoginRoute: ApiMobileV1LoginRoute,
   ApiMobileV1AvatarRoute: ApiMobileV1AvatarRoute,
   ApiMobileV1CallsRoute: ApiMobileV1CallsRoute,
+  ApiMobileV1SupportRoute: ApiMobileV1SupportRoute,
+  ApiMobileV1NoticesRoute: ApiMobileV1NoticesRoute,
+  ApiMobileV1MusicRoute: ApiMobileV1MusicRoute,
   ApiMobileV1ChatRoute: ApiMobileV1ChatRouteWithChildren,
   ApiMobileV1ConfigRoute: ApiMobileV1ConfigRoute,
   ApiMobileV1DiskRoute: ApiMobileV1DiskRoute,

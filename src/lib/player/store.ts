@@ -10,8 +10,8 @@ import { isEqPreset, type EqPreset } from "./eq";
 import { initMediaSessionHandlers, syncMediaSession } from "./media-session";
 import {
   nativeAttach, nativeBuffered, nativeDuration, nativeForget, nativeInsert, nativeJump, nativeMeta, nativeMove, nativeNext, nativeOpen, nativeOwns, nativePause, nativePlay,
-  nativePlaying, nativePosition, nativePrev, nativeRemove, nativeRepeat, nativeSeek, nativeShuffle, nativeSound, nativeSpeed, nativeState, nativeStop, nativeTools,
-  nativeWatch, type NativePlayerState,
+  nativePlaying, nativePosition, nativePrev, nativeRemove, nativeRepeat, nativeSeek, nativeShow, nativeShuffle, nativeSleep, nativeSound, nativeSpeed, nativeState, nativeStop, nativeTools,
+  nativeUi, nativeWatch, type NativePlayerState,
 } from "./native";
 import { isLive, stationCover, stationOf } from "@/lib/radio/stations";
 import { following, moved, movedIndex, shiftedIn, shiftedOut, shuffled, type RepeatMode } from "./queue";
@@ -58,6 +58,10 @@ let failures = 0;
 let restored = 0;
 let counter = 0;
 let booted = false;
+/** This page plays the sound itself: a file only the page has, or no app around it. */
+let ownSound = false;
+/** The app draws the player and holds the music. */
+export const playerInApp = () => nativeUi() && !ownSound;
 
 const baseName = (name: string) => name.replace(/\.[^.]+$/, "") || name;
 const blank = (src: string, name: string, title = "", artist = ""): Track => ({
@@ -165,6 +169,7 @@ function begin(at = 0, autoplay = true) {
   const track = queue[index];
   if (!track) return;
   trouble = false;
+  ownSound = true;
   enginePlay(track.src, { at, autoplay });
 }
 /** Gives an Android app without queue editing the whole queue again, at the same second. */
@@ -197,7 +202,7 @@ export function openAlbum(items: Song[], start = 0, at = 0) {
   restored = 0;
   failures = 0;
   trouble = false;
-  if (nativeOpen(queue, index, { shuffle, repeat, autoplay: true, positionMs: Math.round(at * 1000) })) { engineStop(); applyNativeSound(); }
+  if (nativeOpen(queue, index, { shuffle, repeat, autoplay: true, positionMs: Math.round(at * 1000) })) { engineStop(); ownSound = false; applyNativeSound(); if (nativeUi()) { mode = "mini"; nativeShow("full"); } }
   else begin(at);
   describeNear();
   emit();
@@ -275,7 +280,8 @@ export function forgetTrack(id: string) {
 export function playTrack() {
   if (!queue[index]) return;
   haptic("light");
-  if (nativeOwns()) nativePlay();
+  if (!nativeOwns() && playerInApp()) nativeOpen(queue, index, { shuffle, repeat, autoplay: true, positionMs: Math.round(restored * 1000) });
+  else if (nativeOwns()) nativePlay();
   else { failures = 0; trouble = false; engineResume(); }
   emit();
 }
@@ -332,7 +338,7 @@ export function cycleRepeat() {
   if (nativeOwns()) nativeRepeat(repeat);
   changed();
 }
-export function setMode(next: PlayerMode) { mode = next; emit(); }
+export function setMode(next: PlayerMode) { if (playerInApp()) { nativeShow(next); mode = "mini"; } else mode = next; emit(); }
 export function setPanel(next: Panel) { panel = panel === next ? "cover" : next; emit(); }
 
 export function closePlayer() {
@@ -347,6 +353,7 @@ export function closePlayer() {
   setSleep(null, false);
   nativeStop();
   engineStop();
+  ownSound = false;
   emit();
 }
 
@@ -378,8 +385,9 @@ export function setSound(patch: Partial<Sound>) {
 export function setSleep(next: { minutes: number } | { track: true } | null, tell = true) {
   window.clearTimeout(sleepTimer);
   sleepTimer = 0;
+  if (playerInApp()) nativeSleep(next === null ? 0 : "track" in next ? -1 : next.minutes);
   sleep = next === null ? null : "track" in next ? next : { until: Date.now() + next.minutes * 60_000 };
-  if (sleep && "until" in sleep) sleepTimer = window.setTimeout(fallAsleep, next && "minutes" in next ? next.minutes * 60_000 : 0);
+  if (sleep && "until" in sleep && !playerInApp()) sleepTimer = window.setTimeout(fallAsleep, next && "minutes" in next ? next.minutes * 60_000 : 0);
   if (tell) emit();
 }
 function fallAsleep() {
@@ -422,6 +430,9 @@ function failed() {
 
 function applyNative(state: NativePlayerState) {
   if (state.event === "progress" || state.event === "ready" || state.event === "seek" || state.event === "state") { if (snapshot.playing !== playingNow() || snapshot.waiting !== waitingNow()) emit(); return; }
+  if (nativeUi() && !queue.length && state.active && state.id) { queue = [lone(state)]; index = 0; mode = "mini"; describeNear(); }
+  if (state.event === "error" && playerInApp()) { trouble = true; emit(); return; }
+  if (state.playing) trouble = false;
   if (state.event === "error") {
     const at = state.index >= 0 && queue[state.index] ? state.index : queue.findIndex((item) => item.src === state.id);
     if (at < 0) return;
@@ -438,7 +449,7 @@ function applyNative(state: NativePlayerState) {
     if (state.repeat === "off" || state.repeat === "one" || state.repeat === "all") repeat = state.repeat;
     shuffle = state.shuffle;
     if (before !== index) {
-      if (sleep && "track" in sleep) { sleep = null; nativePause(); }
+      if (sleep && "track" in sleep && !playerInApp()) { sleep = null; nativePause(); }
       describeNear();
     }
   }
@@ -491,7 +502,9 @@ function restore() {
     repeat = live.repeat;
   }
   if (!queue.length) return;
-  if (!live && saved) {
+  // The app keeps its own queue and shows it; the page does not start a second player beside it.
+  if (!live && saved && nativeUi() && queue.every((item) => mayStay(item.src))) restored = Math.max(0, Number(saved.state.at) || 0);
+  else if (!live && saved) {
     restored = Math.max(0, Number(saved.state.dur) || 0);
     begin(Math.max(0, Number(saved.state.at) || 0), saved.sameVisit && saved.state.playing === true);
   }

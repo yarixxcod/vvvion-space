@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type F
 import { Heart, Headphones, ListMusic, Pause, Play, Plus, Podcast, Radio, Search, Sparkles, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { HoldSheet } from "@/components/yaronetic/hold-sheet";
+import { ListenLibrary } from "@/components/yaronetic/listen-library";
 import { LoaderMark, PageLoader } from "@/components/yaronetic/page-loader";
 import { SectionUnavailable } from "@/components/yaronetic/section-unavailable";
 import { Spinner } from "@/components/yaronetic/spinner";
@@ -83,10 +84,10 @@ export function Listen() {
           <div><h3>{tx({ ru: "Слушальня", en: "Audio", kk: "Аудио" })}</h3><p>{tx({ ru: "Радио, ваши плейлисты и подкасты", en: "Radio, your playlists and podcasts", kk: "Радио, плейлистеріңіз бен подкасттарыңыз" })}</p></div>
           <button type="button" className="press ls-add" onClick={() => setAdding(true)}><Plus aria-hidden />{tx({ ru: "Подкаст", en: "Podcast", kk: "Подкаст" })}</button>
         </div>
-        {lists.length || shelf?.podcasts.length ? <div className="lz-chips" style={{ margin: 0 }} role="group" aria-label={tx({ ru: "Что показать", en: "What to show", kk: "Не көрсету" })}>
-          {([["all", tx({ ru: "Всё", en: "All", kk: "Бәрі" })], ["radio", tx({ ru: "Радио", en: "Radio", kk: "Радио" })], ...(lists.length ? [["music", tx({ ru: "Музыка", en: "Music", kk: "Музыка" })] as const] : []), ...(shelf?.podcasts.length ? [["podcasts", tx({ ru: "Подкасты", en: "Podcasts", kk: "Подкасттар" })] as const] : [])] as const).map(([id, label]) =>
+        {<div className="lz-chips" style={{ margin: 0 }} role="group" aria-label={tx({ ru: "Что показать", en: "What to show", kk: "Не көрсету" })}>
+          {([["all", tx({ ru: "Всё", en: "All", kk: "Бәрі" })], ["radio", tx({ ru: "Радио", en: "Radio", kk: "Радио" })], ["music", tx({ ru: "Музыка", en: "Music", kk: "Музыка" })], ...(shelf?.podcasts.length ? [["podcasts", tx({ ru: "Подкасты", en: "Podcasts", kk: "Подкасттар" })] as const] : [])] as const).map(([id, label]) =>
             <button key={id} type="button" className="press" aria-pressed={part === id} onClick={() => setPart(id)}>{label}</button>)}
-        </div> : null}
+        </div>}
         {part === "all" || part === "radio" ? <section className="ls-radio" aria-label={tx({ ru: "Радио", en: "Radio", kk: "Радио" })}>
           <h4>{tx({ ru: "Прямой эфир", en: "On air", kk: "Тікелей эфир" })}</h4>
           <div className={part === "radio" ? "ls-grid" : "ls-row"} data-no-swipe={part === "radio" ? undefined : ""}>{STATIONS.map((station) => {
@@ -99,6 +100,7 @@ export function Listen() {
           })}</div>
           {deck.trouble && onAir ? <p className="ls-note" role="alert">{tx({ ru: "Станция сейчас не отвечает. Попробуйте другую.", en: "The station does not answer now. Try another.", kk: "Станция қазір жауап бермейді. Басқасын таңдаңыз." })}</p> : null}
         </section> : null}
+        {part === "all" || part === "music" ? <ListenLibrary deck={deck} /> : null}
         {failed ? <SectionUnavailable retry={load} /> : null}
         {nothing && !failed ? <div className="ls-empty">
           <Headphones className="size-7 text-accent" aria-hidden /><strong>{tx({ ru: "Своё сюда", en: "Add your own", kk: "Өзіңіздікін қосыңыз" })}</strong>
@@ -106,7 +108,7 @@ export function Listen() {
           <button type="button" className="press ls-main" onClick={() => setAdding(true)}><Plus aria-hidden />{tx({ ru: "Найти подкаст", en: "Find a podcast", kk: "Подкаст табу" })}</button>
         </div> : null}
         {lists.length && (part === "all" || part === "music") ? <>
-          <h4>{tx({ ru: "Музыка", en: "Music", kk: "Музыка" })}</h4>
+          <h4>{tx({ ru: "Мои плейлисты", en: "My playlists", kk: "Плейлистерім" })}</h4>
           <div className="ls-row" data-no-swipe>{lists.map((list) => <button key={list.id} type="button" className="press ls-card" onClick={() => void playList(list)}>
             <Art icon={list.kind === "liked" ? Heart : ListMusic} /><b>{nameOf(list)}</b><small>{tx({ ru: `Треков: ${list.count}`, en: `Tracks: ${list.count}`, kk: `Трек: ${list.count}` })}</small></button>)}</div>
         </> : null}

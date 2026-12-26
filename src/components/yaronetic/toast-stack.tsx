@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "re
 import { Spinner } from "./spinner";
 import { CircleAlert, CircleCheck, Info, TriangleAlert, X } from "lucide-react";
 import { toast, useSonner } from "sonner";
+import { appHas } from "@/lib/app-bridge";
 import { useTx } from "@/lib/lang";
 import { isNetworkError, NETWORK_NOTICE } from "@/lib/load-error";
 
@@ -167,6 +168,45 @@ function Popup({ item, closeLabel }: { item: Notice; closeLabel: string }) {
   );
 }
 
+const wordsOf = (value: Notice["title"]) => { const text = typeof value === "function" ? value() : value; return typeof text === "string" || typeof text === "number" ? String(text) : null; };
+
+/** In the app a notice is drawn by the app. Returns the ones it cannot draw, such as a notice with its own picture. */
+function useAppNotices(items: readonly Notice[]): readonly Notice[] {
+  const native = appHas("toasts");
+  const told = useRef(new Map<Notice["id"], string>());
+  const actions = useRef(new Map<string, Notice["action"]>());
+  const plain = (item: Notice) => native && wordsOf(item.title) !== null && (!item.description || wordsOf(item.description) !== null) && !item.cancel && !item.jsx && (!item.action || (isAction(item.action) && typeof item.action.label === "string"));
+  useEffect(() => {
+    if (!native) return;
+    const here = new Set(items.map((item) => item.id));
+    for (const id of told.current.keys()) if (!here.has(id)) { told.current.delete(id); window.VvvionApp?.toast?.({ id: String(id), type: "", title: "", gone: true }); }
+    for (const item of items) {
+      if (!plain(item)) continue;
+      const action = isAction(item.action) ? String(item.action.label) : undefined;
+      const sign = [item.type, wordsOf(item.title), wordsOf(item.description), action].join("|");
+      if (told.current.get(item.id) === sign) continue;
+      told.current.set(item.id, sign);
+      if (action) actions.current.set(String(item.id), item.action); else actions.current.delete(String(item.id));
+      window.VvvionApp?.toast?.({ id: String(item.id), type: item.type || "info", title: wordsOf(item.title)!, text: wordsOf(item.description) || undefined, action, ms: item.type === "loading" || item.duration === Infinity ? 0 : noticeDuration(item) });
+    }
+  });
+  useEffect(() => {
+    if (!native) return;
+    // The app says when a notice was tapped or went away by itself.
+    const on = (event: Event) => {
+      const { id, act } = (event as CustomEvent<{ id: string; act: boolean }>).detail;
+      const action = actions.current.get(id);
+      actions.current.delete(id);
+      const real = [...told.current.keys()].find((key) => String(key) === id);
+      if (real !== undefined) { told.current.delete(real); toast.dismiss(real); }
+      if (act && isAction(action)) action.onClick(new window.MouseEvent("click") as unknown as MouseEvent<HTMLButtonElement>);
+    };
+    window.addEventListener("vv-toast", on);
+    return () => window.removeEventListener("vv-toast", on);
+  }, [native]);
+  return native ? items.filter((item) => !plain(item)) : items;
+}
+
 /** Sonner supplies events, but only mounted entries have timers/count toward the visible stack. */
 export function ToastStack() {
   const tx = useTx();
@@ -251,8 +291,8 @@ export function ToastStack() {
   }, [networkLabel, toasts]);
 
   const hiddenIds = new Set(rawNetworkNotices.map((item) => item.id));
-  const visible = toasts
-    .filter((item) => !hiddenIds.has(item.id))
+  const left = useAppNotices(toasts.filter((item) => !hiddenIds.has(item.id)));
+  const visible = left
     .slice(compact ? -1 : phone ? -MAX_PHONE : -MAX_VISIBLE)
     .reverse();
   const label = tx({ ru: "Уведомления", en: "Notifications", kk: "Хабарландырулар" });

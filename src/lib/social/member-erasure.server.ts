@@ -3,8 +3,8 @@ import { dbSource, withTransaction, type Sql } from "@/lib/db";
 import { queueCircleAccountBlobs, retryCircleBlobGc } from "./circle-blob-gc.server";
 
 const ownedTables = [
-  "account_limits", "calendar_reminder_queue", "chat_attempts", "checkin_links",
-  "disk_accounts", "disk_shares", "memory_objects", "post_files", "post_likes",
+  "account_limits", "app_devices", "app_notices", "calendar_reminder_queue", "chat_attempts", "checkin_links",
+  "disk_accounts", "disk_shares", "memory_objects", "music_lists", "music_tracks", "post_files", "post_likes",
   "push_dialog_gate", "push_log", "push_settings", "push_tokens", "room_message_likes",
   "saved_chats", "session_epoch", "shared_chats", "support_notices", "telegram_codes",
   "telegram_sessions", "user_interests", "user_presence", "circle_presence", "sticker_installs", "sticker_packs", "podcast_subs", "vpn_counters", "vpn_pulls",

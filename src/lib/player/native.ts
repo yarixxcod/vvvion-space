@@ -35,6 +35,11 @@ export const nativeSupported = () => isApp() && appHas("nativePlayer");
 /** Radio needs app 4.3.0: older ones would keep the stream in the cache of music and play its old beginning. */
 export const nativePlayable = (src: string) => src.startsWith("/api/") || (src.startsWith("https://") && (!isLive(src) || appHas("radio")));
 
+/** The app 4.7.0 draws the whole player itself: the page only knows what plays. */
+export const nativeUi = () => isApp() && appHas("playerScreen");
+export const nativeShow = (mode: "full" | "mini") => window.VvvionApp?.playerUi?.(mode);
+export const nativeSleep = (minutes: number) => window.VvvionApp?.setSleep?.(minutes);
+
 let owns = false;
 let last: NativePlayerState | null = null;
 const subs = new Set<(state: NativePlayerState) => void>();
@@ -171,7 +176,9 @@ if (typeof window !== "undefined") {
   window.addEventListener("vvvion-app-player", (event) => {
     const state = (event as CustomEvent<NativePlayerState>).detail;
     if (!state) return;
-    if (state.event === "error" || state.event === "stop") owns = false;
+    if (state.event === "stop" || (state.event === "error" && !nativeUi())) owns = false;
+    // The app can start a queue without the page: from the lock screen or its own player.
+    else if (nativeUi() && state.active) owns = true;
     last = state;
     subs.forEach((fn) => fn(state));
   });

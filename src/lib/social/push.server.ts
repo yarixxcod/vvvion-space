@@ -288,28 +288,12 @@ export async function sendPush(
   await Promise.all([
     sendBrowserPush(userId, kind, payload).catch(() => console.warn("browser push unavailable")),
     sendAndroidPush(userId, kind, payload),
+    sendApp(userId, kind, payload),
   ]);
 }
 
-async function sendAndroidPush(
-  userId: string,
-  kind: PushKind,
-  payload: Parameters<typeof sendPush>[2],
-  /** Data for one kind of notification only, its life, and the first version of the app that understands it. */
-  extra?: { data: Record<string, string>; ttl: string; since?: string },
-) {
-  const account = await serviceAccount();
-  const project = process.env.FIREBASE_PROJECT_ID?.trim() || account?.project_id || "";
-  if (!account || !project) {
-    noteUnconfigured();
-    return;
-  }
-  const token = await fcmToken(account);
-  if (!token) return;
-  const sql = await getSql();
-  const tokens = (await sql<{ token: string; version: string | null }>`
-    select token, app_version as version from push_tokens where user_id = ${userId} order by last_seen_at desc limit 10
-  `).filter((row) => !extra?.since || appAtLeast(row.version, extra.since));
+/** Everything the app needs to draw the notification itself. */
+function pushData(kind: PushKind, payload: Parameters<typeof sendPush>[2], extra?: { data: Record<string, string> }): Record<string, string> {
   const data: Record<string, string> = {
     id: clipText(payload.id, 120),
     channel: kind,
@@ -344,6 +328,44 @@ async function sendAndroidPush(
     data.preview = data.preview.slice(0, 180);
     if (new TextEncoder().encode(JSON.stringify(data)).byteLength > 3800) delete data.preview;
   }
+  return data;
+}
+
+/** The same notification over the connection of the app. `seen`: the person is on the site now, so only an open app shows it. */
+async function sendApp(userId: string, kind: PushKind, payload: Parameters<typeof sendPush>[2], how: { seen?: boolean; keep?: boolean; data?: Record<string, string> } = {}) {
+  try {
+    const { tellApp } = await import("./app-notices.server");
+    await tellApp(userId, { ...pushData(kind, payload, { data: how.data ?? {} }), ...(how.seen ? { seen: "1" } : {}) }, how.keep !== false && !how.seen);
+  } catch { console.warn("app notice skipped"); }
+}
+/** Someone who looks at the site gets no push, but the open app still shows a word on top. */
+async function sendSeen(userId: string, kind: PushKind, payload: Parameters<typeof sendPush>[2]) {
+  if (!validPushPath(payload.url)) return;
+  const settings = await getPushSettings(userId);
+  if (kind === "security" || settings[kind]) await sendApp(userId, kind, payload, { seen: true });
+}
+export const firebaseReady = async () => Boolean(await serviceAccount());
+
+async function sendAndroidPush(
+  userId: string,
+  kind: PushKind,
+  payload: Parameters<typeof sendPush>[2],
+  /** Data for one kind of notification only, its life, and the first version of the app that understands it. */
+  extra?: { data: Record<string, string>; ttl: string; since?: string },
+) {
+  const account = await serviceAccount();
+  const project = process.env.FIREBASE_PROJECT_ID?.trim() || account?.project_id || "";
+  if (!account || !project) {
+    noteUnconfigured();
+    return;
+  }
+  const token = await fcmToken(account);
+  if (!token) return;
+  const sql = await getSql();
+  const tokens = (await sql<{ token: string; version: string | null }>`
+    select token, app_version as version from push_tokens where user_id = ${userId} order by last_seen_at desc limit 10
+  `).filter((row) => !extra?.since || appAtLeast(row.version, extra.since));
+  const data = pushData(kind, payload, extra);
   for (const row of tokens) {
     try {
       const res = await fetch(`https://fcm.googleapis.com/v1/projects/${encodeURIComponent(project)}/messages:send`, {
@@ -397,9 +419,9 @@ export async function pushRoomMessage(roomId: string, fromUserId: string, body: 
     members.map(async (member) => {
       const settings = await getPushSettings(member.user_id);
       if (!settings.messages) return;
-      if (await seenRecently(member.user_id)) return;
-      if (!(await claimDialog(member.user_id, roomId))) return;
-      await sendPush(member.user_id, "messages", {
+      const seen = await seenRecently(member.user_id);
+      if (!seen && !(await claimDialog(member.user_id, roomId))) return;
+      await (seen ? sendSeen : sendPush)(member.user_id, "messages", {
         id: `msg:${roomId}`,
         kind: "message",
         title: name,
@@ -426,11 +448,14 @@ export async function pushCall(userId: string, call: { id: string; roomId: strin
   await Promise.all([
     sendBrowserPush(userId, "messages", payload).catch(() => undefined),
     sendAndroidPush(userId, "messages", payload, { data: { call: call.id, video: call.video ? "1" : "", fg: "1" }, ttl: "40s" }),
+    sendApp(userId, "messages", payload, { keep: false, data: { call: call.id, video: call.video ? "1" : "", fg: "1" } }),
   ]);
 }
 /** Stops the ringing. Older versions of the app would show it as a message, so they do not get it. */
 export async function pushCallOver(userId: string, callId: string) {
-  await sendAndroidPush(userId, "messages", { id: `call:${callId}`, kind: "call_over", title: "VVVion", body: "", url: "/" }, { data: { call: callId, fg: "1" }, ttl: "60s", since: "4.5.0" });
+  const payload = { id: `call:${callId}`, kind: "call_over", title: "VVVion", body: "", url: "/" };
+  await sendApp(userId, "messages", payload, { keep: false, data: { call: callId, fg: "1" } });
+  await sendAndroidPush(userId, "messages", payload, { data: { call: callId, fg: "1" }, ttl: "60s", since: "4.5.0" });
 }
 
 export async function pushAiReady(
@@ -441,7 +466,7 @@ export async function pushAiReady(
   extra?: { model?: string; preview?: string },
 ) {
   if (!/^[A-Za-z0-9_-]{8,80}$/.test(chatId) || !/^[A-Za-z0-9_-]{8,80}$/.test(messageId)) return;
-  if (!clientGone && (await seenRecently(userId))) return;
+  const seen = !clientGone && (await seenRecently(userId));
   const sql = await getSql();
   const rows = await sql<{ title: string | null }>`
     select title from saved_chats where id = ${chatId} and user_id = ${userId} limit 1
@@ -450,7 +475,7 @@ export async function pushAiReady(
   const settings = await getPushSettings(userId);
   const preview = settings.preview ? clipText(plainText(extra?.preview || ""), 600) : "";
   const model = clipText(extra?.model || "", 60);
-  await sendPush(userId, "ai", {
+  await (seen ? sendSeen : sendPush)(userId, "ai", {
     id: `ai:${chatId}:${messageId}`,
     kind: "ai_ready",
     title,
@@ -466,9 +491,10 @@ export async function pushAiReady(
 
 /** A long job finished or needs an answer. Nobody who is on the site right now gets it. */
 export async function pushAgentTask(userId: string, chatId: string, taskId: string, title: string, state: "done" | "waiting" | "failed", preview = "") {
-  if (!/^[A-Za-z0-9_-]{8,80}$/.test(chatId) || (await seenRecently(userId))) return;
+  if (!/^[A-Za-z0-9_-]{8,80}$/.test(chatId)) return;
+  const seen = await seenRecently(userId);
   const settings = await getPushSettings(userId);
-  await sendPush(userId, "ai", {
+  await (seen ? sendSeen : sendPush)(userId, "ai", {
     id: `task:${taskId}:${state}`,
     kind: state === "failed" ? "ai_fail" : "ai_ready",
     title: clipText(title, 80) || "Задание",
@@ -483,8 +509,8 @@ export async function pushAgentTask(userId: string, chatId: string, taskId: stri
 
 export async function pushAiFail(userId: string, chatId: string, messageId: string, clientGone: boolean) {
   if (!/^[A-Za-z0-9_-]{8,80}$/.test(chatId) || !/^[A-Za-z0-9_-]{8,80}$/.test(messageId)) return;
-  if (!clientGone && (await seenRecently(userId))) return;
-  await sendPush(userId, "ai", {
+  const seen = !clientGone && (await seenRecently(userId));
+  await (seen ? sendSeen : sendPush)(userId, "ai", {
     id: `ai-fail:${chatId}:${messageId}`,
     kind: "ai_fail",
     title: "Не удалось получить ответ",
@@ -504,7 +530,7 @@ export async function pushNotice(
       console.warn("[circle-agent] could not store service notice");
     });
   }
-  if (kind !== "security" && (await seenRecently(userId))) return;
+  if (kind !== "security" && (await seenRecently(userId))) { if (!once) await sendSeen(userId, kind, payload); return; }
   if (once && !(await claimOnce(userId, once.kind, once.ref))) return;
   await sendPush(userId, kind, payload);
 }

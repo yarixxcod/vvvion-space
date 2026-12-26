@@ -1,7 +1,8 @@
 .rn { display: inline-grid; justify-items: start; gap: .3rem; }
-.rn-disc { position: relative; display: grid; place-items: center; inline-size: 13.5rem; block-size: 13.5rem; overflow: hidden; border-radius: 50%; background: var(--subtle); color: #fff; transition: inline-size .28s cubic-bezier(.2, .8, .2, 1), block-size .28s cubic-bezier(.2, .8, .2, 1); }
+.rn-disc { position: relative; isolation: isolate; display: grid; flex: none; place-items: center; inline-size: 13.5rem; block-size: 13.5rem; aspect-ratio: 1; overflow: hidden; border-radius: 50%; clip-path: circle(50%); background: var(--subtle); color: #fff; transition: inline-size .28s cubic-bezier(.2, .8, .2, 1), block-size .28s cubic-bezier(.2, .8, .2, 1); }
 .rn[data-sound] .rn-disc { inline-size: min(17.5rem, 74vw); block-size: min(17.5rem, 74vw); }
-.rn-disc video { inline-size: 100%; block-size: 100%; border-radius: 50%; object-fit: cover; }
+/* Out of the flow: a tall video must not stretch its row, the circle alone gives the shape. */
+.rn-disc > video { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; max-inline-size: none; object-fit: cover; }
 .rn-disc video[data-mirror] { transform: scaleX(-1); }
 .rn-ring { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; transform: rotate(-90deg); pointer-events: none; }
 .rn-ring circle { fill: none; stroke: rgb(255 255 255 / .25); stroke-width: 1.8; }

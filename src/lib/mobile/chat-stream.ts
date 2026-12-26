@@ -8,6 +8,8 @@ export type MobileEvent =
   | { event: "image"; data: { url: string } }
   | { event: "reason"; data: { text: string } }
   | { event: "task"; data: { id: string } }
+  | { event: "meta"; data: { truncated: true } }
+  | { event: "file"; data: { id: string; name: string; mime: string; size: number; url: string } }
   | { event: "error"; data: { code: string; message: string } };
 
 const MAX_FRAME = 1_000_000;
@@ -41,7 +43,7 @@ export function decodeChatFrame(frame: string, trace = false): MobileEvent | "do
   }
   if (type === "done") return "done";
   if (type === "error") return { event: "error", data: { code: "busy", message: "Модель не смогла завершить ответ." } };
-  if (!["delta", "usage", "step", "sources", "image", "reason", "task"].includes(type)) return;
+  if (!["delta", "usage", "step", "sources", "image", "reason", "task", "meta", "file"].includes(type)) return;
   let json: Record<string, unknown>;
   try { json = object(JSON.parse(parts.join("\n"))); } catch { return; }
   if (type === "delta" && typeof json.text === "string" && json.text) return { data: { delta: json.text } };
@@ -50,6 +52,12 @@ export function decodeChatFrame(frame: string, trace = false): MobileEvent | "do
     return { data: { usage: { in: boundedCount(usage.prompt_tokens), out: boundedCount(usage.completion_tokens) } } };
   }
   if (type === "reason") return trace && typeof json.text === "string" && json.text ? { event: "reason", data: { text: json.text.slice(0, 8_000) } } : undefined;
+  if (type === "meta") return trace && json.truncated === true ? { event: "meta", data: { truncated: true } } : undefined;
+  if (type === "file") {
+    const file = object(json.file);
+    return trace && typeof file.id === "string" && typeof file.name === "string" && typeof file.url === "string" && /^\/api\/[\w./?=&-]{4,300}$/.test(file.url)
+      ? { event: "file", data: { id: file.id.slice(0, 120), name: file.name.slice(0, 180), mime: typeof file.mime === "string" ? file.mime.slice(0, 120) : "", size: boundedCount(file.size), url: file.url } } : undefined;
+  }
   if (type === "task" && typeof json.id === "string" && /^[a-f0-9-]{36}$/.test(json.id)) return { event: "task", data: { id: json.id } };
   if (type === "image") {
     const url = publicUrl(json.url, true);

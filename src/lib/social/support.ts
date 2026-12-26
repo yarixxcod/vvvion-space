@@ -26,7 +26,7 @@ import {
 
 type ImageIn = { mime: "image/jpeg" | "image/png" | "image/webp"; data: string };
 
-function idOf(value: unknown, label = "Не найдено"): string {
+export function idOf(value: unknown, label = "Не найдено"): string {
   if (typeof value !== "string") throw new Error(label);
   const id = value.trim();
   if (!id || id.length > 80 || /[\s"'<>]/.test(id)) throw new Error(label);
@@ -88,140 +88,153 @@ async function saveImages(sql: Sql, ticketId: string, messageId: string, ownerId
   }
 }
 
+export const ticketsOf = createServerOnlyFn(async (userId: string) => {
+  await assertActive(userId);
+  const sql = await getSql();
+  return sql<{ id: string; category: string; subject: string; status: string; created_at: string; updated_at: string }>`
+    select id, category, subject, status, created_at::text as created_at, updated_at::text as updated_at
+    from support_tickets
+    where user_id = ${userId}
+    order by updated_at desc
+    limit 40
+  `;
+});
+
 export const listMyTickets = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
-  .handler(async ({ context }) => {
-    await assertActive(context.userId);
-    const sql = await getSql();
-    return sql<{ id: string; category: string; subject: string; status: string; created_at: string; updated_at: string }>`
-      select id, category, subject, status, created_at::text as created_at, updated_at::text as updated_at
-      from support_tickets
-      where user_id = ${context.userId}
-      order by updated_at desc
-      limit 40
+  .handler(({ context }) => ticketsOf(context.userId));
+
+export const ticketInput = (input: unknown) => {
+  if (!input || typeof input !== "object") throw new Error("Обращение не заполнено");
+  const raw = input as { category?: unknown; subject?: unknown; body?: unknown; images?: unknown };
+  return { category: categoryOf(raw.category), subject: subjectOf(raw.subject), body: bodyOf(raw.body), images: imagesOf(raw.images) };
+};
+export const openTicketOf = createServerOnlyFn(async (userId: string, data: ReturnType<typeof ticketInput>) => {
+  await assertActive(userId);
+  const sql = await getSql();
+  const today = await sql<{ n: number }>`
+    select count(*)::int as n from support_tickets
+    where user_id = ${userId} and created_at > now() - interval '1 day'
+  `;
+  const blocked = ticketAllowed(Number(today[0]?.n ?? 0));
+  if (blocked) throw new Error(blocked);
+  const id = crypto.randomUUID();
+  const messageId = crypto.randomUUID();
+  await withTransaction(async (tx) => {
+    await tx`
+      insert into support_tickets (id, user_id, category, subject, status, priority)
+      values (${id}, ${userId}, ${data.category}, ${data.subject}, 'new', 'normal')
     `;
+    await tx`
+      insert into support_messages (id, ticket_id, author_id, body, internal)
+      values (${messageId}, ${id}, ${userId}, ${data.body}, false)
+    `;
+    await saveImages(tx, id, messageId, userId, data.images);
+    await logEvent(tx, userId, "ticket", id, data.category);
   });
+  void notice(userId, "Обращение принято", "Мы получили обращение и ответим в этом диалоге.", id);
+  return { id };
+});
 
 export const openTicket = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .validator((input: unknown) => {
-    if (!input || typeof input !== "object") throw new Error("Обращение не заполнено");
-    const raw = input as { category?: unknown; subject?: unknown; body?: unknown; images?: unknown };
-    return { category: categoryOf(raw.category), subject: subjectOf(raw.subject), body: bodyOf(raw.body), images: imagesOf(raw.images) };
-  })
-  .handler(async ({ context, data }) => {
-    await assertActive(context.userId);
-    const sql = await getSql();
-    const today = await sql<{ n: number }>`
-      select count(*)::int as n from support_tickets
-      where user_id = ${context.userId} and created_at > now() - interval '1 day'
-    `;
-    const blocked = ticketAllowed(Number(today[0]?.n ?? 0));
-    if (blocked) throw new Error(blocked);
-    const id = crypto.randomUUID();
-    const messageId = crypto.randomUUID();
-    await withTransaction(async (tx) => {
-      await tx`
-        insert into support_tickets (id, user_id, category, subject, status, priority)
-        values (${id}, ${context.userId}, ${data.category}, ${data.subject}, 'new', 'normal')
-      `;
-      await tx`
-        insert into support_messages (id, ticket_id, author_id, body, internal)
-        values (${messageId}, ${id}, ${context.userId}, ${data.body}, false)
-      `;
-      await saveImages(tx, id, messageId, context.userId, data.images);
-      await logEvent(tx, context.userId, "ticket", id, data.category);
-    });
-    void notice(context.userId, "Обращение принято", "Мы получили обращение и ответим в этом диалоге.", id);
-    return { id };
-  });
+  .validator(ticketInput)
+  .handler(({ context, data }) => openTicketOf(context.userId, data));
+
+export const ticketOf = createServerOnlyFn(async (userId: string, data: string) => {
+  const access = await assertActive(userId);
+  const sql = await getSql();
+  const admin = access.role === "admin";
+  const tickets = await sql<{
+    id: string;
+    user_id: string;
+    category: string;
+    subject: string;
+    status: string;
+    priority: string;
+    assignee_id: string | null;
+    created_at: string;
+    updated_at: string;
+  }>`
+    select id, user_id, category, subject, status, priority, assignee_id,
+           created_at::text as created_at, updated_at::text as updated_at
+    from support_tickets where id = ${data} limit 1
+  `;
+  const ticket = tickets[0];
+  if (!ticket || (!admin && ticket.user_id !== userId)) throw new Error("Обращение не найдено");
+  const messages = await sql<{ id: string; author_id: string; body: string; internal: boolean; created_at: string }>`
+    select id, author_id, body, internal, created_at::text as created_at
+    from support_messages
+    where ticket_id = ${data} and (${admin} or internal = false)
+    order by created_at asc
+    limit 80
+  `;
+  const files = await sql<{ id: string; message_id: string | null; mime: string; data: string }>`
+    select id, message_id, mime, data from support_attachments where ticket_id = ${data} order by created_at asc limit 12
+  `;
+  return { ticket, messages, files, admin };
+});
 
 export const readTicket = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: unknown) => idOf(input, "Обращение не найдено"))
-  .handler(async ({ context, data }) => {
-    const access = await assertActive(context.userId);
-    const sql = await getSql();
-    const admin = access.role === "admin";
-    const tickets = await sql<{
-      id: string;
-      user_id: string;
-      category: string;
-      subject: string;
-      status: string;
-      priority: string;
-      assignee_id: string | null;
-      created_at: string;
-      updated_at: string;
-    }>`
-      select id, user_id, category, subject, status, priority, assignee_id,
-             created_at::text as created_at, updated_at::text as updated_at
-      from support_tickets where id = ${data} limit 1
-    `;
-    const ticket = tickets[0];
-    if (!ticket || (!admin && ticket.user_id !== context.userId)) throw new Error("Обращение не найдено");
-    const messages = await sql<{ id: string; author_id: string; body: string; internal: boolean; created_at: string }>`
-      select id, author_id, body, internal, created_at::text as created_at
-      from support_messages
-      where ticket_id = ${data} and (${admin} or internal = false)
-      order by created_at asc
-      limit 80
-    `;
-    const files = await sql<{ id: string; message_id: string | null; mime: string; data: string }>`
-      select id, message_id, mime, data from support_attachments where ticket_id = ${data} order by created_at asc limit 12
-    `;
-    return { ticket, messages, files, admin };
-  });
+  .handler(({ context, data }) => ticketOf(context.userId, data));
+
+export const replyInput = (input: unknown) => {
+  if (!input || typeof input !== "object") throw new Error("Сообщение пустое");
+  const raw = input as { id?: unknown; body?: unknown; images?: unknown };
+  return { id: idOf(raw.id, "Обращение не найдено"), body: bodyOf(raw.body), images: imagesOf(raw.images) };
+};
+export const replyTicketOf = createServerOnlyFn(async (userId: string, data: ReturnType<typeof replyInput>) => {
+  await assertActive(userId);
+  const sql = await getSql();
+  const rows = await sql<{ user_id: string; status: string }>`select user_id, status from support_tickets where id = ${data.id} limit 1`;
+  const ticket = rows[0];
+  if (!ticket || ticket.user_id !== userId) throw new Error("Обращение не найдено");
+  if (ticket.status === "closed") throw new Error("Обращение закрыто. Его можно открыть снова.");
+  const messageId = crypto.randomUUID();
+  await sql`
+    insert into support_messages (id, ticket_id, author_id, body, internal)
+    values (${messageId}, ${data.id}, ${userId}, ${data.body}, false)
+  `;
+  await saveImages(sql, data.id, messageId, userId, data.images);
+  await sql`update support_tickets set status = 'open', closed_at = null, updated_at = now() where id = ${data.id}`;
+  await logEvent(sql, userId, "reply", data.id, "");
+  return { ok: true };
+});
 
 export const replyTicket = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .validator((input: unknown) => {
-    if (!input || typeof input !== "object") throw new Error("Сообщение пустое");
-    const raw = input as { id?: unknown; body?: unknown; images?: unknown };
-    return { id: idOf(raw.id, "Обращение не найдено"), body: bodyOf(raw.body), images: imagesOf(raw.images) };
-  })
-  .handler(async ({ context, data }) => {
-    await assertActive(context.userId);
-    const sql = await getSql();
-    const rows = await sql<{ user_id: string; status: string }>`select user_id, status from support_tickets where id = ${data.id} limit 1`;
-    const ticket = rows[0];
-    if (!ticket || ticket.user_id !== context.userId) throw new Error("Обращение не найдено");
-    if (ticket.status === "closed") throw new Error("Обращение закрыто. Его можно открыть снова.");
-    const messageId = crypto.randomUUID();
-    await sql`
-      insert into support_messages (id, ticket_id, author_id, body, internal)
-      values (${messageId}, ${data.id}, ${context.userId}, ${data.body}, false)
-    `;
-    await saveImages(sql, data.id, messageId, context.userId, data.images);
+  .validator(replyInput)
+  .handler(({ context, data }) => replyTicketOf(context.userId, data));
+
+export const stateInput = (input: unknown) => {
+  if (!input || typeof input !== "object") throw new Error("Обращение не найдено");
+  const raw = input as { id?: unknown; reopen?: unknown };
+  return { id: idOf(raw.id, "Обращение не найдено"), reopen: raw.reopen === true };
+};
+export const setTicketOf = createServerOnlyFn(async (userId: string, data: ReturnType<typeof stateInput>) => {
+  await assertActive(userId);
+  const sql = await getSql();
+  const rows = await sql<{ status: string }>`
+    select status from support_tickets where id = ${data.id} and user_id = ${userId} limit 1
+  `;
+  const status = rows[0]?.status;
+  if (!status) throw new Error("Обращение не найдено");
+  if (data.reopen) {
+    if (!canReopen(status)) throw new Error("Это обращение ещё открыто");
     await sql`update support_tickets set status = 'open', closed_at = null, updated_at = now() where id = ${data.id}`;
-    await logEvent(sql, context.userId, "reply", data.id, "");
-    return { ok: true };
-  });
+  } else {
+    await sql`update support_tickets set status = 'closed', closed_at = now(), updated_at = now() where id = ${data.id}`;
+  }
+  await logEvent(sql, userId, data.reopen ? "reopen" : "close", data.id, "");
+  return { ok: true };
+});
 
 export const setMyTicket = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .validator((input: unknown) => {
-    if (!input || typeof input !== "object") throw new Error("Обращение не найдено");
-    const raw = input as { id?: unknown; reopen?: unknown };
-    return { id: idOf(raw.id, "Обращение не найдено"), reopen: raw.reopen === true };
-  })
-  .handler(async ({ context, data }) => {
-    await assertActive(context.userId);
-    const sql = await getSql();
-    const rows = await sql<{ status: string }>`
-      select status from support_tickets where id = ${data.id} and user_id = ${context.userId} limit 1
-    `;
-    const status = rows[0]?.status;
-    if (!status) throw new Error("Обращение не найдено");
-    if (data.reopen) {
-      if (!canReopen(status)) throw new Error("Это обращение ещё открыто");
-      await sql`update support_tickets set status = 'open', closed_at = null, updated_at = now() where id = ${data.id}`;
-    } else {
-      await sql`update support_tickets set status = 'closed', closed_at = now(), updated_at = now() where id = ${data.id}`;
-    }
-    await logEvent(sql, context.userId, data.reopen ? "reopen" : "close", data.id, "");
-    return { ok: true };
-  });
+  .validator(stateInput)
+  .handler(({ context, data }) => setTicketOf(context.userId, data));
 
 export const listNotices = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
@@ -308,19 +321,21 @@ export const fileReport = createServerFn({ method: "POST" })
   })
   .handler(({ context, data }) => reportContent(context.userId, data));
 
+export const sanctionsOf = createServerOnlyFn(async (userId: string) => {
+  await assertActive(userId);
+  const sql = await getSql();
+  return sql<{ id: string; kind: string; reason: string; until_at: string | null; created_at: string }>`
+    select id, kind, reason, until_at::text as until_at, created_at::text as created_at
+    from moderation_actions
+    where target_user_id = ${userId} and kind <> 'dismiss'
+    order by created_at desc
+    limit 20
+  `;
+});
+
 export const listMySanctions = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
-  .handler(async ({ context }) => {
-    await assertActive(context.userId);
-    const sql = await getSql();
-    return sql<{ id: string; kind: string; reason: string; until_at: string | null; created_at: string }>`
-      select id, kind, reason, until_at::text as until_at, created_at::text as created_at
-      from moderation_actions
-      where target_user_id = ${context.userId} and kind <> 'dismiss'
-      order by created_at desc
-      limit 20
-    `;
-  });
+  .handler(({ context }) => sanctionsOf(context.userId));
 
 export const fileAppeal = createServerFn({ method: "POST" })
   .middleware([authMiddleware])

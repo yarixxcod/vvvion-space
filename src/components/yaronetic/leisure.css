@@ -73,6 +73,26 @@
 .ls-round svg { inline-size: 1.15rem; block-size: 1.15rem; }
 .ls-empty { display: grid; justify-items: center; gap: .6rem; padding: 2rem 1.25rem; border: 1px dashed var(--line-strong); border-radius: 1.5rem; text-align: center; font-size: .875rem; color: var(--muted); }
 .ls-empty strong { font-family: var(--font-display); font-size: 1.125rem; color: var(--fg); }
+.ls-tools { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .5rem; }
+.ls-tool { display: grid; justify-items: center; align-content: center; gap: .4rem; min-block-size: 5rem; padding: .6rem .25rem; border: 1px solid var(--line); border-radius: 1.25rem; background: var(--elev); font-size: .75rem; font-weight: 600; line-height: 1.2; text-align: center; }
+.ls-tool svg { inline-size: 1.35rem; block-size: 1.35rem; color: var(--accent); }
+.ls-tool[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in oklab, var(--accent) 16%, var(--elev)); }
+.ls-find { display: grid; gap: .6rem; }
+.ls-find label { display: flex; align-items: center; gap: .6rem; block-size: 2.9rem; padding-inline: 1rem .15rem; border: 1px solid var(--line); border-radius: 1.5rem; background: var(--elev); }
+.ls-find label:focus-within { border-color: var(--accent); }
+.ls-find input { flex: 1; min-inline-size: 0; background: none; font-size: 1rem; outline: none; }
+.ls-find label > svg { flex: none; inline-size: 1.1rem; block-size: 1.1rem; color: var(--muted); }
+.ls-find label button { display: grid; place-items: center; inline-size: 2.6rem; block-size: 2.6rem; color: var(--muted); }
+.ls-find label button svg { inline-size: 1.05rem; block-size: 1.05rem; }
+.ls-people { grid-auto-columns: 6.75rem; }
+.ls-people .ls-card { text-align: center; }
+.ls-people .ls-art { border-radius: 50%; }
+.ls-genres { display: flex; flex-wrap: wrap; gap: .5rem; }
+.ls-genres button { display: inline-flex; align-items: center; gap: .5rem; min-block-size: 2.75rem; padding-inline: 1rem; border: 1px solid var(--line); border-radius: 1.5rem; background: var(--elev); font-size: .875rem; }
+.ls-genres b { font-weight: 600; }
+.ls-genres b::first-letter { text-transform: uppercase; }
+.ls-genres small { color: var(--muted); font-size: .75rem; }
+.ls-genres svg { inline-size: .9rem; block-size: .9rem; color: var(--accent); }
 .ls-sheet { display: grid; gap: .8rem; padding: 0 .25rem .5rem; }
 .ls-sheet h2 { font-size: 1.0625rem; font-weight: 700; line-height: 1.3; }
 .ls-sheet form { display: flex; gap: .4rem; }

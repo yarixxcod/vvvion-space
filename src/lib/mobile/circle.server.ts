@@ -276,6 +276,13 @@ export async function circleLive(request: Request): Promise<Response> {
   if (userId instanceof Response) return userId;
   return (await import("@/lib/social/circle-realtime.server")).handleCircleStream(request, userId);
 }
+/** Notifications of the person over one quiet connection. */
+export async function noticeLive(request: Request): Promise<Response> {
+  const userId = await reader(request);
+  if (userId instanceof Response) return userId;
+  const [{ noticeStream }, { firebaseReady }] = await Promise.all([import("@/lib/social/app-notices.server"), import("@/lib/social/push.server")]);
+  return noticeStream(request, userId, await firebaseReady());
+}
 export async function circleUpload(request: Request): Promise<Response> {
   if (!mobileMutationAllowed(request)) return mobileErrorReply(request, 403, "Запрос не с доверенного адреса приложения");
   // A piece of a file is at most 2 MB, a third more in base64.

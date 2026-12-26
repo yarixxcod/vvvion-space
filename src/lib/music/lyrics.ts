@@ -1,4 +1,4 @@
-import { createServerFn } from "@tanstack/react-start";
+import { createServerFn, createServerOnlyFn } from "@tanstack/react-start";
 
 export type Lyric = { plain: string; synced: string; instrumental: boolean };
 
@@ -83,25 +83,28 @@ async function remote(input: { artist: string; track: string; album: string; dur
   return searched.plain || searched.instrumental ? searched : (exact ?? searched);
 }
 
-export const findLyrics = createServerFn({ method: "GET" })
-  .validator((input: unknown) => {
-    const raw = input && typeof input === "object" ? (input as Record<string, unknown>) : {};
-    const track = clip(raw.track);
-    const artist = clip(raw.artist);
-    const album = clip(raw.album);
-    const duration = Number(raw.duration) || 0;
-    if (!track) throw new Error("Нет названия");
-    return { track, artist, album, duration: duration > 0 && duration < 7200 ? Math.round(duration) : 0 };
-  })
-  .handler(async ({ data }): Promise<Lyric> => {
-    const key = `${data.artist}\n${data.track}\n${data.duration}`;
-    const hit = cache.get(key);
-    if (hit && Date.now() - hit.at < 60 * 60 * 1000) return hit.value;
-    const value = await remote(data);
-    cache.set(key, { at: Date.now(), value });
-    if (cache.size > 200) {
-      const first = cache.keys().next().value;
-      if (first) cache.delete(first);
-    }
-    return value;
-  });
+function wanted(input: unknown) {
+  const raw = input && typeof input === "object" ? (input as Record<string, unknown>) : {};
+  const track = clip(raw.track);
+  const artist = clip(raw.artist);
+  const album = clip(raw.album);
+  const duration = Number(raw.duration) || 0;
+  if (!track) throw new Error("Нет названия");
+  return { track, artist, album, duration: duration > 0 && duration < 7200 ? Math.round(duration) : 0 };
+}
+
+export const lyricsOf = createServerOnlyFn(async (input: unknown): Promise<Lyric> => {
+  const data = wanted(input);
+  const key = `${data.artist}\n${data.track}\n${data.duration}`;
+  const hit = cache.get(key);
+  if (hit && Date.now() - hit.at < 60 * 60 * 1000) return hit.value;
+  const value = await remote(data);
+  cache.set(key, { at: Date.now(), value });
+  if (cache.size > 200) {
+    const first = cache.keys().next().value;
+    if (first) cache.delete(first);
+  }
+  return value;
+});
+
+export const findLyrics = createServerFn({ method: "GET" }).validator(wanted).handler(({ data }): Promise<Lyric> => lyricsOf(data));

@@ -1,9 +1,11 @@
 import { FriendlyErrorText } from "@/components/yaronetic/section-unavailable";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
+import { Play } from "lucide-react";
 import { BackButton } from "@/components/yaronetic/back-button";
 import { PageLoader } from "@/components/yaronetic/page-loader";
-import { artistCard, type ArtistNote } from "@/lib/social/artist";
+import { musicArtist, type ArtistCard } from "@/lib/music/library";
+import { openAlbum } from "@/lib/player/store";
 import { splitArtists } from "@/lib/music/artists";
 import { useTx } from "@/lib/lang";
 import { cn } from "@/lib/utils";
@@ -47,14 +49,14 @@ export function ArtistNames({ name, className }: { name: string; className?: str
   );
 }
 
-function ArtistSheet({ name, onClose }: { name: string; onClose: () => void }) {
+export function ArtistSheet({ name, onClose }: { name: string; onClose: () => void }) {
   const tx = useTx();
-  const [row, setRow] = useState<ArtistNote | null>(null);
+  const [row, setRow] = useState<ArtistCard | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let dead = false;
-    void artistCard({ data: name })
+    void musicArtist({ data: name })
       .then((next) => {
         if (!dead) setRow(next);
       })
@@ -84,14 +86,23 @@ function ArtistSheet({ name, onClose }: { name: string; onClose: () => void }) {
             {close}
           </button>
         </div>
-        <p className="mt-2 font-serif text-2xl tracking-tight">{row?.title || name}</p>
+        <div className="mt-2 flex items-center gap-4">
+          {row?.image ? <img src={`/api/link-preview?image=${encodeURIComponent(row.image)}`} alt="" className="size-24 shrink-0 rounded-full object-cover" /> : null}
+          <div className="min-w-0">
+            <p className="font-serif text-2xl leading-tight tracking-tight">{row?.title || name}</p>
+            {row?.genres.length ? <p className="mt-1 text-sm text-muted">{row.genres.slice(0, 3).join(", ")}</p> : null}
+          </div>
+        </div>
+        {row?.songs.length ? <button type="button" className="press mt-4 flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl bg-accent px-4 text-sm font-semibold text-accent-fg" onClick={() => { openAlbum(row.songs.map((song) => ({ src: song.src, name: song.file }))); onClose(); }}>
+          <Play className="size-4 fill-current" aria-hidden />{tx({ ru: `Слушать мои треки: ${row.songs.length}`, en: `Play my tracks: ${row.songs.length}`, kk: `Тректерімді тыңдау: ${row.songs.length}` })}
+        </button> : null}
         {error ? <p className="mt-3 text-sm text-danger"><FriendlyErrorText error={error} /></p> : null}
         {!error && !row ? <PageLoader compact /> : null}
         {row && !row.text ? <p className="mt-3 text-sm text-muted">{tx({ ru: "Короткой справки не нашлось.", en: "No short note yet.", kk: "Қысқа анықтама табылмады." })}</p> : null}
         {row?.text ? <p className="mt-3 text-sm leading-relaxed text-muted">{row.text}</p> : null}
         {row?.url ? (
           <a href={row.url} target="_blank" rel="noreferrer" className="mt-3 inline-block text-xs text-faint underline">
-            {tx({ ru: "Источник", en: "Source", kk: "Дереккөз" })}
+            {tx({ ru: "Википедия", en: "Wikipedia", kk: "Уикипедия" })}
           </a>
         ) : null}
       </div>
