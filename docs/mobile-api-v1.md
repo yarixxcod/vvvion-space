@@ -149,7 +149,7 @@ POST на тот же адрес публикует фото или видео �
 (`t` — тег, `s` — оформление, `k` — содержимое): HTML уже очищен по правилам сайта. POST на тот же адрес — форма
 с полями `body`, `parentId`, `file` (до 10 файлов, вместе до 20 МБ), с той же модерацией, что на сайте.
 Действия `/circle/act`: `post-like` (`postId`, `on`), `post-delete`, `post-share`, `post-report` (`reason`,
-`comment`), `person` (`personId`).
+`comment`), `post-preview` (`text`), `person` (`personId`).
 
 Видеосообщение (кружок) — обычный файл чата с именем `circle-<секунды>.mp4` или `.webm`.
 До 30 наборов по 120 стикеров.

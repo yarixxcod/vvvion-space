@@ -8,7 +8,8 @@ import { postLooksRich, renderPostHtml } from "./post-rich.ts";
  */
 export type PostNode = string | { t: string; s?: PostStyle; k?: PostNode[]; href?: string; src?: string; alt?: string; open?: true };
 
-type Parsed = ReturnType<typeof parseFragment>["childNodes"][number];
+const parse = (html: string) => parseFragment(html);
+type Parsed = ReturnType<typeof parse>["childNodes"][number];
 const SAME: Record<string, string> = { strong: "b", em: "i", del: "s", thead: "", tbody: "", figure: "div", figcaption: "small" };
 
 function read(node: Parsed, depth: number): PostNode[] {
@@ -31,7 +32,7 @@ function read(node: Parsed, depth: number): PostNode[] {
 /** Null: a plain text that is drawn as it is. */
 export function postTree(body: string): PostNode[] | null {
   if (!postLooksRich(body)) return null;
-  return parseFragment(renderPostHtml(body)).childNodes.flatMap((node) => read(node, 0));
+  return parse(renderPostHtml(body)).childNodes.flatMap((node) => read(node, 0));
 }
 /** What a post says, for a quote or a notification. */
 export function treeText(nodes: PostNode[]): string {

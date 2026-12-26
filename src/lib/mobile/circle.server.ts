@@ -229,7 +229,7 @@ export async function circleAct(userId: string, body: Record<string, unknown>) {
         return done;
       }
       case "story-view": case "story-views": case "story-delete": case "story-reply": return storyAct(userId, body.action, body.storyId, body.text);
-      case "post-like": case "post-delete": case "post-share": case "post-report": case "person": return (await import("./wall.server")).wallAct(userId, body);
+      case "post-like": case "post-delete": case "post-share": case "post-report": case "post-preview": case "person": return (await import("./wall.server")).wallAct(userId, body);
       case "leave": await chat.leaveGroup(userId, room()); return done;
       case "members": {
         const sql = await getSql();

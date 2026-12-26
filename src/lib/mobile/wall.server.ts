@@ -96,6 +96,14 @@ export async function wallAct(userId: string, body: Record<string, unknown>) {
     const { publicPersonOf } = await import("@/lib/social/person-card");
     return { person: await publicPersonOf(userId, deskId(body.personId)) };
   }
+  // The editor of the app shows a post exactly as it will be: the same rules clean it here.
+  if (body.action === "post-preview") {
+    const { preparePostSource } = await import("@/lib/social/post-rich");
+    const { text, error } = preparePostSource(typeof body.text === "string" ? body.text : "");
+    if (error) mobileError(400, error);
+    const nodes = text ? postTree(text) : null;
+    return nodes ? { nodes } : { text };
+  }
   const id = deskId(body.postId);
   switch (body.action) {
     case "post-like": return likePost(userId, id, body.on === true);
