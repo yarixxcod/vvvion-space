@@ -1,0 +1,29 @@
+name: Probe
+on:
+  push:
+    branches: [probe/webrtc]
+jobs:
+  probe:
+    strategy:
+      matrix: { os: [ubuntu-22.04, ubuntu-24.04] }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q gir1.2-webkit2-4.1 python3-gi xvfb gstreamer1.0-tools gstreamer1.0-nice gstreamer1.0-plugins-bad gstreamer1.0-plugins-good gstreamer1.0-plugins-base gstreamer1.0-gtk3 gstreamer1.0-pulseaudio gstreamer1.0-pipewire
+          cat > p.py <<'P'
+          import gi
+          gi.require_version('Gtk','3.0'); gi.require_version('WebKit2','4.1')
+          from gi.repository import Gtk, WebKit2, GLib
+          w=Gtk.OffscreenWindow(); v=WebKit2.WebView(); s=v.get_settings()
+          s.set_enable_media_stream(True); s.set_property('enable-webrtc',True)
+          w.add(v); w.show_all()
+          def title(v,_): print('RESULT', v.get_title(), WebKit2.get_major_version(), WebKit2.get_minor_version(), flush=True); Gtk.main_quit()
+          v.connect('notify::title', title)
+          v.load_html('<script>document.title=[typeof RTCPeerConnection, typeof navigator.mediaDevices, typeof (navigator.mediaDevices||{}).getDisplayMedia, typeof MediaSource, typeof VideoDecoder].join(" ")</script>','https://vvvion.space/')
+          GLib.timeout_add_seconds(40, Gtk.main_quit); Gtk.main()
+          P
+          /usr/bin/python3 -c 'print(1)'
+          echo "::notice title=webkit::$(xvfb-run -a /usr/bin/python3 p.py 2>/tmp/e | tail -1) $(tail -c 300 /tmp/e | tr '\n' ' ')"
+          out=""; for e in webrtcbin nicesrc webrtcdsp webrtcechoprobe opusenc opusdec vp8enc vp8dec v4l2src pulsesrc autoaudiosrc gtksink ximagesrc pipewiresrc rtpvp8pay dtlsenc srtpenc x264enc rtpgccbwe; do gst-inspect-1.0 $e >/dev/null 2>&1 && out="$out $e" || out="$out -$e-"; done
+          echo "::notice title=gst::$(gst-inspect-1.0 --version | head -1)$out"
