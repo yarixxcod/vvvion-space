@@ -76,7 +76,7 @@ try {
 
   step("a photo is cut and coloured before it goes");
   await boris.page.locator(".cl").waitFor({ state: "detached" });
-  const png = await boris.page.evaluate(() => { const canvas = document.createElement("canvas"); canvas.width = 640; canvas.height = 480; const pen = canvas.getContext("2d"); const sky = pen.createLinearGradient(0, 0, 640, 480); sky.addColorStop(0, "#e2612d"); sky.addColorStop(1, "#2d6be2"); pen.fillStyle = sky; pen.fillRect(0, 0, 640, 480); return canvas.toDataURL("image/png").split(",")[1]; });
+  const png = await boris.page.evaluate(() => { const canvas = document.createElement("canvas"); canvas.width = 1600; canvas.height = 1200; const pen = canvas.getContext("2d"); const sky = pen.createLinearGradient(0, 0, 1600, 1200); sky.addColorStop(0, "#e2612d"); sky.addColorStop(1, "#2d6be2"); pen.fillStyle = sky; pen.fillRect(0, 0, 1600, 1200); for (let i = 0; i < 60_000; i++) { pen.fillStyle = `hsl(${(i * 47) % 360} 70% ${30 + (i % 40)}%)`; pen.fillRect((i * 7919) % 1600, (i * 104729) % 1200, 5, 5); } return canvas.toDataURL("image/png").split(",")[1]; });
   await boris.page.locator("#circle-file").setInputFiles({ name: "photo.png", mimeType: "image/png", buffer: Buffer.from(png, "base64") });
   await boris.page.getByRole("button", { name: /Обрезать и украсить/ }).click();
   const editor = boris.page.getByRole("dialog", { name: "Редактор фото" });
