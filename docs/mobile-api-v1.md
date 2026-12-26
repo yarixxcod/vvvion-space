@@ -234,3 +234,15 @@ smoke-проверки собственного развёртывания. Cadd
 заголовки внутренней подписи зеркала. Если между Caddy и приложением HTTP,
 проверяется фактический TCP-пир: loopback или адрес, явно указанный в
 `CONNECT_TLS_PROXY_IPS`. Порт приложения не должен быть доступен публично.
+
+## Профиль, настройки и звонки (приложение 4.5.0)
+
+- `GET /account` — профиль целиком: данные, почта, подарки, достижения, Telegram, правила уведомлений, входы, Premium.
+- `POST /account` с полем `action`: `name`, `handle`, `facts`, `cities`, `avatar-clear`, `mail-code`, `mail-confirm`, `mail-change`,
+  `mail-change-confirm`, `password`, `session-drop`, `session-all`, `telegram-link`, `telegram-unlink`, `push`, `gift-sell`, `delete`.
+  Смена почты, пароля и удаление требуют текущий пароль. После `password` и `delete` сессия недействительна.
+- `POST /avatar` — JPEG до 140 КБ телом запроса, ответ `{image}`.
+- `GET/POST /calls` — звонок один на один. Сервер хранит только состояние и передаёт письма WebRTC (`offer`, `answer`, `ice`, `media`);
+  голос и видео идут между устройствами, при закрытых сетях — через ретранслятор (TURN) из админки: «Сервис» → «Звонки между людьми».
+- Push `kind=call` и `kind=call_over` получают только приложения от 4.5.0.
+- `POST /chat` принимает `voice: true`: ответ пишется для чтения вслух.
