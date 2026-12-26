@@ -16,7 +16,7 @@ import { PICK_MAX } from "@/lib/pick-files";
 import { ProgressRing } from "@/components/yaronetic/progress-ring";
 import { sizeLabel, type UploadView } from "@/components/yaronetic/upload-meter";
 import * as Popover from "@radix-ui/react-popover";
-import { ArrowLeft, ArrowRight, AudioLines, Bell, Bookmark, BookOpen, Check, Images, Library, Mic, Newspaper, PanelRight, Paperclip, Search, Settings2, Smile, Sparkles, UserPlus, Users, UsersRound, X } from "lucide-react";
+import { Aperture, ArrowLeft, ArrowRight, AudioLines, Bell, Bookmark, BookOpen, Check, Images, Library, Mic, Newspaper, PanelRight, Paperclip, Search, Settings2, Smile, Sparkles, UserPlus, Users, UsersRound, X } from "lucide-react";
 import { RoomFileCard } from "./room-file-card";
 import { DigestText, RoomDigest } from "./room-digest";
 import { RoomAbout } from "./room-about";
@@ -63,6 +63,7 @@ import {
 } from "@/lib/social/messenger";
 import { FileVideo } from "@/components/yaronetic/fit-video";
 import { MusicCard } from "@/components/yaronetic/music-dock";
+import { canRecordRound, RoundNote, RoundRecorder } from "@/components/yaronetic/round-note";
 import { ScreenClip } from "@/components/yaronetic/screen-clip";
 import { getBearerToken } from "@/lib/auth/client";
 import { readUiLang, txNow, useLang, useTx } from "@/lib/lang";
@@ -81,6 +82,7 @@ import { mergeCircleRows, sendCircleBatch, shiftedCircleRows, threadedDraftKey, 
 import { CircleClearHistory, CircleContacts, CircleGroupActions, CircleMessageActions, type CircleMessageChange } from "./circle-management-ui";
 import { forgetImageBlob, rememberImageBlob } from "@/lib/image-download";
 
+import { isRoundNote } from "@/lib/social/round-note";
 import { isSwipeReply, isVoiceCancelGesture, loadHistoryMatch, reuseThreadRows, threadDate, threadDay } from "./circle-thread-view";
 
 function blobToBase64(blob: Blob): Promise<string> {
@@ -658,6 +660,7 @@ export function Thread({ room, owner, onBack, outbox, canWrite, otherRooms, onRo
   };
   const [files, setFiles] = useState<File[]>([]);
   const [retryUpload, setUploadState] = useState(() => outbox.get(draftKey)?.upload ?? null);
+  const [circle, setCircle] = useState(false);
   const [retryVoice, setVoiceState] = useState(() => outbox.get(draftKey)?.voice ?? null);
   function saveUnsent(change: Partial<UnsentRoomItems>) {
     const next = { upload: null, voice: null, ...outbox.get(draftKey), ...change };
@@ -1280,6 +1283,7 @@ export function Thread({ room, owner, onBack, outbox, canWrite, otherRooms, onRo
             const voice = message.files.find((file) => (isVoiceAudio(file.name, file.mime) || (file.mime.startsWith("audio/") && !isMusicFile(file.name, file.mime))));
             const rest = message.files.filter((file) => file !== voice);
             const clip = splitChat(message.body);
+            const round = message.files.length === 1 && isRoundNote(message.files[0]!.name, message.files[0]!.mime) ? message.files[0]! : null;
             const images = rest.filter((file) => file.mime.startsWith("image/"));
             const others = rest.filter((file) => !file.mime.startsWith("image/"));
             const note = splitAiNote(clip.text);
@@ -1327,6 +1331,10 @@ export function Thread({ room, owner, onBack, outbox, canWrite, otherRooms, onRo
                         {isOwnSticker(sticker) ? <button type="button" className="press block" onClick={() => setPackOf(sticker)}
                           aria-label={tx({ ru: "Стикер. Открыть набор", en: "Sticker. Open the pack", kk: "Стикер. Жинақты ашу" })}><StickerImage code={sticker} /></button> : <StickerImage code={sticker} />}
                         <Meta whenAt={message.createdAt} mine={message.mine && !room.saved} read={message.read} pending={local} group={room.kind === "group"} readBy={message.readBy} readerCount={message.readerCount} />
+                      </div>
+                    ) : round && !message.replyTo && !clip.text ? (
+                      <div className="ms-round">
+                        <RoundFile file={round} upload={upload(round)}><Meta whenAt={message.createdAt} mine={message.mine && !room.saved} read={message.read} pending={local} group={room.kind === "group"} readBy={message.readBy} readerCount={message.readerCount} /></RoundFile>
                       </div>
                     ) : (
                       <div className="ms-bubble" data-pad={images.length ? "tight" : voice || others.length ? "card" : undefined}>
@@ -1456,6 +1464,9 @@ export function Thread({ room, owner, onBack, outbox, canWrite, otherRooms, onRo
               }
             }}
           />
+          {!draft && !files.length && canRecordRound() ? <button type="button" className="press ms-icon" aria-label={tx({ ru: "Записать видеосообщение", en: "Record a video message", kk: "Бейнехабар жазу" })} title={tx({ ru: "Видеосообщение", en: "Video message", kk: "Бейнехабар" })} onClick={() => setCircle(true)}>
+            <Aperture aria-hidden />
+          </button> : null}
           <button type="button" className="press ms-icon" aria-label={tx({ ru: "Стикеры", en: "Stickers", kk: "Стикерлер" })} aria-pressed={stickers} onClick={() => setStickers((value) => !value)}>
             <Smile aria-hidden />
           </button>
@@ -1477,6 +1488,12 @@ export function Thread({ room, owner, onBack, outbox, canWrite, otherRooms, onRo
           )}
         </div>
       </div></form>}
+      {circle ? <RoundRecorder onClose={() => setCircle(false)} onSend={(file) => {
+        const batch = { body: "", files: [file], index: 0, replyToId: reply?.id };
+        // Another file is still on its way: the circle waits beside it and is not lost.
+        if (sendingRef.current) { setRetryUpload(batch); toast(txNow({ ru: "Предыдущие файлы ещё отправляются. Кружок сохранён, нажмите «Повторить».", en: "The previous files are still being sent. The video message is kept, press Retry.", kk: "Алдыңғы файлдар әлі жіберілуде. Бейнехабар сақталды, «Қайталау» басыңыз." })); return; }
+        void sendAttachments(batch, true);
+      }} /> : null}
       {packOf ? <PackSheet code={packOf} onClose={() => setPackOf(null)} /> : null}
       {digest !== null ? <RoomDigest roomId={room.id} question={digest} canSend={canWrite} onClose={() => setDigest(null)}
         onSend={(text) => void deliver(`${AI_NOTE}\n${text}`.slice(0, 4000), [], false)} /> : null}
@@ -1631,7 +1648,15 @@ function Shot({ file, upload, onOpen }: { file: FileMeta; upload?: UploadState; 
   );
 }
 
+function RoundFile({ file, upload, children }: { file: FileMeta; upload?: UploadState; children?: ReactNode }) {
+  const tx = useTx();
+  const { url, pending, load } = useRoomFileUrl(file, true, Boolean(file.blob && file.size > AUTO_ATTACHMENT_BYTES));
+  if (!url && !pending) return <button type="button" className={chip} onClick={load}><Aperture className="size-4 shrink-0" />{tx({ ru: "Загрузить видеосообщение", en: "Load the video message", kk: "Бейнехабарды жүктеу" })}</button>;
+  return <RoundNote src={url} name={file.name} progress={upload?.ratio} onStop={upload?.stop}>{children}</RoundNote>;
+}
+
 function Attachment({ file, upload }: { file: FileMeta; upload?: UploadState }) {
+  if (isRoundNote(file.name, file.mime)) return <RoundFile file={file} upload={upload} />;
   return isVoiceAudio(file.name, file.mime) ? <VoiceNote file={file} /> : <FileAttachment file={file} upload={upload} />;
 }
 const FilePreview = lazy(() => import("./chat-file-preview"));

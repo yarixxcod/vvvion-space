@@ -142,7 +142,8 @@ assert.equal(running.some((item) => item.startsWith("VVVION_SCHEDULER")), false)
 say("nothing secret is left behind");
 assert.equal(sudo("ls -A /opt/vvvion/backup"), "");
 assert.equal(sudo("test ! -e /opt/vvvion/.migrate/.env && echo gone"), "gone");
-assert.equal(sudo("grep -rlE 'source-password-1|firstPassword123|e2e-auth-secret' /opt/vvvion/.migrate /tmp /var/log 2>/dev/null || true"), "");
+// The brackets keep the search itself, which sudo writes into its log, from being found.
+assert.equal(sudo("grep -rlE 'source-password[-]1|firstPassword[1]23|e2e-auth[-]secret' /opt/vvvion/.migrate /tmp /var/log 2>/dev/null || true"), "");
 assert.equal(sudo("stat -c %a /opt/vvvion/src/.env /opt/vvvion/src/docker-compose.override.yml /opt/vvvion/.migrate | sort -u | tr '\\n' ' '"), "600 700");
 assert.equal(sudo("systemctl is-enabled vvvion-migrate || true"), "disabled");
 const words = JSON.stringify(await one(JOBS, "select options, result, error from backup_jobs")) + JSON.stringify(await one(JOBS, "select text from backup_log"));

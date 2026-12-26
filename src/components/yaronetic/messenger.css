@@ -265,3 +265,6 @@ html.vv-reduce-motion .ms-ghost i { animation: none; }
   .ms-side { inline-size: 21rem; }
   .ms-about { position: static; inline-size: 19rem; flex: none; border-inline-start: 1px solid var(--ms-hair); background: none; }
 }
+
+.ms-round { display: grid; justify-items: start; gap: .1rem; }
+.ms-msg[data-mine] .ms-round { justify-items: end; }

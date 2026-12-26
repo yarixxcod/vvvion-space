@@ -236,7 +236,7 @@ function writeFile(conn: Conn, path: string, data: Buffer): Promise<void> {
 
 function probeScript(appPort: number, db: { host: string; port: number } | null): string {
   const hosts = ["github.com", "codeload.github.com", "nodejs.org", "registry.npmjs.org", "registry.npmmirror.com", "registry-1.docker.io", "get.docker.com"];
-  const reach = hosts.map((host) => `if curl -fsS -o /dev/null --max-time 8 https://${host}; then echo reach_${host}=1; else echo reach_${host}=0; fi`).join("\n");
+  const reach = hosts.map((host) => `if curl -sS -o /dev/null --max-time 8 https://${host}; then echo reach_${host}=1; else echo reach_${host}=0; fi`).join("\n");
   const reachDb = db ? `if timeout 8 bash -c 'echo >/dev/tcp/${db.host}/${db.port}' 2>/dev/null; then echo reach_db=1; else echo reach_db=0; fi` : "";
   return `set +e
 . /etc/os-release

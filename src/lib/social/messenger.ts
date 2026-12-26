@@ -1,3 +1,4 @@
+import { isRoundNote } from "@/lib/social/round-note";
 import { parseCircleReaction, type CircleReactionCount } from "@/lib/social/circle-reactions";
 import { peopleQuery, peopleLike } from "@/lib/social/people-query";
 import { createServerFn, createServerOnlyFn } from "@tanstack/react-start";
@@ -105,6 +106,7 @@ function previewLine(body: string | null): string {
 
 function fileLine(name: string, mime: string): string {
   if (/^voice\.|\.(?:ogg|opus)$/i.test(name) && /^(?:audio|video|application)\//i.test(mime)) return "Голосовое сообщение";
+  if (isRoundNote(name, mime)) return "Видеосообщение";
   if (mime.startsWith("image/")) return "Фото";
   return name.slice(0, 140);
 }

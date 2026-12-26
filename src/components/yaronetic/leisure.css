@@ -55,6 +55,7 @@
 .ls-ep > button:first-of-type { display: flex; flex: 1; min-inline-size: 0; align-items: center; gap: .75rem; text-align: start; }
 .ls-ep > button > span:last-child { min-inline-size: 0; }
 .ls-radio { display: grid; min-inline-size: 0; gap: .75rem; }
+.ls-radio .ls-row { margin-block: -.4rem; padding-block: .4rem; }
 .ls-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(8.75rem, 1fr)); gap: 1rem .75rem; }
 .ls-station .ls-art { place-items: end start; padding: .6rem .75rem; border-color: transparent; color: #fff; }
 .ls-station .ls-art::after { content: ""; position: absolute; inset-block-start: -1.5rem; inset-inline-end: -1.5rem; inline-size: 6.5rem; block-size: 6.5rem; border-radius: 50%; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .28), 0 0 0 1.3rem rgb(255 255 255 / .07), 0 0 0 2.6rem rgb(255 255 255 / .05); }

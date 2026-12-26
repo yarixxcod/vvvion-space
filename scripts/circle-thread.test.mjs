@@ -46,6 +46,7 @@ test("Circle pages preserve recent files, safely acknowledge writes, and keep pe
     if (id === "@/lib/social/people-query") return { peopleQuery: (q) => String(q).toLowerCase(), peopleLike: (q) => "%" + q + "%" };
     if (id === "@/lib/social/push.server") return { pushRoomMessage: async () => {} };
     if (id === "@/lib/social/telegram.server") return { notifyUser: async () => {}, senderName: async () => "" };
+    if (id === "@/lib/social/round-note") return load("src/lib/social/round-note.ts", require);
     if (id === "@/lib/stickers") return { stickerCode: () => null };
     if (id === "@/lib/screen/mark") return { postMark: (id) => "post:" + id, splitChat: (text) => ({ text, books: [], posts: [], mega: [], screen: [] }) };
     if (id === "@tanstack/react-start") return {
