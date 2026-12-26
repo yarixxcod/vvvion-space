@@ -1,0 +1,14 @@
+name: lock
+on: { push: { branches: ["ci/lock"] } }
+permissions: { contents: write }
+jobs:
+  lock:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm install --package-lock-only --ignore-scripts
+      - run: |
+          git config user.name vvvion-ci; git config user.email ci@vvvion.space
+          git add package-lock.json; git commit -m "lock"; git push origin HEAD:ci/lock-ready -f
