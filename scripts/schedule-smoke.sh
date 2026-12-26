@@ -50,8 +50,9 @@ font=/fonts/$(basename "$(ls public/fonts/*.woff2 | head -1)")
 # A reply from a phone notification needs an account; a stranger gets nothing.
 [[ $(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'content-type: application/json' -H 'x-vvvion-app: 1' -H "origin: $site" -H 'idempotency-key: smoke-reply-1' -d '{"url":"/messages/room-12345","text":"hi"}' "$site/api/mobile/v1/reply") == 401 ]] || fail 'reply without an account'
 
+# The runner keeps its own service on 127.0.0.2:443, so the test listens on one address only.
 work=$(mktemp -d)
-printf '{\n\tlocal_certs\n\tskip_install_trust\n}\n\nvvvion.space {\n\treverse_proxy 127.0.0.1:18080\n}\n\nrus.vvvion.space {\n\treverse_proxy 127.0.0.1:18080\n}\n' > "$work/old"
+printf '{\n\tdefault_bind 127.0.0.1\n\tlocal_certs\n\tskip_install_trust\n}\n\nvvvion.space {\n\treverse_proxy 127.0.0.1:18080\n}\n\nrus.vvvion.space {\n\treverse_proxy 127.0.0.1:18080\n}\n' > "$work/old"
 python3 -I scripts/caddy-speed.py "$work/old" "$work/Caddyfile"
 docker run --rm -v "$work:/etc/caddy:ro" caddy:2.6 caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile > "$work/log" 2>&1 || fail "Caddy 2.6: $(tail -c 400 "$work/log")"
 docker run -d --restart on-failure:20 --name smoke-caddy --network host -v "$work:/etc/caddy:ro" caddy:2 >/dev/null
