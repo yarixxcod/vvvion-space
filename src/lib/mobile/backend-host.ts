@@ -50,11 +50,11 @@ export function secureFirstPartyTransport(request: Request, expectedHost: string
 }
 
 const MOBILE_READ_PATHS = new Set([
-  "/account", "/apps/widgets", "/bank", "/calls", "/config", "/disk", "/feed", "/login", "/me", "/models",
-  "/play/books", "/services", "/shop", "/sync",
+  "/account", "/apps/widgets", "/bank", "/calls", "/config", "/disk", "/feed", "/login", "/me", "/models", "/music",
+  "/play/books", "/services", "/shop", "/support", "/sync",
   "/ai/chat", "/ai/chats", "/ai/options", "/ai/task", "/circle/file", "/circle/find", "/circle/link", "/circle/peek", "/circle/room", "/circle/rooms", "/circle/shelf", "/circle/stickers", "/circle/stories", "/circle/story", "/circle/wall",
 ]);
-const MOBILE_WRITE_PATHS = new Set(["/account", "/ai/act", "/avatar", "/calls", "/chat", "/chat/stop", "/circle/act", "/circle/ask", "/circle/sticker", "/circle/stories", "/circle/upload", "/circle/wall", "/connect/config", "/login", "/reply"]);
+const MOBILE_WRITE_PATHS = new Set(["/account", "/ai/act", "/avatar", "/calls", "/chat", "/chat/stop", "/circle/act", "/circle/ask", "/circle/sticker", "/circle/stories", "/circle/upload", "/circle/wall", "/connect/config", "/login", "/music", "/reply", "/support"]);
 const PREFIX = "/api/mobile/v1";
 const UUID_PATH = "[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}";
 const BOOK_COVER = new RegExp(`^/play/books/${UUID_PATH}/cover$`);
@@ -66,7 +66,7 @@ export function backendRouteAllowed(path: string, method: string) {
   if (method === "GET" || method === "HEAD") {
     return MOBILE_READ_PATHS.has(route) ||
       BOOK_COVER.test(route) ||
-      (method === "GET" && (route === "/connect/status" || route === "/circle/stream"));
+      (method === "GET" && (route === "/connect/status" || route === "/circle/stream" || route === "/notices"));
   }
   return method === "POST" && (MOBILE_WRITE_PATHS.has(route) ||
     FEED_WRITE.test(route));

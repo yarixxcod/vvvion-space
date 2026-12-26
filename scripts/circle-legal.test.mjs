@@ -41,6 +41,7 @@ test("published legal revisions are safe, Agent inboxes are scoped, and deletion
     };
     if (id === "@tanstack/react-start/server") return { setResponseHeader: () => {} };
     if (id === "@tanstack/react-start") return {
+      createServerOnlyFn: (fn) => fn,
       createServerFn: () => {
         let validate = (data) => data;
         const api = {
