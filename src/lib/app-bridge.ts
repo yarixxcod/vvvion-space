@@ -43,6 +43,8 @@ type VvvionApp = {
   debugLog?: () => unknown;
   copy?: (text: string) => void;
   openExternal?: (url: string) => boolean;
+  /** A document of the site in the viewer of the app (feature "viewFile"). */
+  viewFile?: (url: string, name: string) => boolean;
   playTrack?: (track: {
     url: string;
     title?: string;
