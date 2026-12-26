@@ -16,7 +16,7 @@ import { PICK_MAX } from "@/lib/pick-files";
 import { ProgressRing } from "@/components/yaronetic/progress-ring";
 import { sizeLabel, type UploadView } from "@/components/yaronetic/upload-meter";
 import * as Popover from "@radix-ui/react-popover";
-import { Aperture, ArrowLeft, ArrowRight, AudioLines, Bell, Bookmark, BookOpen, Check, Images, Library, Mic, Newspaper, PanelRight, Paperclip, Search, Settings2, Smile, Sparkles, UserPlus, Users, UsersRound, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, AudioLines, Bell, Bookmark, BookOpen, Check, Images, Library, Mic, Newspaper, PanelRight, Paperclip, Search, Settings2, Smile, Sparkles, UserPlus, Users, UsersRound, Video, X } from "lucide-react";
 import { RoomFileCard } from "./room-file-card";
 import { DigestText, RoomDigest } from "./room-digest";
 import { RoomAbout } from "./room-about";
@@ -1465,7 +1465,7 @@ export function Thread({ room, owner, onBack, outbox, canWrite, otherRooms, onRo
             }}
           />
           {!draft && !files.length && canRecordRound() ? <button type="button" className="press ms-icon" aria-label={tx({ ru: "Записать видеосообщение", en: "Record a video message", kk: "Бейнехабар жазу" })} title={tx({ ru: "Видеосообщение", en: "Video message", kk: "Бейнехабар" })} onClick={() => setCircle(true)}>
-            <Aperture aria-hidden />
+            <Video aria-hidden />
           </button> : null}
           <button type="button" className="press ms-icon" aria-label={tx({ ru: "Стикеры", en: "Stickers", kk: "Стикерлер" })} aria-pressed={stickers} onClick={() => setStickers((value) => !value)}>
             <Smile aria-hidden />
@@ -1651,7 +1651,7 @@ function Shot({ file, upload, onOpen }: { file: FileMeta; upload?: UploadState; 
 function RoundFile({ file, upload, children }: { file: FileMeta; upload?: UploadState; children?: ReactNode }) {
   const tx = useTx();
   const { url, pending, load } = useRoomFileUrl(file, true, Boolean(file.blob && file.size > AUTO_ATTACHMENT_BYTES));
-  if (!url && !pending) return <button type="button" className={chip} onClick={load}><Aperture className="size-4 shrink-0" />{tx({ ru: "Загрузить видеосообщение", en: "Load the video message", kk: "Бейнехабарды жүктеу" })}</button>;
+  if (!url && !pending) return <button type="button" className={chip} onClick={load}><Video className="size-4 shrink-0" />{tx({ ru: "Загрузить видеосообщение", en: "Load the video message", kk: "Бейнехабарды жүктеу" })}</button>;
   return <RoundNote src={url} name={file.name} progress={upload?.ratio} onStop={upload?.stop}>{children}</RoundNote>;
 }
 
