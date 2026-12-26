@@ -14,6 +14,8 @@ export type Ears = {
 };
 /** The sound and the picture of one call: the browser does it, or the Linux program, whose web engine cannot. */
 export interface CallMedia {
+  /** Whether a lost connection can be made anew without a new call. */
+  readonly renewable: boolean;
   open(video: boolean): Promise<void>;
   servers(ice: IceServer[]): void;
   offer(again: boolean): Promise<Letter>;
@@ -39,6 +41,7 @@ const SCREEN = { maxBitrate: 2_500_000, maxFramerate: 15 };
 const sound = (id?: string): MediaTrackConstraints => ({ echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1, ...(id ? { deviceId: { ideal: id } } : {}) });
 
 export class BrowserMedia implements CallMedia {
+  readonly renewable = true;
   private pc: RTCPeerConnection | null = null;
   private ice: IceServer[] = [];
   private early: RTCIceCandidateInit[] = [];

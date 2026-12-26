@@ -8,6 +8,7 @@ type Said = { type: "ready" | "offer" | "answer" | "ice" | "state" | "camera" | 
  * The page only passes the letters of the call, and the picture of the other side opens in a window of the system.
  */
 export class DesktopMedia implements CallMedia {
+  readonly renewable = false;
   private waiting = new Map<string, { go: (said: Said) => void; fail: (error: Error) => void }>();
   private closed = false;
   private readonly on = (event: Event) => this.hear((event as CustomEvent<Said>).detail);
@@ -34,7 +35,7 @@ export class DesktopMedia implements CallMedia {
   }
   async open(video: boolean) { await this.ask({ op: "open", video }, "ready"); }
   servers(ice: IceServer[]) { void this.tell({ op: "servers", ice }); }
-  async offer(again: boolean): Promise<Letter> { return { type: "offer", sdp: (await this.ask({ op: "offer", again }, "offer")).sdp ?? "" }; }
+  async offer(): Promise<Letter> { return { type: "offer", sdp: (await this.ask({ op: "offer" }, "offer")).sdp ?? "" }; }
   async answer(offer: Letter): Promise<Letter> { return { type: "answer", sdp: (await this.ask({ op: "remote", type: "offer", sdp: offer.sdp }, "answer")).sdp ?? "" }; }
   async accept(answer: Letter) { await this.tell({ op: "remote", type: answer.type, sdp: answer.sdp }); }
   async candidate(item: RTCIceCandidateInit) { if (item.candidate) await this.tell({ op: "ice", candidate: item.candidate, index: item.sdpMLineIndex ?? 0 }); }

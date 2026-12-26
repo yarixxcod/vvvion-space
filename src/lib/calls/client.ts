@@ -89,11 +89,12 @@ class Line {
       window.clearTimeout(this.patience); this.patience = 0; this.restarts = 0;
       patch({ phase: "talking", since: callNow()?.since ?? Date.now(), problem: "" });
     } else if (now === "weak") { patch({ phase: "weak", problem: "" }); this.again(2_500); }
+    else if (this.mine && !this.media.renewable) { void api("", { action: "end", id: this.id }).catch(() => undefined); this.finish("lost"); }
     else { patch({ phase: "weak", problem: txNow({ ru: "Связь прервалась, соединяю заново", en: "The connection dropped, reconnecting", kk: "Байланыс үзілді, қайта қосылуда" }) }); this.again(0); }
   }
   /** Another way to the other side: the net has changed or the old way is silent. Only the caller proposes it, so the two never argue. */
   private again(after: number) {
-    if (!this.mine || this.over) return;
+    if (!this.mine || this.over || !this.media.renewable) return;
     window.clearTimeout(this.patience);
     this.patience = window.setTimeout(() => {
       this.patience = 0;
