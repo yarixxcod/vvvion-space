@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
-# Build the tested release with island menus, podcasts, own sticker packs and the chat options of the app, update the existing Oracle web service and then the proxy of backend.vvvion.space.
+# Build the tested release with the rebuilt move to another server, database copies by a link, radio, round video messages and stories for the app, update the existing Oracle web service and then the proxy of backend.vvvion.space.
 set -Eeuo pipefail
 [[ $EUID == 0 && $(hostname -s) == vvvion-amd-micro && $(uname -m) == x86_64 && $# == 0 ]] ||
   { echo 'Запусти на VPS сайта от root, без аргументов.'; exit 1; }
 umask 077
-expected_release=df5133b7d174c388df5e7294f7cd577497be9379
+expected_release=7249b7955c9f109dec1924d235de6158d0b199f8
 # Releases this one was built on top of. Anything else is newer or unknown and is never overwritten.
 known=(
+  df5133b7d174c388df5e7294f7cd577497be9379
   2daa8021f7879fd76c57733da7ab68daa53cd628
   4eba6e9f054661fb24a5a70fd360131aa48d61f0
   379e36501cc023ca508f9a6dae60704ce86c8d90
@@ -369,8 +370,10 @@ if bash "$w/src/scripts/vps-mobile-backend-caddy.sh" "$sha"; then
   rooms=$(api https://backend.vvvion.space/api/mobile/v1/circle/rooms)
   chats=$(api https://backend.vvvion.space/api/mobile/v1/ai/chats)
   options=$(api https://backend.vvvion.space/api/mobile/v1/ai/options)
-  if [[ "$rooms $chats $options" == '401 401 401' ]]; then mobile_ok=1; echo 'VVVION_APP_CHATS_OK'; else
-    echo "Чаты приложения ответили $rooms, $chats и $options вместо 401. Пришли эту строку."
+  stories=$(api https://backend.vvvion.space/api/mobile/v1/circle/stories)
+  story=$(api 'https://backend.vvvion.space/api/mobile/v1/circle/story?id=00000000-0000-4000-8000-000000000000')
+  if [[ "$rooms $chats $options $stories $story" == '401 401 401 401 401' ]]; then mobile_ok=1; echo 'VVVION_APP_CHATS_OK'; else
+    echo "Чаты приложения ответили $rooms, $chats, $options, $stories и $story вместо 401. Пришли эту строку."
   fi
 else
   echo 'Сайт обновлён, но адрес приложения остался прежним. Пришли вывод выше.'
