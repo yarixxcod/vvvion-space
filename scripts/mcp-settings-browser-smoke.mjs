@@ -151,8 +151,10 @@ try {
   const game = app.locator('[data-arena-game="tiles"]');
   await game.getByRole("button", { name: "Start", exact: true }).click();
   await game.getByRole("button", { name: "Finish", exact: true }).waitFor();
-  for (let i = 0; i < 12; i++) for (const key of ["ArrowDown", "ArrowLeft", "ArrowRight"]) await app.keyboard.press(key, { delay: 60 });
-  assert.notEqual(await game.locator("[data-arena-score]").innerText(), "0");
+  // A round counts for a quest only when it was really played, so it goes on to 500 points.
+  const points = async () => Number((await game.locator("[data-arena-score]").innerText()).replace(/\D/g, ""));
+  for (let i = 0; i < 80 && await points() < 500; i++) for (const key of ["ArrowDown", "ArrowLeft", "ArrowDown", "ArrowRight"]) await app.keyboard.press(key, { delay: 40 });
+  assert.ok(await points() >= 500, "the round reached the mark");
   await game.getByRole("button", { name: "Finish", exact: true }).click();
   await game.locator(".ar-result").waitFor();
   assert.match(await game.innerText(), /1-day streak/);

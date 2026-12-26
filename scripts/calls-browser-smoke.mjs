@@ -95,6 +95,47 @@ try {
   assert.equal(seen[0], seen[1], "square");
   assert.ok(seen[2] === seen[3] && seen[3] === seen[4], `grey: ${seen}`);
 
+  step("the photo is shown small and whole, the menu and the admin panel open");
+  const smallCopy = anna.page.waitForResponse((answer) => answer.url().includes("small=1"));
+  await boris.page.locator("form[data-circle-thread-composer] button[type=submit]").click();
+  const copy = await smallCopy;
+  assert.deepEqual([copy.status(), copy.headers()["content-type"]], [200, "image/webp"]);
+  await anna.page.waitForTimeout(1_500);
+  await anna.page.screenshot({ path: "/tmp/shots/chat-phone.png" });
+  sql("insert into members (user_id, role) values ('smoke-k1','admin') on conflict (user_id) do update set role = 'admin'");
+  const look = async (name, path, width, height, wait) => {
+    await anna.page.setViewportSize({ width, height });
+    await anna.page.goto(new URL(path, base).href);
+    if (wait) await wait(anna.page);
+    await anna.page.waitForTimeout(1_800);
+    assert.ok(await anna.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${name}: no sideways scrolling`);
+    await anna.page.screenshot({ path: `/tmp/shots/${name}.png` });
+  };
+  await look("chat-wide", `/?place=chat&room=${ROOM}&lang=ru`, 1440, 900, (page) => page.getByRole("button", { name: "Админ", exact: true }).waitFor());
+  assert.equal(await anna.page.getByRole("tab", { name: "Админ", exact: true }).count(), 0, "the admin panel is not among the sections");
+  await look("wallet", "/c/bank?lang=ru", 390, 844);
+  await anna.page.getByRole("button", { name: "Ещё", exact: true }).last().click();
+  await anna.page.getByRole("link", { name: "Studio", exact: true }).last().waitFor();
+  await anna.page.waitForTimeout(400);
+  await anna.page.screenshot({ path: "/tmp/shots/menu-phone.png" });
+  await look("games", "/c/play?lang=ru", 390, 844);
+  await look("admin-phone", "/?place=admin&lang=ru", 390, 844, (page) => page.waitForFunction(() => document.title.startsWith("Админка — ")));
+  await look("admin-wide", "/?place=admin&adminTab=watch&lang=ru", 1440, 900, (page) => page.waitForFunction(() => document.title.startsWith("Админка — ")));
+  for (const id of ["service", "studio", "inner", "calls", "vpn", "mega", "desk", "servers"]) await look(`admin-${id}`, `/?place=admin&adminTab=${id}&lang=ru`, 1024, 768);
+  await look("empty-chat", "/?app=1&new=1&lang=ru", 1440, 900);
+  await anna.page.setViewportSize({ width: 390, height: 844 });
+  const stranger = await (await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: "ru-RU", serviceWorkers: "block" })).newPage();
+  await stranger.goto(new URL("/?lang=ru", base).href);
+  await stranger.locator("#all").scrollIntoViewIfNeeded();
+  await stranger.waitForTimeout(600);
+  await stranger.locator("#all").screenshot({ path: "/tmp/shots/landing-all.png" });
+  await stranger.goto(new URL("/c/shop?lang=en", base).href);
+  assert.match(await stranger.locator("main nav a").first().getAttribute("href"), /lang=en/);
+  await stranger.waitForTimeout(600);
+  await stranger.screenshot({ path: "/tmp/shots/guest-section.png" });
+  await stranger.getByRole("link", { name: "Already have an account? Sign in" }).click();
+  await stranger.getByRole("button", { name: "Forgot", exact: false }).waitFor();
+
   step("the app reads and changes the account");
   const api = async (path, body, expect = 200) => {
     const raw = body instanceof Uint8Array;
