@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
-# Build the tested release with the new messenger and the mobile chat API, update the existing Oracle web service and then the proxy of backend.vvvion.space.
+# Build the tested release with island menus, podcasts, own sticker packs and the chat options of the app, update the existing Oracle web service and then the proxy of backend.vvvion.space.
 set -Eeuo pipefail
 [[ $EUID == 0 && $(hostname -s) == vvvion-amd-micro && $(uname -m) == x86_64 && $# == 0 ]] ||
   { echo 'Запусти на VPS сайта от root, без аргументов.'; exit 1; }
 umask 077
-expected_release=2daa8021f7879fd76c57733da7ab68daa53cd628
+expected_release=df5133b7d174c388df5e7294f7cd577497be9379
 # Releases this one was built on top of. Anything else is newer or unknown and is never overwritten.
 known=(
+  2daa8021f7879fd76c57733da7ab68daa53cd628
   4eba6e9f054661fb24a5a70fd360131aa48d61f0
   379e36501cc023ca508f9a6dae60704ce86c8d90
   c40e75a4549f148a16af25f572cfcdb916213c86
@@ -172,6 +173,7 @@ probe_id=$(docker run -d --name "$probe" --network none \\
     test -s migrations/0108_no_fixed_limits.sql
     test -s migrations/0109_kept_artifacts.sql
     test -s migrations/0110_circle_presence.sql
+    test -s migrations/0111_stickers_podcasts.sql
     d=/app/node_modules/@electric-sql/pglite/dist
     out=/app/.output/server/_libs
     mkdir -p "$out"
@@ -366,8 +368,9 @@ api() { curl --noproxy '*' -sS --max-time 15 --resolve backend.vvvion.space:443:
 if bash "$w/src/scripts/vps-mobile-backend-caddy.sh" "$sha"; then
   rooms=$(api https://backend.vvvion.space/api/mobile/v1/circle/rooms)
   chats=$(api https://backend.vvvion.space/api/mobile/v1/ai/chats)
-  if [[ "$rooms $chats" == '401 401' ]]; then mobile_ok=1; echo 'VVVION_APP_CHATS_OK'; else
-    echo "Чаты приложения ответили $rooms и $chats вместо 401. Пришли эту строку."
+  options=$(api https://backend.vvvion.space/api/mobile/v1/ai/options)
+  if [[ "$rooms $chats $options" == '401 401 401' ]]; then mobile_ok=1; echo 'VVVION_APP_CHATS_OK'; else
+    echo "Чаты приложения ответили $rooms, $chats и $options вместо 401. Пришли эту строку."
   fi
 else
   echo 'Сайт обновлён, но адрес приложения остался прежним. Пришли вывод выше.'
