@@ -15,6 +15,10 @@ const COPY = {
     title: "Новая почта",
     lead: "Кто-то хочет привязать этот адрес к аккаунту VVVION. Если это вы, введите код в профиле. Если нет — письмо можно удалить.",
   },
+  backup: {
+    title: "Подтверждение переноса",
+    lead: "Из админ-панели просят выполнить действие ниже. Если это вы, введите код. Если нет — никому его не сообщайте и сразу смените пароль.",
+  },
 } as const;
 
 export type MailPurpose = keyof typeof COPY;
@@ -36,15 +40,15 @@ export function mailSubject(purpose: MailPurpose) {
   return `VVVION — ${COPY[purpose].title}`;
 }
 
-export function mailText(purpose: MailPurpose, code: string) {
+export function mailText(purpose: MailPurpose, code: string, detail = "") {
   const copy = COPY[purpose];
-  return `${copy.title}\n\n${copy.lead}\n\nКод: ${pretty(code)}\n\nКод действует 15 минут.\nhttps://vvvion.space`;
+  return `${copy.title}\n\n${copy.lead}${detail ? `\n\n${detail}` : ""}\n\nКод: ${pretty(code)}\n\nКод действует 15 минут.\nhttps://vvvion.space`;
 }
 
-export function mailHtml(purpose: MailPurpose, code: string) {
+export function mailHtml(purpose: MailPurpose, code: string, detail = "") {
   const copy = COPY[purpose];
   const title = escapeHtml(copy.title);
-  const lead = escapeHtml(copy.lead);
+  const lead = escapeHtml(copy.lead) + (detail ? `<br><br><b style="color:#f4f2ee;">${escapeHtml(detail)}</b>` : "");
   const shown = escapeHtml(pretty(code));
   return `<!doctype html>
 <html lang="ru">

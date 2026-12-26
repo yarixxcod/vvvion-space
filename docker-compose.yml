@@ -12,7 +12,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-vvvion}
       POSTGRES_DB: vvvion
     volumes:
-      - pgdata:/var/lib/postgresql/data
+      - pgdata:${PG_VOLUME_PATH:-/var/lib/postgresql/data}
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U vvvion -d vvvion"]
       interval: 5s
@@ -21,7 +21,10 @@ services:
     restart: unless-stopped
 
   app:
-    build: .
+    build:
+      context: .
+      args:
+        VVVION_BUILD_SHA: ${VVVION_BUILD_SHA:-}
     ports:
       - "${APP_PORT:-8080}:8080"
     environment:

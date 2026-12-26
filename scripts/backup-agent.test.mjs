@@ -1,172 +1,139 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { createCipheriv, createHash, randomBytes } from "node:crypto";
+import { mkdtempSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { createServer } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { stat } from "node:fs/promises";
 import test from "node:test";
 import {
-  blobPath,
-  chooseMirror,
-  classifyRestore,
-  compareCounts,
-  deliver,
-  executeStep,
-  megaKey,
-  megaPercent,
-  passwordInArgs,
-  pgDumpArgs,
-  postgresMajor,
-  pushOutbox,
-  resumePlan,
-  scrub,
-  tick,
-  volumeAction,
+  applyCommand, blankState, blobPath, compareCounts, composeFiles, copyBlob, countsSql, enabledSteps, executeStep, megaKey, nextStep, openSeal,
+  parseEnv, pgTool, postgresMajor, restoreList, scrub, sourceEnv,
 } from "./backup-agent.mjs";
+
+const context = (extra = {}) => {
+  const job = { id: "j1", commit: "a".repeat(40), branch: "main", appPort: 3000, options: { mega: true }, mirrors: {} };
+  const logs = [];
+  return { job, env: {}, secrets: ["node-token-secret"], state: blankState(job), facts: { mem: 8 * 1024 ** 3, swap: 0 }, logs, note: (level, text) => logs.push(text), warn: (text) => logs.push(text),
+    sh: async () => ({ code: 0, out: "", err: "" }), write: async () => undefined, drop: async () => undefined, sleep: async () => undefined, kill: () => undefined, free: async () => 0, size: (path) => stat(path).then((info) => info.size, () => 0), ...extra };
+};
 
 test("blob path matches the site hash", () => {
   const source = readFileSync(new URL("../src/lib/social/mega.ts", import.meta.url), "utf8");
   assert.match(source, /createHash\("sha256"\)\.update\(userId\)\.digest\("hex"\)\.slice\(0, 32\)/);
-  const user = "user-42";
-  assert.equal(megaKey(user), createHash("sha256").update(user).digest("hex").slice(0, 32));
-  assert.equal(blobPath("node", user, "file"), `node/${megaKey(user)}/file`);
+  assert.equal(blobPath("node", "user-42", "file"), `node/${megaKey("user-42")}/file`);
 });
 
-test("a second run skips a finished step and a bad network moves to the next mirror", async () => {
-  const calls = [];
-  const ctx = base({
-    sh: async (cmd, args) => {
-      calls.push([cmd, args]);
-      if (cmd === "git" && args.includes("rev-parse")) return { code: 0, out: "abc123\n", err: "" };
-      return { code: 0, out: "", err: "" };
-    },
-  });
-  ctx.state.steps.code = { status: "done", percent: 100, detail: "" };
-  await executeStep("code", ctx);
-  assert.equal(calls.length, 0);
-  assert.equal(chooseMirror(["https://registry.npmjs.org", "https://registry.npmmirror.com"], { "https://registry.npmjs.org": 3 }), "https://registry.npmmirror.com");
+test("a sealed node key opens with the secret of the site and only with it", () => {
+  const key = createHash("sha256").update("auth-secret").digest();
+  const iv = randomBytes(12);
+  const cipher = createCipheriv("aes-256-gcm", key, iv);
+  const body = Buffer.concat([cipher.update("token-value", "utf8"), cipher.final()]);
+  const sealed = Buffer.concat([iv, cipher.getAuthTag(), body]).toString("base64");
+  assert.equal(openSeal(sealed, "auth-secret"), "token-value");
+  assert.throws(() => openSeal(sealed, "other-secret"));
 });
 
-test("git checkout must land on the pinned commit", async () => {
-  const ctx = base({
-    sh: async (cmd, args) => (cmd === "git" && args.includes("rev-parse") ? { code: 0, out: "wrong\n", err: "" } : { code: 0, out: "", err: "" }),
-  });
+test("the password of the source is never an argument, and its port and TLS are respected", () => {
+  const env = sourceEnv("postgresql://site:p%40ss-word@db.example:6543/vv?sslmode=require");
+  assert.deepEqual([env.PGHOST, env.PGPORT, env.PGUSER, env.PGPASSWORD, env.PGDATABASE, env.PGSSLMODE], ["db.example", "6543", "site", "p@ss-word", "vv", "verify-full"]);
+  const args = pgTool("postgres:16-alpine", env, ["pg_dump"], true);
+  assert.equal(args.some((item) => item.includes("p@ss-word") || item.includes("p%40ss")), false);
+  assert.ok(args.includes("PGPASSWORD") && args.includes("/etc/ssl/certs/ca-certificates.crt:/ca.crt:ro"));
+  assert.equal(sourceEnv("postgres://u:p@h/d?sslmode=no-verify").PGSSLMODE, "require");
+  assert.equal(sourceEnv("postgres://u:p@h/d").PGSSLMODE, "prefer");
+  const channel = sourceEnv("postgres://u:p@h:5433/d?sslmode=require", 40123);
+  assert.deepEqual([channel.PGHOST, channel.PGPORT, channel.PGSSLMODE], ["127.0.0.1", "40123", "require"]);
+  assert.equal(sourceEnv("not a link"), null);
+});
+
+test("every setting reaches the container as it is", () => {
+  const key = '{"private_key":"-----BEGIN-----\\nabc$HOME${X}\\n"}';
+  const files = composeFiles(parseEnv(`FIREBASE_SERVICE_ACCOUNT_JSON=${JSON.stringify(key)}\nTELEGRAM_TOKEN_KEY="t"\nPOSTGRES_PASSWORD="pw"\nAPP_PORT="3000"\nBACKUP_SOURCE_DATABASE_URL="postgres://secret"\n`), { commit: "c".repeat(40), vars: { POSTGRES_MAJOR: "17" } });
+  const { services } = JSON.parse(files.override);
+  // Compose reads "$$" as one "$".
+  assert.equal(services.app.environment.FIREBASE_SERVICE_ACCOUNT_JSON.replaceAll("$$", "$"), key);
+  assert.equal(services.app.environment.TELEGRAM_TOKEN_KEY, "t");
+  assert.equal(services.app.build.args.VVVION_BUILD_SHA, "c".repeat(40));
+  assert.deepEqual(files.env.trim().split("\n"), ["POSTGRES_PASSWORD=pw", "APP_PORT=3000", "POSTGRES_MAJOR=17"]);
+  assert.doesNotMatch(files.override + files.env, /postgres:\/\/secret/);
+});
+
+test("lost rows, an emptied or a missing table stop the move; a few new rows do not", () => {
+  assert.equal(compareCounts({ user: 1000, posts: 5 }, { user: 1003, posts: 5 }).failed, false);
+  assert.equal(compareCounts({ user: 1000 }, { user: 900 }).failed, true);
+  assert.equal(compareCounts({ user: 25 }, { user: 0 }).failed, true);
+  assert.equal(compareCounts({ user: 0 }, {}).failed, true);
+  assert.equal(compareCounts({}, {}).failed, true);
+  assert.match(countsSql(['we"ird']), /public\."we""ird"/);
+  assert.equal(postgresMajor("170002"), "17");
+  assert.equal(postgresMajor(""), "");
+});
+
+test("extensions of a managed database are left out of the restore", () => {
+  const list = "; header\n2; 3079 16385 EXTENSION - pg_stat_statements \n4000; 0 0 COMMENT - EXTENSION pg_stat_statements \n3; 3079 1 EXTENSION - pg_trgm \n215; 1259 16400 TABLE public user site\n";
+  const result = restoreList(list, ["pg_trgm", "plpgsql"]);
+  assert.deepEqual(result.dropped, ["pg_stat_statements"]);
+  assert.match(result.text, /pg_trgm/);
+  assert.match(result.text, /TABLE public user/);
+  assert.doesNotMatch(result.text, /pg_stat/);
+});
+
+test("a failed step waits for a retry, a cancel ends everything, finished work is not repeated", async () => {
+  const ctx = context({ sh: async (cmd) => ({ code: cmd === "git" ? 1 : 0, out: "", err: "fatal: node-token-secret refused" }) });
+  for (const key of ["preflight", "system"]) ctx.state.steps[key].status = "done";
+  assert.deepEqual(nextStep(ctx.state, ctx.job.options), { key: "code" });
   const step = await executeStep("code", ctx);
   assert.equal(step.status, "failed");
+  assert.match(step.detail, /Код не скачался: fatal: \*\*\* refused/);
+  assert.deepEqual(nextStep(ctx.state, ctx.job.options), { wait: true });
+  applyCommand(ctx, "retry:code");
+  assert.deepEqual(nextStep(ctx.state, ctx.job.options), { key: "code" });
+  applyCommand(ctx, "pause");
+  assert.deepEqual(nextStep(ctx.state, ctx.job.options), { wait: true });
+  applyCommand(ctx, "continue");
+  applyCommand(ctx, "skip:database");
+  assert.equal(ctx.state.steps.database.status, "pending");
+  applyCommand(ctx, "skip:mega");
+  assert.equal(ctx.state.steps.mega.status, "skipped");
+  applyCommand(ctx, "cancel");
+  assert.deepEqual(nextStep(ctx.state, ctx.job.options), { over: "canceled" });
+  assert.deepEqual(enabledSteps({ mega: false, database: false, settings: false }), ["preflight", "system", "code", "config", "build", "start", "verify"]);
 });
 
-test("secrets stay out of reports and offline reports are queued", async () => {
-  const secret = "github-token-value";
-  assert.equal(scrub(`token ${secret} Bearer ${secret}`, [secret]).includes(secret), false);
-  const report = { jobId: "j", seq: 1, steps: [], logs: [{ text: secret }] };
-  const missed = await deliver(report, async () => ({ ok: false }));
-  assert.equal(missed.queued.length, 1);
-  const sent = await deliver(report, async () => ({ ok: true, commands: ["continue"] }));
-  assert.deepEqual(sent.commands, ["continue"]);
-  assert.equal(pushOutbox([1, 2], 3, 2).length, 2);
+test("a wrong commit is refused", async () => {
+  const ctx = context({ sh: async (cmd, args) => ({ code: 0, out: args?.includes("rev-parse") ? "b".repeat(40) : "", err: "" }) });
+  assert.equal((await executeStep("code", ctx)).status, "failed");
 });
 
-test("cancel stops the runner and percent is monotonic by bytes", async () => {
-  const ctx = base({});
-  const stopped = await tick({ ...ctx, command: "cancel" });
-  assert.equal(stopped.done, true);
-  assert.equal(megaPercent(50, 200), 25);
-  const part = resumePlan(8);
-  assert.equal(part["X-Start"], "8");
-  assert.deepEqual(resumePlan(0), {});
-});
-
-test("swap is created only when memory is short", async () => {
-  const calls = [];
-  const low = base({
-    facts: { mem: 512 * 1024 * 1024, swap: 0 },
-    sh: async (cmd) => {
-      calls.push(cmd);
-      return { code: 0, out: "", err: "" };
-    },
-  });
-  await executeStep("preflight", low);
-  assert.ok(calls.includes("fallocate"));
-  calls.length = 0;
-  const enough = base({ facts: { mem: 4 * 1024 ** 3, swap: 0 }, sh: async (cmd) => { calls.push(cmd); return { code: 0, out: "", err: "" }; } });
-  await executeStep("preflight", enough);
-  assert.equal(calls.includes("fallocate"), false);
-});
-
-test("database version is chosen before the db container and the password is not an argument", async () => {
-  const calls = [];
-  const ctx = base({
-    env: { BACKUP_SOURCE_DATABASE_URL: "postgres://u:p@db/vv", PGPASSWORD: "db-password-value" },
-    sh: async (cmd, args) => {
-      calls.push([cmd, args]);
-      if (cmd === "docker" && args.includes("psql")) return { code: 0, out: "160008", err: "" };
-      return { code: 0, out: "", err: "" };
-    },
-  });
-  let major = "";
-  ctx.writeEnv = async (name, value) => {
-    if (name === "POSTGRES_MAJOR") major = value;
-  };
-  const step = await executeStep("database", ctx);
-  assert.equal(step.status, "done");
-  assert.equal(major, "16");
-  assert.equal(postgresMajor("160008"), "16");
-  const dump = calls.find((item) => item[0] === "docker" && item[1].includes("pg_dump"));
-  assert.ok(dump);
-  assert.equal(passwordInArgs(dump[1], "db-password-value"), false);
-  assert.equal(pgDumpArgs("postgres:16-alpine", "db.dump").includes("PGPASSWORD=db-password-value"), false);
-  assert.equal(volumeAction("15", "16", false), "stop");
-  assert.equal(compareCounts({ users: 10 }, { users: 12 }).failed, false);
-  assert.equal(classifyRestore('role "nope" does not exist').failed, false);
-  assert.equal(classifyRestore('relation "user" does not exist').failed, true);
-});
-
-test("a dead mega node does not fail the mirror", async () => {
-  const ctx = base({
-    manifest: { megaBytes: 10, megaNodes: [{ id: "n1", host: "203.0.113.8", port: 8742, token: "node-token-secret" }] },
-    files: [{ nodeId: "n1", userId: "u", id: "f", bytes: 10 }],
-    http: async () => ({ ok: false, body: "" }),
-  });
-  const step = await executeStep("mega", ctx);
-  assert.equal(step.status, "done");
-  assert.match(step.detail, /warn/);
-  assert.equal(step.detail.includes("node-token-secret"), false);
-});
-
-test("a complete file is skipped and a partial file resumes", async () => {
+test("a file goes on from where it stopped and is renamed only when whole", async () => {
+  const body = randomBytes(300_000);
   const seen = [];
-  const ctx = base({
-    files: [{ nodeId: "n1", userId: "u", id: "f", bytes: 10 }],
-    manifest: { megaBytes: 10, megaNodes: [{ id: "n1", host: "203.0.113.8", port: 8742, token: "node-token-secret" }] },
-    stat: async (path) => (path.endsWith(".part") ? 8 : path.endsWith("/f") ? 0 : 0),
-    http: async (_method, _url, headers) => {
-      seen.push(headers);
-      return { ok: true, body: "" };
-    },
+  const server = createServer((req, res) => {
+    seen.push(req.headers["x-start"]);
+    const from = Number(req.headers["x-start"]);
+    if (req.headers.authorization !== "Bearer node-token-secret") { res.writeHead(401).end(); return; }
+    // The first answer breaks in the middle.
+    if (seen.length === 1) { res.writeHead(200, { "content-length": body.length - from }); res.write(body.subarray(from, from + 100_000), () => setTimeout(() => res.destroy(), 30)); return; }
+    res.end(body.subarray(from));
   });
-  let step = await executeStep("mega", ctx);
-  assert.equal(step.status, "done");
-  assert.equal(seen[0]["X-Start"], "8");
-  assert.equal(seen[0].Authorization.startsWith("Bearer "), true);
-  seen.length = 0;
-  ctx.stat = async (path) => (String(path).endsWith("/f") ? 10 : 0);
-  ctx.state.steps.mega = { status: "pending", percent: 0, detail: "" };
-  step = await executeStep("mega", ctx);
-  assert.equal(seen.length, 0);
-  assert.equal(step.status, "done");
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const root = mkdtempSync(join(tmpdir(), "vv-mirror-"));
+  const node = { id: "n1", host: "127.0.0.1", port: server.address().port, tls: "none", token: "node-token-secret" };
+  const file = { userId: "u", id: "f", bytes: body.length };
+  mkdirSync(join(root, "n1", megaKey("u")), { recursive: true });
+  writeFileSync(join(root, `${blobPath("n1", "u", "f")}.part`), body.subarray(0, 50_000));
+  await copyBlob(context(), node, file, root);
+  assert.equal(seen[0], "50000");
+  assert.ok(seen.length >= 2 && Number(seen[1]) > 50_000);
+  assert.ok(readFileSync(join(root, blobPath("n1", "u", "f"))).equals(body));
+  const asked = seen.length;
+  await copyBlob(context(), node, file, root);
+  assert.equal(seen.length, asked);
+  await assert.rejects(copyBlob(context(), { ...node, token: "wrong" }, { ...file, id: "g" }, root), /401/);
+  server.close();
 });
 
-function base(extra) {
-  return {
-    job: { id: "j", commit: "abc123", branch: "uiux-polish-3.0.1", appPort: 3000, options: { mega: true, database: true }, mirrors: { npm: ["https://registry.npmjs.org"] } },
-    env: {},
-    secrets: ["node-token-secret"],
-    state: { steps: {}, failures: {}, seq: 0 },
-    logs: [],
-    facts: { mem: 4 * 1024 ** 3, swap: 0, volumeEmpty: true },
-    manifest: { counts: { users: 1 } },
-    copyCounts: { users: 1 },
-    sh: async () => ({ code: 0, out: "", err: "" }),
-    http: async () => ({ ok: true, body: "{\"ok\":true}" }),
-    writeEnv: async () => undefined,
-    dropSecret: async () => undefined,
-    ...extra,
-  };
-}
+test("secrets do not get into what the site is told", () => {
+  assert.equal(scrub("token github-token-value Bearer github-token-value postgres://u:pass-word@h/d", ["github-token-value"]).match(/github-token-value|pass-word/), null);
+});

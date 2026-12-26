@@ -1,0 +1,52 @@
+name: Move to another server
+
+on:
+  push:
+    branches: [ci/backup-e2e]
+
+permissions:
+  contents: read
+
+jobs:
+  move:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 70
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Three disposable databases of different versions
+        run: |
+          set -euo pipefail
+          docker run -d --name e2e-jobs -e POSTGRES_PASSWORD=jobs-password-1 -e POSTGRES_DB=jobs -p 127.0.0.1:5543:5432 postgres:16-alpine
+          docker run -d --name e2e-source -e POSTGRES_PASSWORD=source-password-1 -e POSTGRES_DB=site -p 127.0.0.1:5544:5432 postgres:17-alpine
+          docker run -d --name e2e-copy -e POSTGRES_PASSWORD=copy-password-1 -e POSTGRES_DB=copy -p 127.0.0.1:5545:5432 postgres:16-alpine
+          for name in e2e-jobs e2e-source e2e-copy; do
+            for i in $(seq 40); do docker exec "$name" pg_isready -h 127.0.0.1 -U postgres && break; sleep 1; done
+          done
+          DATABASE_URL=postgres://postgres:jobs-password-1@127.0.0.1:5543/jobs node scripts/migrate.mjs | tail -1
+          DATABASE_URL=postgres://postgres:source-password-1@127.0.0.1:5544/site node scripts/migrate.mjs | tail -1
+          docker exec -i e2e-source psql -v ON_ERROR_STOP=1 -U postgres -d site <<'SQL'
+          insert into "user"(id, name, email, "emailVerified") select 'u' || g, 'Имя 🦊 "k\' || g, 'u' || g || '@x.io', g % 2 = 0 from generate_series(1, 5000) g;
+          insert into rooms(id, kind, created_by) values ('r1', 'group', 'u1');
+          insert into room_messages(id, room_id, user_id, body) select 'm' || g, 'r1', 'u' || (g % 5000 + 1), repeat('текст ', g % 50) from generate_series(1, 40000) g;
+          create extension pg_stat_statements;
+          SQL
+      - name: A user with sudo and a key
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq && sudo apt-get install -y -qq openssh-server
+          sudo useradd -m -s /bin/bash mover
+          echo 'mover ALL=(ALL) NOPASSWD:ALL' | sudo tee /etc/sudoers.d/mover
+          ssh-keygen -q -t ed25519 -N '' -f "$RUNNER_TEMP/key"
+          sudo install -d -m 700 -o mover -g mover /home/mover/.ssh
+          sudo install -m 600 -o mover -g mover "$RUNNER_TEMP/key.pub" /home/mover/.ssh/authorized_keys
+          sudo systemctl start ssh
+      - run: node scripts/backup-e2e.mjs
+        env:
+          E2E_KEY: ${{ runner.temp }}/key

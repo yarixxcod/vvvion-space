@@ -62,7 +62,6 @@ import { Route as ApiAppConnectPlanRouteImport } from './routes/api/app/connect-
 import { Route as ApiAppWidgetsRouteImport } from './routes/api/app/widgets'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiAvatarUserIdRouteImport } from './routes/api/avatar/$userId'
-import { Route as ApiBackupManifestRouteImport } from './routes/api/backup/manifest'
 import { Route as ApiBackupReportRouteImport } from './routes/api/backup/report'
 import { Route as ApiBooksIdRouteImport } from './routes/api/books/$id'
 import { Route as ApiCalendarIdRouteImport } from './routes/api/calendar/$id'
@@ -415,11 +414,6 @@ const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
 const ApiAvatarUserIdRoute = ApiAvatarUserIdRouteImport.update({
   id: '/api/avatar/$userId',
   path: '/api/avatar/$userId',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiBackupManifestRoute = ApiBackupManifestRouteImport.update({
-  id: '/api/backup/manifest',
-  path: '/api/backup/manifest',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiBackupReportRoute = ApiBackupReportRouteImport.update({
@@ -927,7 +921,6 @@ export interface FileRoutesByFullPath {
   '/api/app/widgets': typeof ApiAppWidgetsRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/avatar/$userId': typeof ApiAvatarUserIdRoute
-  '/api/backup/manifest': typeof ApiBackupManifestRoute
   '/api/backup/report': typeof ApiBackupReportRoute
   '/api/books/$id': typeof ApiBooksIdRoute
   '/api/calendar/$id': typeof ApiCalendarIdRoute
@@ -1071,7 +1064,6 @@ export interface FileRoutesByTo {
   '/api/app/widgets': typeof ApiAppWidgetsRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/avatar/$userId': typeof ApiAvatarUserIdRoute
-  '/api/backup/manifest': typeof ApiBackupManifestRoute
   '/api/backup/report': typeof ApiBackupReportRoute
   '/api/books/$id': typeof ApiBooksIdRoute
   '/api/calendar/$id': typeof ApiCalendarIdRoute
@@ -1216,7 +1208,6 @@ export interface FileRoutesById {
   '/api/app/widgets': typeof ApiAppWidgetsRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/avatar/$userId': typeof ApiAvatarUserIdRoute
-  '/api/backup/manifest': typeof ApiBackupManifestRoute
   '/api/backup/report': typeof ApiBackupReportRoute
   '/api/books/$id': typeof ApiBooksIdRoute
   '/api/calendar/$id': typeof ApiCalendarIdRoute
@@ -1362,7 +1353,6 @@ export interface FileRouteTypes {
     | '/api/app/widgets'
     | '/api/auth/$'
     | '/api/avatar/$userId'
-    | '/api/backup/manifest'
     | '/api/backup/report'
     | '/api/books/$id'
     | '/api/calendar/$id'
@@ -1506,7 +1496,6 @@ export interface FileRouteTypes {
     | '/api/app/widgets'
     | '/api/auth/$'
     | '/api/avatar/$userId'
-    | '/api/backup/manifest'
     | '/api/backup/report'
     | '/api/books/$id'
     | '/api/calendar/$id'
@@ -1650,7 +1639,6 @@ export interface FileRouteTypes {
     | '/api/app/widgets'
     | '/api/auth/$'
     | '/api/avatar/$userId'
-    | '/api/backup/manifest'
     | '/api/backup/report'
     | '/api/books/$id'
     | '/api/calendar/$id'
@@ -1794,7 +1782,6 @@ export interface RootRouteChildren {
   ApiAppWidgetsRoute: typeof ApiAppWidgetsRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiAvatarUserIdRoute: typeof ApiAvatarUserIdRoute
-  ApiBackupManifestRoute: typeof ApiBackupManifestRoute
   ApiBackupReportRoute: typeof ApiBackupReportRoute
   ApiCircleStoriesRoute: typeof ApiCircleStoriesRouteWithChildren
   ApiCronCryptopayReconcileRoute: typeof ApiCronCryptopayReconcileRoute
@@ -2226,13 +2213,6 @@ declare module '@tanstack/react-router' {
       path: '/api/avatar/$userId'
       fullPath: '/api/avatar/$userId'
       preLoaderRoute: typeof ApiAvatarUserIdRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/backup/manifest': {
-      id: '/api/backup/manifest'
-      path: '/api/backup/manifest'
-      fullPath: '/api/backup/manifest'
-      preLoaderRoute: typeof ApiBackupManifestRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/backup/report': {
@@ -3126,7 +3106,6 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAppWidgetsRoute: ApiAppWidgetsRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiAvatarUserIdRoute: ApiAvatarUserIdRoute,
-  ApiBackupManifestRoute: ApiBackupManifestRoute,
   ApiBackupReportRoute: ApiBackupReportRoute,
   ApiCircleStoriesRoute: ApiCircleStoriesRouteWithChildren,
   ApiCronCryptopayReconcileRoute: ApiCronCryptopayReconcileRoute,

@@ -3,8 +3,6 @@ import { authMiddleware } from "@/lib/auth/middleware";
 import {
   appPortOk,
   buildEnv,
-  confirmWordOk,
-  deleteWordOk,
   envAllowlist,
   envNameAllowed,
   envPresence,
@@ -15,6 +13,9 @@ import {
   requiredDiskBytes,
 } from "@/lib/backup/plan";
 import { sshPortOk, sshUserOk } from "@/lib/social/mega-plan";
+
+/** What a code from the administrator's mailbox can allow. Reading a status needs no code. */
+export type BackupAction = "start" | "wipe" | "schedule-on" | "schedule-off" | "db-copy";
 
 function denied(): never {
   throw new Error("Недостаточно прав");
@@ -36,6 +37,46 @@ async function admin(userId: string) {
     denied();
   }
 }
+
+type Target = ReturnType<typeof readTarget>;
+const sshOf = (form: Target) => ({ host: form.host, port: form.sshPort, username: form.user, secret: form.secret, hostKey: form.hostKey, appPort: form.appPort });
+
+/** The code is bound to everything that the action touches; the text goes into the letter. */
+async function describe(action: BackupAction, data: unknown): Promise<{ scope: string; detail: string }> {
+  const { createHash } = await import("node:crypto");
+  const seal = (parts: unknown[]) => createHash("sha256").update(JSON.stringify([action, ...parts])).digest("hex");
+  if (action === "db-copy") {
+    const { link, replace } = await readLink(data);
+    return { scope: seal([link.url, replace]), detail: `Скопировать базу сайта в «${link.name}» на ${link.host}${replace ? " и заменить лежащую там копию" : ""}.` };
+  }
+  const form = readTarget(data);
+  if (!form.hostKey) throw new Error("Сначала проверьте сервер и подтвердите его отпечаток");
+  const where = [form.host, form.sshPort, form.user, form.hostKey, form.appPort];
+  if (action === "start") {
+    if (!publicUrlOk(form.publicUrl)) throw new Error("Адрес нового сайта должен начинаться с https://");
+    const what = [form.code && "код", form.database && "базу", form.settings && "ключи и настройки", form.mega && "файлы Мегадиска"].filter(Boolean).join(", ");
+    return { scope: seal([...where, form.publicUrl, form.code, form.database, form.settings, form.mega, form.overwrite, form.latest, form.commit, form.databaseUrl, form.mirrors]), detail: `Перенести на сервер ${form.host} ${what}. Адрес копии: ${form.publicUrl}.` };
+  }
+  if (action === "wipe") return { scope: seal(where), detail: `Удалить копию сайта и её базу с сервера ${form.host}.` };
+  return { scope: seal(where), detail: `${action === "schedule-on" ? "Включить" : "Выключить"} расписание задач на сервере ${form.host}.` };
+}
+
+async function confirmed(userId: string, action: BackupAction, data: unknown) {
+  const { takeActionCode } = await import("@/lib/mail/codes.server");
+  await takeActionCode(userId, (await describe(action, data)).scope, String(asRecord(data).mailCode || ""));
+}
+
+export const backupSendCode = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => input)
+  .handler(async ({ context, data }) => {
+    await admin(context.userId);
+    const action = String(asRecord(data).action || "") as BackupAction;
+    if (!["start", "wipe", "schedule-on", "schedule-off", "db-copy"].includes(action)) bad();
+    const { scope, detail } = await describe(action, data);
+    const { sendActionCode } = await import("@/lib/mail/codes.server");
+    return sendActionCode(context.userId, scope, detail);
+  });
 
 export const backupEnvList = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
@@ -61,8 +102,8 @@ export const backupProbe = createServerFn({ method: "POST" })
       };
     }
     const { probeServer } = await import("@/lib/backup/ssh.server");
-    const neon = neonHost();
-    return probeServer({ host: form.host, port: form.sshPort, username: form.user, secret: form.secret, hostKey: form.hostKey, appPort: form.appPort }, requiredDiskBytes(0, 0), form.overwrite, neon);
+    const sizes = await sourceSizes(form);
+    return probeServer(sshOf(form), requiredDiskBytes(sizes.db, sizes.mega), form.overwrite, form.database ? sourceOf(form) : null);
   });
 
 export const backupStart = createServerFn({ method: "POST" })
@@ -71,9 +112,11 @@ export const backupStart = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     await admin(context.userId);
     const form = readTarget(data);
-    if (!confirmWordOk(form.confirm)) bad();
     if (!form.hostKey || !publicUrlOk(form.publicUrl)) bad();
-    const { createJob, withDb } = await import("@/lib/backup/jobs.server");
+    const source = form.database ? sourceOf(form) : null;
+    if (form.database && !source && !simulateOn()) throw new Error("Ссылка на исходную базу не читается");
+    await confirmed(context.userId, "start", data);
+    const { createJob, readJob, withDb } = await import("@/lib/backup/jobs.server");
     const created = await withDb((db) => createJob(db, {
       userId: context.userId,
       hostMasked: maskHost(form.host),
@@ -84,45 +127,73 @@ export const backupStart = createServerFn({ method: "POST" })
       options: { code: form.code, database: form.database, settings: form.settings, mega: form.mega, commit: form.commit, latest: form.latest, overwrite: form.overwrite },
     }));
     if ("error" in created) throw new Error("Уже идёт другой перенос");
-    const env = buildEnv({
-      publicUrl: form.publicUrl,
-      appPort: form.appPort,
-      postgresPassword: randomPassword(),
-      include: form.include,
-      source: process.env,
-      sourceDatabaseUrl: form.databaseUrl || process.env.DATABASE_URL,
-      githubToken: form.github,
-    });
     if (simulateOn()) {
       const { startSimulation } = await import("@/lib/backup/simulate.server");
       startSimulation(created.id, created.token, form.fail);
       return { ok: true, id: created.id };
     }
+    const env = buildEnv({
+      publicUrl: form.publicUrl,
+      appPort: form.appPort,
+      postgresPassword: randomPassword(),
+      include: form.settings ? form.include : [],
+      source: process.env,
+      sourceDatabaseUrl: form.database ? form.databaseUrl || process.env.DATABASE_URL : "",
+      githubToken: form.github,
+    });
+    /** The channel to the database is needed until its step is over. */
+    const busy = () => withDb(async (db) => {
+      const rows = await db.query<{ busy: boolean }>("select (j.status in ('running','paused','failed') and s.status not in ('done','skipped')) as busy from backup_jobs j join backup_steps s on s.job_id = j.id and s.key = 'database' where j.id = $1", [created.id]);
+      return rows[0]?.busy === true;
+    });
     try {
       const { launchAgent } = await import("@/lib/backup/ssh.server");
-      const origin = form.origin || process.env.BETTER_AUTH_URL || "";
       const commit = form.latest ? "" : (form.commit || process.env.VVVION_BUILD_SHA || "");
       await launchAgent(
-        { host: form.host, port: form.sshPort, username: form.user, secret: form.secret, hostKey: form.hostKey, appPort: form.appPort },
+        sshOf(form),
         {
-          job: { id: created.id, token: created.token, site: origin, commit, branch: "uiux-polish-3.0.1", latest: form.latest, appPort: form.appPort, options: { code: form.code, database: form.database, settings: form.settings, mega: form.mega }, mirrors: form.mirrors },
+          job: { id: created.id, token: created.token, site: process.env.BETTER_AUTH_URL || form.origin, commit, branch: "uiux-polish-3.0.1", latest: form.latest, appPort: form.appPort, options: { code: form.code, database: form.database, settings: form.settings, mega: form.mega }, mirrors: form.mirrors },
           envText: renderEnv(env),
         },
+        source,
+        busy,
       );
-      const { readJob, withDb: again } = await import("@/lib/backup/jobs.server");
-      const deadline = Date.now() + 60_000;
+      const deadline = Date.now() + 40_000;
       while (Date.now() < deadline) {
-        const row = await again((db) => readJob(db, created.id));
+        const row = await withDb((db) => readJob(db, created.id));
         if (row?.heartbeat_at) break;
         await new Promise((resolve) => setTimeout(resolve, 2000));
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : "Перенос не запустился";
-      const { failJob, withDb: dbOf } = await import("@/lib/backup/jobs.server");
-      await dbOf((db) => failJob(db, created.id, message)).catch(() => undefined);
+      const { failJob } = await import("@/lib/backup/jobs.server");
+      await withDb((db) => failJob(db, created.id, message)).catch(() => undefined);
       throw new Error(message.slice(0, 180));
     }
     return { ok: true, id: created.id };
+  });
+
+/** What is on both ends of the link. Nothing is written there. */
+export const backupDbLook = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => input)
+  .handler(async ({ context, data }) => {
+    await admin(context.userId);
+    const { link } = await readLink(data);
+    const { lookAtDb } = await import("@/lib/backup/db-copy");
+    return lookAtDb(ownDatabase(), link);
+  });
+
+export const backupDbCopy = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => input)
+  .handler(async ({ context, data }) => {
+    await admin(context.userId);
+    const { link, replace } = await readLink(data);
+    ownDatabase();
+    await confirmed(context.userId, "db-copy", data);
+    const { startDbCopy } = await import("@/lib/backup/db-job.server");
+    return startDbCopy(context.userId, ownDatabase(), link, replace);
   });
 
 export const backupStatus = createServerFn({ method: "POST" })
@@ -194,8 +265,7 @@ export const backupLink = createServerFn({ method: "POST" })
     const form = readTarget(data);
     if (simulateOn()) return { text: "active\nимитация: служба отвечает" };
     const { serviceStatus } = await import("@/lib/backup/ssh.server");
-    const text = await serviceStatus({ host: form.host, port: form.sshPort, username: form.user, secret: form.secret, hostKey: form.hostKey, appPort: form.appPort });
-    return { text };
+    return { text: await serviceStatus(sshOf(form)) };
   });
 
 export const backupWipe = createServerFn({ method: "POST" })
@@ -204,10 +274,10 @@ export const backupWipe = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     await admin(context.userId);
     const form = readTarget(data);
-    if (!deleteWordOk(form.confirm)) bad();
+    await confirmed(context.userId, "wipe", data);
     if (simulateOn()) return { ok: true };
     const { wipeServer } = await import("@/lib/backup/ssh.server");
-    await wipeServer({ host: form.host, port: form.sshPort, username: form.user, secret: form.secret, hostKey: form.hostKey, appPort: form.appPort });
+    await wipeServer(sshOf(form));
     return { ok: true };
   });
 
@@ -219,7 +289,7 @@ export const backupScheduleStatus = createServerFn({ method: "POST" })
     const form = readTarget(data);
     if (simulateOn()) return { schedule: "unknown" as const };
     const { checkSchedule } = await import("@/lib/backup/ssh.server");
-    return { schedule: await checkSchedule({ host: form.host, port: form.sshPort, username: form.user, secret: form.secret, hostKey: form.hostKey, appPort: form.appPort }) };
+    return { schedule: await checkSchedule(sshOf(form)) };
   });
 
 export const backupSchedule = createServerFn({ method: "POST" })
@@ -228,14 +298,10 @@ export const backupSchedule = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     await admin(context.userId);
     const form = readTarget(data);
+    await confirmed(context.userId, form.enable ? "schedule-on" : "schedule-off", data);
     if (simulateOn()) return { schedule: "unknown" as const };
     const { setSchedule } = await import("@/lib/backup/ssh.server");
-    const schedule = await setSchedule(
-      { host: form.host, port: form.sshPort, username: form.user, secret: form.secret, hostKey: form.hostKey, appPort: form.appPort },
-      form.enable,
-      process.env.CRON_SECRET || process.env.PUSH_CRON_SECRET || "",
-    );
-    return { schedule };
+    return { schedule: await setSchedule(sshOf(form), form.enable, process.env.CRON_SECRET || process.env.PUSH_CRON_SECRET || "") };
   });
 
 function asRecord(data: unknown): Record<string, unknown> {
@@ -259,7 +325,6 @@ function readTarget(data: unknown) {
     appPort,
     hostKey,
     publicUrl: String(row.publicUrl || "").trim(),
-    confirm: String(row.confirm || ""),
     code: row.code !== false,
     database: row.database !== false,
     settings: row.settings !== false,
@@ -269,7 +334,7 @@ function readTarget(data: unknown) {
     commit: String(row.commit || "").trim(),
     include: Array.isArray(row.include) ? row.include.map(String).filter(envNameAllowed) : envAllowlist(),
     github: String(row.github || ""),
-    databaseUrl: String(row.databaseUrl || ""),
+    databaseUrl: String(row.databaseUrl || "").trim(),
     origin: String(row.origin || ""),
     mirrors: normalizeMirrors(row.mirrors),
     fail: row.fail === true,
@@ -277,14 +342,41 @@ function readTarget(data: unknown) {
   };
 }
 
-function renderEnv(map: Record<string, string>): string {
-  return Object.entries(map).map(([key, value]) => `${key}=${JSON.stringify(value)}`).join("\n") + "\n";
+function ownDatabase(): string {
+  const url = process.env.DATABASE_URL?.trim();
+  if (!url) throw new Error("У сайта нет своей базы PostgreSQL: копировать нечего");
+  return url;
 }
 
-function neonHost(): string {
+async function readLink(data: unknown) {
+  const row = asRecord(data);
+  const { parseDbLink } = await import("@/lib/backup/db-copy");
+  const { lookupPublic } = await import("@/lib/security/net-guard");
+  const link = parseDbLink(String(row.link || ""));
+  await lookupPublic(link.host);
+  return { link, replace: row.replace === true };
+}
+
+/** Where the source database lives, as this site sees it. */
+function sourceOf(form: Target): { host: string; port: number } | null {
   try {
-    return new URL(process.env.DATABASE_URL || "").hostname.replace(/-pooler(?=\.)/g, "");
+    const url = new URL(form.databaseUrl || process.env.DATABASE_URL || "");
+    return url.hostname ? { host: url.hostname.replace(/^\[|\]$/g, "").replace(/-pooler(?=\..*\.neon\.tech$)/, ""), port: Number(url.port) || 5432 } : null;
   } catch {
-    return "";
+    return null;
   }
+}
+
+async function sourceSizes(form: Target): Promise<{ db: number; mega: number }> {
+  const { withDb } = await import("@/lib/backup/jobs.server");
+  const read = (on: boolean, sql: string) => on ? withDb((db) => db.query<{ n: string }>(sql)).then((rows) => Number(rows[0]?.n) || 0, () => 0) : Promise.resolve(0);
+  const [db, mega] = await Promise.all([
+    read(form.database, "select pg_database_size(current_database())::text as n"),
+    read(form.mega, "select coalesce(sum(bytes), 0)::text as n from mega_entries where kind = 'file' and status = 'ok'"),
+  ]);
+  return { db, mega };
+}
+
+function renderEnv(map: Record<string, string>): string {
+  return Object.entries(map).map(([key, value]) => `${key}=${JSON.stringify(value)}`).join("\n") + "\n";
 }

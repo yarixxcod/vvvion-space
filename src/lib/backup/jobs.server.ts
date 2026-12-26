@@ -105,6 +105,11 @@ export async function createJob(db: Db, input: {
   publicUrl: string;
   options: CopyOptions & Record<string, unknown>;
 }): Promise<{ id: string; token: string } | { error: "active" }> {
+  // A copy of the database lives in this process: after a restart nobody will finish it.
+  await db.query(
+    `update backup_jobs set status = 'failed', error = 'Копирование прервалось: сайт перезапускался', finished_at = now(), updated_at = now()
+     where status in ('running','paused') and options->>'kind' = 'db' and coalesce(heartbeat_at, started_at) < now() - interval '3 minutes'`,
+  );
   const existing = await db.query<{ id: string }>(
     "select id from backup_jobs where status in ('running','paused') limit 1",
   );
@@ -116,8 +121,8 @@ export async function createJob(db: Db, input: {
     await db.query(
       `insert into backup_jobs
         (id, created_by, status, host_masked, ssh_port, ssh_user, app_port, public_url, options, token_hash, token_expires_at, stage, started_at, updated_at)
-       values ($1,$2,'running',$3,$4,$5,$6,$7,$8::jsonb,$9, now() + interval '72 hours', 'preflight', now(), now())`,
-      [id, input.userId, input.hostMasked, input.sshPort, input.sshUser, input.appPort, input.publicUrl, JSON.stringify({ ...input.options, pending: [], lastSeq: 0 }), hashToken(token)],
+       values ($1,$2,'running',$3,$4,$5,$6,$7,$8::jsonb,$9, now() + interval '72 hours', $10, now(), now())`,
+      [id, input.userId, input.hostMasked, input.sshPort, input.sshUser, input.appPort, input.publicUrl, JSON.stringify({ ...input.options, pending: [], lastSeq: 0 }), hashToken(token), steps[0]?.key ?? ""],
     );
   } catch (error) {
     const code = (error as { code?: string }).code;
@@ -130,7 +135,7 @@ export async function createJob(db: Db, input: {
       [id, step.key, step.title, step.weight, index],
     );
   }
-  await addLog(db, id, "info", "", "Перенос запущен");
+  await addLog(db, id, "info", "", input.options.kind === "db" ? "Копирование базы запущено" : "Перенос запущен");
   return { id, token };
 }
 
@@ -159,7 +164,9 @@ export async function applyReport(db: Db, token: string, body: ReportBody, now =
   const job = jobId ? await readJob(db, jobId) : null;
   if (!job || !sameToken(job.token_hash, token)) return TOKEN_FAIL;
   if (job.token_expires_at && new Date(job.token_expires_at).getTime() < now.getTime()) return TOKEN_FAIL;
-  if (job.status === "done" || job.status === "canceled" || job.status === "failed") return TOKEN_FAIL;
+  if (job.status === "done") return TOKEN_FAIL;
+  // The mover of a stopped job still has to hear why: "cancel" to clean up, "retry" to go on.
+  if (job.status === "canceled") return { ok: true as const, commands: ["cancel"], now: now.toISOString() };
   const seq = Number(body.seq);
   if (!Number.isInteger(seq) || seq < 0) return TOKEN_FAIL;
   const options = job.options || {};
@@ -174,7 +181,8 @@ export async function applyReport(db: Db, token: string, body: ReportBody, now =
     const row = item as { key?: unknown; status?: unknown; percent?: unknown; detail?: unknown };
     const key = String(row.key || "");
     const found = current.find((step) => step.key === key);
-    if (!found) continue;
+    // The button "retry" was pressed, but the mover has not heard it yet.
+    if (!found || (row.status === "failed" && pending.includes(`retry:${key}`))) continue;
     const previous = found.status;
     const status = stepTransition(found.status, String(row.status || found.status) as StepStatus);
     const percent = status === "done" || status === "skipped" ? 100 : Math.max(found.percent, num(row.percent as number));
@@ -182,6 +190,7 @@ export async function applyReport(db: Db, token: string, body: ReportBody, now =
     found.percent = percent;
     if (previous !== "failed" && status === "failed") failedTitles.push(found.title);
     const detail = scrub(String(row.detail || ""), secretValues()).slice(0, 300);
+    found.detail = detail;
     await db.query(
       `update backup_steps set status = $3, percent = $4, detail = $5,
          attempts = attempts + case when $3 = 'running' and status <> 'running' then 1 else 0 end,
@@ -202,10 +211,11 @@ export async function applyReport(db: Db, token: string, body: ReportBody, now =
   let status: JobStatus = job.status;
   const failed = current.some((step) => step.status === "failed");
   const finished = current.every((step) => step.status === "done" || step.status === "skipped");
-  if (pending.includes("cancel")) status = jobTransition(status, "canceled");
+  if (job.status === "failed") status = "failed";
+  else if (pending.includes("cancel")) status = jobTransition(status, "canceled");
   else if (pending.includes("pause")) status = jobTransition(status, "paused");
   else if (pending.includes("continue")) status = jobTransition(status, "running");
-  else if (failed) status = jobTransition(status, "failed");
+  else if (failed && !pending.some((item) => item.startsWith("retry:"))) status = jobTransition(status, "failed");
   else if (finished) status = jobTransition(status, "done");
   const result = scrubTree({ ...(job.result || {}), ...(body.result && typeof body.result === "object" ? body.result as Record<string, unknown> : {}), ...(body.metrics && typeof body.metrics === "object" ? { metrics: body.metrics } : {}) });
   await db.query(
@@ -215,10 +225,12 @@ export async function applyReport(db: Db, token: string, body: ReportBody, now =
        finished_at = case when $2 in ('done','failed','canceled') then coalesce(finished_at, now()) else null end,
        updated_at = now()
      where id = $1`,
-    [job.id, status, percent, stage, JSON.stringify({ ...options, lastSeq: seq, pending: [] }), JSON.stringify(result), status === "failed" ? scrub(String((body.result as { error?: string } | undefined)?.error || job.error || "Этап остановился"), secretValues()) : ""],
+    [job.id, status, percent, stage, JSON.stringify({ ...options, lastSeq: seq, pending: [] }), JSON.stringify(result), status === "failed" ? scrub(current.find((step) => step.status === "failed")?.detail || job.error || "Этап остановился", secretValues()) : ""],
   );
   const events: { id: string; title: string; body: string }[] = [];
-  if (status === "done") events.push({ id: `backup-done:${job.id}`, title: "Перенос завершён", body: "Копия сайта готова. Проверьте адрес и HTTPS." });
+  if (status === "done") events.push(options.kind === "db"
+    ? { id: `backup-done:${job.id}`, title: "База скопирована", body: "Все строки сверены. Сайт продолжает работать со своей базой." }
+    : { id: `backup-done:${job.id}`, title: "Перенос завершён", body: "Копия сайта готова. Проверьте адрес и HTTPS." });
   for (const title of failedTitles) events.push({ id: `backup-fail:${job.id}:${title}`, title: "Ошибка переноса", body: `Ошибка на этапе ${title}` });
   await notifyOwner(job.created_by, events);
   return { ok: true as const, commands: pending, now: now.toISOString() };
@@ -227,7 +239,7 @@ export async function applyReport(db: Db, token: string, body: ReportBody, now =
 export async function failJob(db: Db, jobId: string, message: string) {
   const text = scrub(message, secretValues()).slice(0, 300) || "Перенос не запустился";
   await db.query(
-    `update backup_jobs set status = 'failed', error = $2, token_hash = '', token_expires_at = now(), finished_at = now(), updated_at = now()
+    `update backup_jobs set status = 'failed', error = $2, heartbeat_at = coalesce(heartbeat_at, now()), token_hash = '', token_expires_at = now(), finished_at = now(), updated_at = now()
      where id = $1 and status in ('running','paused','new')`,
     [jobId, text],
   );
@@ -238,7 +250,10 @@ export async function queueCommand(db: Db, jobId: string, command: string) {
   const job = await readJob(db, jobId);
   if (!job) return { ok: false as const };
   if (job.status === "done" || job.status === "canceled") return { ok: false as const };
+  const [verb, step] = command.split(":");
+  if (!["pause", "continue", "cancel", "retry", "skip"].includes(verb) || (verb === "skip" && step !== "mega")) return { ok: false as const };
   const options = job.options || {};
+  if (options.kind === "db" && command !== "cancel") return { ok: false as const };
   const pending = Array.isArray(options.pending) ? options.pending.map(String) : [];
   if (!pending.includes(command)) pending.push(command);
   let status: JobStatus = job.status;
@@ -250,6 +265,7 @@ export async function queueCommand(db: Db, jobId: string, command: string) {
     await db.query("update backup_steps set status = 'pending', percent = 0, finished_at = null where job_id = $1 and key = $2 and status = 'failed'", [jobId, key]);
     status = job.status === "failed" ? "running" : status;
   }
+  if (command === "cancel" && job.status === "failed") status = "canceled";
   await db.query(
     "update backup_jobs set status = $2, options = $3::jsonb, updated_at = now(), finished_at = case when $2 = 'canceled' then now() else finished_at end where id = $1",
     [jobId, status, JSON.stringify({ ...options, pending })],
@@ -281,6 +297,7 @@ export async function jobView(db: Db, id?: string) {
     sshUser: job.ssh_user,
     appPort: job.app_port,
     publicUrl: job.public_url,
+    kind: job.options?.kind === "db" ? "db" as const : "move" as const,
     percent: num(job.percent),
     stage: job.stage,
     message: job.message,
@@ -309,42 +326,6 @@ export async function removeHistory(db: Db, id: string) {
 export async function pruneBackup(db: Db) {
   await db.query("delete from backup_log where at < now() - interval '30 days'");
   await db.query("delete from backup_jobs where status in ('done','failed','canceled') and coalesce(finished_at, created_at) < now() - interval '90 days'");
-}
-
-export async function manifestOf(db: Db, token: string, jobId: string, commit: string) {
-  const job = await readJob(db, jobId);
-  if (!job || !sameToken(job.token_hash, token)) return TOKEN_FAIL;
-  if (job.status === "done" || job.status === "canceled" || job.status === "failed") return TOKEN_FAIL;
-  const count = async (sql: string) => {
-    try {
-      const rows = await db.query<{ n: string }>(sql);
-      return num(rows[0]?.n);
-    } catch {
-      return 0;
-    }
-  };
-  const nodes = await db.query<{ id: string; host: string; port: number; bytes: string }>(
-    `select n.id, n.host, n.agent_port as port, coalesce(sum(e.bytes),0)::text as bytes
-     from mega_nodes n left join mega_entries e on e.node_id = n.id and e.kind = 'file' and e.status = 'ok'
-     group by n.id, n.host, n.agent_port`,
-  ).catch(() => [] as { id: string; host: string; port: number; bytes: string }[]);
-  return {
-    ok: true as const,
-    commit,
-    branch: "uiux-polish-3.0.1",
-    counts: {
-      users: await count('select count(*)::text as n from "user"'),
-      sessions: await count('select count(*)::text as n from "session"'),
-      diskFiles: await count("select count(*)::text as n from disk_files"),
-      megaEntries: await count("select count(*)::text as n from mega_entries"),
-      megaFiles: await count("select count(*)::text as n from mega_entries where kind = 'file' and status = 'ok'"),
-      fileChunks: await count("select count(*)::text as n from file_chunks"),
-    },
-    dbBytes: await count("select pg_database_size(current_database())::text as n"),
-    megaBytes: nodes.reduce((sum, node) => sum + num(node.bytes), 0),
-    megaNodes: nodes.map((node) => ({ id: node.id, host: node.host, port: node.port, bytes: num(node.bytes) })),
-    siteTime: new Date().toISOString(),
-  };
 }
 
 export async function withDb<T>(fn: (db: Db) => Promise<T>): Promise<T> {

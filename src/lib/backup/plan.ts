@@ -1,7 +1,4 @@
 export const NODE_VERSION = "22.23.5";
-export const CONFIRM_WORD = "ПЕРЕНЕСТИ";
-export const CONFIRM_WORD_EN = "TRANSFER";
-export const DELETE_WORD = "УДАЛИТЬ";
 
 export const STEP_DEFS = [
   { key: "preflight", title: "Проверка сервера", weight: 2 },
@@ -15,7 +12,15 @@ export const STEP_DEFS = [
   { key: "verify", title: "Проверка", weight: 3 },
 ] as const;
 
-export type StepKey = (typeof STEP_DEFS)[number]["key"];
+/** Copying the database to another PostgreSQL by its link: the site does this itself, no server is needed. */
+export const DB_STEP_DEFS = [
+  { key: "db-check", title: "Проверка обеих баз", weight: 5 },
+  { key: "db-schema", title: "Таблицы", weight: 10 },
+  { key: "db-data", title: "Данные", weight: 60 },
+  { key: "db-verify", title: "Сверка строк", weight: 25 },
+] as const;
+
+export type StepKey = (typeof STEP_DEFS)[number]["key"] | (typeof DB_STEP_DEFS)[number]["key"];
 export type StepStatus = "pending" | "running" | "done" | "failed" | "skipped";
 export type JobStatus = "new" | "running" | "paused" | "done" | "failed" | "canceled";
 
@@ -32,20 +37,19 @@ export type CopyOptions = {
   database?: boolean;
   settings?: boolean;
   mega?: boolean;
+  kind?: "db";
 };
-
-const OPTIONAL = new Set<StepKey>(["mega", "system"]);
 
 export function stepEnabled(key: StepKey, options: CopyOptions): boolean {
   if (key === "code" || key === "build") return options.code !== false;
   if (key === "database") return options.database !== false;
-  if (key === "config") return options.settings !== false;
   if (key === "mega") return options.mega === true;
   return true;
 }
 
 export function plannedSteps(options: CopyOptions): StepView[] {
-  return STEP_DEFS.filter((step) => stepEnabled(step.key, options)).map((step) => ({
+  const defs = options.kind === "db" ? DB_STEP_DEFS : STEP_DEFS.filter((step) => stepEnabled(step.key, options));
+  return defs.map((step) => ({
     key: step.key,
     title: step.title,
     weight: step.weight,
@@ -83,14 +87,11 @@ export function jobTransition(from: JobStatus, to: JobStatus): JobStatus {
 export function stepTransition(from: StepStatus, to: StepStatus): StepStatus {
   if (from === to) return from;
   if (from === "done" || from === "skipped") return from;
-  if (from === "failed" && to === "running") return to;
-  if (from === "pending" && (to === "running" || to === "skipped")) return to;
+  // A report can miss the short "running" of a quick step, so a waiting step may come back finished or failed at once.
+  if (from === "failed" && (to === "running" || to === "done" || to === "skipped")) return to;
+  if (from === "pending") return to;
   if (from === "running" && (to === "done" || to === "failed" || to === "skipped" || to === "pending")) return to;
   return from;
-}
-
-export function canSkip(key: string): boolean {
-  return OPTIONAL.has(key as StepKey);
 }
 
 export function scrub(text: string, secrets: readonly string[]): string {
@@ -121,42 +122,30 @@ export function fixNeonUrl(raw: string): string {
   try {
     url = new URL(text);
   } catch {
-    return text.replace(/-pooler(?=\.)/g, "");
+    return text;
   }
+  if (!/\.neon\.tech$/i.test(url.hostname)) return text;
   url.hostname = url.hostname.replace(/-pooler(?=\.)/g, "");
   if (!url.searchParams.get("sslmode")) url.searchParams.set("sslmode", "require");
   return url.toString();
 }
 
+/** Settings that a working copy needs. Without the keys of encrypted data (BETTER_AUTH_SECRET, *_KEY) a copy opens but cannot read it. */
 const EXACT_ENV = [
-  "BETTER_AUTH_SECRET",
-  "XAI_API_KEY",
-  "OPENAI_API_KEY",
-  "WHISPER_API_KEY",
-  "TINYFISH_API_KEY",
-  "FREENEWS_API_KEY",
-  "FIREBASE_SERVICE_ACCOUNT_JSON",
-  "FIREBASE_PROJECT_ID",
-  "CRON_SECRET",
-  "PUSH_CRON_SECRET",
-  "ALTCHA_HMAC_KEY",
-  "TELEGRAM_TOKEN_KEY",
-  "RESEND_API_KEY",
-  "EMAIL_FROM",
-  "CRYPTOPAY_TOKEN",
-  "CRYPTOPAY_NETWORK",
-  "CRYPTOPAY_WEBHOOK_SECRET",
-  "CRYPTOPAY_ENABLED",
-  "PAY_TOPUP",
-  "PAY_CURRENCIES",
-  "SHOP_V2",
-  "WALLET_SPLIT",
-  "AI_PAYG",
-  "VPN_AGENT_TOKEN",
-  "YTDLP_COOKIES",
+  "BETTER_AUTH_SECRET", "MCP_TOKEN_KEY", "TELEGRAM_TOKEN_KEY", "ALTCHA_HMAC_KEY", "CHAT_RATE_LIMIT_KEY",
+  "XAI_API_KEY", "OPENAI_API_KEY", "WHISPER_API_KEY", "TINYFISH_API_KEY", "FREENEWS_API_KEY", "TONAPI_KEY", "GITHUB_RELEASES_TOKEN",
+  "CHAT_PROVIDER_PRICES_JSON", "AI_DEFAULT_IMAGE_MODEL", "AI_MAX_AGENT_IMAGES", "AI_PAYG",
+  "FIREBASE_SERVICE_ACCOUNT_JSON", "FIREBASE_PROJECT_ID", "WEB_PUSH_PUBLIC_KEY", "WEB_PUSH_PRIVATE_KEY", "WEB_PUSH_CONTACT",
+  "CRON_SECRET", "PUSH_CRON_SECRET", "TELEGRAM_DIGEST_ENABLED", "RESEND_API_KEY", "EMAIL_FROM",
+  "GOOGLE_OAUTH_CLIENT_ID", "GOOGLE_OAUTH_CLIENT_SECRET", "GOOGLE_OAUTH_TEST_EMAILS", "GOOGLE_OAUTH_PUBLIC_ENABLED",
+  "CRYPTOPAY_TOKEN", "CRYPTOPAY_NETWORK", "CRYPTOPAY_WEBHOOK_SECRET", "CRYPTOPAY_ENABLED",
+  "PAY_TOPUP", "PAY_CURRENCIES", "SHOP_V2", "WALLET_SPLIT", "VPN_AGENT_TOKEN", "YTDLP_COOKIES",
+  "YANDEX_METRICA_COUNTER_ID", "MEGA_DOMAIN_SUFFIX",
 ] as const;
 
-const PREFIX_ENV = ["TOPUP_", "VVVION_S3_", "VVVION_MEMORY_"] as const;
+const PREFIX_ENV = ["TOPUP_", "VVVION_"] as const;
+/** These describe the running server, not the site. The schedule must live on one copy only. */
+const OWN_ENV = new Set(["VVVION_SCHEDULER", "VVVION_BUILD_SHA", "VVVION_TEST_GEOIP_DB", "VVVION_ROOT"]);
 
 export function envAllowlist(): string[] {
   return [...EXACT_ENV];
@@ -164,7 +153,7 @@ export function envAllowlist(): string[] {
 
 export function envNameAllowed(name: string): boolean {
   if (!/^[A-Z][A-Z0-9_]*$/.test(name)) return false;
-  if (name === "DATABASE_URL" || name === "NODE_ENV" || name === "PORT") return false;
+  if (OWN_ENV.has(name) || name.startsWith("DATABASE_") || name === "NODE_ENV" || name === "PORT") return false;
   if (name.startsWith("GROK_") || name.startsWith("VITE_") || name.startsWith("VERCEL") || name.startsWith("NITRO_")) return false;
   if ((EXACT_ENV as readonly string[]).includes(name)) return true;
   return PREFIX_ENV.some((prefix) => name.startsWith(prefix));
@@ -174,7 +163,6 @@ export type EnvForm = {
   publicUrl: string;
   appPort: number;
   postgresPassword: string;
-  postgresMajor?: string;
   include: readonly string[];
   source?: Readonly<Record<string, string | undefined>>;
   sourceDatabaseUrl?: string;
@@ -195,24 +183,15 @@ export function buildEnv(form: EnvForm): Record<string, string> {
   out.BETTER_AUTH_URL = form.publicUrl;
   out.BETTER_AUTH_TRUSTED_ORIGINS = form.publicUrl;
   out.POSTGRES_PASSWORD = form.postgresPassword;
-  if (form.postgresMajor) out.POSTGRES_MAJOR = form.postgresMajor;
   if (form.sourceDatabaseUrl?.trim()) out.BACKUP_SOURCE_DATABASE_URL = fixNeonUrl(form.sourceDatabaseUrl);
   if (form.githubToken?.trim()) out.BACKUP_GITHUB_TOKEN = form.githubToken.trim();
-  delete out.DATABASE_URL;
+  // Never the well-known default of docker-compose.yml: with it anyone could sign a session.
+  out.BETTER_AUTH_SECRET ||= randomPassword() + randomPassword();
   return out;
 }
 
 export function envPresence(source: Readonly<Record<string, string | undefined>>, names: readonly string[]): { name: string; present: boolean }[] {
   return names.filter(envNameAllowed).map((name) => ({ name, present: Boolean(source[name]?.trim()) }));
-}
-
-export function chooseMirror(list: readonly string[], failures: Readonly<Record<string, number>>, limit = 3): string {
-  const pending = list.filter((item) => (failures[item] ?? 0) < limit);
-  return pending[0] || list[0] || "";
-}
-
-export function noteMirrorFailure(failures: Record<string, number>, mirror: string): Record<string, number> {
-  return { ...failures, [mirror]: (failures[mirror] ?? 0) + 1 };
 }
 
 export function appPortOk(port: number, sshPort: number): boolean {
@@ -302,6 +281,8 @@ export type ProbeFacts = {
   swap: number;
   cores: number;
   portBusy: boolean;
+  /** The port is held by the copy that an earlier move has put here. */
+  mine: boolean;
   docker: string;
   exists: boolean;
   reach: Record<string, boolean>;
@@ -344,58 +325,19 @@ export function evaluateProbe(facts: ProbeFacts, needBytes: number, overwrite: b
   else if (facts.swap >= 2 * 1024 ** 3) checks.push({ key: "mem", level: "warn", text: "Мало памяти, но swap уже есть" });
   else checks.push({ key: "mem", level: "warn", text: "Мало памяти: создам swap 2 ГБ" });
   checks.push(facts.diskFree >= needBytes ? { key: "disk", level: "ok", text: "Места достаточно" } : { key: "disk", level: "fail", text: "Мало свободного места" });
-  checks.push(facts.portBusy ? { key: "port", level: "fail", text: "Порт сайта уже занят" } : { key: "port", level: "ok", text: "Порт сайта свободен" });
+  checks.push(facts.portBusy && !(facts.mine && overwrite) ? { key: "port", level: "fail", text: "Порт сайта уже занят" } : { key: "port", level: "ok", text: "Порт сайта свободен" });
   checks.push(facts.docker ? { key: "docker", level: "ok", text: `Docker ${facts.docker}` } : { key: "docker", level: "warn", text: "Docker поставлю во время переноса" });
   if (facts.exists && !overwrite) checks.push({ key: "exists", level: "fail", text: "Каталог уже есть: включите перезапись" });
   else checks.push({ key: "exists", level: "ok", text: facts.exists ? "Каталог будет перезаписан" : "Каталог свободен" });
+  if ("db" in facts.reach) {
+    checks.push(facts.reach.db ? { key: "reach-db", level: "ok", text: "База открывается с нового сервера" }
+      : { key: "reach-db", level: "warn", text: "База с нового сервера не открывается: данные пойдут через SSH-канал этого сайта, не перезапускайте его во время копирования базы" });
+  }
   for (const [name, ok] of Object.entries(facts.reach)) {
+    if (name === "db") continue;
     checks.push(ok ? { key: `reach-${name}`, level: "ok", text: `${name} доступен` } : { key: `reach-${name}`, level: "warn", text: `${name} с сервера не открылся` });
   }
   return { checks, canStart: checks.every((item) => item.level !== "fail") };
-}
-
-export function compareCounts(source: Record<string, number>, copy: Record<string, number>, keys: readonly string[]) {
-  const rows: { key: string; source: number; copy: number; diff: number; level: "ok" | "warn" | "fail" }[] = [];
-  for (const key of keys) {
-    const a = source[key] ?? 0;
-    const b = copy[key] ?? 0;
-    const diff = Math.abs(a - b);
-    const tol = Math.max(20, Math.ceil(a * 0.01));
-    rows.push({ key, source: a, copy: b, diff, level: diff === 0 ? "ok" : diff <= tol ? "warn" : "fail" });
-  }
-  return { rows, failed: rows.some((row) => row.level === "fail") };
-}
-
-export function classifyRestore(text: string): { failed: boolean; warnings: string[] } {
-  const warnings: string[] = [];
-  let failed = false;
-  for (const line of text.split("\n")) {
-    const row = line.trim();
-    if (!row) continue;
-    if (/extension .* is not available|role .* does not exist|could not open extension/i.test(row)) warnings.push(row.slice(0, 240));
-    else if (/relation .* does not exist/i.test(row)) failed = true;
-  }
-  return { failed, warnings: warnings.slice(0, 20) };
-}
-
-export function volumeAction(existingMajor: string, wanted: string, volumeEmpty: boolean): "keep" | "drop" | "stop" {
-  if (!existingMajor || existingMajor === wanted) return "keep";
-  return volumeEmpty ? "drop" : "stop";
-}
-
-export function dumpPercent(bytes: number, dbBytes: number, finished: boolean): number {
-  if (finished) return 100;
-  if (dbBytes <= 0) return bytes > 0 ? 10 : 0;
-  return Math.min(95, Math.round((bytes / (dbBytes * 0.35)) * 100));
-}
-
-export function confirmWordOk(value: string): boolean {
-  const word = value.trim();
-  return word === CONFIRM_WORD || word.toUpperCase() === CONFIRM_WORD_EN;
-}
-
-export function deleteWordOk(value: string): boolean {
-  return value.trim().toUpperCase() === DELETE_WORD;
 }
 
 export function randomPassword(): string {
@@ -403,16 +345,6 @@ export function randomPassword(): string {
   const bytes = new Uint8Array(24);
   crypto.getRandomValues(bytes);
   return [...bytes].map((item) => alphabet[item % alphabet.length]).join("");
-}
-
-export function postgresMajorOf(versionNum: string): string {
-  const num = Number(versionNum);
-  if (!Number.isFinite(num) || num < 10000) return "";
-  return String(Math.floor(num / 10000));
-}
-
-export function pgDumpArgs(image: string, file: string): string[] {
-  return ["run", "--rm", "--network", "host", "-e", "PGPASSWORD", "-v", "/opt/vvvion/backup:/out", image, "pg_dump", "-Fc", "--no-owner", "--no-acl", "--no-comments", "-f", `/out/${file}`];
 }
 
 export function parseProbe(text: string): ProbeFacts {
@@ -438,6 +370,7 @@ export function parseProbe(text: string): ProbeFacts {
     swap: Number(map.swap || 0),
     cores: Number(map.cores || 0),
     portBusy: map.port === "1",
+    mine: map.mine === "1",
     docker: map.docker || "",
     exists: map.exists === "1",
     reach,

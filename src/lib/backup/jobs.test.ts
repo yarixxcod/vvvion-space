@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { PGlite } from "@electric-sql/pglite";
-import { applyReport, createJob, hashToken, manifestOf, newToken, queueCommand, rateLimited, sameToken } from "./jobs.server.ts";
+import { applyReport, createJob, hashToken, newToken, queueCommand, rateLimited, sameToken } from "./jobs.server.ts";
 
 const migration = readFileSync(new URL("../../../migrations/0060_backup.sql", import.meta.url), "utf8");
 
@@ -56,16 +56,42 @@ test("the same seq does not rewind the percent and secrets are scrubbed", async 
   assert.equal(command.ok, true);
 });
 
-test("manifest hides node tokens and the body rate limit trips", async () => {
+test("a failed move hears retry and cancel, and a late report does not undo the button", async () => {
   const sql = await db();
-  await sql.query("create table mega_nodes (id text, host text, agent_port int, agent_token text)");
-  await sql.query("create table mega_entries (node_id text, kind text, status text, bytes int)");
-  await sql.query("insert into mega_nodes (id, host, agent_port, agent_token) values ('n1','203.0.113.9',8742,'node-token-secret-value')");
   const created = await createJob(sql, job());
   if (!("token" in created)) throw new Error("job");
-  const manifest = await manifestOf(sql, created.token, created.id, "abc");
-  assert.equal(JSON.stringify(manifest).includes("node-token-secret-value"), false);
-  assert.equal(rateLimited("same-job") || true, true);
+  const send = (seq: number, status: string, detail = "") => applyReport(sql, created.token, { jobId: created.id, seq, steps: [{ key: "code", status, percent: 10, detail }] });
+  const now = async () => (await sql.query<{ status: string; error: string }>("select status, error from backup_jobs where id = $1", [created.id]))[0];
+  await send(1, "failed", "Код не скачался");
+  assert.deepEqual(await now(), { status: "failed", error: "Код не скачался" });
+  assert.equal((await send(2, "failed", "Код не скачался")).ok, true);
+  assert.equal((await now())?.status, "failed");
+  assert.equal((await queueCommand(sql, created.id, "retry:code")).ok, true);
+  const heard = await send(3, "failed", "Код не скачался");
+  assert.deepEqual(heard.ok && heard.commands, ["retry:code"]);
+  assert.equal((await now())?.status, "running");
+  await send(4, "done");
+  assert.equal((await now())?.status, "running");
+  assert.equal((await queueCommand(sql, created.id, "skip:database")).ok, false);
+  await queueCommand(sql, created.id, "cancel");
+  const last = await send(5, "running");
+  assert.deepEqual(last.ok && last.commands, ["cancel"]);
+  assert.equal((await now())?.status, "canceled");
+});
+
+test("a database copy has steps of its own and dies with the process that made it", async () => {
+  const sql = await db();
+  const created = await createJob(sql, { ...job(), options: { kind: "db" } });
+  if (!("token" in created)) throw new Error("job");
+  const steps = await sql.query<{ key: string }>("select key from backup_steps where job_id = $1 order by position", [created.id]);
+  assert.deepEqual(steps.map((step) => step.key), ["db-check", "db-schema", "db-data", "db-verify"]);
+  assert.equal((await queueCommand(sql, created.id, "pause")).ok, false);
+  assert.deepEqual(await createJob(sql, job()), { error: "active" });
+  await sql.query("update backup_jobs set heartbeat_at = now() - interval '10 minutes'");
+  assert.equal("token" in await createJob(sql, job()), true);
+});
+
+test("the body rate limit trips", () => {
   for (let i = 0; i < 20; i += 1) rateLimited("burst");
   assert.equal(rateLimited("burst"), true);
 });

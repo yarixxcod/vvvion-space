@@ -23,7 +23,7 @@ test("edge and application permit the same tested mobile routes and HTTP methods
       "play/books/" + uid + "/cover", "play/books/no-id/cover",
       "ai/act", "ai/chat", "ai/chats", "ai/options", "ai/task", "ai/other", "circle/sticker", "circle", "circle/", "circle/act", "circle/ask", "circle/file", "circle/find", "circle/link", "circle/peek", "circle/room", "circle/rooms",
       "circle/shelf", "circle/stickers", "circle/stream", "circle/upload", "circle/rooms/extra"].map((path) => prefix + "/" + path),
-    "/api/auth/get-session","/api/health","/v1/models","/api/cron/cryptopay-reconcile","/api/backup/manifest","/",
+    "/api/auth/get-session","/api/health","/v1/models","/api/cron/cryptopay-reconcile","/api/backup/report","/",
   ];
   for (const path of paths) for (const method of ["GET","HEAD","POST","OPTIONS","PATCH","DELETE"]) {
     const allowed = ((method === "GET" || method === "HEAD") && readPaths.test(path)) ||

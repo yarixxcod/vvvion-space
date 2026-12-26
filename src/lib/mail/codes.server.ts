@@ -66,7 +66,7 @@ async function userById(userId: string): Promise<UserRow | null> {
   return rows[0] ?? null;
 }
 
-async function issue(input: { email: string; userId: string; purpose: MailPurpose; newEmail?: string | null }) {
+async function issue(input: { email: string; userId: string; purpose: MailPurpose; newEmail?: string | null; scope?: string; detail?: string; perHour?: number }) {
   const sql = await getSql();
   const recent = await sql<{ ms: number | string }>`
     select extract(epoch from created_at) * 1000 as ms
@@ -86,7 +86,7 @@ async function issue(input: { email: string; userId: string; purpose: MailPurpos
       and purpose = ${input.purpose}
       and created_at > now() - interval '1 hour'
   `;
-  if (Number(count[0]?.n ?? 0) >= 5) {
+  if (Number(count[0]?.n ?? 0) >= (input.perHour ?? 5)) {
     throw new Error("Слишком много писем на этот адрес. Следующий код можно запросить через час.");
   }
   const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
@@ -102,7 +102,7 @@ async function issue(input: { email: string; userId: string; purpose: MailPurpos
       ${input.email},
       ${input.userId},
       ${input.purpose},
-      ${hashCode(input.purpose, input.email, code)},
+      ${hashCode(input.purpose + (input.scope ?? ""), input.email, code)},
       ${input.newEmail ?? null},
       now() + interval '15 minutes'
     )
@@ -111,8 +111,8 @@ async function issue(input: { email: string; userId: string; purpose: MailPurpos
     await sendMail({
       to: input.email,
       subject: mailSubject(input.purpose),
-      text: mailText(input.purpose, code),
-      html: mailHtml(input.purpose, code),
+      text: mailText(input.purpose, code, input.detail),
+      html: mailHtml(input.purpose, code, input.detail),
     });
   } catch (err) {
     await sql`delete from mail_codes where id = ${id}`.catch(() => undefined);
@@ -120,7 +120,7 @@ async function issue(input: { email: string; userId: string; purpose: MailPurpos
   }
 }
 
-async function takeCode(email: string, purpose: MailPurpose, code: string, userId?: string) {
+async function takeCode(email: string, purpose: MailPurpose, code: string, userId?: string, scope = "") {
   const sql = await getSql();
   const rows = await sql<{ id: string; code_hash: string; attempts: number; user_id: string | null; new_email: string | null }>`
     select id, code_hash, attempts, user_id, new_email
@@ -132,15 +132,15 @@ async function takeCode(email: string, purpose: MailPurpose, code: string, userI
   const row = rows[0];
   if (!row) throw new Error("Код не найден или уже истёк. Запросите новый.");
   if (userId && row.user_id && row.user_id !== userId) throw new Error("Код не найден или уже истёк. Запросите новый.");
-  if (Number(row.attempts) >= 5) {
+  // The attempt is counted before the comparison, and the code is taken by whoever deletes it: parallel requests win nothing.
+  const tried = await sql<{ id: string }>`update mail_codes set attempts = attempts + 1 where id = ${row.id} and attempts < 5 returning id`;
+  if (!tried[0]) {
     await sql`delete from mail_codes where id = ${row.id}`;
     throw new Error("Слишком много попыток. Запросите новый код.");
   }
-  if (!sameHash(row.code_hash, hashCode(purpose, email, code))) {
-    await sql`update mail_codes set attempts = attempts + 1 where id = ${row.id}`;
-    throw new Error("Код не совпал.");
-  }
-  await sql`delete from mail_codes where id = ${row.id}`;
+  if (!sameHash(row.code_hash, hashCode(purpose + scope, email, code))) throw new Error("Код не совпал.");
+  const taken = await sql<{ id: string }>`delete from mail_codes where id = ${row.id} returning id`;
+  if (!taken[0]) throw new Error("Код не найден или уже истёк. Запросите новый.");
   return row;
 }
 
@@ -301,6 +301,26 @@ export async function changeOwnPassword(userId: string, current: string, next: s
       }),
     )
     .catch(() => undefined);
+}
+
+/**
+ * A dangerous action of an administrator is confirmed by a code from their own mailbox.
+ * `scope` names the action and everything it touches: a code asked for one server does not open another.
+ */
+export async function sendActionCode(userId: string, scope: string, detail: string): Promise<{ email: string }> {
+  const user = await userById(userId);
+  if (!user?.email) throw new Error("У аккаунта нет почты.");
+  const email = user.email.trim().toLowerCase();
+  await issue({ email, userId, purpose: "backup", scope: `:${scope}`, detail, perHour: 12 });
+  const [name = "", host = ""] = email.split("@");
+  return { email: `${name.slice(0, 2)}${"•".repeat(Math.max(1, Math.min(6, name.length - 2)))}@${host}` };
+}
+
+export async function takeActionCode(userId: string, scope: string, rawCode: string) {
+  const code = normalizeCode(rawCode);
+  const user = await userById(userId);
+  if (!user?.email) throw new Error("У аккаунта нет почты.");
+  await takeCode(user.email.trim().toLowerCase(), "backup", code, userId, `:${scope}`);
 }
 
 export async function openPremium(userId: string) {
