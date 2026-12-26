@@ -13,6 +13,7 @@ import {
   stickersAllowed,
   stickerLabel,
   stickerUrl,
+  stickerGlyph,
 } from "../stickers.ts";
 const pg = new PGlite();
 await pg.exec(`create table "user"(id text primary key);insert into "user" values('alice'),('bob'),('outsider');
@@ -51,8 +52,8 @@ test("deleting a message clears its reactions", async () => {
 });
 test("every sticker has a label and an actual local file, old marker roundtrips remain valid", () => {
   const codes = STICKER_PACKS.flatMap((p) => [...p.codes]);
-  assert.equal(codes.length, 112);
-  assert.equal(new Set(codes).size, 112);
+  assert.equal(codes.length, 46);
+  assert.equal(new Set(codes).size, 46);
   for (const code of codes) {
     assert.equal(stickerCode(stickerBody(code)), code);
     assert.equal(isKnownSticker(code), true);
@@ -61,7 +62,12 @@ test("every sticker has a label and an actual local file, old marker roundtrips 
     assert.ok(url.startsWith("/stickers/"));
     assert.ok(readFileSync("public" + url).length > 50);
   }
+  // Stickers from the packs that are gone: the message keeps its emoji, no file is asked for.
   assert.equal(stickerCode("[[sticker:1F600]]"), "1F600");
+  assert.equal(stickerGlyph("1F600"), "😀");
+  assert.equal(stickerGlyph("2764"), "❤️");
+  assert.equal(stickerUrl("1F600"), "");
+  assert.equal(stickerGlyph("fox-wave"), "");
 });
 test("unknown IDs and injected markup never become URLs or images", () => {
   assert.equal(stickerUrl("../../private"), "");

@@ -5,6 +5,7 @@ import {
   STICKER_PACKS,
   isKnownSticker,
   isOwnSticker,
+  stickerGlyph,
   stickerLabel,
   stickerUrl,
 } from "@/lib/stickers";
@@ -19,6 +20,14 @@ export function StickerImage({
   const src = stickerUrl(code);
   const [failed, setFailed] = useState(false);
   useEffect(() => setFailed(false), [src]);
+  const glyph = stickerGlyph(code);
+  if (glyph) {
+    return (
+      <svg viewBox="0 0 100 100" role="img" aria-label={stickerLabel(code)} className={`sticker-art inline-block shrink-0 ${className}`}>
+        <text x="50" y="54" fontSize="76" textAnchor="middle" dominantBaseline="central">{glyph}</text>
+      </svg>
+    );
+  }
   if (!src || failed) {
     return <span className={`${className} inline-grid place-items-center rounded-2xl border border-line bg-subtle p-2 text-center text-xs text-fg`}>{stickerLabel(code)}</span>;
   }
@@ -52,7 +61,7 @@ export function StickerPicker({
     try {
       const v = JSON.parse(localStorage.getItem("vvvion.stickers.recent") || "[]");
       return Array.isArray(v)
-        ? v.filter((c) => typeof c === "string" && (isKnownSticker(c) || (!ai && isOwnSticker(c)))).slice(0, 20)
+        ? v.filter((c) => typeof c === "string" && !stickerGlyph(c) && (isKnownSticker(c) || (!ai && isOwnSticker(c)))).slice(0, 20)
         : [];
     } catch {
       return [];
@@ -172,9 +181,6 @@ export function StickerPicker({
           Стикеры в ответах ИИ, когда уместно
         </label>
       ) : null}
-      <p className="mt-1 px-1 text-[10px] text-faint">
-        Космокот · VVVion. Классика · OpenMoji, CC BY-SA 4.0.
-      </p>
     </section>
   );
 }

@@ -1,6 +1,6 @@
 # Stickers and message reactions
 
-The chat catalog grows from 48 to 104 stickers in nine packs: Cosmic Cat, Faces, Gestures, Hearts, Animals, Cats, Space, Mood and Food. The shared picker supports Russian label search, recent selections, accessible labels, loading-safe image fallback and both themes. All 96 OpenMoji SVGs are vendored unmodified in public/stickers/openmoji with attribution; eight original Cosmic Cat stickers are transparent 512px WebP assets in public/stickers. No sticker uploads or untrusted remote URLs are accepted through the marker protocol.
+The chat catalog has 46 stickers in seven packs: Cosmic Cat, New Year, Neko Dev, Coffee Mood, Blobs, Fox at Home Office and Arcade. All of them are VVVion art, transparent WebP files in public/stickers. Stickers of older packs were plain emoji named by code point: they are not offered any more, and an old message shows the emoji itself (`stickerGlyph`). No untrusted remote URLs are accepted through the marker protocol.
 
 ## AI behavior
 
@@ -20,4 +20,4 @@ Original Cosmic Cat artwork generated with the built-in image generation tool, o
 
 ## Validation
 
-PGlite integration tests exercise the actual reaction SQL: idempotent likes, per-person unlike, inaccessible rooms/messages and cascade cleanup. Protocol tests validate all 104 local assets/labels, old marker compatibility, rejected unknown IDs, descriptive AI input, bounded image rendering and reply cooldown. Browser QA uses the actual Transcript, Composer, StickerPicker and messenger Thread components with an isolated local fixture (no production users/messages). It checks search, sending, theme contrast, actual database reactions and persistence after reload. Live model output is inherently optional; no paid provider call is needed to validate the marker protocol.
+PGlite integration tests exercise the actual reaction SQL: idempotent likes, per-person unlike, inaccessible rooms/messages and cascade cleanup. Protocol tests validate all local assets/labels, old marker compatibility, rejected unknown IDs, descriptive AI input, bounded image rendering and reply cooldown. Browser QA uses the actual Transcript, Composer, StickerPicker and messenger Thread components with an isolated local fixture (no production users/messages). It checks search, sending, theme contrast, actual database reactions and persistence after reload. Live model output is inherently optional; no paid provider call is needed to validate the marker protocol.

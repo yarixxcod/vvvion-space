@@ -1,184 +1,62 @@
-/** Classic assets: OpenMoji CC BY-SA 4.0. Cosmic cat illustrations: original VVVion art. */
-const CDN = "https://cdn.jsdelivr.net/npm/openmoji@15.0.0/color/svg";
-
 export const STICKER_PACKS = [
   {
     id: "cosmo",
     label: "Космокот",
-    codes: [
-      "cosmo-hello",
-      "cosmo-love",
-      "cosmo-laugh",
-      "cosmo-think",
-      "cosmo-sad",
-      "cosmo-wow",
-      "cosmo-yes",
-      "cosmo-coffee",
-    ],
+    codes: ["cosmo-hello", "cosmo-love", "cosmo-laugh", "cosmo-think", "cosmo-sad", "cosmo-wow", "cosmo-yes", "cosmo-coffee"],
   },
   {
     id: "winter",
     label: "Новогодний",
-    codes: [
-      "winter-hello",
-      "winter-tree",
-      "winter-gift",
-      "winter-snowman",
-      "winter-cocoa",
-      "winter-fireworks",
-      "winter-sleep",
-      "winter-sled",
-    ],
+    codes: ["winter-hello", "winter-tree", "winter-gift", "winter-snowman", "winter-cocoa", "winter-fireworks", "winter-sleep", "winter-sled"],
   },
   {
-    id: "faces",
-    label: "Лица",
-    codes: [
-      "1F600",
-      "1F602",
-      "1F605",
-      "1F609",
-      "1F60D",
-      "1F618",
-      "1F62D",
-      "1F621",
-      "1F914",
-      "1F92F",
-      "1F973",
-      "1F60E",
-    ],
+    id: "neko",
+    label: "Кото-дев",
+    codes: ["neko-laptop", "neko-coffee", "neko-bug", "neko-headphones", "neko-celebrate", "neko-sleep"],
   },
   {
-    id: "hands",
-    label: "Жесты",
-    codes: [
-      "1F44D",
-      "1F44E",
-      "1F44F",
-      "1F64F",
-      "1F91D",
-      "1F44B",
-      "270C",
-      "1F4AA",
-      "1F64C",
-      "1F937",
-      "1F440",
-      "1F91E",
-    ],
+    id: "coffee",
+    label: "Кофейный вайб",
+    codes: ["coffee-love-cup", "coffee-iced-latte", "coffee-croissant", "coffee-sleepy-mug", "coffee-energy-cup", "coffee-cool-cup"],
   },
   {
-    id: "hearts",
-    label: "Сердца",
-    codes: [
-      "2764",
-      "1F495",
-      "1F496",
-      "1F497",
-      "1F498",
-      "1F49D",
-      "1F49E",
-      "1F5A4",
-      "1F90D",
-      "1F49B",
-      "1F49A",
-      "1F49C",
-    ],
+    id: "blob",
+    label: "Вьюбики",
+    codes: ["blob-laugh", "blob-love", "blob-think", "blob-wow", "blob-cool", "blob-cry"],
   },
   {
-    id: "beasts",
-    label: "Звери",
-    codes: [
-      "1F436",
-      "1F431",
-      "1F981",
-      "1F984",
-      "1F438",
-      "1F430",
-      "1F43C",
-      "1F98A",
-      "1F989",
-      "1F40D",
-      "1F42C",
-      "1F99A",
-    ],
+    id: "fox",
+    label: "Лиса на удалёнке",
+    codes: ["fox-wave", "fox-thumbs-up", "fox-surprised", "fox-done", "fox-peace", "fox-tea"],
   },
   {
-    id: "cats",
-    label: "Коты",
-    codes: [
-      "1F63A",
-      "1F638",
-      "1F639",
-      "1F63B",
-      "1F63C",
-      "1F63D",
-      "1F640",
-      "1F63F",
-      "1F63E",
-      "1F408",
-      "1F43E",
-      "1F9F6",
-    ],
-  },
-  {
-    id: "space",
-    label: "Космос",
-    codes: [
-      "1F680",
-      "1F6F8",
-      "1FA90",
-      "1F30C",
-      "1F319",
-      "1F31D",
-      "1F31A",
-      "1F30D",
-      "2604",
-      "1F320",
-      "1F47D",
-      "1F916",
-    ],
-  },
-  {
-    id: "cozy",
-    label: "Настроение",
-    codes: [
-      "1F4A4",
-      "2615",
-      "1F4BB",
-      "1F3B5",
-      "1F3A7",
-      "1F4DA",
-      "1F31F",
-      "1F389",
-      "1F4AC",
-      "1F4A1",
-      "1F525",
-      "2728",
-    ],
-  },
-  {
-    id: "food",
-    label: "Вкусное",
-    codes: [
-      "1F355",
-      "1F354",
-      "1F369",
-      "1F370",
-      "1F36B",
-      "1F353",
-      "1F951",
-      "1F35F",
-      "1F366",
-      "1F34E",
-      "1F375",
-      "1F950",
-    ],
+    id: "arcade",
+    label: "Аркадный драйв",
+    codes: ["arcade-controller", "arcade-trophy", "arcade-flame", "arcade-gem", "arcade-crown", "arcade-star"],
   },
 ] as const;
 
+/** Codes that name a picture of ours. */
+const DRAWN = /^(?:cosmo|winter|neko|coffee|blob|fox|arcade)-/;
+
+/**
+ * Stickers of the packs that were here before were plain emoji named by their code point.
+ * They are not offered any more, but old messages hold them, so they are shown as the emoji itself.
+ */
+const LEGACY: Record<string, string> = {
+  "1F600": "Улыбка", "1F602": "Смех до слёз", "1F605": "Неловкая улыбка", "1F609": "Подмигивание", "1F60D": "Влюблённость", "1F618": "Поцелуй", "1F62D": "Плачу", "1F621": "Злюсь", "1F914": "Думаю", "1F92F": "Невероятно", "1F973": "Праздник", "1F60E": "Круто",
+  "1F44D": "Нравится", "1F44E": "Не нравится", "1F44F": "Аплодисменты", "1F64F": "Спасибо", "1F91D": "Рукопожатие", "1F44B": "Привет", "270C": "Победа", "1F4AA": "Сила", "1F64C": "Ура", "1F937": "Не знаю", "1F440": "Смотрю", "1F91E": "Удачи",
+  "2764": "Красное сердце", "1F495": "Два сердца", "1F496": "Сияющее сердце", "1F497": "Сердцебиение", "1F498": "Любовная стрела", "1F49D": "Сердце в подарок", "1F49E": "Любовь", "1F5A4": "Чёрное сердце", "1F90D": "Белое сердце", "1F49B": "Жёлтое сердце", "1F49A": "Зелёное сердце", "1F49C": "Фиолетовое сердце",
+  "1F436": "Собака", "1F431": "Кот", "1F981": "Лев", "1F984": "Единорог", "1F438": "Лягушка", "1F430": "Кролик", "1F43C": "Панда", "1F98A": "Лиса", "1F989": "Сова", "1F40D": "Змея", "1F42C": "Дельфин", "1F99A": "Павлин",
+  "1F63A": "Кот улыбается", "1F638": "Радостный кот", "1F639": "Кот смеётся до слёз", "1F63B": "Влюблённый кот", "1F63C": "Хитрый кот", "1F63D": "Кошачий поцелуй", "1F640": "Испуганный кот", "1F63F": "Кот плачет", "1F63E": "Кот сердится", "1F408": "Кошка", "1F43E": "Лапки", "1F9F6": "Клубок",
+  "1F680": "Ракета", "1F6F8": "НЛО", "1FA90": "Планета", "1F30C": "Галактика", "1F319": "Луна", "1F31D": "Доброе солнце", "1F31A": "Тёмная луна", "1F30D": "Земля", "2604": "Комета", "1F320": "Падающая звезда", "1F47D": "Пришелец", "1F916": "Робот",
+  "1F4A4": "Сон", "2615": "Кофе", "1F4BB": "Ноутбук", "1F3B5": "Музыка", "1F3A7": "Наушники", "1F4DA": "Книги", "1F31F": "Звезда", "1F389": "Праздник", "1F4AC": "Сообщение", "1F4A1": "Идея", "1F525": "Огонь", "2728": "Искры",
+  "1F355": "Пицца", "1F354": "Бургер", "1F369": "Пончик", "1F370": "Торт", "1F36B": "Шоколад", "1F353": "Клубника", "1F951": "Авокадо", "1F35F": "Картошка фри", "1F366": "Мороженое", "1F34E": "Яблоко", "1F375": "Чай", "1F950": "Круассан",
+};
+
 const STICKER = /^\[\[\s*sticker\s*:\s*([^\]\r\n]{1,80})\s*\]\]$/i;
 const TAG = /\[\[\s*sticker\s*:\s*([^\]\r\n]{0,80})\s*\]\]/gi;
-const KNOWN_CODES = new Set<string>(STICKER_PACKS.flatMap((pack) => [...pack.codes]));
+const KNOWN_CODES = new Set<string>([...STICKER_PACKS.flatMap((pack) => [...pack.codes]), ...Object.keys(LEGACY)]);
 
 export function stickerBody(code: string): string {
   return `[[sticker:${canonicalSticker(code)}]]`;
@@ -221,16 +99,20 @@ export function canonicalSticker(code: string): string {
     .toLowerCase()
     .replace(/[_–—\s-]+/g, "-");
   if (STICKER_ALIASES[lower]) return STICKER_ALIASES[lower];
-  return /^(cosmo|winter)-/.test(lower) || OWN.test(lower) ? lower : lower.toUpperCase().replace(/-FE0F$/, "");
+  return DRAWN.test(lower) || OWN.test(lower) ? lower : lower.toUpperCase().replace(/-FE0F$/, "");
 }
 
 export function stickerUrl(code: string): string {
   code = canonicalSticker(code);
   const own = OWN.exec(code)?.[1];
   if (own) return `/api/sticker/${own}`;
-  if (/^(cosmo|winter)-/.test(code) && isKnownSticker(code)) return `/stickers/${code}-v1.webp`;
-  if (isKnownSticker(code)) return `/stickers/openmoji/${code}.svg`;
-  return /^[0-9A-F]{3,8}$/.test(code) ? `${CDN}/${code}.svg` : "";
+  return DRAWN.test(code) && isKnownSticker(code) ? `/stickers/${code}-v1.webp` : "";
+}
+
+/** The emoji of a sticker from an old message; empty for anything that has a picture. */
+export function stickerGlyph(code: string): string {
+  code = canonicalSticker(code);
+  return LEGACY[code] ? String.fromCodePoint(Number.parseInt(code, 16)) + (code.length === 4 ? "\uFE0F" : "") : "";
 }
 
 export function isKnownSticker(code: string): boolean {
@@ -260,134 +142,44 @@ const WINTER_LABELS: Record<string, string> = {
   "winter-sled": "Зимние каникулы · кот на санках",
 };
 
+const PACK_LABELS: Record<string, string> = {
+  "neko-laptop": "Работаю · кот за ноутбуком",
+  "neko-coffee": "Утренний кофе · сонный кот с кружкой",
+  "neko-bug": "Нашёл баг · кот в шоке",
+  "neko-headphones": "Слушаю музыку · кот в наушниках",
+  "neko-celebrate": "Ура, получилось · кот празднует",
+  "neko-sleep": "Пора спать · кот на подушке",
+  "coffee-love-cup": "Тёплый эспрессо · чашка с сердечками",
+  "coffee-iced-latte": "Айс-латте · стакан подмигивает",
+  "coffee-croissant": "Привет, завтрак · круассан машет",
+  "coffee-sleepy-mug": "Не проснулся · кружка зевает",
+  "coffee-energy-cup": "Заряд бодрости · стакан кофе сияет",
+  "coffee-cool-cup": "Круто · стакан кофе в очках",
+  "blob-laugh": "Радость · вьюбик смеётся",
+  "blob-love": "Влюблён · вьюбик с сердцами",
+  "blob-think": "Задумался · вьюбик думает",
+  "blob-wow": "Вау · вьюбик удивлён",
+  "blob-cool": "Круто · вьюбик в очках",
+  "blob-cry": "Грустно · вьюбик плачет",
+  "fox-wave": "Привет · лиса машет лапой",
+  "fox-thumbs-up": "Отлично · лиса с большим пальцем",
+  "fox-surprised": "Ого · удивлённая лиса",
+  "fox-done": "Готово · лиса с галочкой",
+  "fox-peace": "Удачи · лиса показывает мир",
+  "fox-tea": "Отдых · лиса с чаем в шарфе",
+  "arcade-controller": "Погнали играть · геймпад",
+  "arcade-trophy": "Победа · кубок",
+  "arcade-flame": "Огонь · комета",
+  "arcade-gem": "Кристалл · вубл",
+  "arcade-crown": "Король дня · корона",
+  "arcade-star": "Удача · звезда",
+};
+
 export function stickerLabel(code: string): string {
   code = canonicalSticker(code);
-  if (CAT_LABELS[code]) return CAT_LABELS[code];
-  if (WINTER_LABELS[code]) return WINTER_LABELS[code];
-  const pack = STICKER_PACKS.find((p) => (p.codes as readonly string[]).includes(code));
-  if (!pack) return "Стикер";
-  // Full explicit search descriptions below keep every icon accessible.
-  return CLASSIC_LABELS[code] || pack.label;
+  return CAT_LABELS[code] || WINTER_LABELS[code] || PACK_LABELS[code] || LEGACY[code] || "Стикер";
 }
-const CLASSIC_LABELS: Record<string, string> = {};
-const LABEL_LISTS: Record<string, string[]> = {
-  faces: [
-    "Улыбка",
-    "Смех до слёз",
-    "Неловкая улыбка",
-    "Подмигивание",
-    "Влюблённость",
-    "Поцелуй",
-    "Плачу",
-    "Злюсь",
-    "Думаю",
-    "Невероятно",
-    "Праздник",
-    "Круто",
-  ],
-  hands: [
-    "Нравится",
-    "Не нравится",
-    "Аплодисменты",
-    "Спасибо",
-    "Рукопожатие",
-    "Привет",
-    "Победа",
-    "Сила",
-    "Ура",
-    "Не знаю",
-    "Смотрю",
-    "Удачи",
-  ],
-  hearts: [
-    "Красное сердце",
-    "Два сердца",
-    "Сияющее сердце",
-    "Сердцебиение",
-    "Любовная стрела",
-    "Сердце в подарок",
-    "Любовь",
-    "Чёрное сердце",
-    "Белое сердце",
-    "Жёлтое сердце",
-    "Зелёное сердце",
-    "Фиолетовое сердце",
-  ],
-  beasts: [
-    "Собака",
-    "Кот",
-    "Лев",
-    "Единорог",
-    "Лягушка",
-    "Кролик",
-    "Панда",
-    "Лиса",
-    "Сова",
-    "Змея",
-    "Дельфин",
-    "Павлин",
-  ],
-  cats: [
-    "Кот улыбается",
-    "Радостный кот",
-    "Кот смеётся до слёз",
-    "Влюблённый кот",
-    "Хитрый кот",
-    "Кошачий поцелуй",
-    "Испуганный кот",
-    "Кот плачет",
-    "Кот сердится",
-    "Кошка",
-    "Лапки",
-    "Клубок",
-  ],
-  space: [
-    "Ракета",
-    "НЛО",
-    "Планета",
-    "Галактика",
-    "Луна",
-    "Доброе солнце",
-    "Тёмная луна",
-    "Земля",
-    "Комета",
-    "Падающая звезда",
-    "Пришелец",
-    "Робот",
-  ],
-  cozy: [
-    "Сон",
-    "Кофе",
-    "Ноутбук",
-    "Музыка",
-    "Наушники",
-    "Книги",
-    "Звезда",
-    "Праздник",
-    "Сообщение",
-    "Идея",
-    "Огонь",
-    "Искры",
-  ],
-  food: [
-    "Пицца",
-    "Бургер",
-    "Пончик",
-    "Торт",
-    "Шоколад",
-    "Клубника",
-    "Авокадо",
-    "Картошка фри",
-    "Мороженое",
-    "Яблоко",
-    "Чай",
-    "Круассан",
-  ],
-};
-for (const pack of STICKER_PACKS)
-  pack.codes.forEach((c, i) => {
-    if (LABEL_LISTS[pack.id]?.[i]) CLASSIC_LABELS[c] = LABEL_LISTS[pack.id][i];
-  });
+
 export function stickerMeaning(content: string): string {
   const code = stickerCode(content);
   if (code && isKnownSticker(code))

@@ -60,7 +60,7 @@ const PATTERNS = [
   { lv: 4, n: 1, pay: 12 },
 ];
 
-const FACES = ["1F9D1", "1F468", "1F469", "1F474", "1F475", "1F9D3"];
+const FACES = ["fox-wave", "neko-coffee", "blob-laugh", "cosmo-hello", "fox-peace", "blob-cool", "neko-celebrate", "fox-tea"];
 
 function apple(code: string) {
   return `https://cdn.jsdelivr.net/npm/emoji-datasource-apple@15.1.2/img/apple/64/${code}.png`;
