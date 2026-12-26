@@ -6,8 +6,8 @@
 .adm [data-state="warn"], .adm-tiles b[data-state="warn"] { color: #e9c46a; }
 html.light .adm [data-state="warn"] { color: #8a5a00; }
 .adm [data-state="bad"] { color: var(--danger); }
-.adm-groups { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) 2.75rem; gap: .15rem; margin-block: .6rem; padding: .25rem; border: 1px solid var(--isle-line); border-radius: 1.6rem; background: var(--isle); box-shadow: var(--isle-shadow); }
-.adm-groups button { display: grid; place-items: center; min-inline-size: 0; min-block-size: 2.75rem; padding-inline: .2rem; border-radius: 1.35rem; font-size: .8125rem; font-weight: 600; color: var(--muted); }
+.adm-groups { display: flex; overflow-x: auto; scrollbar-width: none; gap: .15rem; margin-block: .6rem; padding: .25rem; border: 1px solid var(--isle-line); border-radius: 1.6rem; background: var(--isle); box-shadow: var(--isle-shadow); }
+.adm-groups button { display: grid; flex: 1 0 auto; place-items: center; min-inline-size: 2rem; min-block-size: 2.75rem; padding-inline: .5rem; white-space: nowrap; border-radius: 1.35rem; font-size: .8125rem; font-weight: 600; color: var(--muted); }
 .adm-groups button[aria-selected="true"] { background: var(--accent); color: var(--accent-fg); }
 .adm-groups svg { inline-size: 1.1rem; block-size: 1.1rem; }
 .adm-tabs { margin-block-end: 0; }

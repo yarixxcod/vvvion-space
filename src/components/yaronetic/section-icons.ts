@@ -1,4 +1,4 @@
-import { BookOpen, Compass, HardDrive, Landmark, MessageCircle, MonitorSmartphone, Newspaper, Shield, ShoppingBag } from "lucide-react";
+import { BookOpen, Compass, HardDrive, MessageCircle, MonitorSmartphone, Newspaper, Shield, ShoppingBag, Wallet } from "lucide-react";
 import type { CircleTab } from "@/lib/places";
 
 export const sectionIcons = {
@@ -7,7 +7,7 @@ export const sectionIcons = {
   play: BookOpen,
   services: Compass,
   disk: HardDrive,
-  bank: Landmark,
+  bank: Wallet,
   shop: ShoppingBag,
   apps: MonitorSmartphone,
   admin: Shield,

@@ -362,8 +362,10 @@ function Home({
       <nav className="hidden w-52 shrink-0 flex-col border-r border-line bg-elev lg:flex xl:w-60" aria-label={ui(lang, "circle")} data-site-nav="sections" data-tour="sections-nav">
         <div className="p-3">
           {onClose ? <ToChat onClick={onClose} wide /> : null}
+        </div>
+        <div className="flex flex-col gap-1 px-2">
           <RailLabel>{groups.ai}</RailLabel>
-          <WorkLinks className="flex h-9 items-center gap-2 rounded-xl px-3 text-sm text-muted hover:bg-subtle" iconClass="size-4" />
+          <WorkLinks className="press flex h-10 items-center gap-2 rounded-xl px-3 text-sm text-muted hover:bg-subtle" iconClass="size-4" />
         </div>
         <div role="tablist" aria-orientation="vertical" aria-label={ui(lang, "circle")} className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-2"
           onKeyDown={(event) => onTabKey(event, order, tab, (id) => pick(id, true), true)}>

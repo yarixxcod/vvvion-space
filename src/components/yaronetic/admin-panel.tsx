@@ -93,7 +93,7 @@ const GROUPS: { id: string; label: string; tabs: TabId[] }[] = [
   { id: "people", label: "Люди", tabs: ["people", "desk", "watch", "agent"] },
   { id: "ai", label: "ИИ", tabs: ["models", "images", "service", "studio", "prompt", "inner", "api"] },
   { id: "money", label: "Вубли", tabs: ["prices"] },
-  { id: "site", label: "Сайт и приложения", tabs: ["legal", "release", "telegram"] },
+  { id: "site", label: "Сайт", tabs: ["legal", "release", "telegram"] },
   { id: "system", label: "Система", tabs: ["servers", "vpn", "mega", "calls", "backup"] },
 ];
 const tabOf = (id: TabId) => TABS.find((item) => item.id === id)!;
@@ -320,6 +320,10 @@ export function AdminPanel() {
     document.title = `Админка — ${heading}`;
     return () => { document.title = before; };
   }, [heading]);
+  // The open section is always in sight, even when it is the last one of a long row.
+  useEffect(() => {
+    for (const item of scroll.current?.querySelectorAll('.adm-groups [aria-selected="true"], .adm-tabs [aria-pressed="true"]') ?? []) item.scrollIntoView({ block: "nearest", inline: "center" });
+  }, [tab]);
   const name = (id: TabId) => (id === "prompt" ? tx({ ru: "Системный промпт", en: "System prompt", kk: "Жүйелік промпт" }) : tabOf(id).label);
   // The busiest of the three tells how the machine feels.
   const load = overview ? Math.max(overview.host.cpu ?? 0, overview.host.memory ?? 0, overview.host.disk ?? 0) : 0;
