@@ -47,6 +47,8 @@ type VvvionApp = {
   viewFile?: (url: string, name: string) => boolean;
   /** A page with its neighbours in the same viewer (feature "viewSite"). */
   viewSite?: (name: string, entry: string, files: { path: string; url: string }[]) => boolean;
+  /** A call to the person of a private chat, on the app's own screen (feature "calls"). */
+  startCall?: (roomId: string, video: boolean) => boolean;
   playTrack?: (track: {
     url: string;
     title?: string;
@@ -467,4 +469,10 @@ export function initAppBridge(isLoggedIn: () => boolean) {
     });
   }
   tryRegister();
+}
+
+/** The app calls with its own screen; false: the page does it. */
+export function startNativeCall(roomId: string, video: boolean): boolean {
+  if (!appHas("calls")) return false;
+  try { return window.VvvionApp?.startCall?.(roomId, video) === true; } catch { return false; }
 }

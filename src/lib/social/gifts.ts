@@ -1,4 +1,4 @@
-import { createServerFn } from "@tanstack/react-start";
+import { createServerFn, createServerOnlyFn } from "@tanstack/react-start";
 import { authMiddleware } from "@/lib/auth/middleware";
 import { getSql, withTransaction } from "@/lib/db";
 import { assertActive } from "@/lib/social/access";
@@ -14,6 +14,24 @@ async function verified(userId: string): Promise<boolean> {
   return Boolean(rows[0]?.ok);
 }
 
+/** Gifts a person was given and has not sold. */
+export const giftsOf = createServerOnlyFn(async (userId: string): Promise<GiftInboxItem[]> => {
+    const sql = await getSql();
+    const inbox = await sql<{ id: string; sku: string; resale_value: number; title: string; note: string; created_at: string; from_handle: string | null; from_name: string }>`
+      select g.id, g.sku, g.title, g.note, g.created_at::text as created_at, h.handle as from_handle, u.name as from_name, greatest(1, floor(coalesce(p.price, 1)::numeric / 2))::integer as resale_value
+      from gift_receipts g
+      join "user" u on u.id = g.from_id
+      left join user_handles h on h.user_id = g.from_id
+      left join shop_prices p on p.sku = g.sku
+      where g.to_id = ${userId} and g.sold_at is null
+      order by g.created_at desc
+    `;
+    return inbox.map((item) => ({
+      id: item.id, sku: item.sku, resaleValue: Number(item.resale_value), title: item.title, note: item.note,
+      createdAt: item.created_at, fromHandle: item.from_handle, fromName: item.from_name,
+    }));
+});
+
 export const getGiftDesk = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .handler(async ({ context }): Promise<{ gifts: GiftItem[]; inbox: GiftInboxItem[]; handle: string | null }> => {
@@ -25,27 +43,9 @@ export const getGiftDesk = createServerFn({ method: "GET" })
       where section = 'gifts' and enabled = true
       order by price, title
     `;
-    const inbox = await sql<{ id: string; sku: string; resale_value: number; title: string; note: string; created_at: string; from_handle: string | null; from_name: string }>`
-      select g.id, g.sku, g.title, g.note, g.created_at::text as created_at, h.handle as from_handle, u.name as from_name, greatest(1, floor(coalesce(p.price, 1)::numeric / 2))::integer as resale_value
-      from gift_receipts g
-      join "user" u on u.id = g.from_id
-      left join user_handles h on h.user_id = g.from_id
-      left join shop_prices p on p.sku = g.sku
-      where g.to_id = ${context.userId} and g.sold_at is null
-      order by g.created_at desc
-    `;
     return {
       gifts: gifts.map((item) => ({ ...item, price: Number(item.price) })),
-      inbox: inbox.map((item) => ({
-        id: item.id,
-        sku: item.sku,
-        resaleValue: Number(item.resale_value),
-        title: item.title,
-        note: item.note,
-        createdAt: item.created_at,
-        fromHandle: item.from_handle,
-        fromName: item.from_name,
-      })),
+      inbox: await giftsOf(context.userId),
       handle: await readHandle(context.userId),
     };
   });
@@ -116,19 +116,22 @@ export const sendGift = createServerFn({ method: "POST" })
  */
 export const sellReceivedGift = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .validator((input: unknown) => {
+  .validator(giftInput)
+  .handler(({ context, data }) => giftSold(context.userId, data.id));
+
+export function giftInput(input: unknown) {
     const id = input && typeof input === "object" && "id" in input ? (input as { id: unknown }).id : "";
     if (typeof id !== "string" || !/^gift-[0-9a-f-]{36}$/i.test(id)) throw new Error("Подарок не найден");
     return { id };
-  })
-  .handler(async ({ context, data }) => {
-    await assertActive(context.userId);
+}
+export const giftSold = createServerOnlyFn(async (userId: string, giftId: string) => {
+    await assertActive(userId);
     return withTransaction(async (sql) => {
       const rows = await sql<{ id: string; price: number }>`
         select g.id, greatest(1, floor(coalesce(p.price, 1)::numeric / 2))::integer as price
         from gift_receipts g
         left join shop_prices p on p.sku = g.sku
-        where g.id = ${data.id} and g.to_id = ${context.userId} and g.sold_at is null
+        where g.id = ${giftId} and g.to_id = ${userId} and g.sold_at is null
         for update of g
       `;
       const gift = rows[0];
@@ -136,12 +139,12 @@ export const sellReceivedGift = createServerFn({ method: "POST" })
       const price = Number(gift.price);
       await sql`
         insert into wallets (user_id, balance, earned, last_grant_at)
-        values (${context.userId}, 0, 0, now())
+        values (${userId}, 0, 0, now())
         on conflict (user_id) do nothing
       `;
       const updated = await sql<{ balance: number }>`
         update wallets set balance = balance + ${price}, earned = earned + ${price}
-        where user_id = ${context.userId}
+        where user_id = ${userId}
           and balance <= 2147483647 - ${price}
           and earned <= 2147483647 - ${price}
         returning balance
@@ -151,9 +154,9 @@ export const sellReceivedGift = createServerFn({ method: "POST" })
       const ledgerId = crypto.randomUUID();
       await sql`
         insert into wallet_ledger (id, user_id, kind, bucket, amount, balance_after, ref_type, ref_id, idem_key, meta)
-        values (${ledgerId}, ${context.userId}, 'adjust', 'earned', ${price}, ${updated[0].balance},
+        values (${ledgerId}, ${userId}, 'adjust', 'earned', ${price}, ${updated[0].balance},
           'gift_resale', ${gift.id}, ${ledgerId}, jsonb_build_object('gift_id', ${gift.id}::text))
       `;
       return { ok: true as const, amount: price };
     });
-  });
+});

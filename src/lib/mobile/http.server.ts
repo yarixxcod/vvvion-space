@@ -21,7 +21,8 @@ export class MobileFailure extends Error {
 }
 export function mobileError(status: number, message: string): never { throw new MobileFailure(status, message); }
 
-export async function mobileActor(request: Request): Promise<MobileActor | null> {
+/** The headers the session verifier may see, or null when this request may not name an account at all. */
+function accountHeaders(request: Request): Headers | null {
   if (!authConfigured && !gateIdentityEnabled()) return null;
   const headers = new Headers(request.headers);
   const authorization = headers.get("authorization");
@@ -42,9 +43,20 @@ export async function mobileActor(request: Request): Promise<MobileActor | null>
     headers.delete("forwarded");
     headers.delete("x-grok-identity");
   }
-  const session = await auth.api.getSession(backend
+  return headers;
+}
+
+export async function mobileSession(request: Request) {
+  const headers = accountHeaders(request);
+  if (!headers) return null;
+  const session = await auth.api.getSession(isBackendRequest(request)
     ? { headers, query: { disableCookieCache: true, disableRefresh: true } }
     : { headers });
+  return session ? { ...session, headers } : null;
+}
+
+export async function mobileActor(request: Request): Promise<MobileActor | null> {
+  const session = await mobileSession(request);
   const user = session?.user;
   return user ? { id: user.id, name: user.name, image: user.image ?? null, email: user.email ?? null } : null;
 }

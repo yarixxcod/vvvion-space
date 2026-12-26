@@ -8,8 +8,11 @@
 .ft-open { display: block; inline-size: 100%; color: inherit; text-align: start; border-radius: 1rem; }
 .ft-open:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .ft-drop { position: absolute; z-index: 1; inset-block-start: 0; inset-inline-end: 0; display: grid; place-items: center; inline-size: 2.75rem; block-size: 2.75rem; }
+.ft-edit { position: absolute; z-index: 1; inset-block-start: calc(var(--ft, 5rem) - 2.75rem); inset-inline-start: 0; display: grid; place-items: end start; inline-size: 2.75rem; block-size: 2.75rem; padding: .3rem; }
 .ft-drop span { display: grid; place-items: center; inline-size: 1.5rem; block-size: 1.5rem; border-radius: 50%; background: rgb(0 0 0 / .68); color: #fff; transform: translate(.45rem, -.45rem); }
+.ft-edit span { display: grid; place-items: center; inline-size: 1.5rem; block-size: 1.5rem; border-radius: 50%; background: rgb(0 0 0 / .68); color: #fff; }
 .ft-drop svg { inline-size: .85rem; block-size: .85rem; }
+.ft-edit svg { inline-size: .85rem; block-size: .85rem; }
 .ft-row { display: flex; gap: .6rem; overflow-x: auto; padding: .25rem .25rem .5rem; scrollbar-width: none; }
 .ft-row::-webkit-scrollbar { display: none; }
 .ft-wrap { display: flex; flex-wrap: wrap; gap: .6rem; }

@@ -26,6 +26,7 @@ import { PersonFace, refreshFaceMarks } from "@/components/yaronetic/person-face
 import { VpnDeskCard } from "@/components/yaronetic/vpn-admin";
 import { WhisperCard } from "@/components/yaronetic/whisper-card";
 import { AppReleaseCard } from "@/components/yaronetic/app-release-admin";
+import { CallRelayAdmin } from "@/components/yaronetic/call-relay-admin";
 import { TelegramAdmin } from "@/components/yaronetic/telegram-admin";
 import { PriceAdmin } from "@/components/yaronetic/price-admin";
 import { ApiAdmin } from "@/components/yaronetic/api-admin";
@@ -336,7 +337,7 @@ export function AdminPanel() {
       {tab === "people" ? <People /> : null}
       {tab === "models" ? <CatalogLoad load={models}><Models key="chat" models={models.value} policy={policy.value} onModels={models.setValue} onPolicy={policy.setValue} policyError={policy.failed} onRetryPolicy={policy.retry} /></CatalogLoad> : null}
       {tab === "images" ? <CatalogLoad load={images}><Images models={images.value} onChange={images.setValue} /></CatalogLoad> : null}
-      {tab === "service" ? <div className="mt-4 space-y-5"><p className="text-sm text-muted">Внутренние модели сайта. Whisper и TTS используются в голосе и звонках; служебные модели скрыты из чата и публичного API.</p><WhisperCard/><CatalogLoad load={voices}><Voices models={voices.value} onChange={voices.setValue}/></CatalogLoad><StudioAdmin/><CatalogLoad load={models}><Models key="service" service models={models.value} policy={null} onModels={models.setValue} onPolicy={policy.setValue}/></CatalogLoad></div> : null}
+      {tab === "service" ? <div className="mt-4 space-y-5"><p className="text-sm text-muted">Внутренние модели сайта. Whisper и TTS используются в голосе и звонках; служебные модели скрыты из чата и публичного API.</p><WhisperCard/><CatalogLoad load={voices}><Voices models={voices.value} onChange={voices.setValue}/></CatalogLoad><CallRelayAdmin/><StudioAdmin/><CatalogLoad load={models}><Models key="service" service models={models.value} policy={null} onModels={models.setValue} onPolicy={policy.setValue}/></CatalogLoad></div> : null}
       {tab === "desk" ? <ModerationDesk journal={<Journal />} /> : null}
       {tab === "stats" ? <><Overview data={overview} /><Stats /></> : null}
       {tab === "release" ? <AppReleaseCard /> : null}

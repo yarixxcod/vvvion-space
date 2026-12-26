@@ -1,9 +1,10 @@
 import { lazy, Suspense, useCallback, useEffect, useState, type ReactNode } from "react";
-import { FileArchive, FileAudio, FileCode, FileImage, FileSpreadsheet, FileText, FileVideo, X } from "lucide-react";
+import { FileArchive, FileAudio, FileCode, FileImage, FileSpreadsheet, FileText, FileVideo, SlidersHorizontal, X } from "lucide-react";
 import { sizeLabel } from "@/components/yaronetic/upload-meter";
 import { forgetImageBlob, rememberImageBlob } from "@/lib/image-download";
 import { useLang, useTx } from "@/lib/lang";
 import { nativeView, viewable } from "@/lib/native-view";
+import { editable, editPhoto } from "@/lib/photo/edit";
 import { cn } from "@/lib/utils";
 import { ProgressRing } from "./progress-ring";
 import "./file-tile.css";
@@ -44,10 +45,10 @@ export function FileFace({ name, mime = "", src, file, progress, idle, onStop }:
   </span>;
 }
 
-export function FileTile({ name, mime, size, src, file, view, progress, idle, href, download, onOpen, onRemove, className, children }: {
+export function FileTile({ name, mime, size, src, file, view, progress, idle, href, download, onOpen, onRemove, onEdit, className, children }: {
   name: string; mime?: string; size?: number; src?: string | null; file?: File; progress?: number; idle?: boolean;
   /** What a tap shows: an address, or the text itself. A picked file needs neither. */ view?: string | { text: string } | null;
-  href?: string; download?: string; onOpen?: () => void; onRemove?: () => void; className?: string; children?: ReactNode;
+  href?: string; download?: string; onOpen?: () => void; onRemove?: () => void; /** A photo that has not gone yet can be cut and coloured. */ onEdit?: (next: File) => void; className?: string; children?: ReactNode;
 }) {
   const tx = useTx();
   const lang = useLang();
@@ -63,6 +64,14 @@ export function FileTile({ name, mime, size, src, file, view, progress, idle, hr
       setShown(url);
     }
     : undefined);
+  const type = file?.type || mime || "";
+  const edit = onEdit && !sending && editable({ type }) && (file || src) ? async () => {
+    try {
+      const from = file ?? new File([await (await fetch(src!)).blob()], name, { type });
+      const next = await editPhoto(from);
+      if (next) onEdit(next);
+    } catch { /* the picture is no longer there */ }
+  } : undefined;
   const body = <>
     <FileFace name={name} mime={mime} src={src} file={file} progress={progress} idle={idle} onStop={sending ? onRemove : undefined} />
     <span className="ft-name">{name}</span>
@@ -73,6 +82,7 @@ export function FileTile({ name, mime, size, src, file, view, progress, idle, hr
       : open ? <button type="button" className="press ft-open" onClick={open}>{body}</button> : body}
     {onRemove && sending ? <button type="button" className="press ft-stop" aria-label={`${tx({ ru: "Остановить загрузку", en: "Stop the upload", kk: "Жүктеуді тоқтату" })}: ${name}`} onClick={onRemove} />
     : onRemove ? <button type="button" className="press ft-drop" aria-label={`${tx({ ru: "Убрать файл", en: "Remove file", kk: "Файлды алып тастау" })}: ${name}`} onClick={onRemove}><span><X aria-hidden /></span></button> : null}
+    {edit ? <button type="button" className="press ft-edit" aria-label={`${tx({ ru: "Обрезать и украсить", en: "Crop and adjust", kk: "Қию және безендіру" })}: ${name}`} onClick={() => void edit()}><span><SlidersHorizontal aria-hidden /></span></button> : null}
     {children}
     {shown ? <Suspense fallback={null}><FilePreview file={{ src: shown, download: shown }} label={name} onClose={close} /></Suspense> : null}
   </span>;

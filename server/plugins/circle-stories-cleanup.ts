@@ -13,6 +13,7 @@ export default definePlugin(() => {
         busy = false;
       });
   };
+  setInterval(() => void import("../../src/lib/calls/calls.server").then(({ purgeCalls }) => purgeCalls()).catch(() => undefined), 3_600_000).unref();
   setTimeout(sweep, 5000).unref();
   setInterval(sweep, 60_000).unref();
 });

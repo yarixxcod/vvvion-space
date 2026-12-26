@@ -25,8 +25,9 @@ async function currentToken(): Promise<string> {
   }
 }
 
-export async function readOwnSessions(userId: string): Promise<OwnSession[]> {
-  const token = await currentToken();
+/** `known`: the token of the asking session, when the caller has already read it. */
+export async function readOwnSessions(userId: string, known?: string): Promise<OwnSession[]> {
+  const token = known ?? await currentToken();
   const sql = await getSql();
   const rows = await sql<{ id: string; token: string; agent: string | null; created_at: string }>`
     select id, token, "userAgent" as agent, "createdAt"::text as created_at
@@ -43,8 +44,8 @@ export async function readOwnSessions(userId: string): Promise<OwnSession[]> {
   }));
 }
 
-export async function dropOwnSession(userId: string, id: string): Promise<{ current: boolean }> {
-  const token = await currentToken();
+export async function dropOwnSession(userId: string, id: string, known?: string): Promise<{ current: boolean }> {
+  const token = known ?? await currentToken();
   const sql = await getSql();
   const rows = await sql<{ token: string }>`
     delete from session

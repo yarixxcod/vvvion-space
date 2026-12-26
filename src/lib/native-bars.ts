@@ -18,7 +18,7 @@ export type NativeBars = {
   /** Circle lies over the page with the models: its bars win. */
   over?: boolean;
 };
-export type NativeAct = "search" | "back" | "account" | "settings" | "profile" | "support" | "call" | "jobs" | "chat-settings" | "tab";
+export type NativeAct = "search" | "back" | "account" | "settings" | "profile" | "support" | "call" | "jobs" | "chat-settings" | "tab" | "about" | "theme" | "lang" | "refresh" | "sign-out" | "signed-out";
 
 export const nativeBarsOn = () => typeof navigator !== "undefined" && /\bVVVionShell\/2\b/.test(navigator.userAgent);
 

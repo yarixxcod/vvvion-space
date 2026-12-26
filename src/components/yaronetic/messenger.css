@@ -246,11 +246,13 @@ html.vv-reduce-motion .ms-ghost i { animation: none; }
 .lk img { flex: none; inline-size: 3.75rem; block-size: 3.75rem; border-radius: .7rem; object-fit: cover; }
 .lk-chip { display: inline-flex; max-inline-size: 100%; align-items: center; padding: .05rem .5rem; border-radius: .5rem; background: var(--ms-soft); font-size: .85em; text-decoration: none; }
 
+.ms-head .ms-film { display: none; }
 @container ms (max-width: 23rem) {
   .ms-head .ms-icon, .ms-head .ms-digest, .ms-head > button { inline-size: 2.5rem; min-inline-size: 2.5rem; padding-inline: 0; }
   .ms-who { gap: .45rem; }
 }
 @container ms (min-width: 40rem) {
+  .ms-head .ms-film { display: inline-grid; }
   .ms-digest span { display: inline; }
   .ms-feed { padding-inline: 1.5rem; }
   .ms-foot, .ms-head { padding-inline: 1rem; }

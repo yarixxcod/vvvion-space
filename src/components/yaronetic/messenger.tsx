@@ -16,7 +16,7 @@ import { PICK_MAX } from "@/lib/pick-files";
 import { ProgressRing } from "@/components/yaronetic/progress-ring";
 import { sizeLabel, type UploadView } from "@/components/yaronetic/upload-meter";
 import * as Popover from "@radix-ui/react-popover";
-import { ArrowLeft, ArrowRight, AudioLines, Bell, Bookmark, BookOpen, Check, Images, Library, Mic, Newspaper, PanelRight, Paperclip, Search, Settings2, Smile, Sparkles, UserPlus, Users, UsersRound, Video, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, AudioLines, Bell, Bookmark, BookOpen, Check, Images, Library, Mic, Newspaper, PanelRight, Paperclip, Phone, Search, Settings2, Smile, Sparkles, UserPlus, Users, UsersRound, Video, X } from "lucide-react";
 import { RoomFileCard } from "./room-file-card";
 import { DigestText, RoomDigest } from "./room-digest";
 import { RoomAbout } from "./room-about";
@@ -28,12 +28,13 @@ import { useNavigate, useSearch } from "@tanstack/react-router";
 import { CircleMessageReactions } from "./circle-message-reactions";
 import { CircleRoomSearch } from "./circle-room-search";
 import { BackButton } from "@/components/yaronetic/back-button";
+import { dial } from "@/lib/calls/client";
 import { PersonFace } from "@/components/yaronetic/person-face";
 import { openPersonCard } from "@/components/yaronetic/person-card";
 import { toast } from "sonner";
 import { LoaderMark, PageLoader } from "@/components/yaronetic/page-loader";
 import { playSound } from "@/lib/sounds";
-import { cancelAppNotification } from "@/lib/app-bridge";
+import { cancelAppNotification, startNativeCall } from "@/lib/app-bridge";
 import { haptic } from "@/lib/haptic";
 import { isNetworkError, loadError } from "@/lib/load-error";
 import { useCircleNest } from "@/lib/circle-history";
@@ -1217,6 +1218,12 @@ export function Thread({ room, owner, onBack, outbox, canWrite, otherRooms, onRo
     }
   }
 
+  function call(video: boolean) {
+    haptic("medium");
+    if (startNativeCall(room.id, video)) return;
+    void dial({ id: room.id, peerId: room.peerId ?? "", title: room.title, image: room.image }, video).catch((error: unknown) => toast.error(threadError(error, txNow({ ru: "Звонок не начался", en: "The call did not start", kk: "Қоңырау басталмады" }))));
+  }
+
   function submit(event?: FormEvent) {
     event?.preventDefault();
     const body = draft.trim();
@@ -1245,6 +1252,10 @@ export function Thread({ room, owner, onBack, outbox, canWrite, otherRooms, onRo
               : room.kind === "group" ? tx({ ru: "Группа", en: "Group", kk: "Топ" })
               : room.online ? tx({ ru: "В сети", en: "Online", kk: "Желіде" }) : tx({ ru: "Личный диалог", en: "Direct message", kk: "Жеке чат" })}</p></span>
         </div>
+        {room.kind === "dm" && !room.saved && canWrite ? <>
+          <button type="button" className="press ms-icon" onClick={() => call(false)} aria-label={tx({ ru: "Позвонить", en: "Call", kk: "Қоңырау шалу" })} title={tx({ ru: "Позвонить", en: "Call", kk: "Қоңырау шалу" })}><Phone aria-hidden /></button>
+          <button type="button" className="press ms-icon ms-film" onClick={() => call(true)} aria-label={tx({ ru: "Видеозвонок", en: "Video call", kk: "Бейнеқоңырау" })} title={tx({ ru: "Видеозвонок", en: "Video call", kk: "Бейнеқоңырау" })}><Video aria-hidden /></button>
+        </> : null}
         <button type="button" className="press ms-digest" onClick={() => setDigest("")} aria-label={tx({ ru: "AI-выжимка диалога", en: "AI digest of the chat", kk: "Чаттың AI түйіні" })} title={tx({ ru: "AI-выжимка диалога", en: "AI digest of the chat", kk: "Чаттың AI түйіні" })}>
           <Sparkles aria-hidden /><span>{tx({ ru: "AI-выжимка", en: "AI digest", kk: "AI түйін" })}</span>
         </button>
@@ -1424,6 +1435,7 @@ export function Thread({ room, owner, onBack, outbox, canWrite, otherRooms, onRo
         {files.length > 0 ? (
           <div className="ft-row mb-1">
             {files.map((file) => <FileTile key={`${file.name}-${file.size}-${file.lastModified}`} name={file.name} size={file.size} file={file}
+              onEdit={(next) => setFiles((current) => current.map((item) => item === file ? next : item))}
               onRemove={() => setFiles((current) => current.filter((item) => item !== file))} />)}
           </div>
         ) : null}

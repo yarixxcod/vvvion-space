@@ -1,4 +1,4 @@
-import { createServerFn } from "@tanstack/react-start";
+import { createServerFn, createServerOnlyFn } from "@tanstack/react-start";
 import { authMiddleware } from "@/lib/auth/middleware";
 import { getSql } from "@/lib/db";
 import { assertActive } from "@/lib/social/access";
@@ -101,13 +101,15 @@ function blank() {
 
 export const getAchievements = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
-  .handler(async ({ context }) => {
-    await assertActive(context.userId);
+  .handler(({ context }) => achievementsOf(context.userId));
+
+export const achievementsOf = createServerOnlyFn(async (userId: string) => {
+    await assertActive(userId);
     try {
-      await settleEarned(context.userId);
+      await settleEarned(userId);
       const sql = await getSql();
       const rows = await sql<{ code: string }>`
-        select code from achievements where user_id = ${context.userId}
+        select code from achievements where user_id = ${userId}
       `;
       const have = new Set(rows.map((row) => row.code));
       const items: AchievementItem[] = ACHIEVEMENTS.map((item) => ({ ...item, done: have.has(item.code) }));
@@ -116,4 +118,4 @@ export const getAchievements = createServerFn({ method: "GET" })
     } catch {
       return blank();
     }
-  });
+});

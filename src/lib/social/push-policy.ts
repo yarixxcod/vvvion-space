@@ -113,6 +113,13 @@ export function inQuietHours(settings: Pick<PushSettings, "quietFrom" | "quietTo
   return clock >= from || clock < to;
 }
 
+export function appAtLeast(version: string | null, least: string): boolean {
+  const parts = (value: string) => (/^\D*(\d+)\.(\d+)(?:\.(\d+))?/.exec(value) ?? []).slice(1).map((part) => Number(part) || 0);
+  const now = parts(version ?? ""), need = parts(least);
+  for (let i = 0; i < 3; i++) if ((now[i] ?? 0) !== (need[i] ?? 0)) return (now[i] ?? 0) > (need[i] ?? 0);
+  return now.length > 0;
+}
+
 export function pushTtl(kind: PushKind) {
   return kind === "messages" || kind === "ai" || kind === "calendar" ? "3600s" : "86400s";
 }

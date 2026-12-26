@@ -1,4 +1,4 @@
-import { createServerFn } from "@tanstack/react-start";
+import { createServerFn, createServerOnlyFn } from "@tanstack/react-start";
 import { authMiddleware } from "@/lib/auth/middleware";
 import { getSql } from "@/lib/db";
 import { assertActive } from "@/lib/social/access";
@@ -49,17 +49,20 @@ export const setMyHandle = createServerFn({ method: "POST" })
     if (typeof raw === "string" && raw.trim() === "") return "";
     return normalizeHandle(raw);
   })
-  .handler(async ({ context, data }): Promise<HandleCard> => {
-    await assertActive(context.userId);
+  .handler(({ context, data }): Promise<HandleCard> => handleSaved(context.userId, data));
+
+/** An empty handle removes it. */
+export const handleSaved = createServerOnlyFn(async (userId: string, data: string): Promise<HandleCard> => {
+    await assertActive(userId);
     const sql = await getSql();
     if (!data) {
-      await sql`delete from user_handles where user_id = ${context.userId}`;
+      await sql`delete from user_handles where user_id = ${userId}`;
       return { handle: null };
     }
     try {
       await sql`
         insert into user_handles (user_id, handle, updated_at)
-        values (${context.userId}, ${data}, now())
+        values (${userId}, ${data}, now())
         on conflict (user_id) do update set handle = ${data}, updated_at = now()
       `;
     } catch (err) {
@@ -67,7 +70,7 @@ export const setMyHandle = createServerFn({ method: "POST" })
       throw err;
     }
     return { handle: data };
-  });
+});
 
 export const lookupHandle = createServerFn({ method: "GET" })
   .middleware([authMiddleware])

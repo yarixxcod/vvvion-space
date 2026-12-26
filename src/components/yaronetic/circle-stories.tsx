@@ -1,3 +1,4 @@
+import { editable, editPhoto } from "@/lib/photo/edit";
 import * as Dialog from "@radix-ui/react-dialog";
 import {
   ChevronLeft,
@@ -942,7 +943,7 @@ function StoryComposer({
             onChange={(event) => {
               const file = event.target.files?.[0];
               event.target.value = "";
-              if (file) void select(file);
+              if (file) void (editable(file) ? editPhoto(file, { most: 2_160 }) : Promise.resolve(file)).then((ready) => { if (ready) void select(ready); });
             }}
           />
           {pick ? (

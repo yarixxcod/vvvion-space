@@ -103,6 +103,9 @@ import { Route as ApiCalendarEventsIdRouteImport } from './routes/api/calendar/e
 import { Route as ApiCircleStoriesIdRouteImport } from './routes/api/circle/stories/$id'
 import { Route as ApiDTokenIdRouteImport } from './routes/api/d/$token/$id'
 import { Route as ApiMobileV1BankRouteImport } from './routes/api/mobile/v1/bank'
+import { Route as ApiMobileV1AccountRouteImport } from './routes/api/mobile/v1/account'
+import { Route as ApiMobileV1AvatarRouteImport } from './routes/api/mobile/v1/avatar'
+import { Route as ApiMobileV1CallsRouteImport } from './routes/api/mobile/v1/calls'
 import { Route as ApiMobileV1ChatRouteImport } from './routes/api/mobile/v1/chat'
 import { Route as ApiMobileV1ConfigRouteImport } from './routes/api/mobile/v1/config'
 import { Route as ApiMobileV1DiskRouteImport } from './routes/api/mobile/v1/disk'
@@ -625,6 +628,21 @@ const ApiMobileV1BankRoute = ApiMobileV1BankRouteImport.update({
   path: '/api/mobile/v1/bank',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiMobileV1AccountRoute = ApiMobileV1AccountRouteImport.update({
+  id: '/api/mobile/v1/account',
+  path: '/api/mobile/v1/account',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMobileV1AvatarRoute = ApiMobileV1AvatarRouteImport.update({
+  id: '/api/mobile/v1/avatar',
+  path: '/api/mobile/v1/avatar',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMobileV1CallsRoute = ApiMobileV1CallsRouteImport.update({
+  id: '/api/mobile/v1/calls',
+  path: '/api/mobile/v1/calls',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiMobileV1ChatRoute = ApiMobileV1ChatRouteImport.update({
   id: '/api/mobile/v1/chat',
   path: '/api/mobile/v1/chat',
@@ -980,6 +998,9 @@ export interface FileRoutesByFullPath {
   '/api/circle/stories/$id': typeof ApiCircleStoriesIdRouteWithChildren
   '/api/d/$token/$id': typeof ApiDTokenIdRoute
   '/api/mobile/v1/bank': typeof ApiMobileV1BankRoute
+  '/api/mobile/v1/account': typeof ApiMobileV1AccountRoute
+  '/api/mobile/v1/avatar': typeof ApiMobileV1AvatarRoute
+  '/api/mobile/v1/calls': typeof ApiMobileV1CallsRoute
   '/api/mobile/v1/chat': typeof ApiMobileV1ChatRouteWithChildren
   '/api/mobile/v1/config': typeof ApiMobileV1ConfigRoute
   '/api/mobile/v1/disk': typeof ApiMobileV1DiskRoute
@@ -1126,6 +1147,9 @@ export interface FileRoutesByTo {
   '/api/circle/stories/$id': typeof ApiCircleStoriesIdRouteWithChildren
   '/api/d/$token/$id': typeof ApiDTokenIdRoute
   '/api/mobile/v1/bank': typeof ApiMobileV1BankRoute
+  '/api/mobile/v1/account': typeof ApiMobileV1AccountRoute
+  '/api/mobile/v1/avatar': typeof ApiMobileV1AvatarRoute
+  '/api/mobile/v1/calls': typeof ApiMobileV1CallsRoute
   '/api/mobile/v1/chat': typeof ApiMobileV1ChatRouteWithChildren
   '/api/mobile/v1/config': typeof ApiMobileV1ConfigRoute
   '/api/mobile/v1/disk': typeof ApiMobileV1DiskRoute
@@ -1273,6 +1297,9 @@ export interface FileRoutesById {
   '/api/circle/stories/$id': typeof ApiCircleStoriesIdRouteWithChildren
   '/api/d/$token/$id': typeof ApiDTokenIdRoute
   '/api/mobile/v1/bank': typeof ApiMobileV1BankRoute
+  '/api/mobile/v1/account': typeof ApiMobileV1AccountRoute
+  '/api/mobile/v1/avatar': typeof ApiMobileV1AvatarRoute
+  '/api/mobile/v1/calls': typeof ApiMobileV1CallsRoute
   '/api/mobile/v1/chat': typeof ApiMobileV1ChatRouteWithChildren
   '/api/mobile/v1/config': typeof ApiMobileV1ConfigRoute
   '/api/mobile/v1/disk': typeof ApiMobileV1DiskRoute
@@ -1421,6 +1448,9 @@ export interface FileRouteTypes {
     | '/api/circle/stories/$id'
     | '/api/d/$token/$id'
     | '/api/mobile/v1/bank'
+    | '/api/mobile/v1/account'
+    | '/api/mobile/v1/avatar'
+    | '/api/mobile/v1/calls'
     | '/api/mobile/v1/chat'
     | '/api/mobile/v1/config'
     | '/api/mobile/v1/disk'
@@ -1567,6 +1597,9 @@ export interface FileRouteTypes {
     | '/api/circle/stories/$id'
     | '/api/d/$token/$id'
     | '/api/mobile/v1/bank'
+    | '/api/mobile/v1/account'
+    | '/api/mobile/v1/avatar'
+    | '/api/mobile/v1/calls'
     | '/api/mobile/v1/chat'
     | '/api/mobile/v1/config'
     | '/api/mobile/v1/disk'
@@ -1713,6 +1746,9 @@ export interface FileRouteTypes {
     | '/api/circle/stories/$id'
     | '/api/d/$token/$id'
     | '/api/mobile/v1/bank'
+    | '/api/mobile/v1/account'
+    | '/api/mobile/v1/avatar'
+    | '/api/mobile/v1/calls'
     | '/api/mobile/v1/chat'
     | '/api/mobile/v1/config'
     | '/api/mobile/v1/disk'
@@ -1842,6 +1878,9 @@ export interface RootRouteChildren {
   ApiMobileV1FeedRouteRoute: typeof ApiMobileV1FeedRouteRouteWithChildren
   ApiDTokenIdRoute: typeof ApiDTokenIdRoute
   ApiMobileV1BankRoute: typeof ApiMobileV1BankRoute
+  ApiMobileV1AccountRoute: typeof ApiMobileV1AccountRoute
+  ApiMobileV1AvatarRoute: typeof ApiMobileV1AvatarRoute
+  ApiMobileV1CallsRoute: typeof ApiMobileV1CallsRoute
   ApiMobileV1ChatRoute: typeof ApiMobileV1ChatRouteWithChildren
   ApiMobileV1ConfigRoute: typeof ApiMobileV1ConfigRoute
   ApiMobileV1DiskRoute: typeof ApiMobileV1DiskRoute
@@ -2541,6 +2580,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiMobileV1BankRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/mobile/v1/account': {
+      id: '/api/mobile/v1/account'
+      path: '/api/mobile/v1/account'
+      fullPath: '/api/mobile/v1/account'
+      preLoaderRoute: typeof ApiMobileV1AccountRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/mobile/v1/avatar': {
+      id: '/api/mobile/v1/avatar'
+      path: '/api/mobile/v1/avatar'
+      fullPath: '/api/mobile/v1/avatar'
+      preLoaderRoute: typeof ApiMobileV1AvatarRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/mobile/v1/calls': {
+      id: '/api/mobile/v1/calls'
+      path: '/api/mobile/v1/calls'
+      fullPath: '/api/mobile/v1/calls'
+      preLoaderRoute: typeof ApiMobileV1CallsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/mobile/v1/chat': {
       id: '/api/mobile/v1/chat'
       path: '/api/mobile/v1/chat'
@@ -3190,6 +3250,9 @@ const rootRouteChildren: RootRouteChildren = {
   ApiMobileV1FeedRouteRoute: ApiMobileV1FeedRouteRouteWithChildren,
   ApiDTokenIdRoute: ApiDTokenIdRoute,
   ApiMobileV1BankRoute: ApiMobileV1BankRoute,
+  ApiMobileV1AccountRoute: ApiMobileV1AccountRoute,
+  ApiMobileV1AvatarRoute: ApiMobileV1AvatarRoute,
+  ApiMobileV1CallsRoute: ApiMobileV1CallsRoute,
   ApiMobileV1ChatRoute: ApiMobileV1ChatRouteWithChildren,
   ApiMobileV1ConfigRoute: ApiMobileV1ConfigRoute,
   ApiMobileV1DiskRoute: ApiMobileV1DiskRoute,

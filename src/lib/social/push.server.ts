@@ -20,6 +20,7 @@ import {
   subRef,
   validPushPath,
   validPushToken,
+  appAtLeast,
   type PushKind,
   type PushSettings,
   type SubProduct,
@@ -294,6 +295,8 @@ async function sendAndroidPush(
   userId: string,
   kind: PushKind,
   payload: Parameters<typeof sendPush>[2],
+  /** Data for one kind of notification only, its life, and the first version of the app that understands it. */
+  extra?: { data: Record<string, string>; ttl: string; since?: string },
 ) {
   const account = await serviceAccount();
   const project = process.env.FIREBASE_PROJECT_ID?.trim() || account?.project_id || "";
@@ -304,9 +307,9 @@ async function sendAndroidPush(
   const token = await fcmToken(account);
   if (!token) return;
   const sql = await getSql();
-  const tokens = await sql<{ token: string }>`
-    select token from push_tokens where user_id = ${userId} order by last_seen_at desc limit 10
-  `;
+  const tokens = (await sql<{ token: string; version: string | null }>`
+    select token, app_version as version from push_tokens where user_id = ${userId} order by last_seen_at desc limit 10
+  `).filter((row) => !extra?.since || appAtLeast(row.version, extra.since));
   const data: Record<string, string> = {
     id: clipText(payload.id, 120),
     channel: kind,
@@ -328,6 +331,7 @@ async function sendAndroidPush(
   if (note) data.kind = note;
   if (group) data.group = group;
   if (payload.reply) data.reply = "1";
+  if (extra) Object.assign(data, extra.data);
   const actions = payload.actions
     ?.slice(0, 2)
     .flatMap((item) => {
@@ -352,7 +356,7 @@ async function sendAndroidPush(
           message: {
             token: row.token,
             data,
-            android: { priority: pushPriority(kind), ttl: pushTtl(kind) },
+            android: { priority: pushPriority(kind), ttl: extra?.ttl ?? pushTtl(kind) },
           },
         }),
       });
@@ -411,6 +415,24 @@ export async function pushRoomMessage(roomId: string, fromUserId: string, body: 
   );
 }
 
+/** Rings the phones of the person. Being on the site right now is no reason to be silent: the phone may be the one at hand. */
+export async function pushCall(userId: string, call: { id: string; roomId: string; name: string; image: string | null; video: boolean }) {
+  const settings = await getPushSettings(userId);
+  if (!settings.messages || inQuietHours(settings)) return;
+  const payload = {
+    id: `call:${call.id}`, kind: "call", title: clipText(call.name, 80) || "Участник", body: call.video ? "Входящий видеозвонок" : "Входящий звонок",
+    ts: Date.now(), icon: publicNotifyIcon(call.image), url: `/messages/${call.roomId}`,
+  };
+  await Promise.all([
+    sendBrowserPush(userId, "messages", payload).catch(() => undefined),
+    sendAndroidPush(userId, "messages", payload, { data: { call: call.id, video: call.video ? "1" : "", fg: "1" }, ttl: "40s" }),
+  ]);
+}
+/** Stops the ringing. Older versions of the app would show it as a message, so they do not get it. */
+export async function pushCallOver(userId: string, callId: string) {
+  await sendAndroidPush(userId, "messages", { id: `call:${callId}`, kind: "call_over", title: "VVVion", body: "", url: "/" }, { data: { call: callId, fg: "1" }, ttl: "60s", since: "4.5.0" });
+}
+
 export async function pushAiReady(
   userId: string,
   chatId: string,
@@ -454,6 +476,7 @@ export async function pushAgentTask(userId: string, chatId: string, taskId: stri
     body: state === "done" ? "Задание готово" : state === "waiting" ? "Агент ждёт твоего ответа" : "Задание остановилось",
     preview: settings.preview && preview ? clipText(plainText(preview), 600) : undefined,
     ts: Date.now(),
+    reply: state === "done",
     url: `/?chat=${chatId}`,
   });
 }

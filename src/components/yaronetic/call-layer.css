@@ -1,0 +1,36 @@
+.cl { position: fixed; inset: 0; z-index: 230; display: grid; grid-template-rows: auto 1fr auto; overflow: hidden; background: #0c0c0e; color: #f4f2ee; outline: none; animation: cl-in .24s cubic-bezier(.2,.8,.3,1); }
+@keyframes cl-in { from { opacity: 0; transform: translateY(1.5rem); } }
+.cl-back { position: absolute; inset: -4rem; background-position: center; background-size: cover; filter: blur(3.5rem) saturate(1.3); opacity: .38; }
+.cl-film { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; object-fit: cover; background: #0c0c0e; }
+.cl-film[data-fit="contain"] { object-fit: contain; }
+.cl-shade { position: absolute; inset: 0; background: linear-gradient(#0009, #0000 26%, #0000 62%, #000c); pointer-events: none; }
+.cl-top, .cl-mid, .cl-bar { position: relative; }
+.cl-top { display: flex; align-items: center; gap: .75rem; padding: max(.85rem, env(safe-area-inset-top)) 1rem .5rem; }
+.cl-top > div { min-inline-size: 0; flex: 1; }
+.cl-top strong { display: block; overflow: hidden; font-size: 1rem; text-overflow: ellipsis; white-space: nowrap; }
+.cl-top span { font-size: .8125rem; color: #ffffffb8; font-variant-numeric: tabular-nums; }
+.cl-mid { display: grid; place-content: center; justify-items: center; gap: 1.1rem; padding: 1rem; text-align: center; }
+.cl-mid h2 { max-inline-size: 18ch; font-size: 1.75rem; font-weight: 650; line-height: 1.15; overflow-wrap: anywhere; }
+.cl-mid p { color: #ffffffb8; font-variant-numeric: tabular-nums; }
+.cl-face { position: relative; display: grid; place-items: center; }
+.cl-face[data-ring]::before, .cl-face[data-ring]::after { content: ""; position: absolute; inset: 0; border: 2px solid color-mix(in oklab, var(--accent) 70%, transparent); border-radius: 50%; animation: cl-ring 2.2s cubic-bezier(.2,.6,.3,1) infinite; }
+.cl-face[data-ring]::after { animation-delay: 1.1s; }
+@keyframes cl-ring { from { opacity: .9; transform: scale(1); } to { opacity: 0; transform: scale(1.75); } }
+.cl-own { position: absolute; inset-block-start: calc(max(.85rem, env(safe-area-inset-top)) + 3.75rem); inset-inline-end: 1rem; inline-size: clamp(6rem, 26vw, 12rem); aspect-ratio: 3 / 4; object-fit: cover; border-radius: 1.25rem; background: #1c1c21; box-shadow: 0 .75rem 2rem #0008; }
+.cl-own[data-mirror] { transform: scaleX(-1); }
+@media (min-width: 48rem) { .cl-own { aspect-ratio: 16 / 10; } }
+.cl-bar { display: flex; flex-wrap: wrap; justify-content: center; gap: clamp(.75rem, 4vw, 1.5rem); padding: 1rem 1rem max(1.75rem, env(safe-area-inset-bottom)); }
+.cl-key { display: grid; justify-items: center; gap: .45rem; font-size: .75rem; color: #ffffffd0; }
+.cl-key > i { display: grid; place-items: center; inline-size: 3.75rem; block-size: 3.75rem; border-radius: 50%; background: #ffffff24; color: #fff; transition: background .18s, color .18s; }
+.cl-key svg { inline-size: 1.5rem; block-size: 1.5rem; }
+.cl-key[aria-pressed="false"] > i { background: #f4f2ee; color: #141417; }
+.cl-key[data-kind="end"] > i { background: #e5484d; }
+.cl-key[data-kind="take"] > i { background: #30a46c; }
+.cl-key:focus-visible > i { outline: 3px solid #fff; outline-offset: 3px; }
+.cl-round { display: grid; flex: none; place-items: center; inline-size: 2.75rem; block-size: 2.75rem; border-radius: 50%; background: #ffffff1f; }
+.cl-round svg { inline-size: 1.2rem; }
+.cl-pill { position: fixed; inset-block-start: max(.6rem, env(safe-area-inset-top)); inset-inline: 0; z-index: 230; display: flex; align-items: center; gap: .6rem; inline-size: fit-content; max-inline-size: calc(100vw - 1.5rem); margin-inline: auto; padding: .3rem .4rem .3rem .9rem; border-radius: 2rem; background: #247a52; color: #fff; font-size: .875rem; box-shadow: 0 .5rem 1.5rem #0006; }
+.cl-pill > button:first-child { overflow: hidden; min-block-size: 2.25rem; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.cl-pill > button:last-child { display: grid; flex: none; place-items: center; inline-size: 2.25rem; block-size: 2.25rem; border-radius: 50%; background: #e5484d; }
+.cl-pill svg { inline-size: 1rem; }
+@media (prefers-reduced-motion: reduce) { .cl, .cl-face::before, .cl-face::after { animation: none !important; } }

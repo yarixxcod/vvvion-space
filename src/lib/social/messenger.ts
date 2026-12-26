@@ -194,6 +194,16 @@ async function assertWritableRoom(sql: Sql, roomId: string, userId: string) {
   return room;
 }
 
+/** The other person of a private chat, if this one may write to them now. Calls follow the rules of messages. */
+export const assertCallableRoom = createServerOnlyFn(async (roomId: string, userId: string): Promise<string> => withTransaction(async (sql) => {
+  const room = await assertWritableRoom(sql, roomId, userId);
+  const [peer] = await sql<{ user_id: string }>`select user_id from room_members where room_id = ${roomId} and user_id <> ${userId}`;
+  if (room.kind !== "dm" || !peer) throw new Error("Позвонить можно другу в личном диалоге");
+  const official = await sql`select 1 from circle_agent where user_id = ${peer.user_id}`;
+  if (official.length) throw new Error("Этому аккаунту нельзя позвонить");
+  return peer.user_id;
+}));
+
 async function lockWritableRoom(sql: Sql, roomId: string, userId: string) {
   // Group membership changes also lock the room row. Recheck after waiting for
   // any in-flight removal, before touching the message or foreign keys.

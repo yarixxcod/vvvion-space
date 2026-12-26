@@ -1,4 +1,4 @@
-import { createServerFn } from "@tanstack/react-start";
+import { createServerFn, createServerOnlyFn } from "@tanstack/react-start";
 import { authMiddleware } from "@/lib/auth/middleware";
 import { getSql } from "@/lib/db";
 import { assertActive } from "@/lib/social/access";
@@ -24,27 +24,32 @@ export function avatarUrl(userId: string, version: number): string {
 export const saveAvatar = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: unknown) => ({ data: jpegPayload(input && typeof input === "object" ? (input as { data?: unknown }).data : input) }))
-  .handler(async ({ context, data }): Promise<{ image: string }> => {
-    await assertActive(context.userId);
-    const sql = await getSql();
-    await sql`
-      insert into profile_avatars (user_id, mime, data, updated_at)
-      values (${context.userId}, 'image/jpeg', ${data.data}, now())
-      on conflict (user_id) do update
-        set mime = 'image/jpeg', data = excluded.data, updated_at = now()
-    `;
-    const version = Date.now();
-    const image = avatarUrl(context.userId, version);
-    await sql`update "user" set image = ${image} where id = ${context.userId}`;
-    return { image };
-  });
+  .handler(({ context, data }): Promise<{ image: string }> => avatarSaved(context.userId, data.data));
+
+/** `raw`: a JPEG in base64. */
+export const avatarSaved = createServerOnlyFn(async (userId: string, raw: string): Promise<{ image: string }> => {
+  await assertActive(userId);
+  const data = jpegPayload(raw);
+  const sql = await getSql();
+  await sql`
+    insert into profile_avatars (user_id, mime, data, updated_at)
+    values (${userId}, 'image/jpeg', ${data}, now())
+    on conflict (user_id) do update
+      set mime = 'image/jpeg', data = excluded.data, updated_at = now()
+  `;
+  const image = avatarUrl(userId, Date.now());
+  await sql`update "user" set image = ${image} where id = ${userId}`;
+  return { image };
+});
 
 export const clearAvatar = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .handler(async ({ context }): Promise<{ image: null }> => {
-    await assertActive(context.userId);
-    const sql = await getSql();
-    await sql`delete from profile_avatars where user_id = ${context.userId}`;
-    await sql`update "user" set image = null where id = ${context.userId}`;
-    return { image: null };
-  });
+  .handler(({ context }): Promise<{ image: null }> => avatarCleared(context.userId));
+
+export const avatarCleared = createServerOnlyFn(async (userId: string): Promise<{ image: null }> => {
+  await assertActive(userId);
+  const sql = await getSql();
+  await sql`delete from profile_avatars where user_id = ${userId}`;
+  await sql`update "user" set image = null where id = ${userId}`;
+  return { image: null };
+});

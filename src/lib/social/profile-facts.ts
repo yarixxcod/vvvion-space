@@ -1,4 +1,4 @@
-import { createServerFn } from "@tanstack/react-start";
+import { createServerFn, createServerOnlyFn } from "@tanstack/react-start";
 import { authMiddleware } from "@/lib/auth/middleware";
 import { getSql } from "@/lib/db";
 import { grantAchievement } from "@/lib/social/achievements";
@@ -28,7 +28,7 @@ function birth(value: unknown): string {
   return text;
 }
 
-async function readFacts(userId: string): Promise<ProfileFacts> {
+export const readFacts = createServerOnlyFn(async (userId: string): Promise<ProfileFacts> => {
   const sql = await getSql();
   const rows = await sql<{ country: string | null; city: string | null; birth_date: string | null }>`
     select country, city, birth_date from profile_facts where user_id = ${userId}
@@ -38,7 +38,7 @@ async function readFacts(userId: string): Promise<ProfileFacts> {
     city: rows[0]?.city || "",
     birthDate: rows[0]?.birth_date || "",
   };
-}
+});
 
 export const getProfileFacts = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
@@ -49,37 +49,44 @@ export const getProfileFacts = createServerFn({ method: "GET" })
 
 export const saveProfileFacts = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .validator((input: unknown): ProfileFacts => {
-    const raw = input && typeof input === "object" ? (input as { country?: unknown; city?: unknown; birthDate?: unknown }) : {};
-    return { country: place(raw.country), city: place(raw.city), birthDate: birth(raw.birthDate) };
-  })
-  .handler(async ({ context, data }): Promise<ProfileFacts> => {
-    await assertActive(context.userId);
+  .validator(factsInput)
+  .handler(({ context, data }): Promise<ProfileFacts> => writeFacts(context.userId, data));
+
+export function factsInput(input: unknown): ProfileFacts {
+  const raw = input && typeof input === "object" ? (input as { country?: unknown; city?: unknown; birthDate?: unknown }) : {};
+  return { country: place(raw.country), city: place(raw.city), birthDate: birth(raw.birthDate) };
+}
+export const writeFacts = createServerOnlyFn(async (userId: string, data: ProfileFacts): Promise<ProfileFacts> => {
+    await assertActive(userId);
     const sql = await getSql();
     const birthDate = data.birthDate || null;
     await sql`
       insert into profile_facts (user_id, country, city, birth_date, updated_at)
-      values (${context.userId}, ${data.country}, ${data.city}, ${birthDate}, now())
+      values (${userId}, ${data.country}, ${data.city}, ${birthDate}, now())
       on conflict (user_id) do update
         set country = ${data.country},
             city = ${data.city},
             birth_date = ${birthDate},
             updated_at = now()
     `;
-    if (data.country || data.city) void grantAchievement(context.userId, "place");
+    if (data.country || data.city) void grantAchievement(userId, "place");
     return data;
-  });
+});
 
 export const searchPlaceCities = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .validator((input: unknown) => {
+  .validator(cityInput)
+  .handler(({ data }): Promise<FoundCity[]> => findCities(data));
+
+export type FoundCity = { id: string; name: string; region: string };
+export function cityInput(input: unknown) {
     const raw = input && typeof input === "object" ? (input as { iso?: unknown; query?: unknown }) : {};
     const iso = typeof raw.iso === "string" ? raw.iso.trim().toUpperCase() : "";
     const query = typeof raw.query === "string" ? raw.query.replace(/\s+/g, " ").trim().slice(0, 40) : "";
     if (!/^[A-Z]{2}$/.test(iso) || query.length < 2) throw new Error("Сначала выберите страну и введите город");
     return { iso, query };
-  })
-  .handler(async ({ data }): Promise<{ id: string; name: string; region: string }[]> => {
+}
+export const findCities = createServerOnlyFn(async (data: { iso: string; query: string }): Promise<FoundCity[]> => {
     let response: Response;
     try {
       response = await fetch(
@@ -94,4 +101,4 @@ export const searchPlaceCities = createServerFn({ method: "POST" })
     return (payload.results ?? [])
       .filter((row) => row.name)
       .map((row) => ({ id: String(row.id ?? row.name), name: row.name || "", region: row.admin1 || "" }));
-  });
+});

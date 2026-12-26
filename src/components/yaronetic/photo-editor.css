@@ -1,0 +1,24 @@
+.ph { position: fixed; inset: 0; inline-size: 100%; block-size: 100%; max-inline-size: none; max-block-size: none; margin: 0; padding: 0; border: 0; pointer-events: auto; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; background: #0c0c0e; color: #f4f2ee; }
+.ph-top { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: max(.6rem, env(safe-area-inset-top)) .75rem .5rem; }
+.ph-top button { min-block-size: 2.75rem; padding-inline: 1.1rem; border-radius: 1.4rem; background: #ffffff1c; font-size: .9375rem; }
+.ph-top button:last-child { background: #c4b5e8; color: #1b1526; font-weight: 600; }
+.ph-top button:disabled { opacity: .5; }
+.ph-stage { min-block-size: 0; margin: 0 .75rem; }
+.ph-stage img { display: block; max-inline-size: 100%; }
+.ph-stage .cropper-canvas img, .ph-stage .cropper-view-box img { filter: url(#ph-tone); }
+.ph-stage .cropper-view-box { outline: 2px solid #fffc; outline-offset: -1px; }
+.ph-stage .cropper-modal { background: #0c0c0e; opacity: .66; }
+.ph-stage .cropper-point { inline-size: 1.1rem !important; block-size: 1.1rem !important; border-radius: 50%; background: #fff; opacity: 1; }
+.ph-stage .cropper-line { background: transparent; }
+.ph-tools { padding: .75rem 0 max(.9rem, env(safe-area-inset-bottom)); }
+.ph-row { display: flex; gap: .5rem; overflow-x: auto; padding: 0 .75rem .75rem; scrollbar-width: none; justify-content: safe center; }
+.ph-row button { flex: none; display: inline-flex; min-block-size: 2.75rem; align-items: center; gap: .45rem; padding-inline: .95rem; border-radius: 1.4rem; background: #ffffff14; font-size: .875rem; white-space: nowrap; }
+.ph-row button[aria-pressed="true"] { background: #c4b5e8; color: #1b1526; }
+.ph-row svg { inline-size: 1.1rem; block-size: 1.1rem; }
+.ph-looks button { flex-direction: column; min-inline-size: 5rem; padding: .3rem .3rem .5rem; border-radius: 1rem; font-size: .75rem; }
+.ph-looks img { inline-size: 4.4rem; block-size: 4.4rem; border-radius: .75rem; object-fit: cover; }
+.ph-tune { display: grid; gap: .5rem; max-inline-size: 30rem; margin: 0 auto; padding: 0 1.1rem .85rem; }
+.ph-tune label { display: grid; grid-template-columns: 7rem 1fr 2.6rem; align-items: center; gap: .6rem; font-size: .875rem; }
+.ph-tune input { inline-size: 100%; min-block-size: 2.25rem; accent-color: #c4b5e8; }
+.ph-tune output { text-align: end; font-variant-numeric: tabular-nums; color: #ffffffb0; }
+.ph button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }

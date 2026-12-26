@@ -907,6 +907,7 @@ export function Composer({
       {files.length > 0 ? (
         <div className="ft-row mb-1">
           {files.map((file) => <FileTile key={`${file.name}-${file.size}-${file.lastModified}`} name={file.name} size={file.size} file={file} progress={meter ? meter.ratio : undefined}
+            onEdit={(next) => setFiles((current) => current.map((item) => item === file ? next : item))}
             onRemove={meter ? undefined : () => setFiles((current) => current.filter((item) => item !== file))} />)}
         </div>
       ) : meter ? <div className="mb-2"><UploadMeter view={meter} /></div> : null}

@@ -3,7 +3,7 @@ import "./account-settings.css";
 import { ThemePicker } from "@/components/yaronetic/theme-picker";
 import { AppAbout, AppTools } from "@/components/yaronetic/system-app-tools";
 import { followsSystem, selectAppearance, type Appearance, type ThemeChoice } from "@/lib/appearance";
-import { PREF_PAPER, readStoredPaper, type PaperId } from "@/lib/ai/paper";
+import { isPaper, PREF_PAPER, readStoredPaper, type PaperId } from "@/lib/ai/paper";
 import { localizeKnownUiError } from "@/lib/public-ui-error";
 import { createPortal } from "react-dom";
 import { openPersonCard } from "@/components/yaronetic/person-card";
@@ -19,6 +19,7 @@ import { authClient, rememberBearer, signOut } from "@/lib/auth/client";
 import { hasGateSessionMarker } from "@/lib/auth/gate-session-marker";
 import { useCurrentUser } from "@/lib/auth/use-current-user";
 import { clearAvatar, saveAvatar } from "@/lib/social/profile";
+import { editable, editPhoto } from "@/lib/photo/edit";
 import { PersonFace, refreshFaceMarks } from "@/components/yaronetic/person-face";
 import { PageLoader } from "@/components/yaronetic/page-loader";
 import { MailAccount } from "@/components/yaronetic/mail-account";
@@ -35,9 +36,9 @@ import { TopupSheet } from "@/components/yaronetic/topup-sheet";
 import { VerifyMailButton } from "@/components/yaronetic/verify-mail";
 import { fmtRubApprox, fmtVub } from "@/lib/pay/format";
 import { AboutSheet } from "@/components/yaronetic/about-pages";
-import { ui } from "@/lib/i18n";
+import { LANGS, ui } from "@/lib/i18n";
 import { uiLocale } from "@/lib/ui-format";
-import { LangSwitch, readUiLang, txNow, useLang, useTx } from "@/lib/lang";
+import { LangSwitch, readUiLang, txNow, useLang, useSetLang, useTx } from "@/lib/lang";
 import { useReleaseFlag } from "@/lib/release";
 import { HandleCard } from "@/components/yaronetic/handle-card";
 import { getProfileFacts, saveProfileFacts } from "@/lib/social/profile-facts";
@@ -67,7 +68,7 @@ async function fileToJpeg(file: File): Promise<string> {
   if (!file.type.startsWith("image/")) throw new ProfileUiError(txNow({ ru: "Выберите фотографию", en: "Choose a photo", kk: "Фотосуретті таңдаңыз" }));
   if (file.size > 8_000_000) throw new ProfileUiError(txNow({ ru: "Файл больше 8 МБ", en: "The file exceeds 8 MB", kk: "Файл 8 МБ-тан асады" }));
   const bitmap = await createImageBitmap(file);
-  const max = 256;
+  const max = 384;
   const scale = Math.min(1, max / Math.max(bitmap.width, bitmap.height));
   const width = Math.max(1, Math.round(bitmap.width * scale));
   const height = Math.max(1, Math.round(bitmap.height * scale));
@@ -127,11 +128,25 @@ export function AccountPanelHost() {
     return () => window.removeEventListener("vv-account-panel", open);
   }, []);
   useEffect(() => { setView(null); setSupport(false); }, [user?.id]);
-  useNativeAct(useCallback((name: NativeAct) => {
+  const setLang = useSetLang();
+  useNativeAct(useCallback((name: NativeAct, value: string) => {
     if (name === "account" && user) openPersonCard(user.id);
+    // The app has its own screens of the profile and the settings; the page only carries out what belongs to it.
+    else if (name === "about") openAccountPanel("about");
+    else if (name === "theme") {
+      const [choice, paper] = value.split(":");
+      if ((choice === "system" || choice === "light" || choice === "dark") && isPaper(paper ?? null)) { setFollowing(choice === "system"); setAppearance(selectAppearance(choice, paper as PaperId)); }
+    } else if (name === "lang") { const next = LANGS.find((code) => code === value); if (next) setLang(next); }
+    else if (name === "refresh") void authClient.getSession({ query: { disableCookieCache: true } }).then(() => { authClient.$store.notify("$sessionSignal"); refreshFaceMarks(); }).catch(() => undefined);
+    else if (name === "sign-out") void signOut().catch(() => undefined);
+    else if (name === "signed-out") {
+      // The password has changed or the account is gone: every session is already closed on the server.
+      rememberBearer(null);
+      void forgetLocalChats().catch(() => undefined).then(() => signOut("/login")).catch(() => { window.location.href = "/login"; });
+    }
     else if (name === "settings" || name === "profile") openAccountPanel(name);
     else if (name === "support") { openAccountPanel("settings"); setSupport(true); }
-  }, [user]));
+  }, [user, setLang]));
   function go(next: AccountPanel) { setPrevious(view); setView(next); }
   function back() { if (previous) { setView(previous); setPrevious(null); } else { setView(null); if (user) openPersonCard(user.id); } }
   useEffect(() => { if (!view) return; return pushBackLayer(back); }, [view, previous, user?.id]);
@@ -453,7 +468,7 @@ function ProfileSheet({
               onChange={(event) => {
                 const file = event.target.files?.[0];
                 event.target.value = "";
-                if (file) void upload(file);
+                if (file) void (editable(file) ? editPhoto(file, { square: true, most: 512 }) : Promise.resolve(file)).then((ready) => { if (ready) void upload(ready); });
               }}
             />
           </div>

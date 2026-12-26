@@ -424,6 +424,7 @@ export function Composer({
         <div className="ft-row">
           {files.map((file) => <FileTile key={file.id} name={file.name} mime={file.mime} size={file.size} src={file.kind === "image" ? file.dataUrl || file.url : null}
             view={file.url || file.dataUrl || (file.text ? { text: file.text } : null)}
+            onEdit={(next) => void readChatFile(next).then((read) => changeFiles(filesRef.current.map((item) => item.id === file.id ? read : item)), (error: unknown) => toast.error(error instanceof Error ? error.message : ui(lang, "fileRejected")))}
             onRemove={() => changeFiles(filesRef.current.filter((item) => item.id !== file.id))} />)}
           {upload ? <UploadMeter view={upload} onCancel={cancelUpload} /> : null}
         </div>

@@ -4,6 +4,8 @@ import { PreviewHostBridge } from "@/components/preview-host-bridge";
 import { PickSheet } from "@/components/yaronetic/pick-sheet";
 import { Pwa } from "@/components/yaronetic/pwa";
 import { AppBridgeHost } from "@/components/yaronetic/app-bridge-host";
+import { CallLayer } from "@/components/yaronetic/call-layer";
+import { PhotoEditorHost } from "@/components/yaronetic/photo-editor-host";
 import { AccountPanelHost } from "@/components/yaronetic/account-menu";
 import { PersonCardHost } from "@/components/yaronetic/person-card";
 import { ToastStack } from "@/components/yaronetic/toast-stack";
@@ -83,6 +85,8 @@ function DocumentShell({ regional, regionPreference, yandexMetrica }: { regional
           <AppBridgeHost />
           <PersonCardHost />
           <AccountPanelHost />
+          <CallLayer />
+          <PhotoEditorHost />
           <PullRefresh>
             <Outlet />
           </PullRefresh>
