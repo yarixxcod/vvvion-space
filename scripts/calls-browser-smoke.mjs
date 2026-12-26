@@ -40,6 +40,7 @@ try {
   await anna.page.getByRole("button", { name: "Позвонить", exact: true }).click();
   await boris.page.getByRole("dialog", { name: /Входящий звонок: Анна/ }).waitFor();
   await anna.page.getByText("Вызываю").waitFor();
+  await boris.page.waitForTimeout(500);
   await boris.page.screenshot({ path: "/tmp/shots/call-incoming.png" });
   await boris.page.getByRole("button", { name: "Ответить", exact: true }).click();
   for (const { page } of [anna, boris]) await page.locator(".cl-mid p").filter({ hasText: /^\d:\d\d$/ }).first().waitFor();
@@ -85,8 +86,11 @@ try {
   await editor.getByRole("button", { name: "Чёрно-белое" }).click();
   await boris.page.waitForTimeout(400);
   await boris.page.screenshot({ path: "/tmp/shots/photo-editor.png" });
+  const left = await editor.getByRole("button", { name: "Отмена" }).boundingBox();
+  assert.ok(left && left.x >= 0, "the whole editor fits the screen");
   await editor.getByRole("button", { name: "Готово" }).click();
   await editor.waitFor({ state: "detached" });
+  await boris.page.locator("form[data-circle-thread-composer] .ft-box img").waitFor();
   const seen = await boris.page.evaluate(async () => { const image = document.querySelector("form[data-circle-thread-composer] .ft-box img"); await image.decode(); const canvas = document.createElement("canvas"); canvas.width = image.naturalWidth; canvas.height = image.naturalHeight; const pen = canvas.getContext("2d"); pen.drawImage(image, 0, 0); return [image.naturalWidth, image.naturalHeight, ...pen.getImageData(20, 20, 1, 1).data]; });
   assert.equal(seen[0], seen[1], "square");
   assert.ok(seen[2] === seen[3] && seen[3] === seen[4], `grey: ${seen}`);

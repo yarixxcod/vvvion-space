@@ -1,4 +1,4 @@
-.ph { position: fixed; inset: 0; inline-size: 100%; block-size: 100%; max-inline-size: none; max-block-size: none; margin: 0; padding: 0; border: 0; pointer-events: auto; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; background: #0c0c0e; color: #f4f2ee; }
+.ph { position: fixed; inset: 0; inline-size: 100%; block-size: 100%; max-inline-size: none; max-block-size: none; margin: 0; padding: 0; border: 0; pointer-events: auto; display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr); overflow: clip; background: #0c0c0e; color: #f4f2ee; }
 .ph-top { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: max(.6rem, env(safe-area-inset-top)) .75rem .5rem; }
 .ph-top button { min-block-size: 2.75rem; padding-inline: 1.1rem; border-radius: 1.4rem; background: #ffffff1c; font-size: .9375rem; }
 .ph-top button:last-child { background: #c4b5e8; color: #1b1526; font-weight: 600; }
