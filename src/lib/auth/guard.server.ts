@@ -55,7 +55,8 @@ export function vvvionGuard() {
               throw new APIError("BAD_REQUEST", { message: "LEGAL_VERSION_REQUIRED" });
             }
             await requireProof(headers);
-            return { context: { context: { acceptedLegalVersion: version?.id ?? null } } };
+            // An empty string and not null: a merged context drops nulls, and then no one could sign up while nothing is published.
+            return { context: { context: { acceptedLegalVersion: version?.id ?? "" } } };
           }),
         },
       ],
