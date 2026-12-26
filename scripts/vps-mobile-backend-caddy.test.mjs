@@ -17,7 +17,7 @@ test("edge and application permit the same tested mobile routes and HTTP methods
   const uid = "71f5b38a-582d-4f01-b398-2f77dac530bd";
   const prefix = "/api/mobile/v1";
   const paths = [
-    ...["account","avatar","calls","login","login/extra","account/extra","apps/widgets","bank","config","disk","feed","me","models","play/books","services","shop","sync",
+    ...["account","avatar","calls","login","login/extra","account/extra","apps/widgets","bank","config","disk","feed","me","models","music","support","notices","play/books","services","shop","sync",
       "chat","chat/stop","reply","connect/status","connect/config","connect/status/","feed/x/comments",
       "feed/" + uid + "/like", "feed/" + uid + "/comments", "feed/" + uid + "/like/extra",
       "play/books/" + uid + "/cover", "play/books/no-id/cover",
@@ -27,7 +27,7 @@ test("edge and application permit the same tested mobile routes and HTTP methods
   ];
   for (const path of paths) for (const method of ["GET","HEAD","POST","OPTIONS","PATCH","DELETE"]) {
     const allowed = ((method === "GET" || method === "HEAD") && readPaths.test(path)) ||
-      (method === "GET" && (path === prefix + "/connect/status" || path === prefix + "/circle/stream")) ||
+      (method === "GET" && (path === prefix + "/connect/status" || path === prefix + "/circle/stream" || path === prefix + "/notices")) ||
       (method === "POST" && writePaths.test(path));
     assert.equal(allowed, backendRouteAllowed(path, method), `${method} ${path}`);
   }
