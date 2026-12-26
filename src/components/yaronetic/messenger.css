@@ -75,7 +75,7 @@ html.vv-lowend .ms-glass { background: var(--elev); -webkit-backdrop-filter: non
 .ms-head.ms-glass, .ms-foot.ms-glass { background: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
 .ms-head > button, .ms-head .ms-icon, .ms-head .ms-digest, .ms-who { border: 1px solid var(--isle-line); border-radius: 1.5rem; background: var(--isle); box-shadow: var(--isle-shadow); }
 .ms-head .ms-digest { background: color-mix(in oklab, var(--accent) 18%, var(--isle)); }
-.ms-who { display: flex; flex: 1; min-inline-size: 0; align-items: center; gap: .6rem; min-block-size: 3rem; padding: .15rem .9rem .15rem .2rem; text-align: start; }
+.ms-who { position: relative; display: flex; flex: 1; min-inline-size: 0; align-items: center; gap: .6rem; min-block-size: 3rem; padding: .15rem .9rem .15rem .2rem; text-align: start; }
 .ms-who > span:last-child { flex: 1; min-inline-size: 0; }
 .ms-who h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .975rem; font-weight: 600; line-height: 1.25; }
 .ms-who p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .75rem; color: var(--muted); }
@@ -243,6 +243,8 @@ html.vv-reduce-motion .ms-ghost i { animation: none; }
 .lk-chip { display: inline-flex; max-inline-size: 100%; align-items: center; padding: .05rem .5rem; border-radius: .5rem; background: var(--ms-soft); font-size: .85em; text-decoration: none; }
 
 .ms-head .ms-film { display: none; }
+@media (max-width: 47.99rem) { .ms-head .ms-panel { display: none; } }
+@media (min-width: 48rem) { .ms-who .ms-who-open { display: none; } }
 @container ms (max-width: 23rem) {
   .ms-head .ms-icon, .ms-head .ms-digest, .ms-head > button { inline-size: 2.5rem; min-inline-size: 2.5rem; padding-inline: 0; }
   .ms-who { gap: .45rem; }

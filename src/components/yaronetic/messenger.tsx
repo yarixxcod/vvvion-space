@@ -1249,6 +1249,8 @@ export function Thread({ room, owner, onBack, outbox, canWrite, otherRooms, onRo
             <p data-online={room.online || undefined}>{room.saved ? tx({ ru: "Видите только вы", en: "Only you can see it", kk: "Тек сіз көресіз" })
               : room.kind === "group" ? tx({ ru: "Группа", en: "Group", kk: "Топ" })
               : room.online ? tx({ ru: "В сети", en: "Online", kk: "Желіде" }) : tx({ ru: "Личный диалог", en: "Direct message", kk: "Жеке чат" })}</p></span>
+          {/* On a phone the name itself opens what the button at the end opens on wider screens. */}
+          <button type="button" className="ms-over ms-who-open" aria-expanded={about} onClick={() => openAbout(!about)} aria-label={tx({ ru: "О чате и файлы", en: "Chat info and files", kk: "Чат және файлдар" })} />
         </div>
         {room.kind === "dm" && !room.saved && canWrite ? <>
           <button type="button" className="press ms-icon" onClick={() => call(false)} aria-label={tx({ ru: "Позвонить", en: "Call", kk: "Қоңырау шалу" })} title={tx({ ru: "Позвонить", en: "Call", kk: "Қоңырау шалу" })}><Phone aria-hidden /></button>
@@ -1258,7 +1260,7 @@ export function Thread({ room, owner, onBack, outbox, canWrite, otherRooms, onRo
           <Sparkles aria-hidden /><span>{tx({ ru: "AI-выжимка", en: "AI digest", kk: "AI түйін" })}</span>
         </button>
         <CircleRoomSearch roomId={room.id} loaded={loadedSearchIds} onMessage={locateMessage} />
-        <button type="button" className="press ms-icon" aria-expanded={about} onClick={() => openAbout(!about)} aria-label={tx({ ru: "О чате и файлы", en: "Chat info and files", kk: "Чат және файлдар" })} title={tx({ ru: "О чате и файлы", en: "Chat info and files", kk: "Чат және файлдар" })}>
+        <button type="button" className="press ms-icon ms-panel" aria-expanded={about} onClick={() => openAbout(!about)} aria-label={tx({ ru: "О чате и файлы", en: "Chat info and files", kk: "Чат және файлдар" })} title={tx({ ru: "О чате и файлы", en: "Chat info and files", kk: "Чат және файлдар" })}>
           <PanelRight aria-hidden />
         </button>
       </header>
