@@ -43,6 +43,7 @@ function chatFixture({ gate, chunk, tick } = {}) {
     "@/lib/ai/chat-rate.server": { checkChatRate: async () => 200 },
     "@/lib/ai/reasoning": { parseReasoningChoice: (value) => ["off", "auto", "low", "medium", "high", "xhigh", "max"].includes(value) ? value : undefined },
     "@/lib/ai/calc": { pluginNote: () => "ask-note" },
+    "@/lib/ai/voice-turn": { VOICE_PROMPT: "voice-note" },
     "@/lib/ai/guest-limit": { ACCOUNT_REQUIRED_MESSAGE: "Нужен аккаунт." },
     "@/lib/db": { getSql: async () => sql },
     "@/lib/mirror-identity.server": { clientAddress: () => "local" },

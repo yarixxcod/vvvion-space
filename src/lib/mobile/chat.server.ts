@@ -1,3 +1,4 @@
+import { VOICE_PROMPT } from "@/lib/ai/voice-turn";
 import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
 import { handleChat, stopChatRun } from "@/lib/ai/proxy.server";
 import { checkChatRate } from "@/lib/ai/chat-rate.server";
@@ -49,6 +50,8 @@ type ChatInput = {
   imageModel?: string;
   reasoning?: ReasoningChoice;
   persona?: string;
+  /** The answer will be spoken in a call: short and without marks. */
+  voice?: true;
   /** The model may ask back with a card. */
   ask?: true;
   /** Send the thoughts of the model too. */
@@ -192,6 +195,7 @@ function parseChat(raw: unknown): ChatInput | null {
     ...(typeof row.persona === "string" ? { persona: row.persona } : {}),
     ...(row.ask === true ? { ask: true as const } : {}),
     ...(row.trace === true ? { trace: true as const } : {}),
+    ...(row.voice === true ? { voice: true as const } : {}),
   };
 }
 
@@ -290,7 +294,7 @@ async function produce(run: Run, input: ChatInput, request: Request, scope: Scop
     ...(input.format === "scenario" ? { scenario: true } : {}),
     ...(input.format === "job" && scope.userId ? { agentTask: true } : {}),
     ...(input.persona && scope.userId ? { personaId: input.persona } : {}),
-    ...(input.ask && input.format !== "image" ? { toolNote: pluginNote({ calc: false, clock: false, brief: false, translate: false, ask: true }, input.messages.at(-1)!.content) } : {}),
+    ...(input.voice ? { toolNote: VOICE_PROMPT } : input.ask && input.format !== "image" ? { toolNote: pluginNote({ calc: false, clock: false, brief: false, translate: false, ask: true }, input.messages.at(-1)!.content) } : {}),
     agent: {
       autonomy: input.agent?.autonomy ?? "auto",
       web: input.agent?.web ?? true,
