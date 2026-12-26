@@ -1,6 +1,9 @@
+import { desktopHas, desktopSystem } from "@/lib/app-bridge";
 import { getBearerToken } from "@/lib/auth/client";
 import { txNow } from "@/lib/lang";
 import type { CallSignal, CallView, IceServer, SignalKind } from "./core";
+import { DesktopMedia } from "./desktop-media";
+import { BrowserMedia, type CallMedia, type Ears, type Health, type Letter } from "./media";
 
 /** What the call looks like at this moment. One call at a time. */
 export type CallLook = {
@@ -10,6 +13,7 @@ export type CallLook = {
   peerMicrophone: boolean; peerCamera: boolean;
   local: MediaStream | null; remote: MediaStream | null;
   since: number | null; problem: string;
+  health: Health | null;
 };
 
 let look: CallLook | null = null;
@@ -18,6 +22,9 @@ export const watchCall = (go: () => void) => { listeners.add(go); return () => {
 export const callNow = () => look;
 function show(next: CallLook | null) { look = next; for (const go of listeners) go(); }
 const patch = (change: Partial<CallLook>) => { if (look) show({ ...look, ...change }); };
+
+/** The Linux program has an engine of its own, everywhere else the browser does the work. */
+export const canCall = () => desktopHas("peer") || typeof RTCPeerConnection !== "undefined";
 
 const device = (() => { try { return crypto.randomUUID(); } catch { return `${Date.now()}-${Math.random().toString(36).slice(2, 12)}`; } })();
 
@@ -28,102 +35,102 @@ async function api<T>(query: string, body?: Record<string, unknown>, signal?: Ab
   const token = getBearerToken();
   if (token) headers.set("authorization", `Bearer ${token}`);
   if (body) { headers.set("content-type", "application/json"); headers.set("idempotency-key", crypto.randomUUID()); }
-  const answer = await fetch(`/api/mobile/v1/calls${query}`, { method: body ? "POST" : "GET", headers, body: body ? JSON.stringify({ ...body, device }) : undefined, signal, cache: "no-store" });
+  const answer = await fetch(`/api/mobile/v1/calls${query}`, { method: body ? "POST" : "GET", headers, body: body ? JSON.stringify({ ...body, device }) : undefined, signal, cache: "no-store", keepalive: body?.action === "end" });
   const data = await answer.json().catch(() => ({})) as T & { message?: string };
   if (!answer.ok) throw new CallError(answer.status, data.message || txNow({ ru: "Сервер не ответил", en: "The server did not answer", kk: "Сервер жауап бермеді" }));
   return data;
 }
 
+const netKind = () => (typeof navigator === "undefined" ? "" : (navigator as { connection?: { type?: string } }).connection?.type ?? "");
+
 /** One call from the first ring to the last word. */
 class Line {
-  private pc: RTCPeerConnection | null = null;
   private since = 0;
   private stop = new AbortController();
   private queue: { kind: SignalKind; payload: unknown }[] = [];
   private flushing = 0;
-  private early: RTCIceCandidateInit[] = [];
-  private audio: MediaStreamTrack | null = null;
-  private video: MediaStreamTrack | null = null;
-  private remote = new MediaStream();
-  private ice: IceServer[] = [];
   private turn: Promise<void> = Promise.resolve();
+  private offered = false;
+  private patience = 0;
+  private restarts = 0;
+  private way = netKind();
+  /** From Wi-Fi to mobile and back. The same event also comes with every new estimate of the speed, which changes nothing here. */
+  private readonly net = () => { const now = netKind(); if (now !== this.way && callNow()?.since) this.again(400); this.way = now; };
+  private readonly back = () => { if (callNow()?.since) this.again(400); };
   over = false;
 
-  constructor(public id: string, private readonly mine: boolean) {}
-
-  /** The microphone first: without it there is no call. A camera that fails only turns the call into a voice one. */
-  async media(video: boolean) {
-    if (!navigator.mediaDevices?.getUserMedia) throw new Error(txNow({ ru: "Микрофон недоступен в этом браузере", en: "The microphone is unavailable in this browser", kk: "Бұл браузерде микрофон қолжетімсіз" }));
-    const sound = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
-    this.audio = sound.getAudioTracks()[0] ?? null;
-    if (video) await this.lens().catch(() => undefined);
-    if (this.over) this.free();
+  constructor(public id: string, public mine: boolean, readonly media: CallMedia) {
+    window.addEventListener("online", this.back);
+    (navigator as { connection?: EventTarget }).connection?.addEventListener?.("change", this.net);
   }
-  private async lens() {
-    const seen = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: "user" } });
-    this.video = seen.getVideoTracks()[0] ?? null;
-  }
-  preview() { return this.video ? new MediaStream([this.video]) : null; }
-
-  begin(ice: IceServer[]) { this.ice = ice; void this.follow(); }
-
-  private build() {
-    if (this.pc) return this.pc;
-    const pc = new RTCPeerConnection({ iceServers: this.ice as RTCIceServer[] });
-    this.pc = pc;
-    pc.onicecandidate = (event) => { if (event.candidate?.candidate) this.send("ice", event.candidate.toJSON()); };
-    pc.ontrack = (event) => { this.remote.addTrack(event.track); patch({ remote: new MediaStream(this.remote.getTracks()) }); };
-    pc.onconnectionstatechange = () => {
-      const state = pc.connectionState;
-      if (state === "connected") patch({ phase: "talking", since: callNow()?.since ?? Date.now(), problem: "" });
-      else if (state === "disconnected") patch({ phase: "weak" });
-      else if (state === "failed") { patch({ phase: "weak", problem: txNow({ ru: "Связь прервалась, соединяю заново", en: "The connection dropped, reconnecting", kk: "Байланыс үзілді, қайта қосылуда" }) }); if (this.mine) void this.offer(true); }
+  static open(id: string, mine: boolean): Line {
+    let self: Line | null = null;
+    const ears: Ears = {
+      candidate: (item) => self?.send("ice", item),
+      state: (now) => self?.changed(now),
+      remote: (stream) => patch({ remote: stream }),
+      dark: () => { patch({ camera: false, screen: false, local: null }); self?.tell(); },
+      health: (health) => patch({ health }),
+      thin: (on) => patch({ problem: on ? txNow({ ru: "Слабая сеть: видео на паузе, голос остаётся", en: "Weak network: the picture is paused, the voice stays", kk: "Желі әлсіз: бейне тоқтады, дауыс қалды" }) : "" }),
     };
-    return pc;
+    self = new Line(id, mine, desktopHas("peer") ? new DesktopMedia(ears) : new BrowserMedia(ears));
+    return self;
   }
-  private async offer(again = false) {
-    const pc = this.build();
-    if (!again) {
-      pc.addTransceiver(this.audio ?? "audio", { direction: "sendrecv" });
-      pc.addTransceiver(this.video ?? "video", { direction: "sendrecv" });
-    }
-    await pc.setLocalDescription(await pc.createOffer({ iceRestart: again }));
-    this.send("offer", { type: "offer", sdp: pc.localDescription!.sdp });
-    this.tell();
+
+  begin(ice: IceServer[]) {
+    this.media.servers(ice);
+    // The caller writes the offer while it still rings, so after the answer there is nothing left to wait for.
+    if (this.mine) this.turn = this.turn.then(() => this.offer(false)).catch(() => undefined);
+    void this.follow();
+  }
+  private changed(now: "connected" | "weak" | "failed") {
+    if (this.over) return;
+    if (now === "connected") {
+      window.clearTimeout(this.patience); this.patience = 0; this.restarts = 0;
+      patch({ phase: "talking", since: callNow()?.since ?? Date.now(), problem: "" });
+    } else if (now === "weak") { patch({ phase: "weak", problem: "" }); this.again(2_500); }
+    else { patch({ phase: "weak", problem: txNow({ ru: "Связь прервалась, соединяю заново", en: "The connection dropped, reconnecting", kk: "Байланыс үзілді, қайта қосылуда" }) }); this.again(0); }
+  }
+  /** Another way to the other side: the net has changed or the old way is silent. Only the caller proposes it, so the two never argue. */
+  private again(after: number) {
+    if (!this.mine || this.over) return;
+    window.clearTimeout(this.patience);
+    this.patience = window.setTimeout(() => {
+      this.patience = 0;
+      if (this.over || ++this.restarts > 8) return;
+      this.turn = this.turn.then(() => this.offer(true)).catch(() => undefined);
+      this.again(6_000 + 2_000 * this.restarts);
+    }, after);
+  }
+  private async offer(again: boolean) {
+    if (this.over) return;
+    const letter = await this.media.offer(again);
+    this.offered = true;
+    this.send("offer", letter);
+    if (!again) this.tell();
   }
   private async take(signal: CallSignal) {
     if (this.over) return;
     if (signal.kind === "media") { patch({ peerCamera: signal.payload.camera === true, peerMicrophone: signal.payload.microphone !== false }); return; }
-    const pc = this.build();
-    if (signal.kind === "ice") {
-      if (pc.remoteDescription) await pc.addIceCandidate(signal.payload as RTCIceCandidateInit).catch(() => undefined); else this.early.push(signal.payload as RTCIceCandidateInit);
-      return;
-    }
-    await pc.setRemoteDescription(signal.payload as unknown as RTCSessionDescriptionInit);
-    for (const candidate of this.early.splice(0)) await pc.addIceCandidate(candidate).catch(() => undefined);
-    if (signal.kind !== "offer") return;
-    // Both sides always agree on a picture too, so a camera can be turned on later without a new agreement.
-    for (const line of pc.getTransceivers()) {
-      line.direction = "sendrecv";
-      await line.sender.replaceTrack(line.receiver.track.kind === "audio" ? this.audio : this.video).catch(() => undefined);
-    }
-    await pc.setLocalDescription(await pc.createAnswer());
-    this.send("answer", { type: "answer", sdp: pc.localDescription!.sdp });
+    if (signal.kind === "ice") { await this.media.candidate(signal.payload as RTCIceCandidateInit); return; }
+    const letter = signal.payload as unknown as Letter;
+    if (signal.kind === "answer") { await this.media.accept(letter); return; }
+    this.send("answer", await this.media.answer(letter));
     this.tell();
   }
-  private tell() { const now = callNow(); this.send("media", { camera: Boolean(now?.camera || now?.screen), microphone: now?.microphone !== false }); }
+  tell() { const now = callNow(); this.send("media", { camera: Boolean(now?.camera || now?.screen), microphone: now?.microphone !== false }); }
 
-  /** Candidates come in a crowd: they travel together. */
-  private send(kind: SignalKind, payload: unknown) {
+  /** Candidates come in a crowd: they travel together. The first ones go at once, they are what the connection waits for. */
+  send(kind: SignalKind, payload: unknown) {
     this.queue.push({ kind, payload });
-    if (!this.flushing) this.flushing = window.setTimeout(() => void this.flush(), kind === "ice" ? 180 : 0);
+    if (!this.flushing) this.flushing = window.setTimeout(() => void this.flush(), kind === "ice" ? 60 : 0);
   }
   private async flush(attempt = 0): Promise<void> {
     const items = this.queue.splice(0, 30);
     if (!items.length || this.over) { this.flushing = 0; return; }
     try { await api("", { action: "signal", id: this.id, items }); }
     catch (error) {
-      if (this.over || error instanceof CallError && error.status < 500 && error.status !== 429 || attempt > 3) { this.flushing = 0; return; }
+      if (this.over || error instanceof CallError && error.status < 500 && error.status !== 429 || attempt > 5) { this.flushing = 0; return; }
       this.queue.unshift(...items);
       await new Promise((go) => setTimeout(go, 400 * (attempt + 1)));
       return this.flush(attempt + 1);
@@ -156,39 +163,33 @@ class Line {
   }
   private start() {
     if (callNow()?.phase !== "talking") patch({ phase: "connecting" });
-    if (this.mine) this.turn = this.turn.then(() => this.offer()).catch(() => undefined);
+    if (this.mine) this.turn = this.turn.then(() => this.offered ? undefined : this.offer(false)).catch(() => undefined);
     return true;
   }
 
-  microphone(on: boolean) { if (this.audio) this.audio.enabled = on; patch({ microphone: on }); this.tell(); }
-  private sender() { return this.pc?.getTransceivers().find((line) => line.receiver.track.kind === "video")?.sender; }
+  microphone(on: boolean) { this.media.microphone(on); patch({ microphone: on }); this.tell(); }
   async camera(on: boolean) {
-    if (on && !this.video) await this.lens();
-    if (!on && this.video) { this.video.stop(); this.video = null; }
-    if (this.over) { this.free(); return; }
-    await this.sender()?.replaceTrack(this.video);
-    patch({ camera: Boolean(this.video), screen: false, local: this.preview() });
+    const shown = await this.media.camera(on);
+    if (this.over) return;
+    patch({ camera: shown, screen: false, local: this.media.local() });
     this.tell();
   }
   async screen(on: boolean) {
-    if (!on) return this.camera(false);
-    const seen = await navigator.mediaDevices.getDisplayMedia({ video: true });
-    this.video?.stop();
-    this.video = seen.getVideoTracks()[0] ?? null;
-    if (this.video) this.video.onended = () => { void this.camera(false); };
-    await this.sender()?.replaceTrack(this.video);
-    patch({ camera: false, screen: Boolean(this.video), local: this.preview() });
+    const shown = await this.media.screen(on);
+    if (this.over) return;
+    patch({ camera: false, screen: shown, local: this.media.local() });
     this.tell();
   }
 
-  private free() { this.audio?.stop(); this.video?.stop(); this.audio = this.video = null; }
   finish(reason: NonNullable<CallView["reason"]>) {
     if (this.over) return;
     this.over = true;
     this.stop.abort();
     window.clearTimeout(this.flushing);
-    this.pc?.close();
-    this.free();
+    window.clearTimeout(this.patience);
+    window.removeEventListener("online", this.back);
+    (navigator as { connection?: EventTarget }).connection?.removeEventListener?.("change", this.net);
+    this.media.close();
     if (line === this) line = null;
     const now = callNow();
     if (!now) return;
@@ -199,50 +200,59 @@ class Line {
 }
 
 let line: Line | null = null;
-const fresh = (call: CallView, phase: CallLook["phase"], video: boolean): CallLook => ({ call, phase, microphone: true, camera: video, screen: false, peerMicrophone: true, peerCamera: call.video, local: null, remote: null, since: null, problem: "" });
+const fresh = (call: CallView, phase: CallLook["phase"], video: boolean): CallLook => ({ call, phase, microphone: true, camera: video, screen: false, peerMicrophone: true, peerCamera: call.video, local: null, remote: null, since: null, problem: "", health: null });
 const why = (error: unknown) => error instanceof DOMException && (error.name === "NotAllowedError" || error.name === "SecurityError")
   ? txNow({ ru: "Разрешите доступ к микрофону в настройках браузера", en: "Allow the microphone in the browser settings", kk: "Браузер баптауларында микрофонға рұқсат беріңіз" })
   : error instanceof DOMException && error.name === "NotFoundError" ? txNow({ ru: "Микрофон не найден", en: "No microphone found", kk: "Микрофон табылмады" })
+  : error instanceof Error && error.message === "no-media" ? txNow({ ru: "Микрофон недоступен", en: "The microphone is unavailable", kk: "Микрофон қолжетімсіз" })
   : error instanceof Error && error.message ? error.message : txNow({ ru: "Звонок не начался", en: "The call did not start", kk: "Қоңырау басталмады" });
 
 export async function dial(room: { id: string; peerId: string; title: string; image: string | null }, video: boolean): Promise<void> {
   if (look && look.phase !== "over") return;
-  const mine = new Line("", true);
+  if (!canCall()) throw new Error(desktopSystem() === "linux"
+    ? txNow({ ru: "Звонки в программе для Linux есть с версии 0.7.0. Обновите её", en: "Calls in the Linux program work since version 0.7.0. Please update it", kk: "Linux бағдарламасында қоңырау 0.7.0 нұсқасынан бастап бар. Оны жаңартыңыз" })
+    : txNow({ ru: "Этот браузер не умеет звонить", en: "This browser cannot make calls", kk: "Бұл браузер қоңырау шала алмайды" }));
+  const mine = Line.open("", true);
   line = mine;
   const at = new Date().toISOString();
   show(fresh({ id: "", roomId: room.id, video, state: "ringing", reason: null, mine: true, peer: { id: room.peerId, name: room.title, image: room.image }, at, answeredAt: null }, "dialing", video));
   try {
-    await mine.media(video);
+    await mine.media.open(video);
     if (mine.over) return;
-    patch({ local: mine.preview(), camera: Boolean(mine.preview()) });
+    patch({ local: mine.media.local(), camera: video && (desktopHas("peer") || Boolean(mine.media.local())) });
     const answer = await api<Answer>("", { action: "start", roomId: room.id, video });
     mine.id = answer.call.id;
     if (mine.over) { void api("", { action: "end", id: mine.id }).catch(() => undefined); return; }
     patch({ call: answer.call });
     if (answer.call.state === "ended") { mine.finish(answer.call.reason ?? "busy"); return; }
     if (!answer.call.mine) { // both dialled at once: this side answers
-      const theirs = new Line(answer.call.id, false);
-      Object.assign(theirs, { audio: mine["audio"], video: mine["video"] });
-      line = theirs;
-      theirs.begin(answer.ice ?? []);
+      mine.mine = false;
+      mine.begin(answer.ice ?? []);
       return;
     }
     mine.begin(answer.ice ?? []);
   } catch (error) { mine.finish("done"); show(null); throw new Error(why(error)); }
 }
+const allowed = async () => {
+  if (desktopHas("peer")) return true;
+  try { return (await navigator.permissions.query({ name: "microphone" as PermissionName })).state === "granted"; } catch { return false; }
+};
 export async function accept(video: boolean): Promise<void> {
   const now = look;
   if (!now || now.phase !== "incoming") return;
-  const mine = new Line(now.call.id, false);
+  const mine = Line.open(now.call.id, false);
   line = mine;
   patch({ phase: "connecting", camera: video });
   try {
-    await mine.media(video);
+    // A microphone that is already allowed opens while the server is told: neither waits for the other.
+    const opened = mine.media.open(video);
+    opened.catch(() => undefined);
+    if (!await allowed()) await opened;
     if (mine.over) return;
-    patch({ local: mine.preview(), camera: Boolean(mine.preview()) });
     const answer = await api<Answer>("", { action: "answer", id: now.call.id });
+    await opened;
     if (mine.over) return;
-    patch({ call: answer.call });
+    patch({ call: answer.call, local: mine.media.local(), camera: video && (desktopHas("peer") || Boolean(mine.media.local())) });
     mine.begin(answer.ice ?? []);
   } catch (error) { mine.hangUp(); show(null); throw new Error(why(error)); }
 }
@@ -256,6 +266,11 @@ export function hangUp() {
 export const setMicrophone = (on: boolean) => line?.microphone(on);
 export const setCamera = async (on: boolean) => { try { await line?.camera(on); } catch (error) { throw new Error(why(error)); } };
 export const setScreen = async (on: boolean) => { try { await line?.screen(on); } catch { /* the person closed the chooser */ } };
+
+export const switchDevice = async (kind: "audioinput" | "videoinput", id: string) => {
+  try { await line?.media.use?.(kind, id); if (kind === "videoinput") patch({ local: line?.media.local() ?? null }); }
+  catch (error) { throw new Error(why(error)); }
+};
 
 /** Listens for calls to this account while the site is open. */
 export function listenForCalls(): () => void {

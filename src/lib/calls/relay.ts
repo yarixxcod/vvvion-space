@@ -24,12 +24,14 @@ export const saveCallRelay = createServerFn({ method: "POST" }).middleware([auth
     const sql = await getSql();
     await sql`insert into call_relay (id, kind, address, secret, updated_at) values (1, ${data.kind}, ${data.address}, ${secret}, now())
       on conflict (id) do update set kind = excluded.kind, address = excluded.address, secret = excluded.secret, updated_at = now()`;
+    (await import("./calls.server")).forgetRelay();
     return read();
   });
 export const dropCallRelay = createServerFn({ method: "POST" }).middleware([authMiddleware]).handler(async ({ context }): Promise<RelayState> => {
   await assertAdmin(context.userId);
   const sql = await getSql();
   await sql`delete from call_relay where id = 1`;
+  (await import("./calls.server")).forgetRelay();
   return read();
 });
 /** The same servers a call gets, for the check in the admin panel. */

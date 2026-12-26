@@ -23,18 +23,19 @@ const cookieOf = async (n) => (await serializeSignedCookie(COOKIE, `smoke-calls-
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined, args: ["--no-sandbox", "--disable-dev-shm-usage", "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", "--autoplay-policy=no-user-gesture-required"] });
 try {
   const problems = [];
-  const person = async (n) => {
+  const person = async (n, before) => {
     const cookie = await cookieOf(n);
     const context = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: "ru-RU", serviceWorkers: "block", permissions: ["microphone", "camera"] });
     await context.addCookies([{ name: COOKIE, value: cookie.slice(COOKIE.length + 1), domain: "127.0.0.1", path: "/", secure: true, httpOnly: true, sameSite: "Lax" }]);
     const page = await context.newPage();
+    if (before) await page.addInitScript(before);
     page.setDefaultTimeout(20_000);
     page.on("pageerror", (error) => problems.push(error.message));
     await page.goto(new URL(`/?place=chat&room=${ROOM}&lang=ru`, base).href);
     await page.locator("form[data-circle-thread-composer]").waitFor();
     return { page, cookie };
   };
-  const [anna, boris] = await Promise.all([person(1), person(2)]);
+  let [anna, boris] = await Promise.all([person(1), person(2)]);
 
   step("a voice call rings and is answered");
   await anna.page.getByRole("button", { name: "Позвонить", exact: true }).click();
@@ -43,7 +44,10 @@ try {
   await boris.page.waitForTimeout(500);
   await boris.page.screenshot({ path: "/tmp/shots/call-incoming.png" });
   await boris.page.getByRole("button", { name: "Ответить", exact: true }).click();
+  const answered = Date.now();
   for (const { page } of [anna, boris]) await page.locator(".cl-mid p").filter({ hasText: /^\d:\d\d$/ }).first().waitFor();
+  console.log(`::notice title=Call setup::${Date.now() - answered} ms from the answer to the talk`);
+  assert.ok(Date.now() - answered < 4_000, "the talk begins at once");
   const heard = await boris.page.evaluate(async () => {
     const audio = document.querySelector(".cl audio");
     const live = new AudioContext();
@@ -73,6 +77,60 @@ try {
   await anna.page.getByRole("button", { name: "Отклонить" }).click();
   await boris.page.getByText("Звонок отклонён").first().waitFor();
   assert.equal(sql("select count(*) from calls where state <> 'ended'"), "0");
+
+  step("the desktop program: its own header, the ring outside of the page and its own engine");
+  await boris.page.locator(".cl").waitFor({ state: "detached" });
+  const desk = await person(2, () => {
+    // What src-tauri/src/site-init.js gives to the page, with the engine of the browser in place of the one of the program.
+    window.said = { bars: null, call: null };
+    const FEATURES = ["bars", "call", "peer"];
+    let pc, mic, lens;
+    const tell = (detail) => window.dispatchEvent(new CustomEvent("vv-peer", { detail }));
+    const make = (ice) => { pc = new RTCPeerConnection({ iceServers: [] }); pc.onicecandidate = (event) => { if (event.candidate) tell({ type: "ice", candidate: event.candidate.candidate, index: event.candidate.sdpMLineIndex }); }; pc.onconnectionstatechange = () => tell({ type: "state", state: pc.connectionState }); };
+    const early = [];
+    const ops = {
+      async open({ video }) { mic = (await navigator.mediaDevices.getUserMedia({ audio: true })).getTracks()[0]; if (video) lens = (await navigator.mediaDevices.getUserMedia({ video: true })).getTracks()[0]; tell({ type: "ready" }); },
+      async servers() { make(); },
+      async offer() { pc.addTransceiver(mic); pc.addTransceiver(lens ?? "video"); await pc.setLocalDescription(await pc.createOffer()); tell({ type: "offer", sdp: pc.localDescription.sdp }); },
+      async remote({ type, sdp }) {
+        await pc.setRemoteDescription({ type, sdp });
+        for (const item of early.splice(0)) await pc.addIceCandidate(item);
+        if (type !== "offer") return;
+        for (const line of pc.getTransceivers()) { line.direction = "sendrecv"; await line.sender.replaceTrack(line.receiver.track.kind === "audio" ? mic : lens ?? null); }
+        await pc.setLocalDescription(await pc.createAnswer());
+        tell({ type: "answer", sdp: pc.localDescription.sdp });
+      },
+      async ice({ candidate, index }) { const item = { candidate, sdpMLineIndex: index }; if (pc?.remoteDescription) await pc.addIceCandidate(item); else early.push(item); },
+      async microphone({ on }) { mic.enabled = on; },
+      async camera({ on }) { tell({ type: "camera", on }); },
+      async close() { pc?.close(); mic?.stop(); },
+    };
+    let turn = Promise.resolve();
+    window.VvvionDesktop = Object.freeze({ isDesktop: true, platform: "linux", version: "0.7.0", apiVersion: 1, features: FEATURES, has: (name) => FEATURES.includes(name), notify: async () => true, openTorrent: async () => true,
+      bars: async (state) => { window.said.bars = state; return true; }, call: async (state) => { window.said.call = state; return true; },
+      peer: async (op) => { turn = turn.then(() => ops[op.op]?.(op)).catch((error) => tell({ type: "error", text: String(error) })); return true; } });
+  });
+  await boris.page.close();
+  await desk.page.waitForFunction(() => window.said.bars?.title === "Сообщения" && window.said.bars.me?.name === "Борис");
+  assert.equal(await desk.page.locator("header[data-site-bar]").first().isVisible(), false, "the header of the program is enough");
+  await desk.page.screenshot({ path: "/tmp/shots/desktop-page.png" });
+  await anna.page.getByRole("button", { name: "Позвонить", exact: true }).click();
+  await desk.page.waitForFunction(() => window.said.call?.phase === "incoming" && window.said.call.name === "Анна");
+  await desk.page.evaluate(() => window.dispatchEvent(new CustomEvent("vv-call-act", { detail: { name: "answer" } })));
+  await anna.page.locator(".cl-mid p").filter({ hasText: /^\d:\d\d$/ }).first().waitFor();
+  await desk.page.waitForFunction(() => window.said.call?.phase === "talking" && window.said.call.since);
+  await desk.page.evaluate(() => window.dispatchEvent(new CustomEvent("vv-call-act", { detail: { name: "microphone" } })));
+  await anna.page.getByText("Собеседник выключил микрофон").waitFor();
+  await desk.page.evaluate(() => window.dispatchEvent(new CustomEvent("vv-call-act", { detail: { name: "end" } })));
+  await anna.page.locator(".cl").waitFor({ state: "detached" });
+  await desk.page.locator(".cl").waitFor({ state: "detached" });
+  await desk.page.getByRole("button", { name: "Позвонить", exact: true }).click();
+  await anna.page.getByRole("button", { name: "Ответить", exact: true }).click();
+  await desk.page.waitForFunction(() => window.said.call?.phase === "talking");
+  await anna.page.getByRole("button", { name: "Завершить", exact: true }).click();
+  await desk.page.waitForFunction(() => window.said.call === null);
+  await desk.page.close();
+  boris = await person(2);
 
   step("a photo is cut and coloured before it goes");
   await boris.page.locator(".cl").waitFor({ state: "detached" });

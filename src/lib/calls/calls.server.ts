@@ -34,6 +34,12 @@ function pause(key: string, ms: number, signal: AbortSignal): Promise<void> {
   });
 }
 
+/** Starts to wait before looking, so news that come while the database answers are not slept through. */
+function watch(key: string, ms: number, signal: AbortSignal) {
+  const drop = new AbortController();
+  return { nap: pause(key, ms, AbortSignal.any([signal, drop.signal])), leave: () => drop.abort() };
+}
+
 const pick = (sql: Sql, id: string) => sql<Row>`
   select c.id, c.room_id, c.caller_id, c.callee_id, c.video, c.state, c.reason, c.caller_device, c.callee_device,
          c.created_at::text as at, c.answered_at::text as answered, coalesce(extract(epoch from (now() - c.answered_at)), 0)::float as seconds,
@@ -82,8 +88,10 @@ export async function startCall(userId: string, input: Record<string, unknown>) 
   await assertActive(userId);
   const peer = await assertCallableRoom(roomId, userId);
   if (!allowPush(`call:${userId}`, 20)) throw new Error("Слишком много звонков. Подождите немного");
-  await sweep(sql, userId);
-  await sweep(sql, peer);
+  const ice = iceServers(userId);
+  // The other side will need its own servers in a moment: they are ready before the person picks up.
+  void iceServers(peer);
+  await Promise.all([sweep(sql, userId), sweep(sql, peer)]);
   // Both pressed the button at once: the later one simply answers.
   const [theirs] = await sql<{ id: string }>`select id from calls where caller_id = ${peer} and callee_id = ${userId} and state = 'ringing' order by created_at desc limit 1`;
   if (theirs) return answerCall(userId, { id: theirs.id, device });
@@ -101,11 +109,12 @@ export async function startCall(userId: string, input: Record<string, unknown>) 
     wake(`user:${peer}`);
     void pushCall(peer, { id, roomId, name: row.caller_name, image: row.caller_image, video: row.video }).catch(() => undefined);
   }
-  return { call: view(row!, userId), ice: busy.length ? [] : await iceServers(userId), signals: [] as CallSignal[] };
+  return { call: view(row!, userId), ice: busy.length ? [] : await ice, signals: [] as CallSignal[] };
 }
 
 export async function answerCall(userId: string, input: Record<string, unknown>) {
   const device = asDevice(input.device);
+  const ice = iceServers(userId);
   const sql = await getSql();
   const row = await own(sql, userId, input.id);
   if (row.callee_id !== userId) throw new Error("Звонок уже завершён");
@@ -115,7 +124,7 @@ export async function answerCall(userId: string, input: Record<string, unknown>)
   wake(`call:${row.id}`, `user:${userId}`);
   void import("@/lib/social/push.server").then((push) => push.pushCallOver(userId, row.id)).catch(() => undefined);
   const [now] = await pick(sql, row.id);
-  return { call: view(now!, userId), ice: await iceServers(userId), signals: [] as CallSignal[] };
+  return { call: view(now!, userId), ice: await ice, signals: [] as CallSignal[] };
 }
 
 export async function endCall(userId: string, input: Record<string, unknown>) {
@@ -133,10 +142,13 @@ export async function signalCall(userId: string, input: Record<string, unknown>)
   const sql = await getSql();
   const row = await own(sql, userId, input.id);
   const device = asDevice(input.device);
-  if (row.state !== "active" || device !== (row.caller_id === userId ? row.caller_device : row.callee_device)) throw new Error("Звонок уже завершён");
-  const [many] = await sql<{ n: number }>`select count(*)::int as n from call_signals where call_id = ${row.id}`;
-  if ((many?.n ?? 0) + items.length > 600) throw new Error("Слишком много сигналов звонка");
-  for (const item of items) await sql`insert into call_signals (call_id, from_id, kind, payload) values (${row.id}, ${userId}, ${item.kind}, ${JSON.stringify(item.payload)}::jsonb)`;
+  // The caller may write while it still rings: the other side gets the letters only after picking up, and then they are already here.
+  const early = row.state === "ringing" && row.caller_id === userId;
+  if (!(row.state === "active" || early) || device !== (row.caller_id === userId ? row.caller_device : row.callee_device)) throw new Error("Звонок уже завершён");
+  const added = await sql`insert into call_signals (call_id, from_id, kind, payload)
+    select ${row.id}::text, ${userId}::text, item ->> 'kind', item -> 'payload' from jsonb_array_elements(${JSON.stringify(items)}::jsonb) with ordinality as list(item, at)
+    where (select count(*) from call_signals where call_id = ${row.id}) + ${items.length}::int <= 600 order by at returning id`;
+  if (!added.length) throw new Error("Слишком много сигналов звонка");
   wake(`call:${row.id}`);
   return { ok: true as const };
 }
@@ -148,24 +160,36 @@ export async function followCall(userId: string, query: URLSearchParams, signal:
   const since = Math.max(0, Number(query.get("since")) || 0);
   const known = query.get("state") ?? "";
   const until = Date.now() + (query.get("wait") === "1" && waiters < 260 ? 20_000 : 0);
+  let row = await own(sql, userId, query.get("id"));
+  const mine = row.caller_id === userId;
+  let kept = 0;
   for (;;) {
-    let row = await own(sql, userId, query.get("id"));
-    const mine = row.caller_id === userId;
-    if (row.state !== "ended") {
-      if (mine) { if (row.caller_device === device) await sql`update calls set caller_seen = now() where id = ${row.id}`; }
-      else if (row.state === "ringing" || row.callee_device === device) await sql`update calls set callee_seen = now() where id = ${row.id}`;
-      await sweep(sql, userId);
-      [row] = (await pick(sql, row.id)) as [Row];
-    }
-    const now = view(row, userId);
-    // Answered on another device of the same person: this one goes silent.
-    if (!mine && row.state === "active" && row.callee_device !== device) return { call: { ...now, state: "ended" as const, reason: "elsewhere" as const }, signals: [] };
-    const signals = row.state === "active" ? await sql<{ id: string | number; kind: CallSignal["kind"]; payload: Record<string, unknown> }>`
-      select id, kind, payload from call_signals where call_id = ${row.id} and from_id <> ${userId} and id > ${since} order by id limit 200` : [];
-    if (signals.length || row.state !== known || row.state === "ended" || Date.now() >= until || signal.aborted) {
-      return { call: now, signals: signals.map((item) => ({ ...item, id: Number(item.id) })) };
-    }
-    await pause(`call:${row.id}`, Math.min(7_000, Math.max(200, until - Date.now())), signal);
+    const { nap, leave } = watch(`call:${row.id}`, Math.min(7_000, Math.max(200, until - Date.now())), signal);
+    try {
+      // "I am here" is written now and then, not on every letter: the letters must not wait for it.
+      const keep = row.state !== "ended" && Date.now() - kept > 5_000 ? (async () => {
+        kept = Date.now();
+        if (mine) { if (row.caller_device === device) await sql`update calls set caller_seen = now() where id = ${row.id}`; }
+        else if (row.state === "ringing" || row.callee_device === device) await sql`update calls set callee_seen = now() where id = ${row.id}`;
+        await sweep(sql, userId);
+      })() : null;
+      keep?.catch(() => undefined);
+      const now = view(row, userId);
+      // Answered on another device of the same person: this one goes silent.
+      if (!mine && row.state === "active" && row.callee_device !== device) return { call: { ...now, state: "ended" as const, reason: "elsewhere" as const }, signals: [] };
+      const signals = row.state === "active" ? await sql<{ id: string | number; kind: CallSignal["kind"]; payload: Record<string, unknown> }>`
+        select id, kind, payload from call_signals where call_id = ${row.id} and from_id <> ${userId} and id > ${since} order by id limit 200` : [];
+      if (signals.length || row.state !== known && row.state !== "active") return { call: now, signals: signals.map((item) => ({ ...item, id: Number(item.id) })) };
+      if (keep) {
+        await keep;
+        const before = row.state;
+        [row] = (await pick(sql, row.id)) as [Row];
+        if (row.state !== before) continue;
+      }
+      if (row.state !== known || row.state === "ended" || Date.now() >= until || signal.aborted) return { call: view(row, userId), signals: [] };
+      await nap;
+    } finally { leave(); }
+    [row] = (await pick(sql, row.id)) as [Row];
   }
 }
 
@@ -175,13 +199,15 @@ export async function ringingFor(userId: string, query: URLSearchParams, signal:
   const known = query.get("known") ?? "";
   const until = Date.now() + (query.get("wait") === "1" && waiters < 260 ? 24_000 : 0);
   for (;;) {
+    const { nap, leave } = watch(`user:${userId}`, Math.min(12_000, Math.max(200, until - Date.now())), signal);
     const [found] = await sql<{ id: string }>`select id from calls where callee_id = ${userId} and state = 'ringing'
       and created_at > now() - ${RING_SECONDS} * interval '1 second' and caller_seen > now() - 20 * interval '1 second' order by created_at desc limit 1`;
     if ((found?.id ?? "") !== known || Date.now() >= until || signal.aborted) {
+      leave();
       const row = found ? (await pick(sql, found.id))[0] : undefined;
       return { call: row ? view(row, userId) : null };
     }
-    await pause(`user:${userId}`, Math.min(12_000, Math.max(200, until - Date.now())), signal);
+    await nap;
   }
 }
 
@@ -215,15 +241,32 @@ export async function relayServers(row: Relay, userId: string): Promise<IceServe
     return urls.length ? [{ urls, ...(typeof row?.username === "string" && typeof row.credential === "string" ? { username: row.username, credential: row.credential } : {}) }] : [];
   });
 }
+// Keys of the relay live for four hours. Asking Cloudflare anew on every ring made people wait for nothing.
+const keys = new Map<string, { until: number; ice: Promise<IceServer[]> }>();
+export function forgetRelay() { keys.clear(); }
 export async function iceServers(userId: string): Promise<IceServer[]> {
-  try {
-    const row = await relay();
-    return row ? [...STUN, ...await relayServers(row, userId)] : STUN;
-  } catch (error) {
-    // Without the relay most calls still connect directly.
-    console.warn("[calls] relay unavailable", error instanceof Error ? error.message : "");
-    return STUN;
+  const now = Date.now();
+  let found = keys.get(userId);
+  if (!found || found.until < now) {
+    const fresh = { until: now + 2 * 3_600_000, ice: Promise.resolve(STUN) };
+    fresh.ice = (async () => {
+      try {
+        const row = await relay();
+        return row ? [...STUN, ...await relayServers(row, userId)] : STUN;
+      } catch (error) {
+        // Without the relay most calls still connect directly.
+        console.warn("[calls] relay unavailable", error instanceof Error ? error.message : "");
+        fresh.until = Date.now() + 60_000;
+        return STUN;
+      }
+    })();
+    if (keys.size > 2_000) for (const [id, item] of keys) if (item.until < now || keys.size > 2_000) keys.delete(id);
+    keys.set(userId, found = fresh);
   }
+  // A slow relay must not hold the ring.
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try { return await Promise.race([found.ice, new Promise<IceServer[]>((go) => { timer = setTimeout(() => go(STUN), 2_500); })]); }
+  finally { clearTimeout(timer); }
 }
 
 export async function callRead(request: Request, userId: string) {

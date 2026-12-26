@@ -657,7 +657,7 @@ export function App({
             <div className="flex shrink-0 items-center gap-2">
               <button type="button" onClick={focusSearch} aria-label={searchLabel(lang)}
                 title={`${searchLabel(lang)} (${modLabel()}+K)`} aria-haspopup="dialog"
-                className="press isle">
+                className="press isle vv-in-header">
                 <Search aria-hidden="true" />
               </button>
               <span data-site-nav="circle">

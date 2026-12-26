@@ -54,5 +54,7 @@ html.vv-kb-open .circle-nav { display: none; }
   .circle-column[data-nav] [data-circle-pane] .ms-list { padding-block-end: calc(var(--nav-room, 5.5rem) + var(--player-dock, 0px)); scroll-padding-block-end: var(--nav-room, 5.5rem); }
 }
 
+/* The desktop program has a header and a side menu of its own, so the page takes their place. */
+html.vv-desktop-bars .circle-column > [data-site-bar], html.vv-desktop-bars .wd[data-site-bar], html.vv-desktop-bars .vv-in-header { display: none !important; }
 /* The app draws these bars itself: the page only keeps their room. */
 html.vv-native-bars [data-site-bar] { visibility: hidden !important; pointer-events: none !important; }

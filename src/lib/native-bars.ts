@@ -1,4 +1,6 @@
 import { useEffect } from "react";
+import { desktopHas } from "@/lib/app-bridge";
+import { useCurrentUser } from "@/lib/auth/use-current-user";
 
 /**
  * The Android app draws the header and the bottom menu itself, over the page, in every section. The page keeps the same room for them
@@ -20,6 +22,8 @@ export type NativeBars = {
 };
 export type NativeAct = "search" | "back" | "account" | "settings" | "profile" | "support" | "call" | "jobs" | "chat-settings" | "tab" | "about" | "theme" | "lang" | "refresh" | "sign-out" | "signed-out";
 
+/** The desktop program draws the header and the side menu itself; the page keeps no room for them. */
+export const desktopBarsOn = () => desktopHas("bars");
 export const nativeBarsOn = () => typeof navigator !== "undefined" && /\bVVVionShell\/2\b/.test(navigator.userAgent);
 
 /** A dialog of the page covers the whole screen, so the bars of the app step aside. */
@@ -55,9 +59,26 @@ const headShown = () => Boolean(document.querySelector("header[data-site-bar]")?
 let shown: NativeBars[] = [];
 let timer = 0;
 let watching = false;
+type Me = { name: string; image: string | null } | null;
+let me: Me = null;
+let told = "";
+/** What the header of the desktop program shows. Null: a page without sections, such as the terms. */
+export function desktopBars(now: NativeBars | undefined, person: Me): Record<string, unknown> | null {
+  if (!now) return person ? { v: 1, tab: "", title: "", back: false, unread: 0, admin: false, search: false, me: person } : null;
+  return {
+    v: 1, tab: now.tabs === "work" ? (now.tab === "chat" ? "ai" : now.tab) : now.tab, title: now.title.slice(0, 60), back: now.back === "service",
+    unread: Math.max(0, Math.min(999, now.unread)), admin: now.admin === true, search: now.over === true || now.tabs === "work" && now.tab === "chat", me: person,
+  };
+}
 function publish() {
   timer = 0;
   const now = shown.filter((item) => item.over).at(-1) ?? shown.at(-1);
+  if (desktopBarsOn()) {
+    const next = desktopBars(now, me);
+    const key = JSON.stringify(next);
+    if (key !== told) { told = key; void window.VvvionDesktop?.bars?.(next); }
+    return;
+  }
   const root = document.documentElement;
   const next = now ? JSON.stringify({ v: 1, ...now, head: now.head && headShown(), low: low(now.tabs), cover: dialogOpen(), full: dialogFull() }) : "";
   if ((root.dataset.vvBars ?? "") === next) return;
@@ -67,11 +88,18 @@ const soon = () => { if (!timer) timer = window.setTimeout(publish, 30); };
 
 export function useNativeBars(bars: NativeBars) {
   const key = JSON.stringify(bars);
+  const user = useCurrentUser();
+  const person = user && !user.isDevFallback ? JSON.stringify({ name: (user.displayName || user.primaryEmail || "").slice(0, 60), image: user.profileImageUrl?.startsWith("/api/avatar/") ? user.profileImageUrl.slice(0, 200) : null }) : "";
   useEffect(() => {
-    if (!nativeBarsOn()) return;
+    if (!desktopBarsOn()) return;
+    me = person ? JSON.parse(person) as Me : null;
+    soon();
+  }, [person]);
+  useEffect(() => {
+    if (!nativeBarsOn() && !desktopBarsOn()) return;
     const mine = JSON.parse(key) as NativeBars;
     shown.push(mine);
-    if (!watching) {
+    if (!watching && nativeBarsOn()) {
       watching = true;
       new MutationObserver(soon).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["aria-modal", "hidden", "inert"] });
       // The player under the menu and the keyboard move it through the root element.
@@ -86,7 +114,7 @@ export function useNativeBars(bars: NativeBars) {
 /** A button of the app's own bars. */
 export function useNativeAct(act: (name: NativeAct, value: string) => void) {
   useEffect(() => {
-    if (!nativeBarsOn()) return;
+    if (!nativeBarsOn() && !desktopBarsOn()) return;
     const on = (event: Event) => {
       const { name, value } = (event as CustomEvent<{ name: NativeAct; value?: string }>).detail ?? {};
       if (name) act(name, value ?? "");

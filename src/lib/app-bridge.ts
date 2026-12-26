@@ -116,6 +116,11 @@ type VvvionDesktop = {
   checkUpdates?: () => Promise<boolean>;
   openTorrent(magnet: string): Promise<boolean>;
   importVpn?: (url: string, name?: string) => Promise<boolean>;
+  /** Since 0.7.0. The program draws the header itself and shows calls outside the page. */
+  bars?: (state: Record<string, unknown> | null) => Promise<boolean>;
+  call?: (state: Record<string, unknown> | null) => Promise<boolean>;
+  /** Only in Linux: the engine of calls is inside the program. */
+  peer?: (op: Record<string, unknown>) => Promise<boolean>;
 };
 
 export const isApp = () => typeof navigator !== "undefined" && /vvvionApp\//.test(navigator.userAgent);
