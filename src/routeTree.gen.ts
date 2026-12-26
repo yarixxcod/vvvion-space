@@ -111,6 +111,7 @@ import { Route as ApiMobileV1MeRouteImport } from './routes/api/mobile/v1/me'
 import { Route as ApiMobileV1ModelsRouteImport } from './routes/api/mobile/v1/models'
 import { Route as ApiMobileV1ReplyRouteImport } from './routes/api/mobile/v1/reply'
 import { Route as ApiMobileV1CircleStoryRouteImport } from './routes/api/mobile/v1/circle/story'
+import { Route as ApiMobileV1CircleWallRouteImport } from './routes/api/mobile/v1/circle/wall'
 import { Route as ApiMobileV1CircleStoriesRouteImport } from './routes/api/mobile/v1/circle/stories'
 import { Route as ApiMobileV1AiOptionsRouteImport } from './routes/api/mobile/v1/ai/options'
 import { Route as ApiMobileV1AiTaskRouteImport } from './routes/api/mobile/v1/ai/task'
@@ -664,6 +665,11 @@ const ApiMobileV1CircleStoryRoute = ApiMobileV1CircleStoryRouteImport.update({
   path: '/api/mobile/v1/circle/story',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiMobileV1CircleWallRoute = ApiMobileV1CircleWallRouteImport.update({
+  id: '/api/mobile/v1/circle/wall',
+  path: '/api/mobile/v1/circle/wall',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiMobileV1CircleStoriesRoute = ApiMobileV1CircleStoriesRouteImport.update({
   id: '/api/mobile/v1/circle/stories',
   path: '/api/mobile/v1/circle/stories',
@@ -981,6 +987,7 @@ export interface FileRoutesByFullPath {
   '/api/mobile/v1/models': typeof ApiMobileV1ModelsRoute
   '/api/mobile/v1/reply': typeof ApiMobileV1ReplyRoute
   '/api/mobile/v1/circle/story': typeof ApiMobileV1CircleStoryRoute
+  '/api/mobile/v1/circle/wall': typeof ApiMobileV1CircleWallRoute
   '/api/mobile/v1/circle/stories': typeof ApiMobileV1CircleStoriesRoute
   '/api/mobile/v1/ai/options': typeof ApiMobileV1AiOptionsRoute
   '/api/mobile/v1/ai/task': typeof ApiMobileV1AiTaskRoute
@@ -1126,6 +1133,7 @@ export interface FileRoutesByTo {
   '/api/mobile/v1/models': typeof ApiMobileV1ModelsRoute
   '/api/mobile/v1/reply': typeof ApiMobileV1ReplyRoute
   '/api/mobile/v1/circle/story': typeof ApiMobileV1CircleStoryRoute
+  '/api/mobile/v1/circle/wall': typeof ApiMobileV1CircleWallRoute
   '/api/mobile/v1/circle/stories': typeof ApiMobileV1CircleStoriesRoute
   '/api/mobile/v1/ai/options': typeof ApiMobileV1AiOptionsRoute
   '/api/mobile/v1/ai/task': typeof ApiMobileV1AiTaskRoute
@@ -1272,6 +1280,7 @@ export interface FileRoutesById {
   '/api/mobile/v1/models': typeof ApiMobileV1ModelsRoute
   '/api/mobile/v1/reply': typeof ApiMobileV1ReplyRoute
   '/api/mobile/v1/circle/story': typeof ApiMobileV1CircleStoryRoute
+  '/api/mobile/v1/circle/wall': typeof ApiMobileV1CircleWallRoute
   '/api/mobile/v1/circle/stories': typeof ApiMobileV1CircleStoriesRoute
   '/api/mobile/v1/ai/options': typeof ApiMobileV1AiOptionsRoute
   '/api/mobile/v1/ai/task': typeof ApiMobileV1AiTaskRoute
@@ -1419,6 +1428,7 @@ export interface FileRouteTypes {
     | '/api/mobile/v1/models'
     | '/api/mobile/v1/reply'
     | '/api/mobile/v1/circle/story'
+    | '/api/mobile/v1/circle/wall'
     | '/api/mobile/v1/circle/stories'
     | '/api/mobile/v1/ai/options'
     | '/api/mobile/v1/ai/task'
@@ -1564,6 +1574,7 @@ export interface FileRouteTypes {
     | '/api/mobile/v1/models'
     | '/api/mobile/v1/reply'
     | '/api/mobile/v1/circle/story'
+    | '/api/mobile/v1/circle/wall'
     | '/api/mobile/v1/circle/stories'
     | '/api/mobile/v1/ai/options'
     | '/api/mobile/v1/ai/task'
@@ -1709,6 +1720,7 @@ export interface FileRouteTypes {
     | '/api/mobile/v1/models'
     | '/api/mobile/v1/reply'
     | '/api/mobile/v1/circle/story'
+    | '/api/mobile/v1/circle/wall'
     | '/api/mobile/v1/circle/stories'
     | '/api/mobile/v1/ai/options'
     | '/api/mobile/v1/ai/task'
@@ -1837,6 +1849,7 @@ export interface RootRouteChildren {
   ApiMobileV1ModelsRoute: typeof ApiMobileV1ModelsRoute
   ApiMobileV1ReplyRoute: typeof ApiMobileV1ReplyRoute
   ApiMobileV1CircleStoryRoute: typeof ApiMobileV1CircleStoryRoute
+  ApiMobileV1CircleWallRoute: typeof ApiMobileV1CircleWallRoute
   ApiMobileV1CircleStoriesRoute: typeof ApiMobileV1CircleStoriesRoute
   ApiMobileV1AiOptionsRoute: typeof ApiMobileV1AiOptionsRoute
   ApiMobileV1AiTaskRoute: typeof ApiMobileV1AiTaskRoute
@@ -2584,6 +2597,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiMobileV1CircleStoryRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/mobile/v1/circle/wall': {
+      id: '/api/mobile/v1/circle/wall'
+      path: '/api/mobile/v1/circle/wall'
+      fullPath: '/api/mobile/v1/circle/wall'
+      preLoaderRoute: typeof ApiMobileV1CircleWallRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/mobile/v1/circle/stories': {
       id: '/api/mobile/v1/circle/stories'
       path: '/api/mobile/v1/circle/stories'
@@ -3177,6 +3197,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiMobileV1ModelsRoute: ApiMobileV1ModelsRoute,
   ApiMobileV1ReplyRoute: ApiMobileV1ReplyRoute,
   ApiMobileV1CircleStoryRoute: ApiMobileV1CircleStoryRoute,
+  ApiMobileV1CircleWallRoute: ApiMobileV1CircleWallRoute,
   ApiMobileV1CircleStoriesRoute: ApiMobileV1CircleStoriesRoute,
   ApiMobileV1AiOptionsRoute: ApiMobileV1AiOptionsRoute,
   ApiMobileV1AiTaskRoute: ApiMobileV1AiTaskRoute,

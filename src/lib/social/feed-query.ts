@@ -41,7 +41,7 @@ export function parseFeedQuery(input: unknown): FeedQuery {
     offset: Math.min(10000, Math.max(0, Math.floor(Number(row.offset) || 0))),
   };
 }
-export function feedSelect(userId: string, input: FeedQuery) {
+export function feedSelect(userId: string, input: FeedQuery, size = FEED_PAGE_SIZE) {
   const q = parseFeedQuery(input);
   const values: unknown[] = [userId];
   const param = (value: unknown) => {
@@ -73,6 +73,6 @@ export function feedSelect(userId: string, input: FeedQuery) {
  left join (select post_id,count(*) as likes from post_likes group by post_id) c on c.post_id=p.id
  left join (select post_id,true as liked from post_likes where user_id=$1) m on m.post_id=p.id
  left join (select parent_id,count(*) as replies from posts where parent_id is not null and hidden_at is null group by parent_id) r on r.parent_id=p.id
- where ${where.join(" and ")} order by ${order} limit ${param(FEED_PAGE_SIZE + 1)} offset ${param(q.offset)}`,
+ where ${where.join(" and ")} order by ${order} limit ${param(size + 1)} offset ${param(q.offset)}`,
   };
 }

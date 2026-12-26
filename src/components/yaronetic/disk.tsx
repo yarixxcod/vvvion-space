@@ -6,6 +6,8 @@ import { SectionUnavailable } from "@/components/yaronetic/section-unavailable";
 import { DiskImports } from "./disk-imports";
 import { readSiteAsset } from "@/lib/files/documents.fn";
 import { isSiteAsset, documentKind } from "@/lib/files/document-kind";
+import { isPage, nativeSite, nativeView, viewable } from "@/lib/native-view";
+import { ViewButton } from "./view-button";
 import { DocumentEditor } from "./document-editor";
 import { SitePreview } from "./site-preview";
 import { DocPreview } from "@/components/yaronetic/doc-preview";
@@ -238,9 +240,9 @@ function OwnDisk() {
   }
 
   function openDocument(file: DiskFile) {
-    if (/\.html?$/i.test(file.name)) setSite({ folder: file.folderId, entry: file.name, name: file.name });
+    if (isPage(file.name)) look(file);
     else if (documentKind(file.name)) setDocument(file);
-    else if (officeKind(file.name)) setSheet(file);
+    else if (officeKind(file.name)) look(file);
     else void downloadUrl(srcOf(file), file.name).catch(() => toast.error(tx({ ru: "Не удалось открыть", en: "Could not open", kk: "Ашу мүмкін болмады" })));
   }
 
@@ -325,12 +327,28 @@ function OwnDisk() {
     setPicked((current) => (current.includes(id) ? current.filter((item) => item !== id) : [...current, id]));
   }
 
+  function siteFiles(from: string | null) {
+    return (disk?.files ?? []).filter((file) => file.folderId === from && isSiteAsset(file.name)).map((file) => ({
+      path: file.name, url: srcOf(file), mime: file.mime, bytes: file.bytes,
+      read: async () => { const asset = await readSiteAsset({ data: { storage: "disk", id: file.id } }); return Uint8Array.from(atob(asset.data), (c) => c.charCodeAt(0)); },
+    }));
+  }
+  /** In the Android app a site opens in its own viewer, elsewhere over the page. */
+  function showSite(next: { folder: string | null; entry?: string; name: string }) {
+    if (!nativeSite(next.name, next.entry, siteFiles(next.folder))) setSite(next);
+  }
+  function look(file: DiskFile) {
+    if (isPage(file.name)) showSite({ folder: file.folderId, entry: file.name, name: file.name });
+    else if (nativeView(file.name, srcOf(file))) return;
+    else if (officeKind(file.name)) setSheet(file);
+    else setDocument(file);
+  }
   function diskMenu(file: DiskFile) {
     const actions: FileAction[] = [
       ...(file.kind === "audio" && isMusicFile(file.name, file.mime) ? musicActions({ src: srcOf(file), name: file.name, bytes: file.bytes }, tx) : []),
       { label: documentKind(file.name) ? tx({ ru: "Редактировать", en: "Edit", kk: "Өңдеу" }) : tx({ ru: "Изменить", en: "Edit details", kk: "Мәліметтерді өзгерту" }), icon: <Pencil className="size-4" />, disabled: busy, onClick: () => documentKind(file.name) ? setDocument(file) : setEdit(file) },
       ...(documentKind(file.name) ? [{label:tx({ ru: "Переименовать", en: "Rename", kk: "Атауын өзгерту" }),icon:<Pencil className="size-4"/>,onClick:()=>setEdit(file)}] : []),
-      ...(/\.html?$/i.test(file.name) ? [{label:tx({ ru: "Предпросмотр сайта", en: "Preview website", kk: "Сайтты алдын ала қарау" }),icon:<Monitor className="size-4"/>,onClick:()=>setSite({folder:file.folderId,entry:file.name,name:file.name})}] : []),
+      ...(/\.html?$/i.test(file.name) ? [{label:tx({ ru: "Предпросмотр сайта", en: "Preview website", kk: "Сайтты алдын ала қарау" }),icon:<Monitor className="size-4"/>,onClick:()=>look(file)}] : []),
       {
         label: tx({ ru: "Скачать", en: "Download", kk: "Жүктеп алу" }),
         icon: <Download className="size-4" />,
@@ -413,7 +431,7 @@ function OwnDisk() {
                   <Folder className="size-4 shrink-0 text-muted" />
                   <span className="truncate text-sm">{item.name}</span>
                 </button>
-                {disk.files.some(file=>file.folderId===item.id && /\.html?$/i.test(file.name)) ? <button type="button" className="min-h-11 rounded-xl border border-line px-3 text-xs" onClick={()=>setSite({folder:item.id,name:item.name})}>{tx({ ru: "Открыть сайт", en: "Open website", kk: "Сайтты ашу" })}</button> : null}
+                {disk.files.some(file=>file.folderId===item.id && /\.html?$/i.test(file.name)) ? <button type="button" className="min-h-11 rounded-xl border border-line px-3 text-xs" onClick={()=>showSite({folder:item.id,name:item.name})}>{tx({ ru: "Открыть сайт", en: "Open website", kk: "Сайтты ашу" })}</button> : null}
                 <button type="button" className="press grid size-11 place-items-center rounded-lg text-muted" disabled={busy} onClick={() => void renameFolder(item)}
                   aria-label={tx({ ru: `Переименовать папку ${item.name}`, en: `Rename folder ${item.name}`, kk: `${item.name} қалтасының атауын өзгерту` })}>
                   <Pencil className="size-3.5" />
@@ -538,6 +556,7 @@ function OwnDisk() {
               <li key={file.id} className={cn("relative rounded-2xl border bg-bg p-1.5", picked.includes(file.id) ? "border-accent" : "border-transparent")}>
                 <FileTile className="[--ft:100%]" name={file.name} mime={file.mime} size={file.bytes} onOpen={() => openDocument(file)} />
                 <PickMark picked={picked.includes(file.id)} onPick={() => toggle(file.id)} />
+                {viewable(file.name) ? <span className="absolute bottom-0 left-0"><ViewButton name={file.name} onClick={() => look(file)} /></span> : null}
                 <span className="absolute right-0 bottom-0">{diskMenu(file)}</span>
               </li>
             ))}
@@ -638,7 +657,7 @@ function OwnDisk() {
           </div>
         </div>
       ) : null}
-      {site ? <SitePreview name={site.name} entry={site.entry} onClose={()=>setSite(null)} load={async()=>disk.files.filter(file=>file.folderId===site.folder && isSiteAsset(file.name)).map(file=>({path:file.name,url:srcOf(file),mime:file.mime,bytes:file.bytes,read:async()=>{const asset=await readSiteAsset({data:{storage:"disk",id:file.id}});return Uint8Array.from(atob(asset.data),c=>c.charCodeAt(0));}}))}/> : null}
+      {site ? <SitePreview name={site.name} entry={site.entry} onClose={()=>setSite(null)} load={async()=>siteFiles(site.folder)}/> : null}
       {edit ? (
         <FileEditor
           file={{ id: edit.id, name: edit.name, bytes: edit.bytes, src: srcOf(edit) }}

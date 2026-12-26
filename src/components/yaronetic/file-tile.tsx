@@ -3,6 +3,7 @@ import { FileArchive, FileAudio, FileCode, FileImage, FileSpreadsheet, FileText,
 import { sizeLabel } from "@/components/yaronetic/upload-meter";
 import { forgetImageBlob, rememberImageBlob } from "@/lib/image-download";
 import { useLang, useTx } from "@/lib/lang";
+import { nativeView, viewable } from "@/lib/native-view";
 import { cn } from "@/lib/utils";
 import { ProgressRing } from "./progress-ring";
 import "./file-tile.css";
@@ -55,7 +56,7 @@ export function FileTile({ name, mime, size, src, file, view, progress, idle, hr
   const close = useCallback(() => setShown((url) => { if (url?.startsWith("blob:") && url !== view) { forgetImageBlob(url); URL.revokeObjectURL(url); } return null; }), [view]);
   const open = onOpen ?? (sending || href ? undefined : file || view
     ? () => {
-      if (typeof view === "string") { setShown(view); return; }
+      if (typeof view === "string") { if (!viewable(name) || !nativeView(name, view)) setShown(view); return; }
       const blob = file ?? new Blob([view ? view.text : ""], { type: mime?.startsWith("text/") ? mime : "text/plain" });
       const url = URL.createObjectURL(blob);
       rememberImageBlob(url, blob);

@@ -94,14 +94,14 @@ type PostRow = {
   liked: boolean | null;
   replies: number;
 };
-async function queryPosts(userId: string, filter: FeedQuery) {
+export async function queryPosts(userId: string, filter: FeedQuery, size = FEED_PAGE_SIZE) {
   await assertActive(userId);
   const sql = await getSql();
-  const query = feedSelect(userId, filter);
+  const query = feedSelect(userId, filter, size);
   const rows = await sql.query<PostRow>(query.sql, query.values);
-  const files = await filesForFeedPosts(rows.slice(0, FEED_PAGE_SIZE).map((row) => row.id));
+  const files = await filesForFeedPosts(rows.slice(0, size).map((row) => row.id));
   const posts = rows
-    .slice(0, FEED_PAGE_SIZE)
+    .slice(0, size)
     .map((row) => ({
       id: row.id,
       body: row.body,
@@ -116,7 +116,7 @@ async function queryPosts(userId: string, filter: FeedQuery) {
       parentId: null,
       files: files.get(row.id) ?? [],
     }));
-  return { posts, hasMore: rows.length > FEED_PAGE_SIZE, nextOffset: filter.offset + posts.length };
+  return { posts, hasMore: rows.length > size, nextOffset: filter.offset + posts.length };
 }
 export const listPosts = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
@@ -263,15 +263,16 @@ export const deletePost = createServerFn({ method: "POST" })
     }
     return id;
   })
-  .handler(async ({ context, data }) => {
-    await assertActive(context.userId);
-    const sql = await getSql();
-    await sql`
-      delete from posts
-      where id = ${data} and user_id = ${context.userId}
-    `;
-    return { ok: true };
-  });
+  .handler(({ context, data }): Promise<{ ok: boolean }> => deletePostOf(context.userId, data));
+export async function deletePostOf(userId: string, data: string): Promise<{ ok: boolean }> {
+  await assertActive(userId);
+  const sql = await getSql();
+  await sql`
+    delete from posts
+    where id = ${data} and user_id = ${userId}
+  `;
+  return { ok: true };
+}
 
 export const listThread = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
@@ -280,58 +281,59 @@ export const listThread = createServerFn({ method: "POST" })
       throw new Error("Запись не найдена");
     return id;
   })
-  .handler(async ({ context, data }): Promise<FeedPost[]> => {
-    await assertActive(context.userId);
-    const sql = await getSql();
-    const rows = await sql<{
-      id: string;
-      body: string;
-      created_at: string;
-      user_id: string;
-      author: string;
-      image: string | null;
-      likes: number;
-      liked: boolean | null;
-      parent_id: string | null;
-    }>`
-      select p.id,
-             p.body,
-             p.user_id,
-             p.parent_id,
-             p.created_at::text as created_at,
-             coalesce(u.name, 'Участник') as author,
-             u.image,
-             coalesce(c.likes, 0) as likes,
-             m.liked as liked
-      from posts p
-      left join "user" u on u.id = p.user_id
-      left join (
-        select post_id, count(*) as likes from post_likes group by post_id
-      ) c on c.post_id = p.id
-      left join (
-        select post_id, true as liked from post_likes where user_id = ${context.userId}
-      ) m on m.post_id = p.id
-      where (p.id = ${data} or p.parent_id = ${data}) and p.hidden_at is null
-      order by p.created_at asc
-      limit 60
-    `;
-    const files = await filesForFeedPosts(rows.map((row) => row.id));
-    const replyCount = rows.filter((row) => row.parent_id).length;
-    return rows.map((row) => ({
-      id: row.id,
-      body: row.body,
-      createdAt: row.created_at,
-      author: row.author,
-      authorId: row.user_id,
-      authorImage: row.image,
-      likes: Number(row.likes) || 0,
-      liked: Boolean(row.liked),
-      mine: row.user_id === context.userId,
-      replies: row.parent_id ? 0 : replyCount,
-      parentId: row.parent_id,
-      files: files.get(row.id) ?? [],
-    }));
-  });
+  .handler(({ context, data }): Promise<FeedPost[]> => threadOf(context.userId, data));
+export async function threadOf(userId: string, data: string): Promise<FeedPost[]> {
+  await assertActive(userId);
+  const sql = await getSql();
+  const rows = await sql<{
+    id: string;
+    body: string;
+    created_at: string;
+    user_id: string;
+    author: string;
+    image: string | null;
+    likes: number;
+    liked: boolean | null;
+    parent_id: string | null;
+  }>`
+    select p.id,
+           p.body,
+           p.user_id,
+           p.parent_id,
+           p.created_at::text as created_at,
+           coalesce(u.name, 'Участник') as author,
+           u.image,
+           coalesce(c.likes, 0) as likes,
+           m.liked as liked
+    from posts p
+    left join "user" u on u.id = p.user_id
+    left join (
+      select post_id, count(*) as likes from post_likes group by post_id
+    ) c on c.post_id = p.id
+    left join (
+      select post_id, true as liked from post_likes where user_id = ${userId}
+    ) m on m.post_id = p.id
+    where (p.id = ${data} or p.parent_id = ${data}) and p.hidden_at is null
+    order by p.created_at asc
+    limit 60
+  `;
+  const files = await filesForFeedPosts(rows.map((row) => row.id));
+  const replyCount = rows.filter((row) => row.parent_id).length;
+  return rows.map((row) => ({
+    id: row.id,
+    body: row.body,
+    createdAt: row.created_at,
+    author: row.author,
+    authorId: row.user_id,
+    authorImage: row.image,
+    likes: Number(row.likes) || 0,
+    liked: Boolean(row.liked),
+    mine: row.user_id === userId,
+    replies: row.parent_id ? 0 : replyCount,
+    parentId: row.parent_id,
+    files: files.get(row.id) ?? [],
+  }));
+}
 
 export const sharePost = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
@@ -339,31 +341,32 @@ export const sharePost = createServerFn({ method: "POST" })
     if (typeof id !== "string" || !POST_ID.test(id)) throw new Error("Запись не найдена");
     return id;
   })
-  .handler(async ({ context, data }): Promise<{ token: string }> => {
-    await assertActive(context.userId);
-    const sql = await getSql();
-    const post = await sql<{
-      id: string;
-    }>`select id from posts where id = ${data} and hidden_at is null limit 1`;
-    if (!post.length) throw new Error("Запись не найдена");
-    const existing = await sql<{
-      token: string;
-    }>`select token from post_shares where post_id = ${data} limit 1`;
-    if (existing[0]?.token) return { token: existing[0].token };
-    const token = newToken();
-    const saved = await sql<{ token: string }>`
-      insert into post_shares (post_id, token)
-      values (${data}, ${token})
-      on conflict (post_id) do nothing
-      returning token
-    `;
-    if (saved[0]?.token) return { token: saved[0].token };
-    const again = await sql<{
-      token: string;
-    }>`select token from post_shares where post_id = ${data} limit 1`;
-    if (again[0]?.token) return { token: again[0].token };
-    throw new Error("Не удалось создать ссылку");
-  });
+  .handler(({ context, data }): Promise<{ token: string }> => sharePostOf(context.userId, data));
+export async function sharePostOf(userId: string, data: string): Promise<{ token: string }> {
+  await assertActive(userId);
+  const sql = await getSql();
+  const post = await sql<{
+    id: string;
+  }>`select id from posts where id = ${data} and hidden_at is null limit 1`;
+  if (!post.length) throw new Error("Запись не найдена");
+  const existing = await sql<{
+    token: string;
+  }>`select token from post_shares where post_id = ${data} limit 1`;
+  if (existing[0]?.token) return { token: existing[0].token };
+  const token = newToken();
+  const saved = await sql<{ token: string }>`
+    insert into post_shares (post_id, token)
+    values (${data}, ${token})
+    on conflict (post_id) do nothing
+    returning token
+  `;
+  if (saved[0]?.token) return { token: saved[0].token };
+  const again = await sql<{
+    token: string;
+  }>`select token from post_shares where post_id = ${data} limit 1`;
+  if (again[0]?.token) return { token: again[0].token };
+  throw new Error("Не удалось создать ссылку");
+}
 
 export type SharedPost = {
   id: string;

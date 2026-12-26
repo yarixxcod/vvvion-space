@@ -11,7 +11,7 @@ import { MobileFailure, mobileActor, mobileError, mobileErrorReply, mobileJson, 
 import { assertActive } from "@/lib/social/access";
 
 /** Messages written for people in Russian are safe to show; anything else stays on the server. */
-async function spoken<T>(work: () => Promise<T>): Promise<T> {
+export async function spoken<T>(work: () => Promise<T>): Promise<T> {
   try {
     return await work();
   } catch (error) {
@@ -34,8 +34,8 @@ export async function circleHome(actor: MobileActor) {
   });
 }
 
-type Card = { kind: "book" | "post" | "file" | "video"; id: string; title: string; note: string; path: string };
-async function cardsFor(sql: Sql, ids: { books: string[]; posts: string[]; mega: string[]; screen: string[] }): Promise<Map<string, Card>> {
+export type Card = { kind: "book" | "post" | "file" | "video"; id: string; title: string; note: string; path: string };
+export async function cardsFor(sql: Sql, ids: { books: string[]; posts: string[]; mega: string[]; screen: string[] }): Promise<Map<string, Card>> {
   const cards = new Map<string, Card>();
   const [books, posts, mega, screen] = await Promise.all([
     ids.books.length ? sql<{ id: string; title: string; author: string | null }>`select id::text as id, title, author from shelf_books where id::text = any(${ids.books}::text[])` : [],
@@ -44,7 +44,7 @@ async function cardsFor(sql: Sql, ids: { books: string[]; posts: string[]; mega:
     ids.screen.length ? sql<{ id: string; title: string }>`select id::text as id, title from screen_videos where id::text = any(${ids.screen}::text[])` : [],
   ]);
   for (const row of books) cards.set(row.id, { kind: "book", id: row.id, title: row.title, note: row.author ?? "", path: `/c/play?book=${row.id}` });
-  for (const row of posts) cards.set(row.id, { kind: "post", id: row.id, title: row.body, note: row.name, path: `/c/feed?post=${row.id}` });
+  for (const row of posts) cards.set(row.id, { kind: "post", id: row.id, title: row.body.replace(/<[^>]*(?:>|$)/g, " ").replace(/\s+/g, " ").trim() || "Запись", note: row.name, path: `/c/feed?post=${row.id}` });
   for (const row of mega) cards.set(row.id, { kind: "file", id: row.id, title: row.name, note: "Мегадиск", path: `/api/mega/${row.id}?dl=1&room=1` });
   for (const row of screen) cards.set(row.id, { kind: "video", id: row.id, title: row.title, note: "", path: `/c/play?video=${row.id}` });
   return cards;
@@ -229,6 +229,7 @@ export async function circleAct(userId: string, body: Record<string, unknown>) {
         return done;
       }
       case "story-view": case "story-views": case "story-delete": case "story-reply": return storyAct(userId, body.action, body.storyId, body.text);
+      case "post-like": case "post-delete": case "post-share": case "post-report": case "person": return (await import("./wall.server")).wallAct(userId, body);
       case "leave": await chat.leaveGroup(userId, room()); return done;
       case "members": {
         const sql = await getSql();
@@ -258,7 +259,7 @@ export async function circleAct(userId: string, body: Record<string, unknown>) {
 }
 
 /** The person behind a request that does not carry JSON. */
-async function reader(request: Request): Promise<string | Response> {
+export async function reader(request: Request): Promise<string | Response> {
   const actor = await mobileActor(request);
   if (!actor) return mobileErrorReply(request, 401, "Нужен аккаунт");
   try { await assertActive(actor.id); } catch { return mobileErrorReply(request, 403, "Доступ ограничен"); }

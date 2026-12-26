@@ -11,6 +11,9 @@ import { isSiteAsset, documentKind } from "@/lib/files/document-kind";
 import { Monitor } from "lucide-react";
 import { DocumentEditor } from "./document-editor";
 import { SitePreview, type SiteSource } from "./site-preview";
+import { isPage, nativeSite, nativeView, viewable } from "@/lib/native-view";
+import { appHas } from "@/lib/app-bridge";
+import { ViewButton } from "./view-button";
 import { DocPreview } from "@/components/yaronetic/doc-preview";
 import { officeKind } from "@/lib/files/office-preview";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -617,6 +620,35 @@ export function MegaDisk() {
     );
   }
 
+  async function siteFiles(from: string | null, signal: AbortSignal): Promise<SiteSource[]> {
+    const files: SiteSource[] = [];
+    const seen = new Set<string>();
+    async function visit(id: string | null, prefix: string, depth: number) {
+      signal.throwIfAborted();
+      if (depth > 8 || seen.size > 40) throw new Error("Слишком много вложенных папок");
+      if (id && seen.has(id)) return;
+      if (id) seen.add(id);
+      const page = await getMega({ data: { folder: id } });
+      for (const item of page.entries) {
+        if (item.kind === "folder") await visit(item.id, prefix + item.name + "/", depth + 1);
+        else if (isSiteAsset(item.name)) files.push({ path: prefix + item.name, url: href(item.id), mime: item.mime, bytes: item.bytes,
+          read: async () => { const asset = await readSiteAsset({ data: { storage: "mega", id: item.id } }); return Uint8Array.from(atob(asset.data), (c) => c.charCodeAt(0)); } });
+        if (files.length > 300) throw new Error("В папке слишком много файлов для предпросмотра");
+      }
+    }
+    await visit(from, "", 0);
+    return files;
+  }
+  /** In the Android app a site opens in its own viewer, elsewhere over the page. */
+  function showSite(next: { folder: string | null; entry?: string; name: string }) {
+    if (!appHas("viewSite")) { setSite(next); return; }
+    void siteFiles(next.folder, AbortSignal.timeout(30_000)).then((files) => { if (!nativeSite(next.name, next.entry, files)) setSite(next); }, () => setSite(next));
+  }
+  function look(entry: MegaEntry) {
+    if (isPage(entry.name)) showSite({ folder, entry: entry.name, name: entry.name });
+    else if (!nativeView(entry.name, href(entry.id))) setOpen(entry);
+  }
+
   function fileActions(entry: MegaEntry): FileAction[] {
     const rows: FileAction[] = [
       ...(entry.kind === "file" && view?.ready && isMusicFile(entry.name, entry.mime) ? musicActions({ src: href(entry.id), name: entry.name, bytes: entry.bytes }, tx) : []),
@@ -633,7 +665,7 @@ export function MegaDisk() {
         onClick: () => entry.kind === "file" && documentKind(entry.name) ? setDocument(entry) : setEdit(entry),
       },
     ];
-    if(entry.kind === "folder" || /\.html?$/i.test(entry.name)) rows.push({label:tx({ ru: "Предпросмотр сайта", en: "Preview website", kk: "Сайтты алдын ала қарау" }),icon:<Monitor className="size-4"/>,onClick:()=>setSite({folder:entry.kind === "folder"?entry.id:folder,entry:entry.kind === "file"?entry.name:undefined,name:entry.name})});
+    if(entry.kind === "folder" || /\.html?$/i.test(entry.name)) rows.push({label:tx({ ru: "Предпросмотр сайта", en: "Preview website", kk: "Сайтты алдын ала қарау" }),icon:<Monitor className="size-4"/>,onClick:()=>showSite({folder:entry.kind === "folder"?entry.id:folder,entry:entry.kind === "file"?entry.name:undefined,name:entry.name})});
     if(entry.kind === "file" && documentKind(entry.name)) rows.push({label:tx({ ru: "Переименовать", en: "Rename", kk: "Атауын өзгерту" }),icon:<Pencil className="size-4"/>,onClick:()=>setEdit(entry)});
     if (entry.kind === "file") {
       rows.push({
@@ -848,8 +880,9 @@ export function MegaDisk() {
             return (
               <li key={entry.id} data-tile className={`relative rounded-2xl border bg-bg p-1.5 ${chosen ? "border-accent" : "border-transparent"}`}>
                 <FileTile className="[--ft:100%]" name={entry.name} mime={entry.mime} size={entry.bytes} src={kind === "image" && view.ready ? src : null}
-                  onOpen={view.ready ? () => /\.html?$/i.test(entry.name) ? setSite({ folder, entry: entry.name, name: entry.name }) : documentKind(entry.name) ? setDocument(entry) : setOpen(entry) : undefined} />
+                  onOpen={view.ready ? () => isPage(entry.name) ? look(entry) : documentKind(entry.name) ? setDocument(entry) : officeKind(entry.name) ? look(entry) : setOpen(entry) : undefined} />
                 <PickMark picked={chosen} onPick={() => toggle(entry.id)} />
+                {viewable(entry.name) ? <span className="absolute bottom-0 left-0"><ViewButton name={entry.name} disabled={!view.ready} onClick={() => look(entry)} /></span> : null}
                 <span className="absolute right-0 bottom-0">{menu}</span>
               </li>
             );
@@ -869,7 +902,7 @@ export function MegaDisk() {
         <MegaPreview entry={open} src={href(open.id)} busy={busy} onClose={() => setOpen(null)} onDownload={() => void download(open.id, open.name, open.bytes)} />
       ) : null}
       {document ? <DocumentEditor storage="mega" file={document} onClose={()=>setDocument(null)} onSaved={async()=>{setRev(value=>value+1);await load();}}/> : null}
-      {site ? <SitePreview name={site.name} entry={site.entry} onClose={()=>setSite(null)} load={async signal=>{const files:SiteSource[]=[];const seen=new Set<string>();async function visit(id:string|null,prefix:string,depth:number){signal.throwIfAborted();if(depth>8 || seen.size>40)throw new Error("Слишком много вложенных папок");if(id && seen.has(id))return;if(id)seen.add(id);const page=await getMega({data:{folder:id}});for(const item of page.entries){if(item.kind === "folder")await visit(item.id,prefix+item.name+"/",depth+1);else if(isSiteAsset(item.name)) files.push({path:prefix+item.name,url:href(item.id),mime:item.mime,bytes:item.bytes,read:async()=>{const asset=await readSiteAsset({data:{storage:"mega",id:item.id}});return Uint8Array.from(atob(asset.data),c=>c.charCodeAt(0));}});if(files.length>300)throw new Error("В папке слишком много файлов для предпросмотра");}}await visit(site.folder,"",0);return files;}}/> : null}
+      {site ? <SitePreview name={site.name} entry={site.entry} onClose={()=>setSite(null)} load={signal=>siteFiles(site.folder,signal)}/> : null}
       {edit ? (
         <FileEditor
           file={{ id: edit.id, name: edit.name, bytes: edit.bytes, src: href(edit.id) }}

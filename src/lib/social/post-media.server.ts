@@ -115,8 +115,9 @@ async function mediaResponse(request: Request, row: Stored, id: string): Promise
   });
 }
 
-export async function handlePostPublish(request: Request): Promise<Response> {
-  const userId = await requireUser(request);
+/** [known]: who writes, when the caller has already checked it (the API of the app). */
+export async function handlePostPublish(request: Request, known?: string): Promise<Response> {
+  const userId = known ?? await requireUser(request);
   if (userId instanceof Response) return userId;
   let form: FormData;
   try {
@@ -182,8 +183,8 @@ export async function handlePostPublish(request: Request): Promise<Response> {
     try {
       const moderated = await moderateFeedPost(userId, text, prepared.map(({ name, mime }) => ({ name, mime })), request.signal);
       if (moderated) {
-        const active = await requireUser(request);
-        if (active instanceof Response) return active;
+        if (known) await assertActive(known);
+        else { const active = await requireUser(request); if (active instanceof Response) return active; }
       }
     } catch (error) {
       if (error instanceof FeedModerationError) {

@@ -45,6 +45,8 @@ type VvvionApp = {
   openExternal?: (url: string) => boolean;
   /** A document of the site in the viewer of the app (feature "viewFile"). */
   viewFile?: (url: string, name: string) => boolean;
+  /** A page with its neighbours in the same viewer (feature "viewSite"). */
+  viewSite?: (name: string, entry: string, files: { path: string; url: string }[]) => boolean;
   playTrack?: (track: {
     url: string;
     title?: string;
