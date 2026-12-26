@@ -1,0 +1,123 @@
+// CI only, beside the smoke containers: two browsers call each other for real, a photo is edited, the account answers the app.
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdirSync } from "node:fs";
+import { serializeSignedCookie } from "better-call";
+import { chromium } from "playwright";
+import { checkedUrl } from "./browser-guard.mjs";
+
+const base = new URL(checkedUrl(process.argv[2] || "http://127.0.0.1:18080/"));
+assert.ok(["127.0.0.1", "localhost"].includes(base.hostname));
+const COOKIE = "__Host-grok-auth.session_token";
+const ROOM = "3a1c5a52-6f0e-4b0e-9a55-1f3f7f0c2b22";
+const sql = (text) => execFileSync("docker", ["exec", "-i", "smoke-db", "psql", "-v", "ON_ERROR_STOP=1", "-U", "vvvion", "-d", "vvvion", "-AtX"], { input: text, encoding: "utf8" }).trim();
+const step = (name) => console.log(`step ${name}`);
+mkdirSync("/tmp/shots", { recursive: true });
+sql(`insert into "user" (id, name, email, "emailVerified") values ('smoke-k1','Анна','k1@example.test',true), ('smoke-k2','Борис','k2@example.test',true);
+insert into session (id, token, "userId", "expiresAt", "updatedAt") values ('smoke-k1-s','smoke-calls-session-token-00000001','smoke-k1', now() + interval '1 day', now()), ('smoke-k2-s','smoke-calls-session-token-00000002','smoke-k2', now() + interval '1 day', now());
+insert into user_interests (user_id, topics, tone, skipped) values ('smoke-k1','','clear',true), ('smoke-k2','','clear',true);
+insert into friend_links (from_id, to_id, status) values ('smoke-k1','smoke-k2','accepted');
+insert into rooms (id, kind, dm_key, created_by) values ('${ROOM}','dm','smoke-k1:smoke-k2','smoke-k1');
+insert into room_members (room_id, user_id) values ('${ROOM}','smoke-k1'), ('${ROOM}','smoke-k2');`);
+const cookieOf = async (n) => (await serializeSignedCookie(COOKIE, `smoke-calls-session-token-0000000${n}`, "disposable-smoke-test-secret-not-for-production")).split(";")[0];
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined, args: ["--no-sandbox", "--disable-dev-shm-usage", "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", "--autoplay-policy=no-user-gesture-required"] });
+try {
+  const problems = [];
+  const person = async (n) => {
+    const cookie = await cookieOf(n);
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: "ru-RU", serviceWorkers: "block", permissions: ["microphone", "camera"] });
+    await context.addCookies([{ name: COOKIE, value: cookie.slice(COOKIE.length + 1), domain: "127.0.0.1", path: "/", secure: true, httpOnly: true, sameSite: "Lax" }]);
+    const page = await context.newPage();
+    page.setDefaultTimeout(20_000);
+    page.on("pageerror", (error) => problems.push(error.message));
+    await page.goto(new URL(`/?place=chat&room=${ROOM}&lang=ru`, base).href);
+    await page.locator("form[data-circle-thread-composer]").waitFor();
+    return { page, cookie };
+  };
+  const [anna, boris] = await Promise.all([person(1), person(2)]);
+
+  step("a voice call rings and is answered");
+  await anna.page.getByRole("button", { name: "Позвонить", exact: true }).click();
+  await boris.page.getByRole("dialog", { name: /Входящий звонок: Анна/ }).waitFor();
+  await anna.page.getByText("Вызываю").waitFor();
+  await boris.page.screenshot({ path: "/tmp/shots/call-incoming.png" });
+  await boris.page.getByRole("button", { name: "Ответить", exact: true }).click();
+  for (const { page } of [anna, boris]) await page.locator(".cl-mid p").filter({ hasText: /^\d:\d\d$/ }).first().waitFor();
+  const heard = await boris.page.evaluate(async () => {
+    const audio = document.querySelector(".cl audio");
+    const live = new AudioContext();
+    const ear = live.createAnalyser();
+    live.createMediaStreamSource(audio.srcObject).connect(ear);
+    const box = new Float32Array(ear.fftSize);
+    for (let i = 0; i < 60; i++) { await new Promise((go) => setTimeout(go, 100)); ear.getFloatTimeDomainData(box); if (box.some((value) => Math.abs(value) > 0.01)) return true; }
+    return false;
+  });
+  assert.equal(heard, true, "the voice arrives");
+  await anna.page.screenshot({ path: "/tmp/shots/call-voice.png" });
+
+  step("the camera is turned on in the middle of the talk");
+  await anna.page.getByRole("button", { name: "Камера", exact: true }).click();
+  await boris.page.waitForFunction(() => { const film = document.querySelector("video.cl-film"); return film && film.videoWidth > 0 && film.currentTime > 0; });
+  await boris.page.screenshot({ path: "/tmp/shots/call-video.png" });
+  await anna.page.getByRole("button", { name: "Микрофон", exact: true }).click();
+  await anna.page.getByRole("button", { name: "Свернуть звонок" }).click();
+  await anna.page.locator(".cl-pill").waitFor();
+  await anna.page.getByRole("button", { name: "Завершить звонок" }).click();
+  await boris.page.getByText("Звонок завершён").waitFor();
+  await boris.page.locator(".cl").waitFor({ state: "detached" });
+  await boris.page.locator("[data-circle-message]").getByText(/Звонок, \d:\d\d/).waitFor();
+
+  step("a declined call");
+  await boris.page.getByRole("button", { name: "Позвонить", exact: true }).click();
+  await anna.page.getByRole("button", { name: "Отклонить" }).click();
+  await boris.page.getByText("Звонок отклонён").first().waitFor();
+  assert.equal(sql("select count(*) from calls where state <> 'ended'"), "0");
+
+  step("a photo is cut and coloured before it goes");
+  await boris.page.locator(".cl").waitFor({ state: "detached" });
+  const png = await boris.page.evaluate(() => { const canvas = document.createElement("canvas"); canvas.width = 640; canvas.height = 480; const pen = canvas.getContext("2d"); const sky = pen.createLinearGradient(0, 0, 640, 480); sky.addColorStop(0, "#e2612d"); sky.addColorStop(1, "#2d6be2"); pen.fillStyle = sky; pen.fillRect(0, 0, 640, 480); return canvas.toDataURL("image/png").split(",")[1]; });
+  await boris.page.locator("#circle-file").setInputFiles({ name: "photo.png", mimeType: "image/png", buffer: Buffer.from(png, "base64") });
+  await boris.page.getByRole("button", { name: /Обрезать и украсить/ }).click();
+  const editor = boris.page.getByRole("dialog", { name: "Редактор фото" });
+  await editor.locator(".cropper-view-box").waitFor();
+  await editor.getByRole("button", { name: "1:1" }).click();
+  await editor.getByRole("tab", { name: "Эффекты" }).click();
+  await editor.getByRole("button", { name: "Чёрно-белое" }).click();
+  await boris.page.waitForTimeout(400);
+  await boris.page.screenshot({ path: "/tmp/shots/photo-editor.png" });
+  await editor.getByRole("button", { name: "Готово" }).click();
+  await editor.waitFor({ state: "detached" });
+  const seen = await boris.page.evaluate(async () => { const image = document.querySelector("form[data-circle-thread-composer] .ft-box img"); await image.decode(); const canvas = document.createElement("canvas"); canvas.width = image.naturalWidth; canvas.height = image.naturalHeight; const pen = canvas.getContext("2d"); pen.drawImage(image, 0, 0); return [image.naturalWidth, image.naturalHeight, ...pen.getImageData(20, 20, 1, 1).data]; });
+  assert.equal(seen[0], seen[1], "square");
+  assert.ok(seen[2] === seen[3] && seen[3] === seen[4], `grey: ${seen}`);
+
+  step("the app reads and changes the account");
+  const api = async (path, body, expect = 200) => {
+    const raw = body instanceof Uint8Array;
+    const answer = await fetch(new URL(`/api/mobile/v1/${path}`, base), { method: body ? "POST" : "GET", body: raw ? body : body && JSON.stringify(body),
+      headers: { cookie: anna.cookie, origin: "https://vvvion.space", "x-vvvion-app": "1", ...(body ? { "content-type": raw ? "image/jpeg" : "application/json", "idempotency-key": crypto.randomUUID() } : {}) } });
+    const json = await answer.json();
+    assert.equal(answer.status, expect, `${path}: ${JSON.stringify(json)}`);
+    return json;
+  };
+  const account = await api("account");
+  assert.equal(account.person.name, "Анна");
+  assert.equal(account.mail.email, "k1@example.test");
+  assert.equal(account.sessions.filter((item) => item.current).length, 1);
+  assert.ok(account.push && account.facts && account.achievements && account.premium, JSON.stringify(Object.keys(account).filter((key) => account[key] == null)));
+  assert.equal((await api("account", { action: "name", name: "  Анна\u0000 К  " })).name, "Анна К");
+  assert.equal((await api("account", { action: "handle", handle: "anna_k" })).handle, "anna_k");
+  await api("account", { action: "handle", handle: "1" }, 422);
+  assert.equal((await api("account", { action: "facts", country: "Казахстан", city: "Алматы", birthDate: "2000-02-29" })).city, "Алматы");
+  assert.equal((await api("account", { action: "push", preview: true, quietFrom: 1 })).quietFrom, 1);
+  await api("account", { action: "password", current: "wrong-password", next: "another-password" }, 422);
+  const jpeg = Buffer.from(await anna.page.evaluate(() => { const canvas = document.createElement("canvas"); canvas.width = canvas.height = 64; canvas.getContext("2d").fillRect(0, 0, 64, 64); return canvas.toDataURL("image/jpeg").split(",")[1]; }), "base64");
+  assert.match((await api("avatar", new Uint8Array(jpeg))).image, /^\/api\/avatar\/smoke-k1\?v=\d+$/);
+  assert.match((await api("account")).person.image, /^\/api\/avatar\//);
+  assert.deepEqual(problems, []);
+  console.log("Two browsers talked, saw each other, declined a call; a photo was edited; the account answers the app.");
+} catch (error) {
+  let n = 0;
+  for (const context of browser.contexts()) for (const page of context.pages()) await page.screenshot({ path: `/tmp/shots/failed-${n++}.png` }).catch(() => undefined);
+  throw error;
+} finally { await browser.close(); }

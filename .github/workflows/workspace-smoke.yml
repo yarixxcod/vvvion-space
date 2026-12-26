@@ -58,7 +58,7 @@ jobs:
           node scripts/workspace-browser-smoke.mjs http://127.0.0.1:18080 > /tmp/ws.log 2>&1 || { grep -v '^ *at ' /tmp/ws.log | sed 's/\x1b\[[0-9;]*m//g' | grep -v '^ *$' | head -25 | cut -c1-300 | tr '\r\n' '  ' | sed 's/^/::error title=Workspaces::/'; exit 1; }
           node scripts/chat-dictation-browser-smoke.mjs http://127.0.0.1:18080 || { echo "::error::Dictation check failed"; exit 1; }
           failed=0
-          for check in landing circle-files chat-jump voice-themes account-player agent-task; do
+          for check in calls landing circle-files chat-jump voice-themes account-player agent-task; do
             node "scripts/$check-browser-smoke.mjs" http://127.0.0.1:18080 > /tmp/check.log 2>&1 || { tr '\r\n' '  ' < /tmp/check.log | sed 's/\x1b\[[0-9;]*m//g' | cut -c1-900 | sed "s/^/::error title=$check::/"; failed=1; }
           done
           [ "$failed" = 0 ]
@@ -70,3 +70,7 @@ jobs:
           NO_COLOR=1 node scripts/mcp-settings-browser-smoke.mjs > /tmp/mcp.log 2>&1 || { grep -v '^ *at ' /tmp/mcp.log | sed 's/\x1b\[[0-9;]*m//g' | grep -v '^ *$' | head -25 | cut -c1-300 | tr '\r\n' '  ' | sed 's/^/::error title=Files and status::/'; exit 1; }
           cat /tmp/mcp.log
           done
+      - name: Keep the pictures of the calls
+        if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: call-shots, path: /tmp/shots, if-no-files-found: ignore, retention-days: 3 }
