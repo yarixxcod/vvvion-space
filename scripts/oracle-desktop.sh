@@ -4,8 +4,8 @@ set -Eeuo pipefail
 [[ $EUID == 0 && $(hostname -s) == vvvion-amd-micro && $(uname -m) == x86_64 && $# == 0 ]] ||
   { echo 'Запусти на VPS сайта от root, без аргументов.'; exit 1; }
 umask 077
-expected_release=a1119cfe7c52ebbd5806395caad70948c40a3414
-remote=ghcr.io/yarixxcod/vvvion-web@sha256:dc2ddb3f65131b3c3df5aadc25cf0faf6f4200b56e82cb5831c29ff179752a67
+expected_release=040f6954ca0ed4439255776137283bb56e46b403
+remote=ghcr.io/yarixxcod/vvvion-web@sha256:813a310121016c114343ebdf276cae055fd65607357540b0366bdcaf23b50e70
 # Releases this one was built on top of. Anything else is newer or unknown and is never overwritten.
 known=(
   7249b7955c9f109dec1924d235de6158d0b199f8
@@ -31,6 +31,7 @@ known=(
   6f2cb194f2282c7db75039a94b3a3d46521d98be
   3c188096948460bf876296d8c08750e4ba6f176b
   7a246491a4d03a7c35a0947d49ad1bd90a20cba9
+  a1119cfe7c52ebbd5806395caad70948c40a3414
 )
 live_ref() {
   curl --noproxy '*' -fsS --max-time 15 --resolve vvvion.space:443:127.0.0.1 https://vvvion.space/api/health |
