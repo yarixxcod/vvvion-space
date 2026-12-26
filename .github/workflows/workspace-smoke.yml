@@ -3,7 +3,7 @@ name: Workspace smoke
 # The production image with PostgreSQL and a real browser. Publishes nothing.
 on:
   push:
-    branches: [feat/calls-settings, feat/native-feed, feat/move-radio-circles, feat/islands, feat/messenger-native, feat/forge-studio, feat/landing-agent, feat/claude-shell, feat/reliability, feat/voice-polish, feat/files-rates-mcp, feat/arena-crypto-releases, feat/oracle-schedule, feat/app-405, feat/player-auth, feat/agent-tasks, feat/agent-bot, feat/agent-docs, feat/desktop-05]
+    branches: [feat/audit, feat/calls-settings, feat/native-feed, feat/move-radio-circles, feat/islands, feat/messenger-native, feat/forge-studio, feat/landing-agent, feat/claude-shell, feat/reliability, feat/voice-polish, feat/files-rates-mcp, feat/arena-crypto-releases, feat/oracle-schedule, feat/app-405, feat/player-auth, feat/agent-tasks, feat/agent-bot, feat/agent-docs, feat/desktop-05]
 
 permissions:
   contents: write
