@@ -189,9 +189,9 @@ export async function workspaceAction(
     await say(
       token,
       chatId,
-      `Банк VVVion\nБаланс: ${Number(wallet?.balance || 0)} вуб.\n\n${rows.map((r) => `${r.incoming ? "+" : "−"}${r.amount} · ${r.note || "Операция"}`).join("\n") || "Операций пока нет."}\n\nПополнение и переводы открываются в защищённом банке сайта. Там показаны актуальный курс, счёт и подтверждение. Telegram использует тот же кошелёк.`,
+      `Кошелёк VVVion\nБаланс: ${Number(wallet?.balance || 0)} вуб.\n\n${rows.map((r) => `${r.incoming ? "+" : "−"}${r.amount} · ${r.note || "Операция"}`).join("\n") || "Операций пока нет."}\n\nПополнение и переводы открываются в защищённом банке сайта. Там показаны актуальный курс, счёт и подтверждение. Telegram использует тот же кошелёк.`,
       [
-        [{ text: "Пополнить / открыть банк", url: `${SITE}/?place=bank` }],
+        [{ text: "Пополнить / открыть кошелёк", url: `${SITE}/?place=bank` }],
         [{ text: "Ежедневный бонус", data: "go:grant" }],
         BACK,
       ],

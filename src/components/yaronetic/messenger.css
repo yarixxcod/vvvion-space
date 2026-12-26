@@ -63,9 +63,6 @@ html.vv-lowend .ms-glass { background: var(--elev); -webkit-backdrop-filter: non
 .ms-last { font-size: .8125rem; color: var(--muted); }
 .ms-row[data-unread] .ms-last { color: var(--fg); }
 .ms-count { display: grid; flex: none; place-items: center; min-inline-size: 1.25rem; block-size: 1.25rem; padding-inline: .35rem; border-radius: 1rem; background: var(--accent); color: var(--accent-fg); font-size: .6875rem; font-weight: 700; font-variant-numeric: tabular-nums; }
-.ms-me { display: none; flex: none; align-items: center; gap: .65rem; padding: .6rem .6rem .6rem .9rem; border-block-start: 1px solid var(--ms-hair); }
-.ms-me p { font-size: .8125rem; font-weight: 600; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ms-me small { color: var(--ok); font-size: .75rem; }
 .ms-hint { padding: 1.5rem 1rem; text-align: center; font-size: .875rem; color: var(--muted); }
 .ms-hint strong { display: block; margin-block-end: .25rem; color: var(--fg); font-weight: 600; }
 .ms-textbtn { min-block-size: 2.75rem; padding-inline: .75rem; border-radius: .8rem; font-size: .875rem; font-weight: 600; color: var(--accent); }
@@ -111,17 +108,14 @@ html:not([data-paper]) .ms-feed, html[data-paper="plain"] .ms-feed, html[data-pa
 .ms-quote strong { font-weight: 600; color: color-mix(in oklab, var(--accent) 85%, var(--fg)); }
 .ms-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 .ms-text a { color: color-mix(in oklab, var(--accent) 88%, var(--fg)); }
-.ms-meta { display: flex; align-items: center; justify-content: flex-end; gap: .25rem; margin-block-start: .2rem; font-size: .6875rem; line-height: 1; color: var(--muted); font-variant-numeric: tabular-nums; }
-.ms-meta svg { inline-size: 1rem; block-size: .7rem; }
-.ms-meta [data-read] { color: var(--ok); }
 .ms-note { display: inline-flex; align-items: center; gap: .3rem; margin-block-end: .4rem; padding: .18rem .6rem; border: 1px solid var(--ms-edge); border-radius: 1rem; background: linear-gradient(90deg, color-mix(in oklab, var(--accent) 20%, transparent), color-mix(in oklab, var(--ok) 20%, transparent)); font-size: .75rem; font-weight: 600; color: color-mix(in oklab, var(--accent) 85%, var(--fg)); }
 .ms-shots + .ms-text { padding-block-start: .4rem; }
 .ms-shots { display: grid; gap: .35rem; overflow: hidden; border-radius: .85rem; }
 .ms-shots[data-many] { grid-template-columns: 1fr 1fr; inline-size: min(100%, 22rem); }
 .ms-shot { position: relative; display: block; overflow: hidden; border-radius: .7rem; background: var(--ms-soft); }
 .ms-shot img { display: block; inline-size: 100%; block-size: 100%; object-fit: cover; }
-.ms-shots:not([data-many]) .ms-shot { max-inline-size: 20rem; min-inline-size: 9rem; min-block-size: 7rem; max-block-size: 24rem; }
-.ms-shots:not([data-many]) .ms-shot img { max-block-size: 24rem; }
+.ms-shots:not([data-many]) .ms-shot { max-inline-size: 20rem; min-inline-size: 9rem; min-block-size: 7rem; max-block-size: min(24rem, 60vh); }
+.ms-shots:not([data-many]) .ms-shot img { max-block-size: min(24rem, 60vh); }
 .ms-shots[data-many] .ms-shot { block-size: 7.5rem; }
 .ms-shots[data-many] .ms-shot:last-child:nth-child(odd) { grid-column: 1 / -1; block-size: 10rem; }
 .ms-shot > i { position: absolute; inset: 0; display: grid; place-items: center; background: rgb(0 0 0 / .3); }
@@ -213,6 +207,8 @@ html:not([data-paper]) .ms-feed, html[data-paper="plain"] .ms-feed, html[data-pa
 .ms-thing b { font-size: .875rem; font-weight: 600; color: color-mix(in oklab, var(--accent) 85%, var(--fg)); }
 .ms-thing small { margin-block-start: .15rem; font-size: .75rem; color: var(--muted); }
 .ms-pics { display: grid; grid-template-columns: repeat(3, 1fr); gap: .35rem; }
+.ms-pic { position: relative; display: block; block-size: 100%; }
+.ms-pic svg { position: absolute; inset: 0; margin: auto; inline-size: 1.6rem; block-size: 1.6rem; padding: .35rem; border-radius: 50%; background: rgb(0 0 0 / .55); color: #fff; }
 .ms-pics button { aspect-ratio: 1; overflow: hidden; border-radius: .7rem; background: var(--ms-soft); }
 .ms-pics img { inline-size: 100%; block-size: 100%; object-fit: cover; }
 .ms-manage { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-block-start: 1.25rem; padding-block-start: 1rem; border-block-start: 1px solid var(--ms-hair); }
@@ -261,12 +257,30 @@ html.vv-reduce-motion .ms-ghost i { animation: none; }
   .ms-side, .ms-side[data-away] { display: flex; inline-size: 20rem; flex: none; border-inline-end: 1px solid var(--ms-hair); }
   .ms-main { display: flex; }
   .ms-back { display: none; }
-  .ms-me { display: flex; }
-}
-@container ms (min-width: 72rem) {
-  .ms-side { inline-size: 21rem; }
-  .ms-about { position: static; inline-size: 19rem; flex: none; border-inline-start: 1px solid var(--ms-hair); background: none; }
-}
+  }
+@container ms (min-width: 72rem) { .ms-side { inline-size: 21rem; } }
+/* On a computer the panel lies over the chat from its side; only a really wide window has room for both. */
+@media (min-width: 64rem) { .ms-about { inset-inline-start: auto; inline-size: 21rem; border-inline-start: 1px solid var(--ms-hair); box-shadow: var(--shadow); } }
+@media (min-width: 100rem) { .ms-about { position: static; inline-size: 19rem; flex: none; background: none; box-shadow: none; } }
 
 .ms-round { display: grid; justify-items: start; gap: .1rem; }
 .ms-msg[data-mine] .ms-round { justify-items: end; }
+
+/* A bubble goes after the finger; past the mark letting go is an answer. */
+.ms-msg { position: relative; }
+.ms-msg > .ms-hold { transform: translateX(var(--pull, 0)); transition: transform .22s cubic-bezier(.2, .9, .3, 1.2); }
+.ms-msg[data-pull] > .ms-hold { transition: none; }
+.ms-pull { position: absolute; inset-inline-end: .25rem; inset-block-end: .4rem; display: grid; place-items: center; inline-size: 2.1rem; block-size: 2.1rem; border-radius: 50%; background: var(--subtle); color: var(--muted); opacity: 0; transform: scale(.6); transition: opacity .15s, transform .15s; pointer-events: none; }
+.ms-pull svg { inline-size: 1.1rem; block-size: 1.1rem; }
+.ms-msg[data-pull] > .ms-pull { opacity: .8; transform: scale(.85); }
+.ms-msg[data-pull="ready"] > .ms-pull { opacity: 1; transform: none; background: var(--accent); color: var(--accent-fg); }
+@media (prefers-reduced-motion: reduce) { .ms-msg > .ms-hold { transition: none; } }
+.ms-ghosts { display: grid; gap: .3rem; padding: .3rem; }
+.ms-ghosts > span { display: flex; align-items: center; gap: .75rem; padding: .55rem .4rem; }
+.ms-ghosts i { display: block; border-radius: 1rem; background: var(--subtle); animation: ms-breathe 1.4s ease-in-out infinite alternate; }
+.ms-ghosts > span > i { flex: none; inline-size: 2.6rem; block-size: 2.6rem; border-radius: 50%; }
+.ms-ghosts b { display: grid; flex: 1; gap: .45rem; }
+.ms-ghosts b i { block-size: .7rem; inline-size: 45%; }
+.ms-ghosts b i + i { inline-size: 80%; }
+@keyframes ms-breathe { to { opacity: .45; } }
+@media (prefers-reduced-motion: reduce) { .ms-ghosts i { animation: none; } }

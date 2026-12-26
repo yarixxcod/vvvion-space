@@ -98,6 +98,10 @@ export function Games() {
     if (!cap) return tx({ ru: "Тренировка", en: "Practice", kk: "Жаттығу" });
     return tx({ ru: `Сегодня ${view?.perGame[id] ?? 0} из ${cap} вуб`, en: `${view?.perGame[id] ?? 0} of ${cap} Vubli today`, kk: `Бүгін ${view?.perGame[id] ?? 0} / ${cap} вуб` });
   };
+  // Everything the games gave in the last day, not only the rounds: a streak and quests are paid apart.
+  const parts = view ? ([["streak", tx({ ru: "серия", en: "streak", kk: "серия" })], ["quest", tx({ ru: "задания", en: "quests", kk: "тапсырма" })], ["league", tx({ ru: "лига", en: "league", kk: "лига" })]] as const).filter(([id]) => view.perGame[id]) : [];
+  const total = view ? Object.values(view.perGame).reduce<number>((sum, value) => sum + (value ?? 0), 0) : 0;
+  const got = view && total ? tx({ ru: "За 24 часа получено", en: "Received in 24 hours", kk: "24 сағатта алынды" }) + ` ${total}` + (parts.length ? ` (${parts.map(([id, name]) => `${name} ${view.perGame[id]}`).join(", ")})` : "") : "";
   return (
     <div className="h-full overflow-y-auto px-4 py-4" data-games-catalog>
       <div className="mx-auto max-w-5xl">
@@ -115,7 +119,7 @@ export function Games() {
           : <div className="mt-4 h-52 animate-pulse rounded-[1.75rem] bg-subtle motion-reduce:animate-none" aria-hidden />}
         <div className="mt-6 flex items-baseline justify-between gap-3">
           <h3 className="font-serif text-xl tracking-tight">{tx({ ru: "Все игры", en: "All games", kk: "Барлық ойын" })}</h3>
-          {view ? <p className="text-xs text-muted tabular-nums">{tx({ ru: `За 24 часа: ${view.earned} из ${view.cap} вуб`, en: `24 hours: ${view.earned} of ${view.cap} Vubli`, kk: `24 сағатта: ${view.earned} / ${view.cap} вуб` })}</p> : null}
+          {view ? <p className="text-end text-xs leading-relaxed text-muted tabular-nums">{got ? <span className="block">{got}</span> : null}{tx({ ru: `За игры: ${view.earned} из ${view.cap} вуб`, en: `For games: ${view.earned} of ${view.cap} Vubli`, kk: `Ойын үшін: ${view.earned} / ${view.cap} вуб` })}</p> : null}
         </div>
         <div className="mt-3 grid grid-cols-2 gap-3 min-[650px]:grid-cols-3 min-[1120px]:grid-cols-5">
           {CATALOG.map((id, i) => {

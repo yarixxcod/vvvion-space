@@ -328,7 +328,7 @@ export async function uploadVoice(request: Request): Promise<Response> {
   } catch (error) {
     return json(400, { message: error instanceof Error ? error.message : "Не удалось сохранить запись" });
   }
-  if (stored === "full") return json(409, { message: "На диске нет места. В банке можно докупить ещё 100 МБ." });
+  if (stored === "full") return json(409, { message: "На диске нет места. В кошельке можно докупить ещё 100 МБ." });
   return json(200, { url: stored, name: cleanName(file.name, `voice.${ext}`), mime: storedMime, bytes: bytes.length });
 }
 

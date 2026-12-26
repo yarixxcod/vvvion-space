@@ -18,3 +18,18 @@ html.vv-reduce-motion .ar-reward { animation: none; }
 .ar-bar i { display: block; block-size: 100%; border-radius: inherit; background: var(--accent); }
 .ar-leader { display: grid; grid-template-columns: 1.75rem auto 1fr auto; align-items: center; gap: .65rem; min-block-size: 3rem; padding-inline: .5rem; border-radius: 1rem; font-size: .875rem; }
 .ar-leader[data-me] { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.ar-aim { height: .4rem; margin-block-end: .75rem; border-radius: 1rem; background: var(--subtle); overflow: hidden; }
+.ar-aim i { display: block; height: 100%; border-radius: inherit; background: var(--accent); transition: inline-size .3s; }
+/* Before the start the board is only a sample: the real one opens after the button. */
+[data-veiled] > :not(.ar-cover) { filter: blur(7px); }
+/* The stall: orders above the table on a phone, beside it on a wide screen. The table is never taller than the window. */
+.stall { display: flex; flex-direction: column; margin-block-start: .5rem; }
+.stall-orders { display: flex; flex: none; gap: .5rem; overflow-x: auto; padding: 0 .75rem .25rem; }
+.stall-table { flex: 1; min-height: 0; overflow-y: auto; padding: .5rem .75rem; }
+.stall-grid { width: 100%; max-width: 26.25rem; }
+@media (min-width: 1024px) {
+  .stall { flex-direction: row-reverse; justify-content: center; gap: 1.25rem; padding-inline: 1.5rem; }
+  .stall-orders { flex-direction: column; width: 15rem; padding: .5rem 0; overflow: hidden auto; }
+  .stall-table { flex: 0 1 28rem; }
+  .stall-grid { max-width: min(26.25rem, 62vh); }
+}

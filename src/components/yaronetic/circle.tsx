@@ -3,9 +3,10 @@ import { sectionIcons } from "./section-icons";
 import { PageLoader } from "./page-loader";
 import { SectionBoundary } from "@/components/yaronetic/section-unavailable";
 import { useSectionScroll } from "@/lib/section-scroll";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { Link } from "@tanstack/react-router";
 import { createPortal } from "react-dom";
-import { ChevronLeft, MoreHorizontal, Search, Shield } from "lucide-react";
+import { ChevronLeft, Clapperboard, CodeXml, MoreHorizontal, Search, Shapes, Shield } from "lucide-react";
 import { useReducedMotion } from "motion/react";
 import { AuthForm } from "@/components/yaronetic/auth-form";
 import { Bank } from "@/components/yaronetic/bank";
@@ -336,7 +337,8 @@ function Home({
   const inService = tab === "services" && (nested || Boolean(serviceView(svc)));
   const moreLabel = tx({ ru: "Ещё", en: "More", kk: "Тағы" });
   const mainTabs: CircleTab[] = ["chat", "feed", "play", "services"];
-  const moreTabs: CircleTab[] = admin ? ["disk", "bank", "shop", "apps", "admin"] : ["disk", "bank", "shop", "apps"];
+  const moreTabs: CircleTab[] = ["disk", "bank", "shop", "apps"];
+  const groups = { ai: tx({ ru: "ИИ", en: "AI", kk: "ЖИ" }), people: tx({ ru: "Люди", en: "People", kk: "Адамдар" }), tools: tx({ ru: "Досуг и инструменты", en: "Leisure and tools", kk: "Демалыс пен құралдар" }) };
 
   useNativeBars({ tabs: inService || inThread ? "" : "circle", tab, title, head: !inThread, back: inService ? "service" : onClose ? "home" : "", unread, admin, over: true });
   useNativeAct(useCallback((name: NativeAct, value: string) => {
@@ -360,16 +362,19 @@ function Home({
       <nav className="hidden w-52 shrink-0 flex-col border-r border-line bg-elev lg:flex xl:w-60" aria-label={ui(lang, "circle")} data-site-nav="sections" data-tour="sections-nav">
         <div className="p-3">
           {onClose ? <ToChat onClick={onClose} wide /> : null}
+          <RailLabel>{groups.ai}</RailLabel>
+          <WorkLinks className="flex h-9 items-center gap-2 rounded-xl px-3 text-sm text-muted hover:bg-subtle" iconClass="size-4" />
         </div>
         <div role="tablist" aria-orientation="vertical" aria-label={ui(lang, "circle")} className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-2"
-          onKeyDown={(event) => onTabKey(event, admin ? [...order, "admin"] : order, tab, (id) => pick(id, true), true)}>
-          {order.map((id) => (
-            <RailTab key={id} id={id} active={tab === id} label={ui(lang, id === "chat" ? "messages" : id)} unread={id === "chat" ? unread : 0} onClick={() => pick(id, true)} />
-          ))}
-          {admin ? <RailTab id="admin" active={tab === "admin"} label={ui(lang, "admin")} onClick={() => pick("admin", true)} /> : null}
+          onKeyDown={(event) => onTabKey(event, order, tab, (id) => pick(id, true), true)}>
+          {order.map((id) => <Fragment key={id}>
+            {id === "chat" ? <RailLabel>{groups.people}</RailLabel> : id === "play" ? <RailLabel>{groups.tools}</RailLabel> : null}
+            <RailTab id={id} active={tab === id} label={ui(lang, id === "chat" ? "messages" : id)} unread={id === "chat" ? unread : 0} onClick={() => pick(id, true)} />
+          </Fragment>)}
         </div>
-        <div className="p-3">
+        <div className="flex items-center gap-2 p-3">
           <UserButton compact onTheme={onTheme ? () => onTheme(theme === "dark" ? "light" : "dark") : undefined} theme={theme} />
+          {admin ? <button type="button" className="press inline-flex min-h-11 flex-1 items-center gap-2 rounded-xl px-3 text-sm text-muted hover:bg-subtle" aria-current={tab === "admin" ? "page" : undefined} onClick={() => pick("admin", true)}><Shield className="size-4" aria-hidden="true" />{ui(lang, "admin")}</button> : null}
         </div>
       </nav>
       <div className="circle-column relative flex min-w-0 flex-1 flex-col" data-nav={inService || inThread ? undefined : ""}>
@@ -392,16 +397,11 @@ function Home({
             className="press isle">
             <Search aria-hidden="true" />
           </button> : null}
-          {admin ? (
-            <button type="button" className="press isle isle--text isle--wide" onClick={() => pick("admin", true)}>
-              {ui(lang, "admin")}
-            </button>
-          ) : null}
           <span className="isle--face isle--narrow">
             <UserButton compact onTheme={onTheme ? () => onTheme(theme === "dark" ? "light" : "dark") : undefined} theme={theme} />
           </span>
         </header>
-        <div ref={tabsRef} role="tablist" aria-label={ui(lang, "circle")} data-site-nav="sections" data-tour="sections-nav" className={cn("snap-row hidden shrink-0 gap-1 px-3 py-2 lg:hidden", !inThread && "md:flex")} onKeyDown={(event) => onTabKey(event, admin ? [...order, "admin"] : order, tab, (id) => pick(id, true))}>
+        <div ref={tabsRef} role="tablist" aria-label={ui(lang, "circle")} data-site-nav="sections" data-tour="sections-nav" className={cn("snap-row hidden shrink-0 gap-1 px-3 py-2 lg:hidden", !inThread && "md:flex")} onKeyDown={(event) => onTabKey(event, order, tab, (id) => pick(id, true))}>
           {order.map((id) => (
             <TabButton key={id} tour={`place-${id}`} active={tab === id} onClick={() => { if (tab === id) scrollTop(); else pick(id, true); }}>
               <TabIcon id={id} />
@@ -409,12 +409,6 @@ function Home({
               {id === "chat" ? <UnreadBadge count={unread} /> : null}
             </TabButton>
           ))}
-          {admin ? (
-            <TabButton active={tab === "admin"} onClick={() => pick("admin", true)}>
-              <Shield className="size-3.5" aria-hidden="true" />
-              {ui(lang, "admin")}
-            </TabButton>
-          ) : null}
         </div>
         <SectionSwipe tabs={order} active={order.includes(tab) ? tab : "chat"} paused={inService || inThread} onChange={(id) => pick(id, true)}>
           <div ref={paneRef} id="circle-panel" role="tabpanel" aria-label={title} data-circle-pane className={cn("mx-auto flex h-full min-h-0 w-full flex-col pb-[var(--player-dock,0px)]", column)}>
@@ -468,7 +462,7 @@ function Home({
           <button
             type="button"
             className="circle-nav-item"
-            aria-current={moreTabs.includes(tab) ? "page" : undefined}
+            aria-current={moreTabs.includes(tab) || tab === "admin" ? "page" : undefined}
             data-tour="place-more"
             aria-expanded={more}
             onClick={() => {
@@ -484,12 +478,18 @@ function Home({
         </nav>
       </div>
       {more ? <MoreSheet guided={guidedMore} title={moreLabel} onClose={() => setMore(false)}>
+        {guidedMore ? null : <p className="px-3 pb-1 text-xs text-muted">{groups.tools}</p>}
         {moreTabs.map((id) => (
           <button key={id} type="button" data-tour={`place-${id}`} className="press flex min-h-12 w-full items-center gap-2 rounded-2xl px-3 text-left text-base" onClick={() => { setMore(false); pick(id, true); }}>
             <TabIcon id={id} />
-            {ui(lang, id === "admin" ? "admin" : id)}
+            {ui(lang, id)}
           </button>
         ))}
+        {guidedMore ? null : <>
+          <p className="mt-2 px-3 pb-1 text-xs text-muted">{groups.ai}</p>
+          <WorkLinks className="press flex min-h-12 w-full items-center gap-2 rounded-2xl px-3 text-base" iconClass="size-4" />
+          {admin ? <button type="button" className="press mt-2 flex min-h-12 w-full items-center gap-2 rounded-2xl px-3 text-left text-base" onClick={() => { setMore(false); pick("admin", true); }}><Shield className="size-4" aria-hidden="true" />{ui(lang, "admin")}</button> : null}
+        </>}
       </MoreSheet> : null}
       {keys ? <MoreSheet title={tx({ ru: "Клавиши", en: "Keyboard shortcuts", kk: "Перне тіркесімдері" })} onClose={() => setKeys(false)}>
         <p className="px-3 py-2 text-sm text-muted">{tx({ ru: "Esc: закрыть окно. [ ]: раздел. g, затем m f p s d b h a: перейти. /: поиск. n: новая запись. j k: записи.", en: "Esc: close the dialog. [ ]: switch tabs. g then m f p s d b h a: go to a tab. /: search. n: new post. j k: browse posts.", kk: "Esc: терезені жабу. [ ]: бөлім ауыстыру. g, содан кейін m f p s d b h a: бөлімге өту. /: іздеу. n: жаңа жазба. j k: жазбаларды қарау." })}</p>
@@ -511,6 +511,18 @@ function UnreadBadge({ count, className }: { count: number; className?: string }
     aria-label={tx({ ru: "Непрочитанных", en: "Unread", kk: "Оқылмаған" }) + ": " + count}
   >{count > 99 ? "99+" : count}</span>;
 }
+
+function RailLabel({ children }: { children: ReactNode }) {
+  return <p role="presentation" className="px-3 pt-3 pb-1 text-xs font-medium text-faint first:pt-0">{children}</p>;
+}
+
+/** The work places of the AI: the chat itself has its own button. */
+function WorkLinks({ className, iconClass }: { className: string; iconClass: string }) {
+  const lang = useLang();
+  return <>{([["/forge", CodeXml, "Forge"], ["/studio", Clapperboard, "Studio"], ["/artifacts", Shapes, WORK[lang]]] as const).map(([to, Icon, label]) =>
+    <Link key={to} to={to as "/"} search={lang === "ru" ? {} : { lang }} className={className}><Icon className={iconClass} aria-hidden="true" />{label}</Link>)}</>;
+}
+const WORK = { ru: "Артефакты", en: "Artifacts", kk: "Артефактілер" };
 
 function RailTab({ id, active, label, unread = 0, onClick }: { id: CircleTab; active: boolean; label: string; unread?: number; onClick: () => void }) {
   return (

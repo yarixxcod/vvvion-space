@@ -6,7 +6,7 @@ import { takeLeaguePrize, type ArenaView, type Leader } from "@/lib/games/arena.
 import { DAILY_GOALS, DAILY_TRIES, LEAGUE_MIN_PLAYERS, LEAGUE_PAYS, STREAK_PAYS, type QuestId } from "@/lib/games/rewards";
 import { haptic } from "@/lib/haptic";
 import { useLang, useTx } from "@/lib/lang";
-import { uiLocale } from "@/lib/ui-format";
+import { leaguePoints, uiLocale } from "@/lib/ui-format";
 import { cn } from "@/lib/utils";
 import { GAME_TEXT } from "./arena-text";
 import { VubleIcon } from "./vuble-coin";
@@ -60,7 +60,7 @@ export function ArenaHall({ view, onView, onPlay }: { view: ArenaView; onView: (
         </div>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
           <button type="button" className="press ar-go inline-flex items-center gap-1" disabled={!view.triesLeft} onClick={onPlay}>{view.triesLeft ? tx({ ru: "Играть", en: "Play", kk: "Ойнау" }) : tx({ ru: "До завтра", en: "Until tomorrow", kk: "Ертеңге дейін" })}{view.triesLeft ? <ChevronRight className="size-4" aria-hidden /> : null}</button>
-          <p className="text-sm">{tx({ ru: "Попытки", en: "Tries", kk: "Әрекет" })}: <b>{view.triesLeft}</b> / {DAILY_TRIES}<span className="block opacity-85">{view.best === null ? <>{tx({ ru: "Цель", en: "Goal", kk: "Мақсат" })}: {n(DAILY_GOALS[view.game])}</> : <>{tx({ ru: "Ваш рекорд", en: "Your best", kk: "Рекордыңыз" })}: <b>{n(view.best)}</b> · {view.points} {tx({ ru: "очков лиги", en: "league points", kk: "лига ұпайы" })}</>}</span></p>
+          <p className="text-sm">{tx({ ru: "Попытки", en: "Tries", kk: "Әрекет" })}: <b>{view.triesLeft}</b> / {DAILY_TRIES}<span className="block opacity-85">{view.best === null ? <>{tx({ ru: "Цель", en: "Goal", kk: "Мақсат" })}: {n(DAILY_GOALS[view.game])}</> : <>{tx({ ru: "Ваш рекорд", en: "Your best", kk: "Рекордыңыз" })}: <b>{n(view.best)}</b> · {leaguePoints(view.points, lang)}</>}</span></p>
         </div>
       </section>
 
@@ -88,6 +88,7 @@ export function ArenaHall({ view, onView, onPlay }: { view: ArenaView; onView: (
           <div className="flex rounded-xl bg-subtle p-1 text-xs">{(["today", "week"] as const).map((key) => <button key={key} type="button" aria-pressed={table === key} className={cn("press min-h-9 rounded-lg px-3", table === key ? "bg-elev font-semibold shadow-sm" : "text-muted")} onClick={() => setTable(key)}>{key === "today" ? tx({ ru: "Сегодня", en: "Today", kk: "Бүгін" }) : tx({ ru: "Неделя", en: "Week", kk: "Апта" })}</button>)}</div>
         </div>
         {view.prize ? <div className="mt-3 flex flex-wrap items-center gap-3 rounded-2xl bg-accent/12 p-3 text-sm"><span className="flex-1">{tx({ ru: `Прошлая неделя: ${view.prize.place} место. Приз ${view.prize.amount} вублей.`, en: `Last week: place ${view.prize.place}. Your prize is ${view.prize.amount} Vubli.`, kk: `Өткен апта: ${view.prize.place}-орын. Жүлде ${view.prize.amount} вубль.` })}</span><button type="button" disabled={busy} className="press min-h-11 rounded-xl bg-accent px-4 font-semibold text-accent-fg disabled:opacity-50" onClick={() => void take()}>{tx({ ru: "Забрать", en: "Take it", kk: "Алу" })}</button></div> : null}
+        <p className="mt-3 flex justify-between px-1 text-xs text-muted"><span>{tx({ ru: "Игрок", en: "Player", kk: "Ойыншы" })}</span><span>{table === "today" ? tx({ ru: "Счёт забега", en: "Run score", kk: "Жарыс есебі" }) : tx({ ru: "Очки лиги", en: "League points", kk: "Лига ұпайы" })}</span></p>
         <Table rows={view[table]} n={n} />
         <p className="mt-3 text-xs leading-relaxed text-muted">{tx({
           ru: `Очки забегов складываются за неделю, до итогов ${left(view.weekEndsAt)}. Призы: ${LEAGUE_PAYS.slice(0, 3).join(", ")} вублей, места 4–10 — по ${LEAGUE_PAYS[3]}. Нужно хотя бы ${LEAGUE_MIN_PLAYERS} участника.`,

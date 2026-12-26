@@ -1,6 +1,6 @@
 import { randomInt, randomUUID } from "node:crypto";
 import { credit, lockWallet, type GameSql } from "./payout.ts";
-import { DAILY_GAMES, DAILY_TRIES, DAY_CAP, dailyPoints, dayKey, dayNumber, extendStreak, LEAGUE_MIN_PLAYERS, leaguePay, liveStreak, PRIZES, QUESTS, runPrize, shiftDay, streakPay, weekStart, type DailyGame, type QuestId, type Streak } from "./rewards.ts";
+import { DAILY_GAMES, DAILY_TRIES, DAY_CAP, dailyPoints, dayKey, dayNumber, extendStreak, LEAGUE_MIN_PLAYERS, leaguePay, liveStreak, PRIZES, QUEST_MIN, QUESTS, runPrize, shiftDay, streakPay, weekStart, type DailyGame, type QuestId, type Streak } from "./rewards.ts";
 import { replayRun, type RunGame } from "./run.ts";
 
 const NOTES: Record<RunGame, string> = { snake: "Змейка", mine: "Сапёр", tiles: "2048", garden: "Звёздный сад", blocks: "Орбитальные блоки", slide: "Пятнашки" };
@@ -58,8 +58,8 @@ async function readStreak(sql: GameSql, userId: string): Promise<Streak> {
 async function questState(sql: GameSql, userId: string, day: string) {
   const [row] = await sql.query<{ runs: number; games: number; points: number }>(
     `select count(*) filter (where day = $2::date)::int as runs, count(distinct game)::int as games, coalesce(max(points) filter (where day = $2::date), 0)::int as points
-     from game_runs where user_id = $1 and finished_at >= $2::date::timestamp at time zone 'UTC' and finished_at < ($2::date + 1)::timestamp at time zone 'UTC' and score > 0`,
-    [userId, day],
+     from game_runs where user_id = $1 and finished_at >= $2::date::timestamp at time zone 'UTC' and finished_at < ($2::date + 1)::timestamp at time zone 'UTC' and score >= coalesce(($3::jsonb ->> game)::int, 1)`,
+    [userId, day, JSON.stringify(QUEST_MIN)],
   );
   const now: Record<QuestId, number> = { daily: Number(row?.runs ?? 0), variety: Number(row?.games ?? 0), points: Number(row?.points ?? 0) };
   return QUESTS.map((quest) => ({ ...quest, now: Math.min(quest.goal, now[quest.id]), done: now[quest.id] >= quest.goal }));

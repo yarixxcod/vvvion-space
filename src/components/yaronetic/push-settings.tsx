@@ -393,7 +393,7 @@ function AndroidPushSettingsCard() {
     },
     {
       key: "money", icon: WalletCards,
-      label: tx({ ru: "Вубли и платежи", en: "Vubles and payments", kk: "Вубли және төлемдер" }),
+      label: tx({ ru: "Вубли и платежи", en: "Vubli and payments", kk: "Вубли және төлемдер" }),
       hint: tx({ ru: "Переводы и покупки", en: "Transfers and purchases", kk: "Аударымдар мен сатып алулар" }),
     },
     {

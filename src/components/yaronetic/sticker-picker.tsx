@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Plus, Search, X } from "lucide-react";
+import { Clock, Plus, Search, X } from "lucide-react";
 import { NewPack, OwnPack, useStickerPacks } from "./sticker-packs";
 import {
   STICKER_PACKS,
@@ -116,25 +116,28 @@ export function StickerPicker({
           </button>
         ) : null}
       </div>
-      <div className="mt-2 flex gap-1 overflow-x-auto" role="group" aria-label="Наборы стикеров">
+      <div className="mt-2 flex gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="group" aria-label="Наборы стикеров">
         {ai ? null : <button type="button" aria-pressed={pack === "new" && !query} aria-label="Новый набор стикеров" title="Новый набор стикеров"
           className={`press grid min-h-11 min-w-11 shrink-0 sticky left-0 z-10 place-items-center rounded-full ${pack === "new" && !query ? "bg-accent text-accent-fg" : "bg-subtle text-fg"}`}
           onClick={() => { setPack("new"); setQuery(""); }}><Plus className="size-4" aria-hidden /></button>}
-        {[{ id: "recent", label: "Недавние" }, ...(own ?? []).map((item) => ({ id: item.id, label: item.title })), ...STICKER_PACKS].map((p) => (
+        {[{ id: "recent", label: "Недавние", face: "" }, ...(own ?? []).map((item) => ({ id: item.id, label: item.title, face: item.items[0]?.code ?? "" })), ...STICKER_PACKS.map((item) => ({ id: item.id as string, label: item.label, face: item.codes[0] ?? "" }))].map((p) => (
           <button
             key={p.id}
             type="button"
             aria-pressed={pack === p.id && !query}
-            className={`press min-h-11 shrink-0 rounded-full px-3 text-xs ${pack === p.id && !query ? "bg-accent text-accent-fg" : "text-muted"}`}
+            aria-label={p.label}
+            title={p.label}
+            className={`press grid size-11 shrink-0 place-items-center rounded-2xl ${pack === p.id && !query ? "bg-accent text-accent-fg" : "text-muted"}`}
             onClick={() => {
               setPack(p.id);
               setQuery("");
             }}
           >
-            {p.label}
+            {p.id === "recent" ? <Clock className="size-5" aria-hidden /> : p.face ? <StickerImage code={p.face} className="pointer-events-none size-8" /> : <span className="truncate px-1 text-xs">{p.label.slice(0, 2)}</span>}
           </button>
         ))}
       </div>
+      {!query && pack !== "new" ? <p className="px-2 pt-1.5 text-xs text-muted">{pack === "recent" ? "Недавние" : mine?.title ?? STICKER_PACKS.find((item) => item.id === pack)?.label}</p> : null}
       {pack === "winter" && !query && ai ? <p className="px-2 pt-2 text-xs leading-relaxed text-muted">ИИ использует этот набор с 15 декабря по 10 января. В другое время — только по вашей просьбе. Вы можете отправлять его круглый год.</p> : null}
       {pack === "new" && !query ? <NewPack onMade={(next) => { put(next); setPack(next.id); }} /> : mine && !query ? (
         <OwnPack key={mine.id} pack={mine} disabled={disabled} onPack={put} onGone={() => { put(mine, true); setPack("recent"); }}

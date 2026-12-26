@@ -7,7 +7,7 @@ import { haptic } from "@/lib/haptic";
 import { useLang, useTx } from "@/lib/lang";
 import { isNetworkError } from "@/lib/load-error";
 import { localizeKnownUiError } from "@/lib/public-ui-error";
-import { uiLocale } from "@/lib/ui-format";
+import { leaguePoints, uiLocale } from "@/lib/ui-format";
 import { BlocksBoard, GardenBoard, MineBoard, SlideBoard, SnakeBoard, TilesBoard, type BoardProps } from "./arena-boards";
 import { GAME_TEXT } from "./arena-text";
 import { Spinner } from "./spinner";
@@ -112,11 +112,12 @@ export function ArenaGame({ game, daily = false, triesLeft = DAILY_TRIES, onBack
             <p className="text-sm text-muted">{tx(text.unit)}<b className="block font-serif text-3xl leading-none font-normal tracking-tight text-fg tabular-nums" data-arena-score>{n(score)}</b></p>
             {live && id.current && aim ? <p className="text-right text-xs text-muted">{game === "mine" || game === "slide" ? tx({ ru: "За победу", en: "For a win", kk: "Жеңіс үшін" }) : <>{tx({ ru: "До награды", en: "To the prize", kk: "Сыйақыға дейін" })}: {n(aim.score - score)}</>}<span className="mt-0.5 flex items-center justify-end gap-1 font-semibold text-fg"><VubleIcon className="size-3.5 text-accent" />+{aim.pay}</span></p> : null}
           </div>
-          <div className="relative">
+          {live && id.current && aim && game !== "mine" && game !== "slide" ? <div className="ar-aim" role="progressbar" aria-label={tx({ ru: "До награды", en: "To the prize", kk: "Сыйақыға дейін" })} aria-valuemin={0} aria-valuemax={aim.score} aria-valuenow={score}><i style={{ inlineSize: `${Math.min(100, (score / aim.score) * 100)}%` }} /></div> : null}
+          <div className="relative" data-veiled={now === "ready" || now === "opening" || undefined}>
             <Board state={run.current.state} live={live} play={play} />
             {now === "ready" || now === "opening" ? (
               <div className="ar-cover">
-                <p className="max-w-[17rem] text-sm leading-relaxed">{tx(text.help)}</p>
+                <p className="max-w-[17rem] text-sm leading-relaxed">{tx(text.help)}{game === "garden" ? " " + tx({ ru: "Первой награды обычно хватает к 8–10 ходу.", en: "The first prize usually comes by move 8–10.", kk: "Алғашқы сыйақы әдетте 8–10 жүріске дейін келеді." }) : ""}</p>
                 <button type="button" disabled={now === "opening" || (daily && !tries)} onClick={() => void start()} className="press inline-flex min-h-12 items-center gap-2 rounded-2xl bg-accent px-6 font-semibold text-accent-fg disabled:opacity-50">
                   {now === "opening" ? <Spinner /> : null}{daily && !tries ? tx({ ru: "Новый забег завтра", en: "A new run tomorrow", kk: "Жаңа жарыс ертең" }) : tx({ ru: "Начать", en: "Start", kk: "Бастау" })}
                 </button>
@@ -144,12 +145,13 @@ export function ArenaGame({ game, daily = false, triesLeft = DAILY_TRIES, onBack
 
 function Rewards({ result }: { result: RunResult }) {
   const tx = useTx();
+  const lang = useLang();
   const label = (item: Reward) => item.kind === "run" ? tx({ ru: "за раунд", en: "for the round", kk: "кезең үшін" })
     : item.kind === "streak" ? tx({ ru: `серия: ${result.view.streak.days} дн.`, en: `${result.view.streak.days}-day streak`, kk: `қатарынан ${result.view.streak.days} күн` })
     : tx({ ru: "задание дня", en: "daily quest", kk: "күн тапсырмасы" });
   const place = result.view.today.find((row) => row.me)?.place;
   return <>
-    {result.points !== null ? <p className="mt-1 text-sm text-muted">{tx({ ru: "Очки лиги", en: "League points", kk: "Лига ұпайы" })}: <b className="text-fg">{result.points}</b>{place ? <> · {tx({ ru: "место сегодня", en: "place today", kk: "бүгінгі орын" })}: <b className="text-fg">{place}</b></> : null}</p> : null}
+    {result.points !== null ? <p className="mt-1 text-sm text-muted"><b className="text-fg">{leaguePoints(result.points, lang)}</b>{place ? <> · {tx({ ru: "место сегодня", en: "place today", kk: "бүгінгі орын" })}: <b className="text-fg">{place}</b></> : null}</p> : null}
     {result.rewards.length ? <ul className="mt-3 grid gap-2">{result.rewards.map((item, i) => {
       const Icon = item.kind === "streak" ? Flame : item.kind === "quest" ? Gift : item.kind === "league" ? Trophy : Sparkles;
       return <li key={i} className="ar-reward" style={{ animationDelay: `${i * 90}ms` }}><Icon className="size-4 text-accent" aria-hidden /><span className="flex-1 text-left">{label(item)}</span><b className="flex items-center gap-1 tabular-nums"><VubleIcon className="size-4 text-accent" />+{item.amount}</b></li>;

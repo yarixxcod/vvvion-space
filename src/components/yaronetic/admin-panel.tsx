@@ -5,7 +5,7 @@ import { isServiceModel, servicePurpose, serviceModelName, type ServicePurpose }
 import { MAX_MODEL_PROVIDERS } from "@/lib/ai/model-access";
 import { ProviderStats } from "./provider-stats";
 import { useEffect, useRef, useState } from "react";
-import { Archive, BarChart3, Coins, Crown, FileText, LayoutGrid, Lock, MoreHorizontal, Trash2, Terminal, ShieldCheck, Cpu, Image, Key, LifeBuoy, Mic, Send, Server, Smartphone, Tag, Users, type LucideIcon } from "lucide-react";
+import { Archive, BarChart3, Coins, Crown, FileText, LayoutGrid, Lock, MoreHorizontal, Trash2, Terminal, ShieldCheck, Cpu, Image, Key, LifeBuoy, Mic, Send, Server, Smartphone, Tag, Users, type LucideIcon, Clapperboard, Wrench, Bot, Globe, HardDrive, PhoneCall } from "lucide-react";
 import { toast } from "sonner";
 import { HoldSheet } from "./hold-sheet";
 import { adminOverview, type AdminOverview } from "@/lib/social/admin-overview";
@@ -65,28 +65,36 @@ import {
 
 const MODEL_RE = /^[A-Za-z0-9._:/-]+$/;
 const TABS: { id: TabId; label: string; icon: LucideIcon }[] = [
-  { id: "people", label: "Участники", icon: Users },
-  { id: "legal", label: "Документы", icon: FileText },
-  { id: "agent", label: "VVVion Agent", icon: ShieldCheck },
-  { id: "prompt", label: "Системный промпт", icon: Terminal },
-  { id: "telegram", label: "Telegram", icon: Send },
-  { id: "models", label: "Модели", icon: Cpu },
-  { id: "images", label: "Картинки", icon: Image },
-  { id: "service", label: "Служебное", icon: Mic },
-  { id: "desk", label: "Поддержка", icon: LifeBuoy },
   { id: "stats", label: "Статистика", icon: BarChart3 },
-  { id: "servers", label: "Серверы", icon: Server },
-  { id: "release", label: "Обновление", icon: Smartphone },
-  { id: "prices", label: "Цены", icon: Tag },
+  { id: "people", label: "Участники", icon: Users },
+  { id: "desk", label: "Поддержка", icon: LifeBuoy },
+  { id: "watch", label: "Модерация и журнал", icon: ShieldCheck },
+  { id: "agent", label: "Рассылки", icon: Send },
+  { id: "models", label: "Модели чата", icon: Cpu },
+  { id: "images", label: "Картинки", icon: Image },
+  { id: "service", label: "Голос и распознавание", icon: Mic },
+  { id: "studio", label: "Studio", icon: Clapperboard },
+  { id: "prompt", label: "Системный промпт", icon: Terminal },
+  { id: "inner", label: "Служебные модели", icon: Wrench },
   { id: "api", label: "API", icon: Key },
+  { id: "prices", label: "Цены", icon: Tag },
+  { id: "legal", label: "Документы", icon: FileText },
+  { id: "release", label: "Версии приложений", icon: Smartphone },
+  { id: "telegram", label: "Telegram-бот", icon: Bot },
+  { id: "servers", label: "Серверы", icon: Server },
+  { id: "vpn", label: "VPN (Connect)", icon: Globe },
+  { id: "mega", label: "Мегадиск", icon: HardDrive },
+  { id: "calls", label: "Сервер звонков", icon: PhoneCall },
   { id: "backup", label: "Бэкап", icon: Archive },
 ];
-/** Fifteen sections by meaning: four groups on top, the sections of the open one below. */
+/** Sections by meaning: the groups on top, the sections of the open one below. */
 const GROUPS: { id: string; label: string; tabs: TabId[] }[] = [
-  { id: "people", label: "Люди", tabs: ["people", "desk"] },
-  { id: "ai", label: "ИИ и цены", tabs: ["models", "images", "prompt", "agent", "service", "prices"] },
-  { id: "stats", label: "Сводка", tabs: ["stats"] },
-  { id: "system", label: "Система", tabs: ["servers", "telegram", "api", "release", "backup", "legal"] },
+  { id: "overview", label: "Обзор", tabs: ["stats"] },
+  { id: "people", label: "Люди", tabs: ["people", "desk", "watch", "agent"] },
+  { id: "ai", label: "ИИ", tabs: ["models", "images", "service", "studio", "prompt", "inner", "api"] },
+  { id: "money", label: "Вубли", tabs: ["prices"] },
+  { id: "site", label: "Сайт и приложения", tabs: ["legal", "release", "telegram"] },
+  { id: "system", label: "Система", tabs: ["servers", "vpn", "mega", "calls", "backup"] },
 ];
 const tabOf = (id: TabId) => TABS.find((item) => item.id === id)!;
 
@@ -272,10 +280,10 @@ export function AdminPanel() {
   const tx = useTx();
   const navigate = useNavigate();
   const selectedByUrl = useSearch({ strict: false, select: (search) => search.adminTab });
-  const [lastTab, setLastTab] = useState<TabId>("people");
+  const [lastTab, setLastTab] = useState<TabId>("stats");
   const tab = selectedByUrl ?? lastTab;
   const scroll = useRef<HTMLDivElement>(null);
-  const models = useCatalogLoad(tab === "models" || tab === "service", listAdminModels);
+  const models = useCatalogLoad(tab === "models" || tab === "inner", listAdminModels);
   const images = useCatalogLoad(tab === "images", listAdminImageModels);
   const voices = useCatalogLoad(tab === "service", listAdminTtsModels);
   const policy = useCatalogLoad(tab === "models", getUsagePolicy);
@@ -306,6 +314,12 @@ export function AdminPanel() {
     const timer = window.setInterval(read, 60_000);
     return () => { gone = true; window.clearInterval(timer); };
   }, []);
+  const heading = tabOf(tab).label;
+  useEffect(() => {
+    const before = document.title;
+    document.title = `Админка — ${heading}`;
+    return () => { document.title = before; };
+  }, [heading]);
   const name = (id: TabId) => (id === "prompt" ? tx({ ru: "Системный промпт", en: "System prompt", kk: "Жүйелік промпт" }) : tabOf(id).label);
   // The busiest of the three tells how the machine feels.
   const load = overview ? Math.max(overview.host.cpu ?? 0, overview.host.memory ?? 0, overview.host.disk ?? 0) : 0;
@@ -337,8 +351,14 @@ export function AdminPanel() {
       {tab === "people" ? <People /> : null}
       {tab === "models" ? <CatalogLoad load={models}><Models key="chat" models={models.value} policy={policy.value} onModels={models.setValue} onPolicy={policy.setValue} policyError={policy.failed} onRetryPolicy={policy.retry} /></CatalogLoad> : null}
       {tab === "images" ? <CatalogLoad load={images}><Images models={images.value} onChange={images.setValue} /></CatalogLoad> : null}
-      {tab === "service" ? <div className="mt-4 space-y-5"><p className="text-sm text-muted">Внутренние модели сайта. Whisper и TTS используются в голосе и звонках; служебные модели скрыты из чата и публичного API.</p><WhisperCard/><CatalogLoad load={voices}><Voices models={voices.value} onChange={voices.setValue}/></CatalogLoad><CallRelayAdmin/><StudioAdmin/><CatalogLoad load={models}><Models key="service" service models={models.value} policy={null} onModels={models.setValue} onPolicy={policy.setValue}/></CatalogLoad></div> : null}
-      {tab === "desk" ? <ModerationDesk journal={<Journal />} /> : null}
+      {tab === "service" ? <div className="mt-4 space-y-5"><p className="text-sm text-muted">Whisper переводит голос в текст, модели озвучки читают ответы вслух.</p><WhisperCard/><CatalogLoad load={voices}><Voices models={voices.value} onChange={voices.setValue}/></CatalogLoad></div> : null}
+      {tab === "studio" ? <div className="mt-4"><StudioAdmin/></div> : null}
+      {tab === "inner" ? <div className="mt-4 space-y-5"><p className="text-sm text-muted">Внутренние модели сайта. В чате и публичном API их не видно.</p><CatalogLoad load={models}><Models key="service" service models={models.value} policy={null} onModels={models.setValue} onPolicy={policy.setValue}/></CatalogLoad></div> : null}
+      {tab === "calls" ? <div className="mt-4"><CallRelayAdmin/></div> : null}
+      {tab === "vpn" ? <div className="mt-4"><VpnDeskCard /></div> : null}
+      {tab === "mega" ? <div className="mt-4"><MegaAdmin /></div> : null}
+      {tab === "desk" ? <ModerationDesk key="desk" part="desk" journal={null} /> : null}
+      {tab === "watch" ? <ModerationDesk key="watch" part="watch" journal={<Journal />} /> : null}
       {tab === "stats" ? <><Overview data={overview} /><Stats /></> : null}
       {tab === "release" ? <AppReleaseCard /> : null}
       {tab === "prices" ? <PriceAdmin /> : null}
@@ -347,10 +367,6 @@ export function AdminPanel() {
       {tab === "servers" ? (
         <div className="mt-4">
           <Host data={overview} />
-          <VpnDeskCard />
-          <div className="mt-6">
-            <MegaAdmin />
-          </div>
         </div>
       ) : null}
     </div>

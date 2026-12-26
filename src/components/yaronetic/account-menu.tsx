@@ -934,9 +934,9 @@ function TelegramCard() {
         <div className="mt-3">
           <p className="text-sm">
             {tx({ ru: "Подключён", en: "Linked", kk: "Қосылған" })}{state.handle ? ` · @${state.handle}` : ""}. {tx({
-              ru: "ИИ-чат с моделями сайта, общая история, банк, книги и ролики. Файлы до 20 МБ сохраняются на Мегадиск.",
-              en: "Use the same AI models, chat history, bank, books, and videos. Files of up to 20 MB are saved to Megadisk.",
-              kk: "Сол ЖИ үлгілері, чат тарихы, банк, кітаптар мен бейнелер қолжетімді. 20 МБ-қа дейінгі файлдар Мегадискіге сақталады.",
+              ru: "ИИ-чат с моделями сайта, общая история, кошелёк, книги и ролики. Файлы до 20 МБ сохраняются на Мегадиск.",
+              en: "Use the same AI models, chat history, wallet, books, and videos. Files of up to 20 MB are saved to Megadisk.",
+              kk: "Сол ЖИ үлгілері, чат тарихы, әмиян, кітаптар мен бейнелер қолжетімді. 20 МБ-қа дейінгі файлдар Мегадискіге сақталады.",
             })}
           </p>
           <a href={`https://t.me/${state.username}`} target="_blank" rel="noreferrer" className="press mt-3 mr-2 inline-flex h-10 items-center rounded-xl bg-accent px-3 text-sm text-accent-fg">{tx({ ru: "Открыть бота", en: "Open bot", kk: "Ботты ашу" })}</a>

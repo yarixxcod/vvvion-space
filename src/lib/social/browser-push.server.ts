@@ -74,7 +74,7 @@ export async function removeBrowserPushSubscription(endpoint: string, userId: st
 
 const bodyByKind: Record<PushKind, string> = {
   messages: "Новое сообщение", ai: "Обновление в чате с ИИ", subs: "Обновление подписки",
-  money: "Обновление в банке", calendar: "Напоминание календаря", system: "Новости VVVion", security: "Оповещение безопасности",
+  money: "Обновление в кошельке", calendar: "Напоминание календаря", system: "Новости VVVion", security: "Оповещение безопасности",
 };
 type Row = { endpoint: string; p256dh: string; auth_key: string; session_id: string };
 

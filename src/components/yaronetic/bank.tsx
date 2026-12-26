@@ -39,7 +39,7 @@ function grouped(pan: string) {
   return pan.replace(/(\d{4})(?=\d)/g, "$1 ");
 }
 
-function CardSkin({ id, shift, back }: { id: string; shift: number; back?: boolean }) {
+function CardSkin({ id, shift }: { id: string; shift: number }) {
   return (
     <svg viewBox="0 0 340 214" className="absolute inset-0 h-full w-full" aria-hidden="true">
       <defs>
@@ -75,15 +75,6 @@ function CardSkin({ id, shift, back }: { id: string; shift: number; back?: boole
         strokeOpacity="0.28"
         strokeWidth="1"
       />
-      <g transform="translate(286,34)" fill="none" stroke="#f6f1e8" strokeOpacity="0.75" strokeWidth="1.6" strokeLinecap="round" style={back ? { display: "none" } : undefined}>
-        <path d="M2 10a8 8 0 0 1 8-8" />
-        <path d="M2 10a12 12 0 0 1 12-12" />
-        <path d="M2 10a16 16 0 0 1 16-16" />
-      </g>
-      <g transform="translate(28,74)" style={back ? { display: "none" } : undefined}>
-        <rect width="44" height="32" rx="6" fill="#e8d7b4" />
-        <path d="M0 11h44M0 21h44M15 0v32M29 0v32" stroke="#b89b6a" strokeWidth="1" />
-      </g>
     </svg>
   );
 }
@@ -91,71 +82,21 @@ function CardSkin({ id, shift, back }: { id: string; shift: number; back?: boole
 function WoobliCard({ card }: { card: BankCard }) {
   const tx = useTx();
   const id = useId().replace(/:/g, "");
-  const [flipped, setFlipped] = useState(false);
   const shift = Number(card.pan.slice(-2)) || 8;
   return (
-    <div className="[perspective:1400px]">
-      <button
-        type="button"
-        data-no-swipe
-        className="mx-auto block w-full max-w-[26rem] text-left"
-        aria-pressed={flipped}
-        aria-label={flipped ? tx({ ru: "Показать лицевую сторону карты", en: "Show front of card", kk: "Картаның алдыңғы бетін көрсету" }) : tx({ ru: "Показать код на обороте", en: "Show the code on the back", kk: "Артқы бетіндегі кодты көрсету" })}
-        onPointerDown={(event) => {
-          event.currentTarget.dataset.x = String(event.clientX);
-        }}
-        onPointerUp={(event) => {
-          const start = Number(event.currentTarget.dataset.x || event.clientX);
-          if (Math.abs(event.clientX - start) >= 40) {
-            event.currentTarget.dataset.swipe = "1";
-            setFlipped((value) => !value);
-            haptic("selection");
-          }
-        }}
-        onClick={(event) => {
-          if (event.currentTarget.dataset.swipe === "1") {
-            event.currentTarget.dataset.swipe = "";
-            return;
-          }
-          setFlipped((value) => !value);
-          haptic("selection");
-        }}
-      >
-        <div
-          className="relative aspect-[1.586/1] w-full transition-transform duration-700 [transform-style:preserve-3d]"
-          style={{ transform: flipped ? "rotateY(180deg)" : undefined }}
-        >
-          <div className="absolute inset-0 overflow-hidden rounded-[1.35rem] shadow-[0_22px_40px_-28px_rgba(0,0,0,0.85)] [backface-visibility:hidden]">
-            <CardSkin id={id} shift={shift} />
-            <div className="pointer-events-none absolute inset-0 flex flex-col justify-between p-5 text-[#f6f1e8]">
-              <div className="flex items-baseline gap-2">
-                <span className="font-serif text-3xl leading-none italic">В</span>
-                <span className="text-xs tracking-[0.32em] text-[#f6f1e8]/70">VVVION</span>
-              </div>
-              <div>
-                <p className="font-mono text-[0.95rem] tracking-[0.14em] sm:text-lg sm:tracking-[0.18em]">{grouped(card.pan)}</p>
-                <div className="mt-3 flex items-end justify-between gap-3 text-xs tracking-[0.14em] uppercase">
-                  <span className="min-w-0 truncate">{card.holder}</span>
-                  <span className="shrink-0 tabular-nums">{card.exp}</span>
-                </div>
-              </div>
-            </div>
-          </div>
-          <div className="absolute inset-0 overflow-hidden rounded-[1.35rem] shadow-[0_22px_40px_-28px_rgba(0,0,0,0.85)] [transform:rotateY(180deg)] [backface-visibility:hidden]">
-            <CardSkin id={`${id}b`} shift={shift + 7} back />
-            <div className="absolute inset-x-0 top-[18%] h-11 bg-black/80" />
-            <div className="absolute inset-x-5 top-[48%] flex items-center gap-3">
-              <div className="h-9 flex-1 rounded-md bg-[#efe6d6]/90" />
-              <div className="grid h-9 min-w-14 place-items-center rounded-md bg-white px-2 font-mono text-sm tracking-[0.2em] text-[#1b1526]">
-                {card.cvv}
-              </div>
-            </div>
-            <p className="absolute inset-x-5 bottom-4 text-xs tracking-[0.18em] text-[#f6f1e8]/60 uppercase">
-              {tx({ ru: "Игрушечная карта · вубли", en: "Play card · Vubles", kk: "Ойын картасы · вубль" })}
-            </p>
-          </div>
+    <div className="relative mx-auto aspect-[1.586/1] w-full max-w-[26rem] overflow-hidden rounded-[1.35rem] shadow-[0_22px_40px_-28px_rgba(0,0,0,0.85)]">
+      <CardSkin id={id} shift={shift} />
+      <div className="absolute inset-0 flex flex-col justify-between p-5 text-[#f6f1e8]">
+        <div className="flex items-baseline gap-2">
+          <span className="font-serif text-3xl leading-none italic">В</span>
+          <span className="text-xs tracking-[0.32em] text-[#f6f1e8]/70">VVVION</span>
         </div>
-      </button>
+        <div>
+          <p className="font-mono text-xl tracking-[0.14em]">VUB {grouped(card.pan)}</p>
+          <p className="mt-3 truncate text-sm">{card.holder}</p>
+          <p className="mt-1 text-xs text-[#f6f1e8]/70">{tx({ ru: "Игровая валюта, не деньги", en: "Game currency, not money", kk: "Ойын валютасы, ақша емес" })}</p>
+        </div>
+      </div>
     </div>
   );
 }
@@ -219,7 +160,7 @@ export function Bank() {
         if (!cancelled) setBank(next);
       })
       .catch((err) => {
-        if (!cancelled) setError(err instanceof Error ? err.message : txNow({ ru: "Банк сейчас закрыт", en: "The bank is unavailable", kk: "Банк қазір қолжетімсіз" }));
+        if (!cancelled) setError(err instanceof Error ? err.message : txNow({ ru: "Кошелёк сейчас недоступен", en: "The wallet is unavailable", kk: "Әмиян қазір қолжетімсіз" }));
       });
     return () => {
       cancelled = true;
@@ -258,7 +199,7 @@ export function Bank() {
   useEffect(() => {
     if (rail !== "card") return;
     const digits = pan.replace(/\D/g, "");
-    if (digits.length !== 16) {
+    if (digits.length !== 8 && digits.length !== 16) {
       setPicked(null);
       return;
     }
@@ -283,11 +224,11 @@ export function Bank() {
 
   async function send() {
     if (!picked || busy || lock.current || !bank) return;
-    if (transferHint(amount, bank.balance) !== "ok") return;
+    if (transferHint(amount, bank.free) !== "ok") return;
     const sum = wholeVubles(amount.trim());
     if (sum == null) return;
     lock.current = true;
-    if (!window.confirm(tx({ ru: `Перевести ${sum} вублей для ${picked.name}?`, en: `Send ${sum} Vubles to ${picked.name}?`, kk: `${picked.name} алушысына ${sum} вубль аудару керек пе?` }))) {
+    if (!window.confirm(tx({ ru: `Перевести ${sum} вублей для ${picked.name}?`, en: `Send ${sum} Vubli to ${picked.name}?`, kk: `${picked.name} алушысына ${sum} вубль аудару керек пе?` }))) {
       lock.current = false;
       return;
     }
@@ -313,7 +254,7 @@ export function Bank() {
   async function borrow(amount: number) {
     if (busy || lock.current) return;
     lock.current = true;
-    if (!window.confirm(tx({ ru: `Взять ${amount} вублей на 7 дней? Сумму нужно вернуть. Если срок выйдет, она спишется с карты целиком, даже в минус.`, en: `Borrow ${amount} Vubles for 7 days? The amount must be repaid. If overdue, the full amount will be charged to the card, even if the balance goes negative.`, kk: `${amount} вубльді 7 күнге қарызға алу керек пе? Соманы қайтару қажет. Мерзімі өтсе, баланс теріс болса да, сома картадан толық шегеріледі.` }))) {
+    if (!window.confirm(tx({ ru: `Взять ${amount} вублей на 7 дней? Сумму нужно вернуть. Если срок выйдет, она спишется целиком, даже в минус.`, en: `Borrow ${amount} Vubli for 7 days? The amount must be repaid. If overdue, the full amount will be charged to the card, even if the balance goes negative.`, kk: `${amount} вубльді 7 күнге қарызға алу керек пе? Соманы қайтару қажет. Мерзімі өтсе, баланс теріс болса да, сома картадан толық шегеріледі.` }))) {
       lock.current = false;
       return;
     }
@@ -322,9 +263,9 @@ export function Bank() {
       await takeLoan({ data: { amount } });
       await load(span);
       setDesk("loan");
-      toast(tx({ ru: "Кредит на карте. Верните его за 7 дней.", en: "Loan added to your card. Repay it within 7 days.", kk: "Несие картаға түсті. Оны 7 күн ішінде қайтарыңыз." }));
+      toast(tx({ ru: "Вубли в кошельке. Верните их за 7 дней.", en: "Vubli are in your wallet. Return them within 7 days.", kk: "Вубль әмиянда. Оны 7 күн ішінде қайтарыңыз." }));
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : tx({ ru: "Кредит не открылся", en: "Could not take out the loan", kk: "Несие рәсімделмеді" }));
+      toast.error(err instanceof Error ? err.message : tx({ ru: "Не получилось взять в долг", en: "Could not borrow", kk: "Қарыз алынбады" }));
     } finally {
       lock.current = false;
       setBusy(false);
@@ -342,7 +283,7 @@ export function Bank() {
       await repayLoan({ data: { amount: sum } });
       await load(span);
       setPayback("");
-      toast(tx({ ru: "Часть кредита возвращена", en: "Partial loan repayment complete", kk: "Несиенің бір бөлігі қайтарылды" }));
+      toast(tx({ ru: "Часть долга возвращена", en: "Part of the debt is returned", kk: "Қарыздың бір бөлігі қайтарылды" }));
     } catch (err) {
       toast.error(err instanceof Error ? err.message : tx({ ru: "Возврат не прошёл", en: "Repayment failed", kk: "Қарызды қайтару сәтсіз аяқталды" }));
     } finally {
@@ -354,7 +295,7 @@ export function Bank() {
   async function repayAllMinus() {
     if (busy || lock.current || !bank?.loan) return;
     lock.current = true;
-    if (!window.confirm(tx({ ru: `Списать ${bank.loan.left} вублей с карты целиком? Если вублей не хватит, баланс уйдёт в минус.`, en: `Charge the full ${bank.loan.left} Vubles to the card? If funds are insufficient, the balance will go negative.`, kk: `Картадан ${bank.loan.left} вубльді толық шегеру керек пе? Қаражат жетпесе, баланс теріс болады.` }))) {
+    if (!window.confirm(tx({ ru: `Списать ${bank.loan.left} вублей целиком? Если вублей не хватит, баланс уйдёт в минус.`, en: `Charge the full ${bank.loan.left} Vubli to the card? If funds are insufficient, the balance will go negative.`, kk: `Картадан ${bank.loan.left} вубльді толық шегеру керек пе? Қаражат жетпесе, баланс теріс болады.` }))) {
       lock.current = false;
       return;
     }
@@ -363,7 +304,7 @@ export function Bank() {
       await settleLoan();
       await load(span);
       setPayback("");
-      toast(tx({ ru: "Кредит закрыт", en: "Loan repaid", kk: "Несие толық өтелді" }));
+      toast(tx({ ru: "Долг возвращён", en: "Debt returned", kk: "Қарыз толық өтелді" }));
     } catch (err) {
       toast.error(err instanceof Error ? err.message : tx({ ru: "Списание не прошло", en: "Charge failed", kk: "Сома шегерілмеді" }));
     } finally {
@@ -386,18 +327,18 @@ export function Bank() {
     if (!bank) return;
     try {
       await navigator.clipboard.writeText(grouped(bank.card.pan));
-      toast(tx({ ru: "Номер скопирован", en: "Card number copied", kk: "Карта нөмірі көшірілді" }));
+      toast(tx({ ru: "Номер скопирован", en: "Number copied", kk: "Нөмір көшірілді" }));
     } catch {
       toast.error(tx({ ru: "Не удалось скопировать", en: "Could not copy", kk: "Көшіру мүмкін болмады" }));
     }
   }
 
-  if (error && isNetworkError(error)) return <SectionUnavailable retry={() => void load().catch((err) => setError(err instanceof Error ? err.message : tx({ ru: "Банк сейчас закрыт", en: "The bank is unavailable", kk: "Банк қазір қолжетімсіз" })))} />;
+  if (error && isNetworkError(error)) return <SectionUnavailable retry={() => void load().catch((err) => setError(err instanceof Error ? err.message : tx({ ru: "Кошелёк сейчас недоступен", en: "The wallet is unavailable", kk: "Әмиян қазір қолжетімсіз" })))} />;
   if (error) {
     return (
       <div className="p-4">
-        <p className="text-sm text-danger">{loadError(error, tx({ ru: "Банк сейчас закрыт", en: "The bank is unavailable", kk: "Банк қазір қолжетімсіз" }))}</p>
-        <button type="button" className="press mt-3 h-10 rounded-xl border border-line px-3 text-sm" onClick={() => void load().catch((err) => setError(err instanceof Error ? err.message : tx({ ru: "Банк сейчас закрыт", en: "The bank is unavailable", kk: "Банк қазір қолжетімсіз" })))}>
+        <p className="text-sm text-danger">{loadError(error, tx({ ru: "Кошелёк сейчас недоступен", en: "The wallet is unavailable", kk: "Әмиян қазір қолжетімсіз" }))}</p>
+        <button type="button" className="press mt-3 h-10 rounded-xl border border-line px-3 text-sm" onClick={() => void load().catch((err) => setError(err instanceof Error ? err.message : tx({ ru: "Кошелёк сейчас недоступен", en: "The wallet is unavailable", kk: "Әмиян қазір қолжетімсіз" })))}>
           {tx({ ru: "Повторить", en: "Retry", kk: "Қайталау" })}
         </button>
       </div>
@@ -415,7 +356,7 @@ export function Bank() {
           <div className="min-w-0">
             <p className="mb-2 text-[11px] font-semibold tracking-[0.24em] text-accent">VVVION</p>
             <h2 className="text-xs font-semibold tracking-[0.14em] text-muted uppercase">
-              {tx({ ru: "Баланс вублей", en: "Vuble balance", kk: "Вубль балансы" })}
+              {tx({ ru: "Баланс вублей", en: "Vubli balance", kk: "Вубль балансы" })}
             </h2>
             <p className="vv-bank-balance mt-2 font-serif leading-none tracking-tight tabular-nums">{bank.balance.toLocaleString(locale)}</p>
             <p className="mt-2 text-xs text-muted">{fmtRubApprox(bank.balance)}</p>
@@ -425,9 +366,9 @@ export function Bank() {
         <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
           <button type="button" className="press inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-accent px-4 text-sm font-semibold text-accent-fg" onClick={() => setTopupOpen(true)}>
             <Plus className="size-4 shrink-0" aria-hidden="true" />
-            {tx({ ru: "Пополнить вубли", en: "Top up Vubles", kk: "Вубль қорын толықтыру" })}
+            {tx({ ru: "Пополнить вубли", en: "Top up Vubli", kk: "Вубль қорын толықтыру" })}
           </button>
-          <span className="text-xs text-muted">{tx({ ru: "Карта", en: "Card", kk: "Карта" })} ··· {bank.card.pan.slice(-4)}</span>
+          <span className="text-xs text-muted">{tx({ ru: "Номер", en: "Number", kk: "Нөмірі" })} VUB {grouped(bank.card.pan)}</span>
         </div>
         {bank.balance < 0 ? (
           <p className="mt-3 text-xs text-danger">{tx({ ru: "Баланс ниже нуля, траты закрыты", en: "Balance is below zero; spending is disabled", kk: "Баланс теріс, жұмсау мүмкін емес" })}</p>
@@ -456,7 +397,7 @@ export function Bank() {
                     setProof("");
                     setResetKey((value) => value + 1);
                     await load(span);
-                    toast(result.status === "opened" ? tx({ ru: "Карта открыта", en: "Card opened", kk: "Карта ашылды" }) : result.status === "granted" ? tx({ ru: "100 вублей на карте", en: "100 Vubles added to your card", kk: "Картаға 100 вубль қосылды" }) : tx({ ru: "Дневные 100 уже забраны", en: "You already claimed today's 100", kk: "Бүгінгі 100 вубльді алып қойдыңыз" }));
+                    toast(result.status === "opened" ? tx({ ru: "Кошелёк открыт", en: "Wallet opened", kk: "Әмиян ашылды" }) : result.status === "granted" ? tx({ ru: "100 вублей в кошельке", en: "100 Vubli added to your wallet", kk: "Әмиянға 100 вубль қосылды" }) : tx({ ru: "Дневные 100 уже забраны", en: "You already claimed today's 100", kk: "Бүгінгі 100 вубльді алып қойдыңыз" }));
                     haptic(result.status === "granted" || result.status === "opened" ? "success" : "warning");
                   })
                   .catch((err: unknown) => {
@@ -476,12 +417,12 @@ export function Bank() {
 
       <div className="order-2 min-w-0 space-y-3 lg:sticky lg:top-4 lg:order-none lg:col-start-1 lg:row-start-2">
         <WoobliCard card={bank.card} />
-        <p className="text-center text-sm text-muted">{tx({ ru: "Нажмите карту — код на обороте", en: "Tap the card to see the code on the back", kk: "Артқы жағындағы кодты көру үшін картаны басыңыз" })}</p>
+        <p className="text-center text-xs leading-relaxed text-muted">{tx({ ru: "Вубли — игровая валюта сервиса. Это не деньги, их нельзя вывести или обменять.", en: "Vubli are the game currency of the service. They are not money and cannot be withdrawn or exchanged.", kk: "Вубль — қызметтің ойын валютасы. Бұл ақша емес, оны шығаруға немесе айырбастауға болмайды." })}</p>
         <div className="vv-bank-panel flex flex-wrap justify-evenly gap-2">
           <RoundButton label={tx({ ru: "Перевести", en: "Transfer", kk: "Аудару" })} pressed={desk === "pay"} onClick={() => setDesk((value) => (value === "pay" ? null : "pay"))}>
             <ArrowUpRight className="size-5" />
           </RoundButton>
-          <RoundButton label={tx({ ru: "Кредит", en: "Loan", kk: "Несие" })} pressed={desk === "loan"} onClick={() => setDesk((value) => (value === "loan" ? null : "loan"))}>
+          <RoundButton label={tx({ ru: "Взять в долг", en: "Borrow", kk: "Қарызға алу" })} pressed={desk === "loan"} onClick={() => setDesk((value) => (value === "loan" ? null : "loan"))}>
             <Banknote className="size-4" />
           </RoundButton>
           <RoundButton label={tx({ ru: "Номер", en: "Number", kk: "Нөмір" })} onClick={() => void copyPan()}>
@@ -541,7 +482,7 @@ export function Bank() {
                   setPicked(null);
                 }}
               >
-                {tx({ ru: "По карте", en: "By card number", kk: "Карта нөмірі арқылы" })}
+                {tx({ ru: "По номеру", en: "By number", kk: "Нөмір арқылы" })}
               </button>
             </div>
           </div>
@@ -575,12 +516,12 @@ export function Bank() {
             </div>
           ) : (
             <label className="mt-2 block text-xs text-faint">
-              {tx({ ru: "Номер карты", en: "Card number", kk: "Карта нөмірі" })}
+              {tx({ ru: "Номер кошелька", en: "Wallet number", kk: "Әмиян нөмірі" })}
               <input
                 className="field mt-1 font-mono tabular-nums tracking-wide"
                 inputMode="numeric"
                 value={pan.replace(/\D/g, "").replace(/(\d{4})(?=\d)/g, "$1 ").trim()}
-                placeholder="7770 0000 0000 0000"
+                placeholder="0000 0000"
                 onChange={(event) => setPan(event.target.value.replace(/\D/g, "").slice(0, 16))}
               />
             </label>
@@ -590,8 +531,8 @@ export function Bank() {
               <PersonFace name={picked.name} image={picked.image} size={24} userId={picked.id} />
               {tx({ ru: "Получатель", en: "Recipient", kk: "Алушы" })}: {picked.name}{picked.handle ? ` (@${picked.handle})` : ""}
             </p>
-          ) : rail === "card" && pan.replace(/\D/g, "").length === 16 ? (
-            <p className="mt-2 text-xs text-faint">{tx({ ru: "Такой карты нет", en: "Card not found", kk: "Карта табылмады" })}</p>
+          ) : rail === "card" && [8, 16].includes(pan.replace(/\D/g, "").length) ? (
+            <p className="mt-2 text-xs text-faint">{tx({ ru: "Такого кошелька нет", en: "Wallet not found", kk: "Әмиян табылмады" })}</p>
           ) : null}
           <div className="mt-2 grid grid-cols-[minmax(5rem,7rem)_minmax(0,1fr)] gap-2">
             <label className="block text-xs text-faint">
@@ -609,8 +550,8 @@ export function Bank() {
               <input className="field mt-1" value={note} maxLength={80} placeholder={tx({ ru: "Необязательно", en: "Optional", kk: "Міндетті емес" })} onChange={(event) => setNote(event.target.value)} />
             </label>
           </div>
-          {transferHint(amount, bank.balance) === "funds" ? <p className="mt-1 text-xs text-danger">{tx({ ru: "Недостаточно средств", en: "Insufficient funds", kk: "Қаражат жеткіліксіз" })}</p> : transferHint(amount, bank.balance) === "empty" ? <p className="mt-1 text-xs text-danger">{tx({ ru: "Введите сумму", en: "Enter an amount", kk: "Соманы енгізіңіз" })}</p> : null}
-          <button type="button" className="press mt-3 h-10 rounded-xl bg-accent px-3 text-sm font-medium text-accent-fg disabled:opacity-40" disabled={busy || !picked || transferHint(amount, bank.balance) !== "ok"} onClick={() => void send()}>
+          {transferHint(amount, bank.free) === "funds" ? <p className="mt-1 text-xs text-danger">{bank.free < bank.balance && transferHint(amount, bank.balance) === "ok" ? tx({ ru: `Без долга можно перевести до ${bank.free}`, en: `Without the debt you can send up to ${bank.free}`, kk: `Қарызсыз ${bank.free} дейін аударуға болады` }) : tx({ ru: "Недостаточно средств", en: "Insufficient funds", kk: "Қаражат жеткіліксіз" })}</p> : transferHint(amount, bank.free) === "empty" ? <p className="mt-1 text-xs text-danger">{tx({ ru: "Введите сумму", en: "Enter an amount", kk: "Соманы енгізіңіз" })}</p> : null}
+          <button type="button" className="press mt-3 h-10 rounded-xl bg-accent px-3 text-sm font-medium text-accent-fg disabled:opacity-40" disabled={busy || !picked || transferHint(amount, bank.free) !== "ok"} onClick={() => void send()}>
             {tx({ ru: "Перевести", en: "Transfer", kk: "Аудару" })}
           </button>
         </section>
@@ -618,8 +559,8 @@ export function Bank() {
 
       {desk === "loan" ? (
         <section className="vv-bank-panel">
-          <h3 className="text-sm font-medium">{tx({ ru: "Кредит", en: "Loan", kk: "Несие" })}</h3>
-          <p className="mt-1 text-[13px] text-muted">{tx({ ru: "500, 1000 или 2000 на 7 дней. Частями или целиком.", en: "Borrow 500, 1000 or 2000 for 7 days. Repay in parts or in full.", kk: "500, 1000 немесе 2000 вубльді 7 күнге алыңыз. Бөліп немесе толық қайтарыңыз." })}</p>
+          <h3 className="text-sm font-medium">{tx({ ru: "Взять в долг", en: "Borrow", kk: "Қарызға алу" })}</h3>
+          <p className="mt-1 text-[13px] text-muted">{tx({ ru: "500, 1000 или 2000 на 7 дней, без процентов. Тратить их можно на себя в Магазине, другим они не переводятся.", en: "500, 1000 or 2000 for 7 days, no interest. Spend them on yourself in the Shop; they cannot be sent to others.", kk: "500, 1000 немесе 2000 вубль 7 күнге, пайызсыз. Оны Дүкенде өзіңізге жұмсаңыз, басқаға аударылмайды." })}</p>
           {bank.loan ? (
             <div className="mt-3">
               <p className="font-serif text-3xl tabular-nums">{bank.loan.left}</p>
@@ -661,7 +602,7 @@ export function Bank() {
         <div className="flex items-start justify-between gap-3">
           <div>
             <h3 className="text-sm font-medium">{tx({ ru: "Приглашения", en: "Invitations", kk: "Шақырулар" })}</h3>
-            <p className="mt-1 text-[13px] text-muted">{tx({ ru: "1000 вублей вам за каждого нового участника по ссылке.", en: "Earn 1000 Vubles for every new member who signs up using your link.", kk: "Сілтемеңізбен тіркелген әр жаңа қатысушы үшін 1000 вубль аласыз." })}</p>
+            <p className="mt-1 text-[13px] text-muted">{tx({ ru: "300 вублей вам за каждого нового участника по ссылке, до трёх наград в сутки.", en: "300 Vubli for every new member who signs up with your link, up to three rewards a day.", kk: "Сілтемеңізбен тіркелген әр жаңа қатысушы үшін 300 вубль, тәулігіне үш сыйақыға дейін." })}</p>
           </div>
           <button type="button" className="press inline-flex h-10 shrink-0 items-center gap-2 rounded-xl border border-line px-3 text-sm" onClick={() => void copyLink()}>
             <Link2 className="size-3.5" />
@@ -715,12 +656,12 @@ export function Bank() {
                         ? "Premium"
                         : row.note === "VPN"
                           ? "Connect"
-                          : row.note === "Кредит"
-                            ? tx({ ru: "Кредит", en: "Loan", kk: "Несие" })
-                            : row.note === "Возврат кредита"
-                              ? tx({ ru: "Возврат кредита", en: "Loan repayment", kk: "Несиені өтеу" })
-                              : row.note === "Кредит в минус"
-                                ? tx({ ru: "Кредит в минус", en: "Loan overdraft", kk: "Теріс баланстағы несие" })
+                          : row.note === "Взято в долг"
+                            ? tx({ ru: "Взято в долг", en: "Borrowed", kk: "Қарызға алынды" })
+                            : row.note === "Возврат долга"
+                              ? tx({ ru: "Возврат долга", en: "Debt returned", kk: "Қарыз қайтарылды" })
+                              : row.note === "Долг списан"
+                                ? tx({ ru: "Долг списан", en: "Debt charged", kk: "Қарыз шегерілді" })
                                 : row.note === "Достижение"
                                   ? tx({ ru: "Достижение", en: "Achievement", kk: "Жетістік" })
                                   : row.note === "Змейка"

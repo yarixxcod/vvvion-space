@@ -2,6 +2,8 @@ import { FriendlyErrorText } from "@/components/yaronetic/section-unavailable";
 import { openAccountPanel } from "@/lib/account-panel";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
+import { useNavigate } from "@tanstack/react-router";
+import { Shield } from "lucide-react";
 import { BackButton } from "@/components/yaronetic/back-button";
 import { CatalogArt } from "@/components/yaronetic/catalog-art";
 import { PersonFace } from "@/components/yaronetic/person-face";
@@ -40,6 +42,7 @@ function PersonSheet({ userId, onClose }: { userId: string; onClose: () => void 
   const [person, setPerson] = useState<PublicPerson | null>(null);
   const [error, setError] = useState<{ reason: unknown } | null>(null);
   const [report, setReport] = useState(false);
+  const navigate = useNavigate();
   useEffect(() => setNode(document.body), []);
   useEffect(() => pushBackLayer(onClose), [onClose]);
   useEffect(() => {
@@ -101,6 +104,7 @@ function PersonSheet({ userId, onClose }: { userId: string; onClose: () => void 
               )}
               <p className="mt-1 text-xs text-faint">{tx({ ru: "В VVVion с", en: "On VVVion since", kk: "VVVion-ға қосылған күні:" })} {formatProfileDate(person.joinedAt.slice(0, 10), lang)}</p>
             </div>
+            {mine && person.admin ? <button type="button" className="press mt-5 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-line px-3 text-sm font-medium" onClick={() => { onClose(); void navigate({ to: "/", search: (prev) => ({ lang: prev.lang, place: "admin" }) }); }}><Shield className="size-4 text-accent" aria-hidden />{tx({ ru: "Админ-панель", en: "Admin panel", kk: "Әкімші панелі" })}</button> : null}
             {mine ? <div className="mt-5 grid grid-cols-2 gap-2"><button type="button" className="press min-h-11 rounded-xl bg-accent px-3 text-sm font-medium text-accent-fg" onClick={() => { onClose(); openAccountPanel("profile"); }}>{tx({ ru: "Редактировать", en: "Edit profile", kk: "Профильді өңдеу" })}</button><button type="button" className="press min-h-11 rounded-xl border border-line px-3 text-sm" onClick={() => { onClose(); openAccountPanel("settings"); }}>{tx({ ru: "Настройки", en: "Settings", kk: "Баптаулар" })}</button></div> : <button type="button" className="press mt-5 min-h-11 w-full rounded-xl border border-line px-3 text-sm" onClick={() => setReport(true)}>{tx({ ru: "Пожаловаться", en: "Report", kk: "Шағымдану" })}</button>}
             <section className="mt-5">
               <div className="flex items-baseline justify-between gap-3">

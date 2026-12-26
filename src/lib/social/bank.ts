@@ -3,11 +3,13 @@ import { createServerFn } from "@tanstack/react-start";
 import { setResponseStatus } from "@tanstack/react-start/server";
 import { wholeVubles } from "@/lib/social/amount";
 import { authMiddleware } from "@/lib/auth/middleware";
-import { getSql } from "@/lib/db";
+import { getSql, withTransaction } from "@/lib/db";
 import { assertActive } from "@/lib/social/access";
 
 const START = 1000;
-const REFERRAL = 1000;
+/** For the one who invited, and only for a few people a day: made-up accounts are not worth the trouble. */
+export const REFERRAL = 300;
+const REFERRALS_PER_DAY = 3;
 
 export type BankMove = {
   id: string;
@@ -27,9 +29,8 @@ export type BankPerson = {
 
 export type BankCard = {
   holder: string;
+  /** The eight digits by which others find this wallet. */
   pan: string;
-  exp: string;
-  cvv: string;
 };
 
 export type BankInvite = {
@@ -56,9 +57,11 @@ export type BankSnapshot = {
   referralCode: string;
   invited: BankInvite[];
   loan: BankLoan | null;
+  /** What can go to other people: borrowed Vubli stay with the one who took them. */
+  free: number;
 };
 
-export type ClaimStatus = "rewarded" | "already" | "self" | "stale" | "unknown" | "empty";
+export type ClaimStatus = "rewarded" | "limit" | "already" | "self" | "stale" | "unknown" | "empty";
 
 function personId(value: unknown): string {
   if (typeof value !== "string") throw new Error("Выберите, кому перевести");
@@ -81,6 +84,9 @@ function amountOf(value: unknown): number {
   if (n == null) rejectAmount(400, "Сумма от 1 до 100 000 вублей");
   return n;
 }
+
+/** Notes stay in the history as they were written; the words shown are of today. */
+const SHOWN: Record<string, string> = { "Кредит": "Взято в долг", "Возврат кредита": "Возврат долга", "Кредит в минус": "Долг списан" };
 
 function noteOf(value: unknown): string {
   if (typeof value !== "string") return "";
@@ -229,7 +235,7 @@ async function bankMoves(userId: string, days: 5 | 30): Promise<BankMove[]> {
       direction: incoming ? "in" : "out",
       name: incoming ? move.from_name || "Участник" : move.to_name || "Участник",
       amount: Number(move.amount),
-      note: move.note,
+      note: SHOWN[move.note] ?? move.note,
       createdAt: move.created_at,
     };
   });
@@ -243,11 +249,11 @@ export async function readMobileBankActivity(userId: string) {
     sql<{ balance: number }>`select balance from wallets where user_id = ${userId}`,
     sql<{ code: string | null; invites: string | number }>`
       select (select code from referral_codes where user_id = ${userId}) as code,
-             (select count(*) from referral_joins where inviter_id = ${userId}) as invites
+             (select coalesce(sum(paid), 0) from referral_joins where inviter_id = ${userId}) as invites
     `,
   ]);
   return { history, balance: Number(wallets[0]?.balance ?? 0),
-    invite: { code: referrals[0]?.code ?? null, earned: Number(referrals[0]?.invites ?? 0) * REFERRAL } };
+    invite: { code: referrals[0]?.code ?? null, earned: Number(referrals[0]?.invites ?? 0) } };
 }
 
 async function readBank(userId: string, days: 5 | 30 = 5): Promise<BankSnapshot> {
@@ -258,15 +264,11 @@ async function readBank(userId: string, days: 5 | 30 = 5): Promise<BankSnapshot>
     balance: number;
     grant_ms: number | string;
     card_pan: string | null;
-    card_exp: string | null;
-    card_cvv: string | null;
     holder: string | null;
   }>`
     select w.balance,
            (extract(epoch from w.last_grant_at) * 1000) as grant_ms,
            w.card_pan,
-           w.card_exp,
-           w.card_cvv,
            u.name as holder
     from wallets w
     left join "user" u on u.id = w.user_id
@@ -302,6 +304,7 @@ async function readBank(userId: string, days: 5 | 30 = 5): Promise<BankSnapshot>
   const row = wallet[0];
   const grantMs = Math.round(Number(row?.grant_ms ?? Date.now()));
   const until = boost[0]?.until_ms == null ? null : Math.round(Number(boost[0].until_ms));
+  const debt = Number(loanRows[0]?.left_amount ?? 0);
   const pan = row?.card_pan && /^\d{16}$/.test(row.card_pan) ? row.card_pan : "7770000000000000";
   return {
     balance: Number(row?.balance ?? 0),
@@ -311,9 +314,7 @@ async function readBank(userId: string, days: 5 | 30 = 5): Promise<BankSnapshot>
     boostUntil: until && Number.isFinite(until) ? until : null,
     card: {
       holder: (row?.holder || "Участник").slice(0, 42),
-      pan,
-      exp: /^\d{2}\/\d{2}$/.test(row?.card_exp || "") ? row!.card_exp! : "12/30",
-      cvv: /^\d{3}$/.test(row?.card_cvv || "") ? row!.card_cvv! : "000",
+      pan: pan.slice(-8),
     },
     history: moves,
     referralCode,
@@ -330,6 +331,7 @@ async function readBank(userId: string, days: 5 | 30 = 5): Promise<BankSnapshot>
           dueAt: Math.round(Number(loanRows[0].due_ms)),
         }
       : null,
+    free: Math.max(0, Number(row?.balance ?? 0) - debt),
   };
 }
 
@@ -369,7 +371,8 @@ export const findCardOwner = createServerFn({ method: "POST" })
   .validator((input: unknown) => {
     const raw = typeof input === "string" ? input : input && typeof input === "object" ? (input as { pan?: unknown }).pan : "";
     const pan = String(raw ?? "").replace(/\D/g, "");
-    if (!/^\d{16}$/.test(pan)) throw new Error("Номер карты — 16 цифр");
+    // Old sixteen-digit numbers that people wrote down keep working.
+    if (!/^(?:\d{8}|\d{16})$/.test(pan)) throw new Error("Номер кошелька — 8 цифр");
     return pan;
   })
   .handler(async ({ context, data }): Promise<BankPerson> => {
@@ -379,14 +382,25 @@ export const findCardOwner = createServerFn({ method: "POST" })
       select u.id, u.name, u.image
       from wallets w
       join "user" u on u.id = w.user_id
-      where w.card_pan = ${data}
-      limit 1
+      where w.card_pan = ${data} or (length(${data}) = 8 and right(w.card_pan, 8) = ${data})
+      limit 2
     `;
     const row = rows[0];
-    if (!row) throw new Error("Карта не найдена");
-    if (row.id === context.userId) throw new Error("Это ваша карта");
+    if (!row) throw new Error("Кошелёк не найден");
+    if (rows.length > 1) throw new Error("Номер совпал у двоих. Найдите человека по имени");
+    if (row.id === context.userId) throw new Error("Это ваш кошелёк");
     return { id: row.id, name: row.name || "Участник", image: row.image };
   });
+
+export const DEBT_STAYS = "Вубли, взятые в долг, можно потратить только на себя в Магазине";
+
+/** The balance and the part of it that may go to someone else. Locks the wallet until the end of the transaction. */
+export async function freeToSend(sql: Awaited<ReturnType<typeof getSql>>, userId: string): Promise<{ balance: number; free: number }> {
+  const [wallet] = await sql<{ balance: number }>`select balance from wallets where user_id = ${userId} for update`;
+  const [debt] = await sql<{ left: number }>`select coalesce(sum(left_amount), 0)::int as left from bank_loans where user_id = ${userId} and closed_at is null`;
+  const balance = Number(wallet?.balance ?? 0);
+  return { balance, free: balance - Number(debt?.left ?? 0) };
+}
 
 export const transferWoobli = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
@@ -404,7 +418,11 @@ export const transferWoobli = createServerFn({ method: "POST" })
     await ensureWallet(context.userId);
     await ensureWallet(data.toId);
     const id = crypto.randomUUID();
-    const done = await sql<{ id: string }>`
+    const done = await withTransaction(async (sql) => {
+    // The row is taken first, so a debt opened at the same moment is seen too.
+    const free = await freeToSend(sql, context.userId);
+    if (free.balance >= data.amount && free.free < data.amount) rejectAmount(400, DEBT_STAYS);
+    return sql<{ id: string }>`
       with debit as (
         update wallets
         set balance = balance - ${data.amount}
@@ -422,6 +440,7 @@ export const transferWoobli = createServerFn({ method: "POST" })
       where exists (select 1 from credit)
       returning id
     `;
+    });
     if (!done.length) rejectAmount(400, "Не хватает вублей");
     const from = context.userId;
     void import("@/lib/social/push.server")
@@ -462,28 +481,34 @@ export const claimReferral = createServerFn({ method: "POST" })
     const created = fresh[0] ? Date.parse(fresh[0].created_at) : Number.NaN;
     if (!Number.isFinite(created) || Date.now() - created > 48 * 60 * 60 * 1000) return { status: "stale" };
     await ensureWallet(inviterId);
+    return withTransaction(async (sql): Promise<{ status: ClaimStatus }> => {
+    // One at a time for the same inviter, so the daily number is counted right.
+    await sql`select user_id from wallets where user_id = ${inviterId} for update`;
+    const [today] = await sql<{ n: number }>`select count(*)::int as n from referral_joins where inviter_id = ${inviterId} and created_at > now() - interval '24 hours'`;
+    const pay = Number(today?.n ?? 0) < REFERRALS_PER_DAY ? REFERRAL : 0;
     const paid = await sql<{ user_id: string }>`
       with joined as (
-        insert into referral_joins (invitee_id, inviter_id)
-        values (${context.userId}, ${inviterId})
+        insert into referral_joins (invitee_id, inviter_id, paid)
+        values (${context.userId}, ${inviterId}, ${pay})
         on conflict (invitee_id) do nothing
         returning invitee_id
       )
       update wallets
-      set balance = balance + ${REFERRAL}
+      set balance = balance + ${pay}
       where user_id = ${inviterId}
         and exists (select 1 from joined)
       returning user_id
     `;
     if (!paid.length) return { status: "already" };
-    return { status: "rewarded" };
+    return { status: pay ? "rewarded" : "limit" };
+    });
   });
 
 const LOAN_AMOUNTS = new Set([500, 1000, 2000]);
 
 function loanAmount(value: unknown): number {
   const n = typeof value === "number" ? value : Number(value);
-  if (!LOAN_AMOUNTS.has(n)) throw new Error("Кредит: 500, 1000 или 2000 вублей");
+  if (!LOAN_AMOUNTS.has(n)) throw new Error("В долг: 500, 1000 или 2000 вублей");
   return n;
 }
 
@@ -533,9 +558,9 @@ export const takeLoan = createServerFn({ method: "POST" })
     const open = await sql<{ id: string }>`
       select id from bank_loans where user_id = ${context.userId} and closed_at is null limit 1
     `;
-    if (open.length) throw new Error("Сначала закройте текущий кредит");
+    if (open.length) throw new Error("Сначала верните прошлый долг");
     const purse = await sql<{ balance: number }>`select balance from wallets where user_id = ${context.userId}`;
-    if (Number(purse[0]?.balance ?? 0) < 0) throw new Error("Пока баланс ниже нуля, новый кредит закрыт");
+    if (Number(purse[0]?.balance ?? 0) < 0) throw new Error("Пока баланс ниже нуля, взять в долг нельзя");
     const loanId = crypto.randomUUID();
     const moveId = `loan-${loanId}`;
     const done = await sql<{ id: string }>`
@@ -556,7 +581,7 @@ export const takeLoan = createServerFn({ method: "POST" })
       where exists (select 1 from loan)
       returning id
     `;
-    if (!done.length) throw new Error("Кредит не открылся");
+    if (!done.length) throw new Error("Не получилось взять в долг");
     return readBank(context.userId);
   });
 
@@ -576,7 +601,7 @@ export const repayLoan = createServerFn({ method: "POST" })
       limit 1
     `;
     const loan = open[0];
-    if (!loan) throw new Error("Открытого кредита нет");
+    if (!loan) throw new Error("Долга нет");
     const left = Number(loan.left_amount);
     if (data > left) rejectAmount(400, "Сумма больше остатка");
     const pay = data;
@@ -601,7 +626,7 @@ export const repayLoan = createServerFn({ method: "POST" })
       where exists (select 1 from loan)
       returning id
     `;
-    if (!done.length) rejectAmount(400, "На карте не хватает вублей для этого возврата");
+    if (!done.length) rejectAmount(400, "Не хватает вублей для этого возврата");
     return readBank(context.userId);
   });
 
@@ -617,7 +642,7 @@ export const settleLoan = createServerFn({ method: "POST" })
       limit 1
     `;
     const loan = open[0];
-    if (!loan) throw new Error("Открытого кредита нет");
+    if (!loan) throw new Error("Долга нет");
     const left = Number(loan.left_amount);
     const moveId = `loan-minus-${loan.id}`;
     await sql`

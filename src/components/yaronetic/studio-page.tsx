@@ -222,7 +222,7 @@ export function StudioPage() {
           <strong>{tx({ ru: "Модель видео ещё не подключена", en: "No video model is connected yet", kk: "Видео моделі әлі қосылмаған" })}</strong>
           {state.admin ? <>
             <p>{tx({ ru: "Добавьте модель и ключ API: Администрирование → Служебное → Видео для Studio.", en: "Add a model and API key: Admin → Service → Studio video.", kk: "Модель мен API кілтін қосыңыз: Әкімшілік → Қызметтік → Studio видеосы." })}</p>
-            <Link className="press wp-button wp-primary" to="/" search={{ lang, place: "admin", adminTab: "service" }}>{tx({ ru: "Открыть настройки", en: "Open settings", kk: "Баптауларды ашу" })}</Link>
+            <Link className="press wp-button wp-primary" to="/" search={{ lang, place: "admin", adminTab: "studio" }}>{tx({ ru: "Открыть настройки", en: "Open settings", kk: "Баптауларды ашу" })}</Link>
           </> : <p>{tx({ ru: "Создание видео появится, когда администратор её включит.", en: "Video creation starts once an administrator enables it.", kk: "Әкімші қосқаннан кейін видео жасауға болады." })}</p>}
         </div>
       ) : !state.jobs.length ? (

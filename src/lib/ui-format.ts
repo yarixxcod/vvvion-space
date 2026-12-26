@@ -14,6 +14,14 @@ export function characterCount(count: number, lang: Lang): string {
   return `${n} ${form === "one" ? "символ" : form === "few" ? "символа" : "символов"}`;
 }
 
+/** "4 очка лиги": the number with its word in the right form. */
+export function leaguePoints(count: number, lang: Lang): string {
+  if (lang === "kk") return `${count} лига ұпайы`;
+  const form = new Intl.PluralRules(uiLocale(lang)).select(count);
+  if (lang === "en") return `${count} league ${form === "one" ? "point" : "points"}`;
+  return `${count} ${form === "one" ? "очко" : form === "few" ? "очка" : "очков"} лиги`;
+}
+
 /** Profile dates are calendar dates, not instants shown in the device time zone. */
 export function formatProfileDate(iso: string, lang: Lang): string {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return "";

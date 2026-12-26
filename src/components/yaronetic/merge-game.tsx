@@ -1,6 +1,7 @@
 import { stickerUrl } from "@/lib/stickers";
 import { useEffect, useRef, useState } from "react";
 import { ChevronLeft } from "lucide-react";
+import "./arena.css";
 import { toast } from "sonner";
 import { claimMergePayout, getMergePurse, type MergePurse } from "@/lib/social/merge";
 
@@ -386,6 +387,8 @@ export function StallGame({ onBack }: { onBack: () => void }) {
     }
   }
 
+  const chosen = picked == null ? null : save.cells[picked];
+  const held = chosen && isItem(chosen) ? chosen : null;
   const waitMin =
     save.energy >= MAX_E
       ? 0
@@ -418,7 +421,8 @@ export function StallGame({ onBack }: { onBack: () => void }) {
           </div>
         </div>
       </div>
-      <div className="mt-2 flex gap-2 overflow-x-auto px-3 pb-1">
+      <div className="stall min-h-0 flex-1">
+      <div className="stall-orders">
         {save.orders.map((order) => {
           const item = glyph({ k: order.k, lv: order.lv });
           const readyCount = have(save.cells, order);
@@ -426,7 +430,7 @@ export function StallGame({ onBack }: { onBack: () => void }) {
           return (
             <div
               key={order.id}
-              className="w-48 shrink-0 rounded-2xl border border-line bg-elev p-2"
+              className="w-48 shrink-0 rounded-2xl border border-line bg-elev p-2 lg:w-full"
             >
               <div className="flex items-center gap-2">
                 <Piece src={stickerUrl(customer(order.id))} emoji="🙂" label="Покупатель" />
@@ -450,8 +454,8 @@ export function StallGame({ onBack }: { onBack: () => void }) {
           );
         })}
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto px-3 py-2">
-        <div className="mx-auto grid max-w-md grid-cols-5 gap-1.5" style={{ touchAction: "none" }}>
+      <div className="stall-table">
+        <div className="stall-grid mx-auto grid grid-cols-5 gap-1.5" style={{ touchAction: "none" }}>
           {save.cells.map((cell, index) => {
             const item = isItem(cell) ? glyph(cell) : null;
             return (
@@ -526,6 +530,19 @@ export function StallGame({ onBack }: { onBack: () => void }) {
             );
           })}
         </div>
+        {held ? (
+          <div className="mx-auto mt-3 max-w-md rounded-2xl border border-line bg-elev p-2.5" role="status">
+            <p className="text-xs text-muted">{CHAINS[held.k].name}: две одинаковые дают следующую</p>
+            <ol className="mt-1.5 flex items-center justify-between gap-1">
+              {CHAINS[held.k].items.map((step, i) => (
+                <li key={step.code} className={`flex min-w-0 flex-1 flex-col items-center gap-1 rounded-xl py-1 text-center text-[11px] leading-tight ${i + 1 === held.lv ? "bg-subtle font-semibold" : "text-muted"}`}>
+                  <Piece src={apple(step.code)} emoji={step.emoji} label="" />
+                  <span className="max-w-full truncate px-0.5">{step.name}</span>
+                </li>
+              ))}
+            </ol>
+          </div>
+        ) : null}
         <p className="mx-auto mt-3 max-w-md text-xs leading-relaxed text-faint">
           Нажмите мешок, чтобы достать вещь. Нажмите две одинаковые по очереди или перетащите одну
           на другую — получится следующая. Сдайте заказ покупателю. В сутки прилавок платит не
@@ -544,6 +561,7 @@ export function StallGame({ onBack }: { onBack: () => void }) {
         >
           Собрать стол заново
         </button>
+      </div>
       </div>
     </div>
   );

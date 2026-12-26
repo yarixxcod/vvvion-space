@@ -43,8 +43,12 @@ export function reuseThreadRows<T extends { id: string }>(current: T[] | null, i
   return next.length === current.length && next.every((row, index) => row === current[index]) ? current : next;
 }
 
-export function isSwipeReply(dx: number, dy: number, elapsed: number) {
-  return elapsed < 500 && dx <= -56 && Math.abs(dy) < 28 && Math.abs(dx) >= Math.abs(dy) * 2;
+/** How far a bubble has gone after the finger, up to 72 pixels. Null: the finger scrolls or goes the other way. */
+export const REPLY_PULL = 56;
+export function replyPull(dx: number, dy: number, pulling: boolean): number | null {
+  if (!pulling && (dx > 8 || (Math.abs(dy) > 12 && Math.abs(dy) >= Math.abs(dx)))) return null;
+  if (!pulling && (dx > -12 || Math.abs(dx) < Math.abs(dy) * 1.5)) return 0;
+  return Math.min(0, Math.max(-72, dx));
 }
 
 type HistoryCursor = { id: string; createdAt: string };

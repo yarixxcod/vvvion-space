@@ -2,6 +2,7 @@ import { createServerFn, createServerOnlyFn } from "@tanstack/react-start";
 import { authMiddleware } from "@/lib/auth/middleware";
 import { getSql, withTransaction } from "@/lib/db";
 import { assertActive } from "@/lib/social/access";
+import { DEBT_STAYS, freeToSend } from "@/lib/social/bank";
 import { findUserByHandle, normalizeHandle, readHandle } from "@/lib/social/handles";
 import { isUniqueViolation } from "@/lib/social/sql-error";
 
@@ -60,7 +61,14 @@ export async function sendGiftTo(userId: string, sku: string, handle: string, no
   if (prev.length) return;
   const clean = note.replace(/\s+/g, " ").trim().slice(0, 80);
   try {
-    const done = await sql<{ id: string }>`
+    const done = await withTransaction(async (sql) => {
+    // A gift can be sold by the one who got it, so a debt is not spent on gifts to others.
+    if (who.id !== userId) {
+      const [item] = await sql<{ price: number }>`select price from shop_prices where sku = ${sku} and section = 'gifts' and enabled = true`;
+      const wallet = await freeToSend(sql, userId);
+      if (item && wallet.balance >= Number(item.price) && wallet.free < Number(item.price)) throw new Error(DEBT_STAYS);
+    }
+    return sql<{ id: string }>`
       with item as (
         select sku, title, price from shop_prices
         where sku = ${sku} and section = 'gifts' and enabled = true
@@ -85,6 +93,7 @@ export async function sendGiftTo(userId: string, sku: string, handle: string, no
       where exists (select 1 from sent)
       returning id
     `;
+    });
     if (!done.length) throw new Error("Не хватает вублей на этот подарок");
   } catch (err) {
     if (isUniqueViolation(err)) return;

@@ -67,7 +67,7 @@ export function CryptoDesk({ onTopup }: { onTopup: () => void }) {
 
       {!desk ? (failed ? <p className="text-sm text-muted">{tx({ ru: "Раздел сейчас не открылся.", en: "This section did not open.", kk: "Бөлім ашылмады." })} <button type="button" className="press min-h-11 underline" onClick={() => void load()}>{tx({ ru: "Повторить", en: "Try again", kk: "Қайталау" })}</button></p> : <p className="flex items-center gap-2 text-sm text-muted"><Spinner />{tx({ ru: "Открываем…", en: "Opening…", kk: "Ашылуда…" })}</p>) : <>
         {desk.wallets.map((wallet) => <WalletCard key={wallet.id} wallet={wallet} prices={desk.prices} usd={usd} locale={locale} busy={busy} onDrop={() => {
-          if (window.confirm(tx({ ru: "Убрать адрес из банка? С самим кошельком ничего не случится.", en: "Remove this address? Nothing happens to the wallet itself.", kk: "Мекенжайды алып тастау керек пе? Әмиянның өзіне ештеңе болмайды." }))) void act(() => unwatchWallet({ data: wallet.id }));
+          if (window.confirm(tx({ ru: "Убрать адрес из кошелька VVVion? С самим кошельком ничего не случится.", en: "Remove this address? Nothing happens to the wallet itself.", kk: "Мекенжайды алып тастау керек пе? Әмиянның өзіне ештеңе болмайды." }))) void act(() => unwatchWallet({ data: wallet.id }));
         }} />)}
         {nfts.length ? <NftGrid nfts={nfts} more={desk.wallets.some((wallet) => wallet.report?.moreNfts)} /> : null}
         {adding ? (
@@ -84,9 +84,9 @@ export function CryptoDesk({ onTopup }: { onTopup: () => void }) {
         ) : desk.wallets.length < desk.max ? <button type="button" className="press inline-flex min-h-11 items-center gap-2 rounded-xl bg-accent px-4 text-sm font-semibold text-accent-fg" onClick={() => setAdding(true)}><Plus className="size-4" aria-hidden />{tx({ ru: "Добавить кошелёк", en: "Add a wallet", kk: "Әмиян қосу" })}</button> : null}
       </>}
       <p className="flex gap-2 text-xs leading-relaxed text-muted"><ShieldCheck className="size-4 shrink-0 text-ok" aria-hidden />{tx({
-        ru: "Банк только показывает баланс по публичному адресу. Перевести ваши монеты он не может, секретную фразу никогда не просит. Адреса видите только вы. Цены: CoinGecko.",
-        en: "The bank only shows the balance of a public address. It cannot move your coins and never asks for a secret phrase. Only you see the addresses. Prices: CoinGecko.",
-        kk: "Банк ашық мекенжай бойынша балансты ғана көрсетеді. Монеталарыңызды аудара алмайды, құпия сөз тіркесін ешқашан сұрамайды. Мекенжайды тек сіз көресіз. Бағалар: CoinGecko.",
+        ru: "VVVion только показывает баланс по публичному адресу. Перевести ваши монеты он не может, секретную фразу никогда не просит. Адреса видите только вы. Цены: CoinGecko.",
+        en: "VVVion only shows the balance of a public address. It cannot move your coins and never asks for a secret phrase. Only you see the addresses. Prices: CoinGecko.",
+        kk: "VVVion ашық мекенжай бойынша балансты ғана көрсетеді. Монеталарыңызды аудара алмайды, құпия сөз тіркесін ешқашан сұрамайды. Мекенжайды тек сіз көресіз. Бағалар: CoinGecko.",
       })}</p>
     </section>
   );

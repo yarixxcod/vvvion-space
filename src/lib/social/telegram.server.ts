@@ -273,7 +273,7 @@ const NOTES = [
 export const MENU: Key = [
   [{ text: "✦ ИИ-чат", data: "go:ai" }, { text: "Агент", data: "go:agent" }],
   [{ text: "Нарисовать", data: "go:draw" }, { text: "Мои задания", data: "go:tasks" }],
-  [{ text: "Файлы", data: "go:files" }, { text: "Банк", data: "go:bank" }],
+  [{ text: "Файлы", data: "go:files" }, { text: "Кошелёк", data: "go:bank" }],
   [{ text: "Круг", data: "go:circle" }, { text: "Книги и ролики", data: "go:media" }],
   [{ text: "Профиль", data: "go:profile" }, { text: "Помощь", data: "go:help" }],
   [{ text: "Открыть VVVion", url: "https://vvvion.space/" }],
@@ -388,10 +388,10 @@ export async function installBotMenu(token: string) {
     tg(token, "setChatMenuButton", { menu_button: { type: "commands" } }),
     tg(token, "setMyDescription", {
       description:
-        "VVVion Space: ИИ-модели, общая история диалогов, банк, книги, ролики, файлы и уведомления. Привяжите аккаунт в профиле сайта. Пароль боту не нужен.",
+        "VVVion Space: ИИ-модели, общая история диалогов, кошелёк, книги, ролики, файлы и уведомления. Привяжите аккаунт в профиле сайта. Пароль боту не нужен.",
     }),
     tg(token, "setMyShortDescription", {
-      short_description: "Ваш VVVion Space в Telegram · ИИ, банк, книги и файлы",
+      short_description: "Ваш VVVion Space в Telegram · ИИ, кошелёк, книги и файлы",
     }),
   ]);
   return results.every((r) => r.ok);
@@ -1073,7 +1073,7 @@ async function processTelegramUpdate(
       await say(
         bot.token,
         chatId,
-        "Аккаунт привязан. Откройте ИИ-чат, выберите модель или перейдите в банк, книги и файлы. История и баланс общие с сайтом. Файлы до 20 МБ сохраняются на Мегадиск. /help — все команды.",
+        "Аккаунт привязан. Откройте ИИ-чат, выберите модель или перейдите в кошелёк, книги и файлы. История и баланс общие с сайтом. Файлы до 20 МБ сохраняются на Мегадиск. /help — все команды.",
         MENU,
       );
       return new Response("ok");

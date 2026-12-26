@@ -212,6 +212,11 @@ export async function uploadChatFile(file: File, onProgress?: (tick: UploadTick)
   }
 }
 
+/** The same file as a picture of at most 640 pixels: for the chat, the shelf and the first moment of the viewer. */
+export function circleSmallPath(id: string): string {
+  return `${circleFilePath(id)}?small=1`;
+}
+
 export function circleFilePath(id: string): string {
   return `/api/circle-file/${encodeURIComponent(id)}`;
 }

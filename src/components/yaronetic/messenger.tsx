@@ -16,7 +16,7 @@ import { PICK_MAX } from "@/lib/pick-files";
 import { ProgressRing } from "@/components/yaronetic/progress-ring";
 import { sizeLabel, type UploadView } from "@/components/yaronetic/upload-meter";
 import * as Popover from "@radix-ui/react-popover";
-import { ArrowLeft, ArrowRight, AudioLines, Bell, Bookmark, BookOpen, Check, Images, Library, Mic, Newspaper, PanelRight, Paperclip, Phone, Search, Settings2, Smile, Sparkles, UserPlus, Users, UsersRound, Video, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, AudioLines, Bell, Bookmark, BookOpen, Check, Images, Library, Mic, Newspaper, PanelRight, Paperclip, PenLine, Phone, Reply, Search, Smile, Sparkles, UserPlus, Users, UsersRound, Video, X } from "lucide-react";
 import { RoomFileCard } from "./room-file-card";
 import { DigestText, RoomDigest } from "./room-digest";
 import { RoomAbout } from "./room-about";
@@ -30,7 +30,6 @@ import { CircleRoomSearch } from "./circle-room-search";
 import { BackButton } from "@/components/yaronetic/back-button";
 import { dial } from "@/lib/calls/client";
 import { PersonFace } from "@/components/yaronetic/person-face";
-import { openPersonCard } from "@/components/yaronetic/person-card";
 import { toast } from "sonner";
 import { LoaderMark, PageLoader } from "@/components/yaronetic/page-loader";
 import { playSound } from "@/lib/sounds";
@@ -78,13 +77,13 @@ import { readPostCard } from "@/lib/social/feed";
 import { readMegaCard } from "@/lib/social/mega";
 import { megaFileUrl } from "@/lib/social/mega-upload";
 import { cn } from "@/lib/utils";
-import { CIRCLE_MAX_BYTES, circleFilePath, fetchCircleBlob, isCircleUploadCanceled, uploadCircleFile } from "@/lib/social/circle-upload";
+import { CIRCLE_MAX_BYTES, circleFilePath, circleSmallPath, fetchCircleBlob, isCircleUploadCanceled, uploadCircleFile } from "@/lib/social/circle-upload";
 import { mergeCircleRows, sendCircleBatch, shiftedCircleRows, threadedDraftKey, type CircleUploadBatch } from "@/lib/social/circle-outbox";
 import { CircleClearHistory, CircleContacts, CircleGroupActions, CircleMessageActions, type CircleMessageChange } from "./circle-management-ui";
 import { forgetImageBlob, rememberImageBlob } from "@/lib/image-download";
 
 import { isRoundNote } from "@/lib/social/round-note";
-import { isSwipeReply, isVoiceCancelGesture, loadHistoryMatch, reuseThreadRows, threadDate, threadDay } from "./circle-thread-view";
+import { isVoiceCancelGesture, loadHistoryMatch, REPLY_PULL, replyPull, reuseThreadRows, threadDate, threadDay } from "./circle-thread-view";
 
 function blobToBase64(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -160,6 +159,8 @@ function MessengerSession({ owner, account, openRoom, onThreadOpen }: { owner: s
   const [found, setFound] = useState<FoundPerson[] | null>(null);
   const [roomId, setRoomId] = useState<string | null>(openRoom);
   const [groupOpen, setGroupOpen] = useState(false);
+  const [writeOpen, setWriteOpen] = useState(false);
+  const toSearch = useRef(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -316,6 +317,7 @@ function MessengerSession({ owner, account, openRoom, onThreadOpen }: { owner: s
   const savedLabel = tx({ ru: "Избранное", en: "Saved", kk: "Таңдаулы" });
   const searchLabel = tx({ ru: "Найти друга", en: "Find a friend", kk: "Дос табу" });
   const friendsLabel = tx({ ru: "Друзья", en: "Friends", kk: "Достар" });
+  const writeLabel = tx({ ru: "Написать", en: "Write", kk: "Жазу" });
   const focusSearch = () => searchInput.current?.focus();
   const closeSearch = () => {
     setQuery("");
@@ -342,12 +344,13 @@ function MessengerSession({ owner, account, openRoom, onThreadOpen }: { owner: s
               aria-label={requests.length ? `${friendsLabel}. ${tx({ ru: "Есть заявки", en: "New requests", kk: "Сұраулар бар" })}` : friendsLabel} title={friendsLabel}>
               <Users aria-hidden />{requests.length ? <span className="ms-dotmark" /> : null}
             </button>
-            <button type="button" className="press ms-icon"
-              aria-label={tx({ ru: "Новая группа", en: "New group", kk: "Жаңа топ" })}
-              title={tx({ ru: "Новая группа", en: "New group", kk: "Жаңа топ" })}
-              onClick={() => setGroupOpen(true)}>
-              <UsersRound aria-hidden />
-            </button>
+            <Popover.Root open={writeOpen} onOpenChange={setWriteOpen}>
+              <Popover.Trigger type="button" className="press ms-icon" aria-label={writeLabel} title={writeLabel}><PenLine aria-hidden /></Popover.Trigger>
+              <Popover.Portal><Popover.Content side="bottom" align="end" sideOffset={8} collisionPadding={10} className="ms-plus" onEscapeKeyDown={(event) => event.stopPropagation()} onCloseAutoFocus={(event) => { if (toSearch.current) { event.preventDefault(); toSearch.current = false; focusSearch(); } }}>
+                <button type="button" className="press" onClick={() => { toSearch.current = true; setPane("chats"); setWriteOpen(false); }}><UserPlus aria-hidden />{tx({ ru: "Новый чат", en: "New chat", kk: "Жаңа чат" })}</button>
+                <button type="button" className="press" onClick={() => { setWriteOpen(false); setGroupOpen(true); }}><UsersRound aria-hidden />{tx({ ru: "Новая группа", en: "New group", kk: "Жаңа топ" })}</button>
+              </Popover.Content></Popover.Portal>
+            </Popover.Root>
           </div>
           <div className="ms-find" role="search">
             <Search aria-hidden />
@@ -446,7 +449,7 @@ function MessengerSession({ owner, account, openRoom, onThreadOpen }: { owner: s
           </section> : null}
           {pane === "chats" ? (
             <>
-              <ul>
+              {loadedRooms === null && !error ? <CircleListGhost /> : <ul>
                 {(filter === "all" || filter === "ai") && !needle ? <>
                   {filter === "ai" ? <li><button type="button" className="press ms-row" onClick={() => void navigate({ to: "/", search: () => ({}) })}>
                     <span className="ms-face"><span className="ms-badge" data-kind="ai"><Sparkles aria-hidden /></span></span>
@@ -479,7 +482,7 @@ function MessengerSession({ owner, account, openRoom, onThreadOpen }: { owner: s
                     </span> : null}
                   </button>
                 </li>)}
-              </ul>
+              </ul>}
               {loadedRooms && !error && !needle && !shown.length && filter !== "ai" ? (
                 <div className="ms-hint">
                   <strong>{filter === "files" ? tx({ ru: "Файлов пока нет", en: "No files yet", kk: "Әзірге файл жоқ" }) : tx({ ru: "Личных чатов пока нет", en: "No chats yet", kk: "Әзірге чат жоқ" })}</strong>
@@ -516,11 +519,6 @@ function MessengerSession({ owner, account, openRoom, onThreadOpen }: { owner: s
               </button>
             </section>
           ) : null}
-        </div>
-        <div className="ms-me ms-glass">
-          <span className="ms-face"><PersonFace name={account.name || "?"} image={account.image} userId={owner} size={36} /><i /></span>
-          <span className="min-w-0 flex-1"><p>{account.name || tx({ ru: "Ваш профиль", en: "Your profile", kk: "Профиліңіз" })}</p><small>{tx({ ru: "В сети", en: "Online", kk: "Желіде" })}</small></span>
-          <button type="button" className="press ms-icon" onClick={() => openPersonCard(owner)} aria-label={tx({ ru: "Ваш профиль", en: "Your profile", kk: "Профиліңіз" })} title={tx({ ru: "Ваш профиль", en: "Your profile", kk: "Профиліңіз" })}><Settings2 aria-hidden /></button>
         </div>
       </div>
       <div className="ms-main" data-open={roomId ? "" : undefined}>
@@ -622,7 +620,7 @@ type VoiceRetry = { transcript: string; file: InlineFile };
 type UnsentRoomItems = { upload: UploadRetry | null; voice: VoiceRetry | null };
 
 const ABOUT_KEY = "vv-circle-about";
-function readAbout() { try { return localStorage.getItem(ABOUT_KEY) !== "0"; } catch { return true; } }
+function readAbout() { try { return localStorage.getItem(ABOUT_KEY) === "1"; } catch { return false; } }
 function saveAbout(open: boolean) { try { localStorage.setItem(ABOUT_KEY, open ? "1" : "0"); } catch { /* The choice lasts until the page closes. */ } }
 
 function readThreadDraft(key: string): string {
@@ -674,7 +672,7 @@ export function Thread({ room, owner, onBack, outbox, canWrite, otherRooms, onRo
   const [waiting, setWaiting] = useState(0);
   const [far, setFar] = useState(false);
   const [gallery, setGallery] = useState<string | null>(null);
-  const swipe = useRef<{ pointerId: number; id: string; x: number; y: number; at: number } | null>(null);
+  const swipe = useRef<{ pointerId: number; id: string; x: number; y: number; pull: number; node: HTMLElement } | null>(null);
   const [busy, setBusy] = useState(false);
   /** The batch on its way. Its files show their own progress inside the message; only a resumed batch shows it above the field. */
   const [sending, setSending] = useState<Sending | null>(null);
@@ -685,8 +683,8 @@ export function Thread({ room, owner, onBack, outbox, canWrite, otherRooms, onRo
   /** Null: closed. An empty string asks for the digest. */
   const [digest, setDigest] = useState<string | null>(null);
   const [packOf, setPackOf] = useState<string | null>(null);
-  const [about, setAbout] = useState(() => typeof window !== "undefined" && window.matchMedia("(min-width: 88rem)").matches && readAbout());
-  const openAbout = (open: boolean) => { setAbout(open); if (window.matchMedia("(min-width: 88rem)").matches) saveAbout(open); };
+  const [about, setAbout] = useState(() => typeof window !== "undefined" && window.matchMedia("(min-width: 100rem)").matches && readAbout());
+  const openAbout = (open: boolean) => { setAbout(open); if (window.matchMedia("(min-width: 100rem)").matches) saveAbout(open); };
   const [likeBusy,setLikeBusy]=useState<string[]>([]);
   const liking=useRef(new Set<string>());
   const likeEpoch=useRef(0);
@@ -1312,18 +1310,28 @@ export function Thread({ room, owner, onBack, outbox, canWrite, otherRooms, onRo
                 style={canWrite && !local ? { touchAction: "pan-y pinch-zoom" } : undefined}
                 onPointerDown={(event) => {
                   if (event.pointerType !== "touch" || !event.isPrimary || !canWrite || local || !(event.target instanceof Element) || event.target.closest("a,button,input,textarea,video,audio,iframe,[data-no-swipe]")) return;
-                  swipe.current = { pointerId: event.pointerId, id: message.id, x: event.clientX, y: event.clientY, at: event.timeStamp };
+                  swipe.current = { pointerId: event.pointerId, id: message.id, x: event.clientX, y: event.clientY, pull: 0, node: event.currentTarget };
                 }}
-                onPointerCancel={(event) => { if (swipe.current?.pointerId === event.pointerId) swipe.current = null; }}
+                onPointerMove={(event) => {
+                  const start = swipe.current;
+                  if (!start || start.pointerId !== event.pointerId) return;
+                  const next = replyPull(event.clientX - start.x, event.clientY - start.y, start.pull !== 0);
+                  if (next === null) { swipe.current = null; return; }
+                  if (next !== 0 && start.pull === 0) event.currentTarget.setPointerCapture(event.pointerId);
+                  if (next <= -REPLY_PULL && start.pull > -REPLY_PULL) haptic("light");
+                  if (next !== 0) start.pull = next;
+                  start.node.style.setProperty("--pull", `${next}px`);
+                  if (next !== 0) start.node.dataset.pull = next <= -REPLY_PULL ? "ready" : "on";
+                }}
+                onPointerCancel={(event) => { if (swipe.current?.pointerId === event.pointerId) dropPull(swipe); }}
                 onPointerUp={(event) => {
                   const start = swipe.current;
                   if (!start || start.pointerId !== event.pointerId) return;
-                  swipe.current = null;
-                  if (start.id === message.id && isSwipeReply(event.clientX - start.x, event.clientY - start.y, event.timeStamp - start.at)) {
-                    haptic("light");
-                    quote(message);
-                  }
+                  const ready = start.node.dataset.pull === "ready";
+                  dropPull(swipe);
+                  if (ready) quote(message);
                 }}>
+                <span className="ms-pull" aria-hidden><Reply /></span>
                 {message.mine || room.kind !== "group" ? null : <PersonFace name={message.name} image={message.image} size={30} userId={message.userId} />}
                 <div className="ms-hold" data-wide={voice || others.length || clip.screen.length ? "" : undefined}>
                   <CircleMessageActions roomId={room.id} message={message} otherRooms={otherRooms}
@@ -1453,7 +1461,7 @@ export function Thread({ room, owner, onBack, outbox, canWrite, otherRooms, onRo
             <Popover.Trigger type="button" className="press ms-icon" aria-label={tx({ ru: "Добавить", en: "Add", kk: "Қосу" })}><Paperclip aria-hidden /></Popover.Trigger>
             <Popover.Portal><Popover.Content side="top" align="start" sideOffset={10} collisionPadding={10} className="ms-plus" onEscapeKeyDown={(event) => event.stopPropagation()}>
               <button type="button" className="press" onClick={() => { setPlus(false); fileRef.current?.click(); }}><Images aria-hidden />{tx({ ru: "Фото и файлы", en: "Photos and files", kk: "Фото және файлдар" })}</button>
-              <button type="button" className="press" onClick={() => { setPlus(false); setFromCircle(true); }}><Library aria-hidden />{tx({ ru: "Книга, запись, видео, Диск", en: "Book, post, video, Disk", kk: "Кітап, жазба, видео, Диск" })}</button>
+              <button type="button" className="press" onClick={() => { setPlus(false); setFromCircle(true); }}><Library aria-hidden />{tx({ ru: "Из Диска и Досуга", en: "From Disk and Leisure", kk: "Диск пен Демалыстан" })}</button>
               <button type="button" className="press" onClick={() => { setPlus(false); setDraft("/ai "); requestAnimationFrame(() => textboxRef.current?.focus()); }}><Sparkles aria-hidden />{tx({ ru: "Спросить ИИ о переписке", en: "Ask AI about the chat", kk: "ЖИ-ден чат туралы сұрау" })}</button>
             </Popover.Content></Popover.Portal>
           </Popover.Root>
@@ -1602,6 +1610,8 @@ function useRoomFileUrl(file: FileMeta, direct = false, defer = false) {
 function useRoomImage(file: FileMeta): string | null {
   return useRoomFileUrl(file, true).url;
 }
+/** A light version for places where the photo is small. A session without a cookie has only the whole file. */
+const smallOf = (file: FileMeta) => file.blob && !file.id.startsWith("local-") && file.size > 120_000 && !getBearerToken() ? circleSmallPath(file.id) : null;
 
 type UploadState = { ratio: number; idle?: boolean; stop: () => void };
 
@@ -1639,12 +1649,28 @@ function RoomGalleryImage({ file, onClose, navigation }: { file: FileMeta; onClo
     if (dx < 0) navigation.next();
     else navigation.previous();
   }}>
-    <ImageViewer image={{ src: src || "", name: file.name }} onClose={onClose} navigation={navigation} />
+    <ImageViewer image={{ src: src || "", name: file.name, small: smallOf(file) ?? undefined }} onClose={onClose} navigation={navigation} />
   </div>;
 }
 
+/** Grey rows until the whole list is here: half of a list looks like all of it. */
+function CircleListGhost() {
+  return <div className="ms-ghosts" role="status" aria-label={txNow({ ru: "Загружаем чаты", en: "Loading chats", kk: "Чаттар жүктелуде" })}>{[0, 1, 2, 3, 4, 5].map((row) => <span key={row}><i /><b><i /><i /></b></span>)}</div>;
+}
+
+/** The bubble goes back to its place. */
+function dropPull(swipe: { current: { node: HTMLElement } | null }) {
+  const node = swipe.current?.node;
+  swipe.current = null;
+  if (!node) return;
+  node.style.removeProperty("--pull");
+  delete node.dataset.pull;
+}
+
 function Shot({ file, upload, onOpen }: { file: FileMeta; upload?: UploadState; onOpen: (file: FileMeta) => void }) {
-  const url = useRoomImage(file);
+  const whole = useRoomImage(file);
+  const [plain, setPlain] = useState(false);
+  const url = (plain ? null : smallOf(file)) ?? whole;
   if (!url) return <span className="ms-shot grid place-items-center"><LoaderMark /></span>;
   if (upload) return (
     <span className="ms-shot">
@@ -1655,7 +1681,7 @@ function Shot({ file, upload, onOpen }: { file: FileMeta; upload?: UploadState; 
   );
   return (
     <button type="button" className="press ms-shot" onClick={() => onOpen(file)}>
-      <img src={url} loading="lazy" decoding="async" alt={file.name} />
+      <img src={url} loading="lazy" decoding="async" alt={file.name} onError={() => setPlain(true)} />
     </button>
   );
 }

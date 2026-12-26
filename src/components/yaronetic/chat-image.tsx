@@ -19,7 +19,7 @@ import { pushBackLayer } from "@/lib/app-back";
 import { loadError } from "@/lib/load-error";
 import { fetchImageFile, saveImageFile } from "@/lib/image-download";
 
-export type ChatImageSource = { src: string; name: string; alt?: string };
+export type ChatImageSource = { src: string; name: string; alt?: string; /** Shown until the original is drawn. */ small?: string };
 export function ChatImage({
   src,
   name,
@@ -176,15 +176,16 @@ export function ImageViewer({
       <div
         className={`relative min-h-0 flex-1 ${zoom ? "overflow-auto" : "overflow-hidden"}`}
       >
+        {image.small && !painted && !zoom ? <img src={image.small} alt="" aria-hidden className="absolute inset-0 m-auto h-full w-full object-contain" /> : null}
         {image.src ? (
           <img
             src={image.src}
             alt={image.alt || image.name}
             onLoad={() => setPainted(true)}
             onError={() => setPainted(false)}
-            className={zoom ? "mx-auto max-w-none" : "absolute inset-0 m-auto max-h-full max-w-full object-contain"}
+            className={zoom ? "mx-auto max-w-none" : `absolute inset-0 m-auto max-h-full max-w-full object-contain transition-opacity duration-200 motion-reduce:transition-none ${image.small && !painted ? "opacity-0" : ""}`}
           />
-        ) : (
+        ) : image.small ? null : (
           <PageLoader fill label={tx({ ru: "Загружаю фото…", en: "Loading the photo…", kk: "Фото жүктелуде…" })} />
         )}
       </div>

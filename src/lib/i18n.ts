@@ -111,9 +111,9 @@ const UI = {
   },
   tourMoreTitle: { ru: "Остальные разделы", en: "More sections", kk: "Басқа бөлімдер" },
   tourMoreBody: {
-    ru: "На телефоне «Ещё» открывает Диск, Банк, Магазин и Приложения. На ПК эти разделы уже видны в боковой панели.",
-    en: "On a phone, More opens Disk, Bank, Shop and Apps. On desktop, these sections are already in the sidebar.",
-    kk: "Телефонда «Тағы» арқылы Диск, Банк, Дүкен және Қолданбалар ашылады. Компьютерде бұл бөлімдер бүйір панельде тұр.",
+    ru: "На телефоне «Ещё» открывает Диск, Кошелёк, Магазин и Приложения. На ПК эти разделы уже видны в боковой панели.",
+    en: "On a phone, More opens Disk, Wallet, Shop and Apps. On desktop, these sections are already in the sidebar.",
+    kk: "Телефонда «Тағы» арқылы Диск, Әмиян, Дүкен және Қолданбалар ашылады. Компьютерде бұл бөлімдер бүйір панельде тұр.",
   },
   tourSkip: { ru: "Пропустить", en: "Skip", kk: "Өткізу" },
   tourBack: { ru: "Назад", en: "Back", kk: "Артқа" },
@@ -163,14 +163,14 @@ const UI = {
   },
   tourDiskTitle: { ru: "Диск", en: "Disk", kk: "Диск" },
   tourDiskBody: {
-    ru: "Рисунки и голосовые из чата. На телефоне Диск, Банк, Магазин и Приложения лежат в «Ещё».",
-    en: "Pictures and voice from chat. On a phone, Disk, Bank, Shop and Apps sit under More.",
-    kk: "Чаттағы сурет пен дауыс. Телефонда Диск, Банк, Дүкен және Қолданбалар «Тағы» ішінде.",
+    ru: "Рисунки и голосовые из чата. На телефоне Диск, Кошелёк, Магазин и Приложения лежат в «Ещё».",
+    en: "Pictures and voice from chat. On a phone, Disk, Wallet, Shop and Apps sit under More.",
+    kk: "Чаттағы сурет пен дауыс. Телефонда Диск, Әмиян, Дүкен және Қолданбалар «Тағы» ішінде.",
   },
-  tourBankTitle: { ru: "Банк", en: "Bank", kk: "Банк" },
+  tourBankTitle: { ru: "Кошелёк", en: "Wallet", kk: "Әмиян" },
   tourBankBody: {
     ru: "Вубли и переводы. Это внутренняя мелочь сервиса, не деньги.",
-    en: "Vubles and transfers. They are the service’s own tokens, not money.",
+    en: "Vubli and transfers. They are the service’s own tokens, not money.",
     kk: "Вубль және аударым. Бұл қызметтің ішкі белгісі, ақша емес.",
   },
   tourShopTitle: { ru: "Магазин", en: "Shop", kk: "Дүкен" },
@@ -202,7 +202,7 @@ const UI = {
   play: { ru: "Досуг", en: "Leisure", kk: "Демалыс" },
   services: { ru: "Сервисы", en: "Services", kk: "Қызметтер" },
   disk: { ru: "Диск", en: "Disk", kk: "Диск" },
-  bank: { ru: "Банк", en: "Bank", kk: "Банк" },
+  bank: { ru: "Кошелёк", en: "Wallet", kk: "Әмиян" },
   shop: { ru: "Магазин", en: "Shop", kk: "Дүкен" },
   apps: { ru: "Приложения", en: "Apps", kk: "Қолданбалар" },
   admin: { ru: "Админ", en: "Admin", kk: "Әкімші" },
@@ -212,7 +212,7 @@ const UI = {
   subPlay: { ru: "Читальня, смотрельня и игры", en: "Books, video and games", kk: "Кітап, бейне және ойын" },
   subServices: { ru: "Погода, новости, курсы и Connect", en: "Weather, news, rates and Connect", kk: "Ауа райы, жаңалық, бағам және Connect" },
   subDisk: { ru: "Картинки и голосовые", en: "Pictures and voice", kk: "Сурет пен дауыс" },
-  subBank: { ru: "Вубли и переводы", en: "Vubles and transfers", kk: "Вубль және аударым" },
+  subBank: { ru: "Вубли и переводы", en: "Vubli and transfers", kk: "Вубль және аударым" },
   subShop: { ru: "Подписка, место и персонажи", en: "Plan, space and characters", kk: "Жазылым, орын және кейіпкер" },
   subApps: { ru: "Windows, Linux, Android и этот браузер", en: "Windows, Linux, Android and this browser", kk: "Windows, Linux, Android және осы браузер" },
   subChat: { ru: "Друзья, диалоги и файлы", en: "Friends, chats and files", kk: "Достар, диалог және файл" },
@@ -273,9 +273,9 @@ const UI = {
     kk: "Қолданба үй экранынан ашық: браузер жолағынсыз, бөлім жарлықтарымен.",
   },
   installLead: {
-    ru: "vvvion.space ставится на телефон и на компьютер отдельным окном: свой значок и ярлыки разделов — сообщения, лента, развлечения, сервисы, диск, банк.",
+    ru: "vvvion.space ставится на телефон и на компьютер отдельным окном: свой значок и ярлыки разделов — сообщения, лента, развлечения, сервисы, диск, кошелёк.",
     en: "vvvion.space installs on a phone or a computer as its own window: an icon and shortcuts for messages, feed, play, services, disk and bank.",
-    kk: "vvvion.space телефон мен компьютерге бөлек терезе болып орнатылады: өз белгішесі және хабарлама, таспа, ойын-сауық, қызмет, диск, банк жарлықтары.",
+    kk: "vvvion.space телефон мен компьютерге бөлек терезе болып орнатылады: өз белгішесі және хабарлама, таспа, ойын-сауық, қызмет, диск, әмиян жарлықтары.",
   },
   installOffline: {
     ru: "Если сети нет, открывается короткая заглушка. Уже загруженные страницы можно не закрывать — они дождутся связи.",
@@ -439,7 +439,7 @@ const ABOUT: Record<Lang, { title: string; description: string; lead: string; bl
         ],
       },
       {
-        title: "Диск, банк и магазин",
+        title: "Диск, кошелёк и магазин",
         paragraphs: [
           "Диск хранит картинки и голосовые из чата. На папку можно дать ссылку для просмотра и скачать архив целиком.",
           "Вубли — внутренняя мелочь сервиса: карта, перевод другу или по номеру. Их нельзя вывести или обменять на рубли.",
@@ -448,7 +448,7 @@ const ABOUT: Record<Lang, { title: string; description: string; lead: string; bl
       },
     ],
     faq: [
-      { q: "Что такое vvvion.space?", a: "Это чат с ИИ и круг: переписка, лента, книги, ролики, диск и банк вублей в одном месте." },
+      { q: "Что такое vvvion.space?", a: "Это чат с ИИ и круг: переписка, лента, книги, ролики, диск и кошелёк с вублями в одном месте." },
       { q: "Чем чат отличается от круга?", a: "Чат — разговор с ИИ. Круг — люди, записи и сервисы. Оба открываются с главной, у разделов круга есть свои адреса." },
       { q: "Что такое вубли?", a: "Внутренние единицы сервиса. Их нельзя обналичить, вывести или обменять на рубли. Это не электронные деньги." },
       { q: "Можно подключить свой адрес?", a: "Да. В настройках чата добавляется свой адрес и ключ. Встроенный список настраивает администратор." },
@@ -461,13 +461,13 @@ const ABOUT: Record<Lang, { title: string; description: string; lead: string; bl
       {
         title: "Вубли — не деньги",
         paragraphs: [
-          "Вубли — внутренние единицы сервиса. Их нельзя обналичить, вывести или обменять на рубли. Это не электронные денежные средства и не перевод денег в смысле Федерального закона от 27.06.2011 № 161-ФЗ «О национальной платёжной системе». Номер карты в банке вублей нужен только чтобы найти участника внутри сервиса.",
+          "Вубли — внутренние единицы сервиса. Их нельзя обналичить, вывести или обменять на рубли. Это не электронные денежные средства и не перевод денег в смысле Федерального закона от 27.06.2011 № 161-ФЗ «О национальной платёжной системе». Номер в кошельке с вублями нужен только чтобы найти участника внутри сервиса.",
         ],
       },
       {
         title: "Персональные данные",
         paragraphs: [
-          "Оператор — владелец сервиса vvvion.space. Имя, адрес и отдельная почта для запросов в этом тексте не указаны: их должен опубликовать сам владелец. Пока отдельного контакта нет, запрос на доступ, исправление или удаление данных отправляйте удалением аккаунта в профиле. Обрабатываются данные, которые вы сами оставляете: имя, почта, пароль в защищённом виде, фото профиля, переписка, файлы, книги и технические следы входа, нужные чтобы сервис не ломали. Цели — вход, переписка, диск, банк и безопасность.",
+          "Оператор — владелец сервиса vvvion.space. Имя, адрес и отдельная почта для запросов в этом тексте не указаны: их должен опубликовать сам владелец. Пока отдельного контакта нет, запрос на доступ, исправление или удаление данных отправляйте удалением аккаунта в профиле. Обрабатываются данные, которые вы сами оставляете: имя, почта, пароль в защищённом виде, фото профиля, переписка, файлы, книги и технические следы входа, нужные чтобы сервис не ломали. Цели — вход, переписка, диск, кошелёк и безопасность.",
           "Основание — согласие и исполнение соглашения с вами, статья 6 Федерального закона от 27.07.2006 № 152-ФЗ «О персональных данных». Регистрация означает согласие на такую обработку. Согласие можно отозвать, удалив аккаунт: тогда вход и связанные с ним материалы этого аккаунта убираются.",
           "Вы можете попросить показать, исправить или удалить свои данные — это статьи 14 и 21 152-ФЗ. Данные не продаются. Передача возможна только если этого требует закон или если без подрядчика нельзя показать ролик, доставить почту или разместить сервис.",
           "Для граждан России оператор учитывает локализацию по статье 18.5 152-ФЗ и выбирает площадку так, чтобы это требование можно было исполнить.",
@@ -498,8 +498,8 @@ const ABOUT: Record<Lang, { title: string; description: string; lead: string; bl
   },
   en: {
     title: "About — AI chat — vvvion.space",
-    description: "vvvion.space: an AI chat, a circle, books, disk and vubles. Questions, the changelog and the service terms.",
-    lead: "vvvion.space is an AI chat with a circle beside it. Ask the AI, write to friends, read, watch, keep files and use internal vubles. The service is for people over 18.",
+    description: "vvvion.space: an AI chat, a circle, books, disk and Vubli. Questions, the changelog and the service terms.",
+    lead: "vvvion.space is an AI chat with a circle beside it. Ask the AI, write to friends, read, watch, keep files and use internal Vubli. The service is for people over 18.",
     blocks: [
       {
         title: "AI chat",
@@ -516,18 +516,18 @@ const ABOUT: Record<Lang, { title: string; description: string; lead: string; bl
         ],
       },
       {
-        title: "Disk, bank and shop",
+        title: "Disk, wallet and shop",
         paragraphs: [
           "The disk keeps pictures and voice from the chat. A folder can be shared for viewing, and the archive downloads as a whole.",
-          "Vubles are the service’s internal change: a card, a transfer to a friend or by number. They cannot be withdrawn or exchanged for rubles.",
+          "Vubli are the service’s internal change: a card, a transfer to a friend or by number. They cannot be withdrawn or exchanged for rubles.",
           "The shop has a plan, disk space and characters for the AI chat.",
         ],
       },
     ],
     faq: [
-      { q: "What is vvvion.space?", a: "An AI chat and a circle: messages, a feed, books, video, a disk and a vuble bank in one place." },
+      { q: "What is vvvion.space?", a: "An AI chat and a circle: messages, a feed, books, video, a disk and a Vubli wallet in one place." },
       { q: "How is the chat different from the circle?", a: "The chat is a conversation with the AI. The circle is people, posts and services. Both open from the home page, and circle sections have their own addresses." },
-      { q: "What are vubles?", a: "Internal units of the service. They cannot be cashed out, withdrawn or exchanged for rubles. They are not electronic money." },
+      { q: "What are Vubli?", a: "Internal units of the service. They cannot be cashed out, withdrawn or exchanged for rubles. They are not electronic money." },
       { q: "Can I connect my own address?", a: "Yes. Chat settings take your own address and key. The built-in list is set by an administrator." },
       { q: "How do I change the language?", a: "Open the menu under the avatar and choose Russian, English or Kazakh. Russian is the default. The choice is remembered and shown in the page address." },
       { q: "How do I add it to the home screen?", a: "On Android and desktop, use Install app in the browser menu. On iPhone, Share in Safari, then Add to Home Screen." },
@@ -536,15 +536,15 @@ const ABOUT: Record<Lang, { title: string; description: string; lead: string; bl
     ],
     legal: [
       {
-        title: "Vubles are not money",
+        title: "Vubli are not money",
         paragraphs: [
-          "Vubles are internal units of the service. They cannot be cashed out, withdrawn or exchanged for rubles. They are not electronic money and not a money transfer under Russian Federal Law No. 161-FZ of 27 June 2011 on the national payment system. A card number in the vuble bank only helps find a member inside the service.",
+          "Vubli are internal units of the service. They cannot be cashed out, withdrawn or exchanged for rubles. They are not electronic money and not a money transfer under Russian Federal Law No. 161-FZ of 27 June 2011 on the national payment system. A card number in the Vubli wallet only helps find a member inside the service.",
         ],
       },
       {
         title: "Personal data",
         paragraphs: [
-          "The operator is the owner of vvvion.space. A name, address and a separate email for requests are not in this text: the owner has to publish them. Until there is a separate contact, ask for access, correction or deletion by deleting the account in the profile. The service processes what you leave yourself: name, email, a protected password, profile photo, messages, files, books and the technical traces of sign-in that keep the service from being broken. The purposes are sign-in, correspondence, the disk, the bank and security.",
+          "The operator is the owner of vvvion.space. A name, address and a separate email for requests are not in this text: the owner has to publish them. Until there is a separate contact, ask for access, correction or deletion by deleting the account in the profile. The service processes what you leave yourself: name, email, a protected password, profile photo, messages, files, books and the technical traces of sign-in that keep the service from being broken. The purposes are sign-in, correspondence, the disk, the wallet and security.",
           "The basis is consent and performing the agreement with you, article 6 of Russian Federal Law No. 152-FZ of 27 July 2006 on personal data. Registration is consent to that processing. Consent can be withdrawn by deleting the account: sign-in and the materials tied to that account are then removed.",
           "You can ask to see, correct or delete your data — articles 14 and 21 of 152-FZ. Data is not sold. It is passed on only if the law requires it, or if a contractor is needed to show a video, deliver mail or host the service.",
           "For people in Russia the operator takes localization under article 18.5 of 152-FZ into account and chooses a platform so that requirement can be met.",
@@ -593,7 +593,7 @@ const ABOUT: Record<Lang, { title: string; description: string; lead: string; bl
         ],
       },
       {
-        title: "Диск, банк және дүкен",
+        title: "Диск, әмиян және дүкен",
         paragraphs: [
           "Диск чаттағы сурет пен дауысты сақтайды. Қапшыққа қарау үшін сілтеме беруге, мұрағатты тұтас жүктеуге болады.",
           "Вубль — қызметтің ішкі ұсақ бірлігі: карта, досқа немесе нөмірге аударым. Оны шығаруға және рубльге айырбастауға болмайды.",
@@ -602,7 +602,7 @@ const ABOUT: Record<Lang, { title: string; description: string; lead: string; bl
       },
     ],
     faq: [
-      { q: "vvvion.space деген не?", a: "Бұл ЖИ-мен чат және шеңбер: хабарлама, таспа, кітап, бейне, диск және вубль банкі бір жерде." },
+      { q: "vvvion.space деген не?", a: "Бұл ЖИ-мен чат және шеңбер: хабарлама, таспа, кітап, бейне, диск және вубль әмияны бір жерде." },
       { q: "Чат шеңберден несімен басқа?", a: "Чат — ЖИ-мен сөйлесу. Шеңбер — адамдар, жазбалар және қызметтер. Екеуі де басты беттен ашылады, шеңбер бөлімдерінің өз мекенжайы бар." },
       { q: "Вубль деген не?", a: "Қызметтің ішкі бірлігі. Оны қолма-қол ала алмайсыз, шығара алмайсыз және рубльге айырбастай алмайсыз. Бұл электрондық ақша емес." },
       { q: "Өз мекенжайымды қоса аламын ба?", a: "Иә. Чат баптауына өз мекенжайыңыз бен кілтіңіз қосылады. Ішкі тізімді әкімші орнатады." },
@@ -615,13 +615,13 @@ const ABOUT: Record<Lang, { title: string; description: string; lead: string; bl
       {
         title: "Вубль — ақша емес",
         paragraphs: [
-          "Вубль — қызметтің ішкі бірлігі. Оны қолма-қол ала алмайсыз, шығара алмайсыз және рубльге айырбастай алмайсыз. Бұл электрондық ақша емес және 2011 жылғы 27 маусымдағы № 161-ФЗ «Ұлттық төлем жүйесі туралы» заңы мағынасындағы ақша аударымы емес. Вубль банкіндегі карта нөмірі қатысушыны қызмет ішінен табу үшін ғана керек.",
+          "Вубль — қызметтің ішкі бірлігі. Оны қолма-қол ала алмайсыз, шығара алмайсыз және рубльге айырбастай алмайсыз. Бұл электрондық ақша емес және 2011 жылғы 27 маусымдағы № 161-ФЗ «Ұлттық төлем жүйесі туралы» заңы мағынасындағы ақша аударымы емес. Вубль әмиянындегі карта нөмірі қатысушыны қызмет ішінен табу үшін ғана керек.",
         ],
       },
       {
         title: "Дербес дерек",
         paragraphs: [
-          "Оператор — vvvion.space қызметінің иесі. Аты, мекенжайы және сұрауға арналған бөлек поштасы бұл мәтінде жоқ: оны иесі өзі жариялауы керек. Бөлек байланыс болмаса, дерекке қол жеткізу, түзету немесе жою туралы өтінішті профильдегі аккаунтты жою арқылы жіберіңіз. Өзіңіз қалдырған дерек өңделеді: есім, пошта, қорғалған құпия сөз, профиль суреті, хат алмасу, файл, кітап және қызметті бұзбау үшін керек кірудің техникалық ізі. Мақсаты — кіру, хат, диск, банк және қауіпсіздік.",
+          "Оператор — vvvion.space қызметінің иесі. Аты, мекенжайы және сұрауға арналған бөлек поштасы бұл мәтінде жоқ: оны иесі өзі жариялауы керек. Бөлек байланыс болмаса, дерекке қол жеткізу, түзету немесе жою туралы өтінішті профильдегі аккаунтты жою арқылы жіберіңіз. Өзіңіз қалдырған дерек өңделеді: есім, пошта, қорғалған құпия сөз, профиль суреті, хат алмасу, файл, кітап және қызметті бұзбау үшін керек кірудің техникалық ізі. Мақсаты — кіру, хат, диск, әмиян және қауіпсіздік.",
           "Негізі — келісім және сізбен жасалған уағдаластықты орындау, 2006 жылғы 27 шілдедегі № 152-ФЗ «Дербес дерек туралы» заңының 6-бабы. Тіркелу — осындай өңдеуге келісім. Келісімді аккаунтты жою арқылы қайтарып алуға болады: сонда кіру және сол аккаунтқа байланған материал алынады.",
           "Дерегіңізді көрсетуді, түзетуді немесе жоюды сұрай аласыз — 152-ФЗ 14 және 21-баптары. Дерек сатылмайды. Ол тек заң талап етсе немесе бейнені көрсету, пошта жеткізу не қызметті орналастыру үшін мердігер керек болса ғана беріледі.",
           "Ресей азаматтары үшін оператор 152-ФЗ 18.5-бабындағы локализацияны ескереді және бұл талапты орындауға болатындай алаңды таңдайды.",
@@ -659,15 +659,15 @@ export function aboutCopy(lang: Lang) {
 const HOME: Record<Lang, { title: string; description: string }> = {
   ru: {
     title: "vvvion.space — чат с ИИ и круг",
-    description: "Чат с ИИ и круг vvvion.space: сообщения, лента, книги, погода, новости, диск и банк вублей. У каждого раздела свой адрес.",
+    description: "Чат с ИИ и круг vvvion.space: сообщения, лента, книги, погода, новости, диск и кошелёк с вублями. У каждого раздела свой адрес.",
   },
   en: {
     title: "vvvion.space — AI chat and circle",
-    description: "An AI chat and the vvvion.space circle: messages, a feed, books, weather, news, a disk and a vuble bank. Each section has its own address.",
+    description: "An AI chat and the vvvion.space circle: messages, a feed, books, weather, news, a disk and a Vubli wallet. Each section has its own address.",
   },
   kk: {
     title: "vvvion.space — ЖИ-мен чат және шеңбер",
-    description: "ЖИ-мен чат және vvvion.space шеңбері: хабарлама, таспа, кітап, ауа райы, жаңалық, диск және вубль банкі. Әр бөлімнің өз мекенжайы бар.",
+    description: "ЖИ-мен чат және vvvion.space шеңбері: хабарлама, таспа, кітап, ауа райы, жаңалық, диск және вубль әмияны. Әр бөлімнің өз мекенжайы бар.",
   },
 };
 
@@ -689,9 +689,9 @@ const PLACES: Record<string, Record<Lang, PlaceCopy>> = {
     kk: { name: "Таспа", title: "Таспа — vvvion.space шеңбері", description: "vvvion.space шеңберінің жазбасы мен жауабы: мәтін, сурет және талқы.", lead: "Шеңбердегі адамдардың қысқа жазбасы. Жауап бөлек чатта емес, жазбаның астында." },
   },
   play: {
-    ru: { name: "Досуг", title: "Читальня, смотрельня и игры — vvvion.space", description: "Книги, ролики и игры внутри vvvion.space.", lead: "Читальня держит EPUB, FB2, TXT и PDF. Смотрельня показывает ролики по ссылке. В играх заказы сдаются за вубли." },
-    en: { name: "Leisure", title: "Books, video and games — vvvion.space", description: "Books, video and games inside vvvion.space.", lead: "The shelf keeps EPUB, FB2, TXT and PDF. The player shows a video from a link. Games pay orders in vubles." },
-    kk: { name: "Демалыс", title: "Кітап, бейне және ойын — vvvion.space", description: "vvvion.space ішіндегі кітап, бейне және ойын.", lead: "Сөреде EPUB, FB2, TXT және PDF. Ойнатқыш сілтемедегі бейнені көрсетеді. Ойында тапсырыс вубльге өтеді." },
+    ru: { name: "Досуг", title: "Книги, видео, музыка и игры — vvvion.space", description: "Книги, видео, музыка и игры внутри vvvion.space. За игры дают вубли: до 160 в сутки, плюс серия, задания и лига.", lead: "Читальня держит EPUB, FB2, TXT и PDF. Смотрельня и Слушальня открывают видео и музыку. В играх — забег дня, лига недели и награды за результат." },
+    en: { name: "Leisure", title: "Books, video, music and games — vvvion.space", description: "Books, video, music and games inside vvvion.space. Games give Vubli: up to 160 a day, plus a streak, quests and a league.", lead: "The shelf keeps EPUB, FB2, TXT and PDF. Video and music play inside. Games have a run of the day, a weekly league and prizes for the result." },
+    kk: { name: "Демалыс", title: "Кітап, бейне, музыка және ойын — vvvion.space", description: "vvvion.space ішіндегі кітап, бейне, музыка және ойын. Ойын үшін тәулігіне 160 вубльге дейін, оған қоса серия, тапсырма және лига.", lead: "Сөреде EPUB, FB2, TXT және PDF. Бейне мен музыка осында ойнайды. Ойындарда күн жарысы, апта лигасы және нәтиже үшін сыйақы бар." },
   },
   services: {
     ru: { name: "Сервисы", title: "Погода, новости, курсы, Connect и календарь — vvvion.space", description: "Погода, новости, курсы, Connect и личный календарь внутри vvvion.space.", lead: "Погода, новости, курсы, Connect и календарь." },
@@ -704,13 +704,13 @@ const PLACES: Record<string, Record<Lang, PlaceCopy>> = {
     kk: { name: "Диск", title: "Диск — сурет пен дауыс — vvvion.space", description: "vvvion.space жеке дискі: сурет, дауыс, ортақ сілтеме және мұрағат.", lead: "Чаттағы сурет пен дауыс осында түседі. Орынды қосуға, мұрағатты тұтас жүктеуге болады." },
   },
   bank: {
-    ru: { name: "Банк", title: "Банк вублей — vvvion.space", description: "Внутренние вубли vvvion.space: карта, перевод другу или по номеру. Это не деньги.", lead: "Вубли — внутренняя мелочь сервиса, не рубли и не электронные деньги." },
-    en: { name: "Bank", title: "Vuble bank — vvvion.space", description: "Internal vvvion.space vubles: a card, a transfer to a friend or by number. Not money.", lead: "Vubles are the service's internal change, not rubles and not electronic money." },
-    kk: { name: "Банк", title: "Вубль банкі — vvvion.space", description: "vvvion.space ішкі вублі: карта, досқа немесе нөмірге аударым. Бұл ақша емес.", lead: "Вубль — қызметтің ішкі ұсақ бірлігі, рубль емес және электрондық ақша емес." },
+    ru: { name: "Кошелёк", title: "Кошелёк с вублями — vvvion.space", description: "Внутренние вубли vvvion.space: баланс, перевод другу или по номеру. Это не деньги.", lead: "Вубли — внутренняя мелочь сервиса, не рубли и не электронные деньги." },
+    en: { name: "Wallet", title: "Vubli wallet — vvvion.space", description: "Internal vvvion.space Vubli: a balance, a transfer to a friend or by number. Not money.", lead: "Vubli are the service's internal change, not rubles and not electronic money." },
+    kk: { name: "Әмиян", title: "Вубль әмияны — vvvion.space", description: "vvvion.space ішкі вублі: баланс, досқа немесе нөмірге аударым. Бұл ақша емес.", lead: "Вубль — қызметтің ішкі ұсақ бірлігі, рубль емес және электрондық ақша емес." },
   },
   shop: {
     ru: { name: "Магазин", title: "Магазин — vvvion.space", description: "Подписка, место на диске и персонажи для чата с ИИ.", lead: "Подписка на 30 дней, место на диске и персонажи. Вубли — внутренняя мелочь, не деньги." },
-    en: { name: "Shop", title: "Shop — vvvion.space", description: "A plan, disk space and characters for the AI chat.", lead: "A 30-day plan, disk space and characters. Vubles are internal change, not money." },
+    en: { name: "Shop", title: "Shop — vvvion.space", description: "A plan, disk space and characters for the AI chat.", lead: "A 30-day plan, disk space and characters. Vubli are internal change, not money." },
     kk: { name: "Дүкен", title: "Дүкен — vvvion.space", description: "Жазылым, дискідегі орын және ЖИ чатына арналған кейіпкер.", lead: "30 күндік жазылым, дискідегі орын және кейіпкер. Вубль — ішкі ұсақ бірлік, ақша емес." },
   },
   apps: {

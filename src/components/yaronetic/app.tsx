@@ -405,7 +405,7 @@ export function App({
             /* private mode */
           }
         }
-        if (result.status === "rewarded") toast("Приглашение принято: пригласившему начислено 1000 вублей");
+        if (result.status === "rewarded") toast("Приглашение принято: пригласившему начислено 300 вублей");
       })
       .catch(() => undefined);
     return () => {

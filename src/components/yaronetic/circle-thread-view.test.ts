@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { HISTORY_SEARCH_MAX_PAGES, isSwipeReply, isVoiceCancelGesture, loadHistoryMatch, reuseThreadRows, threadDate, threadDay } from "./circle-thread-view.ts";
+import { HISTORY_SEARCH_MAX_PAGES, replyPull, isVoiceCancelGesture, loadHistoryMatch, reuseThreadRows, threadDate, threadDay } from "./circle-thread-view.ts";
 
 test("day labels follow the selected locale and use local calendar boundaries", () => {
   const now = new Date(2026, 11, 7, 0, 4);
@@ -22,11 +22,13 @@ test("an unchanged refresh preserves the array and an edit only replaces that ro
   assert.equal(next[1].body, "edit");
 });
 
-test("quick left swipe replies but edge-back, scrolling, and holds do not", () => {
-  assert.equal(isSwipeReply(-64, 12, 220), true);
-  assert.equal(isSwipeReply(70, 0, 100), false);
-  assert.equal(isSwipeReply(-90, 41, 100), false);
-  assert.equal(isSwipeReply(-90, 0, 560), false);
+test("a bubble follows the finger to the left; scrolling and the edge-back gesture leave it alone", () => {
+  assert.equal(replyPull(-6, 2, false), 0);
+  assert.equal(replyPull(-30, 8, false), -30);
+  assert.equal(replyPull(-200, 60, true), -72);
+  assert.equal(replyPull(20, 0, true), 0);
+  assert.equal(replyPull(20, 0, false), null);
+  assert.equal(replyPull(-10, 40, false), null);
 });
 
 test("opening an unloaded search hit pages backward in stable order", async () => {

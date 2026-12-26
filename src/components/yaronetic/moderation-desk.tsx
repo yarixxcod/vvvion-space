@@ -122,14 +122,17 @@ function errOf(error: unknown, fallback: Record<ReturnType<typeof readUiLang>, s
   return localizeKnownUiError(error, readUiLang()) ?? txNow(fallback);
 }
 
-export function ModerationDesk({ journal }: { journal: ReactNode }) {
-  const [pane, setPane] = useState<Pane>("overview");
+const PARTS: Record<"desk" | "watch", readonly Pane[]> = { desk: ["overview", "tickets", "settings"], watch: ["reports", "queue", "people", "journal"] };
+
+/** Requests of people on one page, complaints and sanctions with their journal on another. */
+export function ModerationDesk({ part, journal }: { part: "desk" | "watch"; journal: ReactNode }) {
+  const [pane, setPane] = useState<Pane>(PARTS[part][0]!);
   const [confirmation, setConfirmation] = useState<ConfirmRequest | null>(null);
   return (
     <Confirmation.Provider value={setConfirmation}>
     <div className="mt-4">
       <div className="flex gap-1 overflow-x-auto">
-        {PANES.map(([id, label]) => (
+        {PANES.filter(([id]) => PARTS[part].includes(id)).map(([id, label]) => (
           <button key={id} type="button" className={pane === id ? "press h-9 shrink-0 rounded-xl bg-subtle px-3 text-xs" : "press h-9 shrink-0 rounded-xl px-3 text-xs text-muted"} onClick={() => setPane(id)}>
             {label}
           </button>

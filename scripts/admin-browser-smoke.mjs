@@ -106,12 +106,15 @@ try {
   assert.ok(panelUrl.includes("adminTab=people"));
   await page.getByRole("button", { name: "Поддержка", exact: true }).click();
   await page.waitForURL("**/*adminTab=desk*");
+  await page.getByRole("button", { name: "Обращения", exact: true }).last().waitFor();
+  await page.getByRole("button", { name: "Модерация и журнал", exact: true }).click();
+  await page.waitForURL("**/*adminTab=watch*");
   await page.getByRole("button", { name: "Очередь", exact: true }).click();
   await page.getByRole("button", { name: "Без ответственного", exact: true }).waitFor();
   await page.reload();
-  await page.getByRole("button", { name: "Поддержка", exact: true, pressed: true }).waitFor();
+  await page.getByRole("button", { name: "Модерация и журнал", exact: true, pressed: true }).waitFor();
 
-  await page.getByRole("tab", { name: "Сводка", exact: true }).click();
+  await page.getByRole("tab", { name: "Обзор", exact: true }).click();
   await page.waitForURL("**/*adminTab=stats*");
   const providers = page.locator("section").filter({ has: page.getByRole("heading", { name: "Модели и провайдеры", exact: true }) }).last();
   const modelRate = providers.getByText("Тестовая модель", { exact: true }).locator("..");

@@ -33,6 +33,9 @@ export function dailyPoints(game: DailyGame, score: number): number {
   return Math.round(part <= 1 ? part * 100 : 100 + Math.min(50, (part - 1) * 25));
 }
 
+/** A round counts for a quest once it was really played: about half the way to the first prize. */
+export const QUEST_MIN: Record<RunGame, number> = { tiles: 500, blocks: 150, garden: 30, snake: 3, mine: 20, slide: 1 };
+
 export const QUESTS = [
   { id: "daily", goal: 1, pay: 5 },
   { id: "variety", goal: 2, pay: 5 },
