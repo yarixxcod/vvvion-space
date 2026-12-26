@@ -81,7 +81,7 @@ trap 'rm -rf "$work"' EXIT
 for base in https://nodejs.org/dist https://npmmirror.com/mirrors/node; do
   curl -fsSL --proto '=https' --max-time 180 "$base/v$ver/$name" -o "$work/$name" || continue
   curl -fsSL --proto '=https' --max-time 30 "$base/v$ver/SHASUMS256.txt" -o "$work/sums" || continue
-  (cd "$work" && grep "  $name\$" sums | sha256sum -c - >/dev/null) || continue
+  (cd "$work" && grep "  $name$" sums | sha256sum -c - >/dev/null) || continue
   rm -rf /opt/vvvion/node
   mkdir -p /opt/vvvion/node
   tar -xJf "$work/$name" -C /opt/vvvion/node --strip-components=1

@@ -115,14 +115,7 @@ async function readReply(request: Request) {
       typeof payload.body !== "string"
     )
       return null;
-    const body = payload.body
-      .replace(/\r\n?/g, "\n")
-      // eslint-disable-next-line no-control-regex -- Remove invisible control characters from reply text.
-      .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, "")
-      // User-entered reply text must not create app-only attachment markers.
-      .replace(/[⟦⟧]/g, (mark) => (mark === "⟦" ? "[" : "]"))
-      .trim();
-    return body.length >= 1 && body.length <= 3900 ? body : null;
+    return cleanReply(payload.body);
   } catch {
     return null;
   } finally {
@@ -130,6 +123,17 @@ async function readReply(request: Request) {
     void reader.cancel().catch(() => undefined);
     reader.releaseLock();
   }
+}
+
+function cleanReply(raw: string): string | null {
+  const body = raw
+    .replace(/\r\n?/g, "\n")
+    // eslint-disable-next-line no-control-regex -- Remove invisible control characters from reply text.
+    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, "")
+    // User-entered reply text must not create app-only attachment markers.
+    .replace(/[⟦⟧]/g, (mark) => (mark === "⟦" ? "[" : "]"))
+    .trim();
+  return body.length >= 1 && body.length <= 3900 ? body : null;
 }
 
 class ReplyProblem extends Error {
@@ -164,8 +168,18 @@ export async function replyToCircleStory(request: Request, storyId: string) {
     } catch {
       return json({ code: "story_reply_forbidden" }, 403);
     }
-    const text = await readReply(request);
-    if (!text) return json({ code: "story_bad_reply" }, 400);
+    return await replyToStoryAs(from, storyId, await readReply(request));
+  } catch {
+    return json({ code: "temporarily_unavailable" }, 503);
+  }
+}
+
+/** `raw` is what the person wrote; `from` is known and active. */
+export async function replyToStoryAs(from: string, storyId: string, raw: string | null) {
+  if (!ID.test(storyId)) return unavailable();
+  const text = raw === null ? null : cleanReply(raw);
+  if (!text) return json({ code: "story_bad_reply" }, 400);
+  try {
     const suffix = `\n\n${MAIN_ORIGIN}/?place=chat&story=${storyId}`;
     const body = text + suffix;
     const db = await getSql();

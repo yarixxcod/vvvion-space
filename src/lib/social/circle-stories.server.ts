@@ -476,6 +476,11 @@ async function views(userId: string, id: string) {
     : fail(404, "not_found");
 }
 
+/** The same actions for someone whom the app's own API has already recognised. */
+export const storiesOf = { list, publish, remove, view, views };
+export const storyMediaFor = (request: Request, userId: string, storyId: string) => (UUID.test(storyId) ? media(request, userId, storyId) : Promise.resolve(fail(404, "not_found")));
+export const isStoryId = (value: unknown): value is string => typeof value === "string" && UUID.test(value);
+
 export function circleStories(request: Request) {
   return asMember(request, (id) => (request.method === "POST" ? publish(request, id) : list(id)));
 }

@@ -110,6 +110,8 @@ import { Route as ApiMobileV1FeedRouteRouteImport } from './routes/api/mobile/v1
 import { Route as ApiMobileV1MeRouteImport } from './routes/api/mobile/v1/me'
 import { Route as ApiMobileV1ModelsRouteImport } from './routes/api/mobile/v1/models'
 import { Route as ApiMobileV1ReplyRouteImport } from './routes/api/mobile/v1/reply'
+import { Route as ApiMobileV1CircleStoryRouteImport } from './routes/api/mobile/v1/circle/story'
+import { Route as ApiMobileV1CircleStoriesRouteImport } from './routes/api/mobile/v1/circle/stories'
 import { Route as ApiMobileV1AiOptionsRouteImport } from './routes/api/mobile/v1/ai/options'
 import { Route as ApiMobileV1AiTaskRouteImport } from './routes/api/mobile/v1/ai/task'
 import { Route as ApiMobileV1CircleStickerRouteImport } from './routes/api/mobile/v1/circle/sticker'
@@ -657,6 +659,16 @@ const ApiMobileV1ReplyRoute = ApiMobileV1ReplyRouteImport.update({
   path: '/api/mobile/v1/reply',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiMobileV1CircleStoryRoute = ApiMobileV1CircleStoryRouteImport.update({
+  id: '/api/mobile/v1/circle/story',
+  path: '/api/mobile/v1/circle/story',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMobileV1CircleStoriesRoute = ApiMobileV1CircleStoriesRouteImport.update({
+  id: '/api/mobile/v1/circle/stories',
+  path: '/api/mobile/v1/circle/stories',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiMobileV1AiOptionsRoute = ApiMobileV1AiOptionsRouteImport.update({
   id: '/api/mobile/v1/ai/options',
   path: '/api/mobile/v1/ai/options',
@@ -968,6 +980,8 @@ export interface FileRoutesByFullPath {
   '/api/mobile/v1/me': typeof ApiMobileV1MeRoute
   '/api/mobile/v1/models': typeof ApiMobileV1ModelsRoute
   '/api/mobile/v1/reply': typeof ApiMobileV1ReplyRoute
+  '/api/mobile/v1/circle/story': typeof ApiMobileV1CircleStoryRoute
+  '/api/mobile/v1/circle/stories': typeof ApiMobileV1CircleStoriesRoute
   '/api/mobile/v1/ai/options': typeof ApiMobileV1AiOptionsRoute
   '/api/mobile/v1/ai/task': typeof ApiMobileV1AiTaskRoute
   '/api/mobile/v1/circle/sticker': typeof ApiMobileV1CircleStickerRoute
@@ -1111,6 +1125,8 @@ export interface FileRoutesByTo {
   '/api/mobile/v1/me': typeof ApiMobileV1MeRoute
   '/api/mobile/v1/models': typeof ApiMobileV1ModelsRoute
   '/api/mobile/v1/reply': typeof ApiMobileV1ReplyRoute
+  '/api/mobile/v1/circle/story': typeof ApiMobileV1CircleStoryRoute
+  '/api/mobile/v1/circle/stories': typeof ApiMobileV1CircleStoriesRoute
   '/api/mobile/v1/ai/options': typeof ApiMobileV1AiOptionsRoute
   '/api/mobile/v1/ai/task': typeof ApiMobileV1AiTaskRoute
   '/api/mobile/v1/circle/sticker': typeof ApiMobileV1CircleStickerRoute
@@ -1255,6 +1271,8 @@ export interface FileRoutesById {
   '/api/mobile/v1/me': typeof ApiMobileV1MeRoute
   '/api/mobile/v1/models': typeof ApiMobileV1ModelsRoute
   '/api/mobile/v1/reply': typeof ApiMobileV1ReplyRoute
+  '/api/mobile/v1/circle/story': typeof ApiMobileV1CircleStoryRoute
+  '/api/mobile/v1/circle/stories': typeof ApiMobileV1CircleStoriesRoute
   '/api/mobile/v1/ai/options': typeof ApiMobileV1AiOptionsRoute
   '/api/mobile/v1/ai/task': typeof ApiMobileV1AiTaskRoute
   '/api/mobile/v1/circle/sticker': typeof ApiMobileV1CircleStickerRoute
@@ -1400,6 +1418,8 @@ export interface FileRouteTypes {
     | '/api/mobile/v1/me'
     | '/api/mobile/v1/models'
     | '/api/mobile/v1/reply'
+    | '/api/mobile/v1/circle/story'
+    | '/api/mobile/v1/circle/stories'
     | '/api/mobile/v1/ai/options'
     | '/api/mobile/v1/ai/task'
     | '/api/mobile/v1/circle/sticker'
@@ -1543,6 +1563,8 @@ export interface FileRouteTypes {
     | '/api/mobile/v1/me'
     | '/api/mobile/v1/models'
     | '/api/mobile/v1/reply'
+    | '/api/mobile/v1/circle/story'
+    | '/api/mobile/v1/circle/stories'
     | '/api/mobile/v1/ai/options'
     | '/api/mobile/v1/ai/task'
     | '/api/mobile/v1/circle/sticker'
@@ -1686,6 +1708,8 @@ export interface FileRouteTypes {
     | '/api/mobile/v1/me'
     | '/api/mobile/v1/models'
     | '/api/mobile/v1/reply'
+    | '/api/mobile/v1/circle/story'
+    | '/api/mobile/v1/circle/stories'
     | '/api/mobile/v1/ai/options'
     | '/api/mobile/v1/ai/task'
     | '/api/mobile/v1/circle/sticker'
@@ -1812,6 +1836,8 @@ export interface RootRouteChildren {
   ApiMobileV1MeRoute: typeof ApiMobileV1MeRoute
   ApiMobileV1ModelsRoute: typeof ApiMobileV1ModelsRoute
   ApiMobileV1ReplyRoute: typeof ApiMobileV1ReplyRoute
+  ApiMobileV1CircleStoryRoute: typeof ApiMobileV1CircleStoryRoute
+  ApiMobileV1CircleStoriesRoute: typeof ApiMobileV1CircleStoriesRoute
   ApiMobileV1AiOptionsRoute: typeof ApiMobileV1AiOptionsRoute
   ApiMobileV1AiTaskRoute: typeof ApiMobileV1AiTaskRoute
   ApiMobileV1CircleStickerRoute: typeof ApiMobileV1CircleStickerRoute
@@ -2551,6 +2577,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiMobileV1ReplyRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/mobile/v1/circle/story': {
+      id: '/api/mobile/v1/circle/story'
+      path: '/api/mobile/v1/circle/story'
+      fullPath: '/api/mobile/v1/circle/story'
+      preLoaderRoute: typeof ApiMobileV1CircleStoryRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/mobile/v1/circle/stories': {
+      id: '/api/mobile/v1/circle/stories'
+      path: '/api/mobile/v1/circle/stories'
+      fullPath: '/api/mobile/v1/circle/stories'
+      preLoaderRoute: typeof ApiMobileV1CircleStoriesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/mobile/v1/ai/options': {
       id: '/api/mobile/v1/ai/options'
       path: '/api/mobile/v1/ai/options'
@@ -3136,6 +3176,8 @@ const rootRouteChildren: RootRouteChildren = {
   ApiMobileV1MeRoute: ApiMobileV1MeRoute,
   ApiMobileV1ModelsRoute: ApiMobileV1ModelsRoute,
   ApiMobileV1ReplyRoute: ApiMobileV1ReplyRoute,
+  ApiMobileV1CircleStoryRoute: ApiMobileV1CircleStoryRoute,
+  ApiMobileV1CircleStoriesRoute: ApiMobileV1CircleStoriesRoute,
   ApiMobileV1AiOptionsRoute: ApiMobileV1AiOptionsRoute,
   ApiMobileV1AiTaskRoute: ApiMobileV1AiTaskRoute,
   ApiMobileV1CircleStickerRoute: ApiMobileV1CircleStickerRoute,

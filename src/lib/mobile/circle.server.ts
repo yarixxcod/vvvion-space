@@ -132,6 +132,42 @@ export async function circleSticker(request: Request): Promise<Response> {
   catch (error) { return mobileErrorReply(request, 400, error instanceof Error && /^[А-ЯЁ]/.test(error.message) ? error.message : "Стикер не сохранился"); }
 }
 
+const STORY_ERRORS: Record<string, string> = {
+  not_found: "Этой истории уже нет", story_unavailable: "Этой истории уже нет", invalid_media: "Файл не открывается. Подойдут фото и видео до 2 минут",
+  unsupported_media: "Подойдут фото JPEG, PNG, WebP и видео MP4, WebM", too_large: "Файл больше 50 МБ", story_limit: "Можно держать 5 историй и выкладывать 12 за сутки",
+  forbidden: "Сейчас вы не можете публиковать истории", storage_unavailable: "Хранилище историй не отвечает. Попробуйте позже",
+  story_reply_forbidden: "Ответить на историю может только друг автора", story_reply_rate_limit: "Слишком много сообщений. Подождите немного", story_bad_reply: "Напишите ответ до 3900 символов",
+};
+/** Stories answer with codes for the site; the app shows words. */
+async function storyResult(answer: Response): Promise<Record<string, unknown>> {
+  const data = answer.status === 204 ? {} : (await answer.json().catch(() => ({}))) as Record<string, unknown>;
+  if (!answer.ok) mobileError(answer.status, STORY_ERRORS[String(data.code)] ?? "Истории сейчас недоступны");
+  return answer.status === 204 ? { ok: true } : data;
+}
+export async function circleStoryList(userId: string) {
+  return storyResult(await (await import("@/lib/social/circle-stories.server")).storiesOf.list(userId));
+}
+/** A photo or a clip as raw bytes, published for 24 hours. */
+export async function circleStoryPublish(request: Request): Promise<Response> {
+  if (!mobileMutationAllowed(request)) return mobileErrorReply(request, 403, "Запрос не с доверенного адреса приложения");
+  const userId = await reader(request);
+  if (userId instanceof Response) return userId;
+  try { return mobileJson(request, await storyResult(await (await import("@/lib/social/circle-stories.server")).storiesOf.publish(request, userId))); }
+  catch (error) { return error instanceof MobileFailure ? mobileErrorReply(request, error.status, error.message) : mobileErrorReply(request, 503, "Истории сейчас недоступны"); }
+}
+export async function circleStoryMedia(request: Request): Promise<Response> {
+  const userId = await reader(request);
+  if (userId instanceof Response) return userId;
+  return (await import("@/lib/social/circle-stories.server")).storyMediaFor(request, userId, new URL(request.url).searchParams.get("id") ?? "");
+}
+async function storyAct(userId: string, action: string, storyId: unknown, words: unknown) {
+  const stories = await import("@/lib/social/circle-stories.server");
+  if (!stories.isStoryId(storyId)) mobileError(404, "Этой истории уже нет");
+  if (action === "story-reply") return storyResult(await (await import("@/lib/social/circle-story-links.server")).replyToStoryAs(userId, storyId, typeof words === "string" ? words : null));
+  const act = { "story-view": stories.storiesOf.view, "story-views": stories.storiesOf.views, "story-delete": stories.storiesOf.remove }[action];
+  return act ? storyResult(await act(userId, storyId)) : mobileError(400, "Действие не найдено");
+}
+
 /** Everything that changes something in the messenger. One address: `action` says what to do. */
 export async function circleAct(userId: string, body: Record<string, unknown>) {
   return spoken(async () => {
@@ -192,6 +228,7 @@ export async function circleAct(userId: string, body: Record<string, unknown>) {
         await changePack(userId, { op: body.action.slice(5) as "rename" | "delete" | "drop-sticker" | "add" | "remove", id: body.packId, title: body.title, stickerId: body.stickerId });
         return done;
       }
+      case "story-view": case "story-views": case "story-delete": case "story-reply": return storyAct(userId, body.action, body.storyId, body.text);
       case "leave": await chat.leaveGroup(userId, room()); return done;
       case "members": {
         const sql = await getSql();

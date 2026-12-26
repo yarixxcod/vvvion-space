@@ -137,6 +137,13 @@ POST `/chat` с моделью из `/models`:
 `/circle/act` `pack-new` (`title`); картинка — `POST /circle/sticker?pack=ID` телом
 файла PNG или WebP до 512 КБ. Ещё действия: `pack-of` (`sticker`), `pack-rename`,
 `pack-delete`, `pack-drop-sticker` (`stickerId`), `pack-add`, `pack-remove` (`packId`).
+
+Истории: GET `/circle/stories` отдаёт `{ viewerId, stories: [{ id, author, kind, createdAt, expiresAt, seen }] }`;
+POST на тот же адрес публикует фото или видео телом запроса (`content-type` файла, до 50 МБ).
+Само фото или видео — GET `/circle/story?id=` с поддержкой Range. Действия `/circle/act`:
+`story-view`, `story-views` (для автора), `story-delete`, `story-reply` (`storyId`, `text`).
+
+Видеосообщение (кружок) — обычный файл чата с именем `circle-<секунды>.mp4` или `.webm`.
 До 30 наборов по 120 стикеров.
 
 ## Полосы приложения
