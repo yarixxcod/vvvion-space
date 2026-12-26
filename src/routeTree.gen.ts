@@ -104,6 +104,7 @@ import { Route as ApiCircleStoriesIdRouteImport } from './routes/api/circle/stor
 import { Route as ApiDTokenIdRouteImport } from './routes/api/d/$token/$id'
 import { Route as ApiMobileV1BankRouteImport } from './routes/api/mobile/v1/bank'
 import { Route as ApiMobileV1AccountRouteImport } from './routes/api/mobile/v1/account'
+import { Route as ApiMobileV1LoginRouteImport } from './routes/api/mobile/v1/login'
 import { Route as ApiMobileV1AvatarRouteImport } from './routes/api/mobile/v1/avatar'
 import { Route as ApiMobileV1CallsRouteImport } from './routes/api/mobile/v1/calls'
 import { Route as ApiMobileV1ChatRouteImport } from './routes/api/mobile/v1/chat'
@@ -633,6 +634,11 @@ const ApiMobileV1AccountRoute = ApiMobileV1AccountRouteImport.update({
   path: '/api/mobile/v1/account',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiMobileV1LoginRoute = ApiMobileV1LoginRouteImport.update({
+  id: '/api/mobile/v1/login',
+  path: '/api/mobile/v1/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiMobileV1AvatarRoute = ApiMobileV1AvatarRouteImport.update({
   id: '/api/mobile/v1/avatar',
   path: '/api/mobile/v1/avatar',
@@ -999,6 +1005,7 @@ export interface FileRoutesByFullPath {
   '/api/d/$token/$id': typeof ApiDTokenIdRoute
   '/api/mobile/v1/bank': typeof ApiMobileV1BankRoute
   '/api/mobile/v1/account': typeof ApiMobileV1AccountRoute
+  '/api/mobile/v1/login': typeof ApiMobileV1LoginRoute
   '/api/mobile/v1/avatar': typeof ApiMobileV1AvatarRoute
   '/api/mobile/v1/calls': typeof ApiMobileV1CallsRoute
   '/api/mobile/v1/chat': typeof ApiMobileV1ChatRouteWithChildren
@@ -1148,6 +1155,7 @@ export interface FileRoutesByTo {
   '/api/d/$token/$id': typeof ApiDTokenIdRoute
   '/api/mobile/v1/bank': typeof ApiMobileV1BankRoute
   '/api/mobile/v1/account': typeof ApiMobileV1AccountRoute
+  '/api/mobile/v1/login': typeof ApiMobileV1LoginRoute
   '/api/mobile/v1/avatar': typeof ApiMobileV1AvatarRoute
   '/api/mobile/v1/calls': typeof ApiMobileV1CallsRoute
   '/api/mobile/v1/chat': typeof ApiMobileV1ChatRouteWithChildren
@@ -1298,6 +1306,7 @@ export interface FileRoutesById {
   '/api/d/$token/$id': typeof ApiDTokenIdRoute
   '/api/mobile/v1/bank': typeof ApiMobileV1BankRoute
   '/api/mobile/v1/account': typeof ApiMobileV1AccountRoute
+  '/api/mobile/v1/login': typeof ApiMobileV1LoginRoute
   '/api/mobile/v1/avatar': typeof ApiMobileV1AvatarRoute
   '/api/mobile/v1/calls': typeof ApiMobileV1CallsRoute
   '/api/mobile/v1/chat': typeof ApiMobileV1ChatRouteWithChildren
@@ -1449,6 +1458,7 @@ export interface FileRouteTypes {
     | '/api/d/$token/$id'
     | '/api/mobile/v1/bank'
     | '/api/mobile/v1/account'
+    | '/api/mobile/v1/login'
     | '/api/mobile/v1/avatar'
     | '/api/mobile/v1/calls'
     | '/api/mobile/v1/chat'
@@ -1598,6 +1608,7 @@ export interface FileRouteTypes {
     | '/api/d/$token/$id'
     | '/api/mobile/v1/bank'
     | '/api/mobile/v1/account'
+    | '/api/mobile/v1/login'
     | '/api/mobile/v1/avatar'
     | '/api/mobile/v1/calls'
     | '/api/mobile/v1/chat'
@@ -1747,6 +1758,7 @@ export interface FileRouteTypes {
     | '/api/d/$token/$id'
     | '/api/mobile/v1/bank'
     | '/api/mobile/v1/account'
+    | '/api/mobile/v1/login'
     | '/api/mobile/v1/avatar'
     | '/api/mobile/v1/calls'
     | '/api/mobile/v1/chat'
@@ -1879,6 +1891,7 @@ export interface RootRouteChildren {
   ApiDTokenIdRoute: typeof ApiDTokenIdRoute
   ApiMobileV1BankRoute: typeof ApiMobileV1BankRoute
   ApiMobileV1AccountRoute: typeof ApiMobileV1AccountRoute
+  ApiMobileV1LoginRoute: typeof ApiMobileV1LoginRoute
   ApiMobileV1AvatarRoute: typeof ApiMobileV1AvatarRoute
   ApiMobileV1CallsRoute: typeof ApiMobileV1CallsRoute
   ApiMobileV1ChatRoute: typeof ApiMobileV1ChatRouteWithChildren
@@ -2587,6 +2600,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiMobileV1AccountRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/mobile/v1/login': {
+      id: '/api/mobile/v1/login'
+      path: '/api/mobile/v1/login'
+      fullPath: '/api/mobile/v1/login'
+      preLoaderRoute: typeof ApiMobileV1LoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/mobile/v1/avatar': {
       id: '/api/mobile/v1/avatar'
       path: '/api/mobile/v1/avatar'
@@ -3251,6 +3271,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiDTokenIdRoute: ApiDTokenIdRoute,
   ApiMobileV1BankRoute: ApiMobileV1BankRoute,
   ApiMobileV1AccountRoute: ApiMobileV1AccountRoute,
+  ApiMobileV1LoginRoute: ApiMobileV1LoginRoute,
   ApiMobileV1AvatarRoute: ApiMobileV1AvatarRoute,
   ApiMobileV1CallsRoute: ApiMobileV1CallsRoute,
   ApiMobileV1ChatRoute: ApiMobileV1ChatRouteWithChildren,

@@ -24,7 +24,7 @@ backend.vvvion.space {
 
 	@read {
 		method GET HEAD
-		path_regexp vvvion_mobile_read ^/api/mobile/v1/(account|apps/widgets|bank|calls|config|disk|feed|me|models|play/books|services|shop|sync|ai/(chat|chats|options|task)|circle/(file|find|link|peek|room|rooms|shelf|stickers|stories|story|wall)|play/books/[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}/cover)$
+		path_regexp vvvion_mobile_read ^/api/mobile/v1/(account|apps/widgets|bank|calls|config|disk|feed|login|me|models|play/books|services|shop|sync|ai/(chat|chats|options|task)|circle/(file|find|link|peek|room|rooms|shelf|stickers|stories|story|wall)|play/books/[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}/cover)$
 	}
 	@connectStatus {
 		method GET
@@ -32,7 +32,7 @@ backend.vvvion.space {
 	}
 	@write {
 		method POST
-		path_regexp vvvion_mobile_write ^/api/mobile/v1/(account|ai/act|avatar|calls|chat|chat/stop|circle/(act|ask|sticker|stories|upload|wall)|connect/config|reply|feed/[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}/(comments|like))$
+		path_regexp vvvion_mobile_write ^/api/mobile/v1/(account|ai/act|avatar|calls|chat|chat/stop|circle/(act|ask|sticker|stories|upload|wall)|connect/config|login|reply|feed/[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}/(comments|like))$
 	}
 
 	handle @read {

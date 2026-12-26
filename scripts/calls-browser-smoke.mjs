@@ -118,6 +118,29 @@ try {
   const jpeg = Buffer.from(await anna.page.evaluate(() => { const canvas = document.createElement("canvas"); canvas.width = canvas.height = 64; canvas.getContext("2d").fillRect(0, 0, 64, 64); return canvas.toDataURL("image/jpeg").split(",")[1]; }), "base64");
   assert.match((await api("avatar", new Uint8Array(jpeg))).image, /^\/api\/avatar\/smoke-k1\?v=\d+$/);
   assert.match((await api("account")).person.image, /^\/api\/avatar\//);
+
+  step("the app signs in without a page");
+  // The same work as android/.../chat/Login.kt: the number behind the hash, then the answer in base64.
+  const { createHash } = await import("node:crypto");
+  const proof = async () => {
+    const task = await (await fetch(new URL("/api/captcha", base))).json();
+    let number = 0;
+    while (createHash("sha256").update(task.salt + number).digest("hex") !== task.challenge) { number++; assert.ok(number <= (task.maxnumber ?? task.maxNumber ?? 1_000_000)); }
+    return Buffer.from(JSON.stringify({ algorithm: task.algorithm, challenge: task.challenge, number, salt: task.salt, signature: task.signature })).toString("base64");
+  };
+  const door = await (await fetch(new URL("/api/mobile/v1/login", base))).json();
+  assert.ok("legal" in door && typeof door.google === "boolean");
+  const post = async (path, body, headers = {}) => fetch(new URL(path, base), { method: "POST", body: JSON.stringify(body), headers: { origin: new URL(base).origin, "content-type": "application/json", ...headers } });
+  const who = { email: "app@example.test", password: "long-password-1" };
+  const made = await post("/api/auth/sign-up/email", { ...who, name: "Из приложения" }, { "x-captcha": await proof(), ...(door.legal ? { "x-vvvion-legal-version": door.legal.id } : {}) });
+  assert.equal(made.status, 200, await made.clone().text());
+  assert.ok(made.headers.getSetCookie().some((line) => line.startsWith("__Host-grok-auth.session_token=")));
+  const entered = await post("/api/auth/sign-in/email", who, { "x-captcha": await proof() });
+  assert.equal(entered.status, 200, await entered.clone().text());
+  assert.equal((await post("/api/auth/sign-in/email", who, { "x-captcha": "not a proof, only a long line" })).status, 400);
+  const app = { origin: "https://vvvion.space", "x-vvvion-app": "1" };
+  assert.equal((await post("/api/mobile/v1/login", { action: "reset-code", email: who.email, proof: "not a proof, only a long line" }, app)).status, 422);
+  assert.equal((await post("/api/mobile/v1/login", { action: "reset", email: who.email, code: "000000", password: "another-password-1", proof: await proof() }, app)).status, 422);
   assert.deepEqual(problems, []);
   console.log("Two browsers talked, saw each other, declined a call; a photo was edited; the account answers the app.");
 } catch (error) {

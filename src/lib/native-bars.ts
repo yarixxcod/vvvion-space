@@ -31,6 +31,19 @@ function dialogOpen() {
   return false;
 }
 
+/** One of them takes the whole window with its own ground: the player, a film, a book. Then the side menu of a tablet steps aside too. */
+function dialogFull() {
+  for (const node of document.querySelectorAll<HTMLElement>("[aria-modal='true'],dialog[open],[data-vv-cover]")) {
+    if (node.matches("[data-circle]") || node.closest("[inert]")) continue;
+    const box = node.getBoundingClientRect();
+    if (box.width < innerWidth - 2 || box.height < innerHeight - 2) continue;
+    if (node.matches(".vv-player")) return true;
+    const ground = getComputedStyle(node).backgroundColor;
+    if (ground !== "transparent" && !/^rgba\(.*,\s*0?\.?\d*\)$|\/\s*0?\.\d+\)$|\/\s*0\)$/.test(ground)) return true;
+  }
+  return false;
+}
+
 /** How far above the bottom edge the menu stands, in CSS pixels. Null: this menu is not on the screen now (typing, a wide window). */
 function low(tabs: NativeBars["tabs"]): number | null {
   const bar = tabs && document.querySelector(tabs === "circle" ? ".circle-nav" : ".wd");
@@ -46,7 +59,7 @@ function publish() {
   timer = 0;
   const now = shown.filter((item) => item.over).at(-1) ?? shown.at(-1);
   const root = document.documentElement;
-  const next = now ? JSON.stringify({ v: 1, ...now, head: now.head && headShown(), low: low(now.tabs), cover: dialogOpen() }) : "";
+  const next = now ? JSON.stringify({ v: 1, ...now, head: now.head && headShown(), low: low(now.tabs), cover: dialogOpen(), full: dialogFull() }) : "";
   if ((root.dataset.vvBars ?? "") === next) return;
   if (next) root.dataset.vvBars = next; else delete root.dataset.vvBars;
 }
