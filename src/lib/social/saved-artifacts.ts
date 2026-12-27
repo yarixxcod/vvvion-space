@@ -66,7 +66,7 @@ export const saveArtifact = createServerFn({ method: "POST" })
     const { keepArtifact } = await import("@/lib/social/kept-artifacts.server");
     const kept = await keepArtifact(context.userId, data);
     // What is kept by itself must not bother anyone when it does not fit.
-    if (!kept && !data.auto) throw new Error("Полка артефактов заполнена. Уберите ненужные и попробуйте снова.");
+    if (!kept && !data.auto) throw new Error("В Проектах закончилось место. Уберите ненужное и попробуйте снова.");
     return { ok: true };
   });
 

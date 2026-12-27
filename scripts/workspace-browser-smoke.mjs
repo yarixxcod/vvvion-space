@@ -80,7 +80,7 @@ for (const width of [320, 390, 768, 1440]) {
     await page.locator(".ap").getByRole("button", { name: "Закрыть", exact: true }).click();
     await page.locator(".ap").waitFor({ state: "detached" });
 
-    await page.goto(`${base}/artifacts`, { waitUntil: "networkidle" });
+    await page.goto(`${base}/projects`, { waitUntil: "networkidle" });
     await page.locator(".ag-item").waitFor();
     assert.equal(await page.locator(".ag-item").count(), 1, "versions are grouped");
     assert.equal(await page.locator(".ag-filter").count(), 0, "one kind needs no filter");
@@ -98,7 +98,8 @@ for (const width of [320, 390, 768, 1440]) {
     await page.locator('.wd-tab[href^="/studio"]').click();
     await page.getByRole("link", { name: "Войти" }).waitFor({ timeout: 20_000 });
     await fits("studio");
-    await page.locator('.wd-tab[href^="/forge"]').click();
+    await page.locator('.wd-tab[href^="/projects"]').click();
+    await page.getByRole("button", { name: "Открыть Forge" }).click();
     await page.getByRole("heading", { name: "VVVion Forge" }).waitFor({ timeout: 20_000 });
     await fits("forge");
     assert.deepEqual(errors, []);

@@ -6,14 +6,14 @@ import { shareOut } from "@/lib/app-bridge";
 import { useTx } from "@/lib/lang";
 import { previewPathPrefix } from "@/lib/preview-path-prefix";
 
-function diskLink(token: string) {
+function publicLink(token: string, at: string) {
   const prefix = previewPathPrefix(window.location.hostname, window.location.pathname) ?? "";
-  return `${window.location.origin}${prefix}/d/${token}`;
+  return `${window.location.origin}${prefix}/${at}/${token}`;
 }
 
 /** One sheet for every public link: see it, share it, close it. */
-export function ShareBox({ name, note, peek, create, drop, onClose }: {
-  name: string; note?: string; onClose: () => void;
+export function ShareBox({ name, note, at = "d", peek, create, drop, onClose }: {
+  name: string; note?: string; /** The first part of the address: a file of the Disk or a project. */ at?: "d" | "w"; onClose: () => void;
   peek: () => Promise<string | null>; create: () => Promise<{ token: string }>; drop: () => Promise<unknown>;
 }) {
   const tx = useTx();
@@ -36,7 +36,7 @@ export function ShareBox({ name, note, peek, create, drop, onClose }: {
     };
   }, []);
   if (!node) return null;
-  const url = token ? diskLink(token) : "";
+  const url = token ? publicLink(token, at) : "";
   return createPortal(
     <div className="vv-sheet-scrim fixed inset-0 z-[80] flex items-end justify-center sm:items-center sm:p-4" role="presentation" onClick={onClose}>
       <div

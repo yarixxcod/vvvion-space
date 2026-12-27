@@ -8,9 +8,9 @@ import { getForgeAccess } from "@/lib/social/forge-disk";
 
 const Forge = lazy(() => import("@/components/yaronetic/forge").then(module => ({ default: module.Forge })));
 const copy = {
-  ru: { loading:"Проверяем доступ к Forge…", guest:"Войди в аккаунт, чтобы открыть свою студию.", login:"Войти", premium:"Студия кода доступна с VVVion Premium.", plans:"Смотреть Premium", blocked:"Доступ к студии ограничен для этого аккаунта.", error:"Не удалось проверить доступ. Попробуй ещё раз.", retry:"Повторить", back:"Вернуться в чат" },
-  en: { loading:"Checking Forge access…", guest:"Sign in to open your workspace.", login:"Sign in", premium:"The code studio is included in VVVion Premium.", plans:"Explore Premium", blocked:"Forge access is restricted for this account.", error:"Couldn't check access. Try again.", retry:"Retry", back:"Back to chat" },
-  kk: { loading:"Forge қолжетімділігі тексерілуде…", guest:"Студияңызды ашу үшін аккаунтқа кіріңіз.", login:"Кіру", premium:"Код студиясы VVVion Premium жазылымымен қолжетімді.", plans:"Premium туралы", blocked:"Бұл аккаунт үшін студияға кіру шектелген.", error:"Қолжетімділік тексерілмеді. Қайталап көріңіз.", retry:"Қайталау", back:"Чатқа оралу" },
+  ru: { loading:"Проверяем доступ к Forge…", guest:"Войди в аккаунт, чтобы открыть свою студию.", login:"Войти", premium:"Студия кода доступна с VVVion Premium.", plans:"Смотреть Premium", blocked:"Доступ к студии ограничен для этого аккаунта.", error:"Не удалось проверить доступ. Попробуй ещё раз.", retry:"Повторить", back:"К проектам" },
+  en: { loading:"Checking Forge access…", guest:"Sign in to open your workspace.", login:"Sign in", premium:"The code studio is included in VVVion Premium.", plans:"Explore Premium", blocked:"Forge access is restricted for this account.", error:"Couldn't check access. Try again.", retry:"Retry", back:"To Projects" },
+  kk: { loading:"Forge қолжетімділігі тексерілуде…", guest:"Студияңызды ашу үшін аккаунтқа кіріңіз.", login:"Кіру", premium:"Код студиясы VVVion Premium жазылымымен қолжетімді.", plans:"Premium туралы", blocked:"Бұл аккаунт үшін студияға кіру шектелген.", error:"Қолжетімділік тексерілмеді. Қайталап көріңіз.", retry:"Қайталау", back:"Жобаларға" },
 };
 
 export const Route = createFileRoute("/forge")({
@@ -54,8 +54,8 @@ function ForgePage() {
 
   const loading = <p role="status" className="grid min-h-dvh place-items-center bg-bg px-4 text-muted">{words.loading}</p>;
   if (access === "loading") return loading;
-  if (access === "allowed" && owner) return <Suspense fallback={loading}><Forge key={owner} owner={owner} openId={project} dock={<WorkspaceDock active="forge" />}
-    onClose={() => void navigate({ to: "/", search: { lang } })} /></Suspense>;
+  if (access === "allowed" && owner) return <Suspense fallback={loading}><Forge key={owner} owner={owner} openId={project} dock={<WorkspaceDock active="projects" inside="Forge" />}
+    onClose={() => void navigate({ to: "/projects" })} /></Suspense>;
   const button = "inline-flex min-h-11 items-center justify-center rounded-xl border border-line bg-elev px-4 text-sm font-semibold hover:bg-subtle";
   return (
     <div className="flex min-h-dvh flex-col bg-bg text-fg">
@@ -68,11 +68,11 @@ function ForgePage() {
           {access === "guest" && <Link className={button} to="/login" search={{ lang, redirect: "/forge" }}>{words.login}</Link>}
           {access === "premium" && <Link className={button} to="/" search={{ lang, place: "shop", s: "subs" }}>{words.plans}</Link>}
           {access === "error" && <button type="button" className={button} onClick={() => { setResult(undefined); setAttempt(n => n + 1); }}>{words.retry}</button>}
-          <Link className={button} to="/" search={{ lang }}>{words.back}</Link>
+          <Link className={button} to="/projects" search={{ lang } as never}>{words.back}</Link>
         </div>
       </section>
     </main>
-    <div className="wd-page"><WorkspaceDock active="forge" /></div>
+    <div className="wd-page"><WorkspaceDock active="projects" inside="Forge" /></div>
     </div>
   );
 }

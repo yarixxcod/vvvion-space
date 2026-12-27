@@ -17,7 +17,7 @@ export const mobileConfig = {
     { id: "apps", title: "Приложения", native: true, web: "/c/apps" },
     { id: "shop", title: "Магазин", native: true, web: "/c/shop" },
     { id: "bank", title: "Кошелёк", native: true, web: "/c/bank" },
-    { id: "disk", title: "Диск", native: true, web: "/disk" },
+    { id: "disk", title: "Хранилище", native: true, web: "/disk" },
     { id: "play", title: "Досуг", native: true, web: "/c/play" },
   ],
   features: { chatStream: true, feedCursor: true, sync: true, push: false },

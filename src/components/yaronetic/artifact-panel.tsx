@@ -66,7 +66,7 @@ export function ArtifactPanel({ artifact, startVersion, canSave, saved, onSaved,
       await saveArtifact({ data: { key: artifact.key, title: artifact.title, kind: artifact.kind, lang: artifact.lang, chatId: artifact.chatId, versions: artifact.versions, auto: false } });
       setKept(true);
       onSaved?.();
-      toast(tx({ ru: "Сохранено в артефактах", en: "Saved to artifacts", kk: "Артефактілерге сақталды" }));
+      toast(tx({ ru: "Сохранено в Проектах", en: "Saved to Projects", kk: "Жобаларға сақталды" }));
     } catch (error) {
       toast.error(error instanceof Error ? error.message : tx({ ru: "Не удалось сохранить", en: "Couldn’t save", kk: "Сақталмады" }));
     } finally {

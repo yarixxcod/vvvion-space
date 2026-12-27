@@ -84,3 +84,27 @@
 .ag-thumb .ft-box { position: absolute; inset: 0; block-size: 100%; aspect-ratio: auto; border: 0; border-radius: 0; }
 .ag-thumb .ft-kind { font-size: .8125rem; }
 .ag-thumb .ft-kind svg { inline-size: 2.5rem; block-size: 2.5rem; }
+/* Projects: the work of Forge above, finished things from the chats below. */
+.pj-part { margin-block-end: 1.75rem; }
+.pj-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
+.pj-card > button:first-child { grid-column: 1 / -1; grid-row: 1; min-inline-size: 0; }
+.pj-card .ag-meta { padding-inline-end: 3.25rem; }
+.pj-card .ag-meta span { display: flex; align-items: center; gap: .35rem; }
+.pj-more { grid-column: 2; grid-row: 1; margin: 0 .35rem .45rem 0; }
+.pj-card[data-live] { border-color: color-mix(in oklab, var(--accent) 55%, var(--line)); }
+.pj-card[data-live] .ag-meta span { color: color-mix(in oklab, var(--accent) 82%, var(--fg)); }
+.pj-blank { display: grid; place-items: center; color: var(--faint); }
+.pj-blank svg { inline-size: 2.25rem; block-size: 2.25rem; }
+.pj-title { margin-block-end: .9rem; font-size: 1.125rem; font-weight: 700; }
+.pj-filter { margin-block-end: 1rem; }
+.pj-menu { display: grid; padding: 0 .25rem .75rem; }
+.pj-option { display: flex; align-items: center; gap: .85rem; min-block-size: 3.1rem; padding-inline: .9rem; border-radius: 1rem; font-size: .9375rem; text-align: start; }
+.pj-option:hover { background: var(--subtle); }
+.pj-option svg { flex: none; inline-size: 1.15rem; block-size: 1.15rem; }
+/* Storage beside the chat: the list scrolls inside, the menu stays. */
+.st-page { block-size: 100dvh; }
+.st-main { display: flex; flex-direction: column; min-block-size: 0; max-inline-size: 46rem; padding-inline: 0; padding-block-end: 0; }
+.st-main > header { margin-block-end: .25rem; padding-inline: 1rem; }
+.st-main > .wp-empty { margin-inline: 1rem; }
+.st-body { display: flex; flex: 1; flex-direction: column; min-block-size: 0; }
+.st-body > * { flex: 1; min-block-size: 0; }

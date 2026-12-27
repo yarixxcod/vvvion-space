@@ -6,7 +6,7 @@ import { useSectionScroll } from "@/lib/section-scroll";
 import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { createPortal } from "react-dom";
-import { ChevronLeft, Clapperboard, CodeXml, MoreHorizontal, Search, Shapes, Shield } from "lucide-react";
+import { ChevronLeft, Clapperboard, FolderKanban, MoreHorizontal, Search, Shield } from "lucide-react";
 import { useReducedMotion } from "motion/react";
 import { AuthForm } from "@/components/yaronetic/auth-form";
 import { Bank } from "@/components/yaronetic/bank";
@@ -521,10 +521,10 @@ function RailLabel({ children }: { children: ReactNode }) {
 /** The work places of the AI: the chat itself has its own button. */
 function WorkLinks({ className, iconClass }: { className: string; iconClass: string }) {
   const lang = useLang();
-  return <>{([["/forge", CodeXml, "Forge"], ["/studio", Clapperboard, "Studio"], ["/artifacts", Shapes, WORK[lang]]] as const).map(([to, Icon, label]) =>
+  return <>{([["/projects", FolderKanban, WORK[lang]], ["/studio", Clapperboard, "Studio"]] as const).map(([to, Icon, label]) =>
     <Link key={to} to={to as "/"} search={lang === "ru" ? {} : { lang }} className={className}><Icon className={iconClass} aria-hidden="true" />{label}</Link>)}</>;
 }
-const WORK = { ru: "Артефакты", en: "Artifacts", kk: "Артефактілер" };
+const WORK = { ru: "Проекты", en: "Projects", kk: "Жобалар" };
 
 function RailTab({ id, active, label, unread = 0, onClick }: { id: CircleTab; active: boolean; label: string; unread?: number; onClick: () => void }) {
   return (

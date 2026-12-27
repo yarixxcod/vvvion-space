@@ -161,7 +161,7 @@ const UI = {
     en: "Pick the tool you need: for example, open Calendar for events or Connect for your connection.",
     kk: "Қажет қызметті таңдаңыз: кездесулер үшін Күнтізбені, ал қосылу үшін Connect-ті ашыңыз.",
   },
-  tourDiskTitle: { ru: "Диск", en: "Disk", kk: "Диск" },
+  tourDiskTitle: { ru: "Хранилище", en: "Storage", kk: "Қойма" },
   tourDiskBody: {
     ru: "Рисунки и голосовые из чата. На телефоне Диск, Кошелёк, Магазин и Приложения лежат в «Ещё».",
     en: "Pictures and voice from chat. On a phone, Disk, Wallet, Shop and Apps sit under More.",
@@ -201,7 +201,7 @@ const UI = {
   feed: { ru: "Лента", en: "Feed", kk: "Таспа" },
   play: { ru: "Досуг", en: "Leisure", kk: "Демалыс" },
   services: { ru: "Сервисы", en: "Services", kk: "Қызметтер" },
-  disk: { ru: "Диск", en: "Disk", kk: "Диск" },
+  disk: { ru: "Хранилище", en: "Storage", kk: "Қойма" },
   bank: { ru: "Кошелёк", en: "Wallet", kk: "Әмиян" },
   shop: { ru: "Магазин", en: "Shop", kk: "Дүкен" },
   apps: { ru: "Приложения", en: "Apps", kk: "Қолданбалар" },
@@ -699,9 +699,9 @@ const PLACES: Record<string, Record<Lang, PlaceCopy>> = {
     kk: { name: "Қызметтер", title: "Ауа райы, жаңалық, бағам, Connect және күнтізбе — vvvion.space", description: "vvvion.space ішіндегі ауа райы, жаңалық, бағам, Connect және жеке күнтізбе.", lead: "Ауа райы, жаңалық, бағам, Connect және күнтізбе." },
   },
   disk: {
-    ru: { name: "Диск", title: "Диск — картинки и голосовые — vvvion.space", description: "Личный диск vvvion.space: картинки, голосовые, общая ссылка и архив.", lead: "Сюда сами складываются рисунки и голос из чата. Место можно докупить, архив скачивается целиком." },
-    en: { name: "Disk", title: "Disk — pictures and voice — vvvion.space", description: "The personal vvvion.space disk: pictures, voice, a shared link and an archive.", lead: "Drawings and voice from the chat land here. Space can be added, the archive downloads as a whole." },
-    kk: { name: "Диск", title: "Диск — сурет пен дауыс — vvvion.space", description: "vvvion.space жеке дискі: сурет, дауыс, ортақ сілтеме және мұрағат.", lead: "Чаттағы сурет пен дауыс осында түседі. Орынды қосуға, мұрағатты тұтас жүктеуге болады." },
+    ru: { name: "Хранилище", title: "Хранилище — картинки и голосовые — vvvion.space", description: "Личный диск vvvion.space: картинки, голосовые, общая ссылка и архив.", lead: "Сюда сами складываются рисунки и голос из чата. Место можно докупить, архив скачивается целиком." },
+    en: { name: "Storage", title: "Storage — pictures and voice — vvvion.space", description: "The personal vvvion.space disk: pictures, voice, a shared link and an archive.", lead: "Drawings and voice from the chat land here. Space can be added, the archive downloads as a whole." },
+    kk: { name: "Қойма", title: "Қойма — сурет пен дауыс — vvvion.space", description: "vvvion.space жеке дискі: сурет, дауыс, ортақ сілтеме және мұрағат.", lead: "Чаттағы сурет пен дауыс осында түседі. Орынды қосуға, мұрағатты тұтас жүктеуге болады." },
   },
   bank: {
     ru: { name: "Кошелёк", title: "Кошелёк с вублями — vvvion.space", description: "Внутренние вубли vvvion.space: баланс, перевод другу или по номеру. Это не деньги.", lead: "Вубли — внутренняя мелочь сервиса, не рубли и не электронные деньги." },

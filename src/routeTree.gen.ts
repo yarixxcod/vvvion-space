@@ -19,6 +19,7 @@ import { Route as LegalRouteImport } from './routes/legal'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as OutRouteImport } from './routes/out'
 import { Route as StudioRouteImport } from './routes/studio'
+import { Route as ProjectsRouteImport } from './routes/projects'
 import { Route as UpdatesRouteImport } from './routes/updates'
 import { Route as ApiAgentTaskRouteImport } from './routes/api/agent-task'
 import { Route as AiTopicRouteImport } from './routes/ai/$topic'
@@ -43,6 +44,7 @@ import { Route as ApiTipsRouteImport } from './routes/api/tips'
 import { Route as ApiTranscribeRouteImport } from './routes/api/transcribe'
 import { Route as ApiTtsRouteImport } from './routes/api/tts'
 import { Route as ApiVoiceStudioRouteImport } from './routes/api/voice-studio'
+import { Route as ApiVoiceProjectsRouteImport } from './routes/api/voice-studio'
 import { Route as ApiVpnAgentRouteImport } from './routes/api/vpn-agent'
 import { Route as AppSplatRouteImport } from './routes/app/$'
 import { Route as BTokenRouteImport } from './routes/b/$token'
@@ -54,6 +56,7 @@ import { Route as MessagesIdRouteImport } from './routes/messages/$id'
 import { Route as PTokenRouteImport } from './routes/p/$token'
 import { Route as RCodeRouteImport } from './routes/r/$code'
 import { Route as STokenRouteImport } from './routes/s/$token'
+import { Route as WTokenRouteImport } from './routes/w/$token'
 import { Route as StoryIdRouteImport } from './routes/story/$id'
 import { Route as V1MessagesRouteImport } from './routes/v1/messages'
 import { Route as V1ModelsRouteImport } from './routes/v1/models'
@@ -214,6 +217,11 @@ const StudioRoute = StudioRouteImport.update({
   path: '/studio',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ProjectsRoute = ProjectsRouteImport.update({
+  id: '/projects',
+  path: '/projects',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const UpdatesRoute = UpdatesRouteImport.update({
   id: '/updates',
   path: '/updates',
@@ -330,6 +338,7 @@ const ApiTtsRoute = ApiTtsRouteImport.update({
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiVoiceStudioRoute = ApiVoiceStudioRouteImport.update({
+const ApiVoiceProjectsRoute = ApiVoiceProjectsRouteImport.update({
   id: '/api/voice-studio',
   path: '/api/voice-studio',
   getParentRoute: () => rootRouteImport,
@@ -387,6 +396,11 @@ const RCodeRoute = RCodeRouteImport.update({
 const STokenRoute = STokenRouteImport.update({
   id: '/s/$token',
   path: '/s/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const WTokenRoute = WTokenRouteImport.update({
+  id: '/w/$token',
+  path: '/w/$token',
   getParentRoute: () => rootRouteImport,
 } as any)
 const StoryIdRoute = StoryIdRouteImport.update({
@@ -955,6 +969,7 @@ export interface FileRoutesByFullPath {
   '/login': typeof LoginRoute
   '/out': typeof OutRoute
   '/studio': typeof StudioRoute
+  '/projects': typeof ProjectsRoute
   '/updates': typeof UpdatesRoute
   '/api/calendar': typeof ApiCalendarRouteRouteWithChildren
   '/api/agent-task': typeof ApiAgentTaskRoute
@@ -979,6 +994,7 @@ export interface FileRoutesByFullPath {
   '/api/transcribe': typeof ApiTranscribeRoute
   '/api/tts': typeof ApiTtsRoute
   '/api/voice-studio': typeof ApiVoiceStudioRoute
+  '/api/voice-studio': typeof ApiVoiceProjectsRoute
   '/api/vpn-agent': typeof ApiVpnAgentRoute
   '/app/$': typeof AppSplatRoute
   '/b/$token': typeof BTokenRoute
@@ -990,6 +1006,7 @@ export interface FileRoutesByFullPath {
   '/p/$token': typeof PTokenRoute
   '/r/$code': typeof RCodeRoute
   '/s/$token': typeof STokenRoute
+  '/w/$token': typeof WTokenRoute
   '/story/$id': typeof StoryIdRoute
   '/v1/messages': typeof V1MessagesRouteWithChildren
   '/v1/models': typeof V1ModelsRoute
@@ -1111,6 +1128,7 @@ export interface FileRoutesByTo {
   '/login': typeof LoginRoute
   '/out': typeof OutRoute
   '/studio': typeof StudioRoute
+  '/projects': typeof ProjectsRoute
   '/updates': typeof UpdatesRoute
   '/api/calendar': typeof ApiCalendarRouteRouteWithChildren
   '/api/agent-task': typeof ApiAgentTaskRoute
@@ -1135,6 +1153,7 @@ export interface FileRoutesByTo {
   '/api/transcribe': typeof ApiTranscribeRoute
   '/api/tts': typeof ApiTtsRoute
   '/api/voice-studio': typeof ApiVoiceStudioRoute
+  '/api/voice-studio': typeof ApiVoiceProjectsRoute
   '/api/vpn-agent': typeof ApiVpnAgentRoute
   '/app/$': typeof AppSplatRoute
   '/b/$token': typeof BTokenRoute
@@ -1146,6 +1165,7 @@ export interface FileRoutesByTo {
   '/p/$token': typeof PTokenRoute
   '/r/$code': typeof RCodeRoute
   '/s/$token': typeof STokenRoute
+  '/w/$token': typeof WTokenRoute
   '/story/$id': typeof StoryIdRoute
   '/v1/messages': typeof V1MessagesRouteWithChildren
   '/v1/models': typeof V1ModelsRoute
@@ -1268,6 +1288,7 @@ export interface FileRoutesById {
   '/login': typeof LoginRoute
   '/out': typeof OutRoute
   '/studio': typeof StudioRoute
+  '/projects': typeof ProjectsRoute
   '/updates': typeof UpdatesRoute
   '/api/calendar': typeof ApiCalendarRouteRouteWithChildren
   '/api/agent-task': typeof ApiAgentTaskRoute
@@ -1292,6 +1313,7 @@ export interface FileRoutesById {
   '/api/transcribe': typeof ApiTranscribeRoute
   '/api/tts': typeof ApiTtsRoute
   '/api/voice-studio': typeof ApiVoiceStudioRoute
+  '/api/voice-studio': typeof ApiVoiceProjectsRoute
   '/api/vpn-agent': typeof ApiVpnAgentRoute
   '/app/$': typeof AppSplatRoute
   '/b/$token': typeof BTokenRoute
@@ -1303,6 +1325,7 @@ export interface FileRoutesById {
   '/p/$token': typeof PTokenRoute
   '/r/$code': typeof RCodeRoute
   '/s/$token': typeof STokenRoute
+  '/w/$token': typeof WTokenRoute
   '/story/$id': typeof StoryIdRoute
   '/v1/messages': typeof V1MessagesRouteWithChildren
   '/v1/models': typeof V1ModelsRoute
@@ -1426,6 +1449,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/out'
     | '/studio'
+    | '/projects'
     | '/updates'
     | '/api/calendar'
     | '/api/agent-task'
@@ -1461,6 +1485,7 @@ export interface FileRouteTypes {
     | '/p/$token'
     | '/r/$code'
     | '/s/$token'
+    | '/w/$token'
     | '/story/$id'
     | '/v1/messages'
     | '/v1/models'
@@ -1582,6 +1607,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/out'
     | '/studio'
+    | '/projects'
     | '/updates'
     | '/api/calendar'
     | '/api/agent-task'
@@ -1617,6 +1643,7 @@ export interface FileRouteTypes {
     | '/p/$token'
     | '/r/$code'
     | '/s/$token'
+    | '/w/$token'
     | '/story/$id'
     | '/v1/messages'
     | '/v1/models'
@@ -1738,6 +1765,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/out'
     | '/studio'
+    | '/projects'
     | '/updates'
     | '/api/calendar'
     | '/api/agent-task'
@@ -1773,6 +1801,7 @@ export interface FileRouteTypes {
     | '/p/$token'
     | '/r/$code'
     | '/s/$token'
+    | '/w/$token'
     | '/story/$id'
     | '/v1/messages'
     | '/v1/models'
@@ -1895,6 +1924,7 @@ export interface RootRouteChildren {
   LoginRoute: typeof LoginRoute
   OutRoute: typeof OutRoute
   StudioRoute: typeof StudioRoute
+  ProjectsRoute: typeof ProjectsRoute
   UpdatesRoute: typeof UpdatesRoute
   ApiCalendarRouteRoute: typeof ApiCalendarRouteRouteWithChildren
   ApiAgentTaskRoute: typeof ApiAgentTaskRoute
@@ -1919,6 +1949,7 @@ export interface RootRouteChildren {
   ApiTranscribeRoute: typeof ApiTranscribeRoute
   ApiTtsRoute: typeof ApiTtsRoute
   ApiVoiceStudioRoute: typeof ApiVoiceStudioRoute
+  ApiVoiceProjectsRoute: typeof ApiVoiceProjectsRoute
   ApiVpnAgentRoute: typeof ApiVpnAgentRoute
   AppSplatRoute: typeof AppSplatRoute
   BTokenRoute: typeof BTokenRoute
@@ -1930,6 +1961,7 @@ export interface RootRouteChildren {
   PTokenRoute: typeof PTokenRoute
   RCodeRoute: typeof RCodeRoute
   STokenRoute: typeof STokenRoute
+  WTokenRoute: typeof WTokenRoute
   StoryIdRoute: typeof StoryIdRoute
   V1MessagesRoute: typeof V1MessagesRouteWithChildren
   V1ModelsRoute: typeof V1ModelsRoute
@@ -2081,6 +2113,13 @@ declare module '@tanstack/react-router' {
       path: '/studio'
       fullPath: '/studio'
       preLoaderRoute: typeof StudioRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/projects': {
+      id: '/projects'
+      path: '/projects'
+      fullPath: '/projects'
+      preLoaderRoute: typeof ProjectsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/updates': {
@@ -2249,6 +2288,7 @@ declare module '@tanstack/react-router' {
       path: '/api/voice-studio'
       fullPath: '/api/voice-studio'
       preLoaderRoute: typeof ApiVoiceStudioRouteImport
+      preLoaderRoute: typeof ApiVoiceProjectsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/vpn-agent': {
@@ -2326,6 +2366,13 @@ declare module '@tanstack/react-router' {
       path: '/s/$token'
       fullPath: '/s/$token'
       preLoaderRoute: typeof STokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/w/$token': {
+      id: '/w/$token'
+      path: '/w/$token'
+      fullPath: '/w/$token'
+      preLoaderRoute: typeof WTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/story/$id': {
@@ -3323,6 +3370,7 @@ const rootRouteChildren: RootRouteChildren = {
   LoginRoute: LoginRoute,
   OutRoute: OutRoute,
   StudioRoute: StudioRoute,
+  ProjectsRoute: ProjectsRoute,
   UpdatesRoute: UpdatesRoute,
   ApiCalendarRouteRoute: ApiCalendarRouteRouteWithChildren,
   ApiAgentTaskRoute: ApiAgentTaskRoute,
@@ -3347,6 +3395,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiTranscribeRoute: ApiTranscribeRoute,
   ApiTtsRoute: ApiTtsRoute,
   ApiVoiceStudioRoute: ApiVoiceStudioRoute,
+  ApiVoiceProjectsRoute: ApiVoiceProjectsRoute,
   ApiVpnAgentRoute: ApiVpnAgentRoute,
   AppSplatRoute: AppSplatRoute,
   BTokenRoute: BTokenRoute,
@@ -3358,6 +3407,7 @@ const rootRouteChildren: RootRouteChildren = {
   PTokenRoute: PTokenRoute,
   RCodeRoute: RCodeRoute,
   STokenRoute: STokenRoute,
+  WTokenRoute: WTokenRoute,
   StoryIdRoute: StoryIdRoute,
   V1MessagesRoute: V1MessagesRouteWithChildren,
   V1ModelsRoute: V1ModelsRoute,
