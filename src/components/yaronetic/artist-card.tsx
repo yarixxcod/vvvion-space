@@ -109,7 +109,8 @@ export function ArtistSheet({ name, onClose }: { name: string; onClose: () => vo
   }
   const long = (row?.text.length ?? 0) > 260;
   const source = row?.url.includes("deezer.com") ? "Deezer" : tx({ ru: "Википедия", en: "Wikipedia", kk: "Уикипедия" });
-  const more = songs.length > FIRST;
+  const ours = songs.length - (row?.mine ?? 0);
+  const more = ours > FIRST || songs.length - ours > FIRST;
   const sheet = (
     <div className="mz-scrim fixed inset-0 z-[200] flex items-end justify-center sm:items-center" role="dialog" aria-modal="true" aria-label={name} onClick={onClose}>
       <div className="vv-sheet mz-card" onClick={(event) => event.stopPropagation()}>
@@ -141,7 +142,13 @@ export function ArtistSheet({ name, onClose }: { name: string; onClose: () => vo
         </section> : null}
         {songs.length ? <section className="mz-tracks">
           <header><h3>{tx({ ru: "Треки", en: "Tracks", kk: "Тректер" })}</h3>{more ? <button type="button" className="press" aria-expanded={all} onClick={() => setAll(!all)}>{all ? tx({ ru: "Свернуть", en: "Less", kk: "Жию" }) : tx({ ru: "Все", en: "All", kk: "Барлығы" })}</button> : null}</header>
-          <ol>{songs.slice(0, all ? 300 : FIRST).map((song, at) => <Track key={song.src} song={song} at={at} artist={row?.title || name} photo={row?.photo ?? ""} onPlay={() => play(at)} />)}</ol>
+          {([[0, ours], [ours, songs.length]] as const).map(([from, to]) => {
+            const part = songs.slice(from, Math.min(to, from + (all ? 300 : FIRST)));
+            return part.length ? <div key={from ? "mine" : "site"}>
+              {row?.mine ? <p className="mz-source">{from < ours ? tx({ ru: "Музыка VVVion", en: "VVVion music", kk: "VVVion музыкасы" }) : tx({ ru: "Моя музыка", en: "My music", kk: "Менің музыкам" })}</p> : null}
+              <ol>{part.map((song, at) => <Track key={song.src} song={song} at={from + at} artist={row?.title || name} photo={row?.photo ?? ""} onPlay={() => play(from + at)} />)}</ol>
+            </div> : null;
+          })}
         </section> : row ? <p className="mz-about">{tx({ ru: "Его песен здесь пока нет.", en: "None of the songs are here yet.", kk: "Әндері әзірге жоқ." })}</p> : null}
       </div>
     </div>

@@ -38,7 +38,7 @@ export function SongRow({ song, onPlay, side }: { song: ListSong; onPlay: () => 
  * Music sorted by itself: musicians with photos, albums and playlists by genre. "site" is the music of VVVion that administrators
  * add for everyone, "mine" are the audio files of the person on the Disk and the Megadisk.
  */
-export function ListenLibrary({ deck, source, rev = 0, onReady }: { deck: Deck; source: "site" | "mine"; rev?: number; onReady?: (catalog: Catalog & { admin: boolean }) => void }) {
+export function ListenLibrary({ deck, source, title, quiet, rev = 0, onReady }: { deck: Deck; source: "site" | "mine"; title: string; /** Nothing to show: nothing is said. */ quiet?: boolean; rev?: number; onReady?: (catalog: Catalog & { admin: boolean }) => void }) {
   const tx = useTx();
   const [data, setData] = useState<(Library & Partial<Pick<Catalog, "lists" | "fresh">>) | null>(null);
   const [left, setLeft] = useState(0);
@@ -99,8 +99,8 @@ export function ListenLibrary({ deck, source, rev = 0, onReady }: { deck: Deck; 
     return words.length ? (all ?? []).filter((song) => { const text = `${song.title} ${song.artist} ${song.file}`.toLocaleLowerCase("ru"); return words.every((word) => text.includes(word)); }).slice(0, 60) : [];
   }, [all, find]);
 
-  if (!data) return site ? null : <LoaderMark className="py-6" />;
-  if (!data.total && !left) return site ? null : <div className="ls-empty">
+  if (!data) return site || quiet ? null : <LoaderMark className="py-6" />;
+  if (!data.total && !left) return site || quiet ? null : <div className="ls-empty">
     <HardDrive className="size-7 text-accent" aria-hidden /><strong>{tx({ ru: "Вашей музыки пока нет", en: "None of your music yet", kk: "Сіздің музыкаңыз әзірге жоқ" })}</strong>
     <p>{tx({ ru: "Загрузите песни на Мегадиск или Диск. Они сами разложатся здесь по исполнителям, альбомам и жанрам.", en: "Upload songs to the Megadisk or the Disk. They sort themselves here by artist, album and genre.", kk: "Әндерді Мегадискіге не Дискіге жүктеңіз. Олар осында орындаушы, альбом және жанр бойынша реттеледі." })}</p>
     <a className="press ls-main" href="/disk"><HardDrive aria-hidden />{tx({ ru: "Открыть Хранилище", en: "Open Storage", kk: "Қойманы ашу" })}</a>
@@ -109,7 +109,8 @@ export function ListenLibrary({ deck, source, rev = 0, onReady }: { deck: Deck; 
   const minutes = tx({ ru: "мин", en: "min", kk: "мин" });
   const tool = (id: string, label: string, Icon: typeof Moon, onClick: () => void, on = false) =>
     <button type="button" className="press ls-tool" aria-pressed={id === "sleep" || id === "find" ? on : undefined} onClick={onClick}>{busy === id ? <Spinner /> : <Icon aria-hidden />}<span>{label}</span></button>;
-  return <>
+  return <section className="ls-source" aria-label={title}>
+    <header><h3>{title}</h3><small>{tx({ ru: `Треков: ${data.total}`, en: `Tracks: ${data.total}`, kk: `Трек: ${data.total}` })}</small></header>
     <div className="ls-tools">
       {tool("day", tx({ ru: "Микс дня", en: "Mix of the day", kk: "Күн миксі" }), Sparkles, () => void start("day", { mix: "day" }))}
       {tool("all", tx({ ru: "Перемешать", en: "Shuffle all", kk: "Араластыру" }), Shuffle, () => void start("all", {}, true))}
@@ -140,5 +141,5 @@ export function ListenLibrary({ deck, source, rev = 0, onReady }: { deck: Deck; 
       <button type="button" className="press" onClick={() => { setSleep({ track: true }); setSleepOpen(false); }}><b>{tx({ ru: "После этого трека", en: "After this track", kk: "Осы тректен кейін" })}</b></button>
       {sleeping ? <button type="button" className="press" onClick={() => { setSleep(null); setSleepOpen(false); }}><b>{tx({ ru: "Выключить таймер", en: "Turn the timer off", kk: "Таймерді өшіру" })}</b></button> : null}
     </div></div></HoldSheet> : null}
-  </>;
+  </section>;
 }

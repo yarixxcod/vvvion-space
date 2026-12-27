@@ -4,7 +4,7 @@ import { assertActive } from "@/lib/social/access";
 import type { Library } from "./library-core";
 import type { ListSong } from "./list-core";
 
-export type ArtistCard = { key: string; title: string; text: string; url: string; image: string; photo: string; genres: string[]; fans: number; albums: number; /** The heart on the card. */ liked: boolean; songs: ListSong[] };
+export type ArtistCard = { key: string; title: string; text: string; url: string; image: string; photo: string; genres: string[]; fans: number; albums: number; /** The heart on the card. */ liked: boolean; /** The music of VVVion first, then what the person has. */ songs: ListSong[]; /** How many at the end are their own. */ mine: number };
 
 const plain = (input: unknown) => (input && typeof input === "object" ? { ...(input as Record<string, unknown>) } : {}) as { artist?: string; album?: string; mix?: string };
 

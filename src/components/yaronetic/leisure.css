@@ -112,6 +112,11 @@
 .ls-part { display: grid; gap: 1.1rem; min-inline-size: 0; }
 .ls-part:empty, .ls-part[hidden] { display: none; }
 .ls-desk-open { justify-self: start; }
+/* The music of the site and the person's own never run into one another: each stands in a panel with its name. */
+.ls-source { display: grid; gap: .9rem; min-inline-size: 0; padding: 1rem; border: 1px solid var(--line); border-radius: 1.5rem; background: var(--elev); }
+.ls-source > header { display: flex; align-items: baseline; justify-content: space-between; gap: .75rem; }
+.ls-source > header h3 { font-size: 1.2rem; font-weight: 700; }
+.ls-source > header small { color: var(--muted); }
 
 /* The desk of an administrator for the music of the site. */
 .md-desk { max-block-size: min(46rem, calc(100dvh - 7rem)); overflow-y: auto; overscroll-behavior: contain; }

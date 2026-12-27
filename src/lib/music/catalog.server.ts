@@ -2,6 +2,10 @@ import { getSql, withTransaction } from "@/lib/db";
 import { DISK_ID } from "@/lib/social/disk-path";
 import { buildLibrary, named, pickSongs, type Library, type LibraryPick, type LibraryTrack } from "./library-core";
 import { filesOf, knownOf, meetArtists, tagsOf } from "./library.server";
+import { SONG_MAX } from "./song-parts";
+import { dropSong, songBytes } from "./song-store.server";
+import { askEverywhere, gatherArtist } from "./sources";
+import { isMusicFile } from "./tags";
 import type { ListSong } from "./list-core";
 import { chosenPicture, pictureType } from "./photo.server";
 import { artistKey } from "./wiki";
@@ -25,7 +29,7 @@ const listCover = (id: string, rev: number, has: boolean) => (has ? `/api/music/
 export async function catalogRows(): Promise<LibraryTrack[]> {
   const sql = await getSql();
   return sql<LibraryTrack>`select '/api/music/' || c.entry_id as src, c.file, c.title, c.artist, c.album, c.genre, c.seconds
-    from music_catalog c join mega_entries e on e.id = c.entry_id and e.status = 'ok' order by c.added_at desc, c.entry_id limit ${MAX_TRACKS}`;
+    from music_catalog c left join mega_entries e on e.id = c.entry_id and e.status = 'ok' where c.stored > 0 or e.id is not null order by c.added_at desc, c.entry_id limit ${MAX_TRACKS}`;
 }
 const songOf = ({ src, file, title, artist }: LibraryTrack): ListSong => ({ src, file, title, artist });
 const today = () => new Date(Date.now() + 5 * 3_600_000).toISOString().slice(0, 10);
@@ -33,8 +37,8 @@ const today = () => new Date(Date.now() + 5 * 3_600_000).toISOString().slice(0, 
 async function listsOf(): Promise<CatalogList[]> {
   const sql = await getSql();
   const rows = await sql<{ id: string; name: string; about: string; has: boolean; rev: number; count: number }>`
-    select l.id::text as id, l.name, l.about, l.cover <> '' as has, l.cover_rev as rev, count(e.id)::int as count
-    from music_catalog_lists l left join music_catalog_items i on i.list_id = l.id left join mega_entries e on e.id = i.entry_id and e.status = 'ok'
+    select l.id::text as id, l.name, l.about, l.cover <> '' as has, l.cover_rev as rev, (count(*) filter (where c.stored > 0 or e.id is not null))::int as count
+    from music_catalog_lists l left join music_catalog_items i on i.list_id = l.id left join music_catalog c on c.entry_id = i.entry_id left join mega_entries e on e.id = i.entry_id and e.status = 'ok'
     group by l.id order by l.updated_at desc limit ${MAX_LISTS}`;
   return rows.map(({ has, rev, ...row }) => ({ ...row, cover: listCover(row.id, rev, has) }));
 }
@@ -65,19 +69,21 @@ export async function catalogSongs(pick: CatalogPick): Promise<ListSong[]> {
   if ("list" in pick) {
     const sql = await getSql();
     return sql<ListSong>`select '/api/music/' || c.entry_id as src, c.file, c.title, c.artist from music_catalog_items i
-      join music_catalog c on c.entry_id = i.entry_id join mega_entries e on e.id = c.entry_id and e.status = 'ok' where i.list_id = ${pick.list}::uuid order by i.id`;
+      join music_catalog c on c.entry_id = i.entry_id left join mega_entries e on e.id = c.entry_id and e.status = 'ok' where i.list_id = ${pick.list}::uuid and (c.stored > 0 or e.id is not null) order by i.id`;
   }
   const tracks = await catalogRows();
   if (!tracks.length) return [];
   return pickSongs(tracks, await knownOf(tracks), pick, new Set(), today()).slice(0, 1_000).map(songOf);
 }
 
-/** Whose Megadisk holds the file. Null: it is not in the catalogue. */
-export async function catalogOwner(id: string): Promise<string | null> {
+/** Where the file lies: in the storage of the site ("stored" is its size) or on somebody's Megadisk. Null: it is not in the catalogue. */
+export async function catalogSource(id: string): Promise<{ stored: number; file: string; mime: string; owner: string | null } | null> {
   const sql = await getSql();
-  const [row] = await sql<{ user_id: string }>`select e.user_id from music_catalog c join mega_entries e on e.id = c.entry_id and e.status = 'ok' where c.entry_id = ${id}`;
-  return row?.user_id ?? null;
+  const [row] = await sql<{ stored: string; file: string; mime: string; owner: string | null }>`select c.stored::text as stored, c.file, c.mime, e.user_id as owner
+    from music_catalog c left join mega_entries e on e.id = c.entry_id and e.status = 'ok' where c.entry_id = ${id} and (c.stored > 0 or e.id is not null)`;
+  return row ? { ...row, stored: Number(row.stored) } : null;
 }
+export async function catalogHas(id: string): Promise<boolean> { const sql = await getSql(); return (await sql`select 1 as one from music_catalog where entry_id = ${id}`).length > 0; }
 
 export async function coverOf(id: string): Promise<{ bytes: Uint8Array; type: string } | null> {
   const sql = await getSql();
@@ -115,6 +121,22 @@ export async function addTracks(userId: string, ids: string[], list = ""): Promi
   await meetArtists(await catalogRows(), Date.now() + 8_000).catch(() => 0);
   return added;
 }
+/** A song the browser has just sent to the storage of the site. */
+export async function addUploaded(input: Record<string, unknown>): Promise<number> {
+  const id = entryIds([input.id])[0]!, size = Number(input.size), name = clip(input.name), mime = clip(input.mime, 100);
+  if (!Number.isSafeInteger(size) || size < 1 || size > SONG_MAX || !isMusicFile(name, mime)) throw new Error("Такой файл не подходит");
+  // The last part shows that the song came whole.
+  await songBytes(id, size, size - 1, size).catch(() => { throw new Error("Песня загрузилась не целиком. Попробуйте ещё раз"); });
+  const tags = await tagsOf("", { id, src: srcOf(id), name, mime, bytes: size }).catch(() => null);
+  const { title, artist } = named({ title: tags?.title ?? "", artist: tags?.artist ?? "", file: name });
+  const sql = await getSql();
+  await sql`insert into music_catalog (entry_id, file, title, artist, album, genre, seconds, stored, mime)
+    values (${id}, ${name}, ${clip(title)}, ${clip(artist)}, ${clip(tags?.album)}, ${clip(tags?.genre, 80)}, ${Math.min(86_400, Math.round(tags?.duration ?? 0))}, ${size}, ${mime}) on conflict (entry_id) do nothing`;
+  if (typeof input.list === "string" && input.list) await putInList(input.list, [id]);
+  metAt = 0;
+  meetSoon(await catalogRows());
+  return 1;
+}
 export async function catalogTracks(): Promise<CatalogTrack[]> {
   return (await catalogRows()).slice(0, 2_000).map((row) => ({ ...row, id: row.src.slice("/api/music/".length) }));
 }
@@ -125,8 +147,12 @@ export async function editTrack(id: string, input: Record<string, unknown>) {
   await sql`update music_catalog set title = ${title}, artist = ${clip(input.artist)}, album = ${clip(input.album)}, genre = ${clip(input.genre, 80)} where entry_id = ${id}`;
   await meetArtists(await catalogRows(), Date.now() + 5_000).catch(() => 0);
 }
-/** The file itself stays on the Megadisk. */
-export async function dropTracks(ids: string[]) { const sql = await getSql(); await sql`delete from music_catalog where entry_id = any(${ids}::text[])`; }
+/** A file of a Megadisk stays there; an uploaded song leaves the storage of the site. */
+export async function dropTracks(ids: string[]) {
+  const sql = await getSql();
+  const gone = await sql<{ entry_id: string; stored: string }>`delete from music_catalog where entry_id = any(${ids}::text[]) returning entry_id, stored::text as stored`;
+  void (async () => { for (const row of gone) if (Number(row.stored) > 0) await dropSong(row.entry_id, Number(row.stored)); })().catch(() => undefined);
+}
 
 const listIdOf = (value: unknown) => { if (typeof value !== "string" || !/^[0-9a-f-]{36}$/.test(value)) throw new Error("Плейлист не найден"); return value; };
 export async function saveList(input: Record<string, unknown>): Promise<string> {
@@ -163,16 +189,20 @@ export async function saveArtist(input: Record<string, unknown>): Promise<string
   const title = clip(input.title, 120);
   const key = artistKey(clip(input.key, 120) || title);
   if (title.length < 2 || !key) throw new Error("Назовите исполнителя");
-  const about = typeof input.about === "string" ? input.about.replace(/\0/g, "").trim().slice(0, 1_200) : "";
-  const genres = clip(input.genres, 200).split(",").map((item) => item.trim().slice(0, 40)).filter(Boolean).slice(0, 5);
+  const written = typeof input.about === "string" ? input.about.replace(/\0/g, "").trim().slice(0, 1_200) : "";
+  // Nothing written: the story comes from the open catalogues, as for every other musician.
+  const facts = written ? null : await Promise.race([gatherArtist(title, askEverywhere).catch(() => null), new Promise<null>((done) => setTimeout(() => done(null), 12_000))]);
+  const about = written || facts?.about || "", url = facts?.url ?? "";
+  const chosen = clip(input.genres, 200).split(",").map((item) => item.trim().slice(0, 40)).filter(Boolean).slice(0, 5);
+  const genres = chosen.length ? chosen : facts?.genres ?? [];
   const photo = input.photo === undefined ? null : chosenPicture(input.photo);
   const type = photo ? pictureType(Buffer.from(photo.slice(0, 64), "base64")) : "";
   const sql = await getSql();
   // "own" in place of an address says that the photo is ours.
-  await sql`insert into music_artists (key, name, title, about, image, genres, found, own, photo, photo_type, photo_at)
-    values (${key}, ${title}, ${title}, ${about}, ${photo ? "own" : ""}, ${JSON.stringify(genres)}::jsonb, true, true, ${photo ?? ""}, ${type}, now())
-    on conflict (key) do update set title = excluded.title, about = excluded.about, genres = excluded.genres, found = true, own = true, checked_at = now(),
-      image = case when ${photo === null} then music_artists.image else excluded.image end,
+  await sql`insert into music_artists (key, name, title, about, url, image, spare, genres, found, own, photo, photo_type, photo_at, checked_at)
+    values (${key}, ${title}, ${title}, ${about}, ${url}, ${photo ? "own" : facts?.image ?? ""}, ${JSON.stringify(facts?.spare ?? [])}::jsonb, ${JSON.stringify(genres)}::jsonb, true, true, ${photo ?? ""}, ${type}, ${photo ? new Date().toISOString() : null}::timestamptz, now() - ${about ? 0 : 156}::int * interval '1 hour')
+    on conflict (key) do update set title = excluded.title, about = excluded.about, url = case when excluded.url = '' then music_artists.url else excluded.url end, genres = excluded.genres, found = true, own = true, checked_at = excluded.checked_at,
+      image = case when ${photo === null} and music_artists.image <> '' then music_artists.image else excluded.image end,
       photo = case when ${photo === null} then music_artists.photo else excluded.photo end,
       photo_type = case when ${photo === null} then music_artists.photo_type else excluded.photo_type end,
       photo_at = case when ${photo === null} then music_artists.photo_at else now() end`;

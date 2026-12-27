@@ -11,25 +11,15 @@ import { musicArtist } from "@/lib/music/library";
 import type { ListSong } from "@/lib/music/list-core";
 import { isMusicFile } from "@/lib/music/tags";
 import { squarePicture } from "@/lib/photo/small";
-import { getMega, makeMegaFolder } from "@/lib/social/mega";
-import { uploadMegaFile } from "@/lib/social/mega-upload";
+import { uploadSong } from "@/lib/music/song-upload";
 
 type Desk = { tracks: CatalogTrack[]; own: OwnFile[]; catalog: Catalog };
 type Page = { at: "home" } | { at: "own" } | { at: "track"; track: CatalogTrack } | { at: "list"; list: CatalogList | null } | { at: "artist"; key: string; name: string } | { at: "put"; ids: string[] };
 type Tab = "tracks" | "lists" | "artists";
-const FOLDER = "Музыка VVVion";
 const idOf = (song: ListSong) => song.src.slice("/api/music/".length);
 const words = (text: string) => text.trim().toLocaleLowerCase("ru").split(/\s+/).filter(Boolean);
 const said = (error: unknown) => toast.error(error instanceof Error && error.message ? error.message : "Не получилось");
 type Change = Parameters<typeof changeMusicCatalog>[0]["data"];
-
-/** Finds the folder for uploads on the Megadisk of the administrator, or makes it. */
-async function uploadFolder(): Promise<string | null> {
-  const find = (rows: { id: string; name: string; kind: string }[]) => rows.find((row) => row.kind === "folder" && row.name === FOLDER)?.id;
-  const root = await getMega({ data: { folder: null } });
-  if (!root.active) throw new Error("Сначала подключите Мегадиск: музыка хранится на нём");
-  return find(root.entries) ?? find((await makeMegaFolder({ data: { folder: null, name: FOLDER } })).entries) ?? null;
-}
 
 /** Tools of an administrator: the music, the playlists and the musicians everyone sees in the Listening room. The section is only in Russian, like the admin panel. */
 export function MusicDesk({ onClose, onChanged }: { onClose: () => void; onChanged: () => void }) {
@@ -59,19 +49,22 @@ export function MusicDesk({ onClose, onChanged }: { onClose: () => void; onChang
     if (!songs.length) { toast.error("Подходят MP3, M4A, FLAC, OGG, OPUS, WAV и AAC"); return; }
     const control = new AbortController();
     stop.current = control;
-    const ready: string[] = [];
+    let ready = 0;
     try {
-      const folder = await uploadFolder();
       for (const [index, file] of songs.entries()) {
         if (control.signal.aborted) break;
         setLoad({ name: file.name, at: index + 1, of: songs.length, ratio: 0 });
-        try { ready.push(await uploadMegaFile(file, folder, ({ ratio }) => setLoad((now) => now && { ...now, ratio }), control.signal)); }
+        try {
+          const id = await uploadSong(file, (ratio) => setLoad((now) => now && { ...now, ratio }), control.signal);
+          await changeMusicCatalog({ data: { op: "add-uploaded", id, name: file.name, size: file.size, mime: file.type, ...(list ? { list } : {}) } });
+          ready += 1;
+        }
         catch (error) { if (control.signal.aborted) break; toast.error(`${file.name}: ${error instanceof Error ? error.message : "не загрузился"}`); }
       }
     } catch (error) { said(error); }
     setLoad(null);
     stop.current = null;
-    if (ready.length) await change({ op: "add", ids: ready, ...(list ? { list } : {}) }, `Добавлено треков: ${ready.length}`);
+    if (ready) { await read(); onChanged(); toast(`Добавлено треков: ${ready}`); }
   }
 
   const home = () => { setPage({ at: "home" }); setPicked([]); };
@@ -94,7 +87,7 @@ export function MusicDesk({ onClose, onChanged }: { onClose: () => void; onChang
             {tracks.length ? <div className="ls-list">{tracks.slice(0, 200).map((row) => <Row key={row.id} on={picked.includes(row.id)} onPick={() => flip(row.id)} title={row.title || row.file} note={[row.artist, row.album].filter(Boolean).join(", ") || row.file}
               side={<button type="button" className="press ls-round" aria-label={`Изменить: ${row.title}`} onClick={() => setPage({ at: "track", track: row })}><Pencil aria-hidden /></button>} />)}</div>
               : <p className="ls-note">{desk.tracks.length ? "Ничего не нашлось" : "Загрузите первые песни. Название, исполнитель и альбом возьмутся из файла."}</p>}
-            <p className="ls-note">Файлы лежат на вашем Мегадиске в папке «{FOLDER}», слушать их могут все. Загружайте музыку, на которую у вас есть права.</p>
+            <p className="ls-note">Эту музыку слышат все. Загружайте музыку, на которую у вас есть права.</p>
           </> : tab === "lists" ? <>
             <button type="button" className="press ls-main" onClick={() => setPage({ at: "list", list: null })}><Plus aria-hidden />Новый плейлист</button>
             <div className="ls-grid">{desk.catalog.lists.map((list) => <ListCard key={list.id} list={list} onPlay={() => setPage({ at: "list", list })} />)}</div>
@@ -142,7 +135,7 @@ function OwnFiles({ files, busy, onAdd }: { files: OwnFile[]; busy: boolean; onA
 }
 
 function Field({ label, value, onChange, long, max = 180, hint }: { label: string; value: string; onChange: (text: string) => void; long?: boolean; max?: number; hint?: string }) {
-  return <label className="md-field"><span>{label}</span>{long ? <textarea value={value} maxLength={max} rows={4} onChange={(event) => onChange(event.target.value)} /> : <input value={value} maxLength={max} placeholder={hint} onChange={(event) => onChange(event.target.value)} />}</label>;
+  return <label className="md-field"><span>{label}</span>{long ? <textarea value={value} maxLength={max} rows={4} placeholder={hint} onChange={(event) => onChange(event.target.value)} /> : <input value={value} maxLength={max} placeholder={hint} onChange={(event) => onChange(event.target.value)} />}</label>;
 }
 function Save({ busy, off, children }: { busy: boolean; off?: boolean; children: ReactNode }) {
   return <button type="submit" className="press ls-main" disabled={busy || off}>{busy ? <Spinner /> : <Check aria-hidden />}{children}</button>;
@@ -180,7 +173,7 @@ function ArtistForm({ name, id, busy, onSave, onReset }: { name: string; id: str
     <Picture round now={photo ?? face} onPick={setPhoto} />
     <Field label="Имя" value={row.title} onChange={(title) => setRow((now) => ({ ...now, title }))} max={120} hint="Так же, как в треках" />
     <Field label="Жанры через запятую" value={row.genres} onChange={(genres) => setRow((now) => ({ ...now, genres }))} />
-    <Field label="Об исполнителе" value={row.about} onChange={(about) => setRow((now) => ({ ...now, about }))} long max={1_200} />
+    <Field label="Об исполнителе" value={row.about} onChange={(about) => setRow((now) => ({ ...now, about }))} long max={1_200} hint="Оставьте пустым, и описание найдётся само" />
     <Save busy={busy} off={row.title.trim().length < 2}>Сохранить</Save>
     {id ? <button type="button" className="press ls-add md-center" disabled={busy} onClick={onReset}><RotateCcw aria-hidden />Взять из открытых каталогов заново</button> : null}
   </form>;

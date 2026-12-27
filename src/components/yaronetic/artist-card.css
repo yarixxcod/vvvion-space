@@ -46,3 +46,4 @@
 .mz-tracks li button > svg.lucide { flex: none; inline-size: 1.1rem; block-size: 1.1rem; color: var(--muted); }
 @keyframes mz-in { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .mz-photo img { animation: none; } }
+.mz-source { margin-block: .75rem .25rem; color: var(--muted); font-size: .875rem; font-weight: 600; }

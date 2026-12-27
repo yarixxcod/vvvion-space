@@ -28,6 +28,7 @@ export async function filesOf(userId: string): Promise<Found[]> {
 async function part(userId: string, file: Found, from: number, to: number): Promise<Uint8Array> {
   const id = file.src.slice(file.src.lastIndexOf("/") + 1).split("?")[0]!;
   if (!DISK_ID.test(id)) return new Uint8Array();
+  if (file.src.startsWith("/api/music/")) return (await import("./song-store.server")).songBytes(id, file.bytes, from, Math.min(to, file.bytes));
   if (file.src.startsWith("/api/disk/")) {
     const sql = await getSql();
     // The file lies as base64: four letters hold three bytes.
@@ -59,9 +60,11 @@ export async function tagsOf(userId: string, file: Found): Promise<MusicTags> {
   return tags;
 }
 
+/** Music of this person alone: what an administrator gave to the catalogue belongs to the music of VVVion. */
 export async function tracksOf(userId: string): Promise<LibraryTrack[]> {
   const sql = await getSql();
-  return sql<LibraryTrack>`select src, file, title, artist, album, genre, seconds from music_tracks where user_id = ${userId} order by added_at desc, src limit ${MAX * 2}`;
+  return sql<LibraryTrack>`select src, file, title, artist, album, genre, seconds from music_tracks where user_id = ${userId}
+    and not exists (select 1 from music_catalog c where music_tracks.src = '/api/mega/' || c.entry_id || '?view=1') order by added_at desc, src limit ${MAX * 2}`;
 }
 export async function knownOf(tracks: readonly LibraryTrack[]): Promise<KnownArtist[]> {
   const keys = [...new Set(tracks.flatMap((track) => splitArtists(track.artist).map(artistKey)))].filter(Boolean);
@@ -76,7 +79,7 @@ export async function meetArtists(tracks: readonly LibraryTrack[], until: number
   for (const track of tracks) for (const name of splitArtists(track.artist)) { const key = artistKey(name); if (key) count.set(key, { name: count.get(key)?.name ?? name, n: (count.get(key)?.n ?? 0) + 1 }); }
   if (!count.size) return 0;
   const sql = await getSql();
-  const settled = await sql<{ key: string }>`select key from music_artists where key = any(${[...count.keys()]}::text[]) and (own or (photo <> '' and about <> '') or checked_at > now() - interval '7 days')`;
+  const settled = await sql<{ key: string }>`select key from music_artists where key = any(${[...count.keys()]}::text[]) and ((own or photo <> '') and about <> '' or checked_at > now() - interval '7 days')`;
   for (const row of settled) count.delete(row.key);
   const asked = [...count].sort((a, b) => b[1].n - a[1].n);
   let done = 0;
@@ -119,8 +122,9 @@ export async function scanLibrary(userId: string): Promise<{ left: number; total
 }
 
 export async function libraryOf(userId: string): Promise<Library> {
-  const [tracks, files] = await Promise.all([tracksOf(userId), filesOf(userId)]);
-  const seen = new Set(tracks.map((track) => track.src));
+  const sql = await getSql();
+  const [tracks, files, read] = await Promise.all([tracksOf(userId), filesOf(userId), sql<{ src: string }>`select src from music_tracks where user_id = ${userId}`]);
+  const seen = new Set(read.map((track) => track.src));
   const library = buildLibrary(tracks, await knownOf(tracks), files.filter((file) => !seen.has(file.src)).length);
   return { ...library, artists: likedFirst(library.artists, await likedArtists(userId)) };
 }
@@ -161,15 +165,16 @@ export async function artistFacts(name: string): Promise<Known | null> {
   const key = artistKey(name);
   if (!key) return null;
   const sql = await getSql();
-  const [row] = await sql<Known>`select title, about, url, image, genres, found, fans, albums from music_artists where key = ${key} and (own or (photo <> '' and about <> '') or checked_at > now() - interval '7 days')`;
+  const [row] = await sql<Known>`select title, about, url, image, genres, found, fans, albums from music_artists where key = ${key} and ((own or photo <> '') and about <> '' or checked_at > now() - interval '7 days')`;
   if (row) return row;
   const facts = await gatherArtist(name, askEverywhere);
   const next = { title: facts?.title ?? name.slice(0, 120), about: facts?.about ?? "", url: facts?.url ?? "", image: facts?.image ?? "", genres: facts?.genres ?? [], found: Boolean(facts), fans: facts?.fans ?? 0, albums: facts?.albums ?? 0 };
-  await sql`insert into music_artists (key, name, title, about, url, image, genres, found, fans, albums, spare, checked_at)
+  const [kept] = await sql<Known>`insert into music_artists (key, name, title, about, url, image, genres, found, fans, albums, spare, checked_at)
     values (${key}, ${name.slice(0, 120)}, ${next.title}, ${next.about}, ${next.url}, ${next.image}, ${JSON.stringify(next.genres)}::jsonb, ${next.found}, ${next.fans}, ${next.albums}, ${JSON.stringify(facts?.spare ?? [])}::jsonb, now() - ${facts?.partial ? 156 : 0}::int * interval '1 hour')
-    on conflict (key) do update set title = excluded.title, about = case when excluded.about = '' then music_artists.about else excluded.about end, url = case when excluded.url = '' then music_artists.url else excluded.url end, image = case when excluded.image = '' then music_artists.image else excluded.image end,
-      genres = excluded.genres, found = excluded.found or music_artists.found, fans = excluded.fans, albums = excluded.albums, spare = excluded.spare, checked_at = excluded.checked_at, photo_at = case when music_artists.photo = '' then null else music_artists.photo_at end where not music_artists.own`;
-  return next;
+    on conflict (key) do update set title = case when music_artists.own then music_artists.title else excluded.title end, about = case when excluded.about = '' or music_artists.own and music_artists.about <> '' then music_artists.about else excluded.about end, url = case when excluded.url = '' then music_artists.url else excluded.url end, image = case when excluded.image = '' or music_artists.own and music_artists.image <> '' then music_artists.image else excluded.image end,
+      genres = case when music_artists.own and music_artists.genres <> '[]'::jsonb then music_artists.genres else excluded.genres end, found = excluded.found or music_artists.found, fans = excluded.fans, albums = excluded.albums, spare = excluded.spare, checked_at = excluded.checked_at, photo_at = case when music_artists.photo = '' then null else music_artists.photo_at end
+    returning title, about, url, image, genres, found, fans, albums`;
+  return kept ?? next;
 }
 
 /** A card of a musician with the songs of VVVion and those the person has. The photo is taken before the answer, so the card opens whole. */
@@ -181,5 +186,5 @@ export async function artistOf(userId: string, name: string) {
   if (facts?.image) await Promise.race([artistPhoto(key).catch(() => null), new Promise((done) => setTimeout(done, 5_000))]);
   const [face] = facts?.image ? await sql<{ at: string }>`select case when photo <> '' then coalesce(extract(epoch from photo_at), 1)::bigint::text else '' end as at from music_artists where key = ${key}` : [];
   // "image" is the first address found, for the earlier versions of the app; "photo" is ours.
-  return { key, title: facts?.title || name, text: facts?.about ?? "", url: facts?.url ?? "", image: facts?.image ?? "", photo: face?.at ? artistPhotoPath(key, face.at) : "", genres: facts?.genres ?? [], fans: facts?.fans ?? 0, albums: facts?.albums ?? 0, liked: hearts.has(key), songs: [...ours, ...mine] };
+  return { key, title: facts?.title || name, text: facts?.about ?? "", url: facts?.url ?? "", image: facts?.image ?? "", photo: face?.at ? artistPhotoPath(key, face.at) : "", genres: facts?.genres ?? [], fans: facts?.fans ?? 0, albums: facts?.albums ?? 0, liked: hearts.has(key), songs: [...ours, ...mine], mine: mine.length };
 }

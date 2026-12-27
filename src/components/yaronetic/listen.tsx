@@ -90,7 +90,7 @@ export function Listen() {
           <button type="button" className="press ls-add" onClick={() => setAdding(true)}><Plus aria-hidden />{tx({ ru: "Подкаст", en: "Podcast", kk: "Подкаст" })}</button>
         </div>
         {<div className="lz-chips" style={{ margin: 0 }} role="group" aria-label={tx({ ru: "Что показать", en: "What to show", kk: "Не көрсету" })}>
-          {([["all", tx({ ru: "Всё", en: "All", kk: "Бәрі" })], ["radio", tx({ ru: "Радио", en: "Radio", kk: "Радио" })], ...(catalog?.total || catalog?.admin ? [["music", tx({ ru: "Музыка", en: "Music", kk: "Музыка" })] as const] : []), ["mine", tx({ ru: "Моя музыка", en: "My music", kk: "Менің музыкам" })], ...(shelf?.podcasts.length ? [["podcasts", tx({ ru: "Подкасты", en: "Podcasts", kk: "Подкасттар" })] as const] : [])] as const).map(([id, label]) =>
+          {([["all", tx({ ru: "Всё", en: "All", kk: "Бәрі" })], ["radio", tx({ ru: "Радио", en: "Radio", kk: "Радио" })], ...(catalog?.total || catalog?.admin ? [["music", tx({ ru: "Музыка VVVion", en: "VVVion music", kk: "VVVion музыкасы" })] as const] : []), ["mine", tx({ ru: "Моя музыка", en: "My music", kk: "Менің музыкам" })], ...(shelf?.podcasts.length ? [["podcasts", tx({ ru: "Подкасты", en: "Podcasts", kk: "Подкасттар" })] as const] : [])] as const).map(([id, label]) =>
             <button key={id} type="button" className="press" aria-pressed={part === id} onClick={() => setPart(id)}>{label}</button>)}
         </div>}
         {part === "all" || part === "radio" ? <section className="ls-radio" aria-label={tx({ ru: "Радио", en: "Radio", kk: "Радио" })}>
@@ -107,9 +107,9 @@ export function Listen() {
         </section> : null}
         <div hidden={part !== "all" && part !== "music"} className="ls-part">
           {catalog?.admin ? <button type="button" className="press ls-add ls-desk-open" onClick={() => setDesk(true)}><SlidersHorizontal aria-hidden />{tx({ ru: "Музыка VVVion: загрузить и собрать", en: "VVVion music: upload and arrange", kk: "VVVion музыкасы: жүктеу және құрастыру" })}</button> : null}
-          <ListenLibrary deck={deck} source="site" rev={rev} onReady={setCatalog} />
+          <ListenLibrary deck={deck} source="site" title={tx({ ru: "Музыка VVVion", en: "VVVion music", kk: "VVVion музыкасы" })} rev={rev} onReady={setCatalog} />
         </div>
-        {part === "mine" || (part === "all" && catalog && !catalog.total) ? <ListenLibrary deck={deck} source="mine" /> : null}
+        {part === "mine" || (part === "all" && catalog) ? <ListenLibrary deck={deck} source="mine" quiet={part === "all" && Boolean(catalog?.total)} title={tx({ ru: "Моя музыка с дисков", en: "My music from the disks", kk: "Дискілердегі менің музыкам" })} /> : null}
         {failed ? <SectionUnavailable retry={load} /> : null}
         {nothing && !failed && catalog?.total ? <div className="ls-empty">
           <Headphones className="size-7 text-accent" aria-hidden /><strong>{tx({ ru: "Своё сюда", en: "Add your own", kk: "Өзіңіздікін қосыңыз" })}</strong>
