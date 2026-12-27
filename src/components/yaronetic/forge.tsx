@@ -4,7 +4,9 @@ import jsSyntax from "highlight.js/lib/languages/javascript";
 import jsonSyntax from "highlight.js/lib/languages/json";
 import tsSyntax from "highlight.js/lib/languages/typescript";
 import xmlSyntax from "highlight.js/lib/languages/xml";
-import { ArrowUp, ChevronDown, Download, FileCode2, FolderOpen, Maximize2, Minimize2, MoreHorizontal, Pencil, Plus, Redo2, RotateCcw, Search, Shapes, Square, Trash2, Undo2, Upload, X } from "lucide-react";
+import { ArrowUp, ChevronDown, ChevronLeft, Download, FileCode2, FolderOpen, Maximize2, Minimize2, MoreHorizontal, Pencil, Plus, Redo2, RotateCcw, Search, Shapes, Square, Trash2, Undo2, Upload, X } from "lucide-react";
+import { nativeShell } from "@/lib/app-bridge";
+import { pushBackLayer } from "@/lib/app-back";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from "react";
 import { downloadChatFile } from "@/lib/ai/chat-markdown-export";
 import { exportForgeZip, importForgeZip } from "@/lib/forge-archive";
@@ -373,6 +375,21 @@ export function Forge({ owner, onClose, openId, dock }: { owner: string; onClose
     void book.flush();
     onClose();
   }
+  // The back gesture of the phone does one step: it closes what is open, then leads to the projects, and never leaves the app.
+  const drop = useRef(() => undefined as void);
+  const back = useRef(() => undefined as void);
+  back.current = () => {
+    if (expanded) setExpanded(false);
+    else if (menu) setMenu(false);
+    else if (panel) setPanel(false);
+    else { closeStudio(); return; }
+    drop.current = pushBackLayer(() => back.current());
+  };
+  useEffect(() => {
+    if (!nativeShell()) return;
+    drop.current = pushBackLayer(() => back.current());
+    return () => drop.current();
+  }, []);
 
   const tab = (id: View, label: string, extra?: ReactNode) => (
     <button type="button" key={id} className="press" aria-pressed={view === id} data-tab={id} onClick={() => setView(id)}>{label}{extra}</button>
@@ -402,6 +419,7 @@ export function Forge({ owner, onClose, openId, dock }: { owner: string; onClose
       <input type="file" hidden ref={importRef} accept=".zip,.json,.html,.css,.js,.ts,.tsx,.jsx,.md,.txt,.svg" onChange={(event) => void importProject(event)} />
 
       <header className="fg-head">
+        {dock ? <button type="button" className="press fg-icon fg-back" aria-label={lang === "en" ? "Back to projects" : lang === "kk" ? "Жобаларға оралу" : "Назад к проектам"} onClick={closeStudio}><ChevronLeft aria-hidden /></button> : null}
         <button type="button" className="press fg-icon" title={t.projects} aria-label={t.projects} aria-expanded={panel} onClick={() => { setPanel(!panel); setMenu(false); if (!panel) void book.list(); }}><FolderOpen aria-hidden /></button>
         <div className="fg-title">
           <h1 id="forge-title">Forge</h1>
