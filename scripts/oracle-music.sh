@@ -4,8 +4,8 @@ set -Eeuo pipefail
 [[ $EUID == 0 && $(hostname -s) == vvvion-amd-micro && $(uname -m) == x86_64 && $# == 0 ]] ||
   { echo 'Запусти на VPS сайта от root, без аргументов.'; exit 1; }
 umask 077
-expected_release=e246dedd74bc9bcad43e32ff1167c681c06d9f7b
-remote=ghcr.io/yarixxcod/vvvion-web@sha256:6b3b5e8e5c6afbbfe6489d7f695641977d237e2d96282af15ccc340c52bf108a
+expected_release=e0f5ca63d27c19fa82ec2530bb4bed53b1a937b8
+remote=ghcr.io/yarixxcod/vvvion-web@sha256:f79b655f3ebf0930b57d6d9f5fb6ca22cc2985f9de894e6c0b2ec0692155131b
 # Releases this one was built on top of. Anything else is newer or unknown and is never overwritten.
 known=(
   040f6954ca0ed4439255776137283bb56e46b403
@@ -35,8 +35,7 @@ known=(
   a1119cfe7c52ebbd5806395caad70948c40a3414
   a2de9daed187218c3e93f2636b9fccd473162fe7
   2b69a0e60c6885757ea18edd2082e5764307ef7c
-  a1f47e81494bce226e33fedb09bc481928c81f31
-)
+  a1f47e81494bce226e33fedb09bc481928c81f31 e246dedd74bc9bcad43e32ff1167c681c06d9f7b)
 live_ref() {
   curl --noproxy '*' -fsS --max-time 15 --resolve vvvion.space:443:127.0.0.1 https://vvvion.space/api/health |
     python3 -c 'import json,sys; j=json.load(sys.stdin); assert j.get("ok") is True and j.get("db") is True; print(j.get("commit",""))'
