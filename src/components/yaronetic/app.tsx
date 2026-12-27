@@ -6,7 +6,6 @@ import { feedDraft } from "./feed-draft";
 import { GlobalSearch, searchLabel, type SearchPick } from "./global-search";
 import { ArtistSheet } from "./artist-card";
 import { openPersonCard } from "./person-card";
-import { openAccountPanel } from "@/lib/account-panel";
 import { rememberJump } from "@/lib/jump";
 import { openAlbum } from "@/lib/player/store";
 import * as Dialog from "@radix-ui/react-dialog";
