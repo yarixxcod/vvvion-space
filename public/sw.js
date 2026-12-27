@@ -1,6 +1,6 @@
-const CACHE = "vvvion-shell-8";
+const CACHE = "vvvion-shell-9";
 const MAIN_HOSTS = new Set(["vvvion.space", "www.vvvion.space"]);
-const SHELL = ["/offline.html", "/favicon.svg", "/favicon.ico", "/manifest.webmanifest", "/icon-192.png", "/icon-512.png", "/icon-maskable-512.png"];
+const SHELL = ["/offline.html", "/favicon.svg", "/favicon.ico", "/manifest.webmanifest", "/icon-192.png", "/icon-512.png", "/icon-maskable-512.png", "/brand/mark.svg", "/brand/logo.webp", "/brand/logo-light.webp"];
 const PUBLIC_PAGES = new Set(["/", "/about", "/updates", "/login", "/offline.html"]);
 
 function isPublicPage(pathname) {

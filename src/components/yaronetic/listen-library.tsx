@@ -1,17 +1,18 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Disc3, Moon, Play, Search, Shuffle, Sparkles, UserRound, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Disc3, HardDrive, ListMusic, Moon, Play, Search, Shuffle, Sparkles, UserRound, X } from "lucide-react";
 import { toast } from "sonner";
 import { ArtistSheet } from "@/components/yaronetic/artist-card";
 import { useTrackInfo } from "@/components/yaronetic/music-dock";
 import { HoldSheet } from "@/components/yaronetic/hold-sheet";
+import { LoaderMark } from "@/components/yaronetic/page-loader";
 import { Spinner } from "@/components/yaronetic/spinner";
 import { useTx } from "@/lib/lang";
+import { musicCatalog, musicCatalogSongs, type Catalog, type CatalogList } from "@/lib/music/catalog";
 import { musicLibrary, musicLibrarySongs, scanMusic } from "@/lib/music/library";
-import type { Library, LibraryAlbum, LibraryPick } from "@/lib/music/library-core";
+import type { Library, LibraryAlbum } from "@/lib/music/library-core";
 import type { ListSong } from "@/lib/music/list-core";
 import { openAlbum, setSleep, type Deck } from "@/lib/player/store";
 
-const photo = (url: string) => `/api/link-preview?image=${encodeURIComponent(url)}`;
 const play = (songs: readonly ListSong[], at = 0) => openAlbum(songs.map((song) => ({ src: song.src, name: song.file })), at);
 const mixed = <T,>(rows: readonly T[]): T[] => { const next = [...rows]; for (let i = next.length - 1; i > 0; i -= 1) { const j = Math.floor(Math.random() * (i + 1)); [next[i], next[j]] = [next[j]!, next[i]!]; } return next; };
 
@@ -20,10 +21,26 @@ function AlbumCard({ album, onPlay }: { album: LibraryAlbum; onPlay: () => void 
   return <button ref={(node) => { row.current = node; }} type="button" className="press ls-card" onClick={onPlay}><span className="ls-art"><Disc3 aria-hidden />{info?.cover ? <img src={info.cover} alt="" /> : null}</span><b>{album.name}</b><small>{album.artist}</small></button>;
 }
 
-/** The music of the person, sorted by itself: musicians with photos from Wikipedia, albums and playlists by genre. */
-export function ListenLibrary({ deck }: { deck: Deck }) {
+export function ListCard({ list, busy, onPlay }: { list: CatalogList; busy?: boolean; onPlay: () => void }) {
   const tx = useTx();
-  const [data, setData] = useState<Library | null>(null);
+  return <button type="button" className="press ls-card" onClick={onPlay}><span className="ls-art">{busy ? <Spinner /> : <ListMusic aria-hidden />}{list.cover ? <img src={list.cover} alt="" loading="lazy" decoding="async" /> : null}</span>
+    <b>{list.name}</b><small>{list.about || tx({ ru: `Треков: ${list.count}`, en: `Tracks: ${list.count}`, kk: `Трек: ${list.count}` })}</small></button>;
+}
+
+/** A song in a list: its own cover from the file, the name and who sings. */
+export function SongRow({ song, onPlay, side }: { song: ListSong; onPlay: () => void; side?: ReactNode }) {
+  const { row, info } = useTrackInfo(song.src, song.file);
+  return <div className="ls-ep"><button ref={(node) => { row.current = node; }} type="button" className="press" onClick={onPlay}>
+    <span className="ls-art"><Play aria-hidden />{info?.cover ? <img src={info.cover} alt="" /> : null}</span><span><b>{song.title || song.file}</b><small>{song.artist || song.file}</small></span></button>{side}</div>;
+}
+
+/**
+ * Music sorted by itself: musicians with photos, albums and playlists by genre. "site" is the music of VVVion that administrators
+ * add for everyone, "mine" are the audio files of the person on the Disk and the Megadisk.
+ */
+export function ListenLibrary({ deck, source, rev = 0, onReady }: { deck: Deck; source: "site" | "mine"; rev?: number; onReady?: (catalog: Catalog & { admin: boolean }) => void }) {
+  const tx = useTx();
+  const [data, setData] = useState<(Library & Partial<Pick<Catalog, "lists" | "fresh">>) | null>(null);
   const [left, setLeft] = useState(0);
   const [artist, setArtist] = useState("");
   const [busy, setBusy] = useState("");
@@ -32,11 +49,23 @@ export function ListenLibrary({ deck }: { deck: Deck }) {
   const [all, setAll] = useState<ListSong[] | null>(null);
   const gone = useRef(false);
 
-  const load = useCallback(() => musicLibrary().then((next) => { if (!gone.current) setData(next); }, () => undefined), []);
+  const site = source === "site";
+  const ready = useRef(onReady);
+  ready.current = onReady;
+  const songsOf = useCallback((pick: Record<string, string>) => site ? musicCatalogSongs({ data: pick }) : musicLibrarySongs({ data: pick }), [site]);
+  const load = useCallback(async () => {
+    try {
+      const next = site ? await musicCatalog() : await musicLibrary();
+      if (gone.current) return;
+      setData(next);
+      if ("admin" in next) ready.current?.(next);
+    } catch { if (!gone.current) setData((now) => now ?? { total: 0, left: 0, artists: [], albums: [], mixes: [] }); }
+  }, [site]);
   useEffect(() => {
     gone.current = false;
     void (async () => {
       await load();
+      if (site) return;
       // A few files at a time: the page stays quick and shows what is ready.
       for (let step = 0; step < 400 && !gone.current; step += 1) {
         const now = await scanMusic().catch(() => null);
@@ -48,13 +77,14 @@ export function ListenLibrary({ deck }: { deck: Deck }) {
       }
     })();
     return () => { gone.current = true; };
-  }, [load]);
-  useEffect(() => { if (find !== null && !all) musicLibrarySongs({ data: {} }).then(setAll, () => setAll([])); }, [all, find]);
+  }, [load, site, rev]);
+  useEffect(() => setAll(null), [rev]);
+  useEffect(() => { if (find !== null && !all) songsOf({}).then(setAll, () => setAll([])); }, [all, find, songsOf]);
 
-  async function start(id: string, pick: Exclude<LibraryPick, { all: true }> | Record<string, never>, shuffle = false) {
+  async function start(id: string, pick: Record<string, string>, shuffle = false) {
     setBusy(id);
     try {
-      const songs = await musicLibrarySongs({ data: pick });
+      const songs = await songsOf(pick);
       if (songs.length) play(shuffle ? mixed(songs) : songs);
       else toast(tx({ ru: "Здесь пока пусто", en: "Nothing here yet", kk: "Мұнда әзірге бос" }));
     } catch { toast.error(tx({ ru: "Музыка не открылась", en: "The music did not open", kk: "Музыка ашылмады" })); }
@@ -65,7 +95,12 @@ export function ListenLibrary({ deck }: { deck: Deck }) {
     return words.length ? (all ?? []).filter((song) => { const text = `${song.title} ${song.artist} ${song.file}`.toLocaleLowerCase("ru"); return words.every((word) => text.includes(word)); }).slice(0, 60) : [];
   }, [all, find]);
 
-  if (!data || !data.total && !left) return null;
+  if (!data) return site ? null : <LoaderMark className="py-6" />;
+  if (!data.total && !left) return site ? null : <div className="ls-empty">
+    <HardDrive className="size-7 text-accent" aria-hidden /><strong>{tx({ ru: "Вашей музыки пока нет", en: "None of your music yet", kk: "Сіздің музыкаңыз әзірге жоқ" })}</strong>
+    <p>{tx({ ru: "Загрузите песни на Мегадиск или Диск. Они сами разложатся здесь по исполнителям, альбомам и жанрам.", en: "Upload songs to the Megadisk or the Disk. They sort themselves here by artist, album and genre.", kk: "Әндерді Мегадискіге не Дискіге жүктеңіз. Олар осында орындаушы, альбом және жанр бойынша реттеледі." })}</p>
+    <a className="press ls-main" href="/disk"><HardDrive aria-hidden />{tx({ ru: "Открыть Хранилище", en: "Open Storage", kk: "Қойманы ашу" })}</a>
+  </div>;
   const sleeping = deck.sleep !== null;
   const minutes = tx({ ru: "мин", en: "min", kk: "мин" });
   const tool = (id: string, label: string, Icon: typeof Moon, onClick: () => void, on = false) =>
@@ -80,13 +115,17 @@ export function ListenLibrary({ deck }: { deck: Deck }) {
     {find !== null ? <div className="ls-find">
       <label><Search aria-hidden /><input autoFocus value={find} maxLength={80} onChange={(event) => setFind(event.target.value)} placeholder={tx({ ru: "Песня или исполнитель", en: "A song or an artist", kk: "Ән не орындаушы" })} aria-label={tx({ ru: "Песня или исполнитель", en: "A song or an artist", kk: "Ән не орындаушы" })} />
         <button type="button" className="press" aria-label={tx({ ru: "Закрыть поиск", en: "Close the search", kk: "Іздеуді жабу" })} onClick={() => setFind(null)}><X aria-hidden /></button></label>
-      {find.trim() && all ? rows.length ? <div className="ls-list">{rows.map((song, at) => <div key={song.src} className="ls-ep"><button type="button" className="press" onClick={() => play(rows, at)}><span className="ls-art"><Play aria-hidden /></span><span><b>{song.title || song.file}</b><small>{song.artist || song.file}</small></span></button></div>)}</div>
+      {find.trim() && all ? rows.length ? <div className="ls-list">{rows.map((song, at) => <SongRow key={song.src} song={song} onPlay={() => play(rows, at)} />)}</div>
         : <p className="ls-note">{tx({ ru: "Такой песни нет", en: "No such song", kk: "Мұндай ән жоқ" })}</p> : null}
     </div> : null}
     {left ? <p className="ls-note" role="status">{tx({ ru: `Разбираю музыку: осталось ${left}`, en: `Sorting the music: ${left} left`, kk: `Музыканы реттеудемін: ${left} қалды` })}</p> : null}
+    {data.lists?.length ? <><h4>{tx({ ru: "Плейлисты VVVion", en: "VVVion playlists", kk: "VVVion плейлистері" })}</h4>
+      <div className="ls-row" data-no-swipe>{data.lists.map((list) => <ListCard key={list.id} list={list} busy={busy === list.id} onPlay={() => void start(list.id, { list: list.id })} />)}</div></> : null}
+    {data.fresh?.length ? <><h4>{tx({ ru: "Новое", en: "New", kk: "Жаңа" })}</h4>
+      <div className="ls-list">{data.fresh.slice(0, 6).map((song, at) => <SongRow key={song.src} song={song} onPlay={() => play(data.fresh!, at)} />)}</div></> : null}
     {data.artists.length ? <><h4>{tx({ ru: "Исполнители", en: "Artists", kk: "Орындаушылар" })}</h4>
       <div className="ls-row ls-people" data-no-swipe>{data.artists.map((row) => <button key={row.key} type="button" className="press ls-card" onClick={() => setArtist(row.name)}>
-        <span className="ls-art"><UserRound aria-hidden />{row.image ? <img src={photo(row.image)} alt="" loading="lazy" decoding="async" onError={(event) => event.currentTarget.remove()} /> : null}</span><b>{row.name}</b><small>{tx({ ru: `Треков: ${row.count}`, en: `Tracks: ${row.count}`, kk: `Трек: ${row.count}` })}</small></button>)}</div></> : null}
+        <span className="ls-art"><UserRound aria-hidden />{row.image ? <img src={row.image} alt="" loading="lazy" decoding="async" onError={(event) => event.currentTarget.remove()} /> : null}</span><b>{row.name}</b><small>{tx({ ru: `Треков: ${row.count}`, en: `Tracks: ${row.count}`, kk: `Трек: ${row.count}` })}</small></button>)}</div></> : null}
     {data.mixes.length > 1 ? <><h4>{tx({ ru: "Собрано по жанрам", en: "Made by genre", kk: "Жанр бойынша" })}</h4>
       <div className="ls-genres">{data.mixes.filter((mix) => mix.id !== "day").map((mix) => <button key={mix.id} type="button" className="press" onClick={() => void start(mix.id, { mix: mix.id })}>{busy === mix.id ? <Spinner /> : <Play aria-hidden />}<b>{mix.name}</b><small>{mix.count}</small></button>)}</div></> : null}
     {data.albums.length ? <><h4>{tx({ ru: "Альбомы", en: "Albums", kk: "Альбомдар" })}</h4>

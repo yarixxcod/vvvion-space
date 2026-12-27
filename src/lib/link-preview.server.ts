@@ -42,17 +42,20 @@ export async function handleLinkPreview(request: Request): Promise<Response> {
     return json({ ok: false }, 400);
   const ip = clientAddress(request, "local").slice(0, 80),
     now = Date.now();
+  // A page of podcasts or a chat shows many pictures at once; whole pages are read rarely.
+  const picture = params.has("image"),
+    key = `${picture ? "image" : "page"}:${ip}`;
   if (buckets.size > 3000) buckets.clear();
-  const bucket = buckets.get(ip);
-  if (!bucket || now - bucket.at > 60000) buckets.set(ip, { at: now, n: 1 });
-  else if (++bucket.n > 40) return json({ ok: false }, 429);
+  const bucket = buckets.get(key);
+  if (!bucket || now - bucket.at > 60000) buckets.set(key, { at: now, n: 1 });
+  else if (++bucket.n > (picture ? 200 : 40)) return json({ ok: false }, 429);
   try {
-    if (params.has("image")) {
+    if (picture) {
       const res = await publicFetch(
         target.url,
         {
           signal: AbortSignal.timeout(6000),
-          headers: { accept: "image/avif,image/webp,image/png,image/jpeg" },
+          headers: { accept: "image/avif,image/webp,image/png,image/jpeg", "user-agent": "VVVion-LinkPreview/1.0 (https://vvvion.space)" },
         },
         { hops: 2, timeoutMs: 6000 },
       );

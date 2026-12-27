@@ -4,15 +4,16 @@ import { splitArtists } from "./artists";
 import { buildLibrary, named, pickSongs, type KnownArtist, type Library, type LibraryPick, type LibraryTrack } from "./library-core";
 import type { ListSong } from "./list-core";
 import { audioStart, isMusicFile, readTags, readTailTags, type MusicTags } from "./tags";
+import { artistPhotoPath } from "./photo.server";
 import { artistKey, askWiki, findArtist, type ArtistFacts } from "./wiki";
 
 /** One visit reads a few files and asks about a few musicians: the page calls again while something is left. */
 const FILES = 10, ASKED = 4, BUDGET_MS = 6_000, HEAD = 196_608, MAX = 5_000;
 const busy = new Set<string>();
 
-type Found = { src: string; name: string; mime: string; bytes: number };
+export type Found = { src: string; name: string; mime: string; bytes: number };
 
-async function filesOf(userId: string): Promise<Found[]> {
+export async function filesOf(userId: string): Promise<Found[]> {
   const sql = await getSql();
   const [disk, mega] = await Promise.all([
     sql<{ id: string; name: string; mime: string; bytes: number }>`select id, name, mime, bytes from disk_files where user_id = ${userId} and kind = 'audio' order by created_at desc limit ${MAX}`,
@@ -45,7 +46,7 @@ async function part(userId: string, file: Found, from: number, to: number): Prom
   return new Uint8Array(Buffer.concat(chunks)).subarray(0, to - from);
 }
 
-async function tagsOf(userId: string, file: Found): Promise<MusicTags> {
+export async function tagsOf(userId: string, file: Found): Promise<MusicTags> {
   const head = await part(userId, file, 0, Math.min(file.bytes, HEAD));
   let tags = readTags(head);
   // A big cover pushes the names out of the first part; an m4a may keep them at the very end.
@@ -61,11 +62,26 @@ async function tracksOf(userId: string): Promise<LibraryTrack[]> {
   const sql = await getSql();
   return sql<LibraryTrack>`select src, file, title, artist, album, genre, seconds from music_tracks where user_id = ${userId} order by added_at desc, src limit ${MAX * 2}`;
 }
-async function knownOf(tracks: readonly LibraryTrack[]): Promise<KnownArtist[]> {
+export async function knownOf(tracks: readonly LibraryTrack[]): Promise<KnownArtist[]> {
   const keys = [...new Set(tracks.flatMap((track) => splitArtists(track.artist).map(artistKey)))].filter(Boolean);
   if (!keys.length) return [];
   const sql = await getSql();
-  return sql<KnownArtist>`select key, title, image, genres, found from music_artists where key = any(${keys}::text[])`;
+  const rows = await sql<KnownArtist & { photo: boolean; at: string }>`select key, title, image, genres, found, photo <> '' as photo, coalesce(extract(epoch from photo_at), 0)::bigint::text as at from music_artists where key = any(${keys}::text[])`;
+  return rows.map(({ photo, at, ...row }) => ({ ...row, found: row.found, image: photo || row.image ? artistPhotoPath(row.key, photo ? at : "") : "" }));
+}
+/** Musicians nobody has asked Wikipedia about, or asked long ago and found no face. The most frequent first. */
+export async function meetArtists(tracks: readonly LibraryTrack[], until: number): Promise<number> {
+  const count = new Map<string, { name: string; n: number }>();
+  for (const track of tracks) for (const name of splitArtists(track.artist)) { const key = artistKey(name); if (key) count.set(key, { name: count.get(key)?.name ?? name, n: (count.get(key)?.n ?? 0) + 1 }); }
+  if (!count.size) return 0;
+  const sql = await getSql();
+  const settled = await sql<{ key: string }>`select key from music_artists where key = any(${[...count.keys()]}::text[]) and (own or image <> '' or checked_at > now() - interval '30 days')`;
+  for (const row of settled) count.delete(row.key);
+  const asked = [...count].sort((a, b) => b[1].n - a[1].n);
+  let done = 0;
+  for (const [, { name }] of asked.slice(0, ASKED)) { if (Date.now() > until || !(await artistFacts(name).then(() => true, () => false))) break; done += 1; }
+  // When Wikipedia is silent the music is ready anyway; the next visit asks again.
+  return done ? Math.max(0, asked.length - done) : 0;
 }
 
 /** Reads what is new, forgets what was deleted. Returns how much is still left. */
@@ -92,15 +108,7 @@ export async function scanLibrary(userId: string): Promise<{ left: number; total
         on conflict (user_id, src) do nothing`;
       left -= 1;
     }
-    const tracks = await tracksOf(userId);
-    const known = new Set((await knownOf(tracks)).map((row) => row.key));
-    const count = new Map<string, { name: string; n: number }>();
-    for (const track of tracks) for (const name of splitArtists(track.artist)) { const key = artistKey(name); if (key && !known.has(key)) count.set(key, { name, n: (count.get(key)?.n ?? 0) + 1 }); }
-    const asked = [...count].sort((a, b) => b[1].n - a[1].n);
-    let done = 0;
-    for (const [, { name }] of asked.slice(0, ASKED)) { if (Date.now() > until || !(await artistFacts(name).then(() => true, () => false))) break; done += 1; }
-    // When Wikipedia is silent the music is ready anyway; the next visit asks again.
-    return { left: left + (done ? Math.max(0, asked.length - done) : 0), total: files.length };
+    return { left: left + await meetArtists(await tracksOf(userId), until), total: files.length };
   } finally { busy.delete(userId); }
 }
 
@@ -131,19 +139,23 @@ export async function artistFacts(name: string): Promise<(ArtistFacts & { found:
   const key = artistKey(name);
   if (!key) return null;
   const sql = await getSql();
-  const [row] = await sql<ArtistFacts & { found: boolean }>`select title, about, url, image, genres, found from music_artists where key = ${key} and (found or checked_at > now() - interval '30 days')`;
+  const [row] = await sql<ArtistFacts & { found: boolean }>`select title, about, url, image, genres, found from music_artists where key = ${key} and (own or image <> '' or checked_at > now() - interval '30 days')`;
   if (row) return row;
   const facts = await findArtist(name, askWiki);
   const next = { title: facts?.title ?? name.slice(0, 120), about: facts?.about ?? "", url: facts?.url ?? "", image: facts?.image ?? "", genres: facts?.genres ?? [], found: Boolean(facts) };
   await sql`insert into music_artists (key, name, title, about, url, image, genres, found)
     values (${key}, ${name.slice(0, 120)}, ${next.title}, ${next.about}, ${next.url}, ${next.image}, ${JSON.stringify(next.genres)}::jsonb, ${next.found})
-    on conflict (key) do update set title = excluded.title, about = excluded.about, url = excluded.url, image = excluded.image, genres = excluded.genres, found = excluded.found, checked_at = now()`;
+    on conflict (key) do update set title = excluded.title, about = excluded.about, url = excluded.url, image = excluded.image, genres = excluded.genres, found = excluded.found, checked_at = now() where not music_artists.own`;
   return next;
 }
 
-/** A card of a musician with the songs the person has. */
+/** A card of a musician with the songs of VVVion and those the person has. */
 export async function artistOf(userId: string, name: string) {
-  const facts = await artistFacts(name);
-  const songs = await librarySongs(userId, { artist: artistKey(name) });
-  return { key: artistKey(name), title: facts?.title || name, text: facts?.about ?? "", url: facts?.url ?? "", image: facts?.image ?? "", genres: facts?.genres ?? [], songs };
+  const key = artistKey(name);
+  const { catalogSongs } = await import("./catalog.server");
+  const [facts, mine, ours] = await Promise.all([artistFacts(name).catch(() => null), librarySongs(userId, { artist: key }), catalogSongs({ artist: key }).catch(() => [])]);
+  const sql = await getSql();
+  const [face] = facts?.image ? await sql<{ at: string }>`select case when photo <> '' then extract(epoch from photo_at)::bigint::text else '' end as at from music_artists where key = ${key}` : [];
+  // "image" is the address in Wikipedia for the earlier versions of the app; "photo" is ours.
+  return { key, title: facts?.title || name, text: facts?.about ?? "", url: facts?.url ?? "", image: facts?.image ?? "", photo: facts?.image ? artistPhotoPath(key, face?.at ?? "") : "", genres: facts?.genres ?? [], songs: [...ours, ...mine] };
 }

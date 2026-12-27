@@ -81,6 +81,9 @@ import { Route as ApiMegaJoinRouteImport } from './routes/api/mega/join'
 import { Route as ApiPostFileIdRouteImport } from './routes/api/post-file/$id'
 import { Route as ApiPodcastIdRouteImport } from './routes/api/podcast/$id'
 import { Route as ApiStickerIdRouteImport } from './routes/api/sticker/$id'
+import { Route as ApiMusicCoverRouteImport } from './routes/api/music/cover'
+import { Route as ApiMusicArtistRouteImport } from './routes/api/music/artist'
+import { Route as ApiMusicIdRouteImport } from './routes/api/music/$id'
 import { Route as ApiPushCronRouteImport } from './routes/api/push/cron'
 import { Route as ApiPushRegisterRouteImport } from './routes/api/push/register'
 import { Route as ApiPushSeenRouteImport } from './routes/api/push/seen'
@@ -520,6 +523,21 @@ const ApiPodcastIdRoute = ApiPodcastIdRouteImport.update({
 const ApiStickerIdRoute = ApiStickerIdRouteImport.update({
   id: '/api/sticker/$id',
   path: '/api/sticker/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMusicCoverRoute = ApiMusicCoverRouteImport.update({
+  id: '/api/music/cover',
+  path: '/api/music/cover',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMusicArtistRoute = ApiMusicArtistRouteImport.update({
+  id: '/api/music/artist',
+  path: '/api/music/artist',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMusicIdRoute = ApiMusicIdRouteImport.update({
+  id: '/api/music/$id',
+  path: '/api/music/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiPushCronRoute = ApiPushCronRouteImport.update({
@@ -999,6 +1017,9 @@ export interface FileRoutesByFullPath {
   '/api/post-file/$id': typeof ApiPostFileIdRoute
   '/api/podcast/$id': typeof ApiPodcastIdRoute
   '/api/sticker/$id': typeof ApiStickerIdRoute
+  '/api/music/cover': typeof ApiMusicCoverRoute
+  '/api/music/artist': typeof ApiMusicArtistRoute
+  '/api/music/$id': typeof ApiMusicIdRoute
   '/api/push/cron': typeof ApiPushCronRoute
   '/api/push/register': typeof ApiPushRegisterRoute
   '/api/push/seen': typeof ApiPushSeenRoute
@@ -1152,6 +1173,9 @@ export interface FileRoutesByTo {
   '/api/post-file/$id': typeof ApiPostFileIdRoute
   '/api/podcast/$id': typeof ApiPodcastIdRoute
   '/api/sticker/$id': typeof ApiStickerIdRoute
+  '/api/music/cover': typeof ApiMusicCoverRoute
+  '/api/music/artist': typeof ApiMusicArtistRoute
+  '/api/music/$id': typeof ApiMusicIdRoute
   '/api/push/cron': typeof ApiPushCronRoute
   '/api/push/register': typeof ApiPushRegisterRoute
   '/api/push/seen': typeof ApiPushSeenRoute
@@ -1306,6 +1330,9 @@ export interface FileRoutesById {
   '/api/post-file/$id': typeof ApiPostFileIdRoute
   '/api/podcast/$id': typeof ApiPodcastIdRoute
   '/api/sticker/$id': typeof ApiStickerIdRoute
+  '/api/music/cover': typeof ApiMusicCoverRoute
+  '/api/music/artist': typeof ApiMusicArtistRoute
+  '/api/music/$id': typeof ApiMusicIdRoute
   '/api/push/cron': typeof ApiPushCronRoute
   '/api/push/register': typeof ApiPushRegisterRoute
   '/api/push/seen': typeof ApiPushSeenRoute
@@ -1461,6 +1488,9 @@ export interface FileRouteTypes {
     | '/api/post-file/$id'
     | '/api/podcast/$id'
     | '/api/sticker/$id'
+    | '/api/music/cover'
+    | '/api/music/artist'
+    | '/api/music/$id'
     | '/api/push/cron'
     | '/api/push/register'
     | '/api/push/seen'
@@ -1614,6 +1644,9 @@ export interface FileRouteTypes {
     | '/api/post-file/$id'
     | '/api/podcast/$id'
     | '/api/sticker/$id'
+    | '/api/music/cover'
+    | '/api/music/artist'
+    | '/api/music/$id'
     | '/api/push/cron'
     | '/api/push/register'
     | '/api/push/seen'
@@ -1767,6 +1800,9 @@ export interface FileRouteTypes {
     | '/api/post-file/$id'
     | '/api/podcast/$id'
     | '/api/sticker/$id'
+    | '/api/music/cover'
+    | '/api/music/artist'
+    | '/api/music/$id'
     | '/api/push/cron'
     | '/api/push/register'
     | '/api/push/seen'
@@ -1908,6 +1944,9 @@ export interface RootRouteChildren {
   ApiPostFileIdRoute: typeof ApiPostFileIdRoute
   ApiPodcastIdRoute: typeof ApiPodcastIdRoute
   ApiStickerIdRoute: typeof ApiStickerIdRoute
+  ApiMusicCoverRoute: typeof ApiMusicCoverRoute
+  ApiMusicArtistRoute: typeof ApiMusicArtistRoute
+  ApiMusicIdRoute: typeof ApiMusicIdRoute
   ApiPushCronRoute: typeof ApiPushCronRoute
   ApiPushRegisterRoute: typeof ApiPushRegisterRoute
   ApiPushSeenRoute: typeof ApiPushSeenRoute
@@ -2476,6 +2515,27 @@ declare module '@tanstack/react-router' {
       path: '/api/sticker/$id'
       fullPath: '/api/sticker/$id'
       preLoaderRoute: typeof ApiStickerIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/music/cover': {
+      id: '/api/music/cover'
+      path: '/api/music/cover'
+      fullPath: '/api/music/cover'
+      preLoaderRoute: typeof ApiMusicCoverRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/music/artist': {
+      id: '/api/music/artist'
+      path: '/api/music/artist'
+      fullPath: '/api/music/artist'
+      preLoaderRoute: typeof ApiMusicArtistRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/music/$id': {
+      id: '/api/music/$id'
+      path: '/api/music/$id'
+      fullPath: '/api/music/$id'
+      preLoaderRoute: typeof ApiMusicIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/push/cron': {
@@ -3312,6 +3372,9 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPostFileIdRoute: ApiPostFileIdRoute,
   ApiPodcastIdRoute: ApiPodcastIdRoute,
   ApiStickerIdRoute: ApiStickerIdRoute,
+  ApiMusicCoverRoute: ApiMusicCoverRoute,
+  ApiMusicArtistRoute: ApiMusicArtistRoute,
+  ApiMusicIdRoute: ApiMusicIdRoute,
   ApiPushCronRoute: ApiPushCronRoute,
   ApiPushRegisterRoute: ApiPushRegisterRoute,
   ApiPushSeenRoute: ApiPushSeenRoute,

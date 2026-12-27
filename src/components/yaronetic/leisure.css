@@ -104,3 +104,45 @@
 .ls-mark button { display: flex; align-items: baseline; gap: .65rem; min-block-size: 2.75rem; padding: .6rem .8rem; border-radius: 1rem; background: var(--subtle); text-align: start; font-size: .875rem; line-height: 1.35; }
 .ls-mark button span { flex: none; color: var(--accent); font-variant-numeric: tabular-nums; }
 .ls-text { white-space: pre-line; overflow-wrap: anywhere; font-size: .9375rem; line-height: 1.55; }
+.ls-part { display: grid; gap: 1.1rem; min-inline-size: 0; }
+.ls-part:empty, .ls-part[hidden] { display: none; }
+.ls-desk-open { justify-self: start; }
+
+/* The desk of an administrator for the music of the site. */
+.md-desk { max-block-size: min(46rem, calc(100dvh - 7rem)); overflow-y: auto; overscroll-behavior: contain; }
+.md-desk .lz-chips { margin: 0; }
+.md-pair { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
+.md-pair > * { justify-content: center; min-block-size: 2.9rem; border-radius: 1.5rem; }
+.md-foot { position: sticky; inset-block-end: 0; padding-block: .4rem; background: linear-gradient(transparent, var(--elev) 35%); }
+.ls-main.md-foot { background: var(--accent); }
+.md-center { justify-content: center; }
+.md-back { display: inline-flex; align-items: center; gap: .25rem; justify-self: start; min-block-size: 2.75rem; font-size: .875rem; font-weight: 600; color: var(--muted); }
+.md-back svg { inline-size: 1.1rem; block-size: 1.1rem; }
+.md-mark { display: grid; flex: none; place-items: center; inline-size: 1.5rem; block-size: 1.5rem; border: 1.5px solid var(--line-strong); border-radius: 50%; }
+.md-mark[data-on] { border-color: var(--accent); background: var(--accent); color: var(--accent-fg); }
+.md-mark svg { inline-size: .9rem; block-size: .9rem; }
+.md-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; font-size: .8125rem; }
+.md-bar b { margin-inline-end: auto; }
+.md-bar button { display: inline-flex; align-items: center; gap: .35rem; min-block-size: 2.75rem; font-weight: 600; }
+.md-bar svg { inline-size: 1rem; block-size: 1rem; }
+.md-person { display: flex; inline-size: 100%; align-items: center; gap: .75rem; padding: .6rem .75rem; text-align: start; }
+.md-person + .md-person { border-block-start: 1px solid var(--line); }
+.md-person .ls-art { flex: none; inline-size: 2.75rem; border-radius: 50%; }
+.md-person .ls-art > svg { inline-size: 1.1rem; block-size: 1.1rem; }
+.md-person b, .md-song b { display: block; font-size: .875rem; font-weight: 600; }
+.md-person small, .md-song small { display: block; font-size: .75rem; color: var(--muted); }
+.md-song { flex: 1; min-inline-size: 0; }
+.ls-sheet .md-form { display: grid; gap: .75rem; }
+.md-field { display: grid; gap: .3rem; font-size: .75rem; font-weight: 600; color: var(--muted); }
+.md-field input, .md-field textarea { inline-size: 100%; border: 1px solid var(--line); border-radius: 1.1rem; background: var(--bg); color: var(--fg); font-size: 1rem; font-weight: 400; }
+.md-field textarea { padding: .7rem 1.05rem; line-height: 1.45; resize: vertical; }
+.md-picture { position: relative; justify-self: center; display: grid; place-items: center; inline-size: 8rem; block-size: 8rem; overflow: hidden; border: 1px dashed var(--line-strong); border-radius: 1.5rem; background: var(--subtle); }
+.md-round { border-radius: 50%; }
+.md-picture img { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; object-fit: cover; }
+.md-picture span { position: relative; display: grid; place-items: center; inline-size: 2.75rem; block-size: 2.75rem; border-radius: 50%; background: rgb(0 0 0 / .5); color: #fff; }
+.md-picture svg { inline-size: 1.2rem; block-size: 1.2rem; }
+.md-load { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: .3rem; padding: .7rem .5rem .7rem 1rem; border: 1px solid var(--line); border-radius: 1.4rem; background: var(--elev); }
+.md-load span { min-inline-size: 0; }
+.md-load b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .875rem; }
+.md-load small { font-size: .75rem; color: var(--muted); }
+.md-load progress { grid-column: 1 / -1; inline-size: 100%; block-size: .3rem; accent-color: var(--accent); }

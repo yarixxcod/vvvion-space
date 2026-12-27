@@ -158,32 +158,22 @@ a, button, [role="button"], [role="tab"], [role="menuitem"], [role="switch"], su
 .orb.orb-b { background: radial-gradient(circle, var(--orb-b) 0%, transparent 68%); }
 html[data-paper="mesh"] .chat-paper { animation: none; }
 /* Keep the background still; only the empty-state mark has ambient motion. */
-.app-root .ambient .orb,
-.app-root .mark-core,
-.app-root .mark-ring-2 { animation: none; }
+.app-root .ambient .orb { animation: none; }
 .app-root .ambient .grain { display: none; }
-.mark-spin { position: absolute; inset: 0; animation: spin 18s linear infinite; }
-.mark-dot { offset-path: none; animation: none; top: 6%; left: 50%; margin-left: -2.5px; }
-.mark-spin .mark-dot:nth-child(2) { top: 78%; left: 14%; }
-.mark-spin .mark-dot:nth-child(3) { top: 78%; left: 82%; }
+.mark { flex: none; }
+.mark img { grid-area: 1 / 1; width: 100%; height: 100%; object-fit: contain; }
+.mark-light, html.light .mark-dark { display: none; }
+html.light .mark-light { display: block; }
 .mic-live { animation: mic-ring 1.35s ease-out infinite; }
 
 @media (prefers-reduced-motion: reduce) {
-  .orb, .chat-paper, .mark-ring-2, .mark-core, .mark-dot, .mark-spin, .mic-live, .player-wash, .player-cover { animation: none !important; }
+  .orb, .chat-paper, .mic-live, .player-wash, .player-cover { animation: none !important; }
   .orb { display: none; }
 }
 html.vv-lowend .orb, html.vv-reduce-motion .orb { display: none; }
 html.vv-lowend .chat-paper,
-html.vv-lowend .mark-dot,
-html.vv-lowend .mark-spin,
-html.vv-lowend .mark-ring-2,
-html.vv-lowend .mark-core,
 html.vv-lowend .mic-live,
 html.vv-reduce-motion .chat-paper,
-html.vv-reduce-motion .mark-dot,
-html.vv-reduce-motion .mark-spin,
-html.vv-reduce-motion .mark-ring-2,
-html.vv-reduce-motion .mark-core,
 html.vv-reduce-motion .mic-live { animation: none !important; }
 html.vv-lowend, html.vv-lowend *, html.vv-lowend *::before, html.vv-lowend *::after { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
 

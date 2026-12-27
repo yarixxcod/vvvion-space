@@ -11,7 +11,7 @@ const slowCopy = {
   kk: "Жүктеу ұзаққа созылды. Байланыс нашар болуы мүмкін.",
 };
 
-/** Two orbits around a glowing core. The colours are those of the theme; only transforms move, so it costs almost nothing. */
+/** An orbit around the logo. The colours are those of the theme; only transforms move, so it costs almost nothing. */
 function Orbit({ compact }: { compact?: boolean }) {
   const id = useId();
   return (
@@ -23,10 +23,6 @@ function Orbit({ compact }: { compact?: boolean }) {
         <path d="M64 10A54 54 0 0 1 114 44" stroke={`url(#${id})`} strokeWidth={compact ? 9 : 2.6} strokeLinecap="round" />
         <circle cx="114" cy="44" r={compact ? 9 : 3.8} fill="currentColor" />
       </svg>
-      {compact ? null : <svg className="vv-orbit-inner" viewBox="0 0 128 128" fill="none" focusable="false">
-        <ellipse cx="64" cy="64" rx="40" ry="18" transform="rotate(-32 64 64)" stroke="currentColor" strokeOpacity=".42" strokeWidth="1.5" />
-        <circle cx="97.9" cy="42.8" r="3" fill="currentColor" />
-      </svg>}
       <span className="vv-orbit-core" />
     </span>
   );

@@ -165,7 +165,7 @@ function clearTimers() {
 
 /** A disk with its own domain may be closed to this network. The same file is then taken through the site. */
 function through(src: string) {
-  if (!src.startsWith("/api/mega/") || /[?&]proxy=1\b/.test(src)) return src;
+  if (!/^\/api\/(?:mega|music)\//.test(src) || /[?&]proxy=1\b/.test(src)) return src;
   return `${src}${src.includes("?") ? "&" : "?"}proxy=1`;
 }
 

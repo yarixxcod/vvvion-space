@@ -4,18 +4,20 @@
 .vv-orbit-mark > svg { inline-size: 100%; block-size: 100%; overflow: visible; }
 .vv-orbit-halo { border-radius: 50%; background: radial-gradient(closest-side, color-mix(in srgb, currentColor 34%, transparent), transparent); animation: vv-orbit-breathe 3s ease-in-out infinite; }
 .vv-orbit-outer { animation: vv-orbit-turn 4.8s linear infinite; }
-.vv-orbit-inner { color: var(--ok); animation: vv-orbit-turn 7.2s linear infinite reverse; }
-.vv-orbit-mark > .vv-orbit-core { inset: 39%; border-radius: 50%; animation: vv-orbit-pulse 2.2s ease-in-out infinite;
-  background: radial-gradient(circle at 35% 35%, color-mix(in srgb, currentColor 30%, #fff), currentColor 58%, color-mix(in srgb, currentColor 62%, #37217a)); box-shadow: 0 0 1.4rem color-mix(in srgb, currentColor 42%, transparent); }
+/* The mark of the brand, painted with the colour of the theme. */
+.vv-orbit-mark > .vv-orbit-core { inset: 26%; animation: vv-orbit-pulse 2.2s ease-in-out infinite;
+  -webkit-mask: url(/brand/mark.svg) center / contain no-repeat; mask: url(/brand/mark.svg) center / contain no-repeat;
+  background: linear-gradient(200deg, color-mix(in srgb, currentColor 22%, #fff), currentColor 52%, color-mix(in srgb, currentColor 55%, #5b3fd6)); }
+html.light .vv-orbit-mark > .vv-orbit-core { background: linear-gradient(200deg, #8b5cf6, #5b3fd6 60%, #3b22a8); }
 .vv-orbit-mark--compact { inline-size: 1.625rem; }
 .vv-orbit-mark--compact .vv-orbit-halo { display: none; }
 .vv-orbit-mark--compact .vv-orbit-outer { animation-duration: 1.5s; }
-.vv-orbit-mark--compact > .vv-orbit-core { inset: 34%; box-shadow: none; }
+.vv-orbit-mark--compact > .vv-orbit-core, html.light .vv-orbit-mark--compact > .vv-orbit-core { inset: 34%; border-radius: 50%; -webkit-mask: none; mask: none; background: currentColor; }
 
 .vv-orbit-inline { display: inline-grid; place-items: center; vertical-align: middle; }
 
 @keyframes vv-orbit-turn { to { transform: rotate(360deg); } }
-@keyframes vv-orbit-pulse { 50% { transform: scale(1.14); } }
+@keyframes vv-orbit-pulse { 50% { transform: scale(1.07); } }
 @keyframes vv-orbit-breathe { 0%, 100% { opacity: .5; transform: scale(.94); } 50% { opacity: .95; transform: scale(1.08); } }
 
 /* How long it takes is not known, so the line shows movement and not an invented percentage. */

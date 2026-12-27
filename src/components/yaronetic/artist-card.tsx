@@ -87,14 +87,14 @@ export function ArtistSheet({ name, onClose }: { name: string; onClose: () => vo
           </button>
         </div>
         <div className="mt-2 flex items-center gap-4">
-          {row?.image ? <img src={`/api/link-preview?image=${encodeURIComponent(row.image)}`} alt="" className="size-24 shrink-0 rounded-full object-cover" /> : null}
+          {row?.photo ? <img src={row.photo} alt="" className="size-24 shrink-0 rounded-full object-cover" onError={(event) => event.currentTarget.remove()} /> : null}
           <div className="min-w-0">
             <p className="font-serif text-2xl leading-tight tracking-tight">{row?.title || name}</p>
             {row?.genres.length ? <p className="mt-1 text-sm text-muted">{row.genres.slice(0, 3).join(", ")}</p> : null}
           </div>
         </div>
         {row?.songs.length ? <button type="button" className="press mt-4 flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl bg-accent px-4 text-sm font-semibold text-accent-fg" onClick={() => { openAlbum(row.songs.map((song) => ({ src: song.src, name: song.file }))); onClose(); }}>
-          <Play className="size-4 fill-current" aria-hidden />{tx({ ru: `Слушать мои треки: ${row.songs.length}`, en: `Play my tracks: ${row.songs.length}`, kk: `Тректерімді тыңдау: ${row.songs.length}` })}
+          <Play className="size-4 fill-current" aria-hidden />{tx({ ru: `Слушать: ${row.songs.length}`, en: `Play: ${row.songs.length}`, kk: `Тыңдау: ${row.songs.length}` })}
         </button> : null}
         {error ? <p className="mt-3 text-sm text-danger"><FriendlyErrorText error={error} /></p> : null}
         {!error && !row ? <PageLoader compact /> : null}

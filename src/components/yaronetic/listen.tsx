@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
-import { Heart, Headphones, ListMusic, Pause, Play, Plus, Podcast, Radio, Search, Sparkles, Trash2 } from "lucide-react";
+import { Heart, Headphones, ListMusic, Pause, Play, Plus, Podcast, Radio, Search, SlidersHorizontal, Sparkles, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { HoldSheet } from "@/components/yaronetic/hold-sheet";
+import { MusicDesk } from "@/components/yaronetic/music-desk";
 import { ListenLibrary } from "@/components/yaronetic/listen-library";
 import { LoaderMark, PageLoader } from "@/components/yaronetic/page-loader";
 import { SectionUnavailable } from "@/components/yaronetic/section-unavailable";
 import { Spinner } from "@/components/yaronetic/spinner";
 import { useLang, useTx } from "@/lib/lang";
 import { loadMusicLists, useMusicLists } from "@/lib/music/lists-client";
+import type { Catalog } from "@/lib/music/catalog";
 import { musicListSongs } from "@/lib/music/lists";
 import type { MusicList } from "@/lib/music/list-core";
 import { EMPTY_DECK, openAlbum, readDeck, seekTo, setMode, subscribeDeck, togglePlay, type Song } from "@/lib/player/store";
@@ -36,7 +38,10 @@ export function Listen() {
   const deck = useSyncExternalStore(subscribeDeck, readDeck, () => EMPTY_DECK);
   const [shelf, setShelf] = useState<Shelf | null>(null);
   const [failed, setFailed] = useState(false);
-  const [part, setPart] = useState<"all" | "radio" | "music" | "podcasts">("all");
+  const [part, setPart] = useState<"all" | "radio" | "music" | "mine" | "podcasts">("all");
+  const [catalog, setCatalog] = useState<(Catalog & { admin: boolean }) | null>(null);
+  const [desk, setDesk] = useState(false);
+  const [rev, setRev] = useState(0);
   const [adding, setAdding] = useState(false);
   const [podcast, setPodcast] = useState<PodcastRow | null>(null);
   const [about, setAbout] = useState<EpisodeRow | null>(null);
@@ -81,11 +86,11 @@ export function Listen() {
     <div className="h-full overflow-y-auto px-4 pt-3 pb-10">
       <div className="ls">
         <div className="ls-head">
-          <div><h3>{tx({ ru: "Слушальня", en: "Audio", kk: "Аудио" })}</h3><p>{tx({ ru: "Радио, ваши плейлисты и подкасты", en: "Radio, your playlists and podcasts", kk: "Радио, плейлистеріңіз бен подкасттарыңыз" })}</p></div>
+          <div><h3>{tx({ ru: "Слушальня", en: "Audio", kk: "Аудио" })}</h3><p>{tx({ ru: "Радио, музыка и подкасты", en: "Radio, music and podcasts", kk: "Радио, музыка және подкасттар" })}</p></div>
           <button type="button" className="press ls-add" onClick={() => setAdding(true)}><Plus aria-hidden />{tx({ ru: "Подкаст", en: "Podcast", kk: "Подкаст" })}</button>
         </div>
         {<div className="lz-chips" style={{ margin: 0 }} role="group" aria-label={tx({ ru: "Что показать", en: "What to show", kk: "Не көрсету" })}>
-          {([["all", tx({ ru: "Всё", en: "All", kk: "Бәрі" })], ["radio", tx({ ru: "Радио", en: "Radio", kk: "Радио" })], ["music", tx({ ru: "Музыка", en: "Music", kk: "Музыка" })], ...(shelf?.podcasts.length ? [["podcasts", tx({ ru: "Подкасты", en: "Podcasts", kk: "Подкасттар" })] as const] : [])] as const).map(([id, label]) =>
+          {([["all", tx({ ru: "Всё", en: "All", kk: "Бәрі" })], ["radio", tx({ ru: "Радио", en: "Radio", kk: "Радио" })], ...(catalog?.total || catalog?.admin ? [["music", tx({ ru: "Музыка", en: "Music", kk: "Музыка" })] as const] : []), ["mine", tx({ ru: "Моя музыка", en: "My music", kk: "Менің музыкам" })], ...(shelf?.podcasts.length ? [["podcasts", tx({ ru: "Подкасты", en: "Podcasts", kk: "Подкасттар" })] as const] : [])] as const).map(([id, label]) =>
             <button key={id} type="button" className="press" aria-pressed={part === id} onClick={() => setPart(id)}>{label}</button>)}
         </div>}
         {part === "all" || part === "radio" ? <section className="ls-radio" aria-label={tx({ ru: "Радио", en: "Radio", kk: "Радио" })}>
@@ -100,14 +105,18 @@ export function Listen() {
           })}</div>
           {deck.trouble && onAir ? <p className="ls-note" role="alert">{tx({ ru: "Станция сейчас не отвечает. Попробуйте другую.", en: "The station does not answer now. Try another.", kk: "Станция қазір жауап бермейді. Басқасын таңдаңыз." })}</p> : null}
         </section> : null}
-        {part === "all" || part === "music" ? <ListenLibrary deck={deck} /> : null}
+        <div hidden={part !== "all" && part !== "music"} className="ls-part">
+          {catalog?.admin ? <button type="button" className="press ls-add ls-desk-open" onClick={() => setDesk(true)}><SlidersHorizontal aria-hidden />{tx({ ru: "Музыка VVVion: загрузить и собрать", en: "VVVion music: upload and arrange", kk: "VVVion музыкасы: жүктеу және құрастыру" })}</button> : null}
+          <ListenLibrary deck={deck} source="site" rev={rev} onReady={setCatalog} />
+        </div>
+        {part === "mine" || (part === "all" && catalog && !catalog.total) ? <ListenLibrary deck={deck} source="mine" /> : null}
         {failed ? <SectionUnavailable retry={load} /> : null}
-        {nothing && !failed ? <div className="ls-empty">
+        {nothing && !failed && catalog?.total ? <div className="ls-empty">
           <Headphones className="size-7 text-accent" aria-hidden /><strong>{tx({ ru: "Своё сюда", en: "Add your own", kk: "Өзіңіздікін қосыңыз" })}</strong>
           <p>{tx({ ru: "Добавьте подкаст по названию или ссылке RSS. Музыка появится, когда вы отметите трек сердцем или соберёте плейлист в плеере.", en: "Add a podcast by name or RSS link. Music appears once you like a track or make a playlist in the player.", kk: "Подкастты атауымен не RSS сілтемесімен қосыңыз. Плеерде тректі ұнатсаңыз не плейлист құрсаңыз, музыка осында шығады." })}</p>
           <button type="button" className="press ls-main" onClick={() => setAdding(true)}><Plus aria-hidden />{tx({ ru: "Найти подкаст", en: "Find a podcast", kk: "Подкаст табу" })}</button>
         </div> : null}
-        {lists.length && (part === "all" || part === "music") ? <>
+        {lists.length && (part === "all" || part === "mine") ? <>
           <h4>{tx({ ru: "Мои плейлисты", en: "My playlists", kk: "Плейлистерім" })}</h4>
           <div className="ls-row" data-no-swipe>{lists.map((list) => <button key={list.id} type="button" className="press ls-card" onClick={() => void playList(list)}>
             <Art icon={list.kind === "liked" ? Heart : ListMusic} /><b>{nameOf(list)}</b><small>{tx({ ru: `Треков: ${list.count}`, en: `Tracks: ${list.count}`, kk: `Трек: ${list.count}` })}</small></button>)}</div>
@@ -120,6 +129,7 @@ export function Listen() {
           <div className="ls-list">{shelf.episodes.map(episodeRow(shelf.episodes))}</div>
         </> : null}
       </div>
+      {desk ? <MusicDesk onClose={() => setDesk(false)} onChanged={() => setRev((now) => now + 1)} /> : null}
       {adding ? <AddPodcast onClose={() => setAdding(false)} onShelf={setShelf} /> : null}
       {podcast ? <PodcastSheet podcast={podcast} row={episodeRow} onClose={() => setPodcast(null)} onShelf={setShelf} /> : null}
       {about ? <EpisodeSheet episode={about} onClose={() => setAbout(null)} onPlay={(at) => { play([about], about, at); setAbout(null); }} /> : null}

@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { HumanCheck } from "@/components/yaronetic/human-check";
+import { Mark } from "@/components/yaronetic/mark";
 import { Wordmark } from "@/components/yaronetic/wordmark";
 import { claimCheckinLink } from "@/lib/social/checkin";
 
@@ -48,7 +49,7 @@ function CardWindow() {
   return (
     <main className="grid min-h-dvh place-items-center bg-bg px-6 py-10 text-fg">
       <div className="w-full max-w-sm rounded-3xl border border-line bg-elev p-6">
-        <Wordmark large />
+        <span className="flex items-center gap-2.5"><Mark size={36} /><Wordmark large /></span>
         <h1 className="mt-4 font-serif text-3xl tracking-tight">Дневные 100</h1>
         <p className="mt-2 text-sm text-muted">Подтвердите, что это вы, и вубли лягут на карту.</p>
         <div className="mt-4">

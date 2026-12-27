@@ -7,7 +7,7 @@ export type LibraryArtist = { key: string; name: string; count: number; image: s
 export type LibraryAlbum = { key: string; name: string; artist: string; count: number; src: string };
 export type LibraryMix = { id: string; name: string; count: number };
 export type Library = { total: number; left: number; artists: LibraryArtist[]; albums: LibraryAlbum[]; mixes: LibraryMix[] };
-export type KnownArtist = { key: string; title: string; image: string; genres: string[]; found: boolean };
+export type KnownArtist = { key: string; title: string; /** Our own address of the photo, or nothing. */ image: string; genres: string[]; found: boolean };
 export type LibraryPick = { all: true } | { artist: string } | { album: string } | { mix: string };
 
 const MIX_SIZE = 50;

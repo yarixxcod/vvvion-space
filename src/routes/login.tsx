@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { AuthForm } from "@/components/yaronetic/auth-form";
+import { Mark } from "@/components/yaronetic/mark";
 import { Wordmark } from "@/components/yaronetic/wordmark";
 import { authEnabled } from "@/lib/auth/client";
 import { safeAppPath } from "@/lib/auth/safe-path";
@@ -67,7 +68,7 @@ function Login() {
           </Link>
           <LangSwitch compact />
         </div>
-        <div className="mb-3"><Wordmark large /></div>
+        <div className="mb-3 flex items-center gap-2.5"><Mark size={44} /><Wordmark large /></div>
         <AuthForm key={search.mode ?? "up"} start={search.mode} redirectTo={next} />
       </div>
     </main>
