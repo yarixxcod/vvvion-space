@@ -691,7 +691,7 @@ export function Disk() {
   }
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="z-20 flex shrink-0 gap-1 bg-elev px-3 pt-3 pb-2">
+      <div className="disk-lanes z-20 flex shrink-0 gap-1 bg-elev px-3 pt-3 pb-2">
         <button
           type="button"
           aria-pressed={lane === "own"}
@@ -711,8 +711,8 @@ export function Disk() {
       </div>
       <div className="relative min-h-0 flex-1 overflow-hidden">
         {lane === "mega" ? <MegaDisk /> : <OwnDisk />}
-        <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 z-10 h-4 bg-gradient-to-b from-elev to-transparent" />
-        <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-6 bg-gradient-to-t from-elev to-transparent" />
+        <div aria-hidden className="disk-fade pointer-events-none absolute inset-x-0 top-0 z-10 h-4 bg-gradient-to-b from-elev to-transparent" />
+        <div aria-hidden className="disk-fade pointer-events-none absolute inset-x-0 bottom-0 z-10 h-6 bg-gradient-to-t from-elev to-transparent" />
       </div>
     </div>
   );
