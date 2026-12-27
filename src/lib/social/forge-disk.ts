@@ -10,7 +10,9 @@ function validate(value: unknown) {
   const {op,id,version,body,offset} = value as Record<string,unknown>;
   if (op === "list") return {op,offset:typeof offset === "number" && Number.isSafeInteger(offset) && offset >= 0 ? offset : 0} as const;
   if (typeof id !== "string" || (id !== "" && !DISK_ID.test(id))) throw new Error("Invalid id");
-  if ((op === "open" || op === "copy" || op === "drop") && id) return {op,id} as const;
+  if (op === "open" && id) return {op,id} as const;
+  if (op === "copy" && id) return {op,id} as const;
+  if (op === "drop" && id) return {op,id} as const;
   if (op !== "save" || typeof version !== "string" || (id && !/^[a-f0-9]{32}$/.test(version)) ||
       typeof body !== "string" || body.length > 420000) throw new Error("Invalid project");
   return {op,id,version,body} as const;
