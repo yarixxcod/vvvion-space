@@ -76,7 +76,7 @@ export async function meetArtists(tracks: readonly LibraryTrack[], until: number
   for (const track of tracks) for (const name of splitArtists(track.artist)) { const key = artistKey(name); if (key) count.set(key, { name: count.get(key)?.name ?? name, n: (count.get(key)?.n ?? 0) + 1 }); }
   if (!count.size) return 0;
   const sql = await getSql();
-  const settled = await sql<{ key: string }>`select key from music_artists where key = any(${[...count.keys()]}::text[]) and (own or photo <> '' or checked_at > now() - interval '7 days')`;
+  const settled = await sql<{ key: string }>`select key from music_artists where key = any(${[...count.keys()]}::text[]) and (own or (photo <> '' and about <> '') or checked_at > now() - interval '7 days')`;
   for (const row of settled) count.delete(row.key);
   const asked = [...count].sort((a, b) => b[1].n - a[1].n);
   let done = 0;
@@ -146,13 +146,14 @@ export async function artistFacts(name: string): Promise<Known | null> {
   const key = artistKey(name);
   if (!key) return null;
   const sql = await getSql();
-  const [row] = await sql<Known>`select title, about, url, image, genres, found, fans, albums from music_artists where key = ${key} and (own or photo <> '' or checked_at > now() - interval '7 days')`;
+  const [row] = await sql<Known>`select title, about, url, image, genres, found, fans, albums from music_artists where key = ${key} and (own or (photo <> '' and about <> '') or checked_at > now() - interval '7 days')`;
   if (row) return row;
   const facts = await gatherArtist(name, askEverywhere);
   const next = { title: facts?.title ?? name.slice(0, 120), about: facts?.about ?? "", url: facts?.url ?? "", image: facts?.image ?? "", genres: facts?.genres ?? [], found: Boolean(facts), fans: facts?.fans ?? 0, albums: facts?.albums ?? 0 };
-  await sql`insert into music_artists (key, name, title, about, url, image, genres, found, fans, albums, spare)
-    values (${key}, ${name.slice(0, 120)}, ${next.title}, ${next.about}, ${next.url}, ${next.image}, ${JSON.stringify(next.genres)}::jsonb, ${next.found}, ${next.fans}, ${next.albums}, ${JSON.stringify(facts?.spare ?? [])}::jsonb)
-    on conflict (key) do update set title = excluded.title, about = excluded.about, url = excluded.url, image = excluded.image, genres = excluded.genres, found = excluded.found, fans = excluded.fans, albums = excluded.albums, spare = excluded.spare, checked_at = now(), photo_at = case when music_artists.photo = '' then null else music_artists.photo_at end where not music_artists.own`;
+  await sql`insert into music_artists (key, name, title, about, url, image, genres, found, fans, albums, spare, checked_at)
+    values (${key}, ${name.slice(0, 120)}, ${next.title}, ${next.about}, ${next.url}, ${next.image}, ${JSON.stringify(next.genres)}::jsonb, ${next.found}, ${next.fans}, ${next.albums}, ${JSON.stringify(facts?.spare ?? [])}::jsonb, now() - case when ${facts?.partial === true} then interval '156 hours' else interval '0 hours' end)
+    on conflict (key) do update set title = excluded.title, about = case when excluded.about = '' then music_artists.about else excluded.about end, url = case when excluded.url = '' then music_artists.url else excluded.url end, image = case when excluded.image = '' then music_artists.image else excluded.image end,
+      genres = excluded.genres, found = excluded.found or music_artists.found, fans = excluded.fans, albums = excluded.albums, spare = excluded.spare, checked_at = excluded.checked_at, photo_at = case when music_artists.photo = '' then null else music_artists.photo_at end where not music_artists.own`;
   return next;
 }
 

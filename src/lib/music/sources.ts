@@ -8,7 +8,7 @@ import { artistKey, askWiki, findArtist, type ArtistFacts } from "./wiki.ts";
 type Ask = (url: string) => Promise<unknown>;
 export type ArtistFace = { title: string; image: string; url: string; fans: number; albums: number };
 export type ArtistStory = { about: string; genres: string[]; image: string };
-export type ArtistAll = ArtistFacts & { fans: number; albums: number; spare: string[] };
+export type ArtistAll = ArtistFacts & { fans: number; albums: number; spare: string[]; /** Some place was silent: worth asking again soon. */ partial: boolean };
 
 /** Where photos may be taken from; nothing else is ever opened by the server for a card. */
 export const PHOTO_HOSTS = ["upload.wikimedia.org", "commons.wikimedia.org", "cdn-images.dzcdn.net", "e-cdns-images.dzcdn.net", "cdns-images.dzcdn.net", "e-cdn-images.dzcdn.net", "api.deezer.com", "www.theaudiodb.com", "theaudiodb.com", "r2.theaudiodb.com"];
@@ -61,7 +61,10 @@ export function brief(value: string, size = 900): string {
 
 /** Null: nobody knows such a musician. Throws only when no place answered at all. */
 export async function gatherArtist(name: string, ask: { wiki: Ask; other: Ask }): Promise<ArtistAll | null> {
-  const [wiki, face, story] = await Promise.allSettled([findArtist(name, ask.wiki), findFace(name, ask.other), findStory(name, ask.other)]);
+  const [wiki, face] = await Promise.allSettled([findArtist(name, ask.wiki), findFace(name, ask.other)]);
+  // TheAudioDB allows only thirty questions a minute, so it is asked only for what the others do not know.
+  const need = wiki.status === "rejected" || !wiki.value?.about || !(wiki.value.image || (face.status === "fulfilled" && face.value?.image));
+  const [story] = await Promise.allSettled([need ? findStory(name, ask.other) : Promise.resolve(null)]);
   if (wiki.status === "rejected" && face.status === "rejected" && story.status === "rejected") throw new Error("Справочники не ответили");
   const w = wiki.status === "fulfilled" ? wiki.value : null, f = face.status === "fulfilled" ? face.value : null, s = story.status === "fulfilled" ? story.value : null;
   if (!w && !f && !s) return null;
@@ -69,6 +72,7 @@ export async function gatherArtist(name: string, ask: { wiki: Ask; other: Ask })
   return {
     title: w?.title || f?.title || name.slice(0, 120), about: w?.about || s?.about || "", url: w?.url || f?.url || "", image: images[0] ?? "", spare: images.slice(1),
     genres: w?.genres.length ? w.genres : s?.genres ?? [], fans: f?.fans ?? 0, albums: f?.albums ?? 0,
+    partial: [wiki, face, story].some((item) => item.status === "rejected"),
   };
 }
 
