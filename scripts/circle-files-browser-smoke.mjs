@@ -101,8 +101,12 @@ try {
   await page.getByRole("button", { name: "К списку" }).click();
   await page.getByRole("button", { name: /Избранное.*Чек-лист релиза/s }).waitFor();
   await page.getByRole("button", { name: "Файлы", exact: true }).click();
-  await page.locator(".ms-row", { hasText: "Boris" }).waitFor();
+  await page.getByRole("button", { name: "Документы", exact: true }).click();
+  const kept = page.locator(".ms-file", { hasText: "ssh-fix-commands.txt" }).first();
+  await kept.getByText(/Boris/).waitFor();
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "no sideways scroll");
+  await kept.getByRole("button", { name: /Показать в чате/ }).click();
+  await page.locator("[data-circle-message]", { hasText: "ssh-fix-commands.txt" }).first().waitFor();
 
   step("the native app gets the same chats through the mobile API");
   const api = async (path, body) => {
@@ -114,6 +118,22 @@ try {
     assert.equal(answer.status, 200, `${path}: ${JSON.stringify(json)}`);
     return json;
   };
+  const all = await api("circle/shelf?tab=files");
+  assert.ok(all.items.some((item) => item.name === "ssh-fix-commands.txt" && item.room && item.roomId), "files of all chats");
+  const place = await api("storage", { action: "disk-folder", name: "Документы" });
+  const sent = await fetch(new URL(`/api/mobile/v1/storage/upload?place=disk&folder=${place.id}&name=${encodeURIComponent("план.txt")}`, base), {
+    method: "POST", body: "Привет, это проверка хранилища", headers: { cookie, origin: "https://vvvion.space", "x-vvvion-app": "1", "content-type": "application/octet-stream" },
+  });
+  assert.equal(sent.status, 200, await sent.clone().text());
+  const inside = await api(`storage?place=disk&folder=${place.id}`);
+  assert.deepEqual([inside.items.length, inside.items[0].name, inside.crumbs[0].name], [1, "план.txt", "Документы"]);
+  await api("storage", { action: "disk-rename", id: inside.items[0].id, name: "план 2.txt" });
+  await api("storage", { action: "disk-move", ids: [inside.items[0].id], folder: null });
+  assert.ok((await api("storage?place=find&q=план")).items.some((item) => item.name === "план 2.txt" && item.parent === null));
+  assert.match((await api("storage", { action: "disk-share" })).url, /\/d\/[\w-]+$/);
+  await api("storage", { action: "disk-delete", ids: [inside.items[0].id, place.id] });
+  assert.equal((await api("storage?place=disk")).items.filter((item) => item.id === place.id).length, 0);
+  assert.equal((await api("storage?place=mega")).active, false);
   const home = await api("circle/rooms");
   assert.deepEqual(home.rooms.map((room) => [room.title, Boolean(room.saved)]).sort(), [["Boris", false], ["Избранное", true]]);
   const sent = await api("circle/act", { action: "send", roomId: ROOM, text: "Из приложения" });

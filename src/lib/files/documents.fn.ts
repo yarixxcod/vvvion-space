@@ -1,4 +1,4 @@
-import { createServerFn, createServerOnlyFn } from "@tanstack/react-start";
+import { createServerFn } from "@tanstack/react-start";
 import { createHash } from "node:crypto";
 import { authMiddleware } from "@/lib/auth/middleware";
 import { assertActive } from "@/lib/social/access";
@@ -234,12 +234,12 @@ export const uploadDiskDocument = createServerFn({ method: "POST" })
   })
   .handler(async ({ context, data }) => {
     await assertActive(context.userId);
-    return keepDocument(context.userId, { name: data.name, bytes: Buffer.from(data.data, "base64"), folder: data.folder });
+    return saveDiskDocument(context.userId, { name: data.name, bytes: Buffer.from(data.data, "base64"), folder: data.folder });
   });
 
 const PICTURES: Record<string, string> = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp" };
 /** One small file: the quota, the folder and the name are checked under the lock of the owner's account. */
-async function keepDocument(userId: string, data: { name: string; bytes: Uint8Array; folder: string | null }) {
+export async function saveDiskDocument(userId: string, data: { name: string; bytes: Uint8Array; folder: string | null }) {
     const bytes = Buffer.from(data.bytes);
     const picture = PICTURES[/\.([a-z0-9]+)$/i.exec(data.name)?.[1]?.toLowerCase() ?? ""];
     if (bytes.length > DOCUMENT_MAX) throw new Error("Файл больше 3 МБ");
@@ -272,4 +272,3 @@ async function keepDocument(userId: string, data: { name: string; bytes: Uint8Ar
     });
     return { id, name: data.name };
 }
-export const saveDiskDocument = createServerOnlyFn(keepDocument);

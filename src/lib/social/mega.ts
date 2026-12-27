@@ -1,4 +1,4 @@
-import { createServerFn, createServerOnlyFn } from "@tanstack/react-start";
+import { createServerFn } from "@tanstack/react-start";
 import { authMiddleware } from "@/lib/auth/middleware";
 import { getSql, withTransaction, type Sql } from "@/lib/db";
 import { assertActive, assertAdmin } from "@/lib/social/access";
@@ -1956,6 +1956,6 @@ export async function handleMegaJoin(request: Request): Promise<Response> {
 }
 
 /** The same work for the app: the caller has checked who asks. */
-export const megaDesk = createServerOnlyFn(() => ({
-  view: readView, drop: dropEntry, rename: (userId: string, id: string, name: string) => renameEntry(userId, id, entryName(name)), move: moveEntries, share: shareEntry,
-}));
+export function megaDesk() {
+  return { view: readView, drop: dropEntry, rename: (userId: string, id: string, name: string) => renameEntry(userId, id, entryName(name)), move: moveEntries, share: shareEntry };
+}

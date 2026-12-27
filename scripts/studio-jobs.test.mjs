@@ -146,7 +146,7 @@ test("work kept by itself gives way, what a person kept never does", async () =>
   assert.deepEqual((await pg.query("select source_key from saved_artifacts where source_key in ('mine', 'oldest', 'new') order by 1")).rows.map((row) => row.source_key), ["mine", "new"]);
   await pg.exec("update saved_artifacts set auto = false");
   assert.equal(await kept.keepArtifact("anna", item("more")), false);
-  await assert.rejects(saved.saveArtifact({ data: item("hand", { auto: false }) }), /заполнена/);
+  await assert.rejects(saved.saveArtifact({ data: item("hand", { auto: false }) }), /закончилось место/);
   assert.deepEqual(await saved.saveArtifact({ data: item("quiet") }), { ok: true });
   await assert.rejects(saved.saveArtifact({ data: item("forge:abcdefgh1") }), /Некорректный/, "server-made records are not written from a page");
 });
