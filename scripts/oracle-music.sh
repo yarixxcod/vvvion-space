@@ -1,11 +1,10 @@
 #!/usr/bin/env bash
-# Take the image built and tested on GitHub, update the existing Oracle web service and then the proxy of backend.vvvion.space.
+# Build this one release on the server itself, update the existing Oracle web service and then the proxy of backend.vvvion.space.
 set -Eeuo pipefail
 [[ $EUID == 0 && $(hostname -s) == vvvion-amd-micro && $(uname -m) == x86_64 && $# == 0 ]] ||
   { echo 'Запусти на VPS сайта от root, без аргументов.'; exit 1; }
 umask 077
-expected_release=e0f5ca63d27c19fa82ec2530bb4bed53b1a937b8
-remote=ghcr.io/yarixxcod/vvvion-web@sha256:f79b655f3ebf0930b57d6d9f5fb6ca22cc2985f9de894e6c0b2ec0692155131b
+expected_release=8165ae68fc4060df37dcd6a1cb34b930bd1d568a
 # Releases this one was built on top of. Anything else is newer or unknown and is never overwritten.
 known=(
   040f6954ca0ed4439255776137283bb56e46b403
@@ -35,7 +34,10 @@ known=(
   a1119cfe7c52ebbd5806395caad70948c40a3414
   a2de9daed187218c3e93f2636b9fccd473162fe7
   2b69a0e60c6885757ea18edd2082e5764307ef7c
-  a1f47e81494bce226e33fedb09bc481928c81f31 e246dedd74bc9bcad43e32ff1167c681c06d9f7b)
+  a1f47e81494bce226e33fedb09bc481928c81f31
+  e246dedd74bc9bcad43e32ff1167c681c06d9f7b
+  e0f5ca63d27c19fa82ec2530bb4bed53b1a937b8
+)
 live_ref() {
   curl --noproxy '*' -fsS --max-time 15 --resolve vvvion.space:443:127.0.0.1 https://vvvion.space/api/health |
     python3 -c 'import json,sys; j=json.load(sys.stdin); assert j.get("ok") is True and j.get("db") is True; print(j.get("commit",""))'
@@ -47,6 +49,8 @@ previous=""
 for item in "${known[@]}"; do if [[ "$current" == "$item" ]]; then previous=$item; fi; done
 [[ -n "$previous" ]] || (( site_ready )) ||
   { echo "На сайте другой коммит: ${current:-неизвестен}. Ничего не изменено, пришли эту строку."; exit 1; }
+docker buildx version >/dev/null ||
+  { echo 'Buildx не найден; ничего не изменено'; exit 1; }
 exec 8>/run/lock/vvvion-local-build.lock
 flock -n 8 || { echo 'Другое обновление уже идёт'; exit 1; }
 
@@ -77,21 +81,27 @@ fi
 
 sha=$expected_release
 tag="vvvion-local:sha-$sha"
+builder="vvvion-local-$$"
 root=$(docker info --format '{{.DockerRootDir}}')
 if (( ! site_ready )); then
 for path in "$root" /tmp /var/lib/containerd; do
   [[ -d "$path" ]] || continue
   free=$(df -Pk -- "$path" | awk 'END{print $4}')
-  (( free >= 4 * 1024 * 1024 )) ||
-    { echo "Нужно 4 ГиБ свободного места на $path"; exit 1; }
+  (( free >= 8 * 1024 * 1024 )) ||
+    { echo "Нужно 8 ГиБ свободного места на $path"; exit 1; }
 done
+awk '/^SwapFree:/ {ok=($2 >= 4194304)} END {exit !ok}' /proc/meminfo ||
+  { echo 'Нужно минимум 4 ГиБ свободного swap'; exit 1; }
 fi
 
 w=$(mktemp -d)
+builder_created=0
 cleanup() {
+  if (( builder_created )); then docker buildx rm "$builder" >/dev/null 2>&1 || :; fi
   rm -rf -- "$w"
 }
 trap cleanup EXIT
+printf '[worker.oci]\n  max-parallelism = 1\n' > "$w/buildkit.toml"
 git init -q "$w/src"
 github=https://github.com/yarixxcod/vvvion-space.git
 echo "Беру скрипты коммита $sha с GitHub…"
@@ -101,23 +111,20 @@ git -C "$w/src" checkout -q --detach FETCH_HEAD
 
 if (( ! site_ready )); then
 if ! docker image inspect "$tag" >/dev/null 2>&1; then
-  echo 'Скачиваю готовый образ, собранный на GitHub. Сайт продолжает работать…'
-  # The image is public. An empty config keeps an old saved login from spoiling the request.
-  mkdir "$w/docker"
-  pulled=0
-  for attempt in 1 2 3; do
-    if DOCKER_CONFIG="$w/docker" docker pull --platform linux/amd64 "$remote"; then pulled=1; break; fi
-    sleep 10
-  done
-  (( pulled )) || { echo 'Образ не скачался. Сайт не изменён, запусти команду ещё раз.'; exit 1; }
-  test "$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$remote")" = "$sha"
-  docker tag "$remote" "$tag"
+  echo 'Собираю образ на этом сервере. Сайт продолжает работать…'
+  docker buildx create --name "$builder" --driver docker-container \
+    --buildkitd-config "$w/buildkit.toml" \
+    --driver-opt memory=512m,memory-swap=4g,cpu-period=100000,cpu-quota=50000 >/dev/null
+  builder_created=1
+  docker buildx build --builder "$builder" --platform linux/amd64 --load --progress plain \
+    --build-arg "VVVION_BUILD_SHA=$sha" --build-arg NODE_OPTIONS=--max-old-space-size=1536 \
+    --label "org.opencontainers.image.revision=$sha" -t "$tag" "$w/src"
 fi
 test "$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$tag")" = "$sha"
 docker image inspect -f 'VVVION_LOCAL_IMAGE={{.Id}}' "$tag"
 echo "VVVION_IMAGE_READY=$tag"
 
-[[ $(live_ref) == "$previous" ]] || { echo "Сайт поменялся, пока скачивался образ. Рабочий контейнер не трогаю."; exit 1; }
+[[ $(live_ref) == "$previous" ]] || { echo "Сайт поменялся, пока собирался образ. Рабочий контейнер не трогаю."; exit 1; }
 f="$w/local-rollout.sh"
 image=$(docker image inspect -f '{{.Id}}' "$tag")
 cp -- "$w/src/scripts/vps-wave-rollout.sh" "$f"
