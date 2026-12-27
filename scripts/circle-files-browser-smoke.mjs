@@ -159,6 +159,21 @@ try {
   await page.getByText("Страница · Forge").waitFor();
   await page.getByRole("button", { name: /Кофейня/ }).first().click();
   await page.locator(".ap iframe").contentFrame().getByRole("heading", { name: "Меню" }).waitFor();
+  const { mkdirSync } = await import("node:fs");
+  mkdirSync("/tmp/shots", { recursive: true });
+  sql(`update "user" set role = 'admin' where id = 'smoke-f1'`);
+  sql(`insert into disk_folders (id, user_id, name) values ('smokefolder000001','smoke-f1','Документы')`);
+  const looks = async (name, path, then) => { try { await page.goto(new URL(path, base).href); await page.waitForTimeout(3500); if (then) { await then(); await page.waitForTimeout(1500); } } catch (error) { console.log(name, String(error).slice(0, 200)); } await page.screenshot({ path: `/tmp/shots/look-${name}.png` }); };
+  await looks("projects", "/projects?lang=ru");
+  await looks("storage", "/disk?lang=ru");
+  await looks("forge", "/forge?lang=ru");
+  await looks("files", "/?place=chat&lang=ru", async () => { await page.getByRole("button", { name: "Файлы", exact: true }).click(); await page.waitForTimeout(600); await page.getByRole("button", { name: "Документы", exact: true }).click(); });
+  await looks("listen", "/?place=play&lang=ru", async () => { await page.getByText("Слушальня").first().click(); });
+  await looks("listen-music", "/?place=play&lang=ru", async () => { await page.getByText("Слушальня").first().click(); await page.waitForTimeout(900); await page.getByRole("button", { name: "Музыка", exact: true }).first().click(); });
+  await looks("listen-mine", "/?place=play&lang=ru", async () => { await page.getByText("Слушальня").first().click(); await page.waitForTimeout(900); await page.getByRole("button", { name: "Моя музыка", exact: true }).first().click(); });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await looks("wide-projects", "/projects?lang=ru"); await looks("wide-storage", "/disk?lang=ru"); await looks("wide-chat", "/?lang=ru"); await looks("wide-listen", "/?place=play&lang=ru", async () => { await page.getByText("Слушальня").first().click(); });
+  await context.clearCookies(); await page.setViewportSize({ width: 390, height: 844 }); await looks("landing", "/?lang=ru"); await looks("login", "/login?lang=ru");
   assert.deepEqual(problems, []);
   console.log("Files over a bad connection: preview before sending, one message, text meanwhile, no leftovers; artifacts from Forge open.");
 } finally {
