@@ -11,7 +11,7 @@ import { artistKey, askWiki, findArtist, type ArtistFacts } from "./wiki";
 const FILES = 10, ASKED = 4, BUDGET_MS = 6_000, HEAD = 196_608, MAX = 5_000;
 const busy = new Set<string>();
 
-export type Found = { src: string; name: string; mime: string; bytes: number };
+export type Found = { id: string; src: string; name: string; mime: string; bytes: number };
 
 export async function filesOf(userId: string): Promise<Found[]> {
   const sql = await getSql();

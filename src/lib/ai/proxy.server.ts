@@ -1201,7 +1201,7 @@ async function handleChatRequest(request: Request, verified?: { mobileActorId: s
 		const turn = Array.isArray(body.messages) && body.messages.length === 1 ? body.messages[0] as MessageIn | null : null;
 		const snapshot = turn?.role === "user" ? readForgeSnapshot(turn.content) : null;
 		if (!snapshot) return json(400, { message: "Некорректный снимок проекта Forge." });
-		body = { kind: "builtin", model: body.model, maxTokens: 8192, temperature: 0.2,
+		body = { kind: "builtin", model: body.model, maxTokens: 16_000, temperature: 0.2,
 			messages: [{ role: "user", content: snapshot }],
 			reasoningChoice: "off", agent: { autonomy: "ask", web: false, image: false, files: false } };
 	}
@@ -1352,7 +1352,7 @@ async function handleChatRequest(request: Request, verified?: { mobileActorId: s
 			releaseWork = resolve;
 		}));
 		try {
-		const runSignal = armRun(actorUser, track, request, 24e4);
+		const runSignal = armRun(actorUser, track, request, forge ? 48e4 : 24e4);
         const signal = verified || forge ? AbortSignal.any([runSignal, request.signal]) : runSignal;
         const agent = readAgent(body);
         // Account preferences are policy gates; a bounded, no-tool model call

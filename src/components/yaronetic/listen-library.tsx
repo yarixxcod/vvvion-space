@@ -55,10 +55,8 @@ export function ListenLibrary({ deck, source, rev = 0, onReady }: { deck: Deck; 
   const songsOf = useCallback((pick: Record<string, string>) => site ? musicCatalogSongs({ data: pick }) : musicLibrarySongs({ data: pick }), [site]);
   const load = useCallback(async () => {
     try {
-      const next = site ? await musicCatalog() : await musicLibrary();
-      if (gone.current) return;
-      setData(next);
-      if ("admin" in next) ready.current?.(next);
+      if (site) { const next = await musicCatalog(); if (!gone.current) { setData(next); ready.current?.(next); } }
+      else { const next = await musicLibrary(); if (!gone.current) setData(next); }
     } catch { if (!gone.current) setData((now) => now ?? { total: 0, left: 0, artists: [], albums: [], mixes: [] }); }
   }, [site]);
   useEffect(() => {

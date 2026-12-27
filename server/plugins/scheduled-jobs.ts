@@ -12,6 +12,9 @@ export default definePlugin(() => {
     void import("../../src/lib/ai/tasks/run.server")
       .then(({ pumpTasks }) => pumpTasks())
       .catch(() => console.warn("[agent-task] postponed"));
+    void import("../../src/lib/social/forge-runs.server")
+      .then(({ pumpForge }) => pumpForge())
+      .catch(() => console.warn("[forge] postponed"));
   };
   setTimeout(tick, 20_000).unref();
   setInterval(tick, 60_000).unref();

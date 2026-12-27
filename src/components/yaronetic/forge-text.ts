@@ -4,11 +4,12 @@ import type { Lang } from "@/lib/i18n";
 export const FORGE_TASK_KEY = "vvvion.forge.task";
 
 const ru = {
+  late: "Модель не успела за отведённое время. Готовые шаги сохранены.", away: "Страницу можно закрыть: работа идёт на сервере, пришлём уведомление.",
   projects: "Проекты", projectName: "Название проекта", fresh: "Новый проект", recent: "Недавние", showMore: "Ещё", save: "Сохранить", saveCopy: "Сохранить копию", retry: "Повторить",
   info: "Проекты и последние 20 запросов лежат на вашем Диске. Модель получает файлы проекта, поэтому не добавляйте в них пароли и ключи.",
   status: { draft: "", saving: "сохраняется", saved: "сохранено", error: "не сохранено", full: "Диск заполнен", conflict: "изменено в другом окне" },
   disk: { error: "Проект не сохранился на Диск.", full: "На Диске нет места для проекта.", conflict: "Проект изменён в другом окне. Сохраните копию, чтобы ничего не потерять." },
-  undo: "Отменить", redo: "Вернуть", more: "Меню", close: "Закрыть", saveHtml: "Скачать одной страницей", saveZip: "Скачать ZIP", import: "Загрузить проект", artifacts: "Открыть артефакты", kept: "Готовое само попадает в артефакты.",
+  undo: "Отменить", redo: "Вернуть", more: "Меню", close: "Закрыть", saveHtml: "Скачать одной страницей", saveZip: "Скачать ZIP", import: "Загрузить проект", artifacts: "Все проекты", kept: "Готовое само появляется в Проектах.",
   sections: "Разделы Forge", talk: "Диалог", preview: "Просмотр", code: "Код", changes: "Правки",
   start: "Что соберём?", startHint: "Опишите страницу, игру или инструмент. Результат сразу заработает в просмотре.",
   thinking: "Продумывает", writing: "Пишет файлы", ready: "Правки готовы", look: "Посмотреть", apply: "Применить", reject: "Отклонить",
@@ -19,15 +20,16 @@ const ru = {
   invalid: "Модель ответила не по формату. Повторите запрос или выберите другую модель.", error: "Ответ не пришёл. Повторите запрос.",
   noModels: "Модели для Forge не включены.", modelsFailed: "Список моделей не загрузился.", byHand: "Файлы можно править вручную.", checking: "Модели…",
   task: "Что изменить?", firstTask: "Опишите, что сделать", model: "Модель", way: "Как применять правки", stop: "Остановить", send: "Отправить",
-  ways: { now: { name: "Сразу", hint: "Правки применяются сразу, их можно отменить" }, review: { name: "С проверкой", hint: "Сначала показать правки" }, auto: { name: "До 4 шагов", hint: "Модель сама доделывает большое задание, до 4 запросов" } },
+  ways: { now: { name: "Сразу", hint: "Правки применяются сразу, их можно отменить" }, review: { name: "С проверкой", hint: "Сначала показать правки" }, auto: { name: "До готового", hint: "Модель сама доводит большое задание до конца, до 6 запросов подряд" } },
 };
 type Text = typeof ru;
 const en: Text = {
+  late: "The model ran out of time. The finished steps are kept.", away: "You can close the page: the work goes on and a notification will tell you.",
   projects: "Projects", projectName: "Project name", fresh: "New project", recent: "Recent", showMore: "More", save: "Save", saveCopy: "Save a copy", retry: "Retry",
   info: "Projects and the last 20 requests are kept on your Disk. The model gets the project files, so keep passwords and keys out of them.",
   status: { draft: "", saving: "saving", saved: "saved", error: "not saved", full: "Disk is full", conflict: "changed in another window" },
   disk: { error: "The project was not saved to the Disk.", full: "There is no room on the Disk for this project.", conflict: "The project was changed in another window. Save a copy to keep everything." },
-  undo: "Undo", redo: "Redo", more: "Menu", close: "Close", saveHtml: "Download as one page", saveZip: "Download ZIP", import: "Upload a project", artifacts: "Open artifacts", kept: "Finished work goes to artifacts by itself.",
+  undo: "Undo", redo: "Redo", more: "Menu", close: "Close", saveHtml: "Download as one page", saveZip: "Download ZIP", import: "Upload a project", artifacts: "All projects", kept: "Finished work appears in Projects by itself.",
   sections: "Forge sections", talk: "Chat", preview: "Preview", code: "Code", changes: "Changes",
   start: "What shall we build?", startHint: "Describe a page, a game or a tool. The result runs in the preview straight away.",
   thinking: "Thinking it over", writing: "Writing files", ready: "The changes are ready", look: "Review", apply: "Apply", reject: "Reject",
@@ -38,14 +40,15 @@ const en: Text = {
   invalid: "The model answered in the wrong format. Try again or choose another model.", error: "No answer came. Try again.",
   noModels: "No models are enabled for Forge.", modelsFailed: "The list of models did not load.", byHand: "You can edit the files by hand.", checking: "Models…",
   task: "What should change?", firstTask: "Describe what to make", model: "Model", way: "How to apply changes", stop: "Stop", send: "Send",
-  ways: { now: { name: "At once", hint: "Changes are applied at once and can be undone" }, review: { name: "After review", hint: "Show the changes first" }, auto: { name: "Up to 4 steps", hint: "The model finishes a large task by itself, up to 4 requests" } },
+  ways: { now: { name: "At once", hint: "Changes are applied at once and can be undone" }, review: { name: "After review", hint: "Show the changes first" }, auto: { name: "Until ready", hint: "The model finishes a large task by itself, up to 6 requests in a row" } },
 };
 const kk: Text = {
+  late: "Модель берілген уақытта үлгермеді. Дайын қадамдар сақталды.", away: "Бетті жаба аласыз: жұмыс серверде жүреді, хабарландыру келеді.",
   projects: "Жобалар", projectName: "Жоба атауы", fresh: "Жаңа жоба", recent: "Соңғылары", showMore: "Тағы", save: "Сақтау", saveCopy: "Көшірмесін сақтау", retry: "Қайталау",
   info: "Жобалар мен соңғы 20 сұрау Дискіңізде сақталады. Модель жоба файлдарын алады, сондықтан оларға құпиясөз бен кілт қоспаңыз.",
   status: { draft: "", saving: "сақталуда", saved: "сақталды", error: "сақталмады", full: "Диск толды", conflict: "басқа терезеде өзгерді" },
   disk: { error: "Жоба Дискіге сақталмады.", full: "Дискіде жобаға орын жоқ.", conflict: "Жоба басқа терезеде өзгерді. Ештеңе жоғалмауы үшін көшірмесін сақтаңыз." },
-  undo: "Болдырмау", redo: "Қайтару", more: "Мәзір", close: "Жабу", saveHtml: "Бір бет етіп жүктеу", saveZip: "ZIP жүктеу", import: "Жоба жүктеп салу", artifacts: "Артефактілерді ашу", kept: "Дайын жұмыс артефактілерге өзі түседі.",
+  undo: "Болдырмау", redo: "Қайтару", more: "Мәзір", close: "Жабу", saveHtml: "Бір бет етіп жүктеу", saveZip: "ZIP жүктеу", import: "Жоба жүктеп салу", artifacts: "Барлық жоба", kept: "Дайын жұмыс Жобаларда өзі пайда болады.",
   sections: "Forge бөлімдері", talk: "Диалог", preview: "Көру", code: "Код", changes: "Түзетулер",
   start: "Не жасаймыз?", startHint: "Бетті, ойынды немесе құралды сипаттаңыз. Нәтиже бірден көруде іске қосылады.",
   thinking: "Ойластыруда", writing: "Файлдарды жазуда", ready: "Түзетулер дайын", look: "Қарау", apply: "Қолдану", reject: "Қабылдамау",
@@ -56,7 +59,7 @@ const kk: Text = {
   invalid: "Модель дұрыс емес пішімде жауап берді. Қайталаңыз немесе басқа модель таңдаңыз.", error: "Жауап келмеді. Қайталаңыз.",
   noModels: "Forge үшін модельдер қосылмаған.", modelsFailed: "Модельдер тізімі жүктелмеді.", byHand: "Файлдарды қолмен түзетуге болады.", checking: "Модельдер…",
   task: "Нені өзгерту керек?", firstTask: "Не жасау керегін сипаттаңыз", model: "Модель", way: "Түзетулерді қолдану тәсілі", stop: "Тоқтату", send: "Жіберу",
-  ways: { now: { name: "Бірден", hint: "Түзетулер бірден қолданылады, болдырмауға болады" }, review: { name: "Тексеріп", hint: "Алдымен түзетулерді көрсету" }, auto: { name: "4 қадамға дейін", hint: "Модель үлкен тапсырманы өзі аяқтайды, 4 сұрауға дейін" } },
+  ways: { now: { name: "Бірден", hint: "Түзетулер бірден қолданылады, болдырмауға болады" }, review: { name: "Тексеріп", hint: "Алдымен түзетулерді көрсету" }, auto: { name: "Дайын болғанша", hint: "Модель үлкен тапсырманы өзі аяқтайды, қатарынан 6 сұрауға дейін" } },
 };
 export const FORGE_TEXT: Record<Lang, Text> = { ru, en, kk };
 

@@ -3,7 +3,7 @@ import { forgeDisk } from "@/lib/social/forge-disk";
 import { FORGE_SEED, FORGE_STARTERS, readForgeFiles, type ForgeFile } from "@/lib/forge-project";
 
 export type Turn = { task:string; summary:string };
-type Entry = {id:string;name:string;date:string;bytes:number};
+type Entry = {id:string;name:string;date:string;bytes:number;status:string|null};
 type Book = { name:string; history:Turn[]; files:ForgeFile[] };
 
 export function useForgeLibrary(key:string, files:ForgeFile[], load:(files:ForgeFile[])=>void) {
@@ -104,5 +104,28 @@ export function useForgeLibrary(key:string, files:ForgeFile[], load:(files:Forge
       if (template) void flush();
     } catch { setListError(true); } finally { setLoading(false); }
   }
-  return {id:ref.current.id,name,setName,history,setHistory,entries,more,list,listError,loading,status,flush,switchTo};
+  /** The project must lie on the Disk before the server can work on it. "" when it could not be saved. */
+  async function settle() { return await flush(!ref.current.id) ? ref.current.id : ""; }
+
+  /** Takes what the server has written. Edits by hand wait while it works, so nothing of this page is lost. */
+  async function pull():Promise<ForgeFile[]|null> {
+    const id = ref.current.id;
+    if (!id) return null;
+    await queue.current;
+    const result = await forgeDisk({data:{op:"open",id}});
+    if (result.op !== "open" || ref.current.id !== id) return null;
+    if (result.version === ref.current.version) return null;
+    const next:Book = JSON.parse(result.body);
+    const checked = readForgeFiles(next.files);
+    if (!checked) return null;
+    ref.current = {id,version:result.version};
+    const book = {name:next.name,files:checked,history:next.history};
+    saved.current = latest.current = JSON.stringify(book);
+    persist(latest.current,false);
+    setStatus("saved");
+    setName(book.name);
+    setHistory(book.history);
+    return checked;
+  }
+  return {settle,pull,id:ref.current.id,name,setName,history,setHistory,entries,more,list,listError,loading,status,flush,switchTo};
 }

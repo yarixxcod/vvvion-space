@@ -19,7 +19,7 @@ test("Forge renders as a page, tablet resize, template switch and Auto continuat
       enforce:"pre",
       resolveId(id){
         if (id.endsWith("/forge-fixture-entry.js") && !id.includes("?")) return "\0fixture";
-        if (["@/lib/social/admin","@/lib/social/forge-disk","@/lib/lang","@/lib/ai/chat-markdown-export","@/lib/ai/stream-client"].includes(id.replace(resolve("src"),"@"))) return "\0mock";
+        if (["@/lib/social/admin","@/lib/social/forge-disk","@/lib/lang","@/lib/ai/chat-markdown-export","@/lib/social/forge-runs"].includes(id.replace(resolve("src"),"@"))) return "\0mock";
         if (id==="real-forge") return resolve("src/components/yaronetic/forge.tsx");
       },
       load(id){
@@ -30,13 +30,28 @@ test("Forge renders as a page, tablet resize, template switch and Auto continuat
           createRoot(document.querySelector("#root")).render(createElement(Forge,{owner:"test",onClose:()=>{}}));`;
         if (id==="\0mock") return `
           export const useLang=()=>"en",downloadChatFile=()=>{},listForgeModels=async()=>[{name:"model"}];
-          export const forgeDisk=async()=>({op:"saved",id:"test",version:"test"});
-          let step=0;
-          export async function streamChat(req,callbacks){
-            const turn=JSON.parse(req.messages[0].content);
-            if (++step===2 && !turn.project[0].content.includes("step 1")) throw Error("stale context");
-            callbacks.onDelta(JSON.stringify({summary:"OK",next:step===1?"Continue":"",files:[{path:"index.html",content:"<h1>step "+step+"</h1>"}]}));
-          }`;
+          // The Disk and the work of the server, as the page sees them.
+          let kept={body:"",version:0},run=null,step=0;
+          const book=()=>JSON.parse(kept.body);
+          export const forgeDisk=async({data})=>{
+            if (data.op==="open") return {op:"open",body:kept.body,version:String(kept.version)};
+            if (data.op==="list") return {op:"list",rows:[],more:false};
+            kept={body:data.body,version:kept.version+1};
+            return {op:"saved",id:"forge-project-0001",version:String(kept.version)};
+          };
+          const write=()=>{
+            const now=book();
+            if (++step===2 && !now.files[0].content.includes("step 1")) throw Error("stale context");
+            const files=[{path:"index.html",content:"<h1>step "+step+"</h1>"}];
+            const review=run.way==="review";
+            kept={version:kept.version+1,body:JSON.stringify({name:now.name,files:review?now.files:[files[0],...now.files.filter(f=>f.path!=="index.html")],history:[...now.history,{task:run.task,summary:"OK"}]})};
+            const over=run.way!=="auto"||run.step===1;
+            run={...run,rev:run.rev+1,step:run.step+1,status:over?"done":"running",summary:"OK",proposal:review?{summary:"OK",files}:null};
+          };
+          export const startForge=async({data})=>run={id:"run-"+step,project:data.project,task:data.task,way:data.way,status:"queued",step:0,steps:data.way==="auto"?6:1,writing:[],proposal:null,summary:"",pending:"",error:"",rev:0,at:Date.now()};
+          export const readForge=async()=>{ if (run && (run.status==="queued"||run.status==="running")) write(); return run; };
+          export const stopForge=async()=>{ run={...run,status:"stopped",rev:run.rev+1}; };
+          export const closeProposal=async()=>{ run={...run,proposal:null}; };`;
       }
     }],
     define:{"process.env.NODE_ENV":JSON.stringify("production")},

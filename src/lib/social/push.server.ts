@@ -507,6 +507,21 @@ export async function pushAgentTask(userId: string, chatId: string, taskId: stri
   });
 }
 
+/** Forge has finished while nobody looked. */
+export async function pushForge(userId: string, runId: string, projectId: string, name: string, state: "done" | "failed", preview = "") {
+  const settings = await getPushSettings(userId);
+  await (await seenRecently(userId) ? sendSeen : sendPush)(userId, "ai", {
+    id: `forge:${runId}:${state}`,
+    kind: state === "failed" ? "ai_fail" : "ai_ready",
+    title: clipText(name, 80),
+    chat: clipText(name, 80) || undefined,
+    body: state === "done" ? "Проект готов" : "Forge остановился на полпути",
+    preview: settings.preview && preview ? clipText(plainText(preview), 600) : undefined,
+    ts: Date.now(),
+    url: `/forge?project=${projectId}`,
+  });
+}
+
 export async function pushAiFail(userId: string, chatId: string, messageId: string, clientGone: boolean) {
   if (!/^[A-Za-z0-9_-]{8,80}$/.test(chatId) || !/^[A-Za-z0-9_-]{8,80}$/.test(messageId)) return;
   const seen = !clientGone && (await seenRecently(userId));

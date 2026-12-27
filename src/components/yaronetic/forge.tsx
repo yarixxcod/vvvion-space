@@ -7,13 +7,13 @@ import xmlSyntax from "highlight.js/lib/languages/xml";
 import { ArrowUp, ChevronDown, Download, FileCode2, FolderOpen, Maximize2, Minimize2, MoreHorizontal, Pencil, Plus, Redo2, RotateCcw, Search, Shapes, Square, Trash2, Undo2, Upload, X } from "lucide-react";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from "react";
 import { downloadChatFile } from "@/lib/ai/chat-markdown-export";
-import { streamChat } from "@/lib/ai/stream-client";
 import { exportForgeZip, importForgeZip } from "@/lib/forge-archive";
 import {
-  FORGE_SEED, FORGE_STARTERS, MAX_FORGE_FILE, MAX_FORGE_FILES, MAX_FORGE_PROJECT, MAX_FORGE_SNAPSHOT, forgeBundle, forgeDiff, forgeLink, forgePage, forgePath, forgePreview,
-  forgeWriting, mergeForgeFiles, parseForgeProposal, readForgeFiles, replaceForgeText, type ForgeFile, type ForgeProposal,
+  FORGE_SEED, FORGE_STARTERS, MAX_FORGE_FILE, MAX_FORGE_FILES, MAX_FORGE_PROJECT, forgeBundle, forgeDiff, forgeLink, forgePage, forgePath, forgePreview,
+  mergeForgeFiles, readForgeFiles, replaceForgeText, type ForgeFile, type ForgeProposal,
 } from "@/lib/forge-project";
 import { useLang } from "@/lib/lang";
+import { closeProposal, readForge, startForge, stopForge, type ForgeRunView } from "@/lib/social/forge-runs";
 import { listForgeModels } from "@/lib/social/admin";
 import { useForgeLibrary } from "./forge-library";
 import { FORGE_IDEAS, FORGE_TASK_KEY, FORGE_TEXT } from "./forge-text";
@@ -35,7 +35,10 @@ type Snapshot = { files: ForgeFile[]; active: string; page: string };
 const WAYS: readonly Way[] = ["now", "review", "auto"];
 const WAY_KEY = "vvvion.forge.way";
 const WIDTHS = { phone: 390, tablet: 768, desktop: 1280 } as const;
-const AUTO_STEPS = 4;
+/** The server names the reason by a word when it is ours, and by a sentence when the provider said it. */
+function forgeProblem(reason: string, t: (typeof FORGE_TEXT)["ru"]): string {
+  return reason === "invalid" ? t.invalid : reason === "limit" ? t.limit : reason === "full" ? t.disk.full : reason === "time" ? t.late : reason && reason !== "error" && reason !== "missing" ? reason : t.error;
+}
 
 function restore(key: string) {
   try { return readForgeFiles(JSON.parse(sessionStorage.getItem(key) ?? "null")); } catch { return null; }
@@ -78,9 +81,9 @@ export function Forge({ owner, onClose, openId, dock }: { owner: string; onClose
   const [redo, setRedo] = useState<Snapshot[]>([]);
   const typing = useRef({ path: "", time: 0 });
   const [error, setError] = useState("");
-  const [live, setLive] = useState<{ step: number; task: string; writing: string[] } | null>(null);
   const [pageErrors, setPageErrors] = useState<string[]>([]);
-  const run = useRef<AbortController | null>(null);
+  const [run, setRun] = useState<ForgeRunView | null>(null);
+  const [starting, setStarting] = useState("");
   const [importing, setImporting] = useState(false);
   const [panel, setPanel] = useState(false);
   const [menu, setMenu] = useState(false);
@@ -101,6 +104,8 @@ export function Forge({ owner, onClose, openId, dock }: { owner: string; onClose
     setFiles(next); setActive(next[0]!.path); setSelectedPage(""); setProposal(null); setPageErrors([]);
     setSearching(false); setNaming(null); setFileName(""); setError(""); setUndo([]); setRedo([]); typing.current.path = ""; setPanel(false);
   });
+  const working = run && (run.status === "queued" || run.status === "running") ? run : null;
+  const live = working ? { task: working.task, step: Math.min(working.steps, working.step + 1), steps: working.steps, writing: working.writing } : starting ? { task: starting, step: 1, steps: 1, writing: [] as string[] } : null;
   const busy = Boolean(live);
   const locked = busy || Boolean(proposal) || importing || book.loading;
   const current = files.find((file) => file.path === active) ?? files[0]!;
@@ -117,8 +122,7 @@ export function Forge({ owner, onClose, openId, dock }: { owner: string; onClose
     opened.current = openId;
     if (openId !== book.id) void switchTo(null, openId);
   }, [openId, book.id, switchTo]);
-  useEffect(() => () => run.current?.abort(), []);
-  useEffect(() => { talkEnd.current?.scrollIntoView({ block: "end" }); }, [book.history.length, live, proposal, error, view]);
+  useEffect(() => { talkEnd.current?.scrollIntoView({ block: "end" }); }, [book.history.length, run, starting, proposal, error, view]);
 
   // Colouring a long file on every letter is slow on phones: the text itself never waits for it.
   const coloured = useDeferredValue(current);
@@ -265,81 +269,89 @@ export function Forge({ owner, onClose, openId, dock }: { owner: string; onClose
     setMenu(false);
   }
 
-  // ---- the model
+  // ---- the model: it works on the server, this page only shows how it goes
+  const project = book.id;
+  const { pull } = book;
+  const seen = useRef({ id: "", rev: -1, step: 0 });
+  const undone = useRef("");
+  const kept = useRef({ files, active: current.path, page: pagePath });
+  kept.current = { files, active: current.path, page: pagePath };
+  const follow = useCallback(async (next: ForgeRunView | null) => {
+    if (!next) { setRun(null); return; }
+    const before = seen.current;
+    if (before.id === next.id && before.rev === next.rev) return;
+    const fresh = before.id !== next.id;
+    seen.current = { id: next.id, rev: next.rev, step: next.step };
+    const over = next.status !== "queued" && next.status !== "running";
+    if (fresh || next.step !== before.step || over) {
+      const was = kept.current;
+      const files = await pull().catch(() => null);
+      if (files && JSON.stringify(files) !== JSON.stringify(was.files)) {
+        // One "undo" takes back everything a request has done, also after several steps.
+        if (undone.current !== next.id) setUndo((history) => [...history.slice(-39), was]);
+        undone.current = next.id;
+        setRedo([]);
+        typing.current.path = "";
+        setFiles(files);
+        if (forgePage(files) && (next.step > 0 || over) && next.way !== "review") setView((now) => (now === "talk" ? "preview" : now));
+      }
+    }
+    setRun(next);
+    if (over) {
+      setProposal(next.proposal);
+      if (next.proposal) setView("talk");
+      if (next.status === "done" && next.pending && !fresh) setTask((now) => now || next.pending);
+      if (next.status === "failed" && !fresh) { setError(forgeProblem(next.error, t)); setView("talk"); refresh(); }
+      else if (next.status === "failed" && Date.now() - next.at < 6 * 60 * 60_000 && !next.step) { setError(forgeProblem(next.error, t)); setTask((now) => now || next.task); }
+    }
+  }, [pull, refresh, t]);
+  // A project opened again, on any device, finds its work where it is now.
+  useEffect(() => {
+    if (!project) { setRun(null); return; }
+    let gone = false;
+    let timer = 0;
+    const look = async () => {
+      window.clearTimeout(timer);
+      if (gone || document.hidden) return;
+      const next = await readForge({ data: { project } }).catch(() => undefined);
+      if (gone) return;
+      if (next !== undefined) await follow(next);
+      const live = next === undefined || next?.status === "running" || next?.status === "queued";
+      if (!gone && live) timer = window.setTimeout(() => void look(), next === undefined ? 4_000 : 1_400);
+    };
+    const back = () => { if (!document.hidden) void look(); };
+    void look();
+    document.addEventListener("visibilitychange", back);
+    window.addEventListener("online", back);
+    return () => { gone = true; window.clearTimeout(timer); document.removeEventListener("visibilitychange", back); window.removeEventListener("online", back); };
+  }, [project, follow, run?.id]);
+
   async function ask(request: string, mode: Way = way) {
     const wanted = request.trim();
-    if (!model || !wanted || locked || run.current) return;
-    let project = files;
-    let pending = "";
-    const turns = book.history.slice(-4);
-    const limit = mode === "auto" ? AUTO_STEPS : 1;
-    const controller = new AbortController();
-    run.current = controller;
+    if (!model || !wanted || locked) return;
     setError("");
     setTask("");
-    setView((now) => now === "talk" || now === "preview" ? now : "talk");
-    let failure = "";
-    let done = false;
+    setStarting(wanted);
+    setView((now) => (now === "talk" || now === "preview" ? now : "talk"));
     try {
-      for (let index = 0; index < limit; index++) {
-        if (controller.signal.aborted) return;
-        setLive({ step: index + 1, task: wanted, writing: [] });
-        let buffer = "";
-        let seen = 0;
-        const context = JSON.stringify({ active: current.path, mode: mode === "auto" ? "Auto" : "Review", step: index + 1, remaining: limit - index - 1, pending,
-          recent: turns.slice(-4).map((turn) => [turn.task.slice(0, 200), turn.summary.slice(0, 260)]) });
-        let content = JSON.stringify({ task: wanted, project, context });
-        if (content.length > MAX_FORGE_SNAPSHOT) content = JSON.stringify({ task: wanted, project });
-        if (content.length > MAX_FORGE_SNAPSHOT) throw new Error(t.limit);
-        await streamChat({
-          scope: "forge", kind: "builtin", baseUrl: "", apiKey: "", extraHeaders: [], chatPath: "",
-          model, messages: [{ role: "user", content }], systemPrompt: "", temperature: 0, maxTokens: null,
-        }, {
-          signal: controller.signal,
-          onDelta: (delta) => {
-            buffer += delta;
-            if (buffer.length > 260_000) { failure = t.invalid; controller.abort(); return; }
-            if (!delta.includes("\"") && buffer.length - seen < 400) return;
-            seen = buffer.length;
-            const writing = forgeWriting(buffer);
-            setLive((now) => now && now.writing.length !== writing.length ? { ...now, writing } : now);
-          },
-          onUsage: () => {},
-          onError: (message) => { failure = message || t.error; },
-        });
-        if (failure) throw new Error(failure);
-        if (controller.signal.aborted) return;
-        const suggested = parseForgeProposal(buffer);
-        if (!suggested) throw new Error(t.invalid);
-        const merged = suggested.files.length ? mergeForgeFiles(project, suggested.files) : project;
-        if (!merged) throw new Error(t.limit);
-        const turn = { task: index ? pending : wanted, summary: suggested.summary };
-        turns.push(turn);
-        if (index === 0 && book.name === "Forge") book.setName(wanted.slice(0, 42));
-        book.setHistory((old) => [...old.slice(-19), turn]);
-        done = true;
-        if (mode === "review" && suggested.files.length) { setProposal(suggested); break; }
-        if (JSON.stringify(merged) === JSON.stringify(project)) break;
-        if (index === 0) checkpoint();
-        project = merged;
-        setFiles(project);
-        if (forgePage(project)) setView("preview");
-        if (!suggested.next || suggested.next === pending) break;
-        pending = suggested.next;
-        if (index === limit - 1) setTask(pending);
-      }
+      const id = await book.settle();
+      if (!id) throw new Error(t.disk.error);
+      const next = await startForge({ data: { project: id, task: wanted, model, way: mode, lang, active: current.path } });
+      seen.current = { id: next.id, rev: next.rev, step: 0 };
+      setProposal(null);
+      setRun(next);
     } catch (caught) {
-      if (!controller.signal.aborted || failure) {
-        setError(failure || (caught instanceof Error ? caught.message : t.error));
-        setView("talk");
-        // Access may end while the workspace is already open.
-        refresh();
-      }
-    } finally {
-      if (run.current === controller) { run.current = null; setLive(null); }
-      // Stopped or failed before the first answer: the words are not lost.
-      if (!done && mode === way) setTask((now) => now || wanted);
-    }
+      setError(caught instanceof Error && caught.message ? caught.message : t.error);
+      setTask((now) => now || wanted);
+      setView("talk");
+      refresh();
+    } finally { setStarting(""); }
+  }
+  function stopRun() {
+    if (!run) return;
+    const { task: words, step } = run;
+    void stopForge({ data: { project: run.project } }).then(() => readForge({ data: { project: run.project } })).then(follow).catch(() => setError(t.error));
+    if (!step) setTask((now) => now || words);
   }
   function apply(path?: string) {
     if (!proposal) return;
@@ -353,10 +365,11 @@ export function Forge({ owner, onClose, openId, dock }: { owner: string; onClose
   function discard(path?: string, next: View = "talk") {
     const remaining = path ? proposal?.files.filter((file) => file.path !== path) : undefined;
     setProposal(remaining?.length && proposal ? { ...proposal, files: remaining } : null);
+    // Answered here: it does not come back on another device.
+    if (!remaining?.length && run?.proposal) { setRun({ ...run, proposal: null }); void closeProposal({ data: { id: run.id } }).catch(() => undefined); }
     if (!remaining?.length) setView(next);
   }
   function closeStudio() {
-    run.current?.abort();
     void book.flush();
     onClose();
   }
@@ -404,7 +417,7 @@ export function Forge({ owner, onClose, openId, dock }: { owner: string; onClose
               <button type="button" disabled={!page} onClick={downloadPage}><Download aria-hidden />{t.saveHtml}</button>
               <button type="button" onClick={downloadZip}><Download aria-hidden />{t.saveZip}</button>
               <button type="button" disabled={locked} onClick={() => importRef.current?.click()}><Upload aria-hidden />{t.import}</button>
-              <a href={`/artifacts${lang === "ru" ? "" : `?lang=${lang}`}`}><Shapes aria-hidden />{t.artifacts}</a>
+              <a href={`/projects${lang === "ru" ? "" : `?lang=${lang}`}`}><Shapes aria-hidden />{t.artifacts}</a>
               <p>{t.kept}</p>
             </div>
           </> : null}
@@ -457,7 +470,7 @@ export function Forge({ owner, onClose, openId, dock }: { owner: string; onClose
             {live ? (
               <div className="fg-turn" role="status">
                 <p className="fg-said">{live.task}</p>
-                <div className="fg-live"><Spinner /><div><strong>{live.writing.length ? t.writing : t.thinking}{way === "auto" ? ` ${live.step}/${AUTO_STEPS}` : ""}</strong>{live.writing.map((path) => <code key={path}>{path}</code>)}</div></div>
+                <div className="fg-live"><Spinner /><div><strong>{live.writing.length ? t.writing : t.thinking}{live.steps > 1 ? ` ${live.step}/${live.steps}` : ""}</strong><span>{t.away}</span>{live.writing.map((path) => <code key={path}>{path}</code>)}</div></div>
               </div>
             ) : null}
             {proposal ? (
@@ -583,7 +596,7 @@ export function Forge({ owner, onClose, openId, dock }: { owner: string; onClose
                   {WAYS.map((item) => <option key={item} value={item}>{t.ways[item].name}</option>)}
                 </select>
                 {busy
-                  ? <button type="button" className="press fg-send" aria-label={t.stop} onClick={() => run.current?.abort()}><Square aria-hidden /></button>
+                  ? <button type="button" className="press fg-send" aria-label={t.stop} disabled={!run} onClick={stopRun}><Square aria-hidden /></button>
                   : <button type="submit" className="press fg-send" aria-label={t.send} disabled={locked || !task.trim() || !model}><ArrowUp aria-hidden /></button>}
               </div>
             </form>

@@ -1,5 +1,7 @@
 export type ForgeFile = { path: string; content: string };
 export type ForgeProposal = { summary: string; files: ForgeFile[]; next?: string };
+/** How many requests in a row "until ready" may take. */
+export const FORGE_STEPS = 6;
 export const MAX_FORGE_FILES = 20;
 export const MAX_FORGE_FILE = 24_000;
 export const MAX_FORGE_PROJECT = 60_000;
