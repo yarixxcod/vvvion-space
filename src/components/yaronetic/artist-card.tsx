@@ -120,7 +120,7 @@ export function ArtistSheet({ name, onClose }: { name: string; onClose: () => vo
             {row?.photo ? <img src={row.photo} alt="" decoding="async" onError={(event) => event.currentTarget.remove()} /> : null}</span>
           <div className="mz-who">
             <h2>{row?.title || name}</h2>
-            {facts.length ? <p className="mz-facts">{facts.map((fact, at) => <span key={fact}>{at ? <i aria-hidden>•</i> : null}{fact}</span>)}</p> : null}
+            {facts.length ? <p className="mz-facts">{facts.map((fact, at) => <span key={fact}>{fact}{at < facts.length - 1 ? <i aria-hidden>•</i> : null}</span>)}</p> : null}
             {row?.genres.length ? <ul className="mz-genres">{row.genres.slice(0, 3).map((genre) => <li key={genre}>{genre}</li>)}</ul> : null}
           </div>
         </div>

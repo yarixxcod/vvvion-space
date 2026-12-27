@@ -9,9 +9,9 @@
 .mz-photo img { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; object-fit: cover; object-position: 50% 22%; animation: mz-in .35s ease-out; }
 .mz-who { flex: 1; min-inline-size: 0; }
 .mz-who h2 { margin: 0; font-size: clamp(1.5rem, 6.4vw, 2rem); font-weight: 700; line-height: 1.12; letter-spacing: -.015em; overflow-wrap: anywhere; }
-.mz-facts { display: flex; flex-wrap: wrap; margin: .4rem 0 0; color: var(--muted); font-size: .9rem; line-height: 1.4; font-variant-numeric: tabular-nums; }
+.mz-facts { display: flex; flex-wrap: wrap; margin: .4rem 0 0; color: var(--muted); font-size: .86rem; line-height: 1.4; font-variant-numeric: tabular-nums; }
 .mz-facts span { white-space: nowrap; }
-.mz-facts i { margin-inline: .4rem; font-style: normal; }
+.mz-facts i { margin-inline: .35rem; font-style: normal; }
 .mz-genres { display: flex; flex-wrap: wrap; gap: .45rem; margin: .7rem 0 0; padding: 0; list-style: none; }
 .mz-genres li { padding: .35rem .85rem; border-radius: 99px; background: var(--subtle); font-size: .85rem; line-height: 1.2; }
 .mz-play { display: flex; gap: .75rem; margin-block-start: 1.6rem; }
