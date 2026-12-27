@@ -151,7 +151,7 @@ export async function artistFacts(name: string): Promise<Known | null> {
   const facts = await gatherArtist(name, askEverywhere);
   const next = { title: facts?.title ?? name.slice(0, 120), about: facts?.about ?? "", url: facts?.url ?? "", image: facts?.image ?? "", genres: facts?.genres ?? [], found: Boolean(facts), fans: facts?.fans ?? 0, albums: facts?.albums ?? 0 };
   await sql`insert into music_artists (key, name, title, about, url, image, genres, found, fans, albums, spare, checked_at)
-    values (${key}, ${name.slice(0, 120)}, ${next.title}, ${next.about}, ${next.url}, ${next.image}, ${JSON.stringify(next.genres)}::jsonb, ${next.found}, ${next.fans}, ${next.albums}, ${JSON.stringify(facts?.spare ?? [])}::jsonb, now() - case when ${facts?.partial === true} then interval '156 hours' else interval '0 hours' end)
+    values (${key}, ${name.slice(0, 120)}, ${next.title}, ${next.about}, ${next.url}, ${next.image}, ${JSON.stringify(next.genres)}::jsonb, ${next.found}, ${next.fans}, ${next.albums}, ${JSON.stringify(facts?.spare ?? [])}::jsonb, now() - ${facts?.partial ? 156 : 0}::int * interval '1 hour')
     on conflict (key) do update set title = excluded.title, about = case when excluded.about = '' then music_artists.about else excluded.about end, url = case when excluded.url = '' then music_artists.url else excluded.url end, image = case when excluded.image = '' then music_artists.image else excluded.image end,
       genres = excluded.genres, found = excluded.found or music_artists.found, fans = excluded.fans, albums = excluded.albums, spare = excluded.spare, checked_at = excluded.checked_at, photo_at = case when music_artists.photo = '' then null else music_artists.photo_at end where not music_artists.own`;
   return next;
