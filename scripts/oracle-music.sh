@@ -4,8 +4,8 @@ set -Eeuo pipefail
 [[ $EUID == 0 && $(hostname -s) == vvvion-amd-micro && $(uname -m) == x86_64 && $# == 0 ]] ||
   { echo 'Запусти на VPS сайта от root, без аргументов.'; exit 1; }
 umask 077
-expected_release=a2de9daed187218c3e93f2636b9fccd473162fe7
-remote=ghcr.io/yarixxcod/vvvion-web@sha256:e4c887802893fa71c64a709217a8ef9a9109b9f4efe1c044736bf66a3437579a
+expected_release=ddf3b7199eca3d3dc4e78e9a2a877ae63a273e25
+remote=ghcr.io/yarixxcod/vvvion-web@sha256:66dd1278e3c738bc26f1f169163425fa7b8f18f9d3c45364aba5fd34db0c365c
 # Releases this one was built on top of. Anything else is newer or unknown and is never overwritten.
 known=(
   040f6954ca0ed4439255776137283bb56e46b403
@@ -33,6 +33,7 @@ known=(
   3c188096948460bf876296d8c08750e4ba6f176b
   7a246491a4d03a7c35a0947d49ad1bd90a20cba9
   a1119cfe7c52ebbd5806395caad70948c40a3414
+  a2de9daed187218c3e93f2636b9fccd473162fe7
 )
 live_ref() {
   curl --noproxy '*' -fsS --max-time 15 --resolve vvvion.space:443:127.0.0.1 https://vvvion.space/api/health |
@@ -380,10 +381,10 @@ if bash "$w/src/scripts/vps-mobile-backend-caddy.sh" "$sha"; then
   account=$(api https://backend.vvvion.space/api/mobile/v1/account)
   calls=$(api https://backend.vvvion.space/api/mobile/v1/calls)
   fresh=""
-  for path in music support notices; do fresh+="$(api "https://backend.vvvion.space/api/mobile/v1/$path") "; done
+  for path in music support notices storage; do fresh+="$(api "https://backend.vvvion.space/api/mobile/v1/$path") "; done
   login=$(api https://backend.vvvion.space/api/mobile/v1/login)
-  if [[ "$rooms $chats $options $stories $story $wall $account $calls $fresh$login" == '401 401 401 401 401 401 401 401 401 401 401 200' ]]; then mobile_ok=1; echo 'VVVION_APP_CHATS_OK'; else
-    echo "Чаты приложения ответили $rooms, $chats, $options, $stories, $story, $wall, $account, $calls, музыка, поддержка, уведомления: $fresh и $login вместо 401 (последнее 200). Пришли эту строку."
+  if [[ "$rooms $chats $options $stories $story $wall $account $calls $fresh$login" == '401 401 401 401 401 401 401 401 401 401 401 401 200' ]]; then mobile_ok=1; echo 'VVVION_APP_CHATS_OK'; else
+    echo "Чаты приложения ответили $rooms, $chats, $options, $stories, $story, $wall, $account, $calls, музыка, поддержка, уведомления, хранилище: $fresh и $login вместо 401 (последнее 200). Пришли эту строку."
   fi
 else
   echo 'Сайт обновлён, но адрес приложения остался прежним. Пришли вывод выше.'
