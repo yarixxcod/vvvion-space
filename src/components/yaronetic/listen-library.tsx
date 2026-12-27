@@ -50,6 +50,8 @@ export function ListenLibrary({ deck, source, rev = 0, onReady }: { deck: Deck; 
   const gone = useRef(false);
 
   const site = source === "site";
+  const faceless = useRef(false);
+  faceless.current = Boolean(data?.artists.some((row) => !row.image));
   const ready = useRef(onReady);
   ready.current = onReady;
   const songsOf = useCallback((pick: Record<string, string>) => site ? musicCatalogSongs({ data: pick }) : musicLibrarySongs({ data: pick }), [site]);
@@ -63,7 +65,11 @@ export function ListenLibrary({ deck, source, rev = 0, onReady }: { deck: Deck; 
     gone.current = false;
     void (async () => {
       await load();
-      if (site) return;
+      if (site) {
+        // Cards of new musicians are made on the server meanwhile.
+        for (const pause of [4_000, 8_000, 15_000]) { if (gone.current || !faceless.current) return; await new Promise((done) => setTimeout(done, pause)); if (gone.current) return; await load(); }
+        return;
+      }
       // A few files at a time: the page stays quick and shows what is ready.
       for (let step = 0; step < 400 && !gone.current; step += 1) {
         const now = await scanMusic().catch(() => null);
@@ -122,8 +128,8 @@ export function ListenLibrary({ deck, source, rev = 0, onReady }: { deck: Deck; 
     {data.fresh?.length ? <><h4>{tx({ ru: "Новое", en: "New", kk: "Жаңа" })}</h4>
       <div className="ls-list">{data.fresh.slice(0, 6).map((song, at) => <SongRow key={song.src} song={song} onPlay={() => play(data.fresh!, at)} />)}</div></> : null}
     {data.artists.length ? <><h4>{tx({ ru: "Исполнители", en: "Artists", kk: "Орындаушылар" })}</h4>
-      <div className="ls-row ls-people" data-no-swipe>{data.artists.map((row) => <button key={row.key} type="button" className="press ls-card" onClick={() => setArtist(row.name)}>
-        <span className="ls-art"><UserRound aria-hidden />{row.image ? <img src={row.image} alt="" loading="lazy" decoding="async" onError={(event) => event.currentTarget.remove()} /> : null}</span><b>{row.name}</b><small>{tx({ ru: `Треков: ${row.count}`, en: `Tracks: ${row.count}`, kk: `Трек: ${row.count}` })}</small></button>)}</div></> : null}
+      <div className="ls-row ls-people" data-no-swipe>{data.artists.map((row) => <button key={row.key} type="button" className="press ls-face" onClick={() => setArtist(row.name)}>
+        <span className="ls-art"><UserRound aria-hidden />{row.image ? <img src={row.image} alt="" loading="lazy" decoding="async" onError={(event) => event.currentTarget.remove()} /> : null}</span><b>{row.name}</b>{row.about || row.genres.length ? <span className="ls-about">{row.about || row.genres.join(", ")}</span> : null}<small>{tx({ ru: `Треков: ${row.count}`, en: `Tracks: ${row.count}`, kk: `Трек: ${row.count}` })}</small></button>)}</div></> : null}
     {data.mixes.length > 1 ? <><h4>{tx({ ru: "Собрано по жанрам", en: "Made by genre", kk: "Жанр бойынша" })}</h4>
       <div className="ls-genres">{data.mixes.filter((mix) => mix.id !== "day").map((mix) => <button key={mix.id} type="button" className="press" onClick={() => void start(mix.id, { mix: mix.id })}>{busy === mix.id ? <Spinner /> : <Play aria-hidden />}<b>{mix.name}</b><small>{mix.count}</small></button>)}</div></> : null}
     {data.albums.length ? <><h4>{tx({ ru: "Альбомы", en: "Albums", kk: "Альбомдар" })}</h4>

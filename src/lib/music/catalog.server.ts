@@ -39,8 +39,17 @@ async function listsOf(): Promise<CatalogList[]> {
   return rows.map(({ has, rev, ...row }) => ({ ...row, cover: listCover(row.id, rev, has) }));
 }
 
+let meeting: Promise<unknown> | null = null, metAt = 0;
+/** New musicians get their cards behind the scenes; nobody waits for the open catalogues. */
+function meetSoon(tracks: readonly LibraryTrack[]) {
+  if (meeting || !tracks.length || Date.now() - metAt < 60_000) return;
+  metAt = Date.now();
+  meeting = (async () => { for (let step = 0; step < 15; step += 1) if (!await meetArtists(tracks, Date.now() + 9_000)) return; })().catch(() => undefined).finally(() => { meeting = null; });
+}
+
 export async function catalogOf(): Promise<Catalog> {
   const tracks = await tracksOf();
+  meetSoon(tracks);
   const [known, lists] = await Promise.all([knownOf(tracks), listsOf()]);
   return { ...buildLibrary(tracks, known), lists, fresh: tracks.slice(0, 12).map(songOf) };
 }
@@ -149,7 +158,7 @@ export async function putInList(list: unknown, ids: string[]) {
 }
 export async function takeFromList(list: unknown, ids: string[]) { const sql = await getSql(); await sql`delete from music_catalog_items where list_id = ${listIdOf(list)}::uuid and entry_id = any(${ids}::text[])`; }
 
-/** A card of a musician written by hand. It wins over Wikipedia and serves everyone. */
+/** A card of a musician written by hand. It wins over the open catalogues and serves everyone. */
 export async function saveArtist(input: Record<string, unknown>): Promise<string> {
   const title = clip(input.title, 120);
   const key = artistKey(clip(input.key, 120) || title);
@@ -169,7 +178,7 @@ export async function saveArtist(input: Record<string, unknown>): Promise<string
       photo_at = case when ${photo === null} then music_artists.photo_at else now() end`;
   return key;
 }
-/** Back to what Wikipedia says. */
+/** Back to what the open catalogues say. */
 export async function resetArtist(value: unknown) {
   const key = artistKey(clip(value, 120));
   const sql = await getSql();

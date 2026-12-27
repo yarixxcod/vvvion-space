@@ -1,0 +1,31 @@
+/* The card of a musician: a large portrait, then who it is and what to play. */
+.ac-card { inline-size: 100%; max-inline-size: 28rem; max-block-size: min(46rem, calc(100dvh - 1rem)); overflow: hidden auto; padding: 0; }
+.ac-hero { position: relative; display: grid; place-items: center; aspect-ratio: 1 / .92; max-block-size: 60dvh; inline-size: 100%; overflow: hidden; background: linear-gradient(145deg, color-mix(in oklab, var(--accent) 45%, var(--elev)), color-mix(in oklab, var(--ok) 26%, var(--elev))); }
+.ac-hero img { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; object-fit: cover; object-position: 50% 22%; animation: ac-in .45s ease-out; }
+.ac-hero::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to top, var(--elev) 0%, color-mix(in oklab, var(--elev) 55%, transparent) 26%, transparent 58%); }
+.ac-letter { font-size: 7rem; font-weight: 700; line-height: 1; color: rgb(255 255 255 / .34); }
+.ac-close { position: absolute; z-index: 2; inset-block-start: .75rem; inset-inline-start: .75rem; }
+.ac-name { position: absolute; z-index: 2; inset-inline: 1.1rem; inset-block-end: .4rem; }
+.ac-name h2 { margin: 0; font-size: clamp(1.9rem, 9vw, 2.6rem); font-weight: 700; line-height: 1.05; letter-spacing: -.02em; overflow-wrap: anywhere; }
+.ac-name p { margin: .35rem 0 0; color: var(--muted); font-size: .95rem; }
+.ac-body { padding: .5rem 1.1rem 1.5rem; }
+.ac-facts { display: flex; flex-wrap: wrap; gap: .15rem 1.1rem; margin: 0; font-size: .95rem; font-variant-numeric: tabular-nums; }
+.ac-play { display: flex; gap: .6rem; margin-block-start: .9rem; }
+.ac-play button { display: inline-flex; flex: 1; align-items: center; justify-content: center; gap: .5rem; min-block-size: 3rem; border-radius: 1rem; background: var(--subtle); font-weight: 600; }
+.ac-play button:first-child { background: var(--accent); color: var(--accent-fg); }
+.ac-play svg { inline-size: 1.1rem; block-size: 1.1rem; }
+.ac-body section { margin-block-start: 1.4rem; }
+.ac-body h3 { margin: 0 0 .4rem; font-size: 1.1rem; font-weight: 600; }
+.ac-about { margin: 0; color: var(--muted); line-height: 1.55; }
+.ac-about[data-long] { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 5; line-clamp: 5; }
+.ac-about a { color: var(--accent); text-decoration: underline; }
+.ac-more { display: flex; gap: 1.25rem; margin: 0; }
+.ac-more > * { min-block-size: 2.75rem; display: inline-flex; align-items: center; color: var(--accent); font-weight: 500; }
+.ac-songs { margin: 0 -.5rem; padding: 0; list-style: none; }
+.ac-songs button { display: flex; align-items: center; gap: .9rem; inline-size: 100%; min-block-size: 3.1rem; padding-inline: .5rem; border-radius: .9rem; text-align: start; }
+.ac-songs button:hover { background: var(--subtle); }
+.ac-songs span { flex: none; inline-size: 1.4rem; color: var(--faint); font-variant-numeric: tabular-nums; text-align: center; }
+.ac-songs b { flex: 1; min-inline-size: 0; overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.ac-songs svg { flex: none; inline-size: 1rem; block-size: 1rem; color: var(--muted); }
+@keyframes ac-in { from { opacity: 0; scale: 1.05; } }
+@media (prefers-reduced-motion: reduce) { .ac-hero img { animation: none; } }

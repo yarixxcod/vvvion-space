@@ -31,7 +31,7 @@ export function photoAddresses(image: string): string[] {
   const thumb = /^(https:\/\/upload\.wikimedia\.org\/wikipedia\/[\w-]+)\/thumb\/(.+)\/(\d+)px-([^/]+)$/.exec(image.split("?")[0]!);
   if (thumb) return [500, 330, 250].map((width) => `${thumb[1]}/thumb/${thumb[2]}/${width}px-${thumb[4]}`).concat(`${thumb[1]}/${thumb[2]}`);
   if (/^https:\/\/commons\.wikimedia\.org\/wiki\/Special:FilePath\//.test(image)) return [image, image.replace("width=500", "width=330")];
-  return /^https:\/\/upload\.wikimedia\.org\//.test(image) ? [image] : [];
+  return /^https:\/\/(?:upload\.wikimedia\.org|[\w.-]+\.dzcdn\.net|api\.deezer\.com|(?:[\w-]+\.)?theaudiodb\.com)\//.test(image) ? [image] : [];
 }
 const short = (text: string) => {
   const clean = text.replace(/\s*\([^()]*(?:англ\.|род\.|born|наст\.)[^()]*\)/g, "").replace(/\s+/g, " ").trim();

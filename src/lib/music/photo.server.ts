@@ -1,9 +1,9 @@
 import { getSql } from "@/lib/db";
 import { publicFetch } from "@/lib/security/net-guard";
+import { PHOTO_HOSTS } from "./sources";
 import { photoAddresses, WIKI_AGENT } from "./wiki";
 
 const LIMIT = 1_500_000, AGAIN = "30 minutes";
-const HOSTS = ["upload.wikimedia.org", "commons.wikimedia.org"];
 const pending = new Map<string, Promise<Picture | null>>();
 type Picture = { bytes: Uint8Array; type: string };
 
@@ -26,7 +26,7 @@ export function chosenPicture(value: unknown): string {
 }
 
 async function take(address: string): Promise<Picture | null> {
-  const res = await publicFetch(address, { signal: AbortSignal.timeout(9_000), headers: { accept: "image/jpeg,image/png,image/webp", "user-agent": WIKI_AGENT } }, { hops: 3, allowHosts: HOSTS, timeoutMs: 9_000 });
+  const res = await publicFetch(address, { signal: AbortSignal.timeout(9_000), headers: { accept: "image/jpeg,image/png,image/webp", "user-agent": WIKI_AGENT } }, { hops: 3, allowHosts: PHOTO_HOSTS, timeoutMs: 9_000 });
   if (!res.ok || !res.body || Number(res.headers.get("content-length") ?? 0) > LIMIT) { await res.body?.cancel().catch(() => undefined); return null; }
   const chunks: Uint8Array[] = [];
   let size = 0;
@@ -39,11 +39,11 @@ async function take(address: string): Promise<Picture | null> {
   return type ? { bytes, type } : null;
 }
 
-/** Kept in our table after the first look. A refusal of Wikimedia is not asked about again for half an hour. */
+/** Kept in our table after the first look. When no address opens, nobody is asked again for half an hour. */
 export async function artistPhoto(key: string): Promise<Picture | null> {
   const sql = await getSql();
-  const [row] = await sql<{ photo: string; photo_type: string; image: string; rest: boolean }>`
-    select photo, photo_type, image, coalesce(photo_at > now() - ${AGAIN}::interval, false) as rest from music_artists where key = ${key}`;
+  const [row] = await sql<{ photo: string; photo_type: string; image: string; spare: string[]; rest: boolean }>`
+    select photo, photo_type, image, spare, coalesce(photo_at > now() - ${AGAIN}::interval, false) as rest from music_artists where key = ${key}`;
   if (row?.photo) return { bytes: Buffer.from(row.photo, "base64"), type: row.photo_type || "image/jpeg" };
   if (!row?.image || row.rest) return null;
   const running = pending.get(key);
@@ -51,7 +51,7 @@ export async function artistPhoto(key: string): Promise<Picture | null> {
   if (pending.size >= 12) return null;
   const job = (async () => {
     let found: Picture | null = null;
-    for (const address of photoAddresses(row.image)) { found = await take(address).catch(() => null); if (found) break; }
+    for (const address of [row.image, ...(Array.isArray(row.spare) ? row.spare : [])].flatMap(photoAddresses).slice(0, 9)) { found = await take(address).catch(() => null); if (found) break; }
     const text = found ? Buffer.from(found.bytes).toString("base64") : "";
     await sql`update music_artists set photo = ${text}, photo_type = ${found?.type ?? ""}, photo_at = now() where key = ${key} and photo = ''`;
     if (!found) console.warn("[music] no photo", key.slice(0, 60));

@@ -4,11 +4,12 @@ import { splitArtists } from "./artists";
 import { buildLibrary, named, pickSongs, type KnownArtist, type Library, type LibraryPick, type LibraryTrack } from "./library-core";
 import type { ListSong } from "./list-core";
 import { audioStart, isMusicFile, readTags, readTailTags, type MusicTags } from "./tags";
-import { artistPhotoPath } from "./photo.server";
-import { artistKey, askWiki, findArtist, type ArtistFacts } from "./wiki";
+import { artistPhoto, artistPhotoPath } from "./photo.server";
+import { askEverywhere, gatherArtist } from "./sources";
+import { artistKey, type ArtistFacts } from "./wiki";
 
 /** One visit reads a few files and asks about a few musicians: the page calls again while something is left. */
-const FILES = 10, ASKED = 4, BUDGET_MS = 6_000, HEAD = 196_608, MAX = 5_000;
+const FILES = 10, ASKED = 8, AT_ONCE = 4, BUDGET_MS = 8_000, HEAD = 196_608, MAX = 5_000;
 const busy = new Set<string>();
 
 export type Found = { id: string; src: string; name: string; mime: string; bytes: number };
@@ -66,21 +67,26 @@ export async function knownOf(tracks: readonly LibraryTrack[]): Promise<KnownArt
   const keys = [...new Set(tracks.flatMap((track) => splitArtists(track.artist).map(artistKey)))].filter(Boolean);
   if (!keys.length) return [];
   const sql = await getSql();
-  const rows = await sql<KnownArtist & { photo: boolean; at: string }>`select key, title, image, genres, found, photo <> '' as photo, coalesce(extract(epoch from photo_at), 0)::bigint::text as at from music_artists where key = any(${keys}::text[])`;
+  const rows = await sql<KnownArtist & { photo: boolean; at: string }>`select key, title, image, genres, found, left(about, 180) as about, photo <> '' as photo, coalesce(extract(epoch from photo_at), 0)::bigint::text as at from music_artists where key = any(${keys}::text[])`;
   return rows.map(({ photo, at, ...row }) => ({ ...row, found: row.found, image: photo || row.image ? artistPhotoPath(row.key, photo ? at : "") : "" }));
 }
-/** Musicians nobody has asked Wikipedia about, or asked long ago and found no face. The most frequent first. */
+/** Musicians nobody has asked about, or asked long ago and found no face. The most frequent first, a few at a time, each with the photo. */
 export async function meetArtists(tracks: readonly LibraryTrack[], until: number): Promise<number> {
   const count = new Map<string, { name: string; n: number }>();
   for (const track of tracks) for (const name of splitArtists(track.artist)) { const key = artistKey(name); if (key) count.set(key, { name: count.get(key)?.name ?? name, n: (count.get(key)?.n ?? 0) + 1 }); }
   if (!count.size) return 0;
   const sql = await getSql();
-  const settled = await sql<{ key: string }>`select key from music_artists where key = any(${[...count.keys()]}::text[]) and (own or image <> '' or checked_at > now() - interval '30 days')`;
+  const settled = await sql<{ key: string }>`select key from music_artists where key = any(${[...count.keys()]}::text[]) and (own or photo <> '' or checked_at > now() - interval '7 days')`;
   for (const row of settled) count.delete(row.key);
   const asked = [...count].sort((a, b) => b[1].n - a[1].n);
   let done = 0;
-  for (const [, { name }] of asked.slice(0, ASKED)) { if (Date.now() > until || !(await artistFacts(name).then(() => true, () => false))) break; done += 1; }
-  // When Wikipedia is silent the music is ready anyway; the next visit asks again.
+  for (let from = 0; from < Math.min(ASKED, asked.length) && Date.now() < until; from += AT_ONCE) {
+    const met = await Promise.all(asked.slice(from, Math.min(ASKED, from + AT_ONCE)).map(([key, { name }]) =>
+      artistFacts(name).then(async (facts) => { if (facts?.image) await artistPhoto(key).catch(() => null); return true; }, () => false)));
+    done += met.filter(Boolean).length;
+    if (!met.some(Boolean)) break;
+  }
+  // When nobody answers the music is ready anyway; the next visit asks again.
   return done ? Math.max(0, asked.length - done) : 0;
 }
 
@@ -134,28 +140,30 @@ export async function librarySongs(userId: string, pick: LibraryPick): Promise<L
   return pickSongs(tracks, await knownOf(tracks), pick, new Set(liked.map((row) => row.src)), day).slice(0, 1_000).map(({ src, file, title, artist }) => ({ src, file, title, artist }));
 }
 
-/** From the table, or from Wikipedia once. Missing names are asked again in a month. */
-export async function artistFacts(name: string): Promise<(ArtistFacts & { found: boolean }) | null> {
+type Known = ArtistFacts & { found: boolean; fans: number; albums: number };
+/** From the table, or from the open catalogues once. Missing names are asked again in a week. */
+export async function artistFacts(name: string): Promise<Known | null> {
   const key = artistKey(name);
   if (!key) return null;
   const sql = await getSql();
-  const [row] = await sql<ArtistFacts & { found: boolean }>`select title, about, url, image, genres, found from music_artists where key = ${key} and (own or image <> '' or checked_at > now() - interval '30 days')`;
+  const [row] = await sql<Known>`select title, about, url, image, genres, found, fans, albums from music_artists where key = ${key} and (own or photo <> '' or checked_at > now() - interval '7 days')`;
   if (row) return row;
-  const facts = await findArtist(name, askWiki);
-  const next = { title: facts?.title ?? name.slice(0, 120), about: facts?.about ?? "", url: facts?.url ?? "", image: facts?.image ?? "", genres: facts?.genres ?? [], found: Boolean(facts) };
-  await sql`insert into music_artists (key, name, title, about, url, image, genres, found)
-    values (${key}, ${name.slice(0, 120)}, ${next.title}, ${next.about}, ${next.url}, ${next.image}, ${JSON.stringify(next.genres)}::jsonb, ${next.found})
-    on conflict (key) do update set title = excluded.title, about = excluded.about, url = excluded.url, image = excluded.image, genres = excluded.genres, found = excluded.found, checked_at = now() where not music_artists.own`;
+  const facts = await gatherArtist(name, askEverywhere);
+  const next = { title: facts?.title ?? name.slice(0, 120), about: facts?.about ?? "", url: facts?.url ?? "", image: facts?.image ?? "", genres: facts?.genres ?? [], found: Boolean(facts), fans: facts?.fans ?? 0, albums: facts?.albums ?? 0 };
+  await sql`insert into music_artists (key, name, title, about, url, image, genres, found, fans, albums, spare)
+    values (${key}, ${name.slice(0, 120)}, ${next.title}, ${next.about}, ${next.url}, ${next.image}, ${JSON.stringify(next.genres)}::jsonb, ${next.found}, ${next.fans}, ${next.albums}, ${JSON.stringify(facts?.spare ?? [])}::jsonb)
+    on conflict (key) do update set title = excluded.title, about = excluded.about, url = excluded.url, image = excluded.image, genres = excluded.genres, found = excluded.found, fans = excluded.fans, albums = excluded.albums, spare = excluded.spare, checked_at = now(), photo_at = case when music_artists.photo = '' then null else music_artists.photo_at end where not music_artists.own`;
   return next;
 }
 
-/** A card of a musician with the songs of VVVion and those the person has. */
+/** A card of a musician with the songs of VVVion and those the person has. The photo is taken before the answer, so the card opens whole. */
 export async function artistOf(userId: string, name: string) {
   const key = artistKey(name);
   const { catalogSongs } = await import("./catalog.server");
   const [facts, mine, ours] = await Promise.all([artistFacts(name).catch(() => null), librarySongs(userId, { artist: key }), catalogSongs({ artist: key }).catch(() => [])]);
   const sql = await getSql();
-  const [face] = facts?.image ? await sql<{ at: string }>`select case when photo <> '' then extract(epoch from photo_at)::bigint::text else '' end as at from music_artists where key = ${key}` : [];
-  // "image" is the address in Wikipedia for the earlier versions of the app; "photo" is ours.
-  return { key, title: facts?.title || name, text: facts?.about ?? "", url: facts?.url ?? "", image: facts?.image ?? "", photo: facts?.image ? artistPhotoPath(key, face?.at ?? "") : "", genres: facts?.genres ?? [], songs: [...ours, ...mine] };
+  if (facts?.image) await Promise.race([artistPhoto(key).catch(() => null), new Promise((done) => setTimeout(done, 5_000))]);
+  const [face] = facts?.image ? await sql<{ at: string }>`select case when photo <> '' then coalesce(extract(epoch from photo_at), 1)::bigint::text else '' end as at from music_artists where key = ${key}` : [];
+  // "image" is the first address found, for the earlier versions of the app; "photo" is ours.
+  return { key, title: facts?.title || name, text: facts?.about ?? "", url: facts?.url ?? "", image: facts?.image ?? "", photo: face?.at ? artistPhotoPath(key, face.at) : "", genres: facts?.genres ?? [], fans: facts?.fans ?? 0, albums: facts?.albums ?? 0, songs: [...ours, ...mine] };
 }

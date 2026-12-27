@@ -1,7 +1,7 @@
 import { FriendlyErrorText } from "@/components/yaronetic/section-unavailable";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { Play } from "lucide-react";
+import { Play, Shuffle } from "lucide-react";
 import { BackButton } from "@/components/yaronetic/back-button";
 import { PageLoader } from "@/components/yaronetic/page-loader";
 import { musicArtist, type ArtistCard } from "@/lib/music/library";
@@ -9,6 +9,9 @@ import { openAlbum } from "@/lib/player/store";
 import { splitArtists } from "@/lib/music/artists";
 import { useTx } from "@/lib/lang";
 import { cn } from "@/lib/utils";
+import "./artist-card.css";
+
+const short = (value: number, lang: string) => new Intl.NumberFormat(lang, { notation: "compact", maximumFractionDigits: 1 }).format(value);
 
 export function ArtistLink({ name, className }: { name: string; className?: string }) {
   const [open, setOpen] = useState(false);
@@ -53,6 +56,8 @@ export function ArtistSheet({ name, onClose }: { name: string; onClose: () => vo
   const tx = useTx();
   const [row, setRow] = useState<ArtistCard | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [whole, setWhole] = useState(false);
+  const [all, setAll] = useState(false);
 
   useEffect(() => {
     let dead = false;
@@ -76,35 +81,53 @@ export function ArtistSheet({ name, onClose }: { name: string; onClose: () => vo
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
-  const close = tx({ ru: "Закрыть", en: "Close", kk: "Жабу" });
+  const songs = row?.songs ?? [];
+  const play = (at: number, mixed = false) => {
+    const list = songs.map((song) => ({ src: song.src, name: song.file }));
+    if (mixed) for (let i = list.length - 1; i > 0; i -= 1) { const k = Math.floor(Math.random() * (i + 1)); [list[i], list[k]] = [list[k]!, list[i]!]; }
+    openAlbum(list, at);
+    onClose();
+  };
+  const facts = row ? [
+    row.fans >= 1_000 ? tx({ ru: `${short(row.fans, "ru")} слушателей`, en: `${short(row.fans, "en")} listeners`, kk: `${short(row.fans, "ru")} тыңдаушы` }) : "",
+    row.albums > 1 ? tx({ ru: `Альбомов: ${row.albums}`, en: `${row.albums} albums`, kk: `Альбом: ${row.albums}` }) : "",
+  ].filter(Boolean) : [];
+  const long = (row?.text.length ?? 0) > 260;
+  const source = row?.url.includes("deezer.com") ? "Deezer" : tx({ ru: "Википедия", en: "Wikipedia", kk: "Уикипедия" });
   const sheet = (
     <div className="vv-sheet-scrim fixed inset-0 z-[200] flex items-end justify-center sm:items-center" role="dialog" aria-modal="true" aria-label={name} onClick={onClose}>
-      <div className="vv-sheet max-h-[min(32rem,calc(100dvh-1.5rem))] w-full max-w-md overflow-y-auto p-4" onClick={(event) => event.stopPropagation()}>
-        <div className="flex items-center justify-between gap-2">
-          <BackButton onClick={onClose} label={tx({ ru: "Назад", en: "Back", kk: "Артқа" })} />
-          <button type="button" className="press hidden h-10 rounded-xl border border-line px-3 text-sm md:inline-flex" onClick={onClose}>
-            {close}
-          </button>
-        </div>
-        <div className="mt-2 flex items-center gap-4">
-          {row?.photo ? <img src={row.photo} alt="" className="size-24 shrink-0 rounded-full object-cover" onError={(event) => event.currentTarget.remove()} /> : null}
-          <div className="min-w-0">
-            <p className="font-serif text-2xl leading-tight tracking-tight">{row?.title || name}</p>
-            {row?.genres.length ? <p className="mt-1 text-sm text-muted">{row.genres.slice(0, 3).join(", ")}</p> : null}
+      <div className="vv-sheet ac-card" onClick={(event) => event.stopPropagation()}>
+        <div className="ac-hero">
+          <span className="ac-letter" aria-hidden>{(row?.title || name).slice(0, 1).toUpperCase()}</span>
+          {row?.photo ? <img src={row.photo} alt="" decoding="async" onError={(event) => event.currentTarget.remove()} /> : null}
+          <div className="ac-close"><BackButton onClick={onClose} label={tx({ ru: "Назад", en: "Back", kk: "Артқа" })} /></div>
+          <div className="ac-name">
+            <h2>{row?.title || name}</h2>
+            {row?.genres.length ? <p>{row.genres.slice(0, 3).join(", ")}</p> : null}
           </div>
         </div>
-        {row?.songs.length ? <button type="button" className="press mt-4 flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl bg-accent px-4 text-sm font-semibold text-accent-fg" onClick={() => { openAlbum(row.songs.map((song) => ({ src: song.src, name: song.file }))); onClose(); }}>
-          <Play className="size-4 fill-current" aria-hidden />{tx({ ru: `Слушать: ${row.songs.length}`, en: `Play: ${row.songs.length}`, kk: `Тыңдау: ${row.songs.length}` })}
-        </button> : null}
-        {error ? <p className="mt-3 text-sm text-danger"><FriendlyErrorText error={error} /></p> : null}
-        {!error && !row ? <PageLoader compact /> : null}
-        {row && !row.text ? <p className="mt-3 text-sm text-muted">{tx({ ru: "Короткой справки не нашлось.", en: "No short note yet.", kk: "Қысқа анықтама табылмады." })}</p> : null}
-        {row?.text ? <p className="mt-3 text-sm leading-relaxed text-muted">{row.text}</p> : null}
-        {row?.url ? (
-          <a href={row.url} target="_blank" rel="noreferrer" className="mt-3 inline-block text-xs text-faint underline">
-            {tx({ ru: "Википедия", en: "Wikipedia", kk: "Уикипедия" })}
-          </a>
-        ) : null}
+        <div className="ac-body">
+          {facts.length ? <p className="ac-facts">{facts.map((fact) => <span key={fact}>{fact}</span>)}</p> : null}
+          {songs.length ? <div className="ac-play">
+            <button type="button" className="press" onClick={() => play(0)}><Play className="fill-current" aria-hidden />{tx({ ru: "Слушать", en: "Play", kk: "Тыңдау" })}</button>
+            {songs.length > 1 ? <button type="button" className="press" onClick={() => play(0, true)}><Shuffle aria-hidden />{tx({ ru: "Вперемешку", en: "Shuffle", kk: "Араластыру" })}</button> : null}
+          </div> : null}
+          {error ? <p className="mt-3 text-sm text-danger"><FriendlyErrorText error={error} /></p> : null}
+          {!error && !row ? <PageLoader compact /> : null}
+          {row?.text ? <section>
+            <h3>{tx({ ru: "Об исполнителе", en: "About", kk: "Орындаушы туралы" })}</h3>
+            <p className="ac-about" data-long={long && !whole ? "" : undefined}>{row.text}</p>
+            <p className="ac-more">
+              {long ? <button type="button" className="press" aria-expanded={whole} onClick={() => setWhole(!whole)}>{whole ? tx({ ru: "Свернуть", en: "Less", kk: "Жию" }) : tx({ ru: "Читать дальше", en: "Read more", kk: "Толығырақ" })}</button> : null}
+              {row.url ? <a className="press" href={row.url} target="_blank" rel="noreferrer">{source}</a> : null}
+            </p>
+          </section> : row ? <p className="ac-about">{tx({ ru: "Описания пока нет.", en: "No description yet.", kk: "Әзірге сипаттама жоқ." })}{row.url ? <> <a href={row.url} target="_blank" rel="noreferrer">{source}</a></> : null}</p> : null}
+          {songs.length ? <section>
+            <h3>{tx({ ru: "Треки", en: "Tracks", kk: "Тректер" })}</h3>
+            <ol className="ac-songs">{songs.slice(0, all ? 300 : 6).map((song, at) => <li key={song.src}><button type="button" className="press" onClick={() => play(at)}><span aria-hidden>{at + 1}</span><b>{song.title || song.file}</b><Play aria-hidden /></button></li>)}</ol>
+            {songs.length > 6 && !all ? <p className="ac-more"><button type="button" className="press" onClick={() => setAll(true)}>{tx({ ru: `Все треки: ${songs.length}`, en: `All tracks: ${songs.length}`, kk: `Барлық трек: ${songs.length}` })}</button></p> : null}
+          </section> : null}
+        </div>
       </div>
     </div>
   );

@@ -1,0 +1,9 @@
+.pr-mark { position: fixed; z-index: 150; inset-block-start: calc(env(safe-area-inset-top, 0px) + var(--vv-top, 0px) - 3.25rem); inset-inline: 0; display: grid; justify-items: center; pointer-events: none; transform: translateY(var(--pull, 0)); opacity: 0; transition: transform .28s cubic-bezier(.2, .9, .3, 1), opacity .2s; }
+.pr-mark[data-on] { opacity: 1; }
+.pr-mark[data-on]:not([data-busy]) { transition: opacity .15s; }
+.pr-mark > span:first-child { display: grid; place-items: center; inline-size: 2.75rem; block-size: 2.75rem; border: 1px solid var(--line); border-radius: 50%; background: var(--elev); color: var(--muted); }
+.pr-mark[data-ready] > span:first-child, .pr-mark[data-busy] > span:first-child { color: var(--accent); }
+.pr-mark svg { inline-size: 1.25rem; block-size: 1.25rem; transform: rotate(var(--turn, 0)); }
+.pr-mark[data-busy] svg { animation: pr-turn .8s linear infinite; }
+@keyframes pr-turn { to { transform: rotate(calc(var(--turn, 0deg) + 360deg)); } }
+@media (prefers-reduced-motion: reduce) { .pr-mark[data-busy] svg { animation-duration: 2.4s; } }

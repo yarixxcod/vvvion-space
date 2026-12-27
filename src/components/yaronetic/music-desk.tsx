@@ -182,7 +182,7 @@ function ArtistForm({ name, id, busy, onSave, onReset }: { name: string; id: str
     <Field label="Жанры через запятую" value={row.genres} onChange={(genres) => setRow((now) => ({ ...now, genres }))} />
     <Field label="Об исполнителе" value={row.about} onChange={(about) => setRow((now) => ({ ...now, about }))} long max={1_200} />
     <Save busy={busy} off={row.title.trim().length < 2}>Сохранить</Save>
-    {id ? <button type="button" className="press ls-add md-center" disabled={busy} onClick={onReset}><RotateCcw aria-hidden />Взять из Википедии заново</button> : null}
+    {id ? <button type="button" className="press ls-add md-center" disabled={busy} onClick={onReset}><RotateCcw aria-hidden />Взять из открытых каталогов заново</button> : null}
   </form>;
 }
 

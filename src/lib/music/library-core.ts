@@ -1,13 +1,13 @@
 import { splitArtists } from "./artists.ts";
 import { artistKey } from "./wiki.ts";
 
-/** Playlists that make themselves from the tags and from what Wikipedia knows. No database here: the arithmetic is tested alone. */
+/** Playlists that make themselves from the tags and from what the open catalogues know. No database here: the arithmetic is tested alone. */
 export type LibraryTrack = { src: string; file: string; title: string; artist: string; album: string; genre: string; seconds: number };
-export type LibraryArtist = { key: string; name: string; count: number; image: string; genres: string[] };
+export type LibraryArtist = { key: string; name: string; count: number; image: string; genres: string[]; /** A line or two for the card in the list. */ about: string };
 export type LibraryAlbum = { key: string; name: string; artist: string; count: number; src: string };
 export type LibraryMix = { id: string; name: string; count: number };
 export type Library = { total: number; left: number; artists: LibraryArtist[]; albums: LibraryAlbum[]; mixes: LibraryMix[] };
-export type KnownArtist = { key: string; title: string; /** Our own address of the photo, or nothing. */ image: string; genres: string[]; found: boolean };
+export type KnownArtist = { key: string; title: string; /** Our own address of the photo, or nothing. */ image: string; genres: string[]; found: boolean; about?: string };
 export type LibraryPick = { all: true } | { artist: string } | { album: string } | { mix: string };
 
 const MIX_SIZE = 50;
@@ -45,7 +45,7 @@ export function buildLibrary(tracks: readonly LibraryTrack[], artists: readonly 
     for (const { key, name } of singers(track)) {
       const row = people.get(key);
       if (row) row.count += 1;
-      else { const fact = known.get(key); people.set(key, { key, name: fact?.found && fact.title ? fact.title : name, count: 1, image: fact?.image ?? "", genres: (fact?.genres ?? []).slice(0, 3) }); }
+      else { const fact = known.get(key); people.set(key, { key, name: fact?.found && fact.title ? fact.title : name, count: 1, image: fact?.image ?? "", genres: (fact?.genres ?? []).slice(0, 3), about: fact?.about ?? "" }); }
     }
     const album = albumKey(track);
     if (album) { const row = albums.get(album); if (row) row.count += 1; else albums.set(album, { key: album, name: track.album, artist: track.artist, count: 1, src: track.src }); }

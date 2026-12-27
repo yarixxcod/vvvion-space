@@ -84,9 +84,14 @@
 .ls-find label > svg { flex: none; inline-size: 1.1rem; block-size: 1.1rem; color: var(--muted); }
 .ls-find label button { display: grid; place-items: center; inline-size: 2.6rem; block-size: 2.6rem; color: var(--muted); }
 .ls-find label button svg { inline-size: 1.05rem; block-size: 1.05rem; }
-.ls-people { grid-auto-columns: 6.75rem; }
-.ls-people .ls-card { text-align: center; }
-.ls-people .ls-art { border-radius: 50%; }
+.ls-people { grid-auto-columns: minmax(11.5rem, 13rem); }
+.ls-face { position: relative; display: flex; flex-direction: column; min-inline-size: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 1.4rem; background: var(--elev); text-align: start; scroll-snap-align: start; scroll-margin-inline: 1rem; }
+.ls-face .ls-art { inline-size: 100%; aspect-ratio: 1 / .95; border: 0; border-radius: 0; }
+.ls-face .ls-art img { object-position: 50% 22%; }
+.ls-face > :not(.ls-art) { margin-inline: .8rem; }
+.ls-face b { overflow: hidden; margin-block-start: .65rem; font-size: 1.02rem; font-weight: 700; line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; }
+.ls-face .ls-about { display: -webkit-box; overflow: hidden; margin-block-start: .2rem; -webkit-box-orient: vertical; -webkit-line-clamp: 3; font-size: .8125rem; line-height: 1.35; color: var(--muted); }
+.ls-face small { margin-block: auto 0; padding-block: .5rem .75rem; font-size: .75rem; color: var(--faint); }
 .ls-genres { display: flex; flex-wrap: wrap; gap: .5rem; }
 .ls-genres button { display: inline-flex; align-items: center; gap: .5rem; min-block-size: 2.75rem; padding-inline: 1rem; border: 1px solid var(--line); border-radius: 1.5rem; background: var(--elev); font-size: .875rem; }
 .ls-genres b { font-weight: 600; }
