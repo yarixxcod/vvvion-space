@@ -5,7 +5,6 @@ import jsonSyntax from "highlight.js/lib/languages/json";
 import tsSyntax from "highlight.js/lib/languages/typescript";
 import xmlSyntax from "highlight.js/lib/languages/xml";
 import { ArrowUp, ChevronDown, ChevronLeft, Download, FileCode2, FolderOpen, Maximize2, Minimize2, MoreHorizontal, Pencil, Plus, Redo2, RotateCcw, Search, Shapes, Square, Trash2, Undo2, Upload, X } from "lucide-react";
-import { nativeShell } from "@/lib/app-bridge";
 import { pushBackLayer } from "@/lib/app-back";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from "react";
 import { downloadChatFile } from "@/lib/ai/chat-markdown-export";
@@ -386,7 +385,6 @@ export function Forge({ owner, onClose, openId, dock }: { owner: string; onClose
     drop.current = pushBackLayer(() => back.current());
   };
   useEffect(() => {
-    if (!nativeShell()) return;
     drop.current = pushBackLayer(() => back.current());
     return () => drop.current();
   }, []);
