@@ -48,6 +48,15 @@ export function Library() {
   useEffect(() => {
     const view = new URLSearchParams(window.location.search).get("view");
     if (view === "watch" || view === "listen" || view === "play") setRoom(view);
+    if (new URLSearchParams(window.location.search).get("video")) setRoom("watch");
+    function take() {
+      const jump = readJump();
+      if (jump?.video) setRoom("watch");
+      else if (jump?.view === "read" || jump?.view === "watch" || jump?.view === "listen" || jump?.view === "play") { clearJump(); setRoom(jump.view); }
+    }
+    take();
+    window.addEventListener("vvvion-jump", take);
+    return () => window.removeEventListener("vvvion-jump", take);
   }, []);
 
   useEffect(() => {

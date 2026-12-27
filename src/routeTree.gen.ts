@@ -83,6 +83,7 @@ import { Route as ApiMegaJoinRouteImport } from './routes/api/mega/join'
 import { Route as ApiPostFileIdRouteImport } from './routes/api/post-file/$id'
 import { Route as ApiPodcastIdRouteImport } from './routes/api/podcast/$id'
 import { Route as ApiStickerIdRouteImport } from './routes/api/sticker/$id'
+import { Route as ApiMobileV1SearchRouteImport } from './routes/api/mobile/v1/search'
 import { Route as ApiMobileV1ProjectsRouteImport } from './routes/api/mobile/v1/projects'
 import { Route as ApiMobileV1StorageUploadRouteImport } from './routes/api/mobile/v1/storage/upload'
 import { Route as ApiMobileV1StorageRouteImport } from './routes/api/mobile/v1/storage'
@@ -538,6 +539,11 @@ const ApiPodcastIdRoute = ApiPodcastIdRouteImport.update({
 const ApiStickerIdRoute = ApiStickerIdRouteImport.update({
   id: '/api/sticker/$id',
   path: '/api/sticker/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMobileV1SearchRoute = ApiMobileV1SearchRouteImport.update({
+  id: '/api/mobile/v1/search',
+  path: '/api/mobile/v1/search',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiMobileV1ProjectsRoute = ApiMobileV1ProjectsRouteImport.update({
@@ -1049,6 +1055,7 @@ export interface FileRoutesByFullPath {
   '/api/post-file/$id': typeof ApiPostFileIdRoute
   '/api/podcast/$id': typeof ApiPodcastIdRoute
   '/api/sticker/$id': typeof ApiStickerIdRoute
+  '/api/mobile/v1/search': typeof ApiMobileV1SearchRoute
   '/api/mobile/v1/projects': typeof ApiMobileV1ProjectsRoute
   '/api/mobile/v1/storage/upload': typeof ApiMobileV1StorageUploadRoute
   '/api/mobile/v1/storage': typeof ApiMobileV1StorageRoute
@@ -1210,6 +1217,7 @@ export interface FileRoutesByTo {
   '/api/post-file/$id': typeof ApiPostFileIdRoute
   '/api/podcast/$id': typeof ApiPodcastIdRoute
   '/api/sticker/$id': typeof ApiStickerIdRoute
+  '/api/mobile/v1/search': typeof ApiMobileV1SearchRoute
   '/api/mobile/v1/projects': typeof ApiMobileV1ProjectsRoute
   '/api/mobile/v1/storage/upload': typeof ApiMobileV1StorageUploadRoute
   '/api/mobile/v1/storage': typeof ApiMobileV1StorageRoute
@@ -1372,6 +1380,7 @@ export interface FileRoutesById {
   '/api/post-file/$id': typeof ApiPostFileIdRoute
   '/api/podcast/$id': typeof ApiPodcastIdRoute
   '/api/sticker/$id': typeof ApiStickerIdRoute
+  '/api/mobile/v1/search': typeof ApiMobileV1SearchRoute
   '/api/mobile/v1/projects': typeof ApiMobileV1ProjectsRoute
   '/api/mobile/v1/storage/upload': typeof ApiMobileV1StorageUploadRoute
   '/api/mobile/v1/storage': typeof ApiMobileV1StorageRoute
@@ -1535,6 +1544,7 @@ export interface FileRouteTypes {
     | '/api/post-file/$id'
     | '/api/podcast/$id'
     | '/api/sticker/$id'
+    | '/api/mobile/v1/search'
     | '/api/mobile/v1/projects'
     | '/api/mobile/v1/storage/upload'
     | '/api/mobile/v1/storage'
@@ -1696,6 +1706,7 @@ export interface FileRouteTypes {
     | '/api/post-file/$id'
     | '/api/podcast/$id'
     | '/api/sticker/$id'
+    | '/api/mobile/v1/search'
     | '/api/mobile/v1/projects'
     | '/api/mobile/v1/storage/upload'
     | '/api/mobile/v1/storage'
@@ -1857,6 +1868,7 @@ export interface FileRouteTypes {
     | '/api/post-file/$id'
     | '/api/podcast/$id'
     | '/api/sticker/$id'
+    | '/api/mobile/v1/search'
     | '/api/mobile/v1/projects'
     | '/api/mobile/v1/storage/upload'
     | '/api/mobile/v1/storage'
@@ -2006,6 +2018,7 @@ export interface RootRouteChildren {
   ApiPostFileIdRoute: typeof ApiPostFileIdRoute
   ApiPodcastIdRoute: typeof ApiPodcastIdRoute
   ApiStickerIdRoute: typeof ApiStickerIdRoute
+  ApiMobileV1SearchRoute: typeof ApiMobileV1SearchRoute
   ApiMobileV1ProjectsRoute: typeof ApiMobileV1ProjectsRoute
   ApiMobileV1StorageUploadRoute: typeof ApiMobileV1StorageUploadRoute
   ApiMobileV1StorageRoute: typeof ApiMobileV1StorageRoute
@@ -2594,6 +2607,13 @@ declare module '@tanstack/react-router' {
       path: '/api/sticker/$id'
       fullPath: '/api/sticker/$id'
       preLoaderRoute: typeof ApiStickerIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/mobile/v1/search': {
+      id: '/api/mobile/v1/search'
+      path: '/api/mobile/v1/search'
+      fullPath: '/api/mobile/v1/search'
+      preLoaderRoute: typeof ApiMobileV1SearchRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/mobile/v1/projects': {
@@ -3474,6 +3494,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPostFileIdRoute: ApiPostFileIdRoute,
   ApiPodcastIdRoute: ApiPodcastIdRoute,
   ApiStickerIdRoute: ApiStickerIdRoute,
+  ApiMobileV1SearchRoute: ApiMobileV1SearchRoute,
   ApiMobileV1ProjectsRoute: ApiMobileV1ProjectsRoute,
   ApiMobileV1StorageUploadRoute: ApiMobileV1StorageUploadRoute,
   ApiMobileV1StorageRoute: ApiMobileV1StorageRoute,

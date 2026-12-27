@@ -19,6 +19,7 @@ import { CalendarDesk } from "@/components/yaronetic/calendar";
 import { useTx } from "@/lib/lang";
 import { loadError } from "@/lib/load-error";
 import { type ServiceView } from "@/lib/service-view";
+import { SERVICES } from "@/lib/services-list";
 
 const VoiceStudio = lazy(() => import("./voice-studio").then(module => ({ default: module.VoiceStudio })));
 const BenchService = lazy(() => import("./bench-service").then((module) => ({ default: module.BenchService })));
@@ -101,64 +102,7 @@ export function Services({
   if (view === "api") return <ApiService onBack={back} />;
   if (view === "bench") return <Suspense fallback={<PageLoader />}><BenchService onBack={back} /></Suspense>;
   if (view === "calendar") return <CalendarDesk eventId={eventId} onBack={back} />;
-  const tiles = [
-    { id: "voice", title: "Voice Studio", desc: tx({ru:"Синтез голоса · Бесплатно", en:"Voice synthesis · Free", kk:"Дауыс синтезі · Тегін"}) },
-    {
-      id: "calendar",
-      title: tx({ ru: "Календарь", en: "Calendar", kk: "Күнтізбе" }),
-      desc: tx({ ru: "Встречи и напоминания", en: "Events and reminders", kk: "Кездесу мен еске салу" }),
-    },
-    {
-      id: "weather",
-      title: tx({ ru: "Погода", en: "Weather", kk: "Ауа райы" }),
-      desc: tx({ ru: "Прогноз и советы", en: "Forecast & advice", kk: "Болжам мен кеңес" }),
-    },
-    {
-      id: "news",
-      title: tx({ ru: "Новости", en: "News", kk: "Жаңалықтар" }),
-      desc: tx({ ru: "Главное по странам", en: "Headlines by country", kk: "Елдер жаңалықтары" }),
-    },
-    {
-      id: "fx",
-      title: tx({ ru: "Курсы валют", en: "Exchange rates", kk: "Валюта бағамы" }),
-      desc: tx({ ru: "Курсы и конвертер", en: "Rates & converter", kk: "Бағам мен айырбастау" }),
-    },
-    {
-      id: "bench",
-      title: "AI Bench",
-      desc: tx({ ru: "Сравнение ИИ-моделей", en: "Compare AI models", kk: "ЖИ үлгілерін салыстыру" }),
-    },
-    {
-      id: "vpn",
-      title: "Connect",
-      desc: tx({ ru: "Ваше подключение", en: "Your connection", kk: "Сіздің байланысыңыз" }),
-    },
-    {
-      id: "grab",
-      title: tx({ ru: "Загрузчик", en: "Downloader", kk: "Жүктеуіш" }),
-      desc: "YouTube · Instagram · VK",
-    },
-    {
-      id: "speed",
-      title: tx({ ru: "Скорость", en: "Speed test", kk: "Жылдамдық" }),
-      desc: tx({
-        ru: "Интернет под контролем",
-        en: "Check your internet",
-        kk: "Интернетті тексеру",
-      }),
-    },
-    ...(apiOn
-      ? [{
-          id: "api" as const,
-          title: "API",
-          desc: tx({
-            ru: "Ключи и подключение к своим инструментам",
-            en: "Keys for your own tools",
-            kk: "Өз құралдарыңызға кілттер",
-          }),
-        }]
-      : []),
-  ] as const;
+  const tiles = SERVICES.filter((row) => row.id !== "api" || apiOn);
   return (
     <div className="h-full overflow-y-auto px-4 py-4" data-services-grid>
       <div className="mb-4 flex items-end justify-between gap-3">
@@ -185,10 +129,10 @@ export function Services({
             type="button"
             onClick={() => open(tile.id)}
             className="service-tile press group relative flex aspect-square min-w-0 flex-col overflow-hidden rounded-[1.4rem] border border-line bg-elev text-left"
-            aria-label={tile.title}
+            aria-label={tx(tile.title)}
           >
             <img
-              src={tile.id === "voice" ? "/services/voice-studio.svg" : tile.id === "bench" ? "/services/bench-v2.svg" : `/services/${tile.id}-${tile.id === "api" ? "v3" : "v2"}.webp`}
+              src={tile.cover}
               alt=""
               width="512"
               height="512"
@@ -196,7 +140,7 @@ export function Services({
               draggable={false}
             />
             <span className="service-tile-shade absolute inset-0" />
-            {tile.id === "speed" || tile.id === "calendar" || tile.id === "bench" ? (
+            {tile.fresh ? (
               <span className="absolute top-2.5 left-2.5 rounded-full bg-[#d6f4e9] px-2 py-0.5 text-[10px] font-semibold text-[#153b2e]">
                 {tx({ ru: "НОВОЕ", en: "NEW", kk: "ЖАҢА" })}
               </span>
@@ -207,10 +151,10 @@ export function Services({
             />
             <span className="relative mt-auto block w-full px-3 pb-3 pt-12">
               <span className="block text-[16px] font-semibold leading-tight text-white sm:text-lg">
-                {tile.title}
+                {tx(tile.title)}
               </span>
               <span className="mt-1 block truncate text-[11px] text-white/75 sm:text-xs">
-                {tile.desc}
+                {tx(tile.text)}
               </span>
             </span>
           </button>

@@ -28,6 +28,7 @@ export function musicAct(userId: string, body: Record<string, unknown>) {
     const lists = await import("@/lib/music/lists");
     switch (body.action) {
       case "like": return lists.likeOf(userId, lists.likeInput(body));
+      case "like-artist": return (await import("@/lib/music/library.server")).likeArtist(userId, body.name, body.on === true);
       case "create": return { lists: await lists.createListOf(userId, lists.newListInput(body)) };
       case "change": return { lists: await lists.changeListOf(userId, lists.changeInput(body)) };
       case "scan": return (await import("@/lib/music/library.server")).scanLibrary(userId);

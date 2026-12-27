@@ -195,11 +195,44 @@ insert into music_artists (key, name, title, about, url, image, genres, found, p
   await phone.waitForTimeout(700);
   await phone.screenshot({ path: "/tmp/shots/artists.png" });
   await person.click();
-  await phone.locator(".ac-card .ac-about").waitFor();
-  await phone.locator(".ac-songs").getByText("Северный ветер").waitFor();
-  assert.equal(await phone.locator(".ac-hero img").evaluate((image) => image.naturalWidth), 512);
+  await phone.locator(".mz-card .mz-about").waitFor();
+  await phone.locator(".mz-tracks").getByText("Северный ветер").waitFor();
+  assert.equal(await phone.locator(".mz-photo img").evaluate((image) => image.naturalWidth), 512);
   await phone.waitForTimeout(700);
+  // The styles of the AI chat once turned this sheet into a row: both live in one app, so they are checked together.
+  await phone.addStyleTag({ content: readFileSync("src/components/yaronetic/artifacts.css", "utf8") });
+  const boxes = await phone.evaluate(() => [".mz-top", ".mz-play", ".mz-panel", ".mz-tracks"].map((name) => document.querySelector(name).getBoundingClientRect()).map(({ top, width }) => [Math.round(top), Math.round(width)]));
+  assert.ok(boxes.every(([top, width], at) => width > 300 && (!at || top > boxes[at - 1][0])), JSON.stringify(boxes));
   await phone.screenshot({ path: "/tmp/shots/artist-card.png" });
+  await phone.getByRole("button", { name: "Любимый исполнитель" }).click();
+  await phone.waitForTimeout(600);
+  assert.equal((await api(`music?what=artist&name=${encodeURIComponent("Прибой")}`)).liked, true);
+  assert.equal((await api("music?what=library")).artists[0].name, "Прибой");
+
+  step("the loupe looks everywhere");
+  const places = await api("search");
+  assert.ok(places.services.length >= 9 && places.services.every((row) => row.cover.startsWith("/services/") && row.path.startsWith("/?place=services&svc=")));
+  assert.equal((await fetch(new URL("/api/mobile/v1/search?q=по", base), { headers: { "x-vvvion-app": "1" } }).then((row) => row.json())).groups.length, 0);
+  sql(`insert into saved_chats (id, user_id, title, created_at, updated_at, messages) values ('smoke-chat-0012','smoke-f1','Рецепты', now(), now(), '[{"id":"m-1","role":"user","content":"Как сварить северный кофе с кардамоном?","createdAt":1}]')`);
+  const found = await api(`search?q=${encodeURIComponent("север")}`);
+  assert.ok(["ai", "music"].every((kind) => found.groups.some((group) => group.kind === kind)), JSON.stringify(found.groups.map((group) => group.kind)));
+  assert.match(found.groups.find((group) => group.kind === "ai").items[0].note, /северный кофе/);
+  assert.equal((await api(`search?q=${encodeURIComponent("ghb,jq")}`)).turned, "прибой");
+  assert.equal((await api(`search?q=${encodeURIComponent("Boris")}`)).groups[0].items[0].person.name, "Boris");
+  assert.ok((await api(`search?q=${encodeURIComponent("кофейня")}&kind=projects`)).groups[0].items.length > 0);
+  await phone.goto(new URL("/?place=feed&lang=ru", base).href);
+  await phone.getByRole("button", { name: "Поиск по VVVion" }).first().click();
+  await phone.locator("[data-search] .gs-grid button").first().waitFor();
+  await phone.waitForTimeout(400);
+  await phone.screenshot({ path: "/tmp/shots/search-empty.png" });
+  await phone.getByRole("combobox").fill("север");
+  await phone.locator(".gs-list mark").first().waitFor();
+  await phone.getByText("Северный ветер").first().waitFor();
+  await phone.waitForTimeout(400);
+  await phone.screenshot({ path: "/tmp/shots/search-found.png" });
+  await phone.getByRole("combobox").fill("погода");
+  await phone.getByRole("option", { name: /Погода/ }).first().click();
+  await phone.waitForURL(/svc=weather/);
 
   await phone.goto(new URL("/projects?lang=ru", base).href);
   await phone.getByText("Кофейня").first().waitFor();

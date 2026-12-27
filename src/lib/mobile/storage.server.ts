@@ -64,16 +64,17 @@ async function megaView(userId: string, folder: string | null) {
 }
 
 /** Both places at once: found by a part of the name, whatever folder it is in. */
-async function findFiles(userId: string, words: string) {
+export async function findFiles(userId: string, words: string) {
   if (words.length < 2) return { items: [] };
-  const like = `%${words.replace(/[\\%_]/g, "\\$&")}%`;
+  // Every word has to be there, in any order; ё and е are one letter.
+  const like = words.toLocaleLowerCase("ru").replace(/ё/g, "е").split(/\s+/).filter(Boolean).slice(0, 6).map((word) => `%${word.replace(/[\\%_]/g, "\\$&")}%`);
   const sql = await getSql();
   const [disk, mega] = await Promise.all([
     sql<{ id: string; name: string; bytes: number; mime: string; at: string; folder: string | null; room: string | null }>`select f.id, f.name, f.bytes, f.mime, f.created_at::text as at, f.folder_id as folder, d.name as room
-      from disk_files f left join disk_folders d on d.id = f.folder_id and d.user_id = f.user_id where f.user_id = ${userId} and f.name ilike ${like} order by f.created_at desc limit 60`,
+      from disk_files f left join disk_folders d on d.id = f.folder_id and d.user_id = f.user_id where f.user_id = ${userId} and replace(lower(f.name), 'ё', 'е') like all(${like}::text[]) order by f.created_at desc limit 60`,
     sql<{ id: string; name: string; bytes: number | string; mime: string; at: string; kind: string; folder: string | null; room: string | null }>`select e.id, e.name, e.bytes, e.mime, e.created_at::text as at, e.kind, e.parent_id as folder, p.name as room
       from mega_entries e left join mega_entries p on p.id = e.parent_id and p.user_id = e.user_id
-      where e.user_id = ${userId} and e.status = 'ok' and (e.expires_at is null or e.expires_at > now()) and e.name ilike ${like} order by e.kind desc, e.created_at desc limit 60`,
+      where e.user_id = ${userId} and e.status = 'ok' and (e.expires_at is null or e.expires_at > now()) and replace(lower(e.name), 'ё', 'е') like all(${like}::text[]) order by e.kind desc, e.created_at desc limit 60`,
   ]);
   return { items: [
     ...mega.map((row) => ({ place: "mega", id: row.id, folder: row.kind === "folder", name: row.name, size: Number(row.bytes) || 0, mime: row.mime, at: row.at, parent: row.folder, parentName: row.room })),

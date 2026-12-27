@@ -1,31 +1,48 @@
-/* The card of a musician: a large portrait, then who it is and what to play. */
-.ac-card { inline-size: 100%; max-inline-size: 28rem; max-block-size: min(46rem, calc(100dvh - 1rem)); overflow: hidden auto; padding: 0; }
-.ac-hero { position: relative; display: grid; place-items: center; aspect-ratio: 1 / .92; max-block-size: 60dvh; inline-size: 100%; overflow: hidden; background: linear-gradient(145deg, color-mix(in oklab, var(--accent) 45%, var(--elev)), color-mix(in oklab, var(--ok) 26%, var(--elev))); }
-.ac-hero img { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; object-fit: cover; object-position: 50% 22%; animation: ac-in .45s ease-out; }
-.ac-hero::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to top, var(--elev) 0%, color-mix(in oklab, var(--elev) 55%, transparent) 26%, transparent 58%); }
-.ac-letter { font-size: 7rem; font-weight: 700; line-height: 1; color: rgb(255 255 255 / .34); }
-.ac-close { position: absolute; z-index: 2; inset-block-start: .75rem; inset-inline-start: .75rem; }
-.ac-name { position: absolute; z-index: 2; inset-inline: 1.1rem; inset-block-end: .4rem; }
-.ac-name h2 { margin: 0; font-size: clamp(1.9rem, 9vw, 2.6rem); font-weight: 700; line-height: 1.05; letter-spacing: -.02em; overflow-wrap: anywhere; }
-.ac-name p { margin: .35rem 0 0; color: var(--muted); font-size: .95rem; }
-.ac-body { padding: .5rem 1.1rem 1.5rem; }
-.ac-facts { display: flex; flex-wrap: wrap; gap: .15rem 1.1rem; margin: 0; font-size: .95rem; font-variant-numeric: tabular-nums; }
-.ac-play { display: flex; gap: .6rem; margin-block-start: .9rem; }
-.ac-play button { display: inline-flex; flex: 1; align-items: center; justify-content: center; gap: .5rem; min-block-size: 3rem; border-radius: 1rem; background: var(--subtle); font-weight: 600; }
-.ac-play button:first-child { background: var(--accent); color: var(--accent-fg); }
-.ac-play svg { inline-size: 1.1rem; block-size: 1.1rem; }
-.ac-body section { margin-block-start: 1.4rem; }
-.ac-body h3 { margin: 0 0 .4rem; font-size: 1.1rem; font-weight: 600; }
-.ac-about { margin: 0; color: var(--muted); line-height: 1.55; }
-.ac-about[data-long] { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 5; line-clamp: 5; }
-.ac-about a { color: var(--accent); text-decoration: underline; }
-.ac-more { display: flex; gap: 1.25rem; margin: 0; }
-.ac-more > * { min-block-size: 2.75rem; display: inline-flex; align-items: center; color: var(--accent); font-weight: 500; }
-.ac-songs { margin: 0 -.5rem; padding: 0; list-style: none; }
-.ac-songs button { display: flex; align-items: center; gap: .9rem; inline-size: 100%; min-block-size: 3.1rem; padding-inline: .5rem; border-radius: .9rem; text-align: start; }
-.ac-songs button:hover { background: var(--subtle); }
-.ac-songs span { flex: none; inline-size: 1.4rem; color: var(--faint); font-variant-numeric: tabular-nums; text-align: center; }
-.ac-songs b { flex: 1; min-inline-size: 0; overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
-.ac-songs svg { flex: none; inline-size: 1rem; block-size: 1rem; color: var(--muted); }
-@keyframes ac-in { from { opacity: 0; scale: 1.05; } }
-@media (prefers-reduced-motion: reduce) { .ac-hero img { animation: none; } }
+/* The card of a musician. Its own prefix: ".ac-card" belongs to the cards of artifacts and once broke this sheet. */
+.mz-scrim { background: rgb(0 0 0 / .55); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+.mz-card { display: block; inline-size: 100%; max-inline-size: 32rem; max-block-size: min(52rem, calc(100dvh - 3.5rem)); overflow: hidden auto; padding: 0 1.15rem max(1.5rem, env(safe-area-inset-bottom, 0px)); --vv-sheet-radius: 2rem; }
+.mz-grip { display: grid; place-items: center; inline-size: 100%; block-size: 2.25rem; touch-action: none; }
+.mz-grip i { inline-size: 3.25rem; block-size: .3rem; border-radius: 99px; background: color-mix(in oklab, var(--fg) 26%, transparent); }
+.mz-top { display: flex; align-items: center; gap: 1.15rem; margin-block-start: .5rem; }
+.mz-photo { position: relative; display: grid; flex: none; place-items: center; inline-size: clamp(6.75rem, 27vw, 9rem); aspect-ratio: 1; overflow: hidden; border-radius: 1.15rem; background: linear-gradient(145deg, color-mix(in oklab, var(--accent) 45%, var(--elev)), color-mix(in oklab, var(--ok) 26%, var(--elev))); }
+.mz-photo > span { font-size: 3.4rem; font-weight: 700; line-height: 1; color: rgb(255 255 255 / .5); }
+.mz-photo img { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; object-fit: cover; object-position: 50% 22%; animation: mz-in .35s ease-out; }
+.mz-who { flex: 1; min-inline-size: 0; }
+.mz-who h2 { margin: 0; font-size: clamp(1.5rem, 6.4vw, 2rem); font-weight: 700; line-height: 1.12; letter-spacing: -.015em; overflow-wrap: anywhere; }
+.mz-facts { margin: .4rem 0 0; color: var(--muted); font-size: .95rem; line-height: 1.4; font-variant-numeric: tabular-nums; }
+.mz-facts span { white-space: nowrap; }
+.mz-facts i { margin-inline: .4rem; font-style: normal; }
+.mz-genres { display: flex; flex-wrap: wrap; gap: .45rem; margin: .7rem 0 0; padding: 0; list-style: none; }
+.mz-genres li { padding: .35rem .85rem; border-radius: 99px; background: var(--subtle); font-size: .85rem; line-height: 1.2; }
+.mz-play { display: flex; gap: .75rem; margin-block-start: 1.6rem; }
+.mz-play button { display: inline-flex; align-items: center; justify-content: center; block-size: 3.6rem; border-radius: 99px; }
+.mz-play button:disabled { opacity: .45; }
+.mz-play .mz-main { flex: 1; gap: .75rem; background: color-mix(in oklab, var(--fg) 84%, var(--accent)); color: var(--bg); font-size: 1.1rem; font-weight: 600; }
+.mz-play .mz-round { flex: none; inline-size: 3.6rem; background: var(--subtle); }
+.mz-play .mz-round[aria-pressed="true"] { color: var(--danger); }
+.mz-play button > svg.lucide { inline-size: 1.4rem; block-size: 1.4rem; }
+.mz-panel { margin-block-start: 1.5rem; padding: 1.15rem 1.25rem; border-radius: 1.4rem; background: var(--subtle); }
+.mz-card h3 { margin: 0; font-size: 1.05rem; font-weight: 600; }
+.mz-about { margin: .5rem 0 0; color: var(--muted); line-height: 1.5; }
+.mz-about[data-long] { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 5; line-clamp: 5; }
+.mz-more { display: flex; flex-wrap: wrap; gap: 0 1.5rem; margin: .35rem 0 -.5rem; }
+.mz-more > * { display: inline-flex; align-items: center; gap: .35rem; min-block-size: 2.75rem; color: var(--accent); font-weight: 500; }
+.mz-more svg { inline-size: 1.05rem; block-size: 1.05rem; }
+.mz-tracks { margin-block-start: 1.6rem; }
+.mz-tracks header { display: flex; align-items: center; justify-content: space-between; min-block-size: 2.75rem; }
+.mz-tracks header h3 { font-size: 1.4rem; font-weight: 700; letter-spacing: -.01em; }
+.mz-tracks header button { min-block-size: 2.75rem; padding-inline: .75rem; margin-inline-end: -.75rem; color: var(--muted); }
+.mz-tracks ol { margin: .25rem -.5rem 0; padding: 0; list-style: none; }
+.mz-tracks li button { display: flex; align-items: center; gap: .9rem; inline-size: 100%; min-block-size: 4.4rem; padding: .4rem .5rem; border-radius: 1.1rem; text-align: start; }
+.mz-tracks li button:hover { background: var(--subtle); }
+.mz-at { flex: none; inline-size: 1.4rem; color: var(--muted); font-variant-numeric: tabular-nums; text-align: center; }
+.mz-art { position: relative; display: grid; flex: none; place-items: center; inline-size: 3.5rem; block-size: 3.5rem; overflow: hidden; border-radius: .85rem; background: var(--subtle); color: var(--faint); }
+.mz-art img { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; object-fit: cover; }
+.mz-art svg { inline-size: 1.4rem; block-size: 1.4rem; }
+.mz-song { flex: 1; min-inline-size: 0; }
+.mz-song :is(b, small) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mz-song b { font-size: 1.05rem; font-weight: 500; }
+.mz-song small { margin-block-start: .1rem; color: var(--muted); font-size: .9rem; }
+.mz-tracks li button > svg.lucide { flex: none; inline-size: 1.1rem; block-size: 1.1rem; color: var(--muted); }
+@keyframes mz-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .mz-photo img { animation: none; } }

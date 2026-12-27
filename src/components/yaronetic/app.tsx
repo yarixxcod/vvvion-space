@@ -3,7 +3,12 @@ import { PageLoader } from "./page-loader";
 import { PushPrompt } from "./push-prompt";
 import { ChatBusyCard } from "./chat-busy-card";
 import { feedDraft } from "./feed-draft";
-import { GlobalSearch, searchLabel, type SearchDestination } from "./global-search";
+import { GlobalSearch, searchLabel, type SearchPick } from "./global-search";
+import { ArtistSheet } from "./artist-card";
+import { openPersonCard } from "./person-card";
+import { openAccountPanel } from "@/lib/account-panel";
+import { rememberJump } from "@/lib/jump";
+import { openAlbum } from "@/lib/player/store";
 import * as Dialog from "@radix-ui/react-dialog";
 import { RolePicker } from "./role-picker";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -18,7 +23,7 @@ import { windowsShellFrom } from "@/lib/desktop-shell";
 import { AuthForm } from "@/components/yaronetic/auth-form";
 import { Composer } from "@/components/yaronetic/composer";
 import { keepApp } from "@/lib/home-view";
-import { ArtifactOpener, dropDraft, peekDraft } from "@/components/yaronetic/artifact-context";
+import { ArtifactOpener, dropDraft, handQuestion, peekDraft } from "@/components/yaronetic/artifact-context";
 import "@/components/yaronetic/artifacts.css";
 import { TaskList, TaskStrip } from "@/components/yaronetic/task-strip";
 import { useAgentTasks } from "@/components/yaronetic/use-agent-task";
@@ -487,14 +492,34 @@ export function App({
   const closeSearch = useCallback(() => setSearchOpen(false), []);
   const focusSearch = useCallback(() => setSearchOpen(true), []);
 
-  function pickSearch(destination: SearchDestination) {
+  const [singer, setSinger] = useState("");
+  /** Any address of the site; the sections open in place, without loading the page again. */
+  function follow(path: string) {
+    if (path === "act:settings" || path === "act:support") { openAccountPanel(path === "act:support" ? "support" : "settings"); return; }
+    const url = new URL(path, window.location.origin), more = lang !== "ru" ? { lang } : {};
+    const post = url.searchParams.get("post"), book = url.searchParams.get("book"), video = url.searchParams.get("video"), view = url.searchParams.get("view");
+    if (post || book || video || view) rememberJump({ ...(post ? { post } : {}), ...(book ? { book } : {}), ...(video ? { video } : {}), ...(view ? { view } : {}) });
+    const section = /^\/c\/(feed|play)$/.exec(url.pathname)?.[1];
+    const search = section ? { place: section } : Object.fromEntries(url.searchParams);
+    if ("place" in search) circleViaUi.current = true;
+    void navigate({ to: section ? "/" : url.pathname, search: { ...search, ...more }, replace: Boolean(place) && (section !== undefined || url.pathname === "/") } as never);
+  }
+  function pickSearch(found: SearchPick) {
     closeSearch();
-    if (destination.place) circleViaUi.current = true;
-    void navigate({
-      to: "/",
-      search: { ...destination, ...(lang !== "ru" ? { lang } : {}) },
-      replace: Boolean(place),
-    });
+    if ("path" in found) { follow(found.path); return; }
+    if ("ask" in found) {
+      void navigate({ to: "/", search: lang !== "ru" ? { lang } : {}, replace: Boolean(place) });
+      if (messages.length) { handQuestion(found.ask, "question"); studio.newChat(); } else void send(found.ask, {});
+      return;
+    }
+    const { item } = found;
+    if (item.person) openPersonCard(item.person.id);
+    else if (item.artist) setSinger(item.artist);
+    else if (item.song) openAlbum([{ src: item.song.src, name: item.song.file }], 0);
+    else if (item.file && !item.file.folder) {
+      if (item.file.mime.startsWith("audio/")) openAlbum([{ src: item.path, name: item.title }], 0);
+      else window.open(item.path, "_blank", "noopener");
+    } else follow(item.path);
   }
 
   const copyLast = useCallback(() => {
@@ -875,8 +900,9 @@ export function App({
       {searchOpen && <GlobalSearch key={user?.id ?? ""}
         accountId={hasAccount && !banned ? user?.id ?? null : null}
         chats={studio.searchHistoryReady ? studio.chats : []} close={closeSearch} onPick={pickSearch} />}
+      {singer ? <ArtistSheet name={singer} onClose={() => setSinger("")} /> : null}
       <Suspense fallback={null}>
-        <CircleInviteLanding canJoin={hasAccount && !banned} onJoined={(room) => pickSearch({ place: "chat", room })} />
+        <CircleInviteLanding canJoin={hasAccount && !banned} onJoined={(room) => pickSearch({ path: `/?place=chat&room=${encodeURIComponent(room)}` })} />
       </Suspense>
       {settingsHeld.current ? (
         <Suspense fallback={null}>

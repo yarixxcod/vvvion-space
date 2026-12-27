@@ -19,6 +19,11 @@ const said = async <T>(work: () => Promise<T>): Promise<T> => {
   }
 };
 
+/** Titles only, for the search. */
+export async function projectTitles(userId: string) {
+  const [live, saved] = await Promise.all([madeIn(userId), savedOf(userId)]);
+  return merge(live, saved).map((item) => ({ key: item.key, title: artifactHeading(item), kind: item.kind, chat: item.chatTitle, at: item.updatedAt }));
+}
 async function savedOf(userId: string, key?: string): Promise<Entry[]> {
   const sql = await getSql();
   const rows = await sql<{ id: string; source_key: string; title: string; kind: ArtifactKind; lang: string; chat_id: string; versions: string; at: string; auto: boolean; token: string | null }>`

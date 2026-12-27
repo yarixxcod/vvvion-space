@@ -114,7 +114,7 @@ export function AccountPanelHost() {
   const release = useReleaseFlag();
   useEffect(() => {
     const open = (event: Event) => {
-      const next = (event as CustomEvent<AccountPanel>).detail;
+      const asked = (event as CustomEvent<AccountPanel | "support">).detail, next = asked === "support" ? "settings" : asked;
       if (!["profile", "settings", "about"].includes(next)) return;
       const root = document.documentElement;
       let paper = readStoredPaper(root.dataset.paper ?? null);
@@ -123,6 +123,7 @@ export function AccountPanelHost() {
       setFollowing(followsSystem());
       setPrevious(null);
       setView(next);
+      setSupport(asked === "support");
     };
     window.addEventListener("vv-account-panel", open);
     return () => window.removeEventListener("vv-account-panel", open);

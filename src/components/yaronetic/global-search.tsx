@@ -1,139 +1,178 @@
 import * as Dialog from "@radix-ui/react-dialog";
-import { ArrowUpRight, Bot, FlaskConical, MessageCircle, Search, X, type LucideIcon } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { ArrowLeft, ArrowUpRight, BookOpen, Bot, Clapperboard, Compass, FileText, Film, Folder, FolderKanban, Gamepad2, Hammer, HardDrive, Headphones, History, LifeBuoy, MessageCircle, MonitorSmartphone, Music2, Newspaper, Play, Scale, Search, Settings, ShoppingBag, Sparkles, UserRound, Wallet, X, type LucideIcon } from "lucide-react";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { pushBackLayer } from "@/lib/app-back";
-import { ui } from "@/lib/i18n";
-import { useLang } from "@/lib/lang";
-import type { ServiceView } from "@/lib/service-view";
-import type { CircleTab } from "@/lib/places";
-import { globalCircleSearch } from "@/lib/social/global-search";
-import type { CircleSearchHit } from "@/lib/social/global-search.server";
-import { sectionIcons } from "./section-icons";
+import type { Lang } from "@/lib/i18n";
+import { useLang, useTx } from "@/lib/lang";
+import { findPlaces, otherKeys, plain, SEARCH_FEW, SEARCH_KINDS, wordsOf, type SearchAnswer, type SearchItem, type SearchKind } from "@/lib/search-core";
+import { searchEverything } from "@/lib/social/global-search";
+import "./global-search.css";
 
-const strings = {
-  en: { title: "Search VVVion", hint: "Sections, AI chats and recent Circle messages", section: "Section", ai: "AI chat", room: "Circle chat", no: "Nothing found.", searching: "Searching Circle…", error: "Circle search is unavailable. Local results are still shown.", close: "Close search" },
-  ru: { title: "Поиск по VVVion", hint: "Разделы, ИИ-чаты и недавние сообщения Круга", section: "Раздел", ai: "ИИ-чат", room: "Чат Круга", no: "Ничего не найдено.", searching: "Ищем в Круге…", error: "Поиск по Кругу недоступен. Локальные результаты по-прежнему видны.", close: "Закрыть поиск" },
-  kk: { title: "VVVion бойынша іздеу", hint: "Бөлімдер, ЖИ чаттары және Шеңбердің соңғы хабарлары", section: "Бөлім", ai: "ЖИ чаты", room: "Шеңбер чаты", no: "Ештеңе табылмады.", searching: "Шеңбер бойынша іздеу…", error: "Шеңбер бойынша іздеу қолжетімсіз. Жергілікті нәтижелер көрсетіледі.", close: "Іздеуді жабу" },
-};
-
-export function searchLabel(lang: keyof typeof strings, key: "title" | "ai" = "title") {
-  return strings[lang][key];
+export function searchLabel(lang: Lang) {
+  return lang === "en" ? "Search VVVion" : lang === "kk" ? "VVVion бойынша іздеу" : "Поиск по VVVion";
 }
 
-export type SearchDestination = { place?: CircleTab; svc?: ServiceView; room?: string; chat?: string };
-type Hit = { key: string; title: string; category: string; icon: LucideIcon; destination: SearchDestination; snippet?: string | null };
+/** What was chosen: an address of the site, a question to the model, or a thing that opens over the page. */
+export type SearchPick = { path: string } | { ask: string } | { item: SearchItem };
 
-const sections = [
-  ["chat", "messages"], ["feed", "feed"], ["play", "play"], ["services", "services"],
-  ["disk", "disk"], ["bank", "bank"], ["shop", "shop"], ["apps", "apps"],
-] as const;
-const validId = (id: string) => /^[A-Za-z0-9_-]{8,80}$/.test(id);
+const placeIcons: Record<string, LucideIcon> = {
+  ai: Bot, chat: MessageCircle, feed: Newspaper, projects: FolderKanban, forge: Hammer, studio: Clapperboard, disk: HardDrive, play: Gamepad2, book: BookOpen, film: Film, music: Headphones, game: Gamepad2,
+  services: Compass, service: Compass, bank: Wallet, shop: ShoppingBag, apps: MonitorSmartphone, settings: Settings, support: LifeBuoy, updates: Sparkles, legal: Scale,
+};
+const kindIcons: Record<SearchKind, LucideIcon> = { people: UserRound, chats: MessageCircle, ai: Bot, projects: FolderKanban, files: FileText, music: Music2, posts: Newspaper, books: BookOpen };
+const kindNames: Record<SearchKind, Record<Lang, string>> = {
+  people: { ru: "Люди", en: "People", kk: "Адамдар" }, chats: { ru: "Сообщения", en: "Messages", kk: "Хабарламалар" }, ai: { ru: "ИИ-чаты", en: "AI chats", kk: "ЖИ чаттары" },
+  projects: { ru: "Проекты", en: "Projects", kk: "Жобалар" }, files: { ru: "Файлы", en: "Files", kk: "Файлдар" }, music: { ru: "Музыка", en: "Music", kk: "Музыка" },
+  posts: { ru: "Лента", en: "Feed", kk: "Таспа" }, books: { ru: "Книги и видео", en: "Books and videos", kk: "Кітаптар мен видео" },
+};
+
+const RECENT = "vvvion.search.v1";
+const readRecent = (owner: string): string[] => { try { const all = JSON.parse(localStorage.getItem(RECENT) ?? "{}") as Record<string, unknown>; return Array.isArray(all[owner]) ? (all[owner] as unknown[]).filter((row): row is string => typeof row === "string").slice(0, 8) : []; } catch { return []; } };
+const keepRecent = (owner: string, rows: string[]) => { try { localStorage.setItem(RECENT, JSON.stringify({ [owner]: rows })); } catch { /* private mode */ } };
+
+/** The found words stand out in the name. */
+function Marked({ text, words }: { text: string; words: readonly string[] }) {
+  const low = plain(text);
+  if (low.length !== text.length || !words.length) return <>{text}</>;
+  const parts: ReactNode[] = [];
+  let from = 0;
+  while (from < text.length) {
+    let at = -1, size = 0;
+    for (const word of words) { const next = low.indexOf(word, from); if (next >= 0 && (at < 0 || next < at || next === at && word.length > size)) { at = next; size = word.length; } }
+    if (at < 0) break;
+    parts.push(text.slice(from, at), <mark key={at}>{text.slice(at, at + size)}</mark>);
+    from = at + size;
+  }
+  return <>{parts}{text.slice(from)}</>;
+}
+
+type Row = { key: string; title: string; note: string; icon: LucideIcon; image?: string; round?: boolean; end?: LucideIcon; pick: SearchPick };
+type Block = { key: string; title: string; kind?: SearchKind; full?: boolean; rows: Row[] };
 
 export function GlobalSearch({ accountId, chats, close, onPick }: {
   accountId: string | null;
   chats: ReadonlyArray<{ id: string; title: string }>;
   close: () => void;
-  onPick: (value: SearchDestination) => void;
+  onPick: (value: SearchPick) => void;
 }) {
   const lang = useLang();
-  const s = strings[lang];
+  const tx = useTx();
+  const owner = accountId ?? "";
   const [query, setQuery] = useState("");
+  const [kind, setKind] = useState<SearchKind | "">("");
   const [active, setActive] = useState(-1);
-  const [remote, setRemote] = useState<{ owner: string; query: string; hits: CircleSearchHit[]; error?: boolean }>();
+  const [recent, setRecent] = useState<string[]>([]);
+  const [answer, setAnswer] = useState<{ key: string; value: SearchAnswer; failed?: boolean } | null>(null);
   const input = useRef<HTMLInputElement>(null);
-  const previouslyFocused = useRef<HTMLElement | null>(null);
+  const before = useRef<HTMLElement | null>(null);
   const list = useId();
-  const trimmed = query.trim();
-  const normalized = trimmed.toLocaleLowerCase();
-  const remoteCurrent = remote?.owner === accountId && remote?.query === trimmed ? remote : undefined;
-  const waiting = Boolean(accountId && trimmed.length >= 2 && !remoteCurrent);
+  const trimmed = query.trim().replace(/\s+/g, " ");
+  const asked = `${kind}|${trimmed}`;
+  const deep = Boolean(accountId) && trimmed.length >= 2;
+  const waiting = deep && answer?.key !== asked;
   useEffect(() => pushBackLayer(close), [close]);
+  useEffect(() => setRecent(readRecent(owner)), [owner]);
   useEffect(() => {
-    if (!accountId || trimmed.length < 2) return;
+    if (!deep) return;
     let current = true;
     const timer = window.setTimeout(() => {
-      void globalCircleSearch({ data: trimmed }).then((hits) => {
-        if (current) setRemote({ owner: accountId, query: trimmed, hits });
-      }, () => {
-        if (current) setRemote({ owner: accountId, query: trimmed, hits: [], error: true });
-      });
-    }, 250);
+      void searchEverything({ data: { query: trimmed, kind } }).then((value) => { if (current) setAnswer({ key: asked, value }); },
+        () => { if (current) setAnswer({ key: asked, value: { query: trimmed, turned: "", groups: [] }, failed: true }); });
+    }, 260);
     return () => { current = false; window.clearTimeout(timer); };
-  }, [accountId, trimmed]);
+  }, [asked, deep, kind, trimmed]);
 
-  const benchTerms = lang === "ru" ? "ai bench сравнение моделей бенчмарки тесты" : lang === "kk" ? "ai bench үлгілерді салыстыру сынақтар" : "ai bench model comparison benchmarks";
-  const hits: Hit[] = [
-    ...(accountId && normalized && benchTerms.includes(normalized) ? [{ key: "service-bench", title: "AI Bench", category: ui(lang, "services"), icon: FlaskConical, destination: { place: "services" as const, svc: "bench" as const } }] : []),
-    ...sections.filter(([tab]) => accountId || tab === "apps")
-      .map(([place, label]) => ({ key: "section-" + place, title: ui(lang, label), category: s.section, icon: sectionIcons[place], destination: { place } }))
-      .filter(({ title }) => title.toLocaleLowerCase().includes(normalized)),
-    ...(s.ai.toLocaleLowerCase().includes(normalized) ? [{ key: "section-ai", title: s.ai, category: s.section, icon: Bot, destination: {} }] : []),
-    ...(trimmed ? chats.filter((chat) => validId(chat.id) && chat.title.toLocaleLowerCase().includes(normalized)).slice(0, 6)
-      .map((chat) => ({ key: "ai-" + chat.id, title: chat.title, category: s.ai, icon: Bot, destination: { chat: chat.id } })) : []),
-    ...(remoteCurrent?.hits ?? []).filter((hit) => validId(hit.roomId))
-      .map((hit) => ({ key: "room-" + hit.roomId, title: hit.title || s.room, category: s.room, icon: MessageCircle, destination: { place: "chat" as const, room: hit.roomId }, snippet: hit.snippet })),
-  ];
-  const activeIndex = hits.length ? Math.min(Math.max(0, active), hits.length - 1) : -1;
-  useEffect(() => {
-    if (active >= 0 && activeIndex >= 0) document.getElementById(list + "-" + activeIndex)?.scrollIntoView({ block: "nearest" });
-  }, [active, activeIndex, list]);
+  // While the next answer is on its way the previous one stays: the list does not blink with every letter.
+  const shown = deep && answer?.key.startsWith(`${kind}|`) ? answer : null;
+  const turned = shown?.value.turned ?? "";
+  const words = useMemo(() => wordsOf(turned || trimmed), [turned, trimmed]);
+  const blocks = useMemo<Block[]>(() => {
+    if (!trimmed) return [];
+    const next: Block[] = [];
+    const other = otherKeys(trimmed);
+    const direct = kind ? [] : findPlaces(trimmed, lang, Boolean(accountId));
+    const places = direct.length || kind || !other ? direct : findPlaces(other, lang, Boolean(accountId));
+    if (places.length) next.push({ key: "places", title: tx({ ru: "Разделы и сервисы", en: "Sections and services", kk: "Бөлімдер мен қызметтер" }), rows: places.map((row) => ({ key: `place-${row.id}`, title: row.title, note: row.text, icon: placeIcons[row.icon] ?? Compass, image: row.cover || undefined, pick: { path: row.path } })) });
+    const groups = shown?.value.groups ?? [];
+    const local = !kind || kind === "ai" ? chats.filter((chat) => /^[A-Za-z0-9_-]{8,80}$/.test(chat.id) && words.length > 0 && words.every((word) => plain(chat.title).includes(word))).slice(0, kind ? 40 : SEARCH_FEW) : [];
+    for (const id of SEARCH_KINDS) {
+      let items = groups.find((group) => group.kind === id)?.items ?? [];
+      if (id === "ai") { const have = new Set(items.map((item) => item.id)); items = [...local.filter((chat) => !have.has(chat.id)).map((chat) => ({ id: chat.id, title: chat.title, note: "", path: `/?chat=${chat.id}` })), ...items]; }
+      if (!items.length) continue;
+      next.push({ key: id, title: tx(kindNames[id]), kind: id, full: !kind && items.length >= SEARCH_FEW, rows: items.map((item) => ({
+        key: `${id}-${item.id}`, title: item.title || tx({ ru: "Без названия", en: "Untitled", kk: "Атаусыз" }), note: item.note,
+        icon: item.file?.folder ? Folder : item.artist ? UserRound : item.icon ? placeIcons[item.icon] ?? kindIcons[id] : kindIcons[id],
+        image: item.person?.image ?? item.image, round: id === "people" || id === "posts" || Boolean(item.artist), end: item.song ? Play : undefined, pick: { item },
+      })) });
+    }
+    return next;
+  }, [accountId, chats, kind, lang, shown, trimmed, tx, words]);
+  const rows = blocks.flatMap((block) => block.rows);
+  const ask: Row | null = trimmed.length >= 2 && !kind ? { key: "ask", title: trimmed, note: tx({ ru: "Спросить ИИ", en: "Ask the AI", kk: "ЖИ-ден сұрау" }), icon: Sparkles, pick: { ask: trimmed } } : null;
+  const all = ask ? [...rows, ask] : rows;
+  const at = all.length ? Math.min(active, all.length - 1) : -1;
+  useEffect(() => { if (at >= 0) document.getElementById(`${list}-${at}`)?.scrollIntoView({ block: "nearest" }); }, [at, list]);
+
+  function choose(row: Row) {
+    if (trimmed.length >= 2) keepRecent(owner, [trimmed, ...recent.filter((item) => plain(item) !== plain(trimmed))].slice(0, 8));
+    onPick(row.pick);
+  }
+  const line = (row: Row, index: number, className = "gs-row") => {
+    const Icon = row.icon, End = row.end ?? ArrowUpRight;
+    return <div key={row.key} id={`${list}-${index}`} role="option" aria-selected={index === at} className={className} onClick={() => choose(row)}>
+      <span className="gs-pic" data-round={row.round ? "" : undefined}><Icon aria-hidden />{row.image ? <img src={row.image} alt="" loading="lazy" decoding="async" onError={(event) => event.currentTarget.remove()} /> : null}</span>
+      <span className="gs-text">{row.key === "ask" ? <><small>{row.note}</small><b dir="auto">{row.title}</b></> : <><b dir="auto"><Marked text={row.title} words={words} /></b>{row.note ? <small dir="auto"><Marked text={row.note} words={words} /></small> : null}</>}</span>
+      <End aria-hidden />
+    </div>;
+  };
+  let index = 0;
+  const type = (next: string) => { setQuery(next); setActive(-1); };
 
   return (
     <Dialog.Root open onOpenChange={(open) => { if (!open) close(); }}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-[120] bg-black/60" />
-        <Dialog.Content
-          className="fixed inset-x-3 top-[max(1rem,env(safe-area-inset-top))] z-[121] mx-auto flex max-h-[75dvh] max-w-lg flex-col overflow-hidden rounded-2xl border border-line bg-elev p-3 text-fg shadow-xl sm:top-[12vh]"
-          onOpenAutoFocus={(event) => {
-            event.preventDefault();
-            previouslyFocused.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-            input.current?.focus();
-          }}
-          onCloseAutoFocus={(event) => {
-            event.preventDefault();
-            if (previouslyFocused.current?.isConnected) previouslyFocused.current.focus();
-          }}
-          onEscapeKeyDown={(event) => { event.preventDefault(); event.stopPropagation(); close(); }}
-        >
-          <div className="flex items-center justify-between gap-2">
-            <Dialog.Title className="text-base font-semibold">{s.title}</Dialog.Title>
-            <Dialog.Close aria-label={s.close} className="press grid size-11 shrink-0 place-items-center rounded-xl hover:bg-subtle"><X className="size-4" aria-hidden="true" /></Dialog.Close>
+        <Dialog.Content className="gs" data-search aria-describedby={undefined}
+          onOpenAutoFocus={(event) => { event.preventDefault(); before.current = document.activeElement instanceof HTMLElement ? document.activeElement : null; input.current?.focus(); }}
+          onCloseAutoFocus={(event) => { event.preventDefault(); if (before.current?.isConnected) before.current.focus(); }}
+          onEscapeKeyDown={(event) => { event.preventDefault(); event.stopPropagation(); close(); }}>
+          <Dialog.Title className="sr-only">{searchLabel(lang)}</Dialog.Title>
+          <div className="gs-top">
+            <Dialog.Close aria-label={tx({ ru: "Закрыть поиск", en: "Close search", kk: "Іздеуді жабу" })} className="press gs-round"><ArrowLeft aria-hidden /></Dialog.Close>
+            <div className="vv-field gs-field">
+              <Search aria-hidden />
+              <input ref={input} type="search" role="combobox" aria-label={searchLabel(lang)} aria-autocomplete="list" aria-expanded={all.length > 0} aria-controls={all.length ? list : undefined}
+                aria-activedescendant={at >= 0 ? `${list}-${at}` : undefined} placeholder={tx({ ru: "Люди, чаты, файлы, музыка…", en: "People, chats, files, music…", kk: "Адамдар, чаттар, файлдар…" })}
+                maxLength={120} spellCheck={false} autoComplete="off" enterKeyHint="search" value={query} onChange={(event) => type(event.target.value)}
+                onKeyDown={(event) => {
+                  event.stopPropagation();
+                  if (event.nativeEvent.isComposing || !all.length) return;
+                  if (event.key === "ArrowDown" || event.key === "ArrowUp") { event.preventDefault(); setActive(at < 0 ? (event.key === "ArrowDown" ? 0 : all.length - 1) : (at + (event.key === "ArrowDown" ? 1 : -1) + all.length) % all.length); }
+                  else if (event.key === "Enter") { event.preventDefault(); const row = all[at >= 0 ? at : 0]; if (at >= 0 && row) choose(row); else input.current?.blur(); }
+                }} />
+              {query ? <button type="button" className="press gs-round" aria-label={tx({ ru: "Стереть", en: "Clear", kk: "Өшіру" })} onClick={() => { type(""); input.current?.focus(); }}><X aria-hidden /></button> : null}
+            </div>
           </div>
-          <Dialog.Description className="sr-only">{accountId ? s.hint : `${s.section}, ${s.ai}`}</Dialog.Description>
-          <div className="vv-field flex items-center gap-2 rounded-xl border border-line px-3">
-            <Search className="size-4 shrink-0 text-muted" aria-hidden="true" />
-            <input ref={input} type="search" role="combobox" aria-label={s.title} aria-autocomplete="list"
-              aria-expanded={hits.length > 0} aria-controls={hits.length > 0 ? list : undefined}
-              aria-activedescendant={activeIndex >= 0 ? list + "-" + activeIndex : undefined}
-              className="min-h-11 w-full min-w-0 bg-transparent text-base outline-none"
-              maxLength={120} spellCheck={false} enterKeyHint="search" value={query}
-              onChange={(event) => { const next = event.target.value; if (next.trim() !== trimmed) setRemote(undefined); setQuery(next); setActive(-1); }}
-              onKeyDown={(event) => {
-                event.stopPropagation();
-                if (event.nativeEvent.isComposing || !hits.length) return;
-                if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-                  event.preventDefault();
-                  setActive(active < 0 ? (event.key === "ArrowDown" ? 0 : hits.length - 1) : (activeIndex + (event.key === "ArrowDown" ? 1 : -1) + hits.length) % hits.length);
-                } else if (event.key === "Enter" && activeIndex >= 0) {
-                  event.preventDefault();
-                  onPick(hits[activeIndex]!.destination);
-                }
-              }} />
-          </div>
-          {hits.length > 0 ? <ul id={list} role="listbox" aria-label={s.title} className="mt-2 min-h-0 overflow-y-auto overscroll-contain">
-            {hits.map((hit, index) => <li key={hit.key} id={list + "-" + index} role="option" aria-selected={index === activeIndex}
-              onClick={() => onPick(hit.destination)}
-              className={`flex min-h-11 cursor-pointer items-center gap-3 rounded-xl px-3 py-2 hover:bg-subtle ${index === activeIndex ? "bg-subtle" : ""}`}>
-              <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-bg text-muted" aria-hidden="true"><hit.icon className="size-4" /></span>
-              <span className="min-w-0 flex-1 space-y-0.5">
-                <span className="block truncate text-xs text-muted">{hit.category}</span>
-                <span className="block truncate text-sm font-semibold">{hit.title}</span>
-                {hit.snippet ? <span className="block truncate text-xs text-muted" dir="auto">{hit.snippet}</span> : null}
-              </span><ArrowUpRight className="size-4 shrink-0 text-muted" aria-hidden="true" />
-            </li>)}
-          </ul> : null}
-          <div role="status" className="text-sm text-muted">
-            {waiting || remoteCurrent?.error || !hits.length ? <p className="px-2 py-2">{waiting ? s.searching : remoteCurrent?.error ? s.error : s.no}</p> : null}
+          {accountId ? <div className="gs-kinds" data-no-swipe role="group" aria-label={tx({ ru: "Где искать", en: "Where to look", kk: "Қайдан іздеу" })}>
+            <button type="button" className="press" aria-pressed={!kind} onClick={() => setKind("")}>{tx({ ru: "Всё", en: "All", kk: "Бәрі" })}</button>
+            {SEARCH_KINDS.map((id) => <button key={id} type="button" className="press" aria-pressed={kind === id} onClick={() => { setKind(kind === id ? "" : id); setActive(-1); }}>{tx(kindNames[id])}</button>)}
+          </div> : null}
+          <div className="gs-wait" aria-hidden>{waiting ? <i /> : null}</div>
+          <div className="gs-list">
+            {!trimmed ? <>
+              {recent.length ? <section><h3>{tx({ ru: "Недавнее", en: "Recent", kk: "Соңғылары" })}<button type="button" className="press" onClick={() => { keepRecent(owner, []); setRecent([]); }}>{tx({ ru: "Очистить", en: "Clear", kk: "Тазалау" })}</button></h3>
+                {recent.map((item) => <button key={item} type="button" className="gs-row" onClick={() => { type(item); input.current?.focus(); }}><span className="gs-pic"><History aria-hidden /></span><span className="gs-text"><b>{item}</b></span></button>)}</section> : null}
+              <section><h3>{tx({ ru: "Перейти", en: "Go to", kk: "Өту" })}</h3><div className="gs-grid">{findPlaces("", lang, Boolean(accountId)).map((row) => { const Icon = placeIcons[row.icon] ?? Compass; return <button key={row.id} type="button" className="press" onClick={() => onPick({ path: row.path })}><span className="gs-pic"><Icon aria-hidden /></span>{row.title}</button>; })}</div></section>
+              {accountId ? null : <p className="gs-note">{tx({ ru: "Войдите, чтобы искать по чатам, файлам и музыке.", en: "Sign in to search chats, files and music.", kk: "Чаттар, файлдар мен музыкадан іздеу үшін кіріңіз." })}</p>}
+            </> : <>
+              {turned ? <p className="gs-note">{tx({ ru: "Показано по запросу", en: "Showing results for", kk: "Сұрау бойынша көрсетілді" })} «{turned}»</p> : null}
+              <div id={list} role="listbox" aria-label={searchLabel(lang)}>
+                {blocks.map((block) => <section key={block.key} role="group" aria-label={block.title}><h3>{block.title}{block.full && block.kind ? <button type="button" className="press" onClick={() => { setKind(block.kind!); setActive(-1); }}>{tx({ ru: "Все", en: "All", kk: "Барлығы" })}</button> : null}</h3>{block.rows.map((row) => line(row, index++))}</section>)}
+                {ask ? line(ask, index, "gs-row gs-ask") : null}
+              </div>
+            </>}
+            <div role="status">{trimmed && !waiting && !rows.length ? <p className="gs-note">{shown?.failed ? tx({ ru: "Поиск не ответил. Проверьте связь и попробуйте ещё раз.", en: "The search did not answer. Check the connection and try again.", kk: "Іздеу жауап бермеді. Байланысты тексеріп, қайталап көріңіз." })
+              : trimmed.length < 2 ? tx({ ru: "Введите ещё букву.", en: "Type one more letter.", kk: "Тағы бір әріп теріңіз." }) : tx({ ru: "Ничего не нашлось. Проверьте слово или выберите «Всё».", en: "Nothing found. Check the word or choose “All”.", kk: "Ештеңе табылмады. Сөзді тексеріңіз не «Бәрі» таңдаңыз." })}</p> : null}</div>
           </div>
         </Dialog.Content>
       </Dialog.Portal>

@@ -1,6 +1,6 @@
 const KEY = "vvvion.jump";
 
-export type Jump = { book?: string; post?: string };
+export type Jump = { book?: string; post?: string; video?: string; view?: string };
 
 export function rememberJump(jump: Jump) {
   try {

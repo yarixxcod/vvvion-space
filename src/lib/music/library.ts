@@ -4,7 +4,7 @@ import { assertActive } from "@/lib/social/access";
 import type { Library } from "./library-core";
 import type { ListSong } from "./list-core";
 
-export type ArtistCard = { key: string; title: string; text: string; url: string; image: string; photo: string; genres: string[]; fans: number; albums: number; songs: ListSong[] };
+export type ArtistCard = { key: string; title: string; text: string; url: string; image: string; photo: string; genres: string[]; fans: number; albums: number; /** The heart on the card. */ liked: boolean; songs: ListSong[] };
 
 const plain = (input: unknown) => (input && typeof input === "object" ? { ...(input as Record<string, unknown>) } : {}) as { artist?: string; album?: string; mix?: string };
 
@@ -31,4 +31,12 @@ export const musicArtist = createServerFn({ method: "GET" }).middleware([authMid
 }).handler(async ({ context, data }): Promise<ArtistCard> => {
   await assertActive(context.userId);
   return (await import("./library.server")).artistOf(context.userId, data);
+});
+
+export const likeMusicArtist = createServerFn({ method: "POST" }).middleware([authMiddleware]).validator((input: unknown) => {
+  const row = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
+  return { name: typeof row.name === "string" ? row.name.slice(0, 120) : "", on: row.on === true };
+}).handler(async ({ context, data }): Promise<{ liked: boolean }> => {
+  await assertActive(context.userId);
+  return (await import("./library.server")).likeArtist(context.userId, data.name, data.on);
 });

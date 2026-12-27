@@ -304,7 +304,7 @@ function Home({
     function go() {
       const jump = readJump();
       if (!jump) return;
-      if (jump.book) pick("play");
+      if (jump.book || jump.video || jump.view) pick("play");
       else if (jump.post) pick("feed");
     }
     go();

@@ -22,7 +22,7 @@ export const entryIds = (value: unknown): string[] => {
 export const srcOf = (id: string) => `/api/music/${id}`;
 const listCover = (id: string, rev: number, has: boolean) => (has ? `/api/music/cover?id=${id}&v=${rev}` : "");
 
-async function tracksOf(): Promise<LibraryTrack[]> {
+export async function catalogRows(): Promise<LibraryTrack[]> {
   const sql = await getSql();
   return sql<LibraryTrack>`select '/api/music/' || c.entry_id as src, c.file, c.title, c.artist, c.album, c.genre, c.seconds
     from music_catalog c join mega_entries e on e.id = c.entry_id and e.status = 'ok' order by c.added_at desc, c.entry_id limit ${MAX_TRACKS}`;
@@ -48,7 +48,7 @@ function meetSoon(tracks: readonly LibraryTrack[]) {
 }
 
 export async function catalogOf(): Promise<Catalog> {
-  const tracks = await tracksOf();
+  const tracks = await catalogRows();
   meetSoon(tracks);
   const [known, lists] = await Promise.all([knownOf(tracks), listsOf()]);
   return { ...buildLibrary(tracks, known), lists, fresh: tracks.slice(0, 12).map(songOf) };
@@ -67,7 +67,7 @@ export async function catalogSongs(pick: CatalogPick): Promise<ListSong[]> {
     return sql<ListSong>`select '/api/music/' || c.entry_id as src, c.file, c.title, c.artist from music_catalog_items i
       join music_catalog c on c.entry_id = i.entry_id join mega_entries e on e.id = c.entry_id and e.status = 'ok' where i.list_id = ${pick.list}::uuid order by i.id`;
   }
-  const tracks = await tracksOf();
+  const tracks = await catalogRows();
   if (!tracks.length) return [];
   return pickSongs(tracks, await knownOf(tracks), pick, new Set(), today()).slice(0, 1_000).map(songOf);
 }
@@ -112,18 +112,18 @@ export async function addTracks(userId: string, ids: string[], list = ""): Promi
     }));
   }
   if (list) await putInList(list, ids);
-  await meetArtists(await tracksOf(), Date.now() + 8_000).catch(() => 0);
+  await meetArtists(await catalogRows(), Date.now() + 8_000).catch(() => 0);
   return added;
 }
 export async function catalogTracks(): Promise<CatalogTrack[]> {
-  return (await tracksOf()).slice(0, 2_000).map((row) => ({ ...row, id: row.src.slice("/api/music/".length) }));
+  return (await catalogRows()).slice(0, 2_000).map((row) => ({ ...row, id: row.src.slice("/api/music/".length) }));
 }
 export async function editTrack(id: string, input: Record<string, unknown>) {
   const title = clip(input.title);
   if (!title) throw new Error("Назовите трек");
   const sql = await getSql();
   await sql`update music_catalog set title = ${title}, artist = ${clip(input.artist)}, album = ${clip(input.album)}, genre = ${clip(input.genre, 80)} where entry_id = ${id}`;
-  await meetArtists(await tracksOf(), Date.now() + 5_000).catch(() => 0);
+  await meetArtists(await catalogRows(), Date.now() + 5_000).catch(() => 0);
 }
 /** The file itself stays on the Megadisk. */
 export async function dropTracks(ids: string[]) { const sql = await getSql(); await sql`delete from music_catalog where entry_id = any(${ids}::text[])`; }

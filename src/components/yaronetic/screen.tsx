@@ -3,6 +3,7 @@ import { Maximize2, Play, Trash2, X } from "lucide-react";
 import { BackButton } from "@/components/yaronetic/back-button";
 import { toast } from "sonner";
 import { useTx } from "@/lib/lang";
+import { clearJump, readJump } from "@/lib/jump";
 import { SectionUnavailable } from "@/components/yaronetic/section-unavailable";
 import { AdminActionDialog } from "./admin-action-dialog";
 import { PageLoader } from "@/components/yaronetic/page-loader";
@@ -55,6 +56,20 @@ export function Screen() {
       dead = true;
     };
   }, [retry]);
+  // A film found by the search, or a link to it.
+  useEffect(() => {
+    if (!rows) return;
+    const take = () => {
+      const jump = readJump(), id = jump?.video ?? new URLSearchParams(window.location.search).get("video");
+      if (jump?.video) clearJump();
+      const video = id && rows.find((row) => row.id === id);
+      if (video) setWatch(video);
+    };
+    take();
+    window.addEventListener("vvvion-jump", take);
+    return () => window.removeEventListener("vvvion-jump", take);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the shelf is known
+  }, [rows !== null]);
 
   async function loadOlder() {
     if (!admin || !cursor || lock.current) return;

@@ -74,6 +74,8 @@ export function ProjectsPage() {
   const [query, setQuery] = useState("");
   const [shown, setShown] = useState(PAGE);
   const [open, setOpen] = useState<string | null>(null);
+  // The search leads straight to one thing.
+  useEffect(() => { const item = new URLSearchParams(window.location.search).get("item"); if (item) setOpen(item.slice(0, 300)); }, []);
   const [auto, setAuto] = useState(true);
   const [projects, setProjects] = useState<{ rows: Project[]; more: boolean } | null>(null);
   const [building, setBuilding] = useState<Record<string, string>>({});

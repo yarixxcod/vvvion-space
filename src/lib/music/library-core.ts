@@ -36,6 +36,9 @@ export function daily<T extends { src: string }>(rows: readonly T[], day: string
   return rows.map((row) => ({ row, at: score(`${day}|${row.src}`) })).sort((a, b) => a.at - b.at).map(({ row }) => row);
 }
 
+/** Musicians with a heart stand first; the order is otherwise kept. */
+export const likedFirst = <T extends { key: string }>(rows: readonly T[], hearts: ReadonlySet<string>): T[] => [...rows.filter((row) => hearts.has(row.key)), ...rows.filter((row) => !hearts.has(row.key))];
+
 export function buildLibrary(tracks: readonly LibraryTrack[], artists: readonly KnownArtist[], left = 0): Library {
   const known = new Map(artists.map((item) => [item.key, item]));
   const people = new Map<string, LibraryArtist>();
@@ -58,13 +61,13 @@ export function buildLibrary(tracks: readonly LibraryTrack[], artists: readonly 
   return { total: tracks.length, left, artists: big([...people.values()]).slice(0, 60), albums: big([...albums.values()]).filter((row) => row.count >= LEAST).slice(0, 30), mixes };
 }
 
-export function pickSongs(tracks: readonly LibraryTrack[], artists: readonly KnownArtist[], pick: LibraryPick, liked: ReadonlySet<string>, day: string): LibraryTrack[] {
+export function pickSongs(tracks: readonly LibraryTrack[], artists: readonly KnownArtist[], pick: LibraryPick, liked: ReadonlySet<string>, day: string, hearts: ReadonlySet<string> = new Set()): LibraryTrack[] {
   if ("all" in pick) return [...tracks];
   if ("artist" in pick) return tracks.filter((track) => singers(track).some(({ key }) => key === pick.artist));
   if ("album" in pick) return tracks.filter((track) => albumKey(track) === pick.album).sort((a, b) => a.file.localeCompare(b.file, "ru", { numeric: true }));
   if (pick.mix === "day") {
     // Half of the mix is around what the person liked, the rest is a surprise.
-    const loved = new Set(tracks.filter((track) => liked.has(track.src)).flatMap((track) => singers(track).map(({ key }) => key)));
+    const loved = new Set([...hearts, ...tracks.filter((track) => liked.has(track.src)).flatMap((track) => singers(track).map(({ key }) => key))]);
     const near = daily(tracks.filter((track) => singers(track).some(({ key }) => loved.has(key))), day).slice(0, MIX_SIZE / 2);
     const taken = new Set(near.map((track) => track.src));
     return daily([...near, ...daily(tracks.filter((track) => !taken.has(track.src)), day).slice(0, MIX_SIZE - near.length)], `${day}!`);

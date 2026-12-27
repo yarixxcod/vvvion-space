@@ -1,7 +1,7 @@
 import { getSql } from "@/lib/db";
 import { DISK_ID } from "@/lib/social/disk-path";
 import { splitArtists } from "./artists";
-import { buildLibrary, named, pickSongs, type KnownArtist, type Library, type LibraryPick, type LibraryTrack } from "./library-core";
+import { buildLibrary, likedFirst, named, pickSongs, type KnownArtist, type Library, type LibraryPick, type LibraryTrack } from "./library-core";
 import type { ListSong } from "./list-core";
 import { audioStart, isMusicFile, readTags, readTailTags, type MusicTags } from "./tags";
 import { artistPhoto, artistPhotoPath } from "./photo.server";
@@ -59,7 +59,7 @@ export async function tagsOf(userId: string, file: Found): Promise<MusicTags> {
   return tags;
 }
 
-async function tracksOf(userId: string): Promise<LibraryTrack[]> {
+export async function tracksOf(userId: string): Promise<LibraryTrack[]> {
   const sql = await getSql();
   return sql<LibraryTrack>`select src, file, title, artist, album, genre, seconds from music_tracks where user_id = ${userId} order by added_at desc, src limit ${MAX * 2}`;
 }
@@ -121,7 +121,21 @@ export async function scanLibrary(userId: string): Promise<{ left: number; total
 export async function libraryOf(userId: string): Promise<Library> {
   const [tracks, files] = await Promise.all([tracksOf(userId), filesOf(userId)]);
   const seen = new Set(tracks.map((track) => track.src));
-  return buildLibrary(tracks, await knownOf(tracks), files.filter((file) => !seen.has(file.src)).length);
+  const library = buildLibrary(tracks, await knownOf(tracks), files.filter((file) => !seen.has(file.src)).length);
+  return { ...library, artists: likedFirst(library.artists, await likedArtists(userId)) };
+}
+
+export async function likedArtists(userId: string): Promise<Set<string>> {
+  const sql = await getSql();
+  return new Set((await sql<{ key: string }>`select key from music_artist_likes where user_id = ${userId} order by added_at desc limit 500`).map((row) => row.key));
+}
+export async function likeArtist(userId: string, name: unknown, on: boolean): Promise<{ liked: boolean }> {
+  const key = typeof name === "string" ? artistKey(name.slice(0, 120)) : "";
+  if (!key) throw new Error("Имя слишком короткое");
+  const sql = await getSql();
+  if (on) await sql`insert into music_artist_likes (user_id, key) select ${userId}, ${key} where (select count(*) from music_artist_likes where user_id = ${userId}) < 500 on conflict do nothing`;
+  else await sql`delete from music_artist_likes where user_id = ${userId} and key = ${key}`;
+  return { liked: on };
 }
 
 export function libraryPick(input: unknown): LibraryPick {
@@ -137,7 +151,8 @@ export async function librarySongs(userId: string, pick: LibraryPick): Promise<L
   const sql = await getSql();
   const [tracks, liked] = await Promise.all([tracksOf(userId), sql<{ src: string }>`select i.src from music_list_items i join music_lists l on l.id = i.list_id where l.user_id = ${userId} and l.kind = 'liked'`]);
   const day = new Date(Date.now() + 5 * 3_600_000).toISOString().slice(0, 10);
-  return pickSongs(tracks, await knownOf(tracks), pick, new Set(liked.map((row) => row.src)), day).slice(0, 1_000).map(({ src, file, title, artist }) => ({ src, file, title, artist }));
+  const loved = "mix" in pick && pick.mix === "day" ? await likedArtists(userId) : undefined;
+  return pickSongs(tracks, await knownOf(tracks), pick, new Set(liked.map((row) => row.src)), day, loved).slice(0, 1_000).map(({ src, file, title, artist }) => ({ src, file, title, artist }));
 }
 
 type Known = ArtistFacts & { found: boolean; fans: number; albums: number };
@@ -161,10 +176,10 @@ export async function artistFacts(name: string): Promise<Known | null> {
 export async function artistOf(userId: string, name: string) {
   const key = artistKey(name);
   const { catalogSongs } = await import("./catalog.server");
-  const [facts, mine, ours] = await Promise.all([artistFacts(name).catch(() => null), librarySongs(userId, { artist: key }), catalogSongs({ artist: key }).catch(() => [])]);
+  const [facts, mine, ours, hearts] = await Promise.all([artistFacts(name).catch(() => null), librarySongs(userId, { artist: key }), catalogSongs({ artist: key }).catch(() => []), likedArtists(userId)]);
   const sql = await getSql();
   if (facts?.image) await Promise.race([artistPhoto(key).catch(() => null), new Promise((done) => setTimeout(done, 5_000))]);
   const [face] = facts?.image ? await sql<{ at: string }>`select case when photo <> '' then coalesce(extract(epoch from photo_at), 1)::bigint::text else '' end as at from music_artists where key = ${key}` : [];
   // "image" is the first address found, for the earlier versions of the app; "photo" is ours.
-  return { key, title: facts?.title || name, text: facts?.about ?? "", url: facts?.url ?? "", image: facts?.image ?? "", photo: face?.at ? artistPhotoPath(key, face.at) : "", genres: facts?.genres ?? [], fans: facts?.fans ?? 0, albums: facts?.albums ?? 0, songs: [...ours, ...mine] };
+  return { key, title: facts?.title || name, text: facts?.about ?? "", url: facts?.url ?? "", image: facts?.image ?? "", photo: face?.at ? artistPhotoPath(key, face.at) : "", genres: facts?.genres ?? [], fans: facts?.fans ?? 0, albums: facts?.albums ?? 0, liked: hearts.has(key), songs: [...ours, ...mine] };
 }
