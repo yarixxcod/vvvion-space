@@ -1,6 +1,7 @@
 // CI only, beside the smoke containers: a file sent over a bad connection. It lives in one place, survives lost pieces and arrives once.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { mkdirSync, readFileSync } from "node:fs";
 import { serializeSignedCookie } from "better-call";
 import { chromium } from "playwright";
 import { checkedUrl } from "./browser-guard.mjs";
@@ -172,6 +173,48 @@ try {
   await page.getByText("Страница · Forge").waitFor();
   await page.getByRole("button", { name: /Кофейня/ }).first().click();
   await page.locator(".ap iframe").contentFrame().getByRole("heading", { name: "Меню" }).waitFor();
+
+  step("cards of musicians, and a pull down that refreshes the page");
+  const face = readFileSync("public/icon-512.png").toString("base64");
+  sql(`insert into disk_files (id, user_id, name, mime, bytes, kind, data) values ('smoke-song-1','smoke-f1','Прибой - Северный ветер.mp3','audio/mpeg',30,'audio','${Buffer.from("not really a song, thirty byte").toString("base64")}'), ('smoke-song-2','smoke-f1','Айгерим - Полночь.mp3','audio/mpeg',30,'audio','${Buffer.from("not really a song, thirty byte").toString("base64")}');
+insert into music_artists (key, name, title, about, url, image, genres, found, photo, photo_type, photo_at, fans, albums) values
+ ('прибой','Прибой','Прибой','${"Группа играет мелодичный рок у моря с 2009 года. ".repeat(8)}','https://ru.wikipedia.org/wiki/X','https://upload.wikimedia.org/x.png','["рок","инди"]',true,'${face}','image/png',now(),1240000,7),
+ ('айгерим','Айгерим','Айгерим','Певица из Алматы.','','','["поп"]',true,'','',null,0,0)`);
+  const hand = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, locale: "ru-RU", serviceWorkers: "block" });
+  await hand.addCookies(await context.cookies());
+  const phone = await hand.newPage();
+  phone.setDefaultTimeout(20_000);
+  phone.on("pageerror", (error) => problems.push(error.message));
+  mkdirSync("/tmp/shots", { recursive: true });
+  await phone.goto(new URL("/c/play?lang=ru", base).href);
+  await phone.getByRole("tab", { name: "Слушальня" }).or(phone.getByRole("button", { name: "Слушальня" })).first().click();
+  await phone.getByRole("button", { name: "Моя музыка" }).click();
+  const person = phone.locator(".ls-face", { hasText: "Прибой" });
+  await person.waitFor();
+  await person.scrollIntoViewIfNeeded();
+  await phone.waitForTimeout(700);
+  await phone.screenshot({ path: "/tmp/shots/artists.png" });
+  await person.click();
+  await phone.locator(".ac-card .ac-about").waitFor();
+  await phone.locator(".ac-songs").getByText("Северный ветер").waitFor();
+  assert.equal(await phone.locator(".ac-hero img").evaluate((image) => image.naturalWidth), 512);
+  await phone.waitForTimeout(700);
+  await phone.screenshot({ path: "/tmp/shots/artist-card.png" });
+
+  await phone.goto(new URL("/projects?lang=ru", base).href);
+  await phone.getByText("Кофейня").first().waitFor();
+  await phone.waitForTimeout(500);
+  sql("update saved_artifacts set title = 'Кофейня обновилась' where id = 'smoke-a1'");
+  const touch = await hand.newCDPSession(phone);
+  const finger = (type, y) => touch.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x: 200, y }] });
+  await finger("touchStart", 240);
+  for (let y = 260; y <= 560; y += 20) { await finger("touchMove", y); await phone.waitForTimeout(12); }
+  await phone.screenshot({ path: "/tmp/shots/pull.png" });
+  await finger("touchEnd");
+  await phone.getByText("Кофейня обновилась").first().waitFor();
+  await phone.waitForTimeout(600);
+  assert.equal(await phone.locator(".pr-mark").getAttribute("data-on"), null, "the mark goes away");
+  await hand.close();
   assert.deepEqual(problems, []);
   console.log("Files over a bad connection: preview before sending, one message, text meanwhile, no leftovers; artifacts from Forge open.");
 } finally {
