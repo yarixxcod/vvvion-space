@@ -1,4 +1,4 @@
-import { createServerFn } from "@tanstack/react-start";
+import { createServerFn, createServerOnlyFn } from "@tanstack/react-start";
 import { createHash } from "node:crypto";
 import { authMiddleware } from "@/lib/auth/middleware";
 import { assertActive } from "@/lib/social/access";
@@ -234,8 +234,14 @@ export const uploadDiskDocument = createServerFn({ method: "POST" })
   })
   .handler(async ({ context, data }) => {
     await assertActive(context.userId);
-    const userId = context.userId;
-    const bytes = Buffer.from(data.data, "base64");
+    return keepDocument(context.userId, { name: data.name, bytes: Buffer.from(data.data, "base64"), folder: data.folder });
+  });
+
+const PICTURES: Record<string, string> = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp" };
+/** One small file: the quota, the folder and the name are checked under the lock of the owner's account. */
+async function keepDocument(userId: string, data: { name: string; bytes: Uint8Array; folder: string | null }) {
+    const bytes = Buffer.from(data.bytes);
+    const picture = PICTURES[/\.([a-z0-9]+)$/i.exec(data.name)?.[1]?.toLowerCase() ?? ""];
     if (bytes.length > DOCUMENT_MAX) throw new Error("Файл больше 3 МБ");
     const extra = (await isPremium(userId)) ? PREMIUM_DISK : 0;
     const id = crypto.randomUUID();
@@ -258,11 +264,12 @@ export const uploadDiskDocument = createServerFn({ method: "POST" })
       }>`select coalesce(sum(bytes),0)::text as size from disk_files where user_id=${userId}`;
       if (Number(used[0].size) + bytes.length > DISK_BASE + extra + Number(account[0].bonus_bytes))
         throw new Error("На диске недостаточно места");
-      const mime =
-        documentKind(data.name) === "docx"
+      const mime = picture ??
+        (documentKind(data.name) === "docx"
           ? "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-          : "text/plain";
-      await sql`insert into disk_files(id,user_id,name,mime,bytes,kind,data,folder_id) values(${id},${userId},${data.name},${mime},${bytes.length},'file',${bytes.toString("base64")},${data.folder})`;
+          : "text/plain");
+      await sql`insert into disk_files(id,user_id,name,mime,bytes,kind,data,folder_id) values(${id},${userId},${data.name},${mime},${bytes.length},${picture ? "image" : "file"},${bytes.toString("base64")},${data.folder})`;
     });
     return { id, name: data.name };
-  });
+}
+export const saveDiskDocument = createServerOnlyFn(keepDocument);

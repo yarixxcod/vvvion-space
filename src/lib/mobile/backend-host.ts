@@ -51,10 +51,10 @@ export function secureFirstPartyTransport(request: Request, expectedHost: string
 
 const MOBILE_READ_PATHS = new Set([
   "/account", "/apps/widgets", "/bank", "/calls", "/config", "/disk", "/feed", "/login", "/me", "/models", "/music",
-  "/play/books", "/services", "/shop", "/support", "/sync",
+  "/play/books", "/services", "/shop", "/storage", "/support", "/sync",
   "/ai/chat", "/ai/chats", "/ai/options", "/ai/task", "/circle/file", "/circle/find", "/circle/link", "/circle/peek", "/circle/room", "/circle/rooms", "/circle/shelf", "/circle/stickers", "/circle/stories", "/circle/story", "/circle/wall",
 ]);
-const MOBILE_WRITE_PATHS = new Set(["/account", "/ai/act", "/avatar", "/calls", "/chat", "/chat/stop", "/circle/act", "/circle/ask", "/circle/sticker", "/circle/stories", "/circle/upload", "/circle/wall", "/connect/config", "/login", "/music", "/reply", "/support"]);
+const MOBILE_WRITE_PATHS = new Set(["/account", "/ai/act", "/avatar", "/calls", "/chat", "/chat/stop", "/circle/act", "/circle/ask", "/circle/sticker", "/circle/stories", "/circle/upload", "/circle/wall", "/connect/config", "/login", "/music", "/reply", "/storage", "/storage/upload", "/support"]);
 const PREFIX = "/api/mobile/v1";
 const UUID_PATH = "[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}";
 const BOOK_COVER = new RegExp(`^/play/books/${UUID_PATH}/cover$`);

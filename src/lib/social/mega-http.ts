@@ -116,7 +116,9 @@ export async function readMega(request: Request, id: string): Promise<Response> 
   const userId = await requireUser(request);
   if (userId instanceof Response) return userId;
   try {
-    const shared = new URL(request.url).searchParams.get("room") === "1";
+    const query = new URL(request.url).searchParams;
+    if (query.get("small") === "1") return await (await import("@/lib/social/file-small.server")).smallOf(request, id, (asked) => readMega(asked, id));
+    const shared = query.get("room") === "1";
     return await giveMega(request, id, await megaDownloadMeta(userId, id, shared), (asked) => shared ? readMegaShare(userId, id, asked) : readMegaDownload(userId, id, asked));
   } catch (error) {
     return fail(error);

@@ -21,6 +21,7 @@ const guest = new Map(Object.entries({
   "lib/social/disk.fn.ts:readPublicDisk": "Explicitly public files only.",
   "lib/social/feed.ts:readSharedPost": "Published post capability.",
   "lib/social/mega.ts:readPublicMega": "Explicitly public files only.",
+  "lib/social/project-links.ts:readSharedProject": "Published project behind an unguessable link, shown in a sealed frame.",
   "lib/social/premium.ts:listFaceMarks": "Static public catalog.",
 }));
 const adminFiles = new Set(["lib/social/admin.ts", "lib/social/model-key-admin.ts", "lib/social/agent-prompt-admin.ts"]);

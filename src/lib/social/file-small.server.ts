@@ -51,10 +51,17 @@ async function make(id: string, whole: () => Promise<Response>): Promise<Buffer 
 }
 
 /** A small picture of a photo or the first frame of a video. The right to see it is checked on every request, exactly as for the file itself. */
-export async function readCircleSmall(request: Request, id: string): Promise<Response> {
+export const readCircleSmall = (request: Request, id: string) => smallOf(request, id, (asked) => readCircleFile(asked, id));
+
+/** The same for a file of the Disk or the Megadisk. "read" checks the owner and gives the whole file. */
+export async function smallOf(request: Request, id: string, read: (request: Request) => Promise<Response>): Promise<Response> {
   const headers = new Headers(request.headers);
   headers.delete("range");
-  const ask = (method: string) => readCircleFile(new Request(request.url, { method, headers }), id);
+  const url = new URL(request.url);
+  url.searchParams.delete("small");
+  // The bytes are needed here, not an address of another server.
+  url.searchParams.set("proxy", "1");
+  const ask = (method: string) => read(new Request(url, { method, headers }));
   const seen = await ask("HEAD");
   if (seen.status !== 200) return seen;
   const type = seen.headers.get("content-type") ?? "";

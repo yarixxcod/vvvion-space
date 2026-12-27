@@ -83,6 +83,8 @@ import { Route as ApiMegaJoinRouteImport } from './routes/api/mega/join'
 import { Route as ApiPostFileIdRouteImport } from './routes/api/post-file/$id'
 import { Route as ApiPodcastIdRouteImport } from './routes/api/podcast/$id'
 import { Route as ApiStickerIdRouteImport } from './routes/api/sticker/$id'
+import { Route as ApiMobileV1StorageUploadRouteImport } from './routes/api/mobile/v1/storage/upload'
+import { Route as ApiMobileV1StorageRouteImport } from './routes/api/mobile/v1/storage'
 import { Route as ApiMusicCoverRouteImport } from './routes/api/music/cover'
 import { Route as ApiMusicArtistRouteImport } from './routes/api/music/artist'
 import { Route as ApiMusicIdRouteImport } from './routes/api/music/$id'
@@ -535,6 +537,16 @@ const ApiPodcastIdRoute = ApiPodcastIdRouteImport.update({
 const ApiStickerIdRoute = ApiStickerIdRouteImport.update({
   id: '/api/sticker/$id',
   path: '/api/sticker/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMobileV1StorageUploadRoute = ApiMobileV1StorageUploadRouteImport.update({
+  id: '/api/mobile/v1/storage/upload',
+  path: '/api/mobile/v1/storage/upload',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMobileV1StorageRoute = ApiMobileV1StorageRouteImport.update({
+  id: '/api/mobile/v1/storage',
+  path: '/api/mobile/v1/storage',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiMusicCoverRoute = ApiMusicCoverRouteImport.update({
@@ -1031,6 +1043,8 @@ export interface FileRoutesByFullPath {
   '/api/post-file/$id': typeof ApiPostFileIdRoute
   '/api/podcast/$id': typeof ApiPodcastIdRoute
   '/api/sticker/$id': typeof ApiStickerIdRoute
+  '/api/mobile/v1/storage/upload': typeof ApiMobileV1StorageUploadRoute
+  '/api/mobile/v1/storage': typeof ApiMobileV1StorageRoute
   '/api/music/cover': typeof ApiMusicCoverRoute
   '/api/music/artist': typeof ApiMusicArtistRoute
   '/api/music/$id': typeof ApiMusicIdRoute
@@ -1189,6 +1203,8 @@ export interface FileRoutesByTo {
   '/api/post-file/$id': typeof ApiPostFileIdRoute
   '/api/podcast/$id': typeof ApiPodcastIdRoute
   '/api/sticker/$id': typeof ApiStickerIdRoute
+  '/api/mobile/v1/storage/upload': typeof ApiMobileV1StorageUploadRoute
+  '/api/mobile/v1/storage': typeof ApiMobileV1StorageRoute
   '/api/music/cover': typeof ApiMusicCoverRoute
   '/api/music/artist': typeof ApiMusicArtistRoute
   '/api/music/$id': typeof ApiMusicIdRoute
@@ -1348,6 +1364,8 @@ export interface FileRoutesById {
   '/api/post-file/$id': typeof ApiPostFileIdRoute
   '/api/podcast/$id': typeof ApiPodcastIdRoute
   '/api/sticker/$id': typeof ApiStickerIdRoute
+  '/api/mobile/v1/storage/upload': typeof ApiMobileV1StorageUploadRoute
+  '/api/mobile/v1/storage': typeof ApiMobileV1StorageRoute
   '/api/music/cover': typeof ApiMusicCoverRoute
   '/api/music/artist': typeof ApiMusicArtistRoute
   '/api/music/$id': typeof ApiMusicIdRoute
@@ -1508,6 +1526,8 @@ export interface FileRouteTypes {
     | '/api/post-file/$id'
     | '/api/podcast/$id'
     | '/api/sticker/$id'
+    | '/api/mobile/v1/storage/upload'
+    | '/api/mobile/v1/storage'
     | '/api/music/cover'
     | '/api/music/artist'
     | '/api/music/$id'
@@ -1666,6 +1686,8 @@ export interface FileRouteTypes {
     | '/api/post-file/$id'
     | '/api/podcast/$id'
     | '/api/sticker/$id'
+    | '/api/mobile/v1/storage/upload'
+    | '/api/mobile/v1/storage'
     | '/api/music/cover'
     | '/api/music/artist'
     | '/api/music/$id'
@@ -1824,6 +1846,8 @@ export interface FileRouteTypes {
     | '/api/post-file/$id'
     | '/api/podcast/$id'
     | '/api/sticker/$id'
+    | '/api/mobile/v1/storage/upload'
+    | '/api/mobile/v1/storage'
     | '/api/music/cover'
     | '/api/music/artist'
     | '/api/music/$id'
@@ -1970,6 +1994,8 @@ export interface RootRouteChildren {
   ApiPostFileIdRoute: typeof ApiPostFileIdRoute
   ApiPodcastIdRoute: typeof ApiPodcastIdRoute
   ApiStickerIdRoute: typeof ApiStickerIdRoute
+  ApiMobileV1StorageUploadRoute: typeof ApiMobileV1StorageUploadRoute
+  ApiMobileV1StorageRoute: typeof ApiMobileV1StorageRoute
   ApiMusicCoverRoute: typeof ApiMusicCoverRoute
   ApiMusicArtistRoute: typeof ApiMusicArtistRoute
   ApiMusicIdRoute: typeof ApiMusicIdRoute
@@ -2555,6 +2581,20 @@ declare module '@tanstack/react-router' {
       path: '/api/sticker/$id'
       fullPath: '/api/sticker/$id'
       preLoaderRoute: typeof ApiStickerIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/mobile/v1/storage/upload': {
+      id: '/api/mobile/v1/storage/upload'
+      path: '/api/mobile/v1/storage/upload'
+      fullPath: '/api/mobile/v1/storage/upload'
+      preLoaderRoute: typeof ApiMobileV1StorageUploadRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/mobile/v1/storage': {
+      id: '/api/mobile/v1/storage'
+      path: '/api/mobile/v1/storage'
+      fullPath: '/api/mobile/v1/storage'
+      preLoaderRoute: typeof ApiMobileV1StorageRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/music/cover': {
@@ -3414,6 +3454,8 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPostFileIdRoute: ApiPostFileIdRoute,
   ApiPodcastIdRoute: ApiPodcastIdRoute,
   ApiStickerIdRoute: ApiStickerIdRoute,
+  ApiMobileV1StorageUploadRoute: ApiMobileV1StorageUploadRoute,
+  ApiMobileV1StorageRoute: ApiMobileV1StorageRoute,
   ApiMusicCoverRoute: ApiMusicCoverRoute,
   ApiMusicArtistRoute: ApiMusicArtistRoute,
   ApiMusicIdRoute: ApiMusicIdRoute,

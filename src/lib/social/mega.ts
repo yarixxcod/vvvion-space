@@ -1,4 +1,4 @@
-import { createServerFn } from "@tanstack/react-start";
+import { createServerFn, createServerOnlyFn } from "@tanstack/react-start";
 import { authMiddleware } from "@/lib/auth/middleware";
 import { getSql, withTransaction, type Sql } from "@/lib/db";
 import { assertActive, assertAdmin } from "@/lib/social/access";
@@ -659,19 +659,24 @@ export const removeMega = createServerFn({ method: "POST" })
   })
   .handler(async ({ context, data }): Promise<MegaView> => {
     await assertActive(context.userId);
-    const ids = await filesUnder(context.userId, data.id);
-    const links = new Map<string, NodeLink>();
-    for (const id of ids) {
-      const link = await linkForFile(context.userId, id);
-      if (!link || link.status !== "ready") continue;
-      links.set(link.id, link);
-      await dropRemote(link, context.userId, [id]);
-    }
-    const sql = await getSql();
-    await sql`delete from mega_entries where id = ${data.id} and user_id = ${context.userId}`;
-    for (const link of links.values()) await refreshUsed(link);
+    await dropEntry(context.userId, data.id);
     return readView(context.userId, data.folder);
   });
+
+/** A file, or a folder with everything in it. */
+async function dropEntry(userId: string, entry: string) {
+  const ids = await filesUnder(userId, entry);
+  const links = new Map<string, NodeLink>();
+  for (const id of ids) {
+    const link = await linkForFile(userId, id);
+    if (!link || link.status !== "ready") continue;
+    links.set(link.id, link);
+    await dropRemote(link, userId, [id]);
+  }
+  const sql = await getSql();
+  await sql`delete from mega_entries where id = ${entry} and user_id = ${userId}`;
+  for (const link of links.values()) await refreshUsed(link);
+}
 
 export const renameMega = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
@@ -683,22 +688,26 @@ export const renameMega = createServerFn({ method: "POST" })
   })
   .handler(async ({ context, data }): Promise<MegaView> => {
     await assertActive(context.userId);
-    const sql = await getSql();
-    try {
-      const rows = await sql<{ id: string }>`
-        update mega_entries set name = ${data.name}
-        where id = ${data.id} and user_id = ${context.userId} and status = 'ok'
-        returning id
-      `;
-      if (!rows[0]) throw new Error("Не найдено");
-    } catch (error) {
-      const text = error instanceof Error ? error.message : "";
-      if (/уникаль|unique|duplicate|mega_entries_slot/i.test(text)) throw new Error("Такое имя уже есть");
-      if (text === "Не найдено") throw error;
-      throw new Error("Имя не сменилось");
-    }
+    await renameEntry(context.userId, data.id, data.name);
     return readView(context.userId, data.folder);
   });
+
+async function renameEntry(userId: string, id: string, name: string) {
+  const sql = await getSql();
+  try {
+    const rows = await sql<{ id: string }>`
+      update mega_entries set name = ${name}
+      where id = ${id} and user_id = ${userId} and status = 'ok'
+      returning id
+    `;
+    if (!rows[0]) throw new Error("Не найдено");
+  } catch (error) {
+    const text = error instanceof Error ? error.message : "";
+    if (/уникаль|unique|duplicate|mega_entries_slot/i.test(text)) throw new Error("Такое имя уже есть");
+    if (text === "Не найдено") throw error;
+    throw new Error("Имя не сменилось");
+  }
+}
 
 export const listMegaFolders = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
@@ -730,22 +739,29 @@ export const moveMega = createServerFn({ method: "POST" })
   })
   .handler(async ({ context, data }): Promise<MegaView> => {
     await assertActive(context.userId);
-    if (data.dest) await parentKey(context.userId, data.dest);
-    const sql = await getSql();
-    for (const id of data.ids) {
-      try {
-        await sql`
-          update mega_entries set parent_id = ${data.dest}
-          where id = ${id} and user_id = ${context.userId} and kind = 'file' and status = 'ok'
-        `;
-      } catch (error) {
-        const text = error instanceof Error ? error.message : "";
-        if (/unique|duplicate|mega_entries_slot/i.test(text)) throw new Error("В этой папке уже есть такое имя");
-        throw new Error("Не удалось переместить");
-      }
-    }
+    await moveEntries(context.userId, data.ids, data.dest);
     return readView(context.userId, data.folder);
   });
+
+/** Files and folders. A folder never goes into itself or into something inside it. */
+async function moveEntries(userId: string, ids: readonly string[], dest: string | null) {
+  if (dest) await parentKey(userId, dest);
+  const sql = await getSql();
+  if (dest) {
+    const above = await sql<{ id: string }>`with recursive up as (select id, parent_id, 0 as depth from mega_entries where id = ${dest} and user_id = ${userId}
+      union all select e.id, e.parent_id, up.depth + 1 from mega_entries e join up on e.id = up.parent_id where up.depth < 40) select id from up`;
+    if (above.some((row) => ids.includes(row.id))) throw new Error("Папку нельзя переместить в неё саму");
+  }
+  for (const id of ids) {
+    try {
+      await sql`update mega_entries set parent_id = ${dest} where id = ${id} and user_id = ${userId} and status = 'ok'`;
+    } catch (error) {
+      const text = error instanceof Error ? error.message : "";
+      if (/unique|duplicate|mega_entries_slot/i.test(text)) throw new Error("В этой папке уже есть такое имя");
+      throw new Error("Не удалось переместить");
+    }
+  }
+}
 
 async function reserveOn(link: NodeLink, userId: string, id: string, size: number, sql?: Sql) {
   return callAgent(link, "POST", "/reserve", Buffer.from(JSON.stringify({ key: megaKey(userId), id, size })),
@@ -1257,34 +1273,38 @@ export const shareMega = createServerFn({ method: "POST" })
   .validator(shareId)
   .handler(async ({ context, data }): Promise<{ token: string }> => {
     await assertActive(context.userId);
-    const offer = await offerOf(context.userId);
+    return shareEntry(context.userId, data);
+  });
+
+async function shareEntry(userId: string, entry: string): Promise<{ token: string }> {
+    const offer = await offerOf(userId);
     if (!offer.active) throw new Error("Подписка на мегадиск не действует");
     const sql = await getSql();
     const rows = await sql<{ id: string }>`
       select id from mega_entries
-      where id = ${data} and user_id = ${context.userId} and status = 'ok'
+      where id = ${entry} and user_id = ${userId} and status = 'ok'
         and (expires_at is null or expires_at > now())
     `;
     if (!rows[0]) throw new Error("Файл не найден");
     const had = await sql<{ token: string }>`
-      select token from mega_shares where entry_id = ${data} and user_id = ${context.userId} limit 1
+      select token from mega_shares where entry_id = ${entry} and user_id = ${userId} limit 1
     `;
     if (had[0]) return { token: had[0].token };
     const token = freshShareToken();
     try {
       await sql`
         insert into mega_shares (token, user_id, entry_id)
-        values (${token}, ${context.userId}, ${data})
+        values (${token}, ${userId}, ${entry})
       `;
       return { token };
     } catch {
       const again = await sql<{ token: string }>`
-        select token from mega_shares where entry_id = ${data} and user_id = ${context.userId} limit 1
+        select token from mega_shares where entry_id = ${entry} and user_id = ${userId} limit 1
       `;
       if (again[0]) return { token: again[0].token };
       throw new Error("Ссылка не создалась");
     }
-  });
+}
 
 export const dropMegaShare = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
@@ -1934,3 +1954,8 @@ export async function handleMegaJoin(request: Request): Promise<Response> {
   if (request.method === "POST") return acceptMachine(request);
   return joinJson(405, { message: "Метод не подходит" });
 }
+
+/** The same work for the app: the caller has checked who asks. */
+export const megaDesk = createServerOnlyFn(() => ({
+  view: readView, drop: dropEntry, rename: (userId: string, id: string, name: string) => renameEntry(userId, id, entryName(name)), move: moveEntries, share: shareEntry,
+}));

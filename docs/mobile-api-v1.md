@@ -21,6 +21,7 @@
 | Магазин | GET `/shop` | публичный каталог и `wallet.balance=null` без входа; с собственным балансом не кэшировать |
 | Банк | GET `/bank` | сессия; не кэшировать; только снимок |
 | Диск | GET `/disk?path=/` | сессия; не кэшировать; папка `/<id>`, ссылки на существующий ACL-обработчик |
+| Хранилище | GET `/storage?place=disk\|mega&folder=`, `?place=find&q=`, `?folders=1`; POST `/storage`, `/storage/upload` | сессия; не кэшировать; файлы отдают `/api/disk/<id>` и `/api/mega/<id>`, миниатюра `?small=1` |
 | Читальня | GET `/play/books` | сессия; не кэшировать |
 | Виджеты | GET `/apps/widgets` | сессия; не кэшировать |
 | Чаты с людьми | GET `/circle/rooms`, `/circle/room?id=&before=&beforeAt=`, `/circle/find?q=&room=`, `/circle/shelf?room=&tab=&before=`, `/circle/peek?id=`, `/circle/link?url=`, `/circle/file?id=`, `/circle/stream?room=`, `/circle/stickers`; POST `/circle/act`, `/circle/ask`, `/circle/upload`, `/circle/sticker?pack=ID` | сессия; не кэшировать |
