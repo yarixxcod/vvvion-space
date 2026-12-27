@@ -109,5 +109,5 @@
 .st-body { display: flex; flex: 1; flex-direction: column; min-block-size: 0; }
 /* On its own page the disk stands on the background of the page. */
 .st-body .disk-lanes { background: none; }
-.st-body .disk-fade { --elev: var(--bg); }
+.st-body .disk-fade { --color-elev: var(--bg); }
 .st-body > * { flex: 1; min-block-size: 0; }
