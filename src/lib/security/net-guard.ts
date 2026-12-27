@@ -62,7 +62,7 @@ export function isBlockedHost(hostname: string): boolean {
  * Node keeps idle sockets for 5 seconds, less than the pause between messages. */
 const warmAgent = new Agent({ keepAlive: true, keepAliveMsecs: 15_000, timeout: 50_000, maxFreeSockets: 32, scheduling: "lifo" });
 
-function pinnedFetch(current: URL, init: RequestInit, ip: string, timeoutMs: number, retried = false): Promise<Response> {
+function pinnedFetch(current: URL, init: RequestInit, ip: string, timeoutMs: number, retried = false, anyCertificate = false): Promise<Response> {
   return new Promise((resolve, reject) => {
     const headers = new Headers(init.headers);
     headers.set("host", current.host);
@@ -72,7 +72,8 @@ function pinnedFetch(current: URL, init: RequestInit, ip: string, timeoutMs: num
     });
     const req = httpsRequest(
       {
-        agent: warmAgent,
+        // A connection without the certificate check is never kept for anyone else.
+        ...(anyCertificate ? { agent: false as const, rejectUnauthorized: false } : { agent: warmAgent }),
         host: ip,
         family: ip.includes(":") ? 6 : 4,
         servername: current.hostname,
@@ -102,7 +103,7 @@ function pinnedFetch(current: URL, init: RequestInit, ip: string, timeoutMs: num
     const fail = (error: NodeJS.ErrnoException) => {
       // The server closed an idle connection just as it was picked: nothing was processed.
       if (!retried && req.reusedSocket && error.code === "ECONNRESET" && !init.signal?.aborted && !(init.body instanceof ReadableStream)) {
-        resolve(pinnedFetch(current, init, ip, timeoutMs, true));
+        resolve(pinnedFetch(current, init, ip, timeoutMs, true, anyCertificate));
       } else reject(error);
     };
     init.signal?.addEventListener("abort", () => {
@@ -118,6 +119,12 @@ function pinnedFetch(current: URL, init: RequestInit, ip: string, timeoutMs: num
     if (typeof body === "string" || body instanceof Uint8Array) req.end(body);
     else req.end();
   });
+}
+
+const CERTIFICATE_CODES = /^(?:ERR_TLS_CERT_ALTNAME_INVALID|CERT_[A-Z_]+|DEPTH_ZERO_SELF_SIGNED_CERT|SELF_SIGNED_CERT_IN_CHAIN|UNABLE_TO_(?:VERIFY_LEAF_SIGNATURE|GET_ISSUER_CERT|GET_ISSUER_CERT_LOCALLY))$/;
+export class CertificateError extends Error {
+  host: string;
+  constructor(host: string) { super(`Сертификат сайта ${host} не прошёл проверку`); this.host = host; }
 }
 
 const resolved = new Map<string, { until: number; addresses: string[] }>();
@@ -147,7 +154,7 @@ export async function lookupPublic(host: string, resolve: LookupFn = DEFAULT_LOO
 export async function publicFetch(
   raw: string,
   init: RequestInit = {},
-  opts?: { hops?: number; allowHosts?: readonly string[]; timeoutMs?: number; ipv4Only?: boolean },
+  opts?: { hops?: number; allowHosts?: readonly string[]; timeoutMs?: number; ipv4Only?: boolean; /** Hosts whose bad certificate the person has accepted. The address checks stay. */ trustHosts?: readonly string[] },
 ): Promise<Response> {
   const hops = opts?.hops ?? 3;
   const timeoutMs = opts?.timeoutMs && opts.timeoutMs > 0 ? opts.timeoutMs : 60_000;
@@ -160,7 +167,11 @@ export async function publicFetch(
     const pinned = opts?.ipv4Only ? addresses.find((address) => isIP(address) === 4) : addresses[0];
     if (!pinned) throw new Error("Этот адрес недоступен");
     init.signal?.throwIfAborted();
-    const res = await pinnedFetch(current, init, pinned, timeoutMs);
+    const host = current.hostname;
+    const res = await pinnedFetch(current, init, pinned, timeoutMs, false, opts?.trustHosts?.includes(host) ?? false).catch((error: unknown) => {
+      if (error instanceof Error && CERTIFICATE_CODES.test(String((error as NodeJS.ErrnoException).code ?? ""))) throw new CertificateError(host);
+      throw error;
+    });
     if (res.status < 300 || res.status >= 400 || hop === hops) return res;
     const next = res.headers.get("location");
     await res.body?.cancel().catch(() => undefined);

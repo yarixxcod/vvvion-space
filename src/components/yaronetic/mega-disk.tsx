@@ -882,7 +882,7 @@ export function MegaDisk() {
                 <FileTile className="[--ft:100%]" name={entry.name} mime={entry.mime} size={entry.bytes} src={kind === "image" && view.ready ? src : null}
                   onOpen={view.ready ? () => isPage(entry.name) ? look(entry) : documentKind(entry.name) ? setDocument(entry) : officeKind(entry.name) ? look(entry) : setOpen(entry) : undefined} />
                 <PickMark picked={chosen} onPick={() => toggle(entry.id)} />
-                {viewable(entry.name) ? <span className="absolute bottom-0 left-0"><ViewButton name={entry.name} disabled={!view.ready} onClick={() => look(entry)} /></span> : null}
+                {viewable(entry.name) ? <span className="absolute bottom-0 left-0 max-md:hidden"><ViewButton name={entry.name} disabled={!view.ready} onClick={() => look(entry)} /></span> : null}
                 <span className="absolute right-0 bottom-0">{menu}</span>
               </li>
             );

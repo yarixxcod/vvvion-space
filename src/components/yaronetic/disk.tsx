@@ -556,7 +556,7 @@ function OwnDisk() {
               <li key={file.id} className={cn("relative rounded-2xl border bg-bg p-1.5", picked.includes(file.id) ? "border-accent" : "border-transparent")}>
                 <FileTile className="[--ft:100%]" name={file.name} mime={file.mime} size={file.bytes} onOpen={() => openDocument(file)} />
                 <PickMark picked={picked.includes(file.id)} onPick={() => toggle(file.id)} />
-                {viewable(file.name) ? <span className="absolute bottom-0 left-0"><ViewButton name={file.name} onClick={() => look(file)} /></span> : null}
+                {viewable(file.name) ? <span className="absolute bottom-0 left-0 max-md:hidden"><ViewButton name={file.name} onClick={() => look(file)} /></span> : null}
                 <span className="absolute right-0 bottom-0">{diskMenu(file)}</span>
               </li>
             ))}

@@ -12,9 +12,9 @@ type Job = MegaUrlJob & { userId: string; stop: AbortController; ended: number }
 const jobs = new Map<string, Job>();
 
 /** The address is checked on every hop (no local or private networks) by `publicFetch`. */
-const ask = (url: string, from: number, tag: string | null, signal: AbortSignal) => publicFetch(url, {
+const ask = (url: string, from: number, tag: string | null, signal: AbortSignal, trustHosts: readonly string[]) => publicFetch(url, {
   signal, headers: { accept: "*/*", "accept-encoding": "identity", "user-agent": "Mozilla/5.0 (compatible; VVVionDisk/1.0; +https://vvvion.space)", range: `bytes=${from}-`, ...(from && tag ? { "if-range": tag } : {}) },
-}, { hops: 6, timeoutMs: 45_000 });
+}, { hops: 6, timeoutMs: 45_000, trustHosts });
 
 export function listUrlJobs(userId: string): MegaUrlJob[] {
   const now = Date.now();
@@ -29,7 +29,7 @@ export function stopUrlJob(userId: string, id: string) {
   else jobs.delete(id);
 }
 
-export async function startUrlJob(userId: string, url: string, folder: string | null): Promise<void> {
+export async function startUrlJob(userId: string, url: string, folder: string | null, trust: readonly string[] = []): Promise<void> {
   if ([...jobs.values()].filter((job) => job.userId === userId && job.state === "run").length >= ACTIVE) throw new Error(`Одновременно можно качать ${ACTIVE} файла`);
   const stop = new AbortController();
   // Taken before the first wait, so quick repeated clicks cannot pass the limit together.
@@ -37,7 +37,7 @@ export async function startUrlJob(userId: string, url: string, folder: string | 
   const job: Job = { id: slot, userId, name: new URL(url).hostname, size: 0, done: 0, state: "run", error: "", stop, ended: 0 };
   jobs.set(slot, job);
   try {
-    const answer = await ask(url, 0, null, stop.signal);
+    const answer = await ask(url, 0, null, stop.signal, trust);
     try {
       if (answer.status !== 200 && answer.status !== 206) throw new Error(`Сервер ответил ошибкой ${answer.status}`);
       const found = nameFromAnswer(answer.headers, url);
@@ -52,7 +52,7 @@ export async function startUrlJob(userId: string, url: string, folder: string | 
       job.name = name;
       job.size = size;
       const file = await beginMegaUpload(userId, name, folder, (answer.headers.get("content-type") ?? "").split(";")[0]!.trim(), size);
-      void copy(job, file, url, answer).catch(() => undefined);
+      void copy(job, file, url, answer, trust).catch(() => undefined);
     } catch (error) {
       await answer.body?.cancel().catch(() => undefined);
       throw error;
@@ -63,7 +63,7 @@ export async function startUrlJob(userId: string, url: string, folder: string | 
   }
 }
 
-async function copy(job: Job, file: string, url: string, first: Response) {
+async function copy(job: Job, file: string, url: string, first: Response, trust: readonly string[]) {
   const tag = first.headers.get("etag") ?? first.headers.get("last-modified");
   const buffer = Buffer.allocUnsafe(MEGA_CHUNK);
   let held = 0;
@@ -97,7 +97,7 @@ async function copy(job: Job, file: string, url: string, first: Response) {
       tries = sent + held > before ? 1 : tries + 1;
       if (tries > RETRIES) throw new Error("Связь с сервером обрывается");
       await new Promise((resolve) => setTimeout(resolve, 1_500 * tries));
-      answer = await ask(url, sent + held, tag, job.stop.signal).catch(() => null);
+      answer = await ask(url, sent + held, tag, job.stop.signal, trust).catch(() => null);
       job.stop.signal.throwIfAborted();
       if (answer && answer.status !== 206) { await answer.body?.cancel().catch(() => undefined); if (answer.status === 200) throw new Error("Связь оборвалась, а сервер не умеет продолжать загрузку"); answer = null; }
     }

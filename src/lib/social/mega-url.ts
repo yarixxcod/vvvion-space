@@ -16,13 +16,18 @@ export const startMegaUrl = createServerFn({ method: "POST" }).middleware([authM
   .validator((input: unknown) => {
     const folder = row(input).folder;
     if (folder !== null && (typeof folder !== "string" || !UUID.test(folder))) throw new Error("Папка не найдена");
-    return { url: megaUrl(row(input).url), folder };
+    const trust = row(input).trust ?? [];
+    if (!Array.isArray(trust) || trust.length > 7 || trust.some((host) => typeof host !== "string" || host.length > 253)) throw new Error("Неверный адрес");
+    return { url: megaUrl(row(input).url), folder, trust: trust as string[] };
   })
-  .handler(async ({ context, data }): Promise<MegaUrlJob[]> => {
+  .handler(async ({ context, data }): Promise<{ jobs: MegaUrlJob[]; /** This site has a bad certificate: the person decides. */ certificate: string | null }> => {
     await assertAdmin(context.userId);
     const jobs = await import("./mega-url.server");
-    await jobs.startUrlJob(context.userId, data.url, data.folder);
-    return jobs.listUrlJobs(context.userId);
+    const { CertificateError } = await import("@/lib/security/net-guard");
+    let certificate: string | null = null;
+    try { await jobs.startUrlJob(context.userId, data.url, data.folder, data.trust); }
+    catch (error) { if (!(error instanceof CertificateError)) throw error; certificate = error.host; }
+    return { jobs: jobs.listUrlJobs(context.userId), certificate };
   });
 
 export const stopMegaUrl = createServerFn({ method: "POST" }).middleware([authMiddleware])
