@@ -221,7 +221,7 @@ insert into music_artists (key, name, title, about, url, image, genres, found, p
   assert.equal((await api(`search?q=${encodeURIComponent("Boris")}`)).groups[0].items[0].person.name, "Boris");
   assert.ok((await api(`search?q=${encodeURIComponent("кофейня")}&kind=projects`)).groups[0].items.length > 0);
   await phone.goto(new URL("/?place=feed&lang=ru", base).href);
-  await phone.getByRole("button", { name: "Поиск по VVVion" }).last().click();
+  await phone.locator("[data-circle] header").getByRole("button", { name: "Поиск по VVVion" }).click();
   await phone.locator("[data-search] .gs-grid button").first().waitFor();
   await phone.waitForTimeout(400);
   await phone.screenshot({ path: "/tmp/shots/search-empty.png" });
