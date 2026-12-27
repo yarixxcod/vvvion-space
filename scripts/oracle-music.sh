@@ -379,9 +379,11 @@ if bash "$w/src/scripts/vps-mobile-backend-caddy.sh" "$sha"; then
   wall=$(api https://backend.vvvion.space/api/mobile/v1/circle/wall)
   account=$(api https://backend.vvvion.space/api/mobile/v1/account)
   calls=$(api https://backend.vvvion.space/api/mobile/v1/calls)
+  fresh=""
+  for path in music support notices; do fresh+="$(api "https://backend.vvvion.space/api/mobile/v1/$path") "; done
   login=$(api https://backend.vvvion.space/api/mobile/v1/login)
-  if [[ "$rooms $chats $options $stories $story $wall $account $calls $login" == '401 401 401 401 401 401 401 401 200' ]]; then mobile_ok=1; echo 'VVVION_APP_CHATS_OK'; else
-    echo "Чаты приложения ответили $rooms, $chats, $options, $stories, $story, $wall, $account, $calls и $login вместо 401 (последнее 200). Пришли эту строку."
+  if [[ "$rooms $chats $options $stories $story $wall $account $calls $fresh$login" == '401 401 401 401 401 401 401 401 401 401 401 200' ]]; then mobile_ok=1; echo 'VVVION_APP_CHATS_OK'; else
+    echo "Чаты приложения ответили $rooms, $chats, $options, $stories, $story, $wall, $account, $calls, музыка, поддержка, уведомления: $fresh и $login вместо 401 (последнее 200). Пришли эту строку."
   fi
 else
   echo 'Сайт обновлён, но адрес приложения остался прежним. Пришли вывод выше.'
