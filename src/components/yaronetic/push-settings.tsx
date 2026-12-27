@@ -269,7 +269,7 @@ function AndroidPushSettingsCard() {
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
-  const lastQuiet = useRef({ quietFrom: DEFAULTS.quietFrom, quietTo: DEFAULTS.quietTo });
+  const lastQuiet = useRef({ quietFrom: 23, quietTo: 8 });
   const ready = loadState === "ready";
   const [enabled, setEnabled] = useState(false);
   const [denials, setDenials] = useState(0);
@@ -354,7 +354,7 @@ function AndroidPushSettingsCard() {
         method: "PUT",
         credentials: "same-origin",
         headers: headers(),
-        body: JSON.stringify(change),
+        body: JSON.stringify("quietFrom" in change || "quietTo" in change ? { ...change, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone } : change),
       });
       if (!res.ok) throw new Error("Не сохранилось");
       const saved = settingsFrom((await res.json()) as PushSettings);
@@ -476,7 +476,7 @@ function AndroidPushSettingsCard() {
       <ToggleRow
         icon={Clock3}
         label={tx({ ru: "Тихие часы", en: "Quiet hours", kk: "Тыныш сағаттар" })}
-        hint={tx({ ru: "Время Москвы (UTC+3). Важные уведомления о безопасности приходят всегда.", en: "Moscow time (UTC+3). Security alerts always come through.", kk: "Мәскеу уақыты (UTC+3). Қауіпсіздік хабарламалары әрқашан келеді." })}
+        hint={tx({ ru: "По вашему времени, без звука. Важные уведомления о безопасности приходят всегда.", en: "Your local time, without sound. Security alerts always come through.", kk: "Сіздің уақытыңызбен, дыбыссыз. Қауіпсіздік хабарламалары әрқашан келеді." })}
         on={quiet}
         inactive={blocked}
         onToggle={() => {

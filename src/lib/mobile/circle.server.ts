@@ -233,6 +233,7 @@ export async function circleAct(userId: string, body: Record<string, unknown>) {
       }
       case "story-view": case "story-views": case "story-delete": case "story-reply": return storyAct(userId, body.action, body.storyId, body.text);
       case "post-like": case "post-delete": case "post-share": case "post-report": case "post-preview": case "person": return (await import("./wall.server")).wallAct(userId, body);
+      case "pin": case "mute": case "unread": case "drop": await manage.setRoomState(userId, room(), body.action, body.on !== false); return done;
       case "leave": await chat.leaveGroup(userId, room()); return done;
       case "members": {
         const sql = await getSql();
@@ -283,7 +284,8 @@ export async function circleLive(request: Request): Promise<Response> {
 export async function noticeLive(request: Request): Promise<Response> {
   const userId = await reader(request);
   if (userId instanceof Response) return userId;
-  const [{ noticeStream }, { firebaseReady }] = await Promise.all([import("@/lib/social/app-notices.server"), import("@/lib/social/push.server")]);
+  const [{ noticeStream }, { firebaseReady, noteTimeZone }] = await Promise.all([import("@/lib/social/app-notices.server"), import("@/lib/social/push.server")]);
+  void noteTimeZone(userId, new URL(request.url).searchParams.get("tz")).catch(() => undefined);
   return noticeStream(request, userId, await firebaseReady());
 }
 export async function circleUpload(request: Request): Promise<Response> {

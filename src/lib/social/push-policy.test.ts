@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { isSoundPack, SOUND_PACKS, toneOf, TONES_ORIGIN } from "../notification-tones.ts";
-import { clipText, mergePushSettings, PUSH_DEFAULTS, plainText, publicNotifyIcon, subCopy, subRef, subWindow, validPushPath, validPushToken } from "./push-policy.ts";
+import { clipText, mergePushSettings, PUSH_DEFAULTS, inQuietHours, plainText, publicNotifyIcon, subCopy, subRef, subWindow, validPushPath, validPushToken } from "./push-policy.ts";
 
 test("push token length and control characters", () => {
   assert.equal(validPushToken("a".repeat(99)), false);
@@ -43,6 +43,14 @@ test("push settings save the Calendar category without resetting untouched prefe
   assert.deepEqual(saved, { ...current, calendar: false, security: true });
   assert.deepEqual(mergePushSettings(saved, { quietTo: 21 }), { ...saved, quietTo: 21 });
   assert.deepEqual(mergePushSettings(saved, { quietTo: 28 }), saved);
+});
+
+test("nobody is silenced without asking, and the night is the night of the person", () => {
+  assert.equal(inQuietHours(PUSH_DEFAULTS, new Date("2026-12-27T21:05:00Z")), false);
+  const night = { quietFrom: 23, quietTo: 8 };
+  assert.equal(inQuietHours({ ...night, timeZone: "Asia/Almaty" }, new Date("2026-12-27T18:30:00Z")), true);
+  assert.equal(inQuietHours({ ...night, timeZone: "Europe/Moscow" }, new Date("2026-12-27T18:30:00Z")), false);
+  assert.equal(inQuietHours({ ...night, timeZone: "Not/AZone" }, new Date("2026-12-27T21:05:00Z")), true);
 });
 
 test("preserved and new notification tones are distinct and pinned", () => {

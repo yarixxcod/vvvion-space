@@ -1,4 +1,4 @@
-import { withTransaction, type Sql } from "@/lib/db";
+import { getSql, withTransaction, type Sql } from "@/lib/db";
 import { splitChat } from "@/lib/screen/mark";
 import type { CircleReaction, CircleReactionCount } from "./circle-reactions";
 import { setMessageLike } from "./message-likes-core";
@@ -177,6 +177,22 @@ export async function hideCircleHistory(userId: string, roomId: string) {
     `;
     // Clearing history also acknowledges notifications already received.
     await sql`update room_members set last_read_at = now() where room_id = ${roomId} and user_id = ${userId}`;
+  });
+}
+
+/** What a person does with a chat in the own list. The other side does not see any of it. "drop": the chat with its history leaves the list until a new message. */
+export async function setRoomState(userId: string, roomId: string, state: "pin" | "mute" | "unread" | "drop", on: boolean) {
+  if (state === "drop") {
+    await hideCircleHistory(userId, roomId);
+    const sql = await getSql();
+    await sql`update room_members set hidden_at = now(), pinned_at = null, unread_mark = false where room_id = ${roomId} and user_id = ${userId}`;
+    return;
+  }
+  await withTransaction(async (sql) => {
+    await requireVisibleRoom(sql, roomId, userId);
+    if (state === "pin") await sql`update room_members set pinned_at = case when ${on} then now() end where room_id = ${roomId} and user_id = ${userId}`;
+    else if (state === "mute") await sql`update room_members set muted = ${on} where room_id = ${roomId} and user_id = ${userId}`;
+    else await sql`update room_members set unread_mark = ${on}, last_read_at = case when ${on} then last_read_at else now() end where room_id = ${roomId} and user_id = ${userId}`;
   });
 }
 

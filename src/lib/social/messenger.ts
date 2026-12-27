@@ -34,6 +34,9 @@ export type RoomSummary = {
   files?: boolean;
   /** The private room of the reader. */
   saved?: boolean;
+  pinned?: boolean;
+  /** No notifications from this chat. */
+  muted?: boolean;
 };
 
 export type FileMeta = { id: string; name: string; mime: string; size: number; blob?: boolean };
@@ -470,12 +473,15 @@ export const roomsOf = createServerOnlyFn(async (userId: string): Promise<RoomSu
       file_mime: string | null;
       files: boolean;
       online: boolean;
+      pinned: boolean;
+      muted: boolean;
+      marked: boolean;
     }>`
       select r.id,
              r.kind,
              r.title,
              r.updated_at::text as at,
-             r.dm_key = ${selfKey(userId)} as saved,
+             r.dm_key = ${selfKey(userId)} as saved, me.pinned_at is not null as pinned, me.muted, me.unread_mark as marked,
              last.body as preview, last.user_id = ${userId} as mine, last.file_name, last.file_mime,
              exists (select 1 from room_files f where f.room_id = r.id) as files,
              exists (
@@ -522,10 +528,10 @@ export const roomsOf = createServerOnlyFn(async (userId: string): Promise<RoomSu
         order by msg.created_at desc, msg.id desc
         limit 1
       ) last on true
-      where r.kind <> 'dm' or not exists (
+      where (r.kind <> 'dm' or not exists (
         select 1 from room_members rm join circle_agent a on a.user_id = rm.user_id where rm.room_id = r.id
-      )
-      order by r.updated_at desc
+      )) and (me.hidden_at is null or exists (select 1 from room_messages msg where msg.room_id = r.id and msg.created_at > me.hidden_at))
+      order by me.pinned_at desc nulls last, r.updated_at desc
       limit 80
     `;
     return rows.map((row) => ({
@@ -534,13 +540,15 @@ export const roomsOf = createServerOnlyFn(async (userId: string): Promise<RoomSu
       title: row.saved ? "Избранное" : row.kind === "group" ? row.title || "Группа" : row.peer || "Диалог",
       preview: row.preview || !row.file_name ? previewLine(row.preview) : fileLine(row.file_name, row.file_mime ?? ""),
       at: row.at || "",
-      unread: Number(row.unread ?? 0),
+      unread: Math.max(Number(row.unread ?? 0), row.marked ? 1 : 0),
       image: row.kind === "group" ? null : row.peer_image,
       peerId: row.kind === "group" ? null : row.peer_id,
       online: row.online === true,
       mine: row.mine === true,
       files: row.files === true,
       saved: row.saved === true,
+      pinned: row.pinned === true,
+      muted: row.muted === true,
     }));
   } catch (err) {
     fail(err);
@@ -586,6 +594,8 @@ export const dmWith = createServerOnlyFn(async (userId: string, data: string): P
       await lockCirclePair(sql, userId, data);
       const room = await openCircleDmLocked(sql, userId, data);
       if (!room) throw new Error("Сначала добавьте человека в друзья");
+      // A chat that was removed from the list and is opened again.
+      await sql`update room_members set hidden_at = null where room_id = ${room.id} and user_id = ${userId} and hidden_at is not null`;
       return room;
     });
   } catch (err) {
@@ -746,9 +756,9 @@ async function loadRoomPage(roomId: string, userId: string, before?: RoomHistory
   // message beyond that snapshot remains unread, and older pages never advance it.
   if (!before && newest) {
     await sql`
-      update room_members set last_read_at = ${newest.created_at}::timestamptz
+      update room_members set last_read_at = greatest(last_read_at, ${newest.created_at}::timestamptz), unread_mark = false
       where room_id = ${roomId} and user_id = ${userId}
-        and last_read_at < ${newest.created_at}::timestamptz
+        and (last_read_at < ${newest.created_at}::timestamptz or unread_mark)
     `;
   }
   const messages: RoomMessage[] = page.reverse().map((row) => {

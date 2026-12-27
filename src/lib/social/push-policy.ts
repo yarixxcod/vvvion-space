@@ -10,6 +10,8 @@ export type PushSettings = {
   preview: boolean;
   quietFrom: number;
   quietTo: number;
+  /** Whose hours these are. */
+  timeZone?: string;
 };
 export type SubWindow = "3d" | "1d" | "expired";
 export type SubProduct = "mega" | "premium" | "vpn";
@@ -23,9 +25,14 @@ export const PUSH_DEFAULTS: PushSettings = {
   system: false,
   calendar: true,
   preview: false,
-  quietFrom: 23,
-  quietTo: 8,
+  quietFrom: 0,
+  quietTo: 0,
+  timeZone: "Europe/Moscow",
 };
+export function validTimeZone(value: unknown): value is string {
+  if (typeof value !== "string" || !value || value.length > 64 || !/^[A-Za-z0-9_+/-]+$/.test(value)) return false;
+  try { new Intl.DateTimeFormat("en-GB", { timeZone: value }); return true; } catch { return false; }
+}
 
 const DAY = 86_400_000;
 
@@ -73,8 +80,9 @@ export function settingsFrom(row: Partial<PushSettings> | null | undefined): Pus
     system: flag(row?.system, false),
     calendar: flag(row?.calendar, true),
     preview: flag(row?.preview, false),
-    quietFrom: hour(row?.quietFrom, 23),
-    quietTo: hour(row?.quietTo, 8),
+    quietFrom: hour(row?.quietFrom, 0),
+    quietTo: hour(row?.quietTo, 0),
+    timeZone: validTimeZone(row?.timeZone) ? row.timeZone : "Europe/Moscow",
   };
 }
 
@@ -99,15 +107,16 @@ export function mergePushSettings(current: PushSettings, change: Record<string, 
     preview: bool("preview", current.preview),
     quietFrom: time("quietFrom"),
     quietTo: time("quietTo"),
+    timeZone: validTimeZone(change.timeZone) ? change.timeZone : current.timeZone,
   };
 }
 
-/** Quiet hours wrap past midnight. Security is never quiet. Hours are Moscow time. */
-export function inQuietHours(settings: Pick<PushSettings, "quietFrom" | "quietTo">, now = new Date()): boolean {
+/** Quiet hours wrap past midnight. Security is never quiet. Hours go by the clock of the person. */
+export function inQuietHours(settings: Pick<PushSettings, "quietFrom" | "quietTo" | "timeZone">, now = new Date()): boolean {
   const from = settings.quietFrom;
   const to = settings.quietTo;
   if (from === to) return false;
-  const clock = Number(new Intl.DateTimeFormat("en-GB", { hour: "numeric", hourCycle: "h23", timeZone: "Europe/Moscow" }).format(now));
+  const clock = Number(new Intl.DateTimeFormat("en-GB", { hour: "numeric", hourCycle: "h23", timeZone: validTimeZone(settings.timeZone) ? settings.timeZone : "Europe/Moscow" }).format(now));
   if (!Number.isFinite(clock)) return false;
   if (from < to) return clock >= from && clock < to;
   return clock >= from || clock < to;

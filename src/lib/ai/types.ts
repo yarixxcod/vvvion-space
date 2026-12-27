@@ -106,6 +106,10 @@ export type Chat = {
   updatedAt: number;
   messages: ChatMessage[];
   unread?: boolean;
+  /** Messages that were deleted: their ids travel with the conversation, so an old copy cannot bring them back. */
+  gone?: string[];
+  /** On this device only: the state of the account this copy has seen. */
+  rev?: number;
 };
 
 export type ThemeMode = "dark" | "light";

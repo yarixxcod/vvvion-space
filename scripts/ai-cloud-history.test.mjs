@@ -11,7 +11,7 @@ test("cloud keeps long histories, refuses destructive saves and persists the pro
   try {
     const { auth } = await vite.ssrLoadModule("/src/lib/auth/server.ts");
     const { getSql } = await vite.ssrLoadModule("/src/lib/db.ts");
-    const { asCloudChat, finishCloudReply, persistCloudChat } = await vite.ssrLoadModule("/src/lib/ai/cloud.ts");
+    const { asCloudChat, dropCloudChats, finishCloudReply, persistCloudChat } = await vite.ssrLoadModule("/src/lib/ai/cloud.ts");
     const { normalizeSse, streamFromText } = await vite.ssrLoadModule("/src/lib/ai/proxy.server.ts");
     const { replyHitLimit } = await vite.ssrLoadModule("/src/lib/ai/reply-limit.ts");
     const ctx = await auth.$context;
@@ -82,6 +82,17 @@ test("cloud keeps long histories, refuses destructive saves and persists the pro
     assert.deepEqual(await persistCloudChat(owner.id, inserted), { ok: true });
     await finishCloudReply(owner.id, chat.id, "waiting-reply", { content: "", discardEmpty: true, sync: 2_000_000_000, unread: false });
     assert.equal((await stored()).at(-1).id, "waiting-user", "only the blank attempt is removed from cloud history");
+
+    // Another device deletes one message and later the whole conversation: an old copy brings back neither.
+    const all = await stored();
+    assert.deepEqual(await persistCloudChat(owner.id, { ...chat, updatedAt: now + 90_000, messages: all.slice(0, -1), gone: ["waiting-user"] }), { ok: true });
+    assert.deepEqual(await persistCloudChat(owner.id, { ...chat, updatedAt: now + 95_000, messages: all }), { ok: true });
+    assert.equal((await stored()).some((item) => item.id === "waiting-user"), false);
+    assert.deepEqual(await persistCloudChat(owner.id, { ...chat, updatedAt: now + 96_000, messages: [{ id: "only-new", role: "user", content: "From a late device", createdAt: now + 5 }] }), { ok: true });
+    assert.equal((await stored()).length, all.length, "a copy without the history adds its message and erases nothing");
+    await dropCloudChats(owner.id, chat.id);
+    assert.deepEqual(await persistCloudChat(owner.id, { ...chat, updatedAt: now + 99_000 }), { ok: false, reason: "gone" });
+    assert.deepEqual(await persistCloudChat(owner.id, { ...chat, updatedAt: now + 99_000 }, { restore: true }), { ok: true });
 
     const stubSink = () => ({ publicFailure: "", text: "", reason: "", error: "", imageUrl: "", truncated: false });
     const finish = { choices: [{ finish_reason: "length" }] };

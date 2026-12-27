@@ -6,7 +6,7 @@ const ownedTables = [
   "account_limits", "app_devices", "app_notices", "calendar_reminder_queue", "chat_attempts", "checkin_links",
   "disk_accounts", "disk_shares", "memory_objects", "music_artist_likes", "music_lists", "music_tracks", "post_files", "post_likes",
   "push_dialog_gate", "push_log", "push_settings", "push_tokens", "room_message_likes",
-  "saved_chats", "session_epoch", "shared_chats", "support_notices", "telegram_codes",
+  "saved_chat_gone", "saved_chats", "session_epoch", "shared_chats", "support_notices", "telegram_codes",
   "telegram_sessions", "user_interests", "user_presence", "circle_presence", "sticker_installs", "sticker_packs", "podcast_subs", "vpn_counters", "vpn_pulls",
   "vpn_sync", "vpn_trials", "vpn_usage_days", "wallets", "weather_cities",
 ] as const;

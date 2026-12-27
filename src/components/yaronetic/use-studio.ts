@@ -36,7 +36,8 @@ import {
 import { deleteChat, loadChats, loadProviders, saveChat, saveProviders, clearChats, wipeDatabase } from "@/lib/ai/db";
 import { GUEST_OWNER, localChatAccess } from "@/lib/ai/chat-owner";
 import { initialChat } from "@/lib/ai/chat-startup";
-import { cloudChatsStamp, deleteCloudChat, deleteAllCloudChats, listCloudChats } from "@/lib/ai/cloud";
+import { cloudChatsStamp, deleteCloudChat, deleteAllCloudChats, goneCloudChats, listCloudChats, restoreCloudChat } from "@/lib/ai/cloud";
+import { joinRemote, renewed, withGone } from "@/lib/ai/chat-merge";
 import { saveCloudChatNotice } from "@/lib/ai/cloud-notice";
 import { ACCOUNT_REQUIRED_MESSAGE, PICTURE_ACCOUNT_MESSAGE } from "@/lib/ai/guest-limit";
 import { ChatProviderFailure, FreeChatQuotaError, streamChat } from "@/lib/ai/stream-client";
@@ -240,13 +241,6 @@ function lastAssistant(chat: Chat): ChatMessage | undefined {
     if (chat.messages[i]?.role === "assistant") return chat.messages[i];
   }
   return undefined;
-}
-
-function voiceArrived(remote: Chat, local?: Chat): boolean {
-  const before = local && lastAssistant(local);
-  const after = lastAssistant(remote);
-  return Boolean(before && after && before.id === after.id && before.content.trim() === after.content.trim() && !before.stopped &&
-    !before.files?.some(file => file.kind === "audio") && after.files?.some(file => file.kind === "audio"));
 }
 
 function replyRichness(chat: Chat | undefined): number {
@@ -714,7 +708,7 @@ export function useStudio(
     if (!clean) return;
     const chat = chatsRef.current.find((item) => item.id === id);
     if (!chat) return;
-    const next = { ...chat, title: clean };
+    const next = { ...chat, title: clean, updatedAt: chat.updatedAt + 1 };
     setChats((current) => current.map((item) => (item.id === id ? next : item)));
     const access = localChatAccess(readOwner(), userIdRef.current);
     if (access === "drop") return;
@@ -722,6 +716,24 @@ export function useStudio(
     await saveChat(next);
     if (userIdRef.current) void saveCloudChatNotice(next).catch(() => undefined);
   }, []);
+
+  /** Conversations deleted in this tab: no answer that is still on its way may bring them back. */
+  const goneRef = useRef(new Set<string>());
+  const forget = useCallback((ids: Iterable<string>) => {
+    const drop = new Set<string>();
+    for (const id of ids) { if (!liveRuns.current.has(id) && chatsRef.current.some((item) => item.id === id)) drop.add(id); }
+    if (!drop.size) return;
+    for (const id of drop) { watches.current.delete(id); void deleteChat(id).catch(() => undefined); }
+    markRuns();
+    chatsRef.current = chatsRef.current.filter((item) => !drop.has(item.id));
+    setChats(chatsRef.current);
+    if (activeChatRef.current && drop.has(activeChatRef.current)) {
+      activeChatRef.current = null;
+      setActiveChatIdState(null);
+      try { localStorage.removeItem(PREF_CHAT); } catch { /* optional */ }
+      setMsgs([]);
+    }
+  }, [setMsgs]);
 
   const removeChat = useCallback(
     async (id: string) => {
@@ -744,28 +756,27 @@ export function useStudio(
         try { localStorage.removeItem(PREF_CHAT); } catch { /* optional */ }
         setMsgs([]);
       }
-      let settled = false;
       const owner = userIdRef.current;
-      const commitRemoval = () => {
-        if (settled) return;
-        settled = true;
-        void deleteChat(id);
-        writeDraft(owner, id, "");
-        if (owner && userIdRef.current === owner) void deleteCloudChat({ data: id }).catch(() => undefined);
-      };
-      // The undo window starts only once the notification leaves the queue.
+      goneRef.current.add(id);
+      // At once and everywhere: a closed tab must not leave the conversation on the other devices.
+      void deleteChat(id).catch(() => undefined);
+      const removing = owner ? deleteCloudChat({ data: id }).catch(() => undefined) : Promise.resolve(undefined);
+      let undone = false;
       toast(txNow({ ru: "Чат удалён", en: "Chat deleted", kk: "Чат жойылды" }), {
         duration: 5000,
-        onDismiss: commitRemoval,
-        onAutoClose: commitRemoval,
+        onDismiss: () => { if (!undone) writeDraft(owner, id, ""); },
+        onAutoClose: () => { if (!undone) writeDraft(owner, id, ""); },
         action: {
           label: txNow({ ru: "Отменить", en: "Undo", kk: "Қайтару" }),
           onClick: () => {
-            if (settled || userIdRef.current !== owner) return;
-            settled = true;
-            chatsRef.current = [chat, ...chatsRef.current.filter((item) => item.id !== chat.id)];
+            if (undone || userIdRef.current !== owner) return;
+            undone = true;
+            goneRef.current.delete(id);
+            chatsRef.current = [chat, ...chatsRef.current.filter((item) => item.id !== chat.id)].sort((a, b) => b.updatedAt - a.updatedAt);
             setChats(chatsRef.current);
-            if (wasActive) {
+            void saveChat(chat).catch(() => undefined);
+            if (owner) void removing.then(() => restoreCloudChat({ data: chat })).catch(() => undefined);
+            if (wasActive && !activeChatRef.current) {
               activeChatRef.current = chat.id;
               setActiveChatIdState(chat.id);
               setMsgs(chat.messages);
@@ -806,7 +817,9 @@ export function useStudio(
     await deleteAllCloudChats().catch(() => undefined);
   }, [draftOwner, publishDraft, setMsgs]);
 
-  const persistChat = useCallback((chat: Chat, cloudNow = false, onLocal?: () => void): Promise<void> => {
+  const persistChat = useCallback((changed: Chat, cloudNow = false, onLocal?: () => void): Promise<void> => {
+    const chat = withGone(chatsRef.current.find((item) => item.id === changed.id), changed);
+    goneRef.current.delete(chat.id);
     const wipe = wipeEpoch.current;
     const identity = ownerEpoch.current;
     const owner = userIdRef.current;
@@ -830,8 +843,13 @@ export function useStudio(
         await deleteChat(chat.id).catch(() => undefined);
         return;
       }
-      if (!stillOwned() || !owner || !cloudNow) return;
-      await saveCloudChatNotice(chat).catch(() => undefined);
+      if (!stillOwned() || !owner || !cloudNow || goneRef.current.has(chat.id)) return;
+      const outcome = await saveCloudChatNotice(chat).catch(() => undefined);
+      if (outcome && !outcome.ok && outcome.reason === "gone") {
+        // Deleted on another device while this one was writing: what is being written now keeps it alive.
+        if (liveRuns.current.has(chat.id)) await restoreCloudChat({ data: chat }).catch(() => undefined);
+        else forget([chat.id]);
+      }
       if (wipeEpoch.current !== wipe && ownerEpoch.current === identity) {
         await deleteCloudChat({ data: chat.id }).catch(() => undefined);
       }
@@ -842,7 +860,7 @@ export function useStudio(
       if (queue.get(chat.id) === settled) queue.delete(chat.id);
     });
     return write;
-  }, []);
+  }, [forget]);
   persistRef.current = persistChat;
 
   const send = useCallback(
@@ -1423,7 +1441,7 @@ export function useStudio(
             if (!current) return;
             const same = current.messages.length === next.length && current.messages.every((item, at) => item.id === next[at]?.id);
             if (!same) return;
-            const restored = [...current.messages.slice(0, index), ...removed, ...current.messages.slice(index)];
+            const restored = [...current.messages.slice(0, index), ...renewed(removed), ...current.messages.slice(index)];
             if (activeChatRef.current === id) setMsgs(restored);
             void persistChat({ ...current, messages: restored, updatedAt: Date.now() }, true);
           },
@@ -1527,21 +1545,28 @@ export function useStudio(
         openInitial(local);
         return;
       }
-      let remote: Chat[] = [];
+      let remote: Chat[] = [], gone: string[] = [], reached = true;
       try {
-        remote = await listCloudChats();
+        [remote, gone] = await Promise.all([listCloudChats(), goneCloudChats()]);
       } catch {
+        reached = false;
         if (!cancelled) toast.error("Не удалось загрузить историю аккаунта");
         remote = [];
       }
       if (cancelled || wipeEpoch.current !== epoch) return;
       const map = new Map(local.map((item) => [item.id, item]));
+      const unsent = new Set<string>();
+      for (const id of gone) { if (map.delete(id)) void deleteChat(id).catch(() => undefined); }
+      // A copy the account once had and has no more was deleted before deletions were remembered.
+      if (reached && remote.length < 80) for (const chat of [...map.values()]) if (chat.rev && !remote.some((item) => item.id === chat.id)) { map.delete(chat.id); void deleteChat(chat.id).catch(() => undefined); }
       for (const chat of remote) {
+        if (goneRef.current.has(chat.id)) continue;
         const have = map.get(chat.id);
-        if (!have || chat.updatedAt > have.updatedAt || voiceArrived(chat, have) || isDropError(lastAssistant(have)?.error)) {
-          map.set(chat.id, chat);
-          void saveChat(chat);
-        }
+        if (have && have.rev === chat.updatedAt && have.updatedAt === chat.updatedAt) continue;
+        const joined = joinRemote(have, chat);
+        map.set(chat.id, joined.chat);
+        if (joined.unsent) unsent.add(chat.id);
+        void saveChat(joined.chat);
       }
       // A draft sent while the cloud response was in flight belongs to this
       // account as well. Keep its newer copy and live stream in the list.
@@ -1558,7 +1583,7 @@ export function useStudio(
         for (const chat of map.values()) {
           const fromServer = remote.find((item) => item.id === chat.id);
           if (isDropError(lastAssistant(chat)?.error)) continue;
-          if (!fromServer || chat.updatedAt > fromServer.updatedAt) uploads.push(chat);
+          if (reached && !fromServer || unsent.has(chat.id)) uploads.push(chat);
         }
       }
       const next = [...map.values()].sort((a, b) => b.updatedAt - a.updatedAt);
@@ -1629,8 +1654,9 @@ export function useStudio(
           liveRuns.current.size > 0 ||
           chatsRef.current.some((item) => isDropError(lastAssistant(item)?.error));
         if (!mustLoad && stamp === lastStamp) return null;
-        const rows = await listCloudChats();
+        const [rows, gone] = await Promise.all([listCloudChats(), goneCloudChats()]);
         lastStamp = stamp;
+        if (!cancelled && epoch === wipeEpoch.current) forget(gone);
         return rows;
       };
       void fetchChats().catch((): Chat[] => [])
@@ -1642,17 +1668,15 @@ export function useStudio(
           const map = new Map(chatsRef.current.map((item) => [item.id, item]));
           let changed = false;
           for (const chat of remote) {
-            if (liveRuns.current.has(chat.id)) continue;
+            // Its own write is still on the way: what comes back now is older.
+            if (liveRuns.current.has(chat.id) || goneRef.current.has(chat.id) || persistenceTail.current.has(chat.id)) continue;
             const have = map.get(chat.id);
-            const replace =
-              !have ||
-              chat.updatedAt > have.updatedAt ||
-              replyRichness(chat) > replyRichness(have) ||
-              voiceArrived(chat, have) ||
-              isDropError(lastAssistant(have)?.error);
-            if (!replace) continue;
-            map.set(chat.id, chat);
-            void saveChat(chat);
+            if (have && have.rev === chat.updatedAt && replyRichness(chat) <= replyRichness(have)) continue;
+            // By the clock of the account alone: the clocks of the devices differ by minutes.
+            const joined = joinRemote(have, chat);
+            map.set(chat.id, joined.chat);
+            void saveChat(joined.chat);
+            if (joined.unsent) void saveCloudChatNotice(joined.chat).catch(() => undefined);
             changed = true;
           }
           for (const currentWatch of watches.current.values()) {

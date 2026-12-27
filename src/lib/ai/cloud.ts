@@ -6,6 +6,7 @@ import { getSql, withTransaction } from "@/lib/db";
 import { fitsCloudChat, MAX_CLOUD_MESSAGE_CONTENT } from "./cloud-budget";
 import { authMiddleware } from "@/lib/auth/middleware";
 import type { Chat, ChatFile, ChatMessage, Source } from "@/lib/ai/types";
+import { joinGone, mergeMessages } from "./chat-merge";
 import { isDiskPath } from "@/lib/social/disk-path";
 
 const MAX_CHATS = 80;
@@ -146,7 +147,13 @@ export function asCloudChat(value: unknown): Chat {
   const messages = Array.isArray(raw.messages)
     ? raw.messages.map(asMessage).filter((item): item is ChatMessage => item !== null)
     : [];
-  return { id, title, createdAt, updatedAt, messages, unread: raw.unread === true };
+  const gone = asGone(raw.gone);
+  return { id, title, createdAt, updatedAt, messages, unread: raw.unread === true, ...(gone.length ? { gone } : {}) };
+}
+
+function asGone(value: unknown): string[] {
+  const list = typeof value === "string" ? (JSON.parse(value) as unknown) : value;
+  return joinGone(Array.isArray(list) ? list.filter((item): item is string => typeof item === "string" && item.length > 0 && item.length <= 80) : []);
 }
 
 function parseMessages(value: unknown): ChatMessage[] {
@@ -161,6 +168,7 @@ async function readChats(userId: string): Promise<Chat[]> {
     id: string;
     title: string;
     messages: unknown;
+    gone: unknown;
     unread: boolean | null;
     created_ms: number | string;
     updated_ms: number | string;
@@ -168,6 +176,7 @@ async function readChats(userId: string): Promise<Chat[]> {
     select id,
            title,
            messages,
+           gone,
            unread,
            (extract(epoch from created_at) * 1000) as created_ms,
            (extract(epoch from updated_at) * 1000) as updated_ms
@@ -177,6 +186,7 @@ async function readChats(userId: string): Promise<Chat[]> {
     limit ${MAX_CHATS}
   `;
   return rows.map((row) => ({
+    ...(asGone(row.gone).length ? { gone: asGone(row.gone) } : {}),
     id: row.id,
     title: row.title,
     createdAt: Math.round(Number(row.created_ms)),
@@ -201,10 +211,10 @@ export const cloudChatsStamp = createServerFn({ method: "GET" })
     const sql = await getSql();
     const rows = await sql<{ stamp: string | null }>`
       select md5(coalesce(string_agg(
-               id || ':' || updated_at::text || ':' || coalesce(unread, false)::text || ':' || pg_column_size(messages)::text,
+               id || ':' || title || ':' || updated_at::text || ':' || coalesce(unread, false)::text || ':' || pg_column_size(messages)::text,
                ',' order by id), '')) as stamp
       from (
-        select id, updated_at, unread, messages
+        select id, title, updated_at, unread, messages
         from saved_chats
         where user_id = ${context.userId}
         order by updated_at desc
@@ -219,74 +229,48 @@ export const saveCloudChat = createServerFn({ method: "POST" })
   .validator(asCloudChat)
   .handler(({ context, data }) => persistCloudChat(context.userId, data));
 
-export async function persistCloudChat(userId: string, data: Chat): Promise<{ ok: true } | { ok: false; reason: "size" | "stale" }> {
-  let messages = JSON.stringify(data.messages);
-  if (!fitsCloudChat(data.messages, messages)) return { ok: false, reason: "size" };
+/** Joins the copy of a device with the stored one. `gone`: the conversation was deleted on another device; `restore` is the person taking that back. */
+export async function persistCloudChat(userId: string, data: Chat, how: { restore?: boolean } = {}): Promise<{ ok: true } | { ok: false; reason: "size" | "stale" | "gone" }> {
+  const whole = JSON.stringify(data.messages);
+  if (!fitsCloudChat(data.messages, whole)) return { ok: false, reason: "size" };
   return withTransaction(async (sql) => {
+    if (how.restore) await sql`delete from saved_chat_gone where user_id = ${userId} and id = ${data.id}`;
+    else if ((await sql`select 1 from saved_chat_gone where user_id = ${userId} and id = ${data.id}`).length) return { ok: false, reason: "gone" };
     const inserted = await sql<{ id: string }>`
-      insert into saved_chats (id, user_id, title, messages, unread, created_at, updated_at)
+      insert into saved_chats (id, user_id, title, messages, gone, unread, created_at, updated_at)
       values (
-        ${data.id}, ${userId}, ${data.title}, ${messages}::jsonb, ${data.unread === true},
+        ${data.id}, ${userId}, ${data.title}, ${whole}::jsonb, ${JSON.stringify(joinGone(data.gone))}::jsonb, ${data.unread === true},
         to_timestamp(${data.createdAt} / 1000.0), to_timestamp(${data.updatedAt} / 1000.0)
       )
       on conflict (id) do nothing returning id
     `;
     if (!inserted[0]) {
-      // Synchronize the compare-and-update with streamed checkpoints from another tab/device.
-      const stored = await sql<{ reply_id: string | null; reply_length: number | string; reply_content: string | null; reply_files: unknown; updated_ms: number | string; live: string | null; sync: string | null }>`
-        select left(e->>'id', 80) as reply_id,
-               length(coalesce(e->>'content', ''))
-                 + length(regexp_replace(coalesce(e->>'content', ''), '[^\\U00010000-\\U0010FFFF]', '', 'g')) as reply_length,
-               (extract(epoch from c.updated_at) * 1000) as updated_ms,
-               e->>'live' as live, e->>'sync' as sync, e->>'content' as reply_content, e->'files' as reply_files
-        from saved_chats c
-        left join lateral (
-          select t.e
-          from jsonb_array_elements(
-            case jsonb_typeof(c.messages)
-              when 'array' then c.messages
-              when 'string' then (c.messages #>> '{}')::jsonb
-              else '[]'::jsonb
-            end
-          ) with ordinality as t(e, i)
-          where t.e->>'role' = 'assistant' and btrim(coalesce(t.e->>'id', '')) <> ''
-          order by t.i desc
-          limit 1
-        ) last on true
-        where c.id = ${data.id} and c.user_id = ${userId}
-        for update of c
+      // Several devices and the streamed checkpoints of an answer write here at once.
+      const [prev] = await sql<{ messages: unknown; gone: unknown; updated_ms: number | string }>`
+        select messages, gone, (extract(epoch from updated_at) * 1000) as updated_ms
+        from saved_chats where id = ${data.id} and user_id = ${userId} for update
       `;
-      const prev = stored[0];
-      if (!prev || Math.round(Number(prev.updated_ms)) > data.updatedAt) return { ok: false, reason: "stale" };
-      const next = [...data.messages].reverse().find((item) => item.role === "assistant");
-      const sameReply = Boolean(next && next.id === prev.reply_id);
-      // A tab saving the same completed text before it saw the voice SSE must
-      // not erase the owner's already-generated file. Never carry audio to a
-      // regenerated reply with another ID or edited text.
-      if (next && sameReply && !next.error && !next.stopped && !next.truncated &&
-          next.content.trim() === prev.reply_content?.trim() && !next.files?.length && Array.isArray(prev.reply_files)) {
-        const kept = asMessage({ ...next, files: prev.reply_files })?.files?.filter(file => file.kind === "audio" && file.mime === "audio/ogg");
-        if (kept?.length) {
-          const merged = data.messages.map(item => item.id === next.id ? { ...item, files: kept } : item);
-          const serialized = JSON.stringify(merged);
-          if (fitsCloudChat(merged, serialized)) messages = serialized;
-        }
-      }
-      const keepStored = Boolean(next && sameReply && !next.stopped &&
-        (Number(prev.reply_length) > next.content.length ||
-          (prev.live !== "true" && Number(prev.sync) >= 2_000_000_000 && next.live)));
+      if (!prev) return { ok: false, reason: "stale" };
+      const at = Math.round(Number(prev.updated_ms)), stale = at > data.updatedAt;
+      const gone = joinGone(asGone(prev.gone), data.gone);
+      const known = parseMessages(prev.messages);
+      const joined = mergeMessages(known, data.messages, new Set(gone), stale);
+      if (stale && !joined.added && joined.messages.length === known.length) return { ok: false, reason: "stale" };
+      const messages = JSON.stringify(joined.messages);
+      if (!fitsCloudChat(joined.messages, messages)) return { ok: false, reason: "size" };
+      // When the result differs from what the device has, the time moves on: that device asks for the conversation again.
+      const updated = stale || joined.extra || joined.kept ? Math.max(at, data.updatedAt) + 1 : data.updatedAt;
       await sql`
         update saved_chats
-        set title = ${data.title},
-            messages = case when ${keepStored} then messages else ${messages}::jsonb end,
-            unread = ${data.unread === true},
-            updated_at = case when ${keepStored} then updated_at else to_timestamp(${data.updatedAt} / 1000.0) end
+        set title = case when ${stale} then title else ${data.title} end, messages = ${messages}::jsonb, gone = ${JSON.stringify(gone)}::jsonb,
+            unread = case when ${stale} then unread else ${data.unread === true} end, updated_at = to_timestamp(${updated} / 1000.0)
         where id = ${data.id} and user_id = ${userId}
       `;
     }
     await sql`
       delete from saved_chats
       where user_id = ${userId}
+        and pinned_at is null
         and id not in (
           select id from saved_chats
           where user_id = ${userId}
@@ -298,15 +282,39 @@ export async function persistCloudChat(userId: string, data: Chat): Promise<{ ok
   });
 }
 
+/** Deletes conversations everywhere: other devices are told not to bring them back. Without an id: all of them. */
+export async function dropCloudChats(userId: string, id?: string) {
+  await withTransaction(async (sql) => {
+    if (id) await sql`insert into saved_chat_gone (user_id, id) values (${userId}, ${id}) on conflict (user_id, id) do update set at = now()`;
+    else await sql`insert into saved_chat_gone (user_id, id) select user_id, id from saved_chats where user_id = ${userId} on conflict (user_id, id) do update set at = now()`;
+    if (id) {
+      await sql`delete from saved_chats where id = ${id} and user_id = ${userId}`;
+      await sql`delete from agent_tasks where chat_id = ${id} and user_id = ${userId}`;
+    } else {
+      await sql`delete from saved_chats where user_id = ${userId}`;
+      await sql`delete from agent_tasks where user_id = ${userId}`;
+    }
+    await sql`delete from saved_chat_gone where user_id = ${userId} and at < now() - interval '400 days'`;
+  });
+}
+
+export const goneCloudChats = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }): Promise<string[]> => {
+    const sql = await getSql();
+    return (await sql<{ id: string }>`select id from saved_chat_gone where user_id = ${context.userId} order by at desc limit 1000`).map((row) => row.id);
+  });
+
+export const restoreCloudChat = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator(asCloudChat)
+  .handler(({ context, data }) => persistCloudChat(context.userId, data, { restore: true }));
+
 export const deleteCloudChat = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator(asId)
   .handler(async ({ context, data }): Promise<{ ok: true }> => {
-    const sql = await getSql();
-    await sql`
-      delete from saved_chats where id = ${data} and user_id = ${context.userId}
-    `;
-    await sql`delete from agent_tasks where chat_id = ${data} and user_id = ${context.userId}`;
+    await dropCloudChats(context.userId, data);
     return { ok: true };
   });
 
@@ -314,9 +322,7 @@ export const deleteAllCloudChats = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator(() => true)
   .handler(async ({ context }): Promise<{ ok: true }> => {
-    const sql = await getSql();
-    await sql`delete from saved_chats where user_id = ${context.userId}`;
-    await sql`delete from agent_tasks where user_id = ${context.userId}`;
+    await dropCloudChats(context.userId);
     return { ok: true };
   });
 

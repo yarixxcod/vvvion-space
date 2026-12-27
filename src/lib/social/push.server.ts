@@ -20,6 +20,7 @@ import {
   subRef,
   validPushPath,
   validPushToken,
+  validTimeZone,
   appAtLeast,
   type PushKind,
   type PushSettings,
@@ -150,7 +151,7 @@ export async function getPushSettings(userId: string): Promise<PushSettings> {
   const sql = await getSql();
   const rows = await sql<PushSettings>`
     select messages, ai, subs, money, security, system, calendar, preview,
-           quiet_from as "quietFrom", quiet_to as "quietTo"
+           quiet_from as "quietFrom", quiet_to as "quietTo", time_zone as "timeZone"
     from push_settings where user_id = ${userId}
   `;
   return settingsFrom(rows[0] ?? PUSH_DEFAULTS);
@@ -160,10 +161,10 @@ export async function savePushSettings(userId: string, next: PushSettings) {
   const sql = await getSql();
   const saved = settingsFrom(next);
   await sql`
-    insert into push_settings (user_id, messages, ai, subs, money, security, system, calendar, preview, quiet_from, quiet_to)
+    insert into push_settings (user_id, messages, ai, subs, money, security, system, calendar, preview, quiet_from, quiet_to, time_zone)
     values (
       ${userId}, ${saved.messages}, ${saved.ai}, ${saved.subs}, ${saved.money}, true, ${saved.system}, ${saved.calendar}, ${saved.preview},
-      ${saved.quietFrom}, ${saved.quietTo}
+      ${saved.quietFrom}, ${saved.quietTo}, ${saved.timeZone ?? "Europe/Moscow"}
     )
     on conflict (user_id) do update
       set messages = ${saved.messages},
@@ -175,7 +176,8 @@ export async function savePushSettings(userId: string, next: PushSettings) {
           calendar = ${saved.calendar},
           preview = ${saved.preview},
           quiet_from = ${saved.quietFrom},
-          quiet_to = ${saved.quietTo}
+          quiet_to = ${saved.quietTo},
+          time_zone = ${saved.timeZone ?? "Europe/Moscow"}
   `;
 }
 
@@ -284,7 +286,8 @@ export async function sendPush(
   }
   const settings = await getPushSettings(userId);
   if (kind !== "security" && !settings[kind]) return;
-  if (kind !== "security" && !options?.ignoreQuiet && inQuietHours(settings)) return;
+  // At night nothing rings, but nothing is lost either: the app puts it into the shade without a sound.
+  if (kind !== "security" && !options?.ignoreQuiet && inQuietHours(settings)) return sendApp(userId, kind, payload, { data: { quiet: "1" } });
   await Promise.all([
     sendBrowserPush(userId, kind, payload).catch(() => console.warn("browser push unavailable")),
     sendAndroidPush(userId, kind, payload),
@@ -331,18 +334,30 @@ function pushData(kind: PushKind, payload: Parameters<typeof sendPush>[2], extra
   return data;
 }
 
-/** The same notification over the connection of the app. `seen`: the person is on the site now, so only an open app shows it. */
+/** The same notification over the connection of the app. `seen`: the person is on the site now; the app knows whether that is itself and decides. */
 async function sendApp(userId: string, kind: PushKind, payload: Parameters<typeof sendPush>[2], how: { seen?: boolean; keep?: boolean; data?: Record<string, string> } = {}) {
   try {
     const { tellApp } = await import("./app-notices.server");
-    await tellApp(userId, { ...pushData(kind, payload, { data: how.data ?? {} }), ...(how.seen ? { seen: "1" } : {}) }, how.keep !== false && !how.seen);
+    await tellApp(userId, { ...pushData(kind, payload, { data: how.data ?? {} }), ...(how.seen ? { seen: "1" } : {}) }, how.keep !== false);
   } catch { console.warn("app notice skipped"); }
 }
 /** Someone who looks at the site gets no push, but the open app still shows a word on top. */
 async function sendSeen(userId: string, kind: PushKind, payload: Parameters<typeof sendPush>[2]) {
   if (!validPushPath(payload.url)) return;
   const settings = await getPushSettings(userId);
-  if (kind === "security" || settings[kind]) await sendApp(userId, kind, payload, { seen: true });
+  if (kind === "security" || settings[kind]) await sendApp(userId, kind, payload, { seen: true, ...(kind !== "security" && inQuietHours(settings) ? { data: { quiet: "1" } } : {}) });
+}
+/** From the settings of the app: goes the whole way a real message goes. It waits a little, so that the person can leave the app. */
+export function pushTest(userId: string) {
+  if (!allowPush(`push-test:${userId}`, 6, 60_000)) return false;
+  setTimeout(() => void sendApp(userId, "messages", { id: `test:${Date.now()}`, kind: "info", title: "VVVion", body: "Уведомления работают", ts: Date.now(), url: "/?place=chat" }, { data: { test: "1", fg: "1" } }), 5_000);
+  return true;
+}
+/** The phone knows the clock of the person. */
+export async function noteTimeZone(userId: string, zone: string | null) {
+  if (!validTimeZone(zone)) return;
+  const sql = await getSql();
+  await sql`insert into push_settings (user_id, time_zone) values (${userId}, ${zone}) on conflict (user_id) do update set time_zone = ${zone} where push_settings.time_zone <> ${zone}`;
 }
 export const firebaseReady = async () => Boolean(await serviceAccount());
 
@@ -405,7 +420,7 @@ export async function pushRoomMessage(roomId: string, fromUserId: string, body: 
   if (!/^[A-Za-z0-9_-]{8,80}$/.test(roomId)) return;
   const sql = await getSql();
   const members = await sql<{ user_id: string }>`
-    select user_id from room_members where room_id = ${roomId} and user_id <> ${fromUserId}
+    select user_id from room_members where room_id = ${roomId} and user_id <> ${fromUserId} and not muted
   `;
   if (!members.length) return;
   const name = clipText(await senderName(fromUserId), 80) || "Участник";
@@ -420,8 +435,8 @@ export async function pushRoomMessage(roomId: string, fromUserId: string, body: 
       const settings = await getPushSettings(member.user_id);
       if (!settings.messages) return;
       const seen = await seenRecently(member.user_id);
-      if (!seen && !(await claimDialog(member.user_id, roomId))) return;
-      await (seen ? sendSeen : sendPush)(member.user_id, "messages", {
+      // The browser and Google get one of several messages in a row; the app itself joins them into one notification.
+      await (seen || !(await claimDialog(member.user_id, roomId)) ? sendSeen : sendPush)(member.user_id, "messages", {
         id: `msg:${roomId}`,
         kind: "message",
         title: name,

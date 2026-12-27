@@ -17,7 +17,7 @@ import { PICK_MAX } from "@/lib/pick-files";
 import { ProgressRing } from "@/components/yaronetic/progress-ring";
 import { sizeLabel, type UploadView } from "@/components/yaronetic/upload-meter";
 import * as Popover from "@radix-ui/react-popover";
-import { ArrowLeft, ArrowRight, AudioLines, Bell, Bookmark, BookOpen, Check, Images, Library, Mic, Newspaper, PanelRight, Paperclip, PenLine, Phone, Reply, Search, Smile, Sparkles, UserPlus, Users, UsersRound, Video, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, AudioLines, Bell, BellOff, Bookmark, BookOpen, Check, Images, Library, Mic, Newspaper, PanelRight, Paperclip, PenLine, Phone, Pin, Reply, Search, Smile, Sparkles, UserPlus, Users, UsersRound, Video, X } from "lucide-react";
 import { RoomFileCard } from "./room-file-card";
 import { DigestText, RoomDigest } from "./room-digest";
 import { RoomAbout } from "./room-about";
@@ -474,7 +474,7 @@ function MessengerSession({ owner, account, openRoom, onThreadOpen }: { owner: s
                   <button type="button" onClick={() => selectRoom(room.id)} aria-current={room.id === roomId ? "true" : undefined} className="press ms-row" data-unread={room.unread > 0 || undefined}>
                     <span className="ms-face"><PersonFace name={room.title} image={room.image} userId={room.peerId} size={42} pressable={false} />{room.online ? <i /> : null}</span>
                     <span className="min-w-0 flex-1">
-                      <span className="ms-line"><span className="ms-name">{room.title}</span><time className="ms-when" dateTime={room.at}>{threadDate(room.at, lang, "list")}</time></span>
+                      <span className="ms-line"><span className="ms-name">{room.title}</span>{room.muted ? <BellOff className="size-3.5 shrink-0 text-faint" aria-label={tx({ ru: "Без уведомлений", en: "Muted", kk: "Хабарландырусыз" })} /> : null}{room.pinned ? <Pin className="size-3.5 shrink-0 text-faint" aria-label={tx({ ru: "Закреплён", en: "Pinned", kk: "Бекітілген" })} /> : null}<time className="ms-when" dateTime={room.at}>{threadDate(room.at, lang, "list")}</time></span>
                       <span className="ms-line"><span className="ms-last">{room.mine ? `${tx({ ru: "Вы", en: "You", kk: "Сіз" })}: ${room.preview}` : room.preview}</span>
                         {room.unread > 0 ? <span className="ms-count" aria-hidden="true">{room.unread > 99 ? "99+" : room.unread}</span> : null}</span>
                     </span>

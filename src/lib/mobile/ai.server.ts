@@ -1,4 +1,4 @@
-import { asCloudChat, finishCloudReply, persistCloudChat } from "@/lib/ai/cloud";
+import { asCloudChat, dropCloudChats, finishCloudReply, persistCloudChat } from "@/lib/ai/cloud";
 import { documentText } from "@/lib/files/document-text";
 import { getSql } from "@/lib/db";
 import type { Chat, ChatFile, ChatMessage, ChatPart } from "@/lib/ai/types";
@@ -12,10 +12,14 @@ const FILE_TEXT = 12_000;
 const idOf = (value: unknown) => typeof value === "string" && CHAT_ID.test(value) ? value : mobileError(404, "Диалог не найден");
 
 /** The list of conversations without their texts: a phone opens one at a time. */
-export async function aiChats(userId: string) {
+export async function aiChats(userId: string, query = new URLSearchParams()) {
   const sql = await getSql();
-  const rows = await sql<{ id: string; title: string; unread: boolean | null; at: string; preview: string | null; live: boolean }>`
-    select c.id, c.title, c.unread, (extract(epoch from c.updated_at) * 1000)::bigint::text as at,
+  // An open list asks every few seconds: the same state costs one short answer.
+  const [mark] = await sql<{ stamp: string }>`select md5(coalesce(string_agg(id || title || updated_at::text || coalesce(unread, false)::text || coalesce(pinned_at::text, ''), ',' order by id), '') || coalesce(max(date_trunc('minute', now()))::text, '')) as stamp from saved_chats where user_id = ${userId}`;
+  const stamp = mark?.stamp ?? "";
+  if (stamp && query.get("stamp") === stamp) return { same: true, stamp };
+  const rows = await sql<{ id: string; title: string; pinned: boolean; unread: boolean | null; at: string; preview: string | null; live: boolean }>`
+    select c.id, c.title, c.pinned_at is not null as pinned, c.unread, (extract(epoch from c.updated_at) * 1000)::bigint::text as at,
       left(regexp_replace(coalesce(last.e->>'content', ''), '\\s+', ' ', 'g'), 140) as preview,
       coalesce(last.e->>'live' = 'true', false) and c.updated_at > now() - interval '5 minutes' as live
     from saved_chats c
@@ -23,9 +27,9 @@ export async function aiChats(userId: string) {
       select t.e from jsonb_array_elements(case jsonb_typeof(c.messages) when 'array' then c.messages when 'string' then (c.messages #>> '{}')::jsonb else '[]'::jsonb end)
         with ordinality as t(e, i) order by t.i desc limit 1
     ) last on true
-    where c.user_id = ${userId} order by c.updated_at desc limit 80
+    where c.user_id = ${userId} order by (c.pinned_at is not null) desc, c.updated_at desc limit 80
   `;
-  return { chats: rows.map((row) => ({ id: row.id, title: row.title, preview: row.preview ?? "", at: Number(row.at), unread: row.unread === true, live: row.live })) };
+  return { stamp, chats: rows.map((row) => ({ id: row.id, title: row.title, preview: row.preview ?? "", at: Number(row.at), unread: row.unread === true, pinned: row.pinned, live: row.live })) };
 }
 
 async function readChat(userId: string, id: string): Promise<Chat | null> {
@@ -90,8 +94,7 @@ export async function aiTask(userId: string, query: URLSearchParams) {
 export async function aiAct(userId: string, body: Record<string, unknown>) {
   const sql = await getSql();
   if (body.action === "clear") {
-    await sql`delete from saved_chats where user_id = ${userId}`;
-    await sql`delete from agent_tasks where user_id = ${userId}`;
+    await dropCloudChats(userId);
     return { ok: true };
   }
   if (body.action === "persona") {
@@ -112,15 +115,22 @@ export async function aiAct(userId: string, body: Record<string, unknown>) {
   }
   const id = idOf(body.chatId);
   if (body.action === "delete") {
-    await sql`delete from saved_chats where id = ${id} and user_id = ${userId}`;
-    await sql`delete from agent_tasks where chat_id = ${id} and user_id = ${userId}`;
+    await dropCloudChats(userId, id);
     return { ok: true };
+  }
+  if (body.action === "pin" || body.action === "unread") {
+    const on = body.on === true;
+    const changed = body.action === "pin"
+      ? await sql`update saved_chats set pinned_at = ${on ? new Date().toISOString() : null}::timestamptz, updated_at = updated_at + interval '1 millisecond' where id = ${id} and user_id = ${userId} returning id`
+      : await sql`update saved_chats set unread = ${on}, updated_at = updated_at + interval '1 millisecond' where id = ${id} and user_id = ${userId} returning id`;
+    return changed.length ? { ok: true } : mobileError(404, "Диалог не найден");
   }
   if (body.action === "react" || body.action === "delete-message" || body.action === "trim") {
     const chat = await readChat(userId, id);
     const at = chat?.messages.findIndex((item) => item.id === body.messageId) ?? -1;
     if (!chat || at < 0) return mobileError(404, "Сообщение не найдено");
     const found = chat.messages[at]!;
+    const before = chat.messages.map((item) => item.id);
     if (chat.messages.some((item) => item.live) && Date.now() - chat.updatedAt < 300_000) return mobileError(409, "Дождитесь конца ответа");
     if (body.action === "delete-message") chat.messages.splice(at, 1);
     // The question is asked in another way: it and everything after it give place to the new one.
@@ -130,7 +140,7 @@ export async function aiAct(userId: string, body: Record<string, unknown>) {
       const kind = body.reaction;
       found.reactions = chatReactions(body.on === false ? (found.reactions ?? []).filter((item) => item !== kind) : [...(found.reactions ?? []), kind]);
     }
-    const kept = await persistCloudChat(userId, { ...chat, updatedAt: chat.updatedAt + 1 });
+    const kept = await persistCloudChat(userId, { ...chat, updatedAt: chat.updatedAt + 1, gone: before.filter((item) => !chat.messages.some((row) => row.id === item)) });
     return kept.ok ? { ok: true, reactions: body.action === "react" ? found.reactions ?? [] : [] } : mobileError(409, "Диалог изменился на другом устройстве. Откройте его ещё раз");
   }
   if (body.action === "rename") {
@@ -198,8 +208,10 @@ export async function openTurn(userId: string, input: Input, messageId: string):
     id: input.chatId, title: stored?.title ?? (question.content.replace(/\s+/g, " ").trim().slice(0, 60) || "Новый диалог"),
     createdAt: stored?.createdAt ?? now, updatedAt: Math.max(now, (stored?.updatedAt ?? 0) + 1),
     messages: [...(again ? before.slice(0, -2) : before), asked, reply],
+    ...(again ? { gone: before.slice(-2).map((item) => item.id) } : {}),
   };
-  const kept = await persistCloudChat(userId, asCloudChat(chat));
+  // Writing into a conversation that was deleted elsewhere begins it anew.
+  const kept = await persistCloudChat(userId, asCloudChat(chat), { restore: !stored });
   return { saved: kept.ok, messages };
 }
 

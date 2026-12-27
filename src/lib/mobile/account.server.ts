@@ -58,12 +58,14 @@ export async function accountAct(actor: MobileActor, body: Record<string, unknow
       case "session-all": { const { dropAllSessions } = await import("@/lib/security/epoch.server"); await dropAllSessions(id); return done; }
       case "telegram-link": { const { issueLink } = await import("@/lib/social/telegram.server"); return issueLink(id); }
       case "telegram-unlink": { const { forgetLink } = await import("@/lib/social/telegram.server"); await forgetLink(id); return done; }
+      case "push-test": { const { pushTest } = await import("@/lib/social/push.server"); return pushTest(id) ? done : mobileError(429, "Слишком часто. Подождите минуту"); }
       case "push": {
         const { getPushSettings, savePushSettings } = await import("@/lib/social/push.server");
         const now = await getPushSettings(id);
         const next = { ...now };
         for (const key of ["messages", "ai", "subs", "money", "system", "calendar", "preview"] as const) if (typeof body[key] === "boolean") next[key] = body[key];
         for (const key of ["quietFrom", "quietTo"] as const) if (Number.isInteger(body[key]) && Number(body[key]) >= 0 && Number(body[key]) < 24) next[key] = Number(body[key]);
+        if (typeof body.timeZone === "string") next.timeZone = body.timeZone;
         await savePushSettings(id, next);
         return getPushSettings(id);
       }
