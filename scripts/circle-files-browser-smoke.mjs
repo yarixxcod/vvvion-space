@@ -161,7 +161,7 @@ try {
   await page.locator(".ap iframe").contentFrame().getByRole("heading", { name: "Меню" }).waitFor();
   const { mkdirSync } = await import("node:fs");
   mkdirSync("/tmp/shots", { recursive: true });
-  sql(`update "user" set role = 'admin' where id = 'smoke-f1'`);
+  sql(`insert into members (user_id, role) values ('smoke-f1','admin') on conflict (user_id) do update set role = 'admin'`);
   sql(`insert into disk_folders (id, user_id, name) values ('smokefolder000001','smoke-f1','Документы')`);
   const looks = async (name, path, then) => { try { await page.goto(new URL(path, base).href); await page.waitForTimeout(3500); if (then) { await then(); await page.waitForTimeout(1500); } } catch (error) { console.log(name, String(error).slice(0, 200)); } await page.screenshot({ path: `/tmp/shots/look-${name}.png` }); };
   await looks("projects", "/projects?lang=ru");
