@@ -84,7 +84,7 @@ export function RoomAbout({ roomId, group, saved, version, onMessage, onClose, c
 }
 
 /** A small picture of a photo or of the first frame of a video. */
-function ShelfPicture({ item }: { item: ShelfItem }) {
+export function ShelfPicture({ item }: { item: ShelfItem }) {
   const [step, setStep] = useState(0);
   const image = item.mime?.startsWith("image/");
   const sources = [getBearerToken() ? "" : circleSmallPath(item.id), image ? circleFilePath(item.id) : ""].filter(Boolean);

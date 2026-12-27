@@ -1,5 +1,7 @@
 export const DESK_TABS = ["files", "code", "links", "voice", "media"] as const;
 export type DeskTab = (typeof DESK_TABS)[number];
+/** A file from any chat of the person: which chat it came from is a part of it. */
+export type AnyFile = ShelfItem & { roomId: string; room: string };
 export type ShelfItem = { id: string; messageId: string; name: string; at: string; from: string; mime?: string; size?: number; blob?: boolean; url?: string };
 
 /** Written so that both PostgreSQL and JavaScript read them the same way (case is ignored). */

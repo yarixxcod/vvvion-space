@@ -1,6 +1,7 @@
 import { JUMP_DISTANCE, JumpLatest } from "./jump-latest";
 import { VoicePlayer, isVoiceAudio } from "./voice-player";
 import { SectionUnavailable } from "@/components/yaronetic/section-unavailable";
+import { AllFiles } from "@/components/yaronetic/all-files";
 import { AgentThread } from "@/components/yaronetic/agent-thread";
 import { AGENT_ROOM_ID, readAgentProfile } from "@/lib/social/circle-agent";
 import {LinkText,LinkPreviews} from "./chat-link";
@@ -153,6 +154,7 @@ function MessengerSession({ owner, account, openRoom, onThreadOpen }: { owner: s
   const requestLocks = useRef(new Set<string>());
   const [pane, setPane] = useState<"chats" | "friends">("chats");
   const [filter, setFilter] = useState<"all" | "personal" | "ai" | "files">("all");
+  const [sought, setSought] = useState("");
   const [hits, setHits] = useState<Awaited<ReturnType<typeof globalCircleSearch>>>([]);
   const searchInput = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
@@ -311,7 +313,7 @@ function MessengerSession({ owner, account, openRoom, onThreadOpen }: { owner: s
   const needle = query.trim().toLowerCase();
   const saved = rooms.find((room) => room.saved) ?? null;
   const shown = rooms.filter((room) => !room.saved
-    && (filter === "all" || (filter === "personal" && room.kind === "dm") || (filter === "files" && room.files))
+    && (filter === "all" || (filter === "personal" && room.kind === "dm"))
     && (!needle || room.title.toLowerCase().includes(needle) || room.preview.toLowerCase().includes(needle)));
   const words = hits.filter((hit) => hit.snippet && !shown.some((room) => room.id === hit.roomId));
   const savedLabel = tx({ ru: "Избранное", en: "Saved", kk: "Таңдаулы" });
@@ -441,7 +443,7 @@ function MessengerSession({ owner, account, openRoom, onThreadOpen }: { owner: s
               ))}
             </section>
           ) : null}
-          {words.length ? <section aria-label={tx({ ru: "Сообщения", en: "Messages", kk: "Хабарламалар" })}>
+          {words.length && filter !== "files" ? <section aria-label={tx({ ru: "Сообщения", en: "Messages", kk: "Хабарламалар" })}>
             <CircleListLabel>{tx({ ru: "В сообщениях", en: "In messages", kk: "Хабарламаларда" })}</CircleListLabel>
             <ul>{words.map((hit) => <li key={hit.roomId}><button type="button" className="press ms-row" onClick={() => selectRoom(hit.roomId)}>
               <span className="min-w-0 flex-1"><span className="ms-line"><span className="ms-name">{hit.title || savedLabel}</span></span><span className="ms-line"><span className="ms-last">{hit.snippet}</span></span></span>
@@ -449,7 +451,7 @@ function MessengerSession({ owner, account, openRoom, onThreadOpen }: { owner: s
           </section> : null}
           {pane === "chats" ? (
             <>
-              {loadedRooms === null && !error ? <CircleListGhost /> : <ul>
+              {filter === "files" ? <AllFiles query={query.trim()} onMessage={(id, message) => { setSought(message); selectRoom(id); }} /> : loadedRooms === null && !error ? <CircleListGhost /> : <ul>
                 {(filter === "all" || filter === "ai") && !needle ? <>
                   {filter === "ai" ? <li><button type="button" className="press ms-row" onClick={() => void navigate({ to: "/", search: () => ({}) })}>
                     <span className="ms-face"><span className="ms-badge" data-kind="ai"><Sparkles aria-hidden /></span></span>
@@ -462,7 +464,7 @@ function MessengerSession({ owner, account, openRoom, onThreadOpen }: { owner: s
                       <span className="ms-line"><span className="ms-last">{tx({ ru: "Объявления и уведомления", en: "Announcements and notifications", kk: "Хабарландырулар мен ескертулер" })}</span></span></span>
                   </button></li>
                 </> : null}
-                {filter !== "ai" && (filter !== "files" || saved?.files) && (!needle || savedLabel.toLowerCase().includes(needle) || saved?.preview.toLowerCase().includes(needle)) ? <li>
+                {filter !== "ai" && (!needle || savedLabel.toLowerCase().includes(needle) || saved?.preview.toLowerCase().includes(needle)) ? <li>
                   <button type="button" aria-current={saved && roomId === saved.id ? "true" : undefined} className="press ms-row" onClick={() => void openSaved()}>
                     <span className="ms-face"><span className="ms-badge" data-kind="saved"><Bookmark aria-hidden /></span></span>
                     <span className="min-w-0 flex-1"><span className="ms-line"><span className="ms-name">{savedLabel}</span>{saved ? <time className="ms-when" dateTime={saved.at}>{threadDate(saved.at, lang, "list")}</time> : null}</span>
@@ -483,11 +485,10 @@ function MessengerSession({ owner, account, openRoom, onThreadOpen }: { owner: s
                   </button>
                 </li>)}
               </ul>}
-              {loadedRooms && !error && !needle && !shown.length && filter !== "ai" ? (
+              {loadedRooms && !error && !needle && !shown.length && filter !== "ai" && filter !== "files" ? (
                 <div className="ms-hint">
-                  <strong>{filter === "files" ? tx({ ru: "Файлов пока нет", en: "No files yet", kk: "Әзірге файл жоқ" }) : tx({ ru: "Личных чатов пока нет", en: "No chats yet", kk: "Әзірге чат жоқ" })}</strong>
-                  {filter === "files" ? tx({ ru: "Здесь появятся чаты, где есть файлы, фото или голосовые.", en: "Chats with files, photos or voice messages will appear here.", kk: "Мұнда файлы, фотосы не дауыстық хабары бар чаттар шығады." })
-                    : <button type="button" className="press ms-textbtn" onClick={focusSearch}>{searchLabel}</button>}
+                  <strong>{tx({ ru: "Личных чатов пока нет", en: "No chats yet", kk: "Әзірге чат жоқ" })}</strong>
+                  <button type="button" className="press ms-textbtn" onClick={focusSearch}>{searchLabel}</button>
                 </div>
               ) : null}
             </>
@@ -530,6 +531,8 @@ function MessengerSession({ owner, account, openRoom, onThreadOpen }: { owner: s
             room={active}
             canWrite={active.kind === "group" || Boolean(active.saved) || friends.some(friend => friend.id === active.peerId)}
             otherRooms={rooms}
+            sought={sought}
+            onSought={() => setSought("")}
             onRoomsChanged={() => void refreshLists()}
             onBack={closeRoom}
           />
@@ -635,7 +638,8 @@ function saveThreadDraft(key: string, draft: string) {
   } catch { /* Storage may be unavailable in private mode. */ }
 }
 
-export function Thread({ room, owner, onBack, outbox, canWrite, otherRooms, onRoomsChanged }: {
+export function Thread({ room, owner, onBack, outbox, canWrite, otherRooms, onRoomsChanged, sought = "", onSought }: {
+  /** A message to show once the chat has loaded. */ sought?: string; onSought?: () => void;
   room: RoomSummary; owner: string; onBack: () => void; outbox: Map<string, UnsentRoomItems>;
   canWrite: boolean; otherRooms: RoomSummary[]; onRoomsChanged: () => void;
 }) {
@@ -867,6 +871,16 @@ export function Thread({ room, owner, onBack, outbox, canWrite, otherRooms, onRo
       setLoadingOlder(false);
     }
   }
+
+  const seeking = useRef(locateMessage);
+  seeking.current = locateMessage;
+  const foundSought = useRef(onSought);
+  foundSought.current = onSought;
+  const loadedOnce = messages !== null;
+  useEffect(() => {
+    if (!sought || !loadedOnce) return;
+    void seeking.current(sought, new AbortController().signal).catch(() => false).then(() => foundSought.current?.());
+  }, [sought, loadedOnce]);
 
   useLayoutEffect(() => {
     if (!searchTarget) return;

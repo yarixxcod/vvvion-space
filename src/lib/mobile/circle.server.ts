@@ -1,5 +1,5 @@
 import { getSql, type Sql } from "@/lib/db";
-import { askInput, deskId, shelfInput } from "@/lib/social/circle-desk";
+import { askInput, deskId, filesInput, shelfInput } from "@/lib/social/circle-desk";
 import { splitAiNote } from "@/lib/social/circle-desk-core";
 import { splitChat } from "@/lib/screen/mark";
 import { reasonOf } from "@/lib/social/support-core";
@@ -98,6 +98,9 @@ export async function circleFind(userId: string, query: URLSearchParams) {
 }
 
 export async function circleShelf(userId: string, query: URLSearchParams) {
+  // Without a room: files of all chats.
+  if (!query.get("room")) return spoken(async () => (await import("@/lib/social/circle-desk.server"))
+    .allFiles(userId, filesInput({ tab: query.get("tab"), before: query.get("before"), query: query.get("q") })));
   return spoken(async () => (await import("@/lib/social/circle-desk.server"))
     .roomShelf(userId, shelfInput({ roomId: query.get("room"), tab: query.get("tab"), before: query.get("before") })));
 }

@@ -13,6 +13,13 @@ export function shelfInput(input: unknown) {
   const before = typeof raw.before === "string" && raw.before.length < 48 && Number.isFinite(Date.parse(raw.before)) ? raw.before : null;
   return { roomId: deskId(raw.roomId), tab, before };
 }
+const ALL_TABS = ["files", "media", "music", "voice"] as const;
+export type AllTab = (typeof ALL_TABS)[number];
+export function filesInput(input: unknown) {
+  const raw = (input ?? {}) as { tab?: unknown; before?: unknown; query?: unknown };
+  const before = typeof raw.before === "string" && raw.before.length < 48 && Number.isFinite(Date.parse(raw.before)) ? raw.before : null;
+  return { tab: ALL_TABS.find((item) => item === raw.tab) ?? ("media" satisfies AllTab), before, query: typeof raw.query === "string" ? raw.query.trim().slice(0, 80) : "" };
+}
 export function askInput(input: unknown) {
   const raw = (input ?? {}) as { roomId?: unknown; question?: unknown; lang?: unknown; model?: unknown };
   return {
@@ -26,6 +33,11 @@ export function askInput(input: unknown) {
 export const readRoomShelf = createServerFn({ method: "POST" })
   .middleware([authMiddleware]).validator(shelfInput)
   .handler(async ({ context, data }) => (await import("./circle-desk.server")).roomShelf(context.userId, data));
+
+/** Files of every chat of the person, newest first. */
+export const readAllFiles = createServerFn({ method: "POST" })
+  .middleware([authMiddleware]).validator(filesInput)
+  .handler(async ({ context, data }) => (await import("./circle-desk.server")).allFiles(context.userId, data));
 
 export const peekCircleFile = createServerFn({ method: "POST" })
   .middleware([authMiddleware]).validator(deskId)

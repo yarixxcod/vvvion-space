@@ -7,7 +7,7 @@ import { assertActive, assertModelEntitlement } from "@/lib/social/access";
 import { enforceDailyLimit } from "@/lib/social/limits";
 import { splitChat } from "@/lib/screen/mark";
 import { stickerCode } from "@/lib/stickers";
-import { CODE_FILE, deskPrompt, PEEK_LIMIT, peekable, roomTranscript, VOICE_FILE, type DeskTab, type ShelfItem } from "./circle-desk-core";
+import { CODE_FILE, deskPrompt, PEEK_LIMIT, peekable, roomTranscript, VOICE_FILE, type AnyFile, type DeskTab, type ShelfItem } from "./circle-desk-core";
 
 const PAGE = 40;
 
@@ -53,6 +53,33 @@ export async function roomShelf(userId: string, data: { roomId: string; tab: Des
   `;
   return {
     items: rows.map((row) => ({ id: row.id, messageId: row.message_id, name: row.name, mime: row.mime, size: Number(row.size), blob: row.blob === true, at: row.at, from: row.author })),
+    next: rows.length === PAGE ? rows.at(-1)!.at : null,
+  };
+}
+
+const SONG_FILE = "\\.(mp3|m4a|flac|wav|aac)$";
+/** The same for all chats of this person together. Stickers and voice rounds are not files. */
+export async function allFiles(userId: string, data: { tab: "files" | "media" | "music" | "voice"; before: string | null; query: string }): Promise<{ items: AnyFile[]; next: string | null }> {
+  await assertActive(userId);
+  const sql = await getSql();
+  const like = data.query ? `%${data.query.replace(/[\\%_]/g, "\\$&")}%` : "";
+  const rows = await sql<{ id: string; message_id: string; name: string; mime: string; size: number; blob: boolean; at: string; author: string; room_id: string; room: string }>`
+    select f.id, f.message_id, f.name, f.mime, f.size, (f.blob_path is not null) as blob, f.created_at::text as at, coalesce(u.name, 'Участник') as author, f.room_id,
+      case when r.kind = 'group' then coalesce(r.title, 'Группа') else coalesce((select p.name from room_members o join "user" p on p.id = o.user_id where o.room_id = r.id and o.user_id <> ${userId} limit 1), '') end as room
+    from room_members me join room_files f on f.room_id = me.room_id join rooms r on r.id = f.room_id left join "user" u on u.id = f.user_id
+    where me.user_id = ${userId}
+      and (${data.before}::timestamptz is null or f.created_at < ${data.before}::timestamptz)
+      and (${like} = '' or f.name ilike ${like} or u.name ilike ${like} or r.title ilike ${like})
+      and not exists (select 1 from circle_hidden_messages h where h.user_id = ${userId} and h.message_id = f.message_id)
+      and case ${data.tab}::text
+        when 'media' then f.mime ~ '^(image|video)/' and f.name !~* ${VOICE_FILE}
+        when 'voice' then f.name ~* ${VOICE_FILE}
+        when 'music' then f.name !~* ${VOICE_FILE} and (f.mime ~ '^audio/' or f.name ~* ${SONG_FILE})
+        else f.mime !~ '^(image|video|audio)/' and f.name !~* ${VOICE_FILE} and f.name !~* ${SONG_FILE}
+      end
+    order by f.created_at desc, f.id desc limit ${PAGE}`;
+  return {
+    items: rows.map((row) => ({ id: row.id, messageId: row.message_id, name: row.name, mime: row.mime, size: Number(row.size), blob: row.blob === true, at: row.at, from: row.author, roomId: row.room_id, room: row.room })),
     next: rows.length === PAGE ? rows.at(-1)!.at : null,
   };
 }

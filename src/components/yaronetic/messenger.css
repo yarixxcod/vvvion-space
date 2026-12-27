@@ -287,3 +287,12 @@ html.vv-reduce-motion .ms-ghost i { animation: none; }
 .ms-ghosts b i + i { inline-size: 80%; }
 @keyframes ms-breathe { to { opacity: .45; } }
 @media (prefers-reduced-motion: reduce) { .ms-ghosts i { animation: none; } }
+/* Files of all chats. */
+.ms-all { padding: 0 .5rem 1rem; }
+.ms-all .ms-chips { margin: .25rem -.5rem .6rem; padding-inline: .5rem; }
+.ms-file, .ms-sound { display: flex; align-items: center; gap: .25rem; min-inline-size: 0; }
+.ms-file .ms-thing { display: flex; flex: 1; align-items: center; gap: .75rem; min-inline-size: 0; }
+.ms-file .ms-thing > svg { flex: none; inline-size: 1.35rem; block-size: 1.35rem; color: var(--accent); }
+.ms-file .ms-thing > span { min-inline-size: 0; }
+.ms-sound > div { flex: 1; min-inline-size: 0; }
+.ms-sound small { display: block; margin: .15rem .25rem 0; font-size: .75rem; color: var(--muted); }
