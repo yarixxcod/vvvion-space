@@ -72,7 +72,7 @@ async function setup() {
         )
         .map((row) => ({ id: row.id }));
     if (query.includes("insert into disk_files")) {
-      const [id, owner, name, mime, size, encoded, folder_id] = values;
+      const [id, owner, name, mime, size, , encoded, folder_id] = values;
       assert.equal(owner, "owner-id");
       files.set(id, {
         id,

@@ -121,10 +121,10 @@ try {
   const all = await api("circle/shelf?tab=files");
   assert.ok(all.items.some((item) => item.name === "ssh-fix-commands.txt" && item.room && item.roomId), "files of all chats");
   const place = await api("storage", { action: "disk-folder", name: "Документы" });
-  const sent = await fetch(new URL(`/api/mobile/v1/storage/upload?place=disk&folder=${place.id}&name=${encodeURIComponent("план.txt")}`, base), {
+  const stored = await fetch(new URL(`/api/mobile/v1/storage/upload?place=disk&folder=${place.id}&name=${encodeURIComponent("план.txt")}`, base), {
     method: "POST", body: "Привет, это проверка хранилища", headers: { cookie, origin: "https://vvvion.space", "x-vvvion-app": "1", "content-type": "application/octet-stream" },
   });
-  assert.equal(sent.status, 200, await sent.clone().text());
+  assert.equal(stored.status, 200, await stored.clone().text());
   const inside = await api(`storage?place=disk&folder=${place.id}`);
   assert.deepEqual([inside.items.length, inside.items[0].name, inside.crumbs[0].name], [1, "план.txt", "Документы"]);
   await api("storage", { action: "disk-rename", id: inside.items[0].id, name: "план 2.txt" });

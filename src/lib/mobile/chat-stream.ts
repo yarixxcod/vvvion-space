@@ -9,6 +9,8 @@ export type MobileEvent =
   | { event: "reason"; data: { text: string } }
   | { event: "task"; data: { id: string } }
   | { event: "meta"; data: { truncated: true } }
+  /** The reply is being spoken: its recording comes as a file. */
+  | { event: "voicing"; data: Record<string, never> }
   | { event: "file"; data: { id: string; name: string; mime: string; size: number; url: string } }
   | { event: "error"; data: { code: string; message: string } };
 
@@ -43,7 +45,8 @@ export function decodeChatFrame(frame: string, trace = false): MobileEvent | "do
   }
   if (type === "done") return "done";
   if (type === "error") return { event: "error", data: { code: "busy", message: "Модель не смогла завершить ответ." } };
-  if (!["delta", "usage", "step", "sources", "image", "reason", "task", "meta", "file"].includes(type)) return;
+  if (!["delta", "usage", "step", "sources", "image", "reason", "task", "meta", "file", "voicing"].includes(type)) return;
+  if (type === "voicing") return trace ? { event: "voicing", data: {} } : undefined;
   let json: Record<string, unknown>;
   try { json = object(JSON.parse(parts.join("\n"))); } catch { return; }
   if (type === "delta" && typeof json.text === "string" && json.text) return { data: { delta: json.text } };
