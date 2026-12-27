@@ -176,7 +176,8 @@ html.light .lp-paper { box-shadow: 0 0 0 1px var(--line), 0 24px 50px -30px #282
   .lp-slide ul { gap: 0.6rem; }
   .lp-slide li { grid-template-columns: 1fr auto; gap: 0.15rem 0.6rem; }
   .lp-slide i { grid-row: 2; grid-column: 1 / -1; height: 0.5rem; }
-  .lp-head .lp-brand .mark { display: none; }
+  .lp-head .lp-brand { gap: 0.45rem; }
+  .lp-head .lp-brand .mark { scale: 0.88; }
 }
 @media (min-width: 40rem) {
   .lp-wrap { padding-inline: 2rem; }
@@ -207,3 +208,5 @@ html.light .lp-paper { box-shadow: 0 0 0 1px var(--line), 0 24px 50px -30px #282
   .lp-slide i, .lp-faq summary::after { transition: none; }
 }
 @media (prefers-reduced-motion: no-preference) { html:has(.lp) { scroll-behavior: smooth; } }
+/* The narrowest phones keep the mark alone. */
+@media (max-width: 350px) { .lp-head .lp-brand > :not(.mark) { display: none; } }
