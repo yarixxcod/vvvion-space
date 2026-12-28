@@ -9,7 +9,7 @@ import { SectionUnavailable } from "@/components/yaronetic/section-unavailable";
 import { Spinner } from "@/components/yaronetic/spinner";
 import { useLang, useTx } from "@/lib/lang";
 import { loadMusicLists, useMusicLists } from "@/lib/music/lists-client";
-import type { Catalog } from "@/lib/music/catalog";
+import type { Catalog, CatalogList } from "@/lib/music/catalog";
 import { musicListSongs } from "@/lib/music/lists";
 import type { MusicList } from "@/lib/music/list-core";
 import { EMPTY_DECK, openAlbum, readDeck, seekTo, setMode, subscribeDeck, togglePlay, type Song } from "@/lib/player/store";
@@ -40,7 +40,7 @@ export function Listen() {
   const [failed, setFailed] = useState(false);
   const [part, setPart] = useState<"all" | "radio" | "music" | "mine" | "podcasts">("all");
   const [catalog, setCatalog] = useState<(Catalog & { admin: boolean }) | null>(null);
-  const [desk, setDesk] = useState(false);
+  const [desk, setDesk] = useState<CatalogList | boolean>(false);
   const [rev, setRev] = useState(0);
   const [adding, setAdding] = useState(false);
   const [podcast, setPodcast] = useState<PodcastRow | null>(null);
@@ -107,7 +107,7 @@ export function Listen() {
         </section> : null}
         <div hidden={part !== "all" && part !== "music"} className="ls-part">
           {catalog?.admin ? <button type="button" className="press ls-add ls-desk-open" onClick={() => setDesk(true)}><SlidersHorizontal aria-hidden />{tx({ ru: "Музыка VVVion: загрузить и собрать", en: "VVVion music: upload and arrange", kk: "VVVion музыкасы: жүктеу және құрастыру" })}</button> : null}
-          <ListenLibrary deck={deck} source="site" title={tx({ ru: "Музыка VVVion", en: "VVVion music", kk: "VVVion музыкасы" })} rev={rev} onEdited={catalog?.admin ? () => setRev((now) => now + 1) : undefined} onReady={setCatalog} />
+          <ListenLibrary deck={deck} source="site" title={tx({ ru: "Музыка VVVion", en: "VVVion music", kk: "VVVion музыкасы" })} rev={rev} onList={catalog?.admin ? setDesk : undefined} onEdited={catalog?.admin ? () => setRev((now) => now + 1) : undefined} onReady={setCatalog} />
         </div>
         {part === "mine" || (part === "all" && catalog) ? <ListenLibrary deck={deck} source="mine" quiet={part === "all" && Boolean(catalog?.total)} title={tx({ ru: "Моя музыка с дисков", en: "My music from the disks", kk: "Дискілердегі менің музыкам" })} /> : null}
         {failed ? <SectionUnavailable retry={load} /> : null}
@@ -129,7 +129,7 @@ export function Listen() {
           <div className="ls-list">{shelf.episodes.map(episodeRow(shelf.episodes))}</div>
         </> : null}
       </div>
-      {desk ? <MusicDesk onClose={() => setDesk(false)} onChanged={() => setRev((now) => now + 1)} /> : null}
+      {desk ? <MusicDesk list={typeof desk === "object" ? desk : undefined} onClose={() => setDesk(false)} onChanged={() => setRev((now) => now + 1)} /> : null}
       {adding ? <AddPodcast onClose={() => setAdding(false)} onShelf={setShelf} /> : null}
       {podcast ? <PodcastSheet podcast={podcast} row={episodeRow} onClose={() => setPodcast(null)} onShelf={setShelf} /> : null}
       {about ? <EpisodeSheet episode={about} onClose={() => setAbout(null)} onPlay={(at) => { play([about], about, at); setAbout(null); }} /> : null}

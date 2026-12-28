@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type
 import { Check, ChevronLeft, HardDrive, ListMusic, ListPlus, Pencil, Plus, RotateCcw, Search, Upload, UserRound, X } from "lucide-react";
 import { toast } from "sonner";
 import { HoldSheet } from "@/components/yaronetic/hold-sheet";
-import { ListCard } from "@/components/yaronetic/listen-library";
 import { LoaderMark } from "@/components/yaronetic/page-loader";
 import { Field, Picture, Save, SongEditor, Sure } from "@/components/yaronetic/song-tools";
 import { Spinner } from "@/components/yaronetic/spinner";
@@ -22,11 +21,11 @@ const said = (error: unknown) => toast.error(error instanceof Error && error.mes
 type Change = Parameters<typeof changeMusicCatalog>[0]["data"];
 
 /** Tools of an administrator: the music, the playlists and the musicians everyone sees in the Listening room. The section is only in Russian, like the admin panel. */
-export function MusicDesk({ onClose, onChanged }: { onClose: () => void; onChanged: () => void }) {
+export function MusicDesk({ list: first, onClose, onChanged }: { /** Opens with this playlist. */ list?: CatalogList; onClose: () => void; onChanged: () => void }) {
   const [desk, setDesk] = useState<Desk | null>(null);
   const [failed, setFailed] = useState(false);
-  const [tab, setTab] = useState<Tab>("tracks");
-  const [page, setPage] = useState<Page>({ at: "home" });
+  const [tab, setTab] = useState<Tab>(first ? "lists" : "tracks");
+  const [page, setPage] = useState<Page>(first ? { at: "list", list: first } : { at: "home" });
   const [find, setFind] = useState("");
   const [picked, setPicked] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
@@ -67,6 +66,25 @@ export function MusicDesk({ onClose, onChanged }: { onClose: () => void; onChang
     if (ready) { await read(); onChanged(); toast(`Добавлено треков: ${ready}`); }
   }
 
+  /** Songs of the Megadisk, a few at a time: reading their tags takes a while. */
+  async function addOwn(ids: string[], list = ""): Promise<boolean> {
+    if (stop.current || busy) return false;
+    const control = new AbortController();
+    stop.current = control;
+    let ready = 0;
+    try {
+      for (let at = 0; at < ids.length && !control.signal.aborted; at += 20) {
+        setLoad({ name: "Добавляю с Мегадиска", at: Math.min(at + 20, ids.length), of: ids.length, ratio: at / ids.length });
+        ready += (await changeMusicCatalog({ data: { op: "add", ids: ids.slice(at, at + 20), ...(list ? { list } : {}) } })).added;
+      }
+    } catch (error) { said(error); }
+    setLoad(null);
+    stop.current = null;
+    if (ready) { await read(); onChanged(); toast(`Добавлено треков: ${ready}`); }
+    return ready > 0;
+  }
+
+  const fresh = (desk?.own ?? []).filter((file) => !file.taken);
   const home = () => { setPage({ at: "home" }); setPicked([]); };
   const needle = words(find);
   const tracks = useMemo(() => (desk?.tracks ?? []).filter((row) => { const text = `${row.title} ${row.artist} ${row.album} ${row.file}`.toLocaleLowerCase("ru"); return needle.every((word) => text.includes(word)); }), [desk, needle]);
@@ -81,7 +99,7 @@ export function MusicDesk({ onClose, onChanged }: { onClose: () => void; onChang
           <div className="lz-chips" role="group" aria-label="Раздел">{([["tracks", `Треки ${desk.tracks.length}`], ["lists", `Плейлисты ${desk.catalog.lists.length}`], ["artists", `Исполнители ${desk.catalog.artists.length}`]] as const).map(([id, name]) => <button key={id} type="button" className="press" aria-pressed={tab === id} onClick={() => { setTab(id); setPicked([]); }}>{name}</button>)}</div>
           {tab === "tracks" ? <>
             <div className="md-pair"><button type="button" className="press ls-main" disabled={Boolean(load) || busy} onClick={() => input.current?.click()}>{busy ? <Spinner /> : <Upload aria-hidden />}Загрузить</button>
-              <button type="button" className="press ls-add" disabled={busy} onClick={() => { setPicked([]); setPage({ at: "own" }); }}><HardDrive aria-hidden />С Мегадиска{desk.own.length ? ` · ${desk.own.length}` : ""}</button></div>
+              <button type="button" className="press ls-add" disabled={busy || Boolean(load)} onClick={() => { setPicked([]); setPage({ at: "own" }); }}><HardDrive aria-hidden />С Мегадиска{fresh.length ? ` · ${fresh.length}` : ""}</button></div>
             {desk.tracks.length > 6 ? <Find value={find} onChange={setFind} /> : null}
             {picked.length ? <div className="md-bar"><b>Выбрано: {picked.length}</b><button type="button" className="press" onClick={() => setPage({ at: "put", ids: picked })}><ListPlus aria-hidden />В плейлист</button><Sure disabled={busy} onYes={() => void change({ op: "drop", ids: picked }, "Убрано из каталога").then(() => setPicked([]))}>Убрать</Sure></div> : null}
             {tracks.length ? <div className="ls-list">{tracks.slice(0, 200).map((row) => <Row key={row.id} on={picked.includes(row.id)} onPick={() => flip(row.id)} title={row.title || row.file} note={[row.artist, row.album].filter(Boolean).join(", ") || row.file}
@@ -90,18 +108,18 @@ export function MusicDesk({ onClose, onChanged }: { onClose: () => void; onChang
             <p className="ls-note">Эту музыку слышат все. Загружайте музыку, на которую у вас есть права.</p>
           </> : tab === "lists" ? <>
             <button type="button" className="press ls-main" onClick={() => setPage({ at: "list", list: null })}><Plus aria-hidden />Новый плейлист</button>
-            <div className="ls-grid">{desk.catalog.lists.map((list) => <ListCard key={list.id} list={list} onPlay={() => setPage({ at: "list", list })} />)}</div>
+            {desk.catalog.lists.length ? <div className="ls-list">{desk.catalog.lists.map((list) => <button key={list.id} type="button" className="press md-person" aria-label={`Изменить плейлист: ${list.name}`} onClick={() => setPage({ at: "list", list })}><span className="ls-art md-square"><ListMusic aria-hidden />{list.cover ? <img src={list.cover} alt="" /> : null}</span><span className="md-song"><b>{list.name}</b><small>Треков: {list.count}</small></span><Pencil className="size-4 shrink-0 text-muted" aria-hidden /></button>)}</div> : null}
           </> : <>
             <button type="button" className="press ls-main" onClick={() => setPage({ at: "artist", key: "", name: "" })}><Plus aria-hidden />Новый исполнитель</button>
             <div className="ls-list">{desk.catalog.artists.map((row) => <button key={row.key} type="button" className="press md-person" onClick={() => setPage({ at: "artist", key: row.key, name: row.name })}><span className="ls-art"><UserRound aria-hidden />{row.image ? <img src={row.image} alt="" loading="lazy" onError={(event) => event.currentTarget.remove()} /> : null}</span><span><b>{row.name}</b><small>Треков: {row.count}{row.image ? "" : ", нет фото"}</small></span></button>)}</div>
           </>}
         </> : <>
           <button type="button" className="press md-back" onClick={home}><ChevronLeft aria-hidden />Назад</button>
-          {page.at === "own" ? <OwnFiles files={desk.own} busy={busy} onAdd={(ids) => void change({ op: "add", ids }, `Добавлено треков: ${ids.length}`).then((ok) => { if (ok) home(); })} />
+          {page.at === "own" ? <OwnFiles files={fresh} busy={busy || Boolean(load)} empty="Вся музыка с Мегадиска уже в каталоге." onAdd={(ids) => void addOwn(ids).then((ok) => { if (ok) home(); })} />
             : page.at === "track" ? <SongEditor id={page.track.id} onDone={() => { void read(); onChanged(); home(); }} />
             : page.at === "artist" ? <ArtistForm name={page.name} id={page.key} busy={busy} onSave={(data) => void change({ op: "artist", ...(page.key ? { key: page.key } : {}), ...data }, "Карточка сохранена").then((ok) => { if (ok) home(); })} onReset={() => void change({ op: "artist-reset", key: page.key }, "Карточка снова из Википедии").then((ok) => { if (ok) home(); })} />
             : page.at === "put" ? <div className="ls-list">{desk.catalog.lists.length ? desk.catalog.lists.map((list) => <button key={list.id} type="button" className="press md-person" disabled={busy} onClick={() => void change({ op: "list-put", id: list.id, ids: page.ids }, "Добавлено в плейлист").then((ok) => { if (ok) home(); })}><span className="ls-art"><ListMusic aria-hidden />{list.cover ? <img src={list.cover} alt="" /> : null}</span><span><b>{list.name}</b><small>Треков: {list.count}</small></span></button>) : <p className="ls-note p-4">Сначала создайте плейлист на соседней вкладке.</p>}</div>
-            : <ListForm list={page.list} tracks={desk.tracks} busy={busy} loading={Boolean(load)} change={change} onUpload={() => input.current?.click()} onDone={(id) => { if (!id) { home(); setTab("lists"); return; } void musicCatalog().then((next) => { const list = next.lists.find((row) => row.id === id); if (list) setPage({ at: "list", list }); else home(); }, home); }} />}
+            : <ListForm key={page.list?.id ?? "new"} list={page.list} tracks={desk.tracks} own={desk.own} onOwn={addOwn} busy={busy} loading={Boolean(load)} change={change} onUpload={() => input.current?.click()} onDone={(id) => { if (!id) { home(); setTab("lists"); return; } void musicCatalog().then((next) => { const list = next.lists.find((row) => row.id === id); if (list) setPage({ at: "list", list }); else home(); }, home); }} />}
         </>}
       </>}
     </div>
@@ -114,7 +132,7 @@ function Find({ value, onChange }: { value: string; onChange: (text: string) => 
 function Row({ on, onPick, title, note, side }: { on: boolean; onPick: () => void; title: string; note: string; side?: ReactNode }) {
   return <div className="ls-ep"><button type="button" className="press" role="checkbox" aria-checked={on} onClick={onPick}><span className="md-mark" data-on={on || undefined}>{on ? <Check aria-hidden /> : null}</span><span><b>{title}</b><small>{note}</small></span></button>{side}</div>;
 }
-function OwnFiles({ files, busy, onAdd }: { files: OwnFile[]; busy: boolean; onAdd: (ids: string[]) => void }) {
+function OwnFiles({ files, busy, empty, onAdd }: { files: OwnFile[]; busy: boolean; empty: string; onAdd: (ids: string[]) => void }) {
   const [picked, setPicked] = useState<string[]>([]);
   const [find, setFind] = useState("");
   const rows = files.filter((file) => words(find).every((word) => file.name.toLocaleLowerCase("ru").includes(word)));
@@ -122,7 +140,7 @@ function OwnFiles({ files, busy, onAdd }: { files: OwnFile[]; busy: boolean; onA
     <h2>Музыка на вашем Мегадиске</h2>
     {files.length > 6 ? <Find value={find} onChange={setFind} /> : null}
     {rows.length ? <div className="ls-list">{rows.slice(0, 300).map((file) => <Row key={file.id} on={picked.includes(file.id)} onPick={() => setPicked((now) => (now.includes(file.id) ? now.filter((id) => id !== file.id) : [...now, file.id]))} title={file.name.replace(/\.[^.]+$/, "")} note={`${(file.bytes / 1_048_576).toFixed(1)} МБ`} />)}</div>
-      : <p className="ls-note">{files.length ? "Ничего не нашлось" : "Вся музыка с Мегадиска уже в каталоге."}</p>}
+      : <p className="ls-note">{files.length ? "Ничего не нашлось" : empty}</p>}
     {rows.length ? <div className="md-pair md-foot"><button type="button" className="press ls-add" onClick={() => setPicked(picked.length ? [] : rows.slice(0, 200).map((file) => file.id))}>{picked.length ? "Снять выбор" : "Выбрать все"}</button>
       <button type="button" className="press ls-main" disabled={busy || !picked.length} onClick={() => onAdd(picked.slice(0, 200))}>{busy ? <Spinner /> : <Plus aria-hidden />}Добавить{picked.length ? `: ${picked.length}` : ""}</button></div> : null}
   </>;
@@ -145,13 +163,13 @@ function ArtistForm({ name, id, busy, onSave, onReset }: { name: string; id: str
   </form>;
 }
 
-function ListForm({ list, tracks, busy, loading, change, onUpload, onDone }: { list: CatalogList | null; tracks: CatalogTrack[]; busy: boolean; loading: boolean; change: (data: Change, done?: string) => Promise<{ id: string } | null>; onUpload: () => void; onDone: (id: string) => void }) {
+function ListForm({ list, tracks, own, onOwn, busy, loading, change, onUpload, onDone }: { list: CatalogList | null; tracks: CatalogTrack[]; own: OwnFile[]; onOwn: (ids: string[], list: string) => Promise<boolean>; busy: boolean; loading: boolean; change: (data: Change, done?: string) => Promise<{ id: string } | null>; onUpload: () => void; onDone: (id: string) => void }) {
   const tx = useTx();
   const [name, setName] = useState(list?.name ?? "");
   const [about, setAbout] = useState(list?.about ?? "");
   const [cover, setCover] = useState<string>();
   const [songs, setSongs] = useState<ListSong[] | null>(null);
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState<"" | "catalog" | "own">("");
   const [picked, setPicked] = useState<string[]>([]);
   const [find, setFind] = useState("");
   const id = list?.id ?? "";
@@ -160,17 +178,20 @@ function ListForm({ list, tracks, busy, loading, change, onUpload, onDone }: { l
   const have = new Set((songs ?? []).map(idOf));
   const free = tracks.filter((row) => !have.has(row.id) && words(find).every((word) => `${row.title} ${row.artist} ${row.file}`.toLocaleLowerCase("ru").includes(word)));
   return <>
-    <form className="md-form" onSubmit={(event: FormEvent) => { event.preventDefault(); void change({ op: "list", ...(id ? { id } : {}), name, about, ...(cover === undefined ? {} : { cover }) }, id ? "Сохранено" : "Плейлист создан").then((out) => { if (out) { setCover(undefined); onDone(out.id); } }); }}>
+    <form className="md-form" onSubmit={(event: FormEvent) => { event.preventDefault(); void change({ op: "list", ...(id ? { id } : {}), name, about, ...(cover === undefined ? {} : { cover }) }, id ? "Сохранено" : "Плейлист создан, добавьте музыку").then((out) => { if (out) { setCover(undefined); onDone(out.id); } }); }}>
       <Picture now={cover ?? list?.cover ?? ""} onPick={setCover} />
       <Field label="Название" value={name} onChange={setName} max={80} />
       <Field label="Описание" value={about} onChange={setAbout} max={200} hint="Одна строка под названием" />
       <Save busy={busy} off={!name.trim()}>{id ? "Сохранить" : "Создать"}</Save>
     </form>
     {id ? <>
-      <div className="md-pair"><button type="button" className="press ls-add" aria-expanded={adding} onClick={() => { setAdding(!adding); setPicked([]); }}><ListPlus aria-hidden />Из каталога</button><button type="button" className="press ls-add" disabled={loading || busy} onClick={onUpload}><Upload aria-hidden />Загрузить сюда</button></div>
-      {adding ? <><Find value={find} onChange={setFind} />
+      <h2>Добавить музыку</h2>
+      <div className="md-pair"><button type="button" className="press ls-add" aria-expanded={adding === "own"} disabled={loading || busy} onClick={() => setAdding(adding === "own" ? "" : "own")}><HardDrive aria-hidden />С Мегадиска</button><button type="button" className="press ls-add" disabled={loading || busy} onClick={onUpload}><Upload aria-hidden />С устройства</button></div>
+      <button type="button" className="press ls-add md-center" aria-expanded={adding === "catalog"} onClick={() => { setAdding(adding === "catalog" ? "" : "catalog"); setPicked([]); }}><ListPlus aria-hidden />Из Слушальни</button>
+      {adding === "own" ? songs === null ? <LoaderMark className="py-6" /> : <OwnFiles files={own.filter((file) => !have.has(file.id))} busy={busy || loading} empty="Вся музыка с Мегадиска уже в этом плейлисте." onAdd={(ids) => void onOwn(ids, id).then((ok) => { if (ok) setAdding(""); })} />
+        : adding ? <><Find value={find} onChange={setFind} />
         {free.length ? <div className="ls-list">{free.slice(0, 150).map((row) => <Row key={row.id} on={picked.includes(row.id)} onPick={() => setPicked((now) => (now.includes(row.id) ? now.filter((item) => item !== row.id) : [...now, row.id]))} title={row.title || row.file} note={row.artist || row.file} />)}</div> : <p className="ls-note">Все подходящие треки уже здесь.</p>}
-        <button type="button" className="press ls-main md-foot" disabled={busy || !picked.length} onClick={() => void change({ op: "list-put", id, ids: picked.slice(0, 200) }, "Добавлено").then((ok) => { if (ok) { setPicked([]); setAdding(false); } })}><Plus aria-hidden />Добавить{picked.length ? `: ${picked.length}` : ""}</button></>
+        <button type="button" className="press ls-main md-foot" disabled={busy || !picked.length} onClick={() => void change({ op: "list-put", id, ids: picked.slice(0, 200) }, "Добавлено").then((ok) => { if (ok) { setPicked([]); setAdding(""); } })}><Plus aria-hidden />Добавить{picked.length ? `: ${picked.length}` : ""}</button></>
         : songs === null ? <LoaderMark className="py-6" /> : songs.length ? <div className="ls-list">{songs.map((song) => <div key={song.src} className="ls-ep"><span className="md-song"><b>{song.title || song.file}</b><small>{song.artist}</small></span>
           <button type="button" className="press ls-round" disabled={busy} aria-label={`${tx({ ru: "Убрать", en: "Remove", kk: "Алып тастау" })}: ${song.title}`} onClick={() => void change({ op: "list-take", id, ids: [idOf(song)] })}><X aria-hidden /></button></div>)}</div> : <p className="ls-note">В плейлисте пока нет треков.</p>}
       <div className="md-bar"><Sure disabled={busy} onYes={() => void change({ op: "list-drop", id }, "Плейлист удалён").then((ok) => { if (ok) onDone(""); })}>Удалить плейлист</Sure></div>

@@ -14,7 +14,7 @@ import { artistKey } from "./wiki";
 export type CatalogList = { id: string; name: string; about: string; cover: string; count: number };
 export type CatalogTrack = ListSong & { id: string; cover: string; album: string; genre: string; seconds: number };
 export type Catalog = Library & { lists: CatalogList[]; fresh: ListSong[] };
-export type OwnFile = { id: string; name: string; bytes: number };
+export type OwnFile = { id: string; name: string; bytes: number; /** It is in the catalogue already; a playlist may still take it. */ taken: boolean };
 const MAX_TRACKS = 20_000, MAX_LISTS = 300, AT_ONCE = 5;
 
 const clip = (value: unknown, size = 180) => (typeof value === "string" ? value.replace(/\0/g, "").replace(/\s+/g, " ").trim().slice(0, size) : "");
@@ -96,12 +96,12 @@ export async function coverOf(id: string): Promise<{ bytes: Uint8Array; type: st
 
 // ---------- what only an administrator does; the callers check it ----------
 
-/** Music on the Megadisk of this administrator that is not in the catalogue yet. */
+/** Music on the Megadisk of this administrator, and what of it the catalogue has already. */
 export async function ownMusic(userId: string): Promise<OwnFile[]> {
   const sql = await getSql();
   const [files, taken] = await Promise.all([filesOf(userId), sql<{ entry_id: string }>`select entry_id from music_catalog`]);
   const have = new Set(taken.map((row) => row.entry_id));
-  return files.filter((file) => file.src.startsWith("/api/mega/") && !have.has(file.id)).slice(0, 2_000).map(({ id, name, bytes }) => ({ id, name, bytes }));
+  return files.filter((file) => file.src.startsWith("/api/mega/") ).slice(0, 2_000).map(({ id, name, bytes }) => ({ id, name, bytes, taken: have.has(id) }));
 }
 
 /** Reads the tags of the files and puts them into the catalogue, and into a playlist when one is named. */

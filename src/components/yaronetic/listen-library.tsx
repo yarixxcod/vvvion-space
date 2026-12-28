@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Disc3, HardDrive, ListMusic, Moon, Play, Search, Shuffle, Sparkles, UserRound, X } from "lucide-react";
+import { Disc3, HardDrive, ListMusic, Moon, Pencil, Play, Search, Shuffle, Sparkles, UserRound, X } from "lucide-react";
 import { toast } from "sonner";
 import { ArtistSheet } from "@/components/yaronetic/artist-card";
 import { useTrackInfo } from "@/components/yaronetic/music-dock";
@@ -39,7 +39,7 @@ export function SongRow({ song, onPlay, side }: { song: ListSong; onPlay: () => 
  * Music sorted by itself: musicians with photos, albums and playlists by genre. "site" is the music of VVVion that administrators
  * add for everyone, "mine" are the audio files of the person on the Disk and the Megadisk.
  */
-export function ListenLibrary({ deck, source, title, quiet, rev = 0, onReady, onEdited }: { deck: Deck; source: "site" | "mine"; title: string; /** Nothing to show: nothing is said. */ quiet?: boolean; rev?: number; /** Administrators only: a song was changed or removed. */ onEdited?: () => void; onReady?: (catalog: Catalog & { admin: boolean }) => void }) {
+export function ListenLibrary({ deck, source, title, quiet, rev = 0, onReady, onEdited, onList }: { deck: Deck; source: "site" | "mine"; title: string; /** Nothing to show: nothing is said. */ quiet?: boolean; rev?: number; /** Administrators only: a song was changed or removed. */ onEdited?: () => void; /** Administrators only: a playlist is to be changed. */ onList?: (list: CatalogList) => void; onReady?: (catalog: Catalog & { admin: boolean }) => void }) {
   const tx = useTx();
   const [data, setData] = useState<(Library & Partial<Pick<Catalog, "lists" | "fresh">>) | null>(null);
   const [left, setLeft] = useState(0);
@@ -128,7 +128,7 @@ export function ListenLibrary({ deck, source, title, quiet, rev = 0, onReady, on
     </div> : null}
     {left ? <p className="ls-note" role="status">{tx({ ru: `Разбираю музыку: осталось ${left}`, en: `Sorting the music: ${left} left`, kk: `Музыканы реттеудемін: ${left} қалды` })}</p> : null}
     {data.lists?.length ? <><h4>{tx({ ru: "Плейлисты VVVion", en: "VVVion playlists", kk: "VVVion плейлистері" })}</h4>
-      <div className="ls-row" data-no-swipe>{data.lists.map((list) => <ListCard key={list.id} list={list} busy={busy === list.id} onPlay={() => void start(list.id, { list: list.id })} />)}</div></> : null}
+      <div className="ls-row" data-no-swipe>{data.lists.map((list) => { const card = <ListCard key={list.id} list={list} busy={busy === list.id} onPlay={() => void start(list.id, { list: list.id })} />; return onList ? <div key={list.id} className="ls-own">{card}<button type="button" className="press" aria-label={`Изменить или удалить плейлист: ${list.name}`} onClick={() => onList(list)}><Pencil aria-hidden /></button></div> : card; })}</div></> : null}
     {data.fresh?.length ? <><h4>{tx({ ru: "Новое", en: "New", kk: "Жаңа" })}</h4>
       <div className="ls-list">{data.fresh.slice(0, 6).map((song, at) => <SongRow key={`${song.src}:${rev}`} song={song} onPlay={() => play(data.fresh!, at)} side={tools(song)} />)}</div></> : null}
     {data.total ? <button type="button" className="press ls-add ls-desk-open" aria-expanded={open} onClick={() => setOpen(!open)}><ListMusic aria-hidden />{open ? tx({ ru: "Свернуть треки", en: "Hide the tracks", kk: "Тректерді жию" }) : tx({ ru: "Все треки", en: "All tracks", kk: "Барлық тректер" })}</button> : null}
