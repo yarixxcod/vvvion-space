@@ -277,6 +277,14 @@ export function forgetTrack(id: string) {
   for (let at = queue.length - 1; at >= 0; at -= 1) if (queue[at]?.src.includes(id)) removeTrack(at);
 }
 
+/** The words or the cover of a song were changed: the queue reads them again. */
+export function renewTrack(id: string) {
+  if (!id || !queue.some((item) => item.src.includes(id))) return;
+  queue = queue.map((item) => (item.src.includes(id) ? { ...item, known: false } : item));
+  describeNear();
+  emit();
+}
+
 export function playTrack() {
   if (!queue[index]) return;
   haptic("light");

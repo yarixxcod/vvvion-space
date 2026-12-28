@@ -12,7 +12,7 @@ import { artistKey } from "./wiki";
 
 /** The music of VVVion: files on the Megadisk of an administrator, open to everyone with an account. */
 export type CatalogList = { id: string; name: string; about: string; cover: string; count: number };
-export type CatalogTrack = ListSong & { id: string; album: string; genre: string; seconds: number };
+export type CatalogTrack = ListSong & { id: string; cover: string; album: string; genre: string; seconds: number };
 export type Catalog = Library & { lists: CatalogList[]; fresh: ListSong[] };
 export type OwnFile = { id: string; name: string; bytes: number };
 const MAX_TRACKS = 20_000, MAX_LISTS = 300, AT_ONCE = 5;
@@ -31,6 +31,7 @@ export async function catalogRows(): Promise<LibraryTrack[]> {
   return sql<LibraryTrack>`select '/api/music/' || c.entry_id as src, c.file, c.title, c.artist, c.album, c.genre, c.seconds
     from music_catalog c left join mega_entries e on e.id = c.entry_id and e.status = 'ok' where c.stored > 0 or e.id is not null order by c.added_at desc, c.entry_id limit ${MAX_TRACKS}`;
 }
+const trackCover = (id: string, rev: number, has: boolean) => (has ? `/api/music/cover?track=${id}&v=${rev}` : "");
 const songOf = ({ src, file, title, artist }: LibraryTrack): ListSong => ({ src, file, title, artist });
 const today = () => new Date(Date.now() + 5 * 3_600_000).toISOString().slice(0, 10);
 
@@ -138,13 +139,34 @@ export async function addUploaded(input: Record<string, unknown>): Promise<numbe
   return 1;
 }
 export async function catalogTracks(): Promise<CatalogTrack[]> {
-  return (await catalogRows()).slice(0, 2_000).map((row) => ({ ...row, id: row.src.slice("/api/music/".length) }));
+  const sql = await getSql();
+  const [rows, covers] = await Promise.all([catalogRows(), sql<{ id: string; rev: number }>`select entry_id as id, cover_rev as rev from music_catalog where cover <> ''`]);
+  const revs = new Map(covers.map((row) => [row.id, row.rev]));
+  return rows.slice(0, 2_000).map((row) => { const id = row.src.slice("/api/music/".length); return { ...row, id, cover: trackCover(id, revs.get(id) ?? 0, revs.has(id)) }; });
+}
+/** The words and the chosen cover of a song, for the player and the editor. */
+export async function trackCard(id: string): Promise<{ title: string; artist: string; album: string; genre: string; cover: string } | null> {
+  const sql = await getSql();
+  const [row] = await sql<{ title: string; artist: string; album: string; genre: string; has: boolean; rev: number }>`select title, artist, album, genre, cover <> '' as has, cover_rev as rev from music_catalog where entry_id = ${id}`;
+  if (!row) return null;
+  const { has, rev, ...words } = row;
+  return { ...words, cover: trackCover(id, rev, has) };
+}
+export async function trackPicture(id: string): Promise<{ bytes: Uint8Array; type: string } | null> {
+  const sql = await getSql();
+  const [row] = await sql<{ cover: string }>`select cover from music_catalog where entry_id = ${id} and cover <> ''`;
+  if (!row) return null;
+  const bytes = Buffer.from(row.cover, "base64");
+  return { bytes, type: pictureType(bytes) || "image/jpeg" };
 }
 export async function editTrack(id: string, input: Record<string, unknown>) {
   const title = clip(input.title);
   if (!title) throw new Error("Назовите трек");
+  // Undefined: the cover stays; an empty text gives back the one inside the file.
+  const cover = input.cover === undefined ? null : chosenPicture(input.cover);
   const sql = await getSql();
-  await sql`update music_catalog set title = ${title}, artist = ${clip(input.artist)}, album = ${clip(input.album)}, genre = ${clip(input.genre, 80)} where entry_id = ${id}`;
+  await sql`update music_catalog set title = ${title}, artist = ${clip(input.artist)}, album = ${clip(input.album)}, genre = ${clip(input.genre, 80)},
+    cover = coalesce(${cover}::text, cover), cover_rev = cover_rev + ${cover === null ? 0 : 1}::int where entry_id = ${id}`;
   await meetArtists(await catalogRows(), Date.now() + 5_000).catch(() => 0);
 }
 /** A file of a Megadisk stays there; an uploaded song leaves the storage of the site. */

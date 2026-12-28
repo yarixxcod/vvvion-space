@@ -9,6 +9,7 @@ import { PhotoEditorHost } from "@/components/yaronetic/photo-editor-host";
 import { AccountPanelHost } from "@/components/yaronetic/account-menu";
 import { PersonCardHost } from "@/components/yaronetic/person-card";
 import { ToastStack } from "@/components/yaronetic/toast-stack";
+import { MusicDockHost } from "@/components/yaronetic/music-dock-host";
 import { PullRefresh } from "@/components/yaronetic/pull-refresh";
 import { NotFoundPage } from "@/lib/error-component";
 import { documentHeadLang, LANGS, normalizeLang, type Lang } from "@/lib/i18n";
@@ -90,6 +91,7 @@ function DocumentShell({ regional, regionPreference, yandexMetrica }: { regional
           <PullRefresh>
             <Outlet />
           </PullRefresh>
+          <MusicDockHost />
           <ToastStack />
         </AuthProvider>
         <Scripts />

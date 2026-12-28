@@ -6,7 +6,8 @@ export type TrackInfo = Omit<MusicTags, "cover"> & { cover: string | null; tint:
 
 const DB = "vvvion-music";
 const STORE = "tags";
-const KEEP = 600;
+const KEEP = 300;
+const SIDE = 1600;
 const PARALLEL = 3;
 const memory = new Map<string, Promise<TrackInfo>>();
 const line: Array<() => void> = [];
@@ -70,12 +71,13 @@ async function save(key: string, info: TrackInfo) {
   } catch { /* a full or private storage: the file is read again next time */ }
 }
 
-/** A cover fit for the screen (the file may hold megabytes) and its main colour for the background. */
+/** The cover as it lies in the file; only a huge one is brought down to what a big screen can show. And its main colour for the background. */
 async function picture(cover: MusicTags["cover"]): Promise<{ cover: string | null; tint: string }> {
   if (!cover || cover.bytes.length < 32) return { cover: null, tint: "" };
   try {
     const image = await createImageBitmap(new Blob([new Uint8Array(cover.bytes)], { type: cover.mime.startsWith("image/") ? cover.mime : "image/jpeg" }));
-    const scale = Math.min(1, 640 / Math.max(image.width, image.height));
+    const own = Math.max(image.width, image.height) <= SIDE && cover.bytes.length <= 900_000 ? coverUrl(cover) : null;
+    const scale = Math.min(1, SIDE / Math.max(image.width, image.height));
     const canvas = document.createElement("canvas");
     canvas.width = Math.max(1, Math.round(image.width * scale));
     canvas.height = Math.max(1, Math.round(image.height * scale));
@@ -87,7 +89,7 @@ async function picture(cover: MusicTags["cover"]): Promise<{ cover: string | nul
     const small = dot.getContext("2d");
     small?.drawImage(image, 0, 0, 16, 16);
     image.close();
-    return { cover: canvas.toDataURL("image/jpeg", 0.86), tint: small ? tintOf(small.getImageData(0, 0, 16, 16).data) : "" };
+    return { cover: own ?? canvas.toDataURL("image/jpeg", 0.94), tint: small ? tintOf(small.getImageData(0, 0, 16, 16).data) : "" };
   } catch {
     return { cover: coverUrl(cover), tint: "" };
   }
@@ -109,8 +111,28 @@ export function tintOf(pixels: ArrayLike<number>): string {
   return `rgb(${rgb.map((value) => Math.round(value * scale)).join(" ")})`;
 }
 
+type Card = { title: string; artist: string; album: string; genre: string; cover: string };
+/** What an administrator wrote about a song of the catalogue. It wins over the file, and is asked for once a visit. */
+async function cardOf(src: string): Promise<Card | null> {
+  const id = /^\/api\/music\/([\w-]{16,64})(?:\?|$)/.exec(src)?.[1];
+  if (!id) return null;
+  const res = await fetch(`/api/music/${id}?info=1`, { credentials: "same-origin", cache: "no-store" }).catch(() => null);
+  return res?.ok ? (await res.json().catch(() => null)) as Card | null : null;
+}
+
 async function read(src: string, name: string): Promise<TrackInfo> {
-  const key = plainSrc(src);
+  const card = cardOf(src);
+  const file = readFile(src, name);
+  file.catch(() => undefined);
+  const row = await card;
+  if (!row) return file;
+  const info = await file.catch((): TrackInfo => ({ title: "", artist: "", album: "", genre: "", cover: null, tint: "", bitrate: 0, sampleRate: 0, bits: 0, duration: 0 }));
+  const { cover, ...words } = row;
+  return { ...info, ...words, ...(cover ? { cover: new URL(cover, location.origin).href, tint: "" } : {}) };
+}
+
+async function readFile(src: string, name: string): Promise<TrackInfo> {
+  const key = `hq:${plainSrc(src)}`;
   const keep = !src.startsWith("blob:");
   const old = keep ? await saved(key) : null;
   if (old) return old;

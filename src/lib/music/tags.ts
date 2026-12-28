@@ -10,6 +10,8 @@ export type MusicTags = {
   duration: number;
 };
 
+/** Covers are shown as they are in the file; only something absurd is refused. */
+export const COVER_LIMIT = 10_000_000;
 const EMPTY: MusicTags = {
   title: "",
   artist: "",
@@ -105,7 +107,7 @@ export function musicBits(tags: { bitrate: number; sampleRate: number; bits: num
 }
 
 export function coverUrl(cover: MusicTags["cover"]): string | null {
-  if (!cover || cover.bytes.length < 32 || cover.bytes.length > 1_500_000) return null;
+  if (!cover || cover.bytes.length < 32 || cover.bytes.length > COVER_LIMIT) return null;
   const mime = cover.mime.startsWith("image/") ? cover.mime : "image/jpeg";
   let binary = "";
   const step = 0x8000;
@@ -213,7 +215,7 @@ function apic(frame: Uint8Array): MusicTags["cover"] {
     while (at < frame.length && frame[at] !== 0) at += 1;
     at += 1;
   }
-  if (at >= frame.length || frame.length - at > 1_500_000) return null;
+  if (at >= frame.length || frame.length - at > COVER_LIMIT) return null;
   return { mime: mime.startsWith("image/") ? mime : "image/jpeg", bytes: frame.subarray(at) };
 }
 
@@ -387,7 +389,7 @@ function flacPicture(block: Uint8Array): MusicTags["cover"] {
   if (at + 4 > block.length) return null;
   const dataLen = u32(block, at);
   at += 4;
-  if (dataLen < 32 || at + dataLen > block.length || dataLen > 1_500_000) return null;
+  if (dataLen < 32 || at + dataLen > block.length || dataLen > COVER_LIMIT) return null;
   return { mime: mime.startsWith("image/") ? mime : "image/jpeg", bytes: block.subarray(at, at + dataLen) };
 }
 
@@ -430,7 +432,7 @@ function readMp4(bytes: Uint8Array): MusicTags | null {
       else if (type === "©gen") tags.genre = clean(new TextDecoder("utf-8").decode(data));
       else if (type === "covr") {
         const mime = body[11] === 14 ? "image/png" : "image/jpeg";
-        if (data.length >= 32 && data.length <= 1_500_000) tags.cover = { mime, bytes: data };
+        if (data.length >= 32 && data.length <= COVER_LIMIT) tags.cover = { mime, bytes: data };
       }
     }
     at += size;

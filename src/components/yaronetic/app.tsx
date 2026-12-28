@@ -36,7 +36,6 @@ import { McpStatusBadge } from "@/components/yaronetic/mcp-status-badge";
 import { InterestSurvey } from "@/components/yaronetic/interests";
 import { Mark } from "@/components/yaronetic/mark";
 import { ModelMenu } from "@/components/yaronetic/model-menu";
-import { MusicDock } from "@/components/yaronetic/music-dock";
 import { exportChat, Sidebar } from "@/components/yaronetic/sidebar";
 import { copyText } from "@/lib/copy-text";
 import { stripChatCards } from "@/lib/ai/chat-card-fences";
@@ -972,7 +971,6 @@ export function App({
           setAskInterests(false);
         }}
       />
-      <MusicDock />
       <SoundBridge />
       {shareLink ? <ShareSheet key={shareLink.url} url={shareLink.url} copiedOnOpen={shareLink.copied} onClose={() => setShareLink(null)} /> : null}
       {headerMenu ? (

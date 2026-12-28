@@ -107,7 +107,7 @@ export function Listen() {
         </section> : null}
         <div hidden={part !== "all" && part !== "music"} className="ls-part">
           {catalog?.admin ? <button type="button" className="press ls-add ls-desk-open" onClick={() => setDesk(true)}><SlidersHorizontal aria-hidden />{tx({ ru: "Музыка VVVion: загрузить и собрать", en: "VVVion music: upload and arrange", kk: "VVVion музыкасы: жүктеу және құрастыру" })}</button> : null}
-          <ListenLibrary deck={deck} source="site" title={tx({ ru: "Музыка VVVion", en: "VVVion music", kk: "VVVion музыкасы" })} rev={rev} onReady={setCatalog} />
+          <ListenLibrary deck={deck} source="site" title={tx({ ru: "Музыка VVVion", en: "VVVion music", kk: "VVVion музыкасы" })} rev={rev} onEdited={catalog?.admin ? () => setRev((now) => now + 1) : undefined} onReady={setCatalog} />
         </div>
         {part === "mine" || (part === "all" && catalog) ? <ListenLibrary deck={deck} source="mine" quiet={part === "all" && Boolean(catalog?.total)} title={tx({ ru: "Моя музыка с дисков", en: "My music from the disks", kk: "Дискілердегі менің музыкам" })} /> : null}
         {failed ? <SectionUnavailable retry={load} /> : null}

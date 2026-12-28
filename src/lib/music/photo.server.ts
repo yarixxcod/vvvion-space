@@ -21,7 +21,7 @@ export function pictureType(bytes: Uint8Array): string {
 export function chosenPicture(value: unknown): string {
   if (typeof value !== "string" || !value) return "";
   const data = /^data:image\/(?:jpeg|png|webp);base64,([A-Za-z0-9+/]+={0,2})$/.exec(value)?.[1];
-  if (!data || data.length > 800_000 || !pictureType(Buffer.from(data.slice(0, 64), "base64"))) throw new Error("Картинка не подошла. Выберите JPG, PNG или WebP");
+  if (!data || data.length > 3_000_000 || !pictureType(Buffer.from(data.slice(0, 64), "base64"))) throw new Error("Картинка не подошла. Выберите JPG, PNG или WebP");
   return data;
 }
 

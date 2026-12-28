@@ -1,16 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { Check, ChevronLeft, HardDrive, ImagePlus, ListMusic, ListPlus, Pencil, Plus, RotateCcw, Search, Trash2, Upload, UserRound, X } from "lucide-react";
+import { Check, ChevronLeft, HardDrive, ListMusic, ListPlus, Pencil, Plus, RotateCcw, Search, Upload, UserRound, X } from "lucide-react";
 import { toast } from "sonner";
 import { HoldSheet } from "@/components/yaronetic/hold-sheet";
 import { ListCard } from "@/components/yaronetic/listen-library";
 import { LoaderMark } from "@/components/yaronetic/page-loader";
+import { Field, Picture, Save, SongEditor, Sure } from "@/components/yaronetic/song-tools";
 import { Spinner } from "@/components/yaronetic/spinner";
 import { useTx } from "@/lib/lang";
 import { changeMusicCatalog, musicCatalog, musicCatalogDesk, musicCatalogSongs, type Catalog, type CatalogList, type CatalogTrack, type OwnFile } from "@/lib/music/catalog";
 import { musicArtist } from "@/lib/music/library";
 import type { ListSong } from "@/lib/music/list-core";
 import { isMusicFile } from "@/lib/music/tags";
-import { squarePicture } from "@/lib/photo/small";
 import { uploadSong } from "@/lib/music/song-upload";
 
 type Desk = { tracks: CatalogTrack[]; own: OwnFile[]; catalog: Catalog };
@@ -98,7 +98,7 @@ export function MusicDesk({ onClose, onChanged }: { onClose: () => void; onChang
         </> : <>
           <button type="button" className="press md-back" onClick={home}><ChevronLeft aria-hidden />Назад</button>
           {page.at === "own" ? <OwnFiles files={desk.own} busy={busy} onAdd={(ids) => void change({ op: "add", ids }, `Добавлено треков: ${ids.length}`).then((ok) => { if (ok) home(); })} />
-            : page.at === "track" ? <TrackForm track={page.track} busy={busy} onSave={(data) => void change({ op: "track", id: page.track.id, ...data }, "Сохранено").then((ok) => { if (ok) home(); })} />
+            : page.at === "track" ? <SongEditor id={page.track.id} onDone={() => { void read(); onChanged(); home(); }} />
             : page.at === "artist" ? <ArtistForm name={page.name} id={page.key} busy={busy} onSave={(data) => void change({ op: "artist", ...(page.key ? { key: page.key } : {}), ...data }, "Карточка сохранена").then((ok) => { if (ok) home(); })} onReset={() => void change({ op: "artist-reset", key: page.key }, "Карточка снова из Википедии").then((ok) => { if (ok) home(); })} />
             : page.at === "put" ? <div className="ls-list">{desk.catalog.lists.length ? desk.catalog.lists.map((list) => <button key={list.id} type="button" className="press md-person" disabled={busy} onClick={() => void change({ op: "list-put", id: list.id, ids: page.ids }, "Добавлено в плейлист").then((ok) => { if (ok) home(); })}><span className="ls-art"><ListMusic aria-hidden />{list.cover ? <img src={list.cover} alt="" /> : null}</span><span><b>{list.name}</b><small>Треков: {list.count}</small></span></button>) : <p className="ls-note p-4">Сначала создайте плейлист на соседней вкладке.</p>}</div>
             : <ListForm list={page.list} tracks={desk.tracks} busy={busy} loading={Boolean(load)} change={change} onUpload={() => input.current?.click()} onDone={(id) => { if (!id) { home(); setTab("lists"); return; } void musicCatalog().then((next) => { const list = next.lists.find((row) => row.id === id); if (list) setPage({ at: "list", list }); else home(); }, home); }} />}
@@ -114,12 +114,6 @@ function Find({ value, onChange }: { value: string; onChange: (text: string) => 
 function Row({ on, onPick, title, note, side }: { on: boolean; onPick: () => void; title: string; note: string; side?: ReactNode }) {
   return <div className="ls-ep"><button type="button" className="press" role="checkbox" aria-checked={on} onClick={onPick}><span className="md-mark" data-on={on || undefined}>{on ? <Check aria-hidden /> : null}</span><span><b>{title}</b><small>{note}</small></span></button>{side}</div>;
 }
-/** The second tap does it. */
-function Sure({ onYes, children, disabled }: { onYes: () => void; children: ReactNode; disabled?: boolean }) {
-  const [sure, setSure] = useState(false);
-  return <button type="button" className="press text-danger" disabled={disabled} onBlur={() => setSure(false)} onClick={() => { if (sure) { setSure(false); onYes(); } else setSure(true); }}><Trash2 aria-hidden />{sure ? "Точно?" : children}</button>;
-}
-
 function OwnFiles({ files, busy, onAdd }: { files: OwnFile[]; busy: boolean; onAdd: (ids: string[]) => void }) {
   const [picked, setPicked] = useState<string[]>([]);
   const [find, setFind] = useState("");
@@ -132,34 +126,6 @@ function OwnFiles({ files, busy, onAdd }: { files: OwnFile[]; busy: boolean; onA
     {rows.length ? <div className="md-pair md-foot"><button type="button" className="press ls-add" onClick={() => setPicked(picked.length ? [] : rows.slice(0, 200).map((file) => file.id))}>{picked.length ? "Снять выбор" : "Выбрать все"}</button>
       <button type="button" className="press ls-main" disabled={busy || !picked.length} onClick={() => onAdd(picked.slice(0, 200))}>{busy ? <Spinner /> : <Plus aria-hidden />}Добавить{picked.length ? `: ${picked.length}` : ""}</button></div> : null}
   </>;
-}
-
-function Field({ label, value, onChange, long, max = 180, hint }: { label: string; value: string; onChange: (text: string) => void; long?: boolean; max?: number; hint?: string }) {
-  return <label className="md-field"><span>{label}</span>{long ? <textarea value={value} maxLength={max} rows={4} placeholder={hint} onChange={(event) => onChange(event.target.value)} /> : <input value={value} maxLength={max} placeholder={hint} onChange={(event) => onChange(event.target.value)} />}</label>;
-}
-function Save({ busy, off, children }: { busy: boolean; off?: boolean; children: ReactNode }) {
-  return <button type="submit" className="press ls-main" disabled={busy || off}>{busy ? <Spinner /> : <Check aria-hidden />}{children}</button>;
-}
-
-function TrackForm({ track, busy, onSave }: { track: CatalogTrack; busy: boolean; onSave: (row: { title: string; artist: string; album: string; genre: string }) => void }) {
-  const [row, setRow] = useState({ title: track.title, artist: track.artist, album: track.album, genre: track.genre });
-  const put = (name: keyof typeof row) => (text: string) => setRow((now) => ({ ...now, [name]: text }));
-  return <form className="md-form" onSubmit={(event: FormEvent) => { event.preventDefault(); onSave(row); }}>
-    <h2>Трек</h2>
-    <Field label="Название" value={row.title} onChange={put("title")} />
-    <Field label="Исполнитель" value={row.artist} onChange={put("artist")} hint="Несколько через запятую" />
-    <Field label="Альбом" value={row.album} onChange={put("album")} />
-    <Field label="Жанр" value={row.genre} onChange={put("genre")} max={80} />
-    <Save busy={busy} off={!row.title.trim()}>Сохранить</Save>
-  </form>;
-}
-
-function Picture({ now, round, onPick }: { now: string; round?: boolean; onPick: (data: string) => void }) {
-  const input = useRef<HTMLInputElement>(null);
-  return <button type="button" className={`press md-picture${round ? " md-round" : ""}`} onClick={() => input.current?.click()} aria-label="Выбрать картинку">
-    {now ? <img src={now} alt="" /> : null}<span><ImagePlus aria-hidden /></span>
-    <input ref={input} type="file" hidden accept="image/*" onClick={(event) => event.stopPropagation()} onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; if (file) squarePicture(file).then(onPick, () => toast.error("Картинка не открылась")); }} />
-  </button>;
 }
 
 function ArtistForm({ name, id, busy, onSave, onReset }: { name: string; id: string; busy: boolean; onSave: (row: { title: string; about: string; genres: string; photo?: string }) => void; onReset: () => void }) {

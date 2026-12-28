@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 
 /** A track of the catalogue: anyone with an account may listen, whoever keeps the file. */
 async function listen({ request, params }: { request: Request; params: { id: string } }): Promise<Response> {
-  const [{ giveMega, requireUser }, { catalogSource }, { megaDownloadMeta, readMegaDownload }, { DISK_ID }] = await Promise.all([
+  const [{ giveMega, requireUser }, { catalogSource, trackCard }, { megaDownloadMeta, readMegaDownload }, { DISK_ID }] = await Promise.all([
     import("@/lib/social/mega-http"), import("@/lib/music/catalog.server"), import("@/lib/social/mega"), import("@/lib/social/disk-path"),
   ]);
   const user = await requireUser(request);
@@ -10,6 +10,7 @@ async function listen({ request, params }: { request: Request; params: { id: str
   const missing = () => Response.json({ message: "Трек не найден" }, { status: 404, headers: { "cache-control": "no-store" } });
   const found = DISK_ID.test(params.id) ? await catalogSource(params.id) : null;
   if (!found) return missing();
+  if (new URL(request.url).searchParams.get("info") === "1") return Response.json(await trackCard(params.id), { headers: { "cache-control": "private, no-store" } });
   try {
     if (found.stored) return (await import("@/lib/music/song-store.server")).giveSong(request, { id: params.id, name: found.file, mime: found.mime, size: found.stored });
     const owner = found.owner;

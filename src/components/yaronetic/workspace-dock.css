@@ -16,3 +16,8 @@ html.vv-kb-open .wd { display: none; }
 }
 .wd-page { position: sticky; bottom: 0; z-index: 20; flex: none; padding: 0 .75rem max(.75rem, env(safe-area-inset-bottom)); pointer-events: none; }
 .wd-page > * { pointer-events: auto; }
+
+/* The small player stands above the sections of the work pages, and the page leaves room for it. */
+html:not(.vv-native-bars):has(.wd-page) { --player-bottom: calc(4.6rem + max(.75rem, env(safe-area-inset-bottom, 0px))); }
+.wp-main { padding-block-end: calc(2rem + var(--player-dock, 0px)); }
+.wp-main.st-main { padding-block-end: var(--player-dock, 0px); }

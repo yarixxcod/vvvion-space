@@ -5,6 +5,7 @@ import { ArtistSheet } from "@/components/yaronetic/artist-card";
 import { useTrackInfo } from "@/components/yaronetic/music-dock";
 import { HoldSheet } from "@/components/yaronetic/hold-sheet";
 import { LoaderMark } from "@/components/yaronetic/page-loader";
+import { SongTools } from "@/components/yaronetic/song-tools";
 import { Spinner } from "@/components/yaronetic/spinner";
 import { useTx } from "@/lib/lang";
 import { musicCatalog, musicCatalogSongs, type Catalog, type CatalogList } from "@/lib/music/catalog";
@@ -38,7 +39,7 @@ export function SongRow({ song, onPlay, side }: { song: ListSong; onPlay: () => 
  * Music sorted by itself: musicians with photos, albums and playlists by genre. "site" is the music of VVVion that administrators
  * add for everyone, "mine" are the audio files of the person on the Disk and the Megadisk.
  */
-export function ListenLibrary({ deck, source, title, quiet, rev = 0, onReady }: { deck: Deck; source: "site" | "mine"; title: string; /** Nothing to show: nothing is said. */ quiet?: boolean; rev?: number; onReady?: (catalog: Catalog & { admin: boolean }) => void }) {
+export function ListenLibrary({ deck, source, title, quiet, rev = 0, onReady, onEdited }: { deck: Deck; source: "site" | "mine"; title: string; /** Nothing to show: nothing is said. */ quiet?: boolean; rev?: number; /** Administrators only: a song was changed or removed. */ onEdited?: () => void; onReady?: (catalog: Catalog & { admin: boolean }) => void }) {
   const tx = useTx();
   const [data, setData] = useState<(Library & Partial<Pick<Catalog, "lists" | "fresh">>) | null>(null);
   const [left, setLeft] = useState(0);
@@ -47,6 +48,8 @@ export function ListenLibrary({ deck, source, title, quiet, rev = 0, onReady }: 
   const [sleep, setSleepOpen] = useState(false);
   const [find, setFind] = useState<string | null>(null);
   const [all, setAll] = useState<ListSong[] | null>(null);
+  const [open, setOpen] = useState(false);
+  const tools = (song: ListSong) => onEdited ? <SongTools song={song} onChanged={onEdited} /> : undefined;
   const gone = useRef(false);
 
   const site = source === "site";
@@ -83,7 +86,7 @@ export function ListenLibrary({ deck, source, title, quiet, rev = 0, onReady }: 
     return () => { gone.current = true; };
   }, [load, site, rev]);
   useEffect(() => setAll(null), [rev]);
-  useEffect(() => { if (find !== null && !all) songsOf({}).then(setAll, () => setAll([])); }, [all, find, songsOf]);
+  useEffect(() => { if ((find !== null || open) && !all) songsOf({}).then(setAll, () => setAll([])); }, [all, find, open, songsOf]);
 
   async function start(id: string, pick: Record<string, string>, shuffle = false) {
     setBusy(id);
@@ -120,14 +123,16 @@ export function ListenLibrary({ deck, source, title, quiet, rev = 0, onReady }: 
     {find !== null ? <div className="ls-find">
       <label><Search aria-hidden /><input autoFocus value={find} maxLength={80} onChange={(event) => setFind(event.target.value)} placeholder={tx({ ru: "Песня или исполнитель", en: "A song or an artist", kk: "Ән не орындаушы" })} aria-label={tx({ ru: "Песня или исполнитель", en: "A song or an artist", kk: "Ән не орындаушы" })} />
         <button type="button" className="press" aria-label={tx({ ru: "Закрыть поиск", en: "Close the search", kk: "Іздеуді жабу" })} onClick={() => setFind(null)}><X aria-hidden /></button></label>
-      {find.trim() && all ? rows.length ? <div className="ls-list">{rows.map((song, at) => <SongRow key={song.src} song={song} onPlay={() => play(rows, at)} />)}</div>
+      {find.trim() && all ? rows.length ? <div className="ls-list">{rows.map((song, at) => <SongRow key={`${song.src}:${rev}`} song={song} onPlay={() => play(rows, at)} side={tools(song)} />)}</div>
         : <p className="ls-note">{tx({ ru: "Такой песни нет", en: "No such song", kk: "Мұндай ән жоқ" })}</p> : null}
     </div> : null}
     {left ? <p className="ls-note" role="status">{tx({ ru: `Разбираю музыку: осталось ${left}`, en: `Sorting the music: ${left} left`, kk: `Музыканы реттеудемін: ${left} қалды` })}</p> : null}
     {data.lists?.length ? <><h4>{tx({ ru: "Плейлисты VVVion", en: "VVVion playlists", kk: "VVVion плейлистері" })}</h4>
       <div className="ls-row" data-no-swipe>{data.lists.map((list) => <ListCard key={list.id} list={list} busy={busy === list.id} onPlay={() => void start(list.id, { list: list.id })} />)}</div></> : null}
     {data.fresh?.length ? <><h4>{tx({ ru: "Новое", en: "New", kk: "Жаңа" })}</h4>
-      <div className="ls-list">{data.fresh.slice(0, 6).map((song, at) => <SongRow key={song.src} song={song} onPlay={() => play(data.fresh!, at)} />)}</div></> : null}
+      <div className="ls-list">{data.fresh.slice(0, 6).map((song, at) => <SongRow key={`${song.src}:${rev}`} song={song} onPlay={() => play(data.fresh!, at)} side={tools(song)} />)}</div></> : null}
+    {data.total ? <button type="button" className="press ls-add ls-desk-open" aria-expanded={open} onClick={() => setOpen(!open)}><ListMusic aria-hidden />{open ? tx({ ru: "Свернуть треки", en: "Hide the tracks", kk: "Тректерді жию" }) : tx({ ru: "Все треки", en: "All tracks", kk: "Барлық тректер" })}</button> : null}
+    {open ? all ? <div className="ls-list">{all.slice(0, 300).map((song, at) => <SongRow key={`${song.src}:${rev}`} song={song} onPlay={() => play(all, at)} side={tools(song)} />)}</div> : <LoaderMark className="py-6" /> : null}
     {data.artists.length ? <><h4>{tx({ ru: "Исполнители", en: "Artists", kk: "Орындаушылар" })}</h4>
       <div className="ls-row ls-people" data-no-swipe>{data.artists.map((row) => <button key={row.key} type="button" className="press ls-face" onClick={() => setArtist(row.name)}>
         <span className="ls-art"><UserRound aria-hidden />{row.image ? <img src={row.image} alt="" loading="lazy" decoding="async" onError={(event) => event.currentTarget.remove()} /> : null}</span><b>{row.name}</b>{row.about || row.genres.length ? <span className="ls-about">{row.about || row.genres.join(", ")}</span> : null}<small>{tx({ ru: `Треков: ${row.count}`, en: `Tracks: ${row.count}`, kk: `Трек: ${row.count}` })}</small></button>)}</div></> : null}
