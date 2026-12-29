@@ -427,10 +427,10 @@ if bash "$w/src/scripts/vps-mobile-backend-caddy.sh" "$sha"; then
   account=$(api https://backend.vvvion.space/api/mobile/v1/account)
   calls=$(api https://backend.vvvion.space/api/mobile/v1/calls)
   fresh=""
-  for path in music support notices storage projects bank shop studio voice connect/desk ai/settings apikeys grab search pet article; do fresh+="$(api "https://backend.vvvion.space/api/mobile/v1/$path") "; done
+  for path in music support notices storage projects bank shop studio voice connect/desk ai/settings apikeys grab pet article search; do fresh+="$(api "https://backend.vvvion.space/api/mobile/v1/$path") "; done
   login=$(api https://backend.vvvion.space/api/mobile/v1/login)
   if [[ "$rooms $chats $options $stories $story $wall $account $calls $fresh$login" == '401 401 401 401 401 401 401 401 401 401 401 401 401 401 401 401 401 401 401 401 401 401 401 200 200' ]]; then mobile_ok=1; echo 'VVVION_APP_CHATS_OK'; else
-    echo "Чаты приложения ответили $rooms, $chats, $options, $stories, $story, $wall, $account, $calls, музыка, поддержка, уведомления, хранилище, проекты, кошелёк, магазин, видео, голос, Connect, настройки ИИ, API, загрузчик, поиск, вион, новости: $fresh и $login вместо 401 (последние два 200). Пришли эту строку."
+    echo "Чаты приложения ответили $rooms, $chats, $options, $stories, $story, $wall, $account, $calls, музыка, поддержка, уведомления, хранилище, проекты, кошелёк, магазин, видео, голос, Connect, настройки ИИ, API, загрузчик, вион, новости, поиск: $fresh и $login вместо 401 (последние два 200). Пришли эту строку."
   fi
 else
   echo 'Сайт обновлён, но адрес приложения остался прежним. Пришли вывод выше.'
