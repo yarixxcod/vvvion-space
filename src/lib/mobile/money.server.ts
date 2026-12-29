@@ -121,7 +121,12 @@ export async function connectAct(userId: string, body: Record<string, unknown>, 
   });
 }
 export async function connectUsage(userId: string, body: Record<string, unknown>) {
-  const { source, upload, download } = body;
+  const { source, upload, download, link } = body;
   if (typeof source !== "string" || !/^[A-Za-z0-9-]{8,64}$/.test(source) || !Number.isSafeInteger(upload) || !Number.isSafeInteger(download) || Number(upload) < 0 || Number(download) < 0) return mobileError(400, "Некорректный отчёт");
+  // The phone may use a subscription of somebody else: that traffic is not this person's.
+  const token = typeof link === "string" && /^[A-Za-z0-9_-]{16,128}$/.test(link) ? link : mobileError(400, "Некорректный отчёт");
+  const { getSql } = await import("@/lib/db");
+  const own = await (await getSql())`select 1 from vpn_passes where token = ${token} and user_id = ${userId} union all select 1 from vpn_devices where token = ${token} and user_id = ${userId} and revoked_at is null limit 1`;
+  if (!own.length) return { kept: false };
   return (await import("@/lib/social/vpn")).saveAppTraffic(userId, { source, upload: Number(upload), download: Number(download) });
 }
