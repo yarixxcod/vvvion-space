@@ -4,10 +4,11 @@ set -Eeuo pipefail
 [[ $EUID == 0 && $(hostname -s) == vvvion-amd-micro && $(uname -m) == x86_64 && $# == 0 ]] ||
   { echo 'Запусти на VPS сайта от root, без аргументов.'; exit 1; }
 umask 077
-expected_release=8c57b42ec8a5af665212a48a2e76d23051fbd350
-remote=ghcr.io/yarixxcod/vvvion-web@sha256:723193a4a4a927bdef2a0ef2c127f681113e663b046dc763d8a39dda24474a37
+expected_release=5be2daf586273725d8034508f741c7d01b105321
+remote=ghcr.io/yarixxcod/vvvion-web@sha256:cfca62f30ec5a1a32682414d1eaf22d03ae5d30b30309e22bedceb66ecfea6a8
 # Releases this one was built on top of. Anything else is newer or unknown and is never overwritten.
 known=(
+  8c57b42ec8a5af665212a48a2e76d23051fbd350
   040f6954ca0ed4439255776137283bb56e46b403
   7249b7955c9f109dec1924d235de6158d0b199f8
   df5133b7d174c388df5e7294f7cd577497be9379
@@ -188,6 +189,9 @@ probe_id=$(docker run -d --name "$probe" --network none \\
     test -s migrations/0113_referral_pay.sql
     test -s migrations/0124_promo_codes.sql
     test -s migrations/0125_connect_studio_voice.sql
+    test -s migrations/0127_chat_seal.sql
+    test -s migrations/0128_second_step.sql
+    test -s migrations/0129_voice_library.sql
     d=/app/node_modules/@electric-sql/pglite/dist
     out=/app/.output/server/_libs
     mkdir -p "$out"
@@ -344,6 +348,33 @@ TIMERS_SAVE
 (cd /srv/vvvion && docker compose --env-file /dev/null -p vvvion-oracle -f compose-oracle.yml config --format json) |
   python3 -c 'import json,sys; sys.exit(json.load(sys.stdin)["services"]["web"].get("environment",{}).get("VVVION_SCHEDULER") != "1")' ||
   { echo 'Таймеры не дошли из .env до сервиса web. Сайт не переключён, пришли эту строку.'; exit 1; }
+# The key that seals messages and files. It is made once, here, and is never printed: without it sealed talks cannot be read.
+python3 - "$env_file" <<'SEAL_SAVE'
+import os, re, secrets, sys, tempfile
+from pathlib import Path
+p = Path(sys.argv[1])
+st = p.stat()
+data = p.read_bytes()
+rows = re.findall(rb"(?m)^[ \t]*(?:export[ \t]+)?VVVION_CHAT_KEY[ \t]*=([^\r\n]*)", data)
+if len(rows) > 1 or rows and not re.fullmatch(rb"[0-9a-f]{64}", rows[0].strip()):
+    sys.exit("VVVION_CHAT_KEY в .env записан не так, как ожидалось. Ничего не менял, сайт не переключён.")
+if not rows:
+    fd, name = tempfile.mkstemp(prefix=".env.seal.", dir=str(p.parent))
+    try:
+        with os.fdopen(fd, "wb") as f:
+            os.fchown(f.fileno(), st.st_uid, st.st_gid)
+            os.fchmod(f.fileno(), 0o600)
+            f.write(data + (b"\n" if data and not data.endswith(b"\n") else b"") + b"VVVION_CHAT_KEY=" + secrets.token_hex(32).encode() + b"\n")
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(name, p)
+    finally:
+        if os.path.exists(name): os.unlink(name)
+SEAL_SAVE
+(cd /srv/vvvion && docker compose --env-file /dev/null -p vvvion-oracle -f compose-oracle.yml config --format json) |
+  python3 -c 'import json,re,sys; sys.exit(not re.fullmatch("[0-9a-f]{64}", json.load(sys.stdin)["services"]["web"].get("environment",{}).get("VVVION_CHAT_KEY") or ""))' ||
+  { echo 'Ключ шифрования не дошёл из .env до сервиса web. Сайт не переключён, пришли эту строку.'; exit 1; }
+echo 'VVVION_CHAT_KEY_READY'
 bash "$f" "$sha" "$image"
 [[ $(live_ref) == "$sha" ]]
 fi
