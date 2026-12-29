@@ -38,6 +38,6 @@
 .cl-pill > button:last-child { display: grid; flex: none; place-items: center; inline-size: 2.25rem; block-size: 2.25rem; border-radius: 50%; background: #e5484d; }
 .cl-pill svg { inline-size: 1rem; }
 @media (prefers-reduced-motion: reduce) { .cl, .cl-face::before, .cl-face::after { animation: none !important; } }
-.cl-signs { position: relative; z-index: 2; align-self: center; display: grid; justify-items: center; gap: .35rem; max-inline-size: 19rem; min-block-size: 2.75rem; padding: .45rem .9rem; border-radius: 1.4rem; background: rgb(255 255 255 / .12); color: #fff; backdrop-filter: blur(14px); }
+.cl-signs { position: absolute; z-index: 2; inset-block-start: calc(max(.85rem, env(safe-area-inset-top)) + 3.9rem); inset-inline: 0; inline-size: fit-content; margin-inline: auto; display: grid; justify-items: center; gap: .35rem; max-inline-size: 19rem; min-block-size: 2.75rem; padding: .45rem .9rem; border-radius: 1.4rem; background: rgb(255 255 255 / .12); color: #fff; backdrop-filter: blur(14px); }
 .cl-signs > span { display: flex; gap: .55rem; font-size: 1.35rem; line-height: 1.4; }
 .cl-signs > small { font-size: .8125rem; line-height: 1.4; text-align: center; opacity: .85; }
