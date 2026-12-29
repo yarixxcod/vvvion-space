@@ -23,7 +23,7 @@ insert into calendar_reminder_queue (id, user_id, event_id, occurrence_at, fire_
 update scheduled_jobs set started_at = now() - interval '2 days';
 SQL
 for n in {1..75}; do
-  [[ $(sql -c "select count(*) from scheduled_jobs where finished_at is not null and started_at > now() - interval '10 minutes'") == 5 ]] && break
+  [[ $(sql -c "select count(*) from scheduled_jobs where finished_at is not null and started_at > now() - interval '10 minutes'") == 6 ]] && break
   (( n < 75 )) || fail "jobs did not run: $(sql -c 'select name, finished_at from scheduled_jobs' | tr '\n' ' ')"
   sleep 2
 done
