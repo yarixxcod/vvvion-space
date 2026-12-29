@@ -70,18 +70,21 @@ function personId(value: unknown): string {
   return id;
 }
 
-function rejectAmount(status: number, message: string): never {
-  try {
-    setResponseStatus(status);
-  } catch {
-    /* the message still rejects the request */
-  }
-  throw new Error(message);
+const refusals = new WeakSet<Error>();
+function rejectAmount(message: string): never {
+  const refusal = new Error(message);
+  refusals.add(refusal);
+  throw refusal;
 }
+/** For the page: a refusal is the mistake of the request and not of the server. The app sets its own status. */
+const asked = <T>(work: Promise<T>) => work.catch((error: unknown) => {
+  if (error instanceof Error && refusals.has(error)) try { setResponseStatus(400); } catch { /* the message still rejects the request */ }
+  throw error;
+});
 
 function amountOf(value: unknown): number {
   const n = wholeVubles(value);
-  if (n == null) rejectAmount(400, "Сумма от 1 до 100 000 вублей");
+  if (n == null) rejectAmount("Сумма от 1 до 100 000 вублей");
   return n;
 }
 
@@ -417,7 +420,7 @@ export const transferWoobli = createServerFn({ method: "POST" })
     const raw = input as { toId?: unknown; amount?: unknown; note?: unknown };
     return { toId: personId(raw.toId), amount: amountOf(raw.amount), note: noteOf(raw.note) };
   })
-  .handler(({ context, data }) => sendVubli(context.userId, data));
+  .handler(({ context, data }) => asked(sendVubli(context.userId, data)));
 export async function sendVubli(userId: string, data: { toId: string; amount: number; note: string }): Promise<BankSnapshot> {
   await assertActive(userId);
   if (data.toId === userId) throw new Error("Себе перевести нельзя");
@@ -430,7 +433,7 @@ export async function sendVubli(userId: string, data: { toId: string; amount: nu
   const done = await withTransaction(async (sql) => {
   // The row is taken first, so a debt opened at the same moment is seen too.
   const free = await freeToSend(sql, userId);
-  if (free.balance >= data.amount && free.free < data.amount) rejectAmount(400, DEBT_STAYS);
+  if (free.balance >= data.amount && free.free < data.amount) rejectAmount(DEBT_STAYS);
   return sql<{ id: string }>`
     with debit as (
       update wallets
@@ -450,7 +453,7 @@ export async function sendVubli(userId: string, data: { toId: string; amount: nu
     returning id
   `;
   });
-  if (!done.length) rejectAmount(400, "Не хватает вублей");
+  if (!done.length) rejectAmount("Не хватает вублей");
   const from = userId;
   void import("@/lib/social/push.server")
     .then(async (mod) => {
@@ -564,7 +567,7 @@ async function collectDueLoan(userId: string): Promise<void> {
 export const takeLoan = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: unknown) => loanAmount(input && typeof input === "object" ? (input as { amount?: unknown }).amount : input))
-  .handler(({ context, data }) => borrowVubli(context.userId, data));
+  .handler(({ context, data }) => asked(borrowVubli(context.userId, data)));
 export async function borrowVubli(userId: string, data: number): Promise<BankSnapshot> {
   await assertActive(userId);
   await ensureWallet(userId);
@@ -606,7 +609,7 @@ export const repayLoan = createServerFn({ method: "POST" })
     const raw = input && typeof input === "object" ? (input as { amount?: unknown; full?: unknown }).amount : input;
     return amountOf(raw);
   })
-  .handler(({ context, data }) => repayVubli(context.userId, data));
+  .handler(({ context, data }) => asked(repayVubli(context.userId, data)));
 export async function repayVubli(userId: string, data: number): Promise<BankSnapshot> {
   await assertActive(userId);
   await ensureWallet(userId);
@@ -619,7 +622,7 @@ export async function repayVubli(userId: string, data: number): Promise<BankSnap
   const loan = open[0];
   if (!loan) throw new Error("Долга нет");
   const left = Number(loan.left_amount);
-  if (data > left) rejectAmount(400, "Сумма больше остатка");
+  if (data > left) rejectAmount("Сумма больше остатка");
   const pay = data;
   const moveId = `repay-${crypto.randomUUID()}`;
   const done = await sql<{ id: string }>`
@@ -642,13 +645,13 @@ export async function repayVubli(userId: string, data: number): Promise<BankSnap
     where exists (select 1 from loan)
     returning id
   `;
-  if (!done.length) rejectAmount(400, "Не хватает вублей для этого возврата");
+  if (!done.length) rejectAmount("Не хватает вублей для этого возврата");
   return readBank(userId);
 }
 
 export const settleLoan = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .handler(({ context }) => settleVubli(context.userId));
+  .handler(({ context }) => asked(settleVubli(context.userId)));
 export async function settleVubli(userId: string): Promise<BankSnapshot> {
   await assertActive(userId);
   await ensureWallet(userId);
