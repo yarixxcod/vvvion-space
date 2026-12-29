@@ -57,7 +57,7 @@ async function fixture(t) {
           : id.includes("/reasoning")
           ? reasoning
           : id.includes("/access")
-            ? { assertAdmin: async () => {} }
+            ? { assertAdmin: async () => {}, lockSecret: (text) => text }
             : {},
   );
   const measured = load("src/lib/ai/provider-usage.server.ts", (id) =>

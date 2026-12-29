@@ -68,10 +68,11 @@ export function ApiService({ onBack }: { onBack: () => void }) {
   }
 
   async function revoke(id: string) {
-    if (!window.confirm(tx({ ru: "Отозвать этот ключ? Его нельзя будет вернуть.", en: "Revoke this key? This cannot be undone.", kk: "Осы кілтті қайтарып алу? Қайтару мүмкін емес." }))) return;
+    if (!window.confirm(tx({ ru: "Отозвать этот ключ? Он сразу перестанет работать и исчезнет из списка.", en: "Revoke this key? This cannot be undone.", kk: "Осы кілтті қайтарып алу? Қайтару мүмкін емес." }))) return;
     setBusy(true);
     try {
       await revokeApiKey({ data: { id } });
+      setDesk((now) => now && { ...now, keys: now.keys.filter((key) => key.id !== id) });
       load();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : tx({ ru: "Не отозван", en: "Not revoked", kk: "Қайтарылмады" }));
@@ -187,16 +188,12 @@ export function ApiService({ onBack }: { onBack: () => void }) {
                       <p className="text-sm font-medium">{key.name}</p>
                       <p className="mt-1 break-all font-mono text-xs text-muted">{key.prefix}…{key.last4}</p>
                     </div>
-                    {!key.revoked ? (
                       <button type="button" disabled={busy} className="press min-h-11 shrink-0 rounded-xl border border-line px-3 text-xs" onClick={() => void revoke(key.id)}>
                         {tx({ ru: "Отозвать", en: "Revoke", kk: "Қайтарып алу" })}
                       </button>
-                    ) : null}
                   </div>
                   <p className="mt-2 text-xs text-muted">
-                    {key.revoked
-                      ? tx({ ru: "Отозван", en: "Revoked", kk: "Қайтарылған" })
-                      : !desk.premium
+                    {!desk.premium
                         ? tx({ ru: "Приостановлен, продлите Premium", en: "Paused until Premium is renewed", kk: "Тоқтатылған, Premium-ді ұзартыңыз" })
                         : tx({ ru: "Активен", en: "Active", kk: "Белсенді" })}
                     {" · "}

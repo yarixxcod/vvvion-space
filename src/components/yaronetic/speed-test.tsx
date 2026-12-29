@@ -55,15 +55,17 @@ export function SpeedTest({ onBack }: { onBack: () => void }) {
   const stop = () => { abort.current?.abort(); abort.current = null; setLive(null); setPhase(null); };
   const mbit = tx({ ru: "Мбит/с", en: "Mbps", kk: "Мбит/с" }), ms = tx({ ru: "мс", en: "ms", kk: "мс" });
   const label = phase === "ping" ? tx({ ru: "Проверяем задержку", en: "Measuring latency", kk: "Кідірісті өлшеу" })
-    : phase === "download" ? tx({ ru: "Измеряем загрузку", en: "Measuring download", kk: "Жүктеуді өлшеу" })
-      : phase === "upload" ? tx({ ru: "Измеряем отдачу", en: "Measuring upload", kk: "Жіберуді өлшеу" })
+    : phase === "download" ? tx({ ru: "Шаг 1 из 2: измеряем скачивание", en: "Measuring download", kk: "Жүктеуді өлшеу" })
+      : phase === "upload" ? tx({ ru: "Шаг 2 из 2: измеряем отправку", en: "Measuring upload", kk: "Жіберуді өлшеу" })
         : phase === "done" ? tx({ ru: "Готово", en: "Done", kk: "Дайын" }) : tx({ ru: "Проверьте своё соединение", en: "Check your connection", kk: "Байланысты тексеріңіз" });
   const current = phase === "ping" ? result.ping : phase === "done" ? result.download : live ?? result.download;
   const facts = [
-    { icon: ArrowDown, title: tx({ ru: "Загрузка", en: "Download", kk: "Жүктеу" }), value: result.download, unit: mbit },
-    { icon: ArrowUp, title: tx({ ru: "Отдача", en: "Upload", kk: "Жіберу" }), value: result.upload, unit: mbit },
     { icon: Radio, title: tx({ ru: "Задержка", en: "Latency", kk: "Кідіріс" }), value: result.ping, unit: ms },
     { icon: Gauge, title: tx({ ru: "Под нагрузкой", en: "Under load", kk: "Жүктеме кезінде" }), value: result.loaded, unit: ms },
+  ];
+  const ways = [
+    { id: "download", icon: ArrowDown, title: tx({ ru: "Скачивание", en: "Download", kk: "Жүктеу" }), value: phase === "download" ? live : result.download, color: "var(--accent)" },
+    { id: "upload", icon: ArrowUp, title: tx({ ru: "Отправка", en: "Upload", kk: "Жіберу" }), value: phase === "upload" ? live : result.upload, color: "var(--ok)" },
   ];
   const uses: { id: SpeedUse; icon: typeof Tv; name: string }[] = [
     { id: "hd", icon: Video, name: tx({ ru: "Видео HD", en: "HD video", kk: "HD бейне" }) },
@@ -104,6 +106,11 @@ export function SpeedTest({ onBack }: { onBack: () => void }) {
               </div>
             </div>
             <p className="text-sm" role="status" aria-live="polite">{label}</p>
+            <dl className="mt-4 grid grid-cols-2 gap-2 text-left">{ways.map(({ id, icon: Mark, title, value, color }) => (
+              <div key={id} className="rounded-2xl border p-3.5 transition-colors" style={{ borderColor: phase === id ? color : "var(--line)", background: "var(--elev)" }}>
+                <dt className="flex items-center gap-1.5 text-sm text-muted"><Mark className="size-4" style={{ color }} />{title}</dt>
+                <dd className="mt-1 text-3xl font-semibold tabular-nums">{show(value)}<span className="ml-1 text-sm font-normal text-muted">{mbit}</span></dd>
+              </div>))}</dl>
             <div className="mt-3 h-16" aria-hidden="true">
               {line.length > 1 ? (
                 <svg viewBox="0 0 300 60" preserveAspectRatio="none" className="size-full">
