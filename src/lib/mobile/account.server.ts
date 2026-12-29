@@ -11,11 +11,16 @@ export async function accountRead(actor: MobileActor, request: Request) {
       import("@/lib/social/person-card"), import("@/lib/social/profile-facts"), import("@/lib/mail/codes.server"), import("@/lib/social/achievements"),
       import("@/lib/social/gifts"), import("@/lib/social/telegram.server"), import("@/lib/social/push.server"), import("@/lib/social/premium"), import("@/lib/auth/sessions.server"), mobileSession(request),
     ]);
-    const [person, about, mail, achievements, inbox, bot, notices, plus, devices] = await Promise.all([
+    const sql = await getSql();
+    const [person, about, mail, achievements, inbox, bot, notices, plus, devices, counts] = await Promise.all([
       cards.publicPersonOf(actor.id, actor.id), quiet(facts.readFacts(actor.id)), quiet(codes.readMailStatus(actor.id)), quiet(awards.achievementsOf(actor.id)),
       quiet(gifts.giftsOf(actor.id)), quiet(telegram.readLink(actor.id)), quiet(push.getPushSettings(actor.id)), quiet(premium.readPremium(actor.id)), quiet(sessions.readOwnSessions(actor.id, me?.session.token ?? "")),
+      quiet(sql<{ posts: number; friends: number; roles: number }>`select
+        (select count(*) from posts where user_id = ${actor.id} and parent_id is null and hidden_at is null)::int as posts,
+        (select count(*) from friend_links where status = 'accepted' and (from_id = ${actor.id} or to_id = ${actor.id}))::int as friends,
+        (select count(*) from owned_personas where user_id = ${actor.id})::int as roles`),
     ]);
-    return { person, facts: about, mail, achievements, gifts: inbox, telegram: bot, push: notices, premium: plus, sessions: devices };
+    return { person, facts: about, mail, achievements, gifts: inbox, telegram: bot, push: notices, premium: plus, sessions: devices, counts: counts?.[0] ?? null };
   });
 }
 

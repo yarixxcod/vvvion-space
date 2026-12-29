@@ -43,7 +43,7 @@ export function validateVoiceInput(value: unknown) {
     (provider === "fish" && !transcript.trim())
   )
     return null;
-  return { text: text.trim(), transcript: transcript.trim(), reference, consent: true, provider };
+  return { text: text.trim(), transcript: transcript.trim(), reference, consent: true, provider: provider as "qwen" | "fish" | "qwen-cloud" | "elevenlabs" };
 }
 
 export function canonicalFishWav(bytes: Uint8Array) {

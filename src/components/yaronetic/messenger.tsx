@@ -471,7 +471,7 @@ function MessengerSession({ owner, account, openRoom, onThreadOpen }: { owner: s
                 {filter === "ai" ? null : <section aria-label={tx({ ru: "Недавние", en: "Recent", kk: "Соңғылары" })}>
                 {needle ? null : <h2 className="ms-part">{tx({ ru: "Недавние", en: "Recent", kk: "Соңғылары" })}</h2>}
                 <ul className="ms-card">
-                {filter !== "ai" && (!needle || savedLabel.toLowerCase().includes(needle) || saved?.preview.toLowerCase().includes(needle)) ? <li>
+                {!needle || savedLabel.toLowerCase().includes(needle) || saved?.preview.toLowerCase().includes(needle) ? <li>
                   <button type="button" aria-current={saved && roomId === saved.id ? "true" : undefined} className="press ms-row" onClick={() => void openSaved()}>
                     <span className="ms-face"><span className="ms-badge" data-kind="saved"><Bookmark aria-hidden /></span></span>
                     <span className="min-w-0 flex-1"><span className="ms-line"><span className="ms-name">{savedLabel}</span>{saved ? <time className="ms-when" dateTime={saved.at}>{threadDate(saved.at, lang, "list")}</time> : null}</span>
