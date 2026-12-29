@@ -26,6 +26,7 @@ import { MailAccount } from "@/components/yaronetic/mail-account";
 import { HumanCheck } from "@/components/yaronetic/human-check";
 import { forgetLocalChats } from "@/lib/ai/db";
 import { changeAccountPassword } from "@/lib/mail/codes";
+import { SecondStepCard } from "@/components/yaronetic/second-step";
 import { listOwnSessions, revokeEverySession, revokeOwnSession, type OwnSession } from "@/lib/auth/sessions";
 import { getPremium, type PremiumState } from "@/lib/social/premium";
 import { getBank } from "@/lib/social/bank";
@@ -541,6 +542,7 @@ function ProfileSheet({
             )}
           </form>
 
+          <SecondStepCard />
           <SessionsCard />
 
           <form className="mt-4 space-y-2 rounded-3xl border border-danger/30 bg-elev p-4" onSubmit={(event) => void removeAccount(event)}>

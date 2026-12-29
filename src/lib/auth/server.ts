@@ -41,6 +41,7 @@ import { guardPoolErrors, pgOptions } from "../../../scripts/pg-config.mjs";
 import { getSql } from "@/lib/db";
 import { emailAndPasswordEnabled } from "./email-password";
 import { sessionEpoch } from "@/lib/security/epoch.server";
+import { vvvionSecondStep } from "./second-step-plugin.server";
 import { vvvionGuard } from "./guard.server";
 import { googleConfig, vvvionGoogle } from "./google-oidc.server";
 import { desktopQrLogin } from "./desktop-qr.server";
@@ -350,6 +351,7 @@ export const auth = betterAuth({
   plugins: [
     gateIdentitySessions(),
     vvvionGuard(),
+    vvvionSecondStep(),
 
     // One genericOAuth provider per upstream (when auth is on), all federating
     // to the broker with the SAME client and differing only by the `idp` hint.

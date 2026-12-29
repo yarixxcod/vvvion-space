@@ -20,10 +20,11 @@ export async function accountRead(actor: MobileActor, request: Request) {
         (select count(*) from friend_links where status = 'accepted' and (from_id = ${actor.id} or to_id = ${actor.id}))::int as friends,
         0 as roles`),
     ]);
+    const second = await quiet(import("@/lib/auth/second-step.server").then((mod) => mod.readSecond(actor.id)));
     // Every character the person may turn on: bought, free for all and opened by Premium.
     const roles = await quiet((await import("@/lib/social/personas")).personaShopOf(actor.id));
     if (counts?.[0] && roles) counts[0].roles = roles.items.filter((item) => item.owned || item.viaPremium).length;
-    return { person, facts: about, mail, achievements, gifts: inbox, telegram: bot, push: notices, premium: plus, sessions: devices, counts: counts?.[0] ?? null };
+    return { person, facts: about, mail, achievements, gifts: inbox, telegram: bot, push: notices, premium: plus, sessions: devices, counts: counts?.[0] ?? null, second };
   });
 }
 
@@ -58,6 +59,10 @@ export async function accountAct(actor: MobileActor, body: Record<string, unknow
       case "mail-change": guard(); await codes.requestEmailChange(id, words(body.email, 200), secret(body.password)); return done;
       case "mail-change-confirm": guard(); return codes.confirmEmailChange(id, words(body.code, 12));
       case "password": guard(); await codes.changeOwnPassword(id, secret(body.current), secret(body.next)); return done;
+      case "second": {
+        const { secondAct, secondInput } = await import("@/lib/auth/second-step");
+        return secondAct(id, secondInput({ ...body, action: body.step }));
+      }
       case "session-drop": {
         const { dropOwnSession } = await import("@/lib/auth/sessions.server");
         if (typeof body.id !== "string" || !body.id || body.id.length > 128) mobileError(404, "Вход не найден");

@@ -21,4 +21,6 @@ export async function dropAllSessions(userId: string): Promise<void> {
     on conflict (user_id) do update set epoch = session_epoch.epoch + 1
   `;
   await sql`delete from session where "userId" = ${userId}`;
+  // A device that skips the second step loses this right together with its sign-in.
+  await sql`delete from second_trust where user_id = ${userId}`.catch(() => undefined);
 }

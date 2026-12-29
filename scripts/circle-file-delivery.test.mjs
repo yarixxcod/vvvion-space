@@ -5,6 +5,8 @@ delete process.env.DATABASE_URL;
 process.env.PGLITE_DATA_DIR = "memory";
 process.env.VITE_AUTH_ENABLED = "true";
 process.env.BETTER_AUTH_URL = "http://localhost:8080";
+// Everything below goes through the seal: the bytes come out the same, the database holds none of them.
+process.env.VVVION_CHAT_KEY = "5e".repeat(32);
 
 const vite = await createServer({ server: { middlewareMode: true, hmr: false }, appType: "custom" });
 try {
@@ -37,6 +39,8 @@ try {
   assert.equal((await sql`select id from room_messages where room_id = ${roomId}`).length,1);
   assert.equal((await sql`select id from room_files where room_id = ${roomId}`).length,1);
 
+  assert.ok((await sql`select data from file_chunks where id = ${id}`).every((row) => row.data.startsWith("vvs1.")));
+  assert.ok((await sql`select body from room_messages where room_id = ${roomId}`)[0].body.startsWith("vvs1."));
   const url = base + "/" + id;
   assert.equal((await readCircleFile(new Request(url),id)).status,401);
   assert.equal((await readCircleFile(new Request(url,{headers:otherHeaders}),id)).status,403);

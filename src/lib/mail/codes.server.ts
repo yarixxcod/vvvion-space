@@ -144,7 +144,7 @@ async function takeCode(email: string, purpose: MailPurpose, code: string, userI
   return row;
 }
 
-async function assertPassword(userId: string, password: string) {
+export async function assertPassword(userId: string, password: string) {
   const sql = await getSql();
   const rows = await sql<{ password: string | null }>`
     select password from account
@@ -321,6 +321,33 @@ export async function takeActionCode(userId: string, scope: string, rawCode: str
   const user = await userById(userId);
   if (!user?.email) throw new Error("У аккаунта нет почты.");
   await takeCode(user.email.trim().toLowerCase(), "backup", code, userId, `:${scope}`);
+}
+
+/** The second step of signing in. */
+export async function sendSecondCode(userId: string) {
+  const user = await userById(userId);
+  if (!user?.verified) throw new Error("Сначала подтвердите почту");
+  await issue({ email: user.email.trim().toLowerCase(), userId, purpose: "second", perHour: 10 });
+}
+export async function takeSecondCode(userId: string, rawCode: string) {
+  const user = await userById(userId);
+  if (!user) throw new Error("Аккаунт не найден.");
+  await takeCode(user.email.trim().toLowerCase(), "second", normalizeCode(rawCode), userId);
+}
+/** Signing in without a password. An address without an account gets the same answer and no letter. */
+export async function sendLoginCode(rawEmail: string) {
+  const email = normalizeEmail(rawEmail);
+  const user = await findUser(email);
+  if (user) await issue({ email, userId: user.id, purpose: "login" });
+}
+export async function takeLoginCode(rawEmail: string, rawCode: string): Promise<string> {
+  const email = normalizeEmail(rawEmail), code = normalizeCode(rawCode);
+  const user = await findUser(email);
+  if (!user) throw new Error("Код не найден или уже истёк. Запросите новый.");
+  await takeCode(email, "login", code, user.id);
+  // The code came to this mailbox, so it is theirs.
+  if (!user.verified) { const sql = await getSql(); await sql`update "user" set "emailVerified" = true, "updatedAt" = now() where id = ${user.id}`; }
+  return user.id;
 }
 
 export async function openPremium(userId: string) {

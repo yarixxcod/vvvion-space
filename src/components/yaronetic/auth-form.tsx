@@ -10,6 +10,7 @@ import { LegalDialog } from "@/components/yaronetic/legal-document";
 import { listPublicLegal, type LegalCopy } from "@/lib/legal/documents";
 import { GoogleEntry } from "@/components/yaronetic/google-entry";
 import { useGoogleEntry } from "@/lib/auth/use-google-oidc";
+import { SecondStepForm, ticketIn, type Ticket } from "@/components/yaronetic/second-step";
 import { HumanCheck } from "@/components/yaronetic/human-check";
 import { confirmMailCode, confirmPasswordCode, requestPasswordCode, sendConfirmCode } from "@/lib/mail/codes";
 
@@ -75,6 +76,8 @@ export function AuthForm({
   const [documentOpen, setDocumentOpen] = useState<"privacy" | "terms" | null>(null);
   const [mode, setMode] = useState<"up" | "in" | "reset">(start);
   const [step, setStep] = useState<"ask" | "code">("ask");
+  const [held, setHeld] = useState<Ticket | null>(null);
+  const [mailIn, setMailIn] = useState<"no" | "ask" | "code">("no");
   const [verifyEmail, setVerifyEmail] = useState(false);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -170,17 +173,19 @@ export function AuthForm({
         return;
       } else {
         let kept: Promise<void> = Promise.resolve();
-        const { error } = await authClient.signIn.email({
+        const { data, error } = await authClient.signIn.email({
           email: login,
           password,
           fetchOptions: {
             headers: { "x-captcha": proof },
             onSuccess: (ctx) => {
-              kept = keepSession(ctx.response);
+              if (ctx.response.headers.get("set-auth-token")) kept = keepSession(ctx.response);
             },
           },
         });
         if (error) throw new Error(explain(error));
+        const wait = ticketIn(data);
+        if (wait) { setHeld(wait); setPassword(""); setProof(""); setResetKey((value) => value + 1); return; }
         await kept;
         toast.success(txNow({ ru: "Вы вошли в аккаунт.", en: "Signed in successfully.", kk: "Аккаунтқа кірдіңіз." }));
         await enter();
@@ -192,6 +197,31 @@ export function AuthForm({
     } finally {
       setBusy(false);
     }
+  }
+
+  async function passed(response: Response) {
+    await keepSession(response);
+    toast.success(txNow({ ru: "Вы вошли в аккаунт.", en: "Signed in successfully.", kk: "Аккаунтқа кірдіңіз." }));
+    await enter();
+  }
+  /** Signing in without a password: a letter with a code, then the code. */
+  async function mailEnter(event: FormEvent) {
+    event.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    try {
+      const body = { email: email.trim().toLowerCase(), ...(mailIn === "code" ? { code } : {}) };
+      const response = await fetch(`/api/auth/mail-in/${mailIn === "code" ? "finish" : "start"}`, { method: "POST", credentials: "include", headers: { "content-type": "application/json", ...(proof ? { "x-captcha": proof } : {}) }, body: JSON.stringify(body) });
+      const answer = await response.clone().json().catch(() => null) as { message?: string } | null;
+      if (!response.ok) throw new Error(explain({ message: answer?.message, status: response.status === 401 ? 400 : response.status }));
+      if (mailIn === "ask") { setMailIn("code"); setCode(""); return; }
+      const wait = ticketIn(answer);
+      if (wait) { setHeld(wait); setMailIn("no"); return; }
+      await passed(response);
+    } catch (err) {
+      setProof(""); setResetKey((value) => value + 1);
+      toast.error(err instanceof Error ? err.message : txNow({ ru: "Не удалось войти", en: "Could not sign in", kk: "Кіру болмады" }));
+    } finally { setBusy(false); }
   }
 
   async function verifyCode(event: FormEvent) {
@@ -238,6 +268,26 @@ export function AuthForm({
           <button type="submit" disabled={busy || code.length !== 6} className="press h-11 rounded-2xl bg-accent text-sm font-medium text-accent-fg disabled:opacity-40">{busy ? "Проверяем…" : "Подтвердить и продолжить"}</button>
         </form>
         <button type="button" disabled={busy} className="press h-10 text-sm text-muted disabled:opacity-40" onClick={() => void resendVerification()}>Отправить код ещё раз</button>
+      </div>
+    );
+  }
+
+  if (held) return <SecondStepForm held={held} onPassed={passed} onBack={() => setHeld(null)} />;
+  if (mailIn !== "no") {
+    return (
+      <div className="flex flex-col gap-4">
+        <div>
+          <h2 className="text-3xl font-semibold tracking-tight">{txNow({ ru: "Вход по коду", en: "Sign in with a code", kk: "Кодпен кіру" })}</h2>
+          <p className="mt-2 text-sm text-muted">{mailIn === "ask" ? txNow({ ru: "Пришлём код на почту аккаунта, пароль не нужен.", en: "We will email a code, no password needed.", kk: "Поштаға код жібереміз, құпия сөз керек емес." }) : txNow({ ru: "Если такой аккаунт есть, код уже в письме. Он действует 15 минут.", en: "If the account exists, the code is in the email. It lasts 15 minutes.", kk: "Аккаунт бар болса, код хатта. Ол 15 минут жарамды." })}</p>
+        </div>
+        <form className="flex flex-col gap-2" onSubmit={(event) => void mailEnter(event)}>
+          {mailIn === "ask" ? <>
+            <label className="flex flex-col gap-1 text-xs text-faint">{ui(lang, "login")}<input className="field" type="email" value={email} autoComplete="username" placeholder="name@mail.com" onChange={(event) => setEmail(event.target.value)} /></label>
+            <HumanCheck resetKey={resetKey} onPayload={setProof} />
+          </> : <label className="flex flex-col gap-1 text-xs text-faint">{ui(lang, "codeFromMail")}<input className="field font-mono tracking-[0.2em]" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={(event) => setCode(event.target.value.replace(/\D/g, "").slice(0, 6))} /></label>}
+          <button type="submit" disabled={busy || (mailIn === "ask" ? !proof || !email.includes("@") : code.length !== 6)} className="press mt-1 h-11 rounded-2xl bg-accent text-sm font-medium text-accent-fg disabled:opacity-40">{busy ? ui(lang, "wait") : mailIn === "ask" ? ui(lang, "sendCode") : ui(lang, "enter")}</button>
+        </form>
+        <button type="button" className="press h-11 text-sm text-muted" onClick={() => { setMailIn("no"); setCode(""); }}>{ui(lang, "backToSignIn")}</button>
       </div>
     );
   }
@@ -457,6 +507,7 @@ export function AuthForm({
           {ui(lang, "forgot")}
         </button>
       ) : null}
+      {mode === "in" ? <button type="button" className="press -mt-2 h-11 text-sm text-muted" onClick={() => { setMailIn("ask"); setCode(""); }}>{txNow({ ru: "Войти по коду из письма", en: "Sign in with an email code", kk: "Хаттағы кодпен кіру" })}</button> : null}
     </div>
   );
 }
