@@ -6,7 +6,8 @@ import { ENGINE_NAMES, type VoiceEngine } from "@/lib/voice-engines";
 const HELP: Record<VoiceEngine, { note: string; key: string; model?: string; base?: string; workspace?: boolean; voices?: boolean }> = {
   elevenlabs: { note: "Готовые голоса из вашей библиотеки и голос по образцу. Голос по образцу создаётся на один запрос и сразу удаляется.", key: "Ключ ElevenLabs", model: "eleven_multilingual_v2" },
   openai: { note: "Готовые голоса любого сервиса с адресом /audio/speech.", key: "Ключ", model: "gpt-4o-mini-tts", base: "https://api.openai.com/v1", voices: true },
-  fish: { note: "Голос по образцу. Включайте, только если Fish Audio разрешил вам предлагать его на своём сайте.", key: "Ключ Fish Audio" },
+  siliconflow: { note: "Голос по образцу без сохранения на стороне сервиса. Ключ берётся на siliconflow.com, платите там же по расходу.", key: "Ключ SiliconFlow", model: "FunAudioLLM/CosyVoice2-0.5B", base: "https://api.siliconflow.com/v1" },
+  fish: { note: "Голос по образцу. У Fish Audio есть бесплатная модель s3-pro-free: нужен только ключ с fish.audio. Включайте, только если Fish Audio разрешил вам предлагать его на своём сайте.", key: "Ключ Fish Audio" },
   "qwen-cloud": { note: "Голос по образцу в облаке Alibaba, Сингапур.", key: "Ключ Alibaba Model Studio", workspace: true },
   qwen: { note: "Голос по образцу на своём сервере с видеокартой.", key: "Токен сервера, от 32 знаков", base: "https://ваш-сервер.example/" },
 };

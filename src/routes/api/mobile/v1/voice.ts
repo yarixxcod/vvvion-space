@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { reader } from "@/lib/mobile/circle.server";
 import { mobileErrorReply, mobileGet, mobileMutationAllowed } from "@/lib/mobile/http.server";
 
-const read = ({ request }: { request: Request }) => mobileGet(request, "personal", async () => (await import("@/lib/voice-studio.server")).voiceState(), { timeoutMs: 12_000 });
+const read = ({ request }: { request: Request }) => mobileGet(request, "personal", async (actor) => (await import("@/lib/voice-studio.server")).voiceState(actor!.id), { timeoutMs: 12_000 });
 
 /** The sound itself is the answer, so nothing of it is kept for a repeated request. */
 async function make({ request }: { request: Request }) {

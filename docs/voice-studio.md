@@ -1,6 +1,12 @@
 # VVVion Voice Studio
 
-`/?place=services&svc=voice` — a free one-shot voice synthesis service for registered accounts (no Premium check). Supports Fish Audio and Qwen3-TTS 0.6B Base (Apache-2.0, Russian included). No provider secrets in the browser, no public models, persistent voice IDs or reference libraries. Reference WAV/MP3/OGG 3–30 s, up to 4 MiB; max 500 text characters. Optional transcript improves similarity. Generated OGG/Opus is labeled synthetic in the interface (the local worker also writes AI-generated file metadata). Consent is required on client and server; users must use their own voice or an explicitly authorized speaker and may not deceive or impersonate. Do not enable before publishing applicable processing/acceptable use disclosures.
+`/?place=services&svc=voice`, free for registered accounts. The server does every conversion with ffmpeg: a sample may be any audio or video up to 12 MB, it becomes 24 kHz mono, 3 to 30 seconds.
+
+What it can do: speak a text (up to 3 000 characters), copy a voice by a sample (up to 2 000), keep up to 12 voices per person (`voice_samples`, sealed with `VVVION_CHAT_KEY`), a dialogue of several voices, and through ElevenLabs change the voice of a recording, make sounds, clean a recording and invent a voice by its description. Engines that copy a voice: ElevenLabs, Fish Audio, SiliconFlow (`references` inside the request, nothing is stored there by us), Qwen cloud and the own Qwen worker. Keys are set in the admin panel, Voice Studio. Consent is required by the page and by the server.
+
+Code: `src/lib/voice-studio.server.ts` (entrance), `voice-tools.server.ts` (functions), `voice-library.server.ts` (kept voices), `voice-sound.server.ts` (ffmpeg), `voice-engines.server.ts` (engines). Tests: `scripts/voice-tools.test.mjs`.
+
+The mobile `POST /api/mobile/v1/voice` takes the same bodies: no `mode` for a copy by a sample, or `mode`: `speak`, `sample-add`, `sample-name`, `sample-drop`, `sample`, `talk`, `change`, `sound`, `clean`, `design`.
 
 Fish Audio offers `s3-pro-free` for testing/development, but its [terms for hosted voice-cloning apps](https://fish.audio/text-to-speech-api/) require separate authorization even if the service is free to users. The Fish option is disabled until you obtain permission to offer it and confirm free-tier eligibility. No fallback to paid models. Get a key from [Fish developer settings](https://fish.audio/app/developers/), and only after the hosted-use approval set:
 

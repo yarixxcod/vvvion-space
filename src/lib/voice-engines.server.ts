@@ -1,5 +1,5 @@
 import { getSql } from "@/lib/db";
-import { OPENAI_VOICES, type ReadyVoice, type SpeakInput, type VoiceEngine } from "./voice-engines";
+import { OPENAI_VOICES, type ReadyVoice, type SpeakInput, type VoiceEngine, type VoiceTone } from "./voice-engines";
 import { MAX_RESULT_BYTES } from "./voice-studio";
 
 type Row = { id: VoiceEngine; enabled: boolean; api_key: string; base_url: string; workspace: string; model: string; voices: string };
@@ -59,10 +59,12 @@ export async function readyVoices(): Promise<ReadyVoice[]> {
   ];
 }
 
-const eleven = (config: EngineConfig, path: string, init: RequestInit) => fetch(ELEVEN + path, { ...init, redirect: "error", headers: { ...(init.headers as Record<string, string> | undefined), "xi-api-key": config.key } });
-const elevenSay = (config: EngineConfig, voice: string, text: string, speed: number, signal: AbortSignal) => eleven(config, `/text-to-speech/${encodeURIComponent(voice)}?output_format=mp3_44100_128`, {
+export const eleven = (config: EngineConfig, path: string, init: RequestInit) => fetch(ELEVEN + path, { ...init, redirect: "error", headers: { ...(init.headers as Record<string, string> | undefined), "xi-api-key": config.key } });
+type Manner = { speed: number; tone?: VoiceTone; lang?: string };
+export const elevenSay = (config: EngineConfig, voice: string, text: string, how: Manner, signal: AbortSignal) => eleven(config, `/text-to-speech/${encodeURIComponent(voice)}?output_format=mp3_44100_128`, {
   method: "POST", headers: { "content-type": "application/json" }, signal,
-  body: JSON.stringify({ text, model_id: config.model || "eleven_multilingual_v2", ...(speed === 1 ? {} : { voice_settings: { speed } }) }),
+  body: JSON.stringify({ text, model_id: config.model || "eleven_multilingual_v2", ...(how.lang && !/multilingual_v2/.test(config.model || "eleven_multilingual_v2") ? { language_code: how.lang } : {}),
+    ...(how.speed === 1 && !how.tone ? {} : { voice_settings: { ...(how.speed === 1 ? {} : { speed: how.speed }), ...(how.tone ? { stability: how.tone.stability, similarity_boost: how.tone.similarity, style: how.tone.style } : {}) } }) }),
 });
 
 /** Text with a ready voice. */
@@ -70,7 +72,7 @@ export async function speakReady(input: SpeakInput, signal: AbortSignal): Promis
   const engine = input.voice.slice(0, input.voice.indexOf(":")), voice = input.voice.slice(engine.length + 1);
   if (engine === "site") { const { speakText } = await import("@/lib/ai/tts.server"); return speakText(input.text, signal); }
   const engines = await voiceEngines();
-  if (engine === "elevenlabs" && engines.elevenlabs) return elevenSay(engines.elevenlabs, voice, input.text, input.speed, signal);
+  if (engine === "elevenlabs" && engines.elevenlabs) return elevenSay(engines.elevenlabs, voice, input.text, input, signal);
   if (engine === "openai" && engines.openai) {
     const { speechEndpoint } = await import("@/lib/ai/tts.server");
     const url = speechEndpoint(engines.openai.base);
@@ -81,11 +83,17 @@ export async function speakReady(input: SpeakInput, signal: AbortSignal): Promis
   return new Response(null, { status: 503 });
 }
 
+/** SiliconFlow takes the sample inside the request itself and keeps no voice. */
+export const siliconClone = (config: EngineConfig, payload: { text: string; reference: string; transcript: string; speed?: number }, signal: AbortSignal) => fetch(`${config.base || "https://api.siliconflow.com/v1"}/audio/speech`, {
+  method: "POST", redirect: "error", signal, headers: { authorization: `Bearer ${config.key}`, "content-type": "application/json" },
+  body: JSON.stringify({ model: config.model || "FunAudioLLM/CosyVoice2-0.5B", input: payload.text, references: [{ audio: `data:audio/wav;base64,${payload.reference}`, text: payload.transcript }], response_format: "mp3", stream: false, ...(payload.speed && payload.speed !== 1 ? { speed: payload.speed } : {}) }),
+});
+
 /** A voice by a sample: made for this request and deleted right after it, whatever the outcome. */
-export async function elevenClone(config: EngineConfig, payload: { text: string; reference: string }, signal: AbortSignal): Promise<Response> {
+export async function withElevenVoice(config: EngineConfig, reference: string, signal: AbortSignal, work: (voice: string) => Promise<Response>): Promise<Response> {
   const form = new FormData();
   form.set("name", `vvvion-${crypto.randomUUID().slice(0, 12)}`);
-  form.append("files", new File([Buffer.from(payload.reference, "base64")], "sample.wav", { type: "audio/wav" }));
+  form.append("files", new File([Buffer.from(reference, "base64")], "sample.wav", { type: "audio/wav" }));
   const made = await eleven(config, "/voices/add", { method: "POST", body: form, signal });
   const data = await made.json().catch(() => null) as { voice_id?: unknown; requires_verification?: unknown } | null;
   const id = typeof data?.voice_id === "string" && /^\w{8,60}$/.test(data.voice_id) ? data.voice_id : "";
@@ -93,7 +101,7 @@ export async function elevenClone(config: EngineConfig, payload: { text: string;
   try {
     // A voice that must be verified by its owner is not used.
     if (data?.requires_verification === true) return new Response(null, { status: 400 });
-    const said = await elevenSay(config, id, payload.text, 1, signal);
+    const said = await work(id);
     if (!said.ok) { await said.body?.cancel(); return new Response(null, { status: said.status }); }
     const bytes = await said.arrayBuffer();
     if (bytes.byteLength > MAX_RESULT_BYTES) return new Response(null, { status: 502 });
@@ -102,3 +110,5 @@ export async function elevenClone(config: EngineConfig, payload: { text: string;
     await eleven(config, `/voices/${id}`, { method: "DELETE", signal: AbortSignal.timeout(8_000) }).then((res) => { if (!res.ok) console.warn("[voice-studio] a temporary ElevenLabs voice was not deleted"); }, () => console.warn("[voice-studio] a temporary ElevenLabs voice was not deleted"));
   }
 }
+export const elevenClone = (config: EngineConfig, payload: { text: string; reference: string } & Partial<Manner>, signal: AbortSignal) =>
+  withElevenVoice(config, payload.reference, signal, (voice) => elevenSay(config, voice, payload.text, { speed: payload.speed ?? 1, tone: payload.tone, lang: payload.lang }, signal));

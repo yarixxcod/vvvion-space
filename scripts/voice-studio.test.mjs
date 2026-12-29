@@ -1,14 +1,22 @@
-import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { validateVoiceInput, audioKind, MAX_TEXT, MAX_REFERENCE_BYTES } from '../src/lib/voice-studio.ts';
+import test from 'node:test';
+import { audioKind } from '../src/lib/voice-studio.ts';
+import { isCloner, ownVoice, speakInput, toneOf } from '../src/lib/voice-engines.ts';
 import { serviceView } from '../src/lib/service-view.ts';
-const wav=Buffer.from('524946460000000057415645','hex');
-const good={text:'Привет',transcript:'',reference:wav.toString('base64'),consent:true,provider:'qwen'};
-test('reference checks and explicit consent',()=>{
- assert.deepEqual(validateVoiceInput(good),good);
- assert.equal(validateVoiceInput({...good,provider:'fish'}),null);
- assert.equal(validateVoiceInput({...good,provider:'anything'}),null);
- for(const invalid of [{consent:false},{consent:'true'},{text:' '},{text:'x'.repeat(MAX_TEXT+1)},{reference:'not base64'},{reference:Buffer.from('<script>').toString('base64')},{transcript:'x'.repeat(1001)},{reference:Buffer.alloc(MAX_REFERENCE_BYTES+1).toString('base64')}]) assert.equal(validateVoiceInput({...good,...invalid}),null);
- assert.equal(audioKind(wav),'wav'); assert.equal(audioKind(Buffer.from('not audio')),null);
- assert.equal(serviceView('voice'),'voice');
+
+test('sounds are known by their first bytes', () => {
+  assert.equal(audioKind(Buffer.from('524946460000000057415645', 'hex')), 'wav');
+  assert.equal(audioKind(Buffer.from('not audio')), null);
+  assert.equal(serviceView('voice'), 'voice');
+});
+test('a request to speak is trimmed to what the engines take', () => {
+  const id = '0f0e0d0c-1111-4222-8333-444455556666';
+  assert.equal(ownVoice(`own:${id}`), id);
+  assert.equal(ownVoice('own:../../x'), null);
+  assert.equal(speakInput({ voice: 'evil:x', text: 'Привет' }), null);
+  assert.equal(speakInput({ voice: 'site:1', text: 'x'.repeat(3_001) }), null);
+  const said = speakInput({ voice: `own:${id}`, text: ' Привет ', speed: 7, tone: { stability: 9, style: -1 }, format: 'exe', lang: 'russian' });
+  assert.deepEqual(said, { voice: `own:${id}`, text: 'Привет', speed: 1, tone: { stability: 1, similarity: 0.75, style: 0 }, lang: undefined, format: undefined });
+  assert.equal(toneOf('loud'), undefined);
+  assert.equal(isCloner('openai'), false);
 });
