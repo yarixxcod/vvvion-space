@@ -126,7 +126,7 @@ function linkedData(html: string): { body: string; author: string } {
     if (!author && typeof name === "string") author = tidy(name).slice(0, 100);
     look(row["@graph"], deep + 1);
   };
-  for (const hit of html.matchAll(/<script\b[^<>]{0,300}application\/ld\+json[^<>]{0,300}>([\s\S]{0,400000}?)<\/script/gi)) try { look(JSON.parse(hit[1]!.replace(/[\u0000-\u001f]+/g, " "))); } catch { /* a broken block */ }
+  for (const hit of html.matchAll(/<script\b[^<>]{0,300}application\/ld\+json[^<>]{0,300}>([\s\S]{0,400000}?)<\/script/gi)) try { look(JSON.parse(hit[1]!.replace(/\p{Cc}+/gu, " "))); } catch { /* a broken block */ }
   return { body, author };
 }
 const weight = (blocks: ArticleBlock[]) => blocks.reduce((sum, one) => sum + (one.kind === "img" ? 0 : one.text.length), 0);
