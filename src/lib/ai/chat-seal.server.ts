@@ -1,4 +1,4 @@
-import type { Sql } from "@/lib/db";
+import { getSql, type Sql } from "@/lib/db";
 import { isSealed } from "@/lib/seal/seal";
 import { aiScope, LOST, openRows, openText, sealerFor } from "@/lib/seal/seal.server";
 
@@ -8,13 +8,24 @@ import { aiScope, LOST, openRows, openText, sealerFor } from "@/lib/seal/seal.se
  */
 const words = (id: string) => `chat:${id}`, name = (id: string) => `chat-title:${id}`;
 
+let settled = false;
+/** For the first twenty minutes after its first start this version may still be rolled back, and the older one cannot read sealed talks. */
+async function ready(sql?: Sql): Promise<boolean> {
+  if (settled || process.env.VVVION_SEAL_NOW === "1") return true;
+  try {
+    const [row] = await (sql ?? await getSql())<{ fresh: boolean }>`select exists (select 1 from _migrations where name = '0132_ai_settings.sql' and applied_at > now() - interval '20 minutes') as fresh`;
+    settled = !row?.fresh;
+  } catch (error) { if (sql) throw error; settled = true; }
+  return settled;
+}
 /** [messages]: JSON of the list. The answer goes into the column as it is, with "::jsonb". */
 export async function sealChat(userId: string, id: string, messages: string, sql?: Sql): Promise<string> {
+  if (!await ready(sql)) return messages;
   const seal = await sealerFor(aiScope(userId), sql);
   return seal.on ? JSON.stringify(seal.text(words(id), messages).body) : messages;
 }
 export async function sealTitle(userId: string, id: string, title: string, sql?: Sql): Promise<string> {
-  return (await sealerFor(aiScope(userId), sql)).text(name(id), title).body;
+  return await ready(sql) ? (await sealerFor(aiScope(userId), sql)).text(name(id), title).body : title;
 }
 /** The list of messages. A server without the right key stops here: nothing may be written over words it cannot read. */
 export async function openMessages(id: string, value: unknown, sql?: Sql): Promise<unknown[]> {

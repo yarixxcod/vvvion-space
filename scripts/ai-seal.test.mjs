@@ -7,6 +7,7 @@ process.env.PGLITE_DATA_DIR = "memory";
 process.env.BETTER_AUTH_URL = "http://localhost:8080";
 process.env.BETTER_AUTH_SECRET = "ai-seal-test-secret-ai-seal-test-secret";
 delete process.env.VVVION_CHAT_KEY;
+process.env.VVVION_SEAL_NOW = "1";
 
 const vite = await createServer({ server: { middlewareMode: true, hmr: false }, appType: "custom" });
 try {
