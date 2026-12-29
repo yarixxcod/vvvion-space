@@ -77,7 +77,7 @@ function blocksOf(top: Node, base: string): ArticleBlock[] {
   const say = (kind: "p" | "h" | "q" | "li", raw: string) => {
     for (const piece of kind === "p" ? raw.split(/\n\s*\n/) : [raw]) {
       const text = tidy(piece);
-      if (text.length < (kind === "p" ? 2 : 3) || seen.has(text) || /^(?:читайте также|читать также|смотрите также|подпис(?:ывайтесь|аться)|реклама|поделиться|фото:|видео:|источник:)/i.test(text) && text.length < 160) continue;
+      if (text.length < (kind === "p" ? 2 : 3) || seen.has(text) || /^(?:читайте также|читать также|смотрите также|подпис(?:ывайтесь|аться)|реклама|поделиться|фото:|видео:|источник:)/i.test(text) && text.length < 160 || /^©|все права защищены|all rights reserved/i.test(text) && text.length < 400) continue;
       seen.add(text);
       out.push({ kind, text: text.slice(0, 6_000) });
     }
@@ -159,7 +159,7 @@ export function readArticle(page: string, base: string): Article | null {
     const lines = pieces.length > 1 ? pieces : (pieces[0] ?? "").match(/(?:[^.!?…]+[.!?…]+["»”]?\s*){1,3}|.+$/g)?.map((one) => one.trim()) ?? [];
     blocks = [...lines.map((text): ArticleBlock => ({ kind: "p", text: text.slice(0, 6_000) })), ...blocks.filter((one) => one.kind === "img")];
   }
-  if (weight(blocks) < 200) return null;
+  if (weight(blocks) < 100) return null;
   const title = meta(html, "og:title") || tidy(/<h1\b[^<>]{0,1000}>([\s\S]{0,2000}?)<\/h1/i.exec(html)?.[1]?.replace(/<[^>]+>/g, " ") ?? "") || tidy(/<title\b[^<>]{0,300}>([\s\S]{0,1000}?)<\/title/i.exec(html)?.[1] ?? "");
   let image = "";
   try { const url = new URL(meta(html, "og:image"), base); url.protocol = "https:"; image = meta(html, "og:image") ? url.toString() : ""; } catch { /* no picture */ }

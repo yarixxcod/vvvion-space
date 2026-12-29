@@ -57,8 +57,8 @@ async function fixture(t) {
           : id.includes("/reasoning")
           ? reasoning
           : id.includes("/access")
-            ? { assertAdmin: async () => {}, lockSecret: (text) => text }
-            : {},
+            ? { assertAdmin: async () => {} }
+            : id.includes("seal/secrets") ? { lockSecret: (text) => text } : {},
   );
   const measured = load("src/lib/ai/provider-usage.server.ts", (id) =>
     id.endsWith("/db") ? { getSql: async () => sql }

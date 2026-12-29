@@ -139,6 +139,8 @@ test("mobile POST returns early bytes, scopes private resumptions, and never sta
   const reader = r.body.getReader();
   assert.equal(decode.decode((await reader.read()).value), early);
   const runId = r.headers.get("x-vvvion-stream-id");
+  // The settings of the account are read before the model is asked.
+  await new Promise((next) => setImmediate(next));
   assert.equal(fixture.requests(), 1);
   assert.equal((await fixture.mobileChat(req("shared-key-1", {actor:"bob", add:{"last-event-id":runId + ".0"}}))).status, 404);
   assert.equal((await fixture.mobileChat(req("shared-key-1", {body:{ ...sample, model:"else" }}))).status, 409);

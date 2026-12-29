@@ -22,7 +22,7 @@ const NAME: Record<NewsCode, string> = { KZ: "Казахстан", RU: "Росс
 // Publishers give pictures and a short text, which the aggregator does not.
 const PUBLISHERS: Record<NewsCode, { url: string; name: string }[]> = {
   KZ: [{ url: "https://tengrinews.kz/news.rss", name: "Tengrinews" }],
-  RU: [{ url: "https://lenta.ru/rss/news", name: "Lenta.ru" }, { url: "https://tass.ru/rss/v2.xml", name: "ТАСС" }],
+  RU: [{ url: "https://lenta.ru/rss/news", name: "Lenta.ru" }, { url: "https://www.interfax.ru/rss.asp", name: "Интерфакс" }],
   UZ: [{ url: "https://www.gazeta.uz/ru/rss/", name: "Газета.uz" }],
   KG: [{ url: "https://24.kg/rss/", name: "24.kg" }],
   BY: [{ url: "https://www.belta.by/rss", name: "БелТА" }],
@@ -32,7 +32,8 @@ async function feed(url: string, country: NewsCode, name = ""): Promise<NewsItem
   try {
     const response = await fetch(url, { headers: { accept: "application/rss+xml, application/xml, text/xml", "user-agent": name ? "vvvion.space" : "Mozilla/5.0" }, signal: AbortSignal.timeout(8_000) });
     if (!response.ok) { await response.body?.cancel(); return []; }
-    const xml = await response.text();
+    const bytes = await response.arrayBuffer(), charset = /encoding=["']([\w-]+)["']/i.exec(new TextDecoder("latin1").decode(bytes.slice(0, 200)))?.[1] ?? "utf-8";
+    const xml = new TextDecoder(/^(?:windows-1251|koi8-r)$/i.test(charset) ? charset : "utf-8").decode(bytes);
     return xml.length <= 3_000_000 && xml.includes("<item") ? parseRss(xml, country, name) : [];
   } catch { return []; }
 }
