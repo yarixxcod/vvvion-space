@@ -133,8 +133,8 @@ export function Grabber({ onBack }: { onBack: () => void }) {
 
           {looking ? (
             <div className="mt-4 flex gap-4 rounded-[1.75rem] border border-line bg-elev p-4" role="status">
-              <span className="skeleton h-24 w-32 shrink-0 rounded-2xl" />
-              <span className="flex min-w-0 flex-1 flex-col gap-2 pt-2"><span className="skeleton h-4 w-4/5 rounded" /><span className="skeleton h-3 w-1/2 rounded" />
+              <span className="animate-pulse bg-subtle h-24 w-32 shrink-0 rounded-2xl" />
+              <span className="flex min-w-0 flex-1 flex-col gap-2 pt-2"><span className="animate-pulse bg-subtle h-4 w-4/5 rounded" /><span className="animate-pulse bg-subtle h-3 w-1/2 rounded" />
                 <span className="mt-1 text-xs text-muted">{tx({ ru: "Открываю запись. Это занимает до полуминуты.", en: "Opening the post. It takes up to half a minute.", kk: "Жазбаны ашып жатырмын. Жарты минутқа дейін." })}</span></span>
             </div>
           ) : null}

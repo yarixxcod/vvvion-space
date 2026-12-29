@@ -42,7 +42,7 @@ async function ai({ userId, words, size }: Ask): Promise<SearchItem[]> {
   const has = (text: string) => { const low = text.toLowerCase().replaceAll("ё", "е"); return words.every((word) => low.includes(word)); };
   const rows = all.flatMap((row) => {
     let hit: string | null = null;
-    for (const item of (row.messages as { content?: unknown }[]).toReversed()) if (typeof item?.content === "string" && has(item.content.slice(0, 60_000))) { hit = item.content.slice(0, 60_000); break; }
+    for (const item of (row.messages as { content?: unknown }[]).slice().reverse()) if (typeof item?.content === "string" && has(item.content.slice(0, 60_000))) { hit = item.content.slice(0, 60_000); break; }
     return hit !== null || has(row.title) ? [{ id: row.id, title: row.title, hit }] : [];
   }).slice(0, 60);
   return rows.map((row) => ({ row, title: showChatTitle(row.title) })).sort((a, b) => Number(rank(words, b.title) > 0) - Number(rank(words, a.title) > 0)).slice(0, size)

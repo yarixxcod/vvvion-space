@@ -24,6 +24,7 @@ import { ModelKeyInput } from "@/components/yaronetic/model-key-input";
 import { MegaAdmin } from "@/components/yaronetic/mega-admin";
 import { PersonFace, refreshFaceMarks } from "@/components/yaronetic/person-face";
 import { VpnDeskCard } from "@/components/yaronetic/vpn-admin";
+import { GrabAdmin } from "@/components/yaronetic/grab-admin";
 import { WhisperCard } from "@/components/yaronetic/whisper-card";
 import { AppReleaseCard } from "@/components/yaronetic/app-release-admin";
 import { CallRelayAdmin } from "@/components/yaronetic/call-relay-admin";
@@ -358,7 +359,7 @@ export function AdminPanel() {
       {tab === "people" ? <People /> : null}
       {tab === "models" ? <CatalogLoad load={models}><Models key="chat" models={models.value} policy={policy.value} onModels={models.setValue} onPolicy={policy.setValue} policyError={policy.failed} onRetryPolicy={policy.retry} /></CatalogLoad> : null}
       {tab === "images" ? <CatalogLoad load={images}><Images models={images.value} onChange={images.setValue} /></CatalogLoad> : null}
-      {tab === "service" ? <div className="mt-4 space-y-5"><p className="text-sm text-muted">Whisper переводит голос в текст, модели озвучки читают ответы вслух.</p><WhisperCard/><CatalogLoad load={voices}><Voices models={voices.value} onChange={voices.setValue}/></CatalogLoad></div> : null}
+      {tab === "service" ? <div className="mt-4 space-y-5"><p className="text-sm text-muted">Whisper переводит голос в текст, модели озвучки читают ответы вслух.</p><GrabAdmin/><WhisperCard/><CatalogLoad load={voices}><Voices models={voices.value} onChange={voices.setValue}/></CatalogLoad></div> : null}
       {tab === "studio" ? <div className="mt-4 space-y-8"><StudioAdmin/><VoiceAdmin/></div> : null}
       {tab === "inner" ? <div className="mt-4 space-y-5"><p className="text-sm text-muted">Внутренние модели сайта. В чате и публичном API их не видно.</p><CatalogLoad load={models}><Models key="service" service models={models.value} policy={null} onModels={models.setValue} onPolicy={policy.setValue}/></CatalogLoad></div> : null}
       {tab === "calls" ? <div className="mt-4"><CallRelayAdmin/></div> : null}

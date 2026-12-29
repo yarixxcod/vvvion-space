@@ -17,6 +17,11 @@ test("only known choices reach the downloader", () => {
 });
 test("progress and reasons are read", () => {
   run(`assert.deepEqual(t.readProgress('vv|500|NA|1000.5|250.2|2|3|137'),{loaded:500,total:1001,speed:250,index:2,count:3,part:'137'});assert.equal(t.readProgress('[download] x'),null);
-    assert.match(t.whyFailed('ERROR: [youtube] x: Private video','YouTube'),/закрытая/);assert.match(t.whyFailed("Sign in to confirm you're not a bot",'YouTube'),/просит войти/);assert.equal(t.whyFailed('No video could be found in this tweet','X'),null);
+    assert.match(t.whyFailed('ERROR: [youtube] x: Private video','YouTube'),/закрытая/);assert.match(t.whyFailed("Sign in to confirm you're not a bot",'YouTube'),/без входа/);assert.equal(t.whyFailed('No video could be found in this tweet','X'),null);
     assert.equal(t.safeName('../../a/b: "c" 🦊','mp4'),'a b c.mp4');assert.equal(t.typeOf('exe'),null);`);
+});
+test("only the cookies of the chosen network are taken from a file", () => {
+  run(`const {cookieFile}=await import('./src/lib/social/grab-cookies.ts'); const row=(d)=>[d,'TRUE','/','TRUE','1999999999','SID','v'].join('\\t');
+    const file=cookieFile(['# Netscape HTTP Cookie File',row('.youtube.com'),'#HttpOnly_'+row('.google.com'),row('mail.google.com'),row('.bank.test'),row('.youtube.com.evil.test'),'junk'].join('\\n'),'youtube');
+    assert.equal(file.split('\\n').filter(l=>l.includes('SID')).length,2);assert.ok(!file.includes('bank')&&!file.includes('mail'));assert.equal(cookieFile('x','vk'),'');`);
 });

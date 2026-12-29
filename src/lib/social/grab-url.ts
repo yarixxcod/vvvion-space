@@ -59,6 +59,7 @@ export const CLIP_NAMES: Record<ClipHost, string> = {
 
 export const GRAB_HOSTS = Object.values(CLIP_DOMAINS).flat();
 
+export const clipDomains = (site: ClipHost): readonly string[] => CLIP_DOMAINS[site];
 export function clipHost(raw: string): ClipHost | null {
   let host = "";
   try {

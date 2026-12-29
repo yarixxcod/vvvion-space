@@ -5,14 +5,17 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
+import { getSql } from "@/lib/db";
 import { byteRange } from "@/lib/http/byte-range";
 import { publicFetch } from "@/lib/security/net-guard";
+import { lockSecret } from "@/lib/seal/secrets";
 import { assertActive } from "@/lib/social/access";
 import { normalizeGrabUrl } from "./grab-options";
 import { longLink, pageFiles, type PageFile } from "./grab-page.server";
 import { grabProviderConfig, resolveYoutubeWithProvider } from "./grab-provider.server";
 import { authorOf, coverOf, GRAB_LIMIT, kindOf, optionsOf, PROGRESS, readProgress, safeName, takeArgs, titleOf, typeOf, whyFailed, type GrabFile, type GrabLook, type GrabTask, type ToolInfo } from "./grab-tool";
-import { CLIP_NAMES, clipHost, rewriteInstagram } from "./grab-url";
+import { cookieFile } from "./grab-cookies";
+import { CLIP_NAMES, clipHost, rewriteInstagram, type ClipHost } from "./grab-url";
 
 /**
  * Downloading by a link. The work is done by yt-dlp in a process of its own: without the settings and passwords of the site around it,
@@ -24,7 +27,7 @@ const root = () => join(tmpdir(), "vvvion-grab");
 const fresh = () => join(root(), "tool", "yt-dlp");
 const AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
-type Look = { user: string; made: number; shown: GrabLook; dir: string; cover: string; info: boolean; page: PageFile[] };
+type Look = { user: string; cookies: string; site: ClipHost; made: number; shown: GrabLook; dir: string; cover: string; info: boolean; page: PageFile[] };
 type Task = { user: string; made: number; shown: GrabTask; dir: string; paths: string[]; stop: AbortController };
 const looks = new Map<string, Look>(), tasks = new Map<string, Task>(), recent = new Map<string, number[]>();
 let running = 0, checkedAt = 0, swept = false;
@@ -67,6 +70,31 @@ async function turn<T>(work: () => Promise<T>, signal?: AbortSignal): Promise<T>
   } else running += 1;
   try { return await work(); } finally { const next = line.shift(); if (next) next(); else running -= 1; }
 }
+
+/** The sign-in to a network, when the administrator has given one. It lies on the disk only while the downloader runs. */
+async function signIn(user: string, site: ClipHost): Promise<string> {
+  const sql = await getSql();
+  const [row] = await sql<{ cookies: string; for_all: boolean }>`select cookies, for_all from grab_access where site = ${site}`;
+  if (!row || row.cookies.startsWith("vvk1.")) return "";
+  return row.for_all || (await assertActive(user)).role === "admin" ? row.cookies : "";
+}
+async function asOwner<T>(site: ClipHost, cookies: string, dir: string, run: (args: string[]) => Promise<T>): Promise<T> {
+  if (!cookies) return run([]);
+  const path = join(dir, "cookies.txt");
+  writeFileSync(path, cookies, { mode: 0o600 });
+  if (process.getuid?.() === 0) chownSync(path, 65534, 65534);
+  try { return await run(["--cookies", path]); } finally {
+    try {
+      // The networks change the cookies as they go: an old copy would sign the account out.
+      const next = cookieFile(readFileSync(path, "utf8"), site);
+      if (next && next !== cookies) await (await getSql())`update grab_access set cookies = ${lockSecret(next)} where site = ${site}`;
+    } catch { /* the kept ones stay */ }
+    rmSync(path, { force: true });
+  }
+}
+const NEEDS_NAME = /log ?in|sign in|cookies|authenticat|registered users|empty media response|ip address is blocked|rate.?limit|http error 4(?:01|03|29)/i;
+/** Pages where photos stand next to videos: there "no video" means nothing yet. */
+const PHOTOS = new Set<ClipHost>(["instagram", "tiktok", "x", "bluesky", "telegram", "pinterest", "vk", "threads"]);
 
 type Ran = { code: number | null; out: string; err: string };
 /** One run of the downloader. */
@@ -168,15 +196,19 @@ export async function lookAt(user: string, raw: unknown): Promise<GrabLook> {
   const siteName = CLIP_NAMES[site], dir = folder(), key = id();
   try {
     // An address that begins with "https://" cannot be taken for an option; "--" says it once more.
-    const ran = await turn(() => tool(["-J", "--no-playlist", "--playlist-items", `1:${ITEMS}`, "--ignore-errors", "--", url], dir, { ms: 70_000 }));
-    let info: ToolInfo | null = null;
-    try { info = JSON.parse(ran.out) as ToolInfo | null; } catch { /* only words of an error */ }
+    const read = (more: string[]) => tool([...more, "-J", "--no-playlist", "--playlist-items", `1:${ITEMS}`, "--ignore-errors", "--", url], dir, { ms: 70_000 });
+    const parse = (text: string) => { try { return JSON.parse(text) as ToolInfo | null; } catch { return null; } };
+    let cookies = "", ran = await turn(() => read([])), info = parse(ran.out);
+    if (!info && NEEDS_NAME.test(ran.err) && (cookies = await signIn(user, site))) {
+      ran = await turn(() => asOwner(site, cookies, dir, read));
+      info = parse(ran.out);
+    }
     if (info?.is_live || info?.live_status === "is_live") throw new GrabError("Это прямой эфир. Его можно сохранить, когда он закончится");
     const options = info ? optionsOf(info) : [];
     let page: PageFile[] = [];
     if (!options.some((one) => one.kind === "video")) {
       // Photos, albums and posts that the downloader does not know.
-      page = await pageFiles(url).catch(() => []);
+      if (PHOTOS.has(site) || !whyFailed(ran.err, siteName)) page = await pageFiles(url).catch(() => []);
       if (!page.length && site === "youtube" && grabProviderConfig()) page = [await resolveYoutubeWithProvider(url, "video")];
       if (page.length) options.unshift({ id: "page", kind: page.every((one) => /\.mp4|\/video/i.test(one.url)) ? "video" : "photo", label: page.length > 1 ? `Все файлы, ${page.length}` : "Файл из записи", hint: "как в оригинале", bytes: 0 });
     }
@@ -188,7 +220,7 @@ export async function lookAt(user: string, raw: unknown): Promise<GrabLook> {
     if (info) writeFileSync(join(dir, "info.json"), ran.out, { mode: 0o644 });
     const cover = (info && coverOf(info)) || page.find((one) => /\.(?:jpe?g|png|webp)/i.test(one.url))?.url || "";
     const shown: GrabLook = { look: key, site, siteName, url, title: info ? titleOf(info) : page[0]!.title, author: info ? authorOf(info) : "", seconds: Math.round(info?.duration ?? 0), cover: cover ? `/api/grab?cover=${key}` : "", count: Math.max(page.length, info?.entries?.filter(Boolean).length ?? 1, 1), options };
-    looks.set(key, { user, made: Date.now(), shown, dir, cover, info: Boolean(info), page });
+    looks.set(key, { user, cookies, site, made: Date.now(), shown, dir, cover, info: Boolean(info), page });
     return shown;
   } catch (error) { drop(dir); throw error; }
 }
@@ -230,7 +262,7 @@ async function work(task: Task, look: Look, option: string) {
   } else {
     const parts = new Map<string, number>();
     const heavy = () => weigh(dir) > GRAB_LIMIT * 1.6 ? "Файл больше 700 МБ. Выберите качество ниже" : free() < FREE_AFTER / 2 ? "На сервере кончается место. Попробуйте позже" : null;
-    const run = (from: string[]) => tool([...takeArgs(option), "--no-playlist", "--playlist-items", `1:${ITEMS}`, "--ignore-errors", "--no-mtime", "--newline", "--progress", "--progress-delta", "0.7", "--progress-template", `download:${PROGRESS}`,
+    const run = (from: string[]) => asOwner(look.site, look.cookies, dir, (more) => tool([...more, ...takeArgs(option), "--no-playlist", "--playlist-items", `1:${ITEMS}`, "--ignore-errors", "--no-mtime", "--newline", "--progress", "--progress-delta", "0.7", "--progress-template", `download:${PROGRESS}`,
       "--concurrent-fragments", "3", "-o", "%(playlist_index|1)03d.%(ext)s", ...from], dir, {
       ms: TAKE_MS, signal: task.stop.signal, watch: heavy,
       onLine: (text) => {
@@ -245,7 +277,7 @@ async function work(task: Task, look: Look, option: string) {
         const share = shown.total ? shown.loaded / shown.total : 0;
         shown.pct = Math.max(shown.pct, Math.min(97, Math.round(100 * (now.count > 1 ? (now.index - 1 + (now.total ? now.loaded / now.total : 0)) / now.count : share))));
       },
-    });
+    }));
     let ran = await run(["--load-info-json", join(look.dir, "info.json")]);
     if (!found(dir).length) { shown.loaded = 0; parts.clear(); ran = await run(["--", look.shown.url]); }
     if (!found(dir).length) {

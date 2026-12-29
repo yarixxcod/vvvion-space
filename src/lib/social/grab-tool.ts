@@ -77,7 +77,7 @@ export function whyFailed(errors: string, siteName: string): string | null {
   if (/drm/.test(text)) return "Эта запись защищена от скачивания";
   if (/private (?:video|account|post)|is private|protected tweet|only available for registered|only (?:be )?available to (?:members|friends)|join this channel/.test(text)) return "Запись закрытая: её видят только те, кому разрешил автор";
   if (/confirm your age|age.?restricted|inappropriate/.test(text)) return `${siteName} показывает эту запись только взрослым с аккаунтом`;
-  if (/confirm you.?re not a bot|rate.?limit|too many requests|http error 429/.test(text)) return `${siteName} сейчас не отдаёт файлы нашему серверу и просит войти. Попробуйте позже`;
+  if (/confirm you.?re not a bot|rate.?limit|too many requests|http error 429|ip address is blocked/.test(text)) return `${siteName} не отдаёт файлы нашему серверу без входа в аккаунт`;
   if (/login required|log ?in|sign in|cookies|authenticat|registered users|empty media response/.test(text)) return `${siteName} показывает эту запись только тем, кто вошёл в аккаунт`;
   if (/not available (?:in|from) your|geo.?restrict|blocked it in your country/.test(text)) return "Запись недоступна в стране, где стоит сервер";
   if (/not (?:currently )?live|live event will begin|premieres in|is offline/.test(text)) return "Эфир ещё не начался";
