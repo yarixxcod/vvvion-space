@@ -8,12 +8,14 @@ import { createWriteStream } from "node:fs";
 import { appendFile, mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { request as httpRequest } from "node:http";
 import { request as httpsRequest } from "node:https";
+import { cpus } from "node:os";
 import { dirname } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { checkServerIdentity } from "node:tls";
 import { pathToFileURL } from "node:url";
 
-export const STEPS = ["preflight", "system", "code", "config", "build", "database", "mega", "start", "verify"];
+export const STEPS = ["preflight", "system", "code", "config", "build", "database", "mega", "start", "verify", "https"];
+const READY = "ghcr.io/yarixxcod/vvvion-web";
 export const ROOT = "/opt/vvvion";
 export const MIRROR = "/var/lib/vvvion-mirror";
 const WORK = `${ROOT}/.migrate`;
@@ -137,7 +139,7 @@ export function composeFiles(env, extra = {}) {
   const plain = { POSTGRES_PASSWORD: env.POSTGRES_PASSWORD, APP_PORT: env.APP_PORT, BETTER_AUTH_URL: env.BETTER_AUTH_URL, BETTER_AUTH_TRUSTED_ORIGINS: env.BETTER_AUTH_TRUSTED_ORIGINS, ...extra.vars };
   const skip = new Set(["POSTGRES_PASSWORD", "APP_PORT", "POSTGRES_MAJOR", "PG_VOLUME_PATH", "BACKUP_SOURCE_DATABASE_URL", "BACKUP_GITHUB_TOKEN"]);
   const environment = Object.fromEntries(Object.entries(env).filter(([name]) => !skip.has(name)).map(([name, value]) => [name, String(value).replaceAll("$", "$$$$")]));
-  const app = { environment, ...(extra.commit ? { build: { context: ".", args: { VVVION_BUILD_SHA: extra.commit } } } : {}) };
+  const app = { environment, ...(extra.image ? { image: extra.image } : {}), ...(extra.commit ? { build: { context: ".", args: { VVVION_BUILD_SHA: extra.commit } } } : {}) };
   return {
     env: Object.entries(plain).filter(([, value]) => value).map(([name, value]) => `${name}=${value}`).join("\n") + "\n",
     override: JSON.stringify({ services: { app, db: { volumes: [`${DUMPS}:/backup:ro`] } } }, null, 1),
@@ -149,6 +151,7 @@ export function enabledSteps(options = {}) {
     if (key === "code" || key === "build") return options.code !== false;
     if (key === "database") return options.database !== false;
     if (key === "mega") return options.mega === true;
+    if (key === "https") return options.https === true;
     return true;
   });
 }
@@ -249,7 +252,7 @@ async function code(ctx) {
 }
 
 async function config(ctx) {
-  const files = composeFiles(ctx.env, { commit: ctx.state.commit, vars: ctx.state.vars });
+  const files = composeFiles(ctx.env, { commit: ctx.state.commit, vars: ctx.state.vars, image: ctx.state.image });
   await ctx.write(`${SRC}/.env`, files.env, 0o600);
   await ctx.write(`${SRC}/docker-compose.override.yml`, files.override, 0o600);
   const check = await compose(ctx, ["config", "-q"]);
@@ -257,7 +260,22 @@ async function config(ctx) {
   return "Настройки записаны";
 }
 
+/** GitHub has built and checked an image of the very same commit: taking it saves the long build and the memory it needs. */
+export async function takeReady(ctx) {
+  const image = `${READY}:sha-${ctx.state.commit}`;
+  const got = await ctx.sh("docker", ["pull", "-q", image]);
+  if (got.code !== 0) return false;
+  const seen = await ctx.sh("docker", ["image", "inspect", "-f", '{{index .Config.Labels "org.opencontainers.image.revision"}}', image]);
+  if (seen.code !== 0 || seen.out.trim() !== ctx.state.commit) return false;
+  // It must also run here: the image of another processor is taken without a word.
+  if ((await ctx.sh("docker", ["run", "--rm", "--network", "none", "--entrypoint", "node", image, "-e", "process.exit(0)"])).code !== 0) return false;
+  ctx.state.image = image;
+  await config(ctx);
+  return true;
+}
 async function build(ctx, mark) {
+  mark(5, "Ищу готовый образ");
+  if (await takeReady(ctx)) return "Взят готовый образ с GitHub";
   const list = ctx.job.mirrors?.npm?.length ? ctx.job.mirrors.npm : ["https://registry.npmjs.org"];
   let last;
   for (const [index, registry] of list.entries()) {
@@ -305,9 +323,11 @@ async function database(ctx, mark) {
   mark(5, "Снимаю копию");
   const size = Number(await ask("select pg_database_size(current_database())")) || 0;
   const name = `db-${ctx.job.id}.dump`;
-  await rm(`${DUMPS}/${name}`, { force: true }).catch(() => undefined);
-  const timer = setInterval(() => { void ctx.size(`${DUMPS}/${name}`).then((bytes) => mark(5 + Math.round(percentOf(bytes, size * 0.4) * 0.4), `Скопировано ${Math.round(bytes / 1024 ** 2)} МБ`)); }, 5000);
-  const dumped = await ctx.sh("docker", pgTool(tool, env, ["pg_dump", "-Fc", "--no-owner", "--no-acl", "-f", `/backup/${name}`], true), { env }).finally(() => clearInterval(timer));
+  // Several tables at once, as many as this server can take. The channel through the site carries one.
+  const lines = env.PGHOST === "127.0.0.1" && ctx.job.tunnelPort ? 1 : Math.max(1, Math.min(4, ctx.cores || 1));
+  await rm(`${DUMPS}/${name}`, { force: true, recursive: true }).catch(() => undefined);
+  const timer = setInterval(() => { void ctx.weigh(`${DUMPS}/${name}`).then((bytes) => mark(5 + Math.round(percentOf(bytes, size * 0.4) * 0.4), `Скопировано ${Math.round(bytes / 1024 ** 2)} МБ`)); }, 5000);
+  const dumped = await ctx.sh("docker", pgTool(tool, env, ["pg_dump", "-Fd", "-j", String(lines), "--no-owner", "--no-acl", "-f", `/backup/${name}`], true), { env }).finally(() => clearInterval(timer));
   if (dumped.code !== 0) stop("Копия базы не снялась", dumped);
   const source = {};
   const names = JSON.parse(await ask(TABLES_SQL) || "[]");
@@ -331,7 +351,7 @@ async function database(ctx, mark) {
   await compose(ctx, ["stop", "app"]);
   const fresh = await psql(ctx, "drop database if exists vvvion_new with (force);\ncreate database vvvion_new template template0;\n");
   if (fresh.code !== 0) stop("Новая база не создалась", fresh);
-  const restored = await compose(ctx, ["exec", "-T", "db", "pg_restore", "-U", "vvvion", "--no-owner", "--no-acl", "--exit-on-error", "--single-transaction", "-L", `/backup/${name}.list`, "-d", "vvvion_new", `/backup/${name}`]);
+  const restored = await compose(ctx, ["exec", "-T", "db", "pg_restore", "-U", "vvvion", "--no-owner", "--no-acl", "--exit-on-error", "-j", String(Math.max(1, Math.min(4, ctx.cores || 1))), "-L", `/backup/${name}.list`, "-d", "vvvion_new", `/backup/${name}`]);
   if (restored.code !== 0) stop("Данные не восстановились", restored);
   mark(90, "Сверяю строки");
   const copy = {};
@@ -352,7 +372,7 @@ async function database(ctx, mark) {
   ].join("\n"));
   if (swapped.code !== 0) stop("Новая база не встала на место старой", swapped);
   if (used) ctx.warn(`Прежняя база этого сервера сохранена как ${kept}`);
-  await rm(`${DUMPS}/${name}`, { force: true }).catch(() => undefined);
+  await rm(`${DUMPS}/${name}`, { force: true, recursive: true }).catch(() => undefined);
   await rm(`${DUMPS}/${name}.list`, { force: true }).catch(() => undefined);
   await ctx.drop("BACKUP_SOURCE_DATABASE_URL");
   return `Перенесено таблиц: ${verdict.rows.length}`;
@@ -455,7 +475,43 @@ async function verify(ctx) {
   return "Сайт отвечает, данные сверены";
 }
 
-const RUN = { preflight, system, code, config, build, database, mega, start, verify };
+/** The words for Caddy: the site and, for the main domain, the address of the mobile apps. */
+export function caddyWords(publicUrl, appPort, mobile = "") {
+  const url = new URL(publicUrl);
+  if (url.protocol !== "https:" || !/^[a-z0-9.-]+\.[a-z]{2,}$/i.test(url.hostname)) return "";
+  const site = `${url.hostname} {
+	encode zstd gzip
+	header Strict-Transport-Security "max-age=2592000"
+	reverse_proxy 127.0.0.1:${appPort} {
+		flush_interval -1
+	}
+}
+`;
+  return site + (url.hostname === "vvvion.space" && mobile ? `\n${mobile.replaceAll("127.0.0.1:18080", `127.0.0.1:${appPort}`)}\n` : "");
+}
+async function https(ctx, mark) {
+  const mobile = await readFile(`${SRC}/deploy/caddy/mobile-backend.Caddyfile`, "utf8").catch(() => "");
+  const words = caddyWords(ctx.env.BETTER_AUTH_URL || "", ctx.job.appPort, mobile);
+  if (!words) return "Адрес сайта без https, сертификат не нужен";
+  await ctx.sh("docker", ["rm", "-f", "vvvion-caddy"]);
+  const busy = await ctx.sh("sh", ["-c", "ss -Hltn 'sport = :80 or sport = :443' | head -1"]);
+  if (busy.out.trim()) { ctx.warn("Порты 80 и 443 заняты другой программой: HTTPS настройте в ней сами"); return "Порты уже заняты"; }
+  await mkdir(`${ROOT}/caddy`, { recursive: true, mode: 0o755 });
+  await ctx.write(`${ROOT}/caddy/Caddyfile`, words, 0o644);
+  mark(30, "Скачиваю Caddy");
+  const image = "caddy:2-alpine";
+  const checked = await ctx.sh("docker", ["run", "--rm", "-v", `${ROOT}/caddy:/etc/caddy:ro`, image, "caddy", "validate", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile"]);
+  if (checked.code !== 0) stop("Настройки Caddy не прошли проверку", checked);
+  const up = await ctx.sh("docker", ["run", "-d", "--name", "vvvion-caddy", "--restart", "unless-stopped", "--network", "host", "-v", `${ROOT}/caddy:/etc/caddy:ro`, "-v", "vvvion_caddy:/data", image]);
+  if (up.code !== 0) stop("Caddy не запустился", up);
+  await ctx.sh("sh", ["-c", "command -v ufw >/dev/null && ufw status | grep -q 'Status: active' && { ufw allow 80/tcp; ufw allow 443; } || true"]);
+  await ctx.sleep(3000);
+  const alive = await ctx.sh("docker", ["inspect", "-f", "{{.State.Running}}", "vvvion-caddy"]);
+  if (alive.out.trim() !== "true") stop("Caddy остановился сразу после запуска", await ctx.sh("docker", ["logs", "--tail", "5", "vvvion-caddy"]));
+  return "Сертификат выпустится сам, как только домен укажет на этот сервер";
+}
+
+const RUN = { preflight, system, code, config, build, database, mega, start, verify, https };
 
 export async function executeStep(key, ctx) {
   const step = ctx.state.steps[key];
@@ -533,9 +589,10 @@ async function live() {
     await rename(tmp, path);
   };
   const ctx = {
-    job, env, secrets, state, facts: { mem: meminfo("MemTotal"), swap: meminfo("SwapTotal") }, write,
+    job, env, secrets, state, facts: { mem: meminfo("MemTotal"), swap: meminfo("SwapTotal") }, cores: cpus().length, write,
     sh: (cmd, args, opts) => run(children, cmd, args, opts),
     kill: () => { for (const child of children) child.kill("SIGTERM"); },
+    weigh: async (path) => Number((await run(children, "du", ["-sB1", path])).out.split(/\s/)[0]) || 0,
     size: (path) => stat(path).then((info) => info.size, () => 0),
     free: async (path) => { await mkdir(path, { recursive: true, mode: 0o700 }); return Number((await run(children, "df", ["-B1", "--output=avail", path])).out.trim().split("\n").at(-1)) || 0; },
     sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
@@ -596,7 +653,7 @@ async function live() {
   }
   await rm(`${WORK}/.env`, { force: true });
   await rm(`${WORK}/askpass`, { force: true });
-  if (state.canceled) await rm(`${DUMPS}/db-${job.id}.dump`, { force: true });
+  if (state.canceled) await rm(`${DUMPS}/db-${job.id}.dump`, { force: true, recursive: true });
   await run(children, "systemctl", ["disable", "vvvion-migrate"]);
 }
 

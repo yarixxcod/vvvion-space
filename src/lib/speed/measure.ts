@@ -32,11 +32,17 @@ export function mbps(bytes: number, milliseconds: number): number {
 export const wobble = (pings: number[]): number | null => pings.length < 2 ? null
   : pings.slice(1).reduce((sum, value, at) => sum + Math.abs(value - pings[at]!), 0) / (pings.length - 1);
 
+type Mark = { at: number; bytes: number };
+/** The latest mark that is not younger than this moment. */
+function lastOf(marks: Mark[], until: number): Mark {
+  for (let i = marks.length - 1; i >= 0; i--) if (marks[i]!.at <= until) return marks[i]!;
+  return { at: 0, bytes: 0 };
+}
 /** The pace of a line: the marks are "so many bytes by this moment". The first part, while the line warms up, is left out. */
 export function pace(marks: { at: number; bytes: number }[]): number {
   const last = marks.at(-1);
   if (!last || last.at <= 0) return 0;
-  const from = marks.findLast((mark) => mark.at <= Math.min(1_500, last.at * 0.3)) ?? { at: 0, bytes: 0 };
+  const from = lastOf(marks, Math.min(1_500, last.at * 0.3));
   return last.at - from.at < 150 ? mbps(last.bytes, last.at) : mbps(last.bytes - from.bytes, last.at - from.at);
 }
 
@@ -110,7 +116,7 @@ export async function measureSpeed(
       }
     };
     const clock = setInterval(() => {
-      const at = performance.now() - start, before = marks.findLast((mark) => at - mark.at >= 700) ?? { at: 0, bytes: 0 };
+      const at = performance.now() - start, before = lastOf(marks, at - 700);
       marks.push({ at, bytes });
       result[phase] = pace(marks);
       onProgress(phase, { ...result }, mbps(bytes - before.bytes, at - before.at));

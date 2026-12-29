@@ -8,7 +8,7 @@ import { stat } from "node:fs/promises";
 import test from "node:test";
 import {
   applyCommand, blankState, blobPath, compareCounts, composeFiles, copyBlob, countsSql, enabledSteps, executeStep, megaKey, nextStep, openSeal,
-  parseEnv, pgTool, postgresMajor, restoreList, scrub, sourceEnv,
+  caddyWords, parseEnv, pgTool, postgresMajor, restoreList, scrub, sourceEnv, takeReady,
 } from "./backup-agent.mjs";
 
 const context = (extra = {}) => {
@@ -136,4 +136,24 @@ test("a file goes on from where it stopped and is renamed only when whole", asyn
 
 test("secrets do not get into what the site is told", () => {
   assert.equal(scrub("token github-token-value Bearer github-token-value postgres://u:pass-word@h/d", ["github-token-value"]).match(/github-token-value|pass-word/), null);
+});
+
+test("a ready image is taken only when it is of the same commit and runs on this processor", async () => {
+  const commit = "c".repeat(40);
+  const answers = (label, runs) => async (_cmd, args) => ({ code: args[0] === "run" && !runs ? 1 : 0, out: args[0] === "image" ? `${label}\n` : "", err: "" });
+  const make = (sh) => { const ctx = context({ sh, write: async () => undefined }); ctx.state.commit = commit; return ctx; };
+  const good = make(answers(commit, true));
+  assert.equal(await takeReady(good), true);
+  assert.equal(good.state.image, `ghcr.io/yarixxcod/vvvion-web:sha-${commit}`);
+  assert.equal(await takeReady(make(answers("d".repeat(40), true))), false);
+  assert.equal(await takeReady(make(answers(commit, false))), false);
+  assert.equal(await takeReady(make(async () => ({ code: 1, out: "", err: "" }))), false);
+});
+
+test("Caddy gets the address of the site, and only an https one", () => {
+  const words = caddyWords("https://vvvion.space", 3000, "backend.vvvion.space {\n\treverse_proxy 127.0.0.1:18080\n}");
+  assert.match(words, /^vvvion\.space \{/);
+  assert.match(words, /backend\.vvvion\.space \{\n\treverse_proxy 127\.0\.0\.1:3000/);
+  assert.doesNotMatch(caddyWords("https://copy.example", 3000, "backend"), /backend/);
+  assert.equal(caddyWords("http://1.2.3.4", 3000), "");
 });

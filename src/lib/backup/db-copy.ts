@@ -9,6 +9,7 @@ import { join } from "node:path";
 import type { Client, ClientConfig } from "pg";
 import { pendingMigrations } from "../../../scripts/migration-plan.mjs";
 import { sslNoVerify, withNoVerify } from "../../../scripts/pg-config.mjs";
+import { copyWithTools, placeOf, ToolError, toolsMajor } from "./pg-tools.ts";
 
 export type DbLink = { url: string; host: string; port: number; name: string };
 export type TargetState = "empty" | "copy" | "other";
@@ -144,9 +145,11 @@ async function makeTable(source: Client, target: Client, table: string) {
   for (const key of keys) await target.query(`alter table public.${quote(table)} add constraint ${quote(key.name)} ${key.def}`);
 }
 
-export type CopyReport = { tables: { key: string; source: number; copy: number; diff: number; level: "ok" }[]; rows: number; warnings: string[] };
+/** How the rows went: by the tools of PostgreSQL or by the site itself. */
+export type CopyReport = { way: "tools" | "site"; tables: { key: string; source: number; copy: number; diff: number; level: "ok" }[]; rows: number; warnings: string[] };
 export type CopyHooks = { step: (key: "db-check" | "db-schema" | "db-data" | "db-verify", percent: number, detail: string) => void; canceled: () => boolean };
 
+const sumOf = (table: string, columns: Column[]) => `select count(*)::text as n, coalesce(sum(hashtextextended(row(${columns.map((column) => `${quote(column.name)}::text`).join(", ")})::text, 0)::numeric), 0)::text as h from public.${quote(table)}`;
 const BATCH_BYTES = 1.5 * 1024 * 1024;
 
 export function copyDatabase(sourceUrl: string, link: DbLink, options: { replace: boolean; migrations?: string }, hooks: CopyHooks, connect: Connect = open): Promise<CopyReport> {
@@ -240,7 +243,7 @@ export function copyDatabase(sourceUrl: string, link: DbLink, options: { replace
     for (const [index, table] of tables.entries()) {
       guard();
       const columns = shapes.get(table) ?? [];
-      const sum = `select count(*)::text as n, coalesce(sum(hashtextextended(row(${columns.map((column) => `${quote(column.name)}::text`).join(", ")})::text, 0)::numeric), 0)::text as h from public.${quote(table)}`;
+      const sum = sumOf(table, columns);
       const [[a], [b]] = await Promise.all([rows<{ n: string; h: string }>(source, sum), rows<{ n: string; h: string }>(target, sum)]);
       if (!a || !b || a.n !== b.n || a.h !== b.h) throw new DbCopyError(`Таблица ${table} не сошлась: ${a?.n} и ${b?.n} строк. На новой базе ничего не изменилось`);
       report.push({ key: table, source: Number(a.n), copy: Number(b.n), diff: 0, level: "ok" });
@@ -248,6 +251,83 @@ export function copyDatabase(sourceUrl: string, link: DbLink, options: { replace
     }
     report.sort((x, y) => y.source - x.source);
     guard();
-    return { tables: report, rows: total, warnings };
+    return { way: "site", tables: report, rows: total, warnings };
   }, connect);
+}
+
+/**
+ * The same copy by pg_dump and psql: faster, with every object of the schema as it is. The rules do not change: one moment of the
+ * source, one transaction there, and a comparison of every table before it is committed.
+ */
+export async function copyByTools(sourceUrl: string, link: DbLink, options: { replace: boolean }, hooks: CopyHooks, connect: Connect = open): Promise<CopyReport> {
+  let source: Client | undefined, target: Client | undefined;
+  const guard = () => { if (hooks.canceled()) throw new DbCopyError("Копирование отменено. На новой базе ничего не изменилось"); };
+  try {
+    hooks.step("db-check", 20, "Сравниваю базы");
+    target = await connect(targetConfig(link));
+    source = await connect(sourceConfig(sourceUrl));
+    await source.query("begin isolation level repeatable read read only");
+    await source.query(SAME_TEXT);
+    await target.query("begin");
+    await assertApart(source, target);
+    const state = await stateOf(target);
+    if (state === "other") throw new DbCopyError("В этой базе уже есть чужие таблицы. Создайте пустую базу");
+    if (state === "copy" && !options.replace) throw new DbCopyError("Там уже лежит копия VVVion. Отметьте «Заменить прежнюю копию» или создайте пустую базу");
+    const tables = (await rows<{ name: string }>(source, TABLES)).map((row) => row.name);
+    if (!tables.includes("user") || !tables.includes("_migrations")) throw new DbCopyError("Исходная база не похожа на базу сайта");
+    const before: string[] = [];
+    if (state === "copy") {
+      for (const { name } of await rows<{ name: string }>(target, TABLES)) before.push(`drop table if exists public.${quote(name)} cascade;`);
+      for (const { sql } of await rows<{ sql: string }>(target, `select format('drop %s if exists %s cascade;', case p.prokind when 'p' then 'procedure' else 'function' end, p.oid::regprocedure) as sql from pg_proc p
+        where p.pronamespace = 'public'::regnamespace and p.prokind in ('f','p') and not exists (select 1 from pg_depend d where d.objid = p.oid and d.classid = 'pg_proc'::regclass and d.deptype = 'e')
+        union all select format('drop type if exists public.%I cascade;', t.typname) from pg_type t where t.typnamespace = 'public'::regnamespace and t.typtype in ('e','d')
+        union all select format('drop sequence if exists public.%I cascade;', c.relname) from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind = 'S' and not exists (select 1 from pg_depend d where d.objid = c.oid and d.deptype in ('a','i'))`)) before.push(sql);
+    }
+    // The tables there must be free for the tools.
+    await target.query("rollback");
+    const [{ id: snapshot }] = await rows<{ id: string }>(source, "select pg_export_snapshot() as id") as [{ id: string }];
+    const [{ bytes }] = await rows<{ bytes: string }>(source, `select coalesce(sum(pg_table_size(('public.' || quote_ident(t.name))::regclass)), 0)::text as bytes from (${TABLES}) t`) as [{ bytes: string }];
+    const whole = Math.max(1, Number(bytes));
+    hooks.step("db-check", 100, "Базы разные, место свободно");
+    hooks.step("db-schema", 100, `Таблиц: ${tables.length}, способ: pg_dump`);
+    const report: CopyReport["tables"] = [];
+    let total = 0, told = 0;
+    const from = source;
+    await copyWithTools({
+      source: placeOf(sourceUrl, "source"), target: placeOf(link.url, "target"), snapshot, before, canceled: hooks.canceled,
+      sent: (sent) => { if (sent - told < 2_000_000) return; told = sent; hooks.step("db-data", Math.min(99, Math.round((sent / whole) * 100)), `Передано ${Math.round(sent / 1024 ** 2)} МБ`); },
+      check: async (ask) => {
+        hooks.step("db-data", 100, `Передано ${Math.max(1, Math.round(told / 1024 ** 2))} МБ`);
+        await ask(SAME_TEXT);
+        for (const [index, table] of tables.entries()) {
+          guard();
+          const sum = sumOf(table, (await columnsOf(from, table)).filter((column) => !column.generated));
+          const [[a], there] = await Promise.all([rows<{ n: string; h: string }>(from, sum), ask(`${sum};`)]);
+          const [n, h] = there.split("|");
+          if (!a || a.n !== n || a.h !== h) throw new DbCopyError(`Таблица ${table} не сошлась: ${a?.n} и ${n} строк. На новой базе ничего не изменилось`);
+          total += Number(a.n);
+          report.push({ key: table, source: Number(a.n), copy: Number(n), diff: 0, level: "ok" });
+          hooks.step("db-verify", Math.round(((index + 1) / tables.length) * 100), `Сверено таблиц: ${index + 1} из ${tables.length}`);
+        }
+      },
+    });
+    report.sort((x, y) => y.source - x.source);
+    return { way: "tools", tables: report, rows: total, warnings: [] };
+  } catch (error) {
+    if (hooks.canceled()) throw new DbCopyError("Копирование отменено. На новой базе ничего не изменилось");
+    if (error instanceof ToolError) throw new DbCopyError(`Копия не прошла: ${error.message.replace(/postgres(ql)?:\/\/\S+/gi, "***").replace(/^(psql|pg_dump):\s*(<stdin>:\d+:\s*)?(error|ERROR):\s*/i, "").slice(0, 180)}. На новой базе ничего не изменилось`);
+    throw explainPg(error);
+  } finally { await Promise.allSettled([source?.end(), target?.end()]); }
+}
+
+/** The tools of PostgreSQL where they fit both servers, else the way of the site. */
+export async function copyBest(sourceUrl: string, link: DbLink, options: { replace: boolean }, hooks: CopyHooks): Promise<CopyReport> {
+  const have = await toolsMajor();
+  if (have) {
+    const look = await lookAtDb(sourceUrl, link);
+    const [from, to] = [Number.parseInt(look.source.version, 10), Number.parseInt(look.target.version, 10)];
+    // A dump for an older server may hold what it does not know: there the site copies by itself.
+    if (have >= Math.max(from, to) && to >= from) return copyByTools(sourceUrl, link, options, hooks);
+  }
+  return copyDatabase(sourceUrl, link, options, hooks);
 }

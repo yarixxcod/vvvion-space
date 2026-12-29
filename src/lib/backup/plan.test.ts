@@ -119,3 +119,10 @@ test("backup schedule reflects both observed systemd timers", () => {
   assert.equal(summarizeSchedule(off, pending), "partial");
   assert.throws(() => scheduleTimerState("", 1), /не определилось/);
 });
+
+test("the key of sealed chats always travels with the database", () => {
+  const form = { publicUrl: "https://copy.example", appPort: 3000, postgresPassword: "p", include: [], source: { VVVION_CHAT_KEY: "k".repeat(64), XAI_API_KEY: "x" } };
+  assert.equal(buildEnv({ ...form, sourceDatabaseUrl: "postgres://u:p@h/d" }).VVVION_CHAT_KEY, "k".repeat(64));
+  assert.equal(buildEnv({ ...form, sourceDatabaseUrl: "postgres://u:p@h/d" }).XAI_API_KEY, undefined);
+  assert.equal(buildEnv(form).VVVION_CHAT_KEY, undefined);
+});

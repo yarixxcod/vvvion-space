@@ -63,6 +63,19 @@ await assert.rejects(lib.copy.copyDatabase(SOURCE, lib.copy.parseDbLink(`${SOURC
 await assert.rejects(lib.copy.lookAtDb(SOURCE, lib.copy.parseDbLink(`${COPY.replace("copy-password-1", "wrong")}?sslmode=disable`)), /Логин или пароль/);
 await assert.rejects(lib.copy.lookAtDb(SOURCE, lib.copy.parseDbLink(`${COPY.replace("5545", "5999")}?sslmode=disable`)), /не отвечает/);
 
+// ---------- the same by pg_dump and psql ----------
+say("copy by the tools of PostgreSQL");
+await one(SOURCE, "create database tools");
+const beside = SOURCE.replace(/\/site$/, "/tools"), byTools = lib.copy.parseDbLink(`${beside}?sslmode=disable`);
+const quick = await lib.copy.copyByTools(`${SOURCE}?sslmode=disable`, byTools, { replace: false }, hooks);
+assert.equal(quick.way, "tools");
+assert.ok(quick.rows > 40_000);
+await assert.rejects(lib.copy.copyByTools(`${SOURCE}?sslmode=disable`, byTools, { replace: false }, hooks), /уже лежит копия/);
+await lib.copy.copyByTools(`${SOURCE}?sslmode=disable`, byTools, { replace: true }, hooks);
+await assert.rejects(lib.copy.copyByTools(`${SOURCE}?sslmode=disable`, byTools, { replace: true }, { ...hooks, canceled: () => true }), /отменено/);
+assert.deepEqual(await one(beside, "select count(*)::int as n from room_messages"), await one(SOURCE, "select count(*)::int as n from room_messages"));
+assert.equal((await lib.copy.copyBest(`${SOURCE}?sslmode=disable`, byTools, { replace: true }, hooks)).way, "tools");
+
 // ---------- the move ----------
 const site = createServer((req, res) => {
   const parts = [];

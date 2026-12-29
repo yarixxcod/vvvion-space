@@ -54,8 +54,8 @@ async function describe(action: BackupAction, data: unknown): Promise<{ scope: s
   const where = [form.host, form.sshPort, form.user, form.hostKey, form.appPort];
   if (action === "start") {
     if (!publicUrlOk(form.publicUrl)) throw new Error("Адрес нового сайта должен начинаться с https://");
-    const what = [form.code && "код", form.database && "базу", form.settings && "ключи и настройки", form.mega && "файлы Мегадиска"].filter(Boolean).join(", ");
-    return { scope: seal([...where, form.publicUrl, form.code, form.database, form.settings, form.mega, form.overwrite, form.latest, form.commit, form.databaseUrl, form.mirrors]), detail: `Перенести на сервер ${form.host} ${what}. Адрес копии: ${form.publicUrl}.` };
+    const what = [form.code && "код", form.database && "базу", form.settings && "ключи и настройки", form.mega && "файлы Мегадиска", form.https && "HTTPS через Caddy"].filter(Boolean).join(", ");
+    return { scope: seal([...where, form.publicUrl, form.code, form.database, form.settings, form.mega, form.https, form.overwrite, form.latest, form.commit, form.databaseUrl, form.mirrors]), detail: `Перенести на сервер ${form.host} ${what}. Адрес копии: ${form.publicUrl}.` };
   }
   if (action === "wipe") return { scope: seal(where), detail: `Удалить копию сайта и её базу с сервера ${form.host}.` };
   return { scope: seal(where), detail: `${action === "schedule-on" ? "Включить" : "Выключить"} расписание задач на сервере ${form.host}.` };
@@ -124,7 +124,7 @@ export const backupStart = createServerFn({ method: "POST" })
       sshUser: form.user,
       appPort: form.appPort,
       publicUrl: form.publicUrl,
-      options: { code: form.code, database: form.database, settings: form.settings, mega: form.mega, commit: form.commit, latest: form.latest, overwrite: form.overwrite },
+      options: { code: form.code, database: form.database, settings: form.settings, mega: form.mega, https: form.https, commit: form.commit, latest: form.latest, overwrite: form.overwrite },
     }));
     if ("error" in created) throw new Error("Уже идёт другой перенос");
     if (simulateOn()) {
@@ -329,6 +329,7 @@ function readTarget(data: unknown) {
     database: row.database !== false,
     settings: row.settings !== false,
     mega: row.mega === true,
+    https: row.https === true,
     overwrite: row.overwrite === true,
     latest: row.latest === true,
     commit: String(row.commit || "").trim(),

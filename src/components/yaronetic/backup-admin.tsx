@@ -100,6 +100,7 @@ export function BackupAdmin() {
   const [database, setDatabase] = useState(true);
   const [settings, setSettings] = useState(true);
   const [code, setCode] = useState(true);
+  const [https, setHttps] = useState(true);
   const [overwrite, setOverwrite] = useState(false);
   const [fail, setFail] = useState(false);
   const [simulate, setSimulate] = useState(false);
@@ -169,7 +170,7 @@ export function BackupAdmin() {
 
   const sshPayload = () => ({ host: host.trim(), sshPort: Number(sshPort), user: user.trim(), secret, appPort: Number(appPort), hostKey });
   const payload = () => ({
-    ...sshPayload(), publicUrl, include, mega, database, settings, code, overwrite, fail, github, databaseUrl, latest, mirrors: mirrorMap(mirrors),
+    ...sshPayload(), publicUrl, include, mega, https, database, settings, code, overwrite, fail, github, databaseUrl, latest, mirrors: mirrorMap(mirrors),
   });
 
   async function probe() {
@@ -284,7 +285,7 @@ export function BackupAdmin() {
           ) : null}
           {job.status === "done" ? (
             <div className="mt-3 space-y-2 text-xs text-muted">
-              {job.kind === "db" ? <p>{tx({ ru: "Все строки сверены. Сайт по-прежнему работает со старой базой. Чтобы перейти на новую, поменяйте DATABASE_URL на сервере и перезапустите сайт; записи, сделанные после копирования, останутся в старой.", en: "Every row is checked. The site still uses the old database. To switch, change DATABASE_URL on the server and restart the site; anything written after the copy stays in the old one.", kk: "Барлық жол салыстырылды. Сайт әлі ескі базамен жұмыс істейді. Ауысу үшін сервердегі DATABASE_URL мәнін өзгертіп, сайтты қайта іске қосыңыз." })}</p> : <>
+              {job.kind === "db" ? <p>{tx({ ru: "Все строки сверены. Сайт по-прежнему работает со старой базой. Чтобы перейти на новую, поменяйте DATABASE_URL на сервере и перезапустите сайт. Ключ VVVION_CHAT_KEY оставьте прежним: им зашифрована переписка; записи, сделанные после копирования, останутся в старой.", en: "Every row is checked. The site still uses the old database. To switch, change DATABASE_URL on the server and restart the site; anything written after the copy stays in the old one.", kk: "Барлық жол салыстырылды. Сайт әлі ескі базамен жұмыс істейді. Ауысу үшін сервердегі DATABASE_URL мәнін өзгертіп, сайтты қайта іске қосыңыз." })}</p> : <>
               <a className="break-all text-accent" href={job.publicUrl}>{job.publicUrl}</a>
               <p>{tx({ ru: "Сессии останутся действительными только на том же домене и с HTTPS. Всё, что люди напишут на старом сайте после копирования, в копию не попадёт: переключайте домен сразу или повторите перенос.", en: "Sessions stay valid only on the same domain with HTTPS. Whatever people write on the old site after the copy stays there: switch the domain at once or move again.", kk: "Сессия сол доменде және HTTPS-пен ғана жарамды." })}</p>
               <p>{tx({ ru: "Дальше: A-запись домена на IP сервера, сертификат, затем остановите старую копию. Две живые копии расходятся.", en: "Next: point DNS at the server, add HTTPS, then stop the old copy. Two live copies drift apart.", kk: "Кейін: DNS-ті серверге бұрып, HTTPS қосыңыз." })}</p>
@@ -321,8 +322,13 @@ export function BackupAdmin() {
         <label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={database} onChange={(event) => setDatabase(event.target.checked)} />{tx({ ru: "База и пользователи", en: "Database and users", kk: "База және пайдаланушылар" })}</label>
         <label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={settings} onChange={(event) => setSettings(event.target.checked)} />{tx({ ru: "Настройки", en: "Settings", kk: "Баптаулар" })}</label>
         <label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={mega} onChange={(event) => setMega(event.target.checked)} />{tx({ ru: "Зеркало Мегадиска", en: "MegaDisk mirror", kk: "Мегадиск айнасы" })}</label>
+        <label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={https} onChange={(event) => setHttps(event.target.checked)} />{tx({ ru: "HTTPS сам (Caddy)", en: "Automatic HTTPS (Caddy)", kk: "HTTPS өзі (Caddy)" })}</label>
         <label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={overwrite} disabled={busy} onChange={(event) => { setOverwrite(event.target.checked); setProbeReady(false); }} />{tx({ ru: "Перезаписать /opt/vvvion", en: "Overwrite /opt/vvvion", kk: "/opt/vvvion үстінен жазу" })}</label>
         {simulate ? <label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={fail} onChange={(event) => setFail(event.target.checked)} />{tx({ ru: "Имитация ошибки", en: "Simulate a failure", kk: "Қатені еліктету" })}</label> : null}
+      </div>
+      <div className="rounded-xl bg-subtle p-3 text-sm">
+        <p>{tx({ ru: "Копия уже стоит, а на старом сайте появилось новое? Перенесите только свежие данные перед сменой домена: код и файлы останутся на месте.", en: "The copy is ready but the old site has changed? Bring only the fresh data before switching the domain.", kk: "Көшірме дайын, бірақ ескі сайтта жаңа деректер бар ма? Домен ауыспас бұрын тек жаңа деректерді көшіріңіз." })}</p>
+        <button type="button" disabled={busy} className="press mt-2 min-h-11 rounded-full bg-elev px-4 text-sm" onClick={() => { setCode(false); setMega(false); setHttps(false); setDatabase(true); setSettings(true); setOverwrite(true); setProbeReady(false); toast.message(tx({ ru: "Отмечены только данные. Проверьте сервер и начните перенос", en: "Only the data is selected. Check the server and start", kk: "Тек деректер белгіленді. Серверді тексеріп, бастаңыз" })); }}>{tx({ ru: "Догнать изменения", en: "Catch up", kk: "Өзгерістерді қуып жету" })}</button>
       </div>
       <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" checked={latest} onChange={(event) => setLatest(event.target.checked)} />{tx({ ru: "Последний коммит ветки, а не тот, что сейчас работает", en: "Latest branch commit, not the one running now", kk: "Қазіргі емес, тармақтың соңғы коммиті" })}</label>
       <input className="h-11 w-full rounded-xl border border-line bg-bg px-3 text-sm" type="password" placeholder={tx({ ru: "Токен GitHub, если репозиторий закрытый", en: "GitHub token if the repo is private", kk: "Репозиторий жабық болса, GitHub токені" })} value={github} onChange={(event) => setGithub(event.target.value)} autoComplete="off" />

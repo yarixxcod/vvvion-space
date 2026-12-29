@@ -43,6 +43,12 @@ RUN set -e; out=/app/.output/server/_libs; mkdir -p "$out"; \
 RUN node scripts/check-tanstack-security.mjs && node scripts/migrate.mjs
 RUN apt-get update \
   && apt-get install -y --no-install-recommends ca-certificates ffmpeg \
+  && install -d /usr/share/postgresql-common/pgdg \
+  && node -e 'fetch("https://www.postgresql.org/media/keys/ACCC4CF8.asc").then(async (res) => { if (!res.ok) throw new Error(res.status); require("node:fs").writeFileSync("/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc", await res.text()); })' \
+  && echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt bookworm-pgdg main" > /etc/apt/sources.list.d/pgdg.list \
+  && apt-get update \
+  && apt-get install -y --no-install-recommends postgresql-client-18 \
+  && pg_dump --version \
   && rm -rf /var/lib/apt/lists/*
 EXPOSE 8080
 CMD ["sh", "-c", "i=0; until node scripts/migrate.mjs; do i=$((i+1)); if [ \"$i\" -ge 15 ]; then exit 1; fi; sleep 2; done; exec node .output/server/index.mjs"]

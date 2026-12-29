@@ -367,7 +367,7 @@ export async function wipeServer(target: BackupTarget): Promise<void> {
     // Only a server that this section has set up: a site installed by hand has no such mark.
     const marked = await asRoot(conn, target, "test -f /opt/vvvion/.migrate/agent.mjs");
     if (marked.code !== 0) throw new Error("На этом сервере нет копии, сделанной отсюда. Удалять нечего");
-    const ran = await asRoot(conn, target, "systemctl disable --now vvvion-migrate vvvion-cron-push.timer vvvion-cron-pay.timer 2>/dev/null; if [ -f /opt/vvvion/src/docker-compose.yml ]; then cd /opt/vvvion/src && docker compose down -v --rmi local || exit 1; fi; cd /; rm -rf /opt/vvvion /var/lib/vvvion-mirror /etc/systemd/system/vvvion-migrate.service /etc/systemd/system/vvvion-cron-push.* /etc/systemd/system/vvvion-cron-pay.*; systemctl daemon-reload; test ! -e /opt/vvvion");
+    const ran = await asRoot(conn, target, "docker rm -f vvvion-caddy >/dev/null 2>&1; docker volume rm vvvion_caddy >/dev/null 2>&1; systemctl disable --now vvvion-migrate vvvion-cron-push.timer vvvion-cron-pay.timer 2>/dev/null; if [ -f /opt/vvvion/src/docker-compose.yml ]; then cd /opt/vvvion/src && docker compose down -v --rmi local || exit 1; fi; cd /; rm -rf /opt/vvvion /var/lib/vvvion-mirror /etc/systemd/system/vvvion-migrate.service /etc/systemd/system/vvvion-cron-push.* /etc/systemd/system/vvvion-cron-pay.*; systemctl daemon-reload; test ! -e /opt/vvvion");
     if (ran.code !== 0) throw new Error("Сервер не очистился");
   } catch (error) {
     throw explain(error, target.secret);

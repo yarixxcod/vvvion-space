@@ -1,4 +1,4 @@
-import { copyDatabase, type DbLink } from "@/lib/backup/db-copy";
+import { copyBest, type DbLink } from "@/lib/backup/db-copy";
 import { applyReport, createJob, failJob, readJob, withDb } from "@/lib/backup/jobs.server";
 import { DB_STEP_DEFS, maskHost } from "@/lib/backup/plan";
 
@@ -23,7 +23,7 @@ async function work(id: string, token: string, sourceUrl: string, link: DbLink, 
     void withDb((db) => readJob(db, id)).then((job) => { if (!job || job.status === "canceled") canceled = true; }).catch(() => undefined);
   }, 3000);
   try {
-    const result = await copyDatabase(sourceUrl, link, { replace }, {
+    const result = await copyBest(sourceUrl, link, { replace }, {
       canceled: () => canceled,
       step: (key, percent, detail) => {
         for (const step of steps.values()) {

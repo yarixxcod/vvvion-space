@@ -10,6 +10,7 @@ export const STEP_DEFS = [
   { key: "mega", title: "Зеркало Мегадиска", weight: 20 },
   { key: "start", title: "Запуск", weight: 5 },
   { key: "verify", title: "Проверка", weight: 3 },
+  { key: "https", title: "HTTPS", weight: 2 },
 ] as const;
 
 /** Copying the database to another PostgreSQL by its link: the site does this itself, no server is needed. */
@@ -37,6 +38,8 @@ export type CopyOptions = {
   database?: boolean;
   settings?: boolean;
   mega?: boolean;
+  /** Caddy with a certificate of its own on the new server. */
+  https?: boolean;
   kind?: "db";
 };
 
@@ -44,6 +47,7 @@ export function stepEnabled(key: StepKey, options: CopyOptions): boolean {
   if (key === "code" || key === "build") return options.code !== false;
   if (key === "database") return options.database !== false;
   if (key === "mega") return options.mega === true;
+  if (key === "https") return options.https === true;
   return true;
 }
 
@@ -179,6 +183,8 @@ export function buildEnv(form: EnvForm): Record<string, string> {
     if (!value) continue;
     out[name] = value;
   }
+  // The copied database is sealed with this key: without it the chats there could not be read.
+  if (form.sourceDatabaseUrl?.trim()) for (const name of ["VVVION_CHAT_KEY", "VVVION_CHAT_KEY_OLD"]) { const value = source[name]?.trim(); if (value) out[name] = value; }
   out.APP_PORT = String(form.appPort);
   out.BETTER_AUTH_URL = form.publicUrl;
   out.BETTER_AUTH_TRUSTED_ORIGINS = form.publicUrl;
