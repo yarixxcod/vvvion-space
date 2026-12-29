@@ -1,6 +1,6 @@
 import { getSql } from "@/lib/db";
 import { auth } from "@/lib/auth/server";
-import { assertActive } from "@/lib/social/access";
+import { assertActive, loadAccess } from "@/lib/social/access";
 import { bytesResponse } from "@/lib/http/byte-range";
 import type { BookFormat } from "@/lib/books/types";
 
@@ -156,12 +156,15 @@ async function storeBook(
 async function handleBookParts(request: Request): Promise<Response> {
   const userId = await requireUser(request);
   if (userId instanceof Response) return userId;
-  let body: Record<string, unknown>;
   try {
-    body = (await request.json()) as Record<string, unknown>;
+    return await bookPart(userId, (await request.json()) as Record<string, unknown>);
   } catch {
     return json(400, { message: "Файл не удалось прочитать" });
   }
+}
+
+/** A big book comes in pieces: start, chunk by chunk, finish. */
+export async function bookPart(userId: string, body: Record<string, unknown>): Promise<Response> {
   const op = typeof body.op === "string" ? body.op : "";
   try {
     if (op === "start") return await startBook(userId, body);
@@ -267,4 +270,63 @@ async function finishBook(userId: string, body: Record<string, unknown>): Promis
   await sql`delete from file_chunks where id = ${id}`;
   await sql`delete from file_uploads where id = ${id}`;
   return json(200, { id: bookId, title: clip(body.title, 180) });
+}
+
+function newToken(): string {
+  const bytes = new Uint8Array(18);
+  crypto.getRandomValues(bytes);
+  let text = "";
+  for (const byte of bytes) text += String.fromCharCode(byte);
+  return btoa(text).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
+}
+
+export async function shareBook(userId: string, id: string): Promise<{ token: string }> {
+  await assertActive(userId);
+  const sql = await getSql();
+  const rows = await sql<{ share_token: string | null }>`
+    select share_token from shelf_books where id = ${id} limit 1
+  `;
+  const existing = rows[0]?.share_token;
+  if (existing) return { token: existing };
+  const token = newToken();
+  const saved = await sql<{ share_token: string }>`
+    update shelf_books
+    set share_token = ${token}
+    where id = ${id} and share_token is null
+    returning share_token
+  `;
+  const next = saved[0]?.share_token;
+  if (next) return { token: next };
+  const again = await sql<{ share_token: string | null }>`
+    select share_token from shelf_books where id = ${id} limit 1
+  `;
+  if (again[0]?.share_token) return { token: again[0].share_token };
+  throw new Error("Не удалось создать ссылку");
+}
+
+export async function dropBook(userId: string, id: string): Promise<void> {
+  await assertActive(userId);
+  const access = await loadAccess(userId);
+  const sql = await getSql();
+  const gone = await sql<{ id: string }>`
+    delete from shelf_books
+    where id = ${id} and (${access.role === "admin"} or owner_id = ${userId})
+    returning id
+  `;
+  if (!gone.length) throw new Error("Эту книгу убрать нельзя");
+}
+
+export async function keepPlace(userId: string, data: { id: string; chapter: number; ratio: number }): Promise<void> {
+  await assertActive(userId);
+  const sql = await getSql();
+  const book = await sql<{ id: string }>`select id from shelf_books where id = ${data.id} limit 1`;
+  if (!book.length) return;
+  await sql`
+    insert into shelf_progress (user_id, book_id, chapter, ratio, opened_at)
+    values (${userId}, ${data.id}, ${data.chapter}, ${data.ratio}, now())
+    on conflict (user_id, book_id) do update set
+      chapter = excluded.chapter,
+      ratio = excluded.ratio,
+      opened_at = now()
+  `;
 }

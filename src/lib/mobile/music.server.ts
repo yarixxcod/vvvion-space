@@ -16,6 +16,7 @@ export function musicFor(userId: string, query: URLSearchParams) {
       case "lyrics": return (await import("@/lib/music/lyrics")).lyricsOf({ track: text("track"), artist: text("artist"), album: text("album"), duration: Number(query.get("duration")) });
       case "artist": { const name = text("name", 120).trim(); if (name.length < 2) return mobileError(400, "Имя слишком короткое"); return (await import("@/lib/music/library.server")).artistOf(userId, name); }
       case "catalog": return (await import("@/lib/music/catalog.server")).catalogOf();
+      case "tracks": { const { catalogPick, catalogSongs } = await import("@/lib/music/catalog.server"); return { songs: await catalogSongs(catalogPick(Object.fromEntries(query))) }; }
       case "library": return (await import("@/lib/music/library.server")).libraryOf(userId);
       case "songs": { const { libraryPick, librarySongs } = await import("@/lib/music/library.server"); return { songs: await librarySongs(userId, libraryPick(Object.fromEntries(query))) }; }
       default: return (await import("@/lib/music/lists")).musicListsOf(userId);

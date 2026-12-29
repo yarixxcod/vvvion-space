@@ -135,6 +135,7 @@ import { Route as ApiMobileV1FeedRouteRouteImport } from './routes/api/mobile/v1
 import { Route as ApiMobileV1GrabRouteImport } from './routes/api/mobile/v1/grab'
 import { Route as ApiMobileV1ArticleRouteImport } from './routes/api/mobile/v1/article'
 import { Route as ApiMobileV1ApikeysRouteImport } from './routes/api/mobile/v1/apikeys'
+import { Route as ApiMobileV1LeisureRouteImport } from './routes/api/mobile/v1/leisure'
 import { Route as ApiMobileV1PetRouteImport } from './routes/api/mobile/v1/pet'
 import { Route as ApiMobileV1MeRouteImport } from './routes/api/mobile/v1/me'
 import { Route as ApiMobileV1ModelsRouteImport } from './routes/api/mobile/v1/models'
@@ -815,6 +816,11 @@ const ApiMobileV1ApikeysRoute = ApiMobileV1ApikeysRouteImport.update({
   path: '/api/mobile/v1/apikeys',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiMobileV1LeisureRoute = ApiMobileV1LeisureRouteImport.update({
+  id: '/api/mobile/v1/leisure',
+  path: '/api/mobile/v1/leisure',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiMobileV1PetRoute = ApiMobileV1PetRouteImport.update({
   id: '/api/mobile/v1/pet',
   path: '/api/mobile/v1/pet',
@@ -1191,6 +1197,7 @@ export interface FileRoutesByFullPath {
   '/api/mobile/v1/grab': typeof ApiMobileV1GrabRoute
   '/api/mobile/v1/article': typeof ApiMobileV1ArticleRoute
   '/api/mobile/v1/apikeys': typeof ApiMobileV1ApikeysRoute
+  '/api/mobile/v1/leisure': typeof ApiMobileV1LeisureRoute
   '/api/mobile/v1/pet': typeof ApiMobileV1PetRoute
   '/api/mobile/v1/me': typeof ApiMobileV1MeRoute
   '/api/mobile/v1/models': typeof ApiMobileV1ModelsRoute
@@ -1367,6 +1374,7 @@ export interface FileRoutesByTo {
   '/api/mobile/v1/grab': typeof ApiMobileV1GrabRoute
   '/api/mobile/v1/article': typeof ApiMobileV1ArticleRoute
   '/api/mobile/v1/apikeys': typeof ApiMobileV1ApikeysRoute
+  '/api/mobile/v1/leisure': typeof ApiMobileV1LeisureRoute
   '/api/mobile/v1/pet': typeof ApiMobileV1PetRoute
   '/api/mobile/v1/me': typeof ApiMobileV1MeRoute
   '/api/mobile/v1/models': typeof ApiMobileV1ModelsRoute
@@ -1544,6 +1552,7 @@ export interface FileRoutesById {
   '/api/mobile/v1/grab': typeof ApiMobileV1GrabRoute
   '/api/mobile/v1/article': typeof ApiMobileV1ArticleRoute
   '/api/mobile/v1/apikeys': typeof ApiMobileV1ApikeysRoute
+  '/api/mobile/v1/leisure': typeof ApiMobileV1LeisureRoute
   '/api/mobile/v1/pet': typeof ApiMobileV1PetRoute
   '/api/mobile/v1/me': typeof ApiMobileV1MeRoute
   '/api/mobile/v1/models': typeof ApiMobileV1ModelsRoute
@@ -1722,6 +1731,7 @@ export interface FileRouteTypes {
     | '/api/mobile/v1/grab'
     | '/api/mobile/v1/article'
     | '/api/mobile/v1/apikeys'
+    | '/api/mobile/v1/leisure'
     | '/api/mobile/v1/pet'
     | '/api/mobile/v1/me'
     | '/api/mobile/v1/models'
@@ -1898,6 +1908,7 @@ export interface FileRouteTypes {
     | '/api/mobile/v1/grab'
     | '/api/mobile/v1/article'
     | '/api/mobile/v1/apikeys'
+    | '/api/mobile/v1/leisure'
     | '/api/mobile/v1/pet'
     | '/api/mobile/v1/me'
     | '/api/mobile/v1/models'
@@ -2074,6 +2085,7 @@ export interface FileRouteTypes {
     | '/api/mobile/v1/grab'
     | '/api/mobile/v1/article'
     | '/api/mobile/v1/apikeys'
+    | '/api/mobile/v1/leisure'
     | '/api/mobile/v1/pet'
     | '/api/mobile/v1/me'
     | '/api/mobile/v1/models'
@@ -2233,6 +2245,7 @@ export interface RootRouteChildren {
   ApiMobileV1GrabRoute: typeof ApiMobileV1GrabRoute
   ApiMobileV1ArticleRoute: typeof ApiMobileV1ArticleRoute
   ApiMobileV1ApikeysRoute: typeof ApiMobileV1ApikeysRoute
+  ApiMobileV1LeisureRoute: typeof ApiMobileV1LeisureRoute
   ApiMobileV1PetRoute: typeof ApiMobileV1PetRoute
   ApiMobileV1MeRoute: typeof ApiMobileV1MeRoute
   ApiMobileV1ModelsRoute: typeof ApiMobileV1ModelsRoute
@@ -3155,6 +3168,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiMobileV1ApikeysRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/mobile/v1/leisure': {
+      id: '/api/mobile/v1/leisure'
+      path: '/api/mobile/v1/leisure'
+      fullPath: '/api/mobile/v1/leisure'
+      preLoaderRoute: typeof ApiMobileV1LeisureRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/mobile/v1/pet': {
       id: '/api/mobile/v1/pet'
       path: '/api/mobile/v1/pet'
@@ -3821,6 +3841,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiMobileV1GrabRoute: ApiMobileV1GrabRoute,
   ApiMobileV1ArticleRoute: ApiMobileV1ArticleRoute,
   ApiMobileV1ApikeysRoute: ApiMobileV1ApikeysRoute,
+  ApiMobileV1LeisureRoute: ApiMobileV1LeisureRoute,
   ApiMobileV1PetRoute: ApiMobileV1PetRoute,
   ApiMobileV1MeRoute: ApiMobileV1MeRoute,
   ApiMobileV1ModelsRoute: ApiMobileV1ModelsRoute,

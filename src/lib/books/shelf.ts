@@ -106,14 +106,6 @@ export const readBookCard = createServerFn({ method: "POST" })
     return { title: row.title, author: row.author, cover };
   });
 
-function newToken(): string {
-  const bytes = new Uint8Array(18);
-  crypto.getRandomValues(bytes);
-  let text = "";
-  for (const byte of bytes) text += String.fromCharCode(byte);
-  return btoa(text).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
-}
-
 const SHARE_TOKEN = /^[A-Za-z0-9_-]{16,64}$/;
 
 export const shareShelfBook = createServerFn({ method: "POST" })
@@ -123,29 +115,7 @@ export const shareShelfBook = createServerFn({ method: "POST" })
     if (typeof id !== "string" || !/^[0-9a-f-]{36}$/i.test(id)) throw new Error("Книга не найдена");
     return { id };
   })
-  .handler(async ({ context, data }): Promise<{ token: string }> => {
-    await assertActive(context.userId);
-    const sql = await getSql();
-    const rows = await sql<{ share_token: string | null }>`
-      select share_token from shelf_books where id = ${data.id} limit 1
-    `;
-    const existing = rows[0]?.share_token;
-    if (existing) return { token: existing };
-    const token = newToken();
-    const saved = await sql<{ share_token: string }>`
-      update shelf_books
-      set share_token = ${token}
-      where id = ${data.id} and share_token is null
-      returning share_token
-    `;
-    const next = saved[0]?.share_token;
-    if (next) return { token: next };
-    const again = await sql<{ share_token: string | null }>`
-      select share_token from shelf_books where id = ${data.id} limit 1
-    `;
-    if (again[0]?.share_token) return { token: again[0].share_token };
-    throw new Error("Не удалось создать ссылку");
-  });
+  .handler(async ({ context, data }): Promise<{ token: string }> => (await import("@/lib/books/shelf.server")).shareBook(context.userId, data.id));
 
 export type SharedBookMeta = {
   id: string;
@@ -203,41 +173,21 @@ export const removeShelfBook = createServerFn({ method: "POST" })
     if (typeof id !== "string" || !/^[0-9a-f-]{36}$/i.test(id)) throw new Error("Книга не найдена");
     return { id };
   })
-  .handler(async ({ context, data }): Promise<void> => {
-    await assertActive(context.userId);
-    const access = await loadAccess(context.userId);
-    const sql = await getSql();
-    const gone = await sql<{ id: string }>`
-      delete from shelf_books
-      where id = ${data.id} and (${access.role === "admin"} or owner_id = ${context.userId})
-      returning id
-    `;
-    if (!gone.length) throw new Error("Эту книгу убрать нельзя");
-  });
+  .handler(async ({ context, data }): Promise<void> => (await import("@/lib/books/shelf.server")).dropBook(context.userId, data.id));
 
 export const saveShelfProgress = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .validator((input: unknown) => {
-    if (!input || typeof input !== "object") throw new Error("Не получилось запомнить страницу");
-    const raw = input as { id?: unknown; chapter?: unknown; ratio?: unknown };
-    if (typeof raw.id !== "string" || !/^[0-9a-f-]{36}$/i.test(raw.id)) throw new Error("Книга не найдена");
-    const chapter = Number(raw.chapter);
-    const ratio = Number(raw.ratio);
-    if (!Number.isFinite(chapter) || chapter < 0 || chapter > 5000) throw new Error("Не получилось запомнить страницу");
-    if (!Number.isFinite(ratio) || ratio < 0 || ratio > 1) throw new Error("Не получилось запомнить страницу");
-    return { id: raw.id, chapter: Math.floor(chapter), ratio };
-  })
-  .handler(async ({ context, data }): Promise<void> => {
-    await assertActive(context.userId);
-    const sql = await getSql();
-    const book = await sql<{ id: string }>`select id from shelf_books where id = ${data.id} limit 1`;
-    if (!book.length) return;
-    await sql`
-      insert into shelf_progress (user_id, book_id, chapter, ratio, opened_at)
-      values (${context.userId}, ${data.id}, ${data.chapter}, ${data.ratio}, now())
-      on conflict (user_id, book_id) do update set
-        chapter = excluded.chapter,
-        ratio = excluded.ratio,
-        opened_at = now()
-    `;
-  });
+  .validator((input: unknown) => placeOf(input))
+  .handler(async ({ context, data }): Promise<void> => (await import("@/lib/books/shelf.server")).keepPlace(context.userId, data));
+
+/** Where a person stopped in a book. */
+export function placeOf(input: unknown): { id: string; chapter: number; ratio: number } {
+  if (!input || typeof input !== "object") throw new Error("Не получилось запомнить страницу");
+  const raw = input as { id?: unknown; chapter?: unknown; ratio?: unknown };
+  if (typeof raw.id !== "string" || !/^[0-9a-f-]{36}$/i.test(raw.id)) throw new Error("Книга не найдена");
+  const chapter = Number(raw.chapter);
+  const ratio = Number(raw.ratio);
+  if (!Number.isFinite(chapter) || chapter < 0 || chapter > 5000) throw new Error("Не получилось запомнить страницу");
+  if (!Number.isFinite(ratio) || ratio < 0 || ratio > 1) throw new Error("Не получилось запомнить страницу");
+  return { id: raw.id, chapter: Math.floor(chapter), ratio };
+}
