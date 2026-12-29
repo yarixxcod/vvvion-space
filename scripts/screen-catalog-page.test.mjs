@@ -27,13 +27,16 @@ function screenApi(db) {
     },
     "@/lib/screen/parse": {},
   };
-  const input = readFileSync("src/lib/screen/service.ts", "utf8");
-  const output = ts.transpileModule(input, {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-  }).outputText;
-  const exports = {};
-  new Function("require", "exports", output)((id) => deps[id], exports);
-  return exports;
+  const load = (path) => {
+    const output = ts.transpileModule(readFileSync(path, "utf8"), {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+    }).outputText;
+    const exports = {};
+    new Function("require", "exports", output)((id) => deps[id], exports);
+    return exports;
+  };
+  deps["@/lib/screen/screen.server"] = load("src/lib/screen/screen.server.ts");
+  return load("src/lib/screen/service.ts");
 }
 
 test("screen library admin can page past 80 using stable ties and a deleted cursor", async (t) => {
