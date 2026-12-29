@@ -1,6 +1,9 @@
 import { hostInList } from "../security/net-host.ts";
 
-export type ClipHost = "youtube" | "instagram" | "tiktok" | "pinterest" | "vk";
+export type ClipHost =
+  | "youtube" | "instagram" | "tiktok" | "pinterest" | "vk" | "ok" | "rutube" | "dzen" | "telegram" | "x" | "facebook" | "threads" | "reddit" | "bluesky"
+  | "twitch" | "kick" | "vimeo" | "dailymotion" | "soundcloud" | "bandcamp" | "tumblr" | "snapchat" | "likee" | "coub" | "mailru" | "yappy" | "linkedin"
+  | "bilibili" | "imgur" | "ninegag" | "flickr" | "streamable" | "rumble" | "ted";
 
 export type InstagramTarget =
   | { kind: "post"; code: string }
@@ -15,7 +18,43 @@ const CLIP_DOMAINS: Record<ClipHost, readonly string[]> = {
   instagram: ["instagram.com", "instagr.am", "ig.me"],
   tiktok: ["tiktok.com"],
   pinterest: ["pinterest.com", "pin.it", "pinterest.ru"],
-  vk: ["vk.com", "vk.ru", "vkvideo.ru"],
+  vk: ["vk.com", "vk.ru", "vkvideo.ru", "vk.cc"],
+  ok: ["ok.ru", "odnoklassniki.ru"],
+  rutube: ["rutube.ru"],
+  dzen: ["dzen.ru", "zen.yandex.ru"],
+  telegram: ["t.me", "telegram.me"],
+  x: ["x.com", "twitter.com", "t.co"],
+  facebook: ["facebook.com", "fb.watch", "fb.com"],
+  threads: ["threads.net", "threads.com"],
+  reddit: ["reddit.com", "redd.it"],
+  bluesky: ["bsky.app"],
+  twitch: ["twitch.tv"],
+  kick: ["kick.com"],
+  vimeo: ["vimeo.com"],
+  dailymotion: ["dailymotion.com", "dai.ly"],
+  soundcloud: ["soundcloud.com"],
+  bandcamp: ["bandcamp.com"],
+  tumblr: ["tumblr.com"],
+  snapchat: ["snapchat.com"],
+  likee: ["likee.video", "likee.com"],
+  coub: ["coub.com"],
+  mailru: ["my.mail.ru"],
+  yappy: ["yappy.media"],
+  linkedin: ["linkedin.com", "lnkd.in"],
+  bilibili: ["bilibili.com", "b23.tv"],
+  imgur: ["imgur.com"],
+  ninegag: ["9gag.com"],
+  flickr: ["flickr.com", "flic.kr"],
+  streamable: ["streamable.com"],
+  rumble: ["rumble.com"],
+  ted: ["ted.com"],
+};
+export const CLIP_NAMES: Record<ClipHost, string> = {
+  youtube: "YouTube", instagram: "Instagram", tiktok: "TikTok", pinterest: "Pinterest", vk: "ВКонтакте", ok: "Одноклассники", rutube: "Rutube", dzen: "Дзен",
+  telegram: "Telegram", x: "X", facebook: "Facebook", threads: "Threads", reddit: "Reddit", bluesky: "Bluesky", twitch: "Twitch", kick: "Kick", vimeo: "Vimeo",
+  dailymotion: "Dailymotion", soundcloud: "SoundCloud", bandcamp: "Bandcamp", tumblr: "Tumblr", snapchat: "Snapchat", likee: "Likee", coub: "Coub",
+  mailru: "Мой Мир", yappy: "Yappy", linkedin: "LinkedIn", bilibili: "Bilibili", imgur: "Imgur", ninegag: "9GAG", flickr: "Flickr", streamable: "Streamable",
+  rumble: "Rumble", ted: "TED",
 };
 
 export const GRAB_HOSTS = Object.values(CLIP_DOMAINS).flat();

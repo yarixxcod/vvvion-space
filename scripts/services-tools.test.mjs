@@ -17,12 +17,6 @@ test("shared YouTube links normalize without tracking or playlist expansion", ()
     assert.match(normalizeGrabUrl('смотри https://ig.me/s/AbCdEf'), /ig\\.me\\/s\\/AbCdEf/);
 `);
 });
-test("download stream handles fragmented UTF-8 and a final event without newline", () => {
-  run(`import assert from 'node:assert/strict'; import {readGrabStream} from './src/lib/social/grab-stream.ts';
-    const data=new TextEncoder().encode(JSON.stringify({type:'progress',phase:'open',pct:8,loaded:0,total:0})+'\\n'+JSON.stringify({type:'done',files:[{name:'Ролик.mp4'}]}));
-    const events=[]; await readGrabStream(new ReadableStream({start(c){for(let i=0;i<data.length;i++)c.enqueue(data.slice(i,i+1));c.close();}}),e=>events.push(e));
-    assert.equal(events.length,2);assert.equal(events[1].files[0].name,'Ролик.mp4');`);
-});
 test("speed units and median resist a latency outlier", () => {
   run(`import assert from 'node:assert/strict'; import {median,mbps,measureSpeed} from './src/lib/speed/measure.ts';
     assert.equal(mbps(1000000,1000),8);assert.equal(mbps(0,0),0);assert.equal(median([20,22,4000,21,19]),21);assert.equal(median([10,20]),15);

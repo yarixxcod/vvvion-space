@@ -1,4 +1,4 @@
-import { clipHost } from "./grab-url.ts";
+import { clipHost, GRAB_HOSTS } from "./grab-url.ts";
 export type GrabMode = "video" | "small" | "audio";
 export function grabMode(value: unknown): GrabMode {
   return value === "small" || value === "audio" ? value : "video";
@@ -30,9 +30,11 @@ function unwrapShare(url: URL): URL {
   return url;
 }
 
+/** A link without "https://", as people type it. */
+const BARE = new RegExp(`(?:^|\\s)((?:[a-z0-9-]{1,30}\\.)?(?:${GRAB_HOSTS.map((host) => host.replaceAll(".", "\\.")).join("|")})/[^\\s<>"'\`]+)`, "i");
 function linkCandidates(text: string): string[] {
   const found = [...text.matchAll(/https?:\/\/[^\s<>"'`]+/gi)].map((hit) => hit[0].replace(/[).,!?;]+$/g, ""));
-  const bare = /(?:^|\s)((?:(?:www|m|music|vm|vt)\.)?(?:youtu\.be|youtube\.com|youtube-nocookie\.com|instagram\.com|instagr\.am|ig\.me|tiktok\.com|pin\.it|pinterest\.(?:com|ru)|vk\.com|vk\.ru|vkvideo\.ru)\/[^\s<>"'`]+)/i.exec(text);
+  const bare = BARE.exec(text);
   if (bare?.[1]) found.push(`https://${bare[1].replace(/[).,!?;]+$/g, "")}`);
   return found;
 }
@@ -66,7 +68,7 @@ export function normalizeGrabUrl(input: unknown): string {
     chosen = open;
     break;
   }
-  if (!chosen) throw new Error("Нужна ссылка из Instagram, YouTube, TikTok, Pinterest или VK");
+  if (!chosen) throw new Error("Нужна ссылка из соцсети: YouTube, Instagram, TikTok, ВКонтакте, Telegram, X и других");
   if (clipHost(chosen.toString()) === "youtube") {
     const id = youtubeId(chosen.toString());
     if (!id) throw new Error("Нужна ссылка на ролик или Shorts, а не на канал или плейлист");

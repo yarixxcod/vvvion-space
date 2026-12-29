@@ -132,6 +132,7 @@ import { Route as ApiMobileV1ChatRouteImport } from './routes/api/mobile/v1/chat
 import { Route as ApiMobileV1ConfigRouteImport } from './routes/api/mobile/v1/config'
 import { Route as ApiMobileV1DiskRouteImport } from './routes/api/mobile/v1/disk'
 import { Route as ApiMobileV1FeedRouteRouteImport } from './routes/api/mobile/v1/feed/route'
+import { Route as ApiMobileV1GrabRouteImport } from './routes/api/mobile/v1/grab'
 import { Route as ApiMobileV1MeRouteImport } from './routes/api/mobile/v1/me'
 import { Route as ApiMobileV1ModelsRouteImport } from './routes/api/mobile/v1/models'
 import { Route as ApiMobileV1ReplyRouteImport } from './routes/api/mobile/v1/reply'
@@ -795,6 +796,11 @@ const ApiMobileV1FeedRouteRoute = ApiMobileV1FeedRouteRouteImport.update({
   path: '/api/mobile/v1/feed',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiMobileV1GrabRoute = ApiMobileV1GrabRouteImport.update({
+  id: '/api/mobile/v1/grab',
+  path: '/api/mobile/v1/grab',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiMobileV1MeRoute = ApiMobileV1MeRouteImport.update({
   id: '/api/mobile/v1/me',
   path: '/api/mobile/v1/me',
@@ -1158,6 +1164,7 @@ export interface FileRoutesByFullPath {
   '/api/mobile/v1/chat': typeof ApiMobileV1ChatRouteWithChildren
   '/api/mobile/v1/config': typeof ApiMobileV1ConfigRoute
   '/api/mobile/v1/disk': typeof ApiMobileV1DiskRoute
+  '/api/mobile/v1/grab': typeof ApiMobileV1GrabRoute
   '/api/mobile/v1/me': typeof ApiMobileV1MeRoute
   '/api/mobile/v1/models': typeof ApiMobileV1ModelsRoute
   '/api/mobile/v1/reply': typeof ApiMobileV1ReplyRoute
@@ -1329,6 +1336,7 @@ export interface FileRoutesByTo {
   '/api/mobile/v1/chat': typeof ApiMobileV1ChatRouteWithChildren
   '/api/mobile/v1/config': typeof ApiMobileV1ConfigRoute
   '/api/mobile/v1/disk': typeof ApiMobileV1DiskRoute
+  '/api/mobile/v1/grab': typeof ApiMobileV1GrabRoute
   '/api/mobile/v1/me': typeof ApiMobileV1MeRoute
   '/api/mobile/v1/models': typeof ApiMobileV1ModelsRoute
   '/api/mobile/v1/reply': typeof ApiMobileV1ReplyRoute
@@ -1501,6 +1509,7 @@ export interface FileRoutesById {
   '/api/mobile/v1/chat': typeof ApiMobileV1ChatRouteWithChildren
   '/api/mobile/v1/config': typeof ApiMobileV1ConfigRoute
   '/api/mobile/v1/disk': typeof ApiMobileV1DiskRoute
+  '/api/mobile/v1/grab': typeof ApiMobileV1GrabRoute
   '/api/mobile/v1/me': typeof ApiMobileV1MeRoute
   '/api/mobile/v1/models': typeof ApiMobileV1ModelsRoute
   '/api/mobile/v1/reply': typeof ApiMobileV1ReplyRoute
@@ -1674,6 +1683,7 @@ export interface FileRouteTypes {
     | '/api/mobile/v1/chat'
     | '/api/mobile/v1/config'
     | '/api/mobile/v1/disk'
+    | '/api/mobile/v1/grab'
     | '/api/mobile/v1/me'
     | '/api/mobile/v1/models'
     | '/api/mobile/v1/reply'
@@ -1845,6 +1855,7 @@ export interface FileRouteTypes {
     | '/api/mobile/v1/chat'
     | '/api/mobile/v1/config'
     | '/api/mobile/v1/disk'
+    | '/api/mobile/v1/grab'
     | '/api/mobile/v1/me'
     | '/api/mobile/v1/models'
     | '/api/mobile/v1/reply'
@@ -2016,6 +2027,7 @@ export interface FileRouteTypes {
     | '/api/mobile/v1/chat'
     | '/api/mobile/v1/config'
     | '/api/mobile/v1/disk'
+    | '/api/mobile/v1/grab'
     | '/api/mobile/v1/me'
     | '/api/mobile/v1/models'
     | '/api/mobile/v1/reply'
@@ -2170,6 +2182,7 @@ export interface RootRouteChildren {
   ApiMobileV1ChatRoute: typeof ApiMobileV1ChatRouteWithChildren
   ApiMobileV1ConfigRoute: typeof ApiMobileV1ConfigRoute
   ApiMobileV1DiskRoute: typeof ApiMobileV1DiskRoute
+  ApiMobileV1GrabRoute: typeof ApiMobileV1GrabRoute
   ApiMobileV1MeRoute: typeof ApiMobileV1MeRoute
   ApiMobileV1ModelsRoute: typeof ApiMobileV1ModelsRoute
   ApiMobileV1ReplyRoute: typeof ApiMobileV1ReplyRoute
@@ -3069,6 +3082,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiMobileV1FeedRouteRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/mobile/v1/grab': {
+      id: '/api/mobile/v1/grab'
+      path: '/api/mobile/v1/grab'
+      fullPath: '/api/mobile/v1/grab'
+      preLoaderRoute: typeof ApiMobileV1GrabRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/mobile/v1/me': {
       id: '/api/mobile/v1/me'
       path: '/api/mobile/v1/me'
@@ -3718,6 +3738,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiMobileV1ChatRoute: ApiMobileV1ChatRouteWithChildren,
   ApiMobileV1ConfigRoute: ApiMobileV1ConfigRoute,
   ApiMobileV1DiskRoute: ApiMobileV1DiskRoute,
+  ApiMobileV1GrabRoute: ApiMobileV1GrabRoute,
   ApiMobileV1MeRoute: ApiMobileV1MeRoute,
   ApiMobileV1ModelsRoute: ApiMobileV1ModelsRoute,
   ApiMobileV1ReplyRoute: ApiMobileV1ReplyRoute,

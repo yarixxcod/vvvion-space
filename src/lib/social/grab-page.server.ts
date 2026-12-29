@@ -1,40 +1,17 @@
-import { createServerFn } from "@tanstack/react-start";
-import { setResponseStatus } from "@tanstack/react-start/server";
-import { authMiddleware } from "@/lib/auth/middleware";
-import { assertActive } from "@/lib/social/access";
-import { storeMegaBytes } from "@/lib/social/mega";
-import { clipHost, instagramTarget, pkToCode, rewriteInstagram, GRAB_HOSTS, type ClipHost, type InstagramTarget } from "./grab-url.ts";
-import { normalizeGrabUrl, type GrabMode } from "./grab-options.ts";
+/**
+ * What a page itself shows, without the downloader: photos and albums, which it does not take, and the last try for a video.
+ */
+import { clipHost, instagramTarget, pkToCode, GRAB_HOSTS, type InstagramTarget } from "./grab-url.ts";
 import { publicFetch } from "@/lib/security/net-guard";
-import { resolveYoutubeWithProvider } from "./grab-provider.server";
 
-export { clipHost, instagramTarget, pkToCode, rewriteInstagram };
-export type { ClipHost, InstagramTarget };
-
-const MAX = 40 * 1024 * 1024;
-const TTL = 300;
 const DESKTOP = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36";
 const PHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1";
 
-export type Grabbed = { id: string; name: string; bytes: number; mime: string };
-export type GrabTick = { phase: "open" | "fetch" | "save"; pct: number; loaded: number; total: number };
-
-function clipFail(status: number, message: string): never {
-  try {
-    setResponseStatus(status);
-  } catch {
-    /* the message still reaches the client */
-  }
-  throw new Error(message);
-}
+function clipFail(_status: number, message: string): never { throw new Error(message); }
 
 function logGrab(host: string, status: number, detail: string) {
   const clean = detail.replace(/Bearer\s+\S+/gi, "Bearer •••").replace(/\s+/g, " ").trim().slice(0, 240);
   console.error("[grab]", host, status, clean);
-}
-
-function cleanUrl(input: unknown): string {
-  try { return normalizeGrabUrl(input); } catch (error) { clipFail(400, error instanceof Error ? error.message : "Нужна ссылка"); }
 }
 
 function unescapeUrl(value: string): string {
@@ -43,7 +20,7 @@ function unescapeUrl(value: string): string {
     .replace(/\\u002f/gi, "/")
     .replace(/\\u003d/gi, "=")
     .replace(/\\\//g, "/")
-    .replace(/&/g, "&");
+    .replace(/&amp;/g, "&");
 }
 
 
@@ -312,111 +289,72 @@ async function vk(raw: string): Promise<{ url: string; title: string; referer: s
   clipFail(502, "По этой ссылке ничего не нашлось");
 }
 
-type Remote = { url: string; title: string; referer: string; providerHost?: string };
+export type PageFile = { url: string; title: string; referer: string };
 
-async function resolve(raw: string, mode: GrabMode, signal?: AbortSignal): Promise<Remote[]> {
+const list = (urls: (string | undefined)[], title: string, referer: string): PageFile[] => {
+  const own = [...new Set(urls.filter((url): url is string => Boolean(url?.startsWith("https://"))))].slice(0, 12);
+  return own.map((url, index) => ({ url, title: own.length > 1 ? `${title} ${index + 1}` : title, referer }));
+};
+async function json<T>(url: string, host: string): Promise<T | null> {
+  const res = await publicFetch(url, { headers: { "user-agent": DESKTOP, accept: "application/json" }, signal: AbortSignal.timeout(12_000) }, { allowHosts: [host], hops: 1 }).catch(() => null);
+  return res?.ok ? await res.json().catch(() => null) as T | null : null;
+}
+async function xPhotos(raw: string): Promise<PageFile[]> {
+  const id = /\/status(?:es)?\/(\d{5,25})/.exec(raw)?.[1];
+  if (!id) return [];
+  const post = await json<{ text?: string; mediaDetails?: { type?: string; media_url_https?: string }[] }>(`https://cdn.syndication.twimg.com/tweet-result?id=${id}&lang=ru&token=a`, "cdn.syndication.twimg.com");
+  return list((post?.mediaDetails ?? []).filter((one) => one.type === "photo").map((one) => one.media_url_https && `${one.media_url_https}?name=orig`), "Фото", raw);
+}
+async function blueskyPhotos(raw: string): Promise<PageFile[]> {
+  const hit = /\/profile\/([\w.:-]{3,120})\/post\/(\w{5,30})/.exec(raw);
+  if (!hit) return [];
+  type Embed = { images?: { fullsize?: string }[]; media?: Embed };
+  const data = await json<{ thread?: { post?: { embed?: Embed } } }>(`https://public.api.bsky.app/xrpc/app.bsky.feed.getPostThread?depth=0&uri=${encodeURIComponent(`at://${hit[1]}/app.bsky.feed.post/${hit[2]}`)}`, "public.api.bsky.app");
+  const embed = data?.thread?.post?.embed;
+  return list([...(embed?.images ?? []), ...(embed?.media?.images ?? [])].map((one) => one.fullsize), "Фото", raw);
+}
+async function telegram(raw: string): Promise<PageFile[]> {
+  const url = new URL(raw);
+  url.pathname = url.pathname.replace(/^\/s\//, "/");
+  url.search = "?embed=1&mode=tme";
+  const { html } = await pageText(url.toString());
+  const photos = [...html.matchAll(/tgme_widget_message_photo_wrap[^>]*background-image:url\('(https:[^']+)'\)/g)].map((hit) => hit[1]);
+  const videos = [...html.matchAll(/<video[^>]+src="(https:[^"]+)"/g)].map((hit) => hit[1]);
+  return list([...videos, ...photos], "Telegram", raw);
+}
+/** TikTok albums and any page that shows its picture to other sites. */
+async function openGraph(raw: string): Promise<PageFile[]> {
+  const { html, finalUrl } = await pageText(raw, clipHost(raw) === "tiktok" ? PHONE : DESKTOP);
+  const text = unescapeUrl(html), album = [...text.matchAll(/"imageURL":\{"urlList":\["(https:[^"]+)"/g)].map((hit) => hit[1]);
+  const meta = (name: string) => new RegExp(`<meta[^>]+(?:property|name)="${name}"[^>]+content="(https:[^"]+)"`, "i").exec(html)?.[1]?.replaceAll("&amp;", "&");
+  const title = /<meta[^>]+property="og:title"[^>]+content="([^"]{1,200})"/i.exec(html)?.[1]?.trim() || "Файл";
+  return list(album.length ? album : [meta("og:video:secure_url") ?? meta("og:video") ?? meta("og:image")], title, finalUrl);
+}
+
+export async function pageFiles(raw: string): Promise<PageFile[]> {
   const host = clipHost(raw);
-  if (host === "youtube") return [await resolveYoutubeWithProvider(raw, mode, signal)];
   if (host === "instagram") return instagram(raw);
-  if (host === "tiktok") return [await tiktok(raw)];
   if (host === "pinterest") return [await pinterest(raw)];
-  if (host === "vk") return [await vk(raw)];
-  clipFail(400, "Нужна ссылка из Instagram, YouTube, TikTok, Pinterest или VK");
+  if (host === "x") return xPhotos(raw);
+  if (host === "bluesky") return blueskyPhotos(raw);
+  if (host === "telegram") return telegram(raw);
+  if (host === "tiktok") { const album = await openGraph(raw); return album.length > 1 ? album : [await tiktok(raw)]; }
+  if (host === "vk") { try { return [await vk(raw)]; } catch { return openGraph(raw); } }
+  return host === "youtube" ? [] : openGraph(raw);
 }
-
-async function takeBytes({ url, referer, providerHost }: Remote, signal?: AbortSignal): Promise<{ bytes: Uint8Array; mime: string }> {
-  const deadline = AbortSignal.timeout(50_000);
-  const res = await publicFetch(
-    url,
-    { headers: { "user-agent": DESKTOP, referer, accept: "*/*" }, signal: signal ? AbortSignal.any([signal, deadline]) : deadline },
-    providerHost ? { hops: 0, allowHosts: [providerHost] } : { hops: 4 },
-  );
-  if (!res.ok || !res.body) {
+/** A short link opens to the page it leads to; it may lead only to another page of these sites. */
+export async function longLink(raw: string): Promise<string> {
+  if (!/^https:\/\/(?:www\.)?(?:pin\.it|vk\.cc|t\.co|redd\.it|lnkd\.in|flic\.kr|ig\.me)\//i.test(raw)) return raw;
+  let now = raw;
+  for (let step = 0; step < 5; step += 1) {
+    const res = await publicFetch(now, { headers: { "user-agent": PHONE, accept: "text/html" }, signal: AbortSignal.timeout(12_000) }, { allowHosts: GRAB_HOSTS, hops: 0 });
     await res.body?.cancel().catch(() => undefined);
-    logGrab("file", res.status, "upstream rejected the download");
-    clipFail(502, "Файл не скачался");
+    const next = res.status >= 300 && res.status < 400 ? res.headers.get("location") : null;
+    if (!next) break;
+    const url = new URL(next, now);
+    url.protocol = "https:";
+    if (!clipHost(url.toString())) break;
+    now = url.toString();
   }
-  const announced = Number(res.headers.get("content-length") || 0);
-  if (announced > MAX) {
-    await res.body.cancel().catch(() => undefined);
-    clipFail(413, "Файл слишком большой для временного файла");
-  }
-  const reader = res.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  while (true) {
-    const step = await reader.read();
-    if (step.done) break;
-    total += step.value.byteLength;
-    if (total > MAX) {
-      await reader.cancel().catch(() => undefined);
-      clipFail(413, "Файл слишком большой для временного файла");
-    }
-    chunks.push(step.value);
-  }
-  if (total < 400) clipFail(502, "По ссылке файл не пришёл");
-  const bytes = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  let mime = (res.headers.get("content-type") || "").split(";")[0]?.trim().toLowerCase() || "";
-  if (!mime || mime === "application/octet-stream" || mime === "binary/octet-stream") mime = sniff(bytes);
-  if (mime.includes("text/html") || mime.includes("json")) clipFail(502, "По этой ссылке ничего не нашлось");
-  if (!mime.startsWith("video/") && !mime.startsWith("image/") && !mime.startsWith("audio/")) clipFail(502, "По этой ссылке ничего не нашлось");
-  return { bytes, mime };
-}
-
-function sniff(bytes: Uint8Array): string {
-  if (bytes[0] === 0xff && bytes[1] === 0xd8) return "image/jpeg";
-  if (bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) return "image/png";
-  if (bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46) return "image/gif";
-  if (bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46) return "image/webp";
-  if (bytes[0] === 0x1a && bytes[1] === 0x45 && bytes[2] === 0xdf && bytes[3] === 0xa3) return "video/webm";
-  return "video/mp4";
-}
-
-function fileName(title: string, mime: string): string {
-  const clean = title.replace(/[^\p{L}\p{N}._ ()-]+/gu, " ").replace(/\s+/g, " ").trim().slice(0, 60);
-  const ext = mime.includes("png") ? "png" : mime.includes("webp") ? "webp" : mime.includes("gif") ? "gif" : mime.startsWith("image/") ? "jpg" : mime.includes("webm") ? "webm" : mime === "audio/mpeg" || mime === "audio/mp3" ? "mp3" : mime.startsWith("audio/") ? "m4a" : "mp4";
-  return `${clean || "Файл"}.${ext}`;
-}
-
-export async function runGrab(userId: string, raw: string, onProgress?: (tick: GrabTick) => void, mode: GrabMode = "video", signal?: AbortSignal): Promise<Grabbed[]> {
-  signal?.throwIfAborted();
-  const data = cleanUrl(raw);
-  if (mode !== "video" && clipHost(data) !== "youtube") clipFail(400, "Выбор формата доступен для YouTube");
-  await assertActive(userId);
-  const link = clipHost(data) === "instagram" ? rewriteInstagram(data) : data;
-  onProgress?.({ phase: "open", pct: 8, loaded: 0, total: 0 });
-  try {
-    const remotes = (await resolve(link, mode, signal)).slice(0, 8);
-    if (!remotes.length) clipFail(502, "По этой ссылке ничего не нашлось");
-    const saved: Grabbed[] = [];
-    for (const [index, item] of remotes.entries()) {
-      signal?.throwIfAborted();
-      onProgress?.({ phase: "fetch", pct: 30 + Math.floor(index * 57 / remotes.length), loaded: index, total: remotes.length });
-      const file = { ...(await takeBytes(item, signal)), title: item.title };
-      signal?.throwIfAborted();
-      onProgress?.({ phase: "save", pct: 35 + Math.floor(index * 57 / remotes.length), loaded: index, total: remotes.length });
-      try {
-        const row = await storeMegaBytes(userId, fileName(file.title, file.mime), file.mime, file.bytes, TTL);
-        saved.push({ id: row.id, name: row.name, bytes: file.bytes.byteLength, mime: file.mime });
-      } catch (error) {
-        const message = error instanceof Error ? error.message : "";
-        logGrab("save", 0, message);
-        if (/подписк|не действует|не поставлен/i.test(message)) clipFail(402, "Для временного файла нужен мегадиск");
-        if (!saved.length) throw error instanceof Error ? error : new Error("Файл не сохранился");
-      }
-    }
-    onProgress?.({ phase: "save", pct: 100, loaded: saved.length, total: saved.length });
-    return saved;
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "";
-    if (message === "Страница не открылась") clipFail(502, message);
-    if (message) throw error;
-    logGrab("grab", 0, "unknown");
-    clipFail(502, "Файл не скачался");
-  }
+  return now;
 }

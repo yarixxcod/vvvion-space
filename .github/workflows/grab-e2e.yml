@@ -1,0 +1,27 @@
+name: Downloader and the networks
+
+on:
+  push:
+    branches: [ci/grab-e2e]
+
+permissions:
+  contents: read
+
+jobs:
+  look:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: The same file as in the image
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's/^ARG YTDLP_VERSION=//p' Dockerfile); sum=$(sed -n 's/^ARG YTDLP_SHA256=//p' Dockerfile)
+          curl -fsSL -o "$RUNNER_TEMP/yt-dlp" "https://github.com/yt-dlp/yt-dlp/releases/download/$version/yt-dlp"
+          echo "$sum  $RUNNER_TEMP/yt-dlp" | sha256sum -c
+      - run: node scripts/grab-e2e.mjs "$RUNNER_TEMP/yt-dlp"

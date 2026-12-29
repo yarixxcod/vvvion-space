@@ -1,447 +1,211 @@
-import { Spinner } from "./spinner";
-import { FriendlyErrorText } from "@/components/yaronetic/section-unavailable";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ChevronLeft, ClipboardPaste, Download, Link, X } from "lucide-react";
+import { AudioLines, ChevronLeft, ClipboardPaste, Download, Film, Image as ImageIcon, Link, RotateCw, Share2, X } from "lucide-react";
 import { toast } from "sonner";
 import { FileVideo } from "@/components/yaronetic/fit-video";
+import { FriendlyErrorText } from "@/components/yaronetic/section-unavailable";
 import { getBearerToken } from "@/lib/auth/client";
-import { ProgressRing } from "@/components/yaronetic/progress-ring";
 import { useTx } from "@/lib/lang";
-import { clipHost } from "@/lib/social/grab-url";
-import { normalizeGrabUrl, type GrabMode } from "@/lib/social/grab-options";
-import { readGrabStream } from "@/lib/social/grab-stream";
-import type { Grabbed } from "@/lib/social/grab";
-import { downloadMegaFile, megaFileUrl } from "@/lib/social/mega-upload";
+import { normalizeGrabUrl } from "@/lib/social/grab-options";
+import type { GrabKind, GrabLook, GrabOption, GrabTask } from "@/lib/social/grab-tool";
+import { CLIP_NAMES } from "@/lib/social/grab-url";
+import { Spinner } from "./spinner";
 
-type Pull = { label: string; pct: number };
-type Tick = {
-  type: "progress";
-  phase: "open" | "fetch" | "save";
-  pct: number;
-  loaded: number;
-  total: number;
-};
+const KEY = "vvvion.grab";
+const kept = (): string => { try { return sessionStorage.getItem(KEY) ?? ""; } catch { return ""; } };
+const keep = (task: string) => { try { if (task) sessionStorage.setItem(KEY, task); else sessionStorage.removeItem(KEY); } catch { /* the page still works */ } };
+const ICONS: Record<GrabKind, typeof Film> = { video: Film, audio: AudioLines, photo: ImageIcon };
 
-function sizeLabel(bytes: number) {
-  if (bytes < 1024) return `${bytes} Б`;
-  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} КБ`;
-  return `${(bytes / (1024 * 1024)).toLocaleString("ru-RU", { maximumFractionDigits: 1 })} МБ`;
+async function ask<T>(path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+  const token = getBearerToken();
+  const res = await fetch(`/api/grab${path}`, {
+    method: body ? "POST" : "GET", credentials: "same-origin", signal,
+    headers: { ...(body ? { "content-type": "application/json" } : {}), ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    ...(body ? { body: JSON.stringify(body) } : {}),
+  });
+  const data = await res.json().catch(() => null) as (T & { message?: string }) | null;
+  if (!res.ok || !data) throw Object.assign(new Error(data?.message || "Не скачалось"), { status: res.status });
+  return data;
 }
 
 export function Grabber({ onBack }: { onBack: () => void }) {
   const tx = useTx();
+  const locale = tx({ ru: "ru-RU", en: "en-GB", kk: "kk-KZ" });
   const [url, setUrl] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [pull, setPull] = useState<Pull | null>(null);
-  const [saving, setSaving] = useState<(Pull & { id: string }) | null>(null);
-  const [files, setFiles] = useState<Grabbed[]>([]);
-  const abort = useRef<AbortController | null>(null);
-  const [mode, setMode] = useState<GrabMode>("video");
+  const [looking, setLooking] = useState(false);
+  const [look, setLook] = useState<GrabLook | null>(null);
+  const [task, setTask] = useState<GrabTask | null>(null);
   const [error, setError] = useState("");
-  const [stage, setStage] = useState<Tick["phase"]>("open");
-  const isYoutube = /(?:youtube\.com|youtu\.be|youtube-nocookie\.com)/i.test(url);
-  const host = (() => {
-    try {
-      return clipHost(normalizeGrabUrl(url));
-    } catch {
-      return null;
-    }
-  })();
-  const hostName =
-    host === "youtube"
-      ? "YouTube"
-      : host === "instagram"
-        ? "Instagram"
-        : host === "tiktok"
-          ? "TikTok"
-          : host === "pinterest"
-            ? "Pinterest"
-            : host === "vk"
-              ? "VK"
-              : "";
-  useEffect(() => () => abort.current?.abort(), []);
+  const [bare, setBare] = useState(false);
+  const abort = useRef<AbortController | null>(null);
+  const active = task !== null && (task.state === "wait" || task.state === "load" || task.state === "join");
+  const size = (bytes: number) => bytes < 1_048_576 ? `${Math.max(1, Math.round(bytes / 1024))} ${tx({ ru: "КБ", en: "KB", kk: "КБ" })}`
+    : bytes < 1_073_741_824 ? `${(bytes / 1_048_576).toLocaleString(locale, { maximumFractionDigits: bytes < 104_857_600 ? 1 : 0 })} ${tx({ ru: "МБ", en: "MB", kk: "МБ" })}`
+      : `${(bytes / 1_073_741_824).toLocaleString(locale, { maximumFractionDigits: 2 })} ${tx({ ru: "ГБ", en: "GB", kk: "ГБ" })}`;
+  const long = (seconds: number) => `${seconds >= 3600 ? `${Math.floor(seconds / 3600)}:` : ""}${String(Math.floor(seconds / 60) % 60).padStart(seconds >= 3600 ? 2 : 1, "0")}:${String(seconds % 60).padStart(2, "0")}`;
 
-  function applyPaste(text: string) {
-    try {
-      setUrl(normalizeGrabUrl(text));
-      setError("");
-    } catch (err) {
-      const clean = text.replace(/[\u200B-\u200D\u2060\uFEFF]/g, "").trim().slice(0, 4000);
-      setUrl(clean);
-      setError(
-        err instanceof Error
-          ? err.message
-          : tx({ ru: "Нужна ссылка", en: "A link is required", kk: "Сілтеме керек" }),
-      );
-    }
-  }
+  useEffect(() => {
+    // The download goes on without the page: after a return it is shown again.
+    const old = kept();
+    if (old) void ask<GrabTask>(`?task=${encodeURIComponent(old)}`).then((now) => setTask((mine) => mine ?? now)).catch(() => keep(""));
+    return () => abort.current?.abort();
+  }, []);
+  const id = task?.task ?? "";
+  useEffect(() => {
+    if (!active) return;
+    let off = false, fails = 0, timer = 0;
+    const next = () => { timer = window.setTimeout(() => void ask<GrabTask>(`?task=${encodeURIComponent(id)}`).then((now) => {
+      if (off) return;
+      fails = 0;
+      setTask(now);
+      if (now.state === "error") { setError(now.error); keep(""); }
+      else if (now.state !== "done") next();
+    }).catch((reason: Error & { status?: number }) => {
+      if (off) return;
+      fails += 1;
+      if (reason.status === 410 || fails > 15) { setTask(null); keep(""); setError(reason.message); } else next();
+    }), 900 + fails * 600); };
+    next();
+    return () => { off = true; clearTimeout(timer); };
+  }, [active, id]);
 
-  function labelOf(tick: Tick): Pull {
-    if (tick.phase === "open")
-      return {
-        label: tx({ ru: "Открываю ссылку", en: "Opening the link", kk: "Сілтемені ашамын" }),
-        pct: tick.pct,
-      };
-    if (tick.phase === "save")
-      return {
-        label: tx({ ru: "Сохраняю", en: "Saving", kk: "Сақтаймын" }),
-        pct: Math.max(tick.pct, 90),
-      };
-    return {
-      label: tx({ ru: "Скачиваю", en: "Downloading", kk: "Жүктеп жатырмын" }) + (tick.loaded > 0 ? ` · ${sizeLabel(tick.loaded)}` : ""),
-      pct: Math.max(tick.pct, 12),
-    };
-  }
-
-  async function run(event: FormEvent) {
-    event.preventDefault();
-    if (busy || !url.trim()) return;
-    let link = "";
-    try {
-      link = normalizeGrabUrl(url);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Нужна ссылка");
-      return;
-    }
+  async function open(text: string) {
+    if (looking) return;
+    let link: string;
+    try { link = normalizeGrabUrl(text); } catch (reason) { setUrl(text.trim().slice(0, 4000)); setError(reason instanceof Error ? reason.message : "Нужна ссылка"); return; }
     const controller = new AbortController();
+    abort.current?.abort();
     abort.current = controller;
-    setError("");
-    setStage("open");
-    setBusy(true);
-    setFiles([]);
-    setSaving(null);
-    setPull({
-      label: tx({ ru: "Открываю ссылку", en: "Opening the link", kk: "Сілтемені ашамын" }),
-      pct: 6,
-    });
-    try {
-      const token = getBearerToken();
-      const res = await fetch("/api/grab", {
-        method: "POST",
-        credentials: "same-origin",
-        headers: {
-          "content-type": "application/json",
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-        body: JSON.stringify({ url: link, mode: clipHost(link) === "youtube" ? mode : "video" }),
-        signal: controller.signal,
-      });
-      if (!res.ok || !res.body) {
-        const data = (await res.json().catch(() => null)) as { message?: string } | null;
-        throw new Error(
-          data?.message || tx({ ru: "Не скачалось", en: "It did not download", kk: "Жүктелмеді" }),
-        );
-      }
-      let doneFiles: Grabbed[] | null = null;
-      let failed = "";
-      await readGrabStream<Grabbed>(res.body, (event) => {
-        if (event.type === "progress") {
-          setStage(event.phase);
-          setPull(labelOf(event));
-        } else if (event.type === "done") doneFiles = event.files;
-        else if (event.type === "error") failed = event.message;
-      });
-      if (failed) throw new Error(failed);
-      const completed = doneFiles as Grabbed[] | null;
-      if (!completed?.length)
-        throw new Error(tx({ ru: "Не скачалось", en: "It did not download", kk: "Жүктелмеді" }));
-      setPull({ label: "100%", pct: 100 });
-      setFiles(completed);
-      toast(
-        tx({
-          ru:
-            completed.length > 1
-              ? `${completed.length} файла на мегадиске пять минут`
-              : "Файл на мегадиске пять минут",
-          en:
-            completed.length > 1
-              ? `${completed.length} files stay on the megadisk for five minutes`
-              : "The file stays on the megadisk for five minutes",
-          kk:
-            completed.length > 1
-              ? `${completed.length} файл мегадискте бес минут тұрады`
-              : "Файл мегадискте бес минут тұрады",
-        }),
-      );
-    } catch (err) {
-      if (!controller.signal.aborted)
-        setError(
-          err instanceof Error
-            ? err.message
-            : tx({ ru: "Не скачалось", en: "It did not download", kk: "Жүктелмеді" }),
-        );
-    } finally {
-      if (abort.current === controller) {
-        abort.current = null;
-        setBusy(false);
-        setPull(null);
-      }
-    }
+    setUrl(link); setError(""); setLook(null); setBare(false); setLooking(true);
+    if (!active) { setTask(null); keep(""); }
+    try { setLook(await ask<GrabLook>("", { action: "look", url: link }, controller.signal)); } catch (reason) {
+      if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : "Не скачалось");
+    } finally { if (abort.current === controller) { abort.current = null; setLooking(false); } }
   }
+  async function take(option: GrabOption) {
+    if (!look || active) return;
+    setError("");
+    try { const next = await ask<GrabTask>("", { action: "take", look: look.look, option: option.id }); keep(next.task); setTask(next); } catch (reason) { setError(reason instanceof Error ? reason.message : "Не скачалось"); }
+  }
+  const stop = () => { if (task) void ask("", { action: "stop", task: task.task }).catch(() => undefined); keep(""); setTask(null); };
+  const clear = () => { abort.current?.abort(); abort.current = null; setLooking(false); setLook(null); setError(""); setUrl(""); if (!active) { setTask(null); keep(""); } };
+  const paste = () => void navigator.clipboard.readText().then((text) => open(text)).catch(() => toast(tx({ ru: "Вставьте ссылку в поле вручную", en: "Paste the link into the field", kk: "Сілтемені өріске қойыңыз" })));
+  const share = (file: GrabTask["files"][number]) => void (async () => {
+    try {
+      const blob = file.bytes < 60_000_000 ? await fetch(file.url).then((res) => res.ok ? res.blob() : null) : null, one = blob && new File([blob], file.name, { type: file.mime });
+      if (one && navigator.canShare?.({ files: [one] })) await navigator.share({ files: [one] });
+      else toast(tx({ ru: "Сохраните файл и отправьте его из галереи", en: "Save the file and share it from the gallery", kk: "Файлды сақтап, галереядан жіберіңіз" }));
+    } catch { /* the person closed the sheet */ }
+  })();
+  const groups = (["video", "audio", "photo"] as const).map((kind) => ({ kind, rows: look?.options.filter((one) => one.kind === kind) ?? [] })).filter((one) => one.rows.length);
+  const kinds = { video: tx({ ru: "Видео", en: "Video", kk: "Видео" }), audio: tx({ ru: "Только звук", en: "Sound only", kk: "Тек дыбыс" }), photo: tx({ ru: "Фото", en: "Photos", kk: "Фото" }) };
 
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex items-center gap-2 px-3 pt-3">
-        <button
-          type="button"
-          className="press inline-flex h-11 items-center gap-1 rounded-xl px-2 text-sm text-muted"
-          onClick={onBack}
-        >
-          <ChevronLeft className="size-4" />
-          {tx({ ru: "Сервисы", en: "Services", kk: "Сервистер" })}
+        <button type="button" className="press inline-flex h-11 items-center gap-1 rounded-xl px-2 text-sm text-muted" onClick={onBack}>
+          <ChevronLeft className="size-4" />{tx({ ru: "Сервисы", en: "Services", kk: "Сервистер" })}
         </button>
-        <h3 className="font-serif text-xl">
-          {tx({ ru: "Загрузчик", en: "Downloader", kk: "Жүктеуіш" })}
-        </h3>
+        <h3 className="font-serif text-xl">{tx({ ru: "Загрузчик", en: "Downloader", kk: "Жүктеуіш" })}</h3>
       </div>
-      <form
-        className="mx-4 mt-3 space-y-3 rounded-3xl border border-line bg-elev p-3"
-        onSubmit={(event) => void run(event)}
-      >
-        <div className="vv-field flex items-center gap-2 rounded-2xl border border-line bg-bg px-3">
-          <Link className="size-4 shrink-0 text-faint" aria-hidden="true" />
-          <input
-            disabled={busy}
-            autoCapitalize="none"
-            autoCorrect="off"
-            spellCheck={false}
-            maxLength={4000}
-            value={url}
-            onChange={(event) => {
-              setUrl(event.target.value);
-              if (error) setError("");
-            }}
-            placeholder={tx({
-              ru: "Ссылка на пост, сторис или ролик",
-              en: "Link to a post, story or clip",
-              kk: "Пост, сторис немесе ролик сілтемесі",
-            })}
-            className="h-12 min-w-0 flex-1 bg-transparent text-sm outline-none"
-            inputMode="url"
-            aria-label={tx({ ru: "Ссылка", en: "Link", kk: "Сілтеме" })}
-            onPaste={(event) => {
-              const text = event.clipboardData.getData("text/plain");
-              if (!text.trim()) return;
-              event.preventDefault();
-              applyPaste(text);
-            }}
-          />
-          <button
-            type="button"
-            disabled={busy}
-            className="press grid size-11 shrink-0 place-items-center rounded-xl text-muted"
-            aria-label={tx({ ru: "Вставить ссылку", en: "Paste link", kk: "Сілтемені қою" })}
-            onClick={() =>
-              void navigator.clipboard.readText().then(applyPaste).catch(() =>
-                setError(
-                  tx({
-                    ru: "Вставьте ссылку в поле вручную",
-                    en: "Paste the link into the field",
-                    kk: "Сілтемені өріске қойыңыз",
-                  }),
-                ),
-              )
-            }
-          >
-            <ClipboardPaste className="size-4" />
-          </button>
-        </div>
-        {hostName ? (
-          <p className="px-1">
-            <span className="inline-flex rounded-full bg-subtle px-2.5 py-1 text-xs text-muted">
-              {hostName}
-              {isYoutube
-                ? tx({ ru: " · формат ниже", en: " · format below", kk: " · формат төменде" })
-                : ""}
-            </span>
-          </p>
-        ) : null}
-        {isYoutube ? (
-          <div
-            className="grid grid-cols-3 gap-1 rounded-2xl bg-subtle p-1"
-            role="group"
-            aria-label={tx({ ru: "Формат YouTube", en: "YouTube format", kk: "YouTube форматы" })}
-          >
-            {(
-              [
-                ["video", tx({ ru: "Видео", en: "Video", kk: "Видео" }), "720p"],
-                ["small", tx({ ru: "Меньше", en: "Smaller", kk: "Ықшам" }), "360p"],
-                ["audio", tx({ ru: "Аудио", en: "Audio", kk: "Аудио" }), "M4A"],
-              ] as const
-            ).map(([id, title, hint]) => (
-              <button
-                key={id}
-                type="button"
-                disabled={busy}
-                aria-pressed={mode === id}
-                onClick={() => setMode(id)}
-                className={
-                  mode === id
-                    ? "press rounded-xl bg-elev px-2 py-2 text-center shadow-sm"
-                    : "press rounded-xl px-2 py-2 text-center text-muted"
-                }
-              >
-                <span className="block text-xs font-medium">{title}</span>
-                <span className="text-[10px] text-faint">{hint}</span>
-              </button>
-            ))}
-          </div>
-        ) : null}
-        <button
-          type="submit"
-          disabled={busy || !url.trim()}
-          className="press inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-accent px-3 text-sm font-medium text-accent-fg disabled:opacity-40"
-        >
-          {busy ? (
-            <Spinner className="size-4" />
-          ) : (
-            <Download className="size-4" />
-          )}
-          {tx({
-            ru: busy ? "Загружаем…" : "Скачать",
-            en: busy ? "Downloading…" : "Download",
-            kk: busy ? "Жүктелуде…" : "Жүктеу",
-          })}
-        </button>
-      </form>
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
-        {error ? (
-          <div className="rounded-2xl border border-danger/30 bg-danger/5 p-4" role="alert">
-            <p className="text-sm text-danger"><FriendlyErrorText error={error} /></p>
-            <p className="mt-2 text-xs text-muted">
-              {tx({
-                ru: "Импортируйте открытые файлы, которые вам разрешено скачивать. Для YouTube нужен подключённый сервис; ему передаётся ссылка.",
-                en: "Import public files you have permission to download. YouTube requires a connected service, which receives the link.",
-                kk: "Жүктеуге рұқсатыңыз бар ашық файлдарды импорттаңыз. YouTube үшін сілтеме жіберілетін қызмет қосылуы керек.",
-              })}
-            </p>
-          </div>
-        ) : null}
-        {!busy && !files.length && !error ? (
-          <div className="rounded-3xl border border-line p-4">
-            <p className="text-sm font-medium">
-              {tx({ ru: "Что можно прислать", en: "What you can send", kk: "Қандай сілтеме жарайды" })}
-            </p>
-            <div className="mt-3 flex flex-wrap gap-2">
-              {["YouTube", "Instagram", "TikTok", "Pinterest", "VK"].map((name) => (
-                <span key={name} className="rounded-full border border-line px-3 py-1 text-xs text-muted">
-                  {name}
-                </span>
-              ))}
-            </div>
-            <p className="mt-3 text-xs leading-relaxed text-muted">
-              {tx({
-                ru: "Вставьте ссылку целиком, даже если рядом есть текст из приложения. Файл до 40 МБ лежит на мегадиске пять минут, потом удаляется сам.",
-                en: "Paste the whole share, even if the app added text around the link. A file up to 40 MB stays on the megadisk for five minutes, then deletes itself.",
-                kk: "Қолданба мәтінімен бірге сілтемені қойыңыз. 40 МБ-қа дейінгі файл мегадискте бес минут тұрады да, өзі жойылады.",
-              })}
-            </p>
-          </div>
-        ) : null}
-        {pull ? (
-          <div className="mt-4 rounded-[1.6rem] border border-line bg-elev p-4">
-            <div className="mb-4 flex gap-2">
-              {(["open", "fetch", "save"] as const).map((step, i) => (
-                <span
-                  key={step}
-                  className={
-                    ["open", "fetch", "save"].indexOf(stage) >= i
-                      ? "h-1 flex-1 rounded bg-accent"
-                      : "h-1 flex-1 rounded bg-line"
-                  }
-                />
-              ))}
-            </div>
-            <div className="flex items-center gap-3">
-              <ProgressRing plain ratio={pull.pct / 100} label={tx({ ru: "Скачивание", en: "Download", kk: "Жүктеу" })} />
-              <p className="text-sm" role="status">{pull.label}</p>
-            </div>
-            <button
-              type="button"
-              className="press mt-3 inline-flex min-h-11 items-center gap-1.5 rounded-xl px-2 text-xs text-muted"
-              onClick={() => {
-                abort.current?.abort();
-                abort.current = null;
-                setBusy(false);
-                setPull(null);
-              }}
-            >
-              <X className="size-3.5" />
-              {tx({ ru: "Отменить", en: "Cancel", kk: "Бас тарту" })}
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-6">
+        <div className="mx-auto max-w-2xl">
+          <form className="mt-3 flex items-center gap-1 rounded-full border border-line bg-elev py-1.5 pl-4 pr-1.5" onSubmit={(event: FormEvent) => { event.preventDefault(); if (url.trim()) void open(url); else paste(); }}>
+            <Link className="size-4 shrink-0 text-faint" aria-hidden="true" />
+            <input
+              value={url} maxLength={4000} inputMode="url" autoCapitalize="none" autoCorrect="off" spellCheck={false}
+              className="h-11 min-w-0 flex-1 bg-transparent px-1 text-base outline-none"
+              aria-label={tx({ ru: "Ссылка", en: "Link", kk: "Сілтеме" })} placeholder={tx({ ru: "Ссылка на пост или видео", en: "Link to a post or a video", kk: "Пост не бейне сілтемесі" })}
+              onChange={(event) => { setUrl(event.target.value); if (error) setError(""); }}
+              onPaste={(event) => { const text = event.clipboardData.getData("text/plain"); if (text.trim()) { event.preventDefault(); void open(text); } }}
+            />
+            {url ? <button type="button" className="press grid size-11 shrink-0 place-items-center rounded-full text-muted" aria-label={tx({ ru: "Очистить", en: "Clear", kk: "Тазалау" })} onClick={clear}><X className="size-4" /></button> : null}
+            <button type="submit" disabled={looking} className="press inline-flex h-11 shrink-0 items-center gap-2 rounded-full bg-accent px-4 text-sm font-medium text-accent-fg">
+              {looking ? <Spinner className="size-4" /> : url ? tx({ ru: "Найти", en: "Find", kk: "Табу" }) : <><ClipboardPaste className="size-4" />{tx({ ru: "Вставить", en: "Paste", kk: "Қою" })}</>}
             </button>
-          </div>
-        ) : null}
-        {files.map((file) => {
-          const src = megaFileUrl(file.id, "view");
-          const mine = saving?.id === file.id ? saving : null;
-          return (
-            <div key={file.id} className="mt-4 rounded-[1.6rem] border border-line bg-elev p-4">
-              {file.mime.startsWith("image/") ? (
-                <img
-                  src={src}
-                  alt=""
-                  className="max-h-[28rem] w-full rounded-2xl bg-black object-contain"
-                />
-              ) : null}
-              {file.mime.startsWith("video/") ? <FileVideo src={src} name={file.name} /> : null}
-              {file.mime.startsWith("audio/") ? (
-                <audio src={src} controls className="w-full" />
-              ) : null}
-              <p className="mt-3 truncate text-base font-medium">
-                {file.name.replace(/\.(mp4|jpe?g|png|webp|gif|webm|m4a)$/i, "")}
-              </p>
-              <p className="mt-1 text-xs text-faint">
-                {sizeLabel(file.bytes)} ·
-                {tx({
-                  ru: "Пять минут, затем файл удаляется сам.",
-                  en: "Five minutes, then the file deletes itself.",
-                  kk: "Бес минут, содан кейін файл өзі жойылады.",
-                })}
-              </p>
-              {mine ? (
-                <div className="mt-3 flex items-center gap-3">
-                  <ProgressRing plain ratio={mine.pct / 100} label={file.name} />
-                  <p className="text-sm text-muted">{mine.label}</p>
-                </div>
-              ) : null}
-              <button
-                type="button"
-                disabled={Boolean(mine)}
-                className="press mt-3 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-accent px-3 text-sm font-medium text-accent-fg disabled:opacity-40"
-                onClick={() => {
-                  setSaving({
-                    id: file.id,
-                    label: tx({
-                      ru: "Сохраняю к себе",
-                      en: "Saving a copy",
-                      kk: "Өзіне сақтап жатырмын",
-                    }),
-                    pct: 4,
-                  });
-                  void downloadMegaFile(file.id, file.name, file.bytes, (tick) => {
-                    setSaving((now) => now && { ...now, pct: Math.min(99, Math.round((tick.ratio || 0) * 100)) });
-                  })
-                    .then(() => setSaving(null))
-                    .catch((err: unknown) => {
-                      setSaving(null);
-                      toast.error(
-                        err instanceof Error
-                          ? err.message
-                          : tx({
-                              ru: "Не удалось скачать",
-                              en: "Could not download",
-                              kk: "Жүктелмеді",
-                            }),
-                      );
-                    });
-                }}
-              >
-                <Download className="size-4" />
-                {tx({ ru: "Сохранить к себе", en: "Save a copy", kk: "Өзіне сақтау" })}
-              </button>
+          </form>
+
+          {error ? (
+            <div className="mt-4 rounded-3xl border border-danger/30 bg-danger/5 p-4" role="alert">
+              <p className="text-sm text-danger"><FriendlyErrorText error={error} /></p>
+              {url ? <button type="button" className="press mt-2 inline-flex min-h-11 items-center gap-1.5 text-sm" onClick={() => void open(url)}><RotateCw className="size-4" />{tx({ ru: "Попробовать ещё раз", en: "Try again", kk: "Қайталау" })}</button> : null}
             </div>
-          );
-        })}
+          ) : null}
+
+          {looking ? (
+            <div className="mt-4 flex gap-4 rounded-[1.75rem] border border-line bg-elev p-4" role="status">
+              <span className="skeleton h-24 w-32 shrink-0 rounded-2xl" />
+              <span className="flex min-w-0 flex-1 flex-col gap-2 pt-2"><span className="skeleton h-4 w-4/5 rounded" /><span className="skeleton h-3 w-1/2 rounded" />
+                <span className="mt-1 text-xs text-muted">{tx({ ru: "Открываю запись. Это занимает до полуминуты.", en: "Opening the post. It takes up to half a minute.", kk: "Жазбаны ашып жатырмын. Жарты минутқа дейін." })}</span></span>
+            </div>
+          ) : null}
+
+          {look ? (
+            <section className="mt-4 overflow-hidden rounded-[1.75rem] border border-line bg-elev">
+              {look.cover && !bare ? <img src={look.cover} alt="" className="max-h-72 w-full bg-black object-contain" onError={() => setBare(true)} /> : null}
+              <div className="p-4">
+                <p className="line-clamp-3 text-base font-medium leading-snug">{look.title}</p>
+                <p className="mt-1 text-sm text-muted">{[look.siteName, look.author, look.seconds ? long(look.seconds) : "", look.count > 1 ? `${look.count} ${tx({ ru: "файлов", en: "files", kk: "файл" })}` : ""].filter(Boolean).join(", ")}</p>
+                {groups.map(({ kind, rows }) => {
+                  const Icon = ICONS[kind];
+                  return (
+                    <div key={kind} className="mt-4">
+                      <p className="flex items-center gap-2 text-sm font-medium"><Icon className="size-4 text-muted" />{kinds[kind]}</p>
+                      <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
+                        {rows.map((one) => (
+                          <button key={one.id} type="button" disabled={active} className="press min-h-14 rounded-2xl border border-line bg-bg px-3 py-2 text-left disabled:opacity-40" onClick={() => void take(one)}>
+                            <span className="block text-sm font-medium">{one.label}{kind === "video" && one.hint ? <span className="ml-1.5 text-xs font-normal text-muted">{one.hint}</span> : null}</span>
+                            <span className="block text-xs text-muted">{one.bytes ? `≈ ${size(one.bytes)}` : kind === "video" ? tx({ ru: "размер узнаем", en: "size unknown", kk: "көлемі белгісіз" }) : one.hint}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          ) : null}
+
+          {active && task ? (
+            <section className="mt-4 rounded-[1.75rem] border border-line bg-elev p-4" role="status">
+              <div className="flex items-baseline justify-between gap-3">
+                <p className="truncate text-sm font-medium">{task.state === "wait" ? tx({ ru: "Жду очереди", en: "Waiting in line", kk: "Кезекте" }) : task.state === "join" ? tx({ ru: "Собираю файл", en: "Putting the file together", kk: "Файлды құрап жатырмын" }) : tx({ ru: "Скачиваю", en: "Downloading", kk: "Жүктеп жатырмын" })}</p>
+                <p className="font-serif text-2xl tabular-nums">{task.pct}%</p>
+              </div>
+              <div className="mt-2 h-2 overflow-hidden rounded-full bg-subtle"><div className="h-full rounded-full bg-accent transition-[width] duration-700" style={{ width: `${Math.max(2, task.pct)}%` }} /></div>
+              <div className="mt-2 flex items-center justify-between gap-3 text-xs text-muted">
+                <span className="tabular-nums">{task.loaded ? `${size(task.loaded)}${task.total > task.loaded ? ` ${tx({ ru: "из", en: "of", kk: "/" })} ${size(task.total)}` : ""}` : ""}{task.speed ? `, ${size(task.speed)}/${tx({ ru: "с", en: "s", kk: "с" })}` : ""}</span>
+                <button type="button" className="press inline-flex min-h-11 items-center gap-1.5 px-2 text-sm" onClick={stop}><X className="size-4" />{tx({ ru: "Остановить", en: "Stop", kk: "Тоқтату" })}</button>
+              </div>
+            </section>
+          ) : null}
+
+          {task?.state === "done" ? task.files.map((file) => (
+            <section key={file.url} className="mt-4 rounded-[1.75rem] border border-line bg-elev p-4">
+              {file.kind === "photo" ? <img src={`${file.url}&view=1`} alt="" className="max-h-[28rem] w-full rounded-2xl bg-black object-contain" /> : null}
+              {file.kind === "video" ? <FileVideo src={`${file.url}&view=1`} name={file.name} /> : null}
+              {file.kind === "audio" ? <audio src={`${file.url}&view=1`} controls className="w-full" /> : null}
+              <p className="mt-3 line-clamp-2 text-sm font-medium">{file.name}</p>
+              <p className="mt-0.5 text-xs text-muted">{size(file.bytes)}</p>
+              <div className="mt-3 flex gap-2">
+                <a href={file.url} download={file.name} className="press inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-2xl bg-accent px-3 text-sm font-medium text-accent-fg"><Download className="size-4" />{tx({ ru: "Сохранить на устройство", en: "Save to the device", kk: "Құрылғыға сақтау" })}</a>
+                <button type="button" className="press grid size-12 shrink-0 place-items-center rounded-2xl border border-line" aria-label={tx({ ru: "Поделиться", en: "Share", kk: "Бөлісу" })} onClick={() => share(file)}><Share2 className="size-4" /></button>
+              </div>
+            </section>
+          )) : null}
+          {task?.state === "done" ? <p className="mt-3 px-1 text-xs text-muted">{tx({ ru: "Файл ждёт на сервере 20 минут, потом удаляется.", en: "The file waits on the server for 20 minutes and is then deleted.", kk: "Файл серверде 20 минут күтеді, кейін жойылады." })}</p> : null}
+
+          {!look && !looking && !task ? (
+            <section className="mt-6 px-1">
+              <p className="text-sm font-medium">{tx({ ru: "Откуда можно скачать", en: "Where from", kk: "Қайдан жүктеуге болады" })}</p>
+              <div className="mt-3 flex flex-wrap gap-2">{Object.entries(CLIP_NAMES).map(([key, name]) => <span key={key} className="rounded-full bg-subtle px-3 py-1.5 text-xs text-muted">{name}</span>)}</div>
+              <p className="mt-4 text-sm leading-relaxed text-muted">{tx({
+                ru: "Видео, звук, фото и альбомы из открытых записей, файл до 700 МБ. Закрытые записи и то, что сеть показывает только после входа, не скачаются. Берите то, на что у вас есть право.",
+                en: "Videos, sound, photos and albums from public posts, up to 700 MB a file. Private posts and those a network shows only after sign-in will not download. Take what you have the right to.",
+                kk: "Ашық жазбалардан бейне, дыбыс, фото және альбомдар, файл 700 МБ-қа дейін. Жабық жазбалар жүктелмейді. Құқығыңыз бар материалды ғана алыңыз.",
+              })}</p>
+            </section>
+          ) : null}
+        </div>
       </div>
     </div>
   );
