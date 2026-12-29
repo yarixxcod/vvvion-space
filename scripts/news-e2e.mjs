@@ -13,6 +13,10 @@ try {
     const { article, url } = await openArticle("e2e", row.url);
     if (article) read += 1;
     console.log(`${article ? "+" : "-"} ${row.source} | ${url.slice(0, 90)} | ${article ? `${article.blocks.length} parts, ${article.blocks.reduce((sum, one) => sum + (one.kind === "img" ? 0 : one.text.length), 0)} signs | ${article.blocks[0].text.slice(0, 70)} … ${article.blocks.at(-1).text.slice(0, 60)}` : ""}`);
+    if (!article) {
+      const page = await fetch(url, { headers: { "user-agent": "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36" } }).then((res) => res.text()).catch(() => ""), word = row.title.split(" ").slice(0, 3).join(" ");
+      console.log(`  ? ${page.length} signs, <p> ${page.match(/<p[ >]/g)?.length ?? 0}, ld ${page.includes("ld+json")}, next ${page.includes("__NEXT_DATA__")}, state ${/window\.__\w+/.exec(page)?.[0]} | ${page.slice(0, 160).replace(/\s+/g, " ")} | ${page.slice(Math.max(0, page.lastIndexOf(word) - 60), page.lastIndexOf(word) + 500).replace(/\s+/g, " ")}`);
+    }
     if (!article) console.log(`::warning title=no text::${row.source} ${url.slice(0, 120)}`);
   }
   console.log(`::notice title=stories::${read} of ${rows.length}`);
