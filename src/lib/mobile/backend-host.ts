@@ -49,12 +49,12 @@ export function secureFirstPartyTransport(request: Request, expectedHost: string
     (url.protocol === "http:" || url.protocol === "https:") && trustedMobileTlsProxy(request));
 }
 
-const MOBILE_READ_PATHS = new Set([
-  "/account", "/ai/settings", "/apikeys", "/apps/widgets", "/article", "/bank", "/calls", "/config", "/disk", "/feed", "/grab", "/login", "/me", "/models", "/music",
+export const MOBILE_READ_PATHS = new Set([
+  "/account", "/ai/settings", "/apikeys", "/apps/widgets", "/article", "/bank", "/calls", "/config", "/disk", "/feed", "/grab", "/login", "/me", "/models", "/music", "/pet",
   "/play/books", "/projects", "/search", "/services", "/shop", "/storage", "/studio", "/studio/file", "/support", "/sync", "/voice", "/connect/desk",
   "/ai/chat", "/ai/chats", "/ai/options", "/ai/task", "/circle/file", "/circle/find", "/circle/link", "/circle/peek", "/circle/room", "/circle/rooms", "/circle/shelf", "/circle/stickers", "/circle/stories", "/circle/story", "/circle/wall",
 ]);
-const MOBILE_WRITE_PATHS = new Set(["/account", "/ai/act", "/ai/settings", "/apikeys", "/grab", "/avatar", "/bank", "/calls", "/chat", "/chat/stop", "/circle/act", "/circle/ask", "/circle/sticker", "/circle/stories", "/circle/upload", "/circle/wall", "/connect/config", "/connect/desk", "/connect/usage", "/login", "/music", "/projects", "/reply", "/services", "/shop", "/storage", "/storage/upload", "/studio", "/support", "/voice"]);
+export const MOBILE_WRITE_PATHS = new Set(["/account", "/ai/act", "/ai/settings", "/apikeys", "/grab", "/avatar", "/bank", "/calls", "/chat", "/chat/stop", "/circle/act", "/circle/ask", "/circle/sticker", "/circle/stories", "/circle/upload", "/circle/wall", "/connect/config", "/connect/desk", "/connect/usage", "/login", "/music", "/pet", "/projects", "/reply", "/services", "/shop", "/storage", "/storage/upload", "/studio", "/support", "/voice"]);
 const PREFIX = "/api/mobile/v1";
 const UUID_PATH = "[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}";
 const BOOK_COVER = new RegExp(`^/play/books/${UUID_PATH}/cover$`);

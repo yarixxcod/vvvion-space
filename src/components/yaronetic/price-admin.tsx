@@ -23,6 +23,7 @@ const SECTION: Record<string, string> = {
   storage: "Хранилище",
   look: "Персонажи",
   gifts: "Подарки",
+  food: "Еда для виона",
 };
 
 export function PriceAdmin() {

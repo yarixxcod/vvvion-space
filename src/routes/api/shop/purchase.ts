@@ -22,7 +22,7 @@ export const Route = createFileRoute("/api/shop/purchase")({
         }
         const user = await requireUser(request);
         if (typeof user !== "string") return json(user.status, user.body);
-        let body: { sku?: unknown; idempotencyKey?: unknown } = {};
+        let body: { sku?: unknown; idempotencyKey?: unknown; count?: unknown } = {};
         try {
           const parsed: unknown = await request.json();
           if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) body = parsed as typeof body;
@@ -32,7 +32,7 @@ export const Route = createFileRoute("/api/shop/purchase")({
         const sku = typeof body.sku === "string" ? body.sku.trim() : "";
         const idem = typeof body.idempotencyKey === "string" ? body.idempotencyKey.trim() : "";
         if (!sku || !UUID.test(idem)) return json(400, { code: "bad_sku", message: "Такого товара нет" });
-        const result = await purchaseSku(user, sku, idem);
+        const result = await purchaseSku(user, sku, idem, body.count === undefined ? 1 : Number(body.count));
         return json(result.status, result.body);
       },
     },

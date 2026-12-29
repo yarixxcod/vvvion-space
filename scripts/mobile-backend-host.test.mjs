@@ -5,7 +5,7 @@ import { request as httpRequest } from "node:http";
 import { H3 } from "h3-v2";
 import { serve } from "srvx";
 import middleware from "../server/middleware/00-00-mobile-backend.ts";
-import { backendRouteAllowed, secureBackendTransport } from "../src/lib/mobile/backend-host.ts";
+import { backendRouteAllowed, MOBILE_READ_PATHS, MOBILE_WRITE_PATHS, secureBackendTransport } from "../src/lib/mobile/backend-host.ts";
 
 const backend = "https://backend.vvvion.space";
 const uuid = "e9a8316c-57a9-4862-94b2-c79c5cc71683";
@@ -25,7 +25,7 @@ function route(method, path, origin = backend, headers = {}) {
 test("all and only the existing native API route methods are enumerated", () => {
   const root = "src/routes/api/mobile/v1";
   const files = readdirSync(root, { recursive: true }).filter((p) => p.endsWith(".ts"));
-  assert.equal(files.length, 60);
+  assert.equal(files.length, 61);
   for (const file of files) {
     const source = readFileSync(`${root}/${file}`, "utf8");
     const path = source.match(/createFileRoute\("([^"]+)"\)/)?.[1].replaceAll("$id", uuid);
@@ -35,6 +35,19 @@ test("all and only the existing native API route methods are enumerated", () => 
       const declared = new RegExp(`\\b${method}:`).test(handlers);
       assert.equal(backendRouteAllowed(path, method), declared, `${file}: ${method}`);
     }
+  }
+});
+
+test("Caddy in front of the backend lets through exactly the same addresses", () => {
+  const caddy = readFileSync("deploy/caddy/mobile-backend.Caddyfile", "utf8");
+  const rule = (name) => new RegExp(caddy.match(new RegExp(`path_regexp ${name} (\\S+)`))[1]);
+  const read = rule("vvvion_mobile_read"), write = rule("vvvion_mobile_write");
+  const get = caddy.match(/@connectStatus \{\s+method GET\s+path ([^\n]+)/)[1].split(" ");
+  const all = [...MOBILE_READ_PATHS, ...MOBILE_WRITE_PATHS, `/play/books/${uuid}/cover`, `/feed/${uuid}/like`, `/feed/${uuid}/comments`, "/connect/status", "/circle/stream", "/notices", "/unknown", "/petty"];
+  for (const path of all) {
+    const full = "/api/mobile/v1" + path;
+    assert.equal(read.test(full) || get.includes(full), backendRouteAllowed(full, "GET"), `GET ${path}`);
+    assert.equal(write.test(full), backendRouteAllowed(full, "POST"), `POST ${path}`);
   }
 });
 

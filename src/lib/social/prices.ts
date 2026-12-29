@@ -6,6 +6,7 @@ import { personaIsFree } from "@/lib/social/persona-free";
 
 const GIFT_SKU = /^gift:[a-z][a-z0-9-]{1,23}$/;
 const PERSONA_SKU = /^persona:[a-z0-9-]{1,40}$/;
+const FOOD_SKU = /^food:[a-z-]{2,24}$/;
 const CORE = new Set(["premium", "vpn", "mega", "boost", "disk"]);
 
 export type ShopPrice = {
@@ -53,7 +54,7 @@ function cleanPrice(value: unknown): number {
 }
 
 function knownSku(sku: string): boolean {
-  return CORE.has(sku) || GIFT_SKU.test(sku) || PERSONA_SKU.test(sku);
+  return CORE.has(sku) || GIFT_SKU.test(sku) || PERSONA_SKU.test(sku) || FOOD_SKU.test(sku);
 }
 
 export const getShopShelf = createServerFn({ method: "GET" })

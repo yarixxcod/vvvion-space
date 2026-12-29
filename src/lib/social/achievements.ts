@@ -12,6 +12,8 @@ export const ACHIEVEMENTS = [
   { code: "file", title: "Вложение", text: "Отправить файл", reward: 60 },
   { code: "post", title: "Запись", text: "Опубликовать в ленте", reward: 70 },
   { code: "book", title: "Полка", text: "Добавить книгу", reward: 80 },
+  { code: "pet-week", title: "Заботливый друг", text: "Семь дней заботы о вионе", reward: 50 },
+  { code: "pet-month", title: "Лучший друг виона", text: "Тридцать дней заботы о вионе", reward: 100 },
 ] as const;
 
 export type AchievementCode = (typeof ACHIEVEMENTS)[number]["code"];
@@ -60,6 +62,7 @@ async function settleEarned(userId: string): Promise<void> {
     file: unknown;
     post: unknown;
     book: unknown;
+    care: number | null;
   }>`
     select
       coalesce((select "emailVerified" from "user" where id = ${userId}), false) as mail,
@@ -77,7 +80,8 @@ async function settleEarned(userId: string): Promise<void> {
         or exists(select 1 from file_uploads where user_id = ${userId} and received = size)
       ) as file,
       exists(select 1 from posts where user_id = ${userId} and parent_id is null) as post,
-      exists(select 1 from shelf_books where owner_id = ${userId}) as book
+      exists(select 1 from shelf_books where owner_id = ${userId}) as book,
+      (select best from pets where user_id = ${userId}) as care
   `;
   const row = rows[0];
   if (!row) return;
@@ -91,6 +95,8 @@ async function settleEarned(userId: string): Promise<void> {
   if (yes(row.file)) due.push("file");
   if (yes(row.post)) due.push("post");
   if (yes(row.book)) due.push("book");
+  if (Number(row.care ?? 0) >= 7) due.push("pet-week");
+  if (Number(row.care ?? 0) >= 30) due.push("pet-month");
   for (const code of due) await grantAchievement(userId, code);
 }
 

@@ -1,4 +1,4 @@
-export type JobName = "calendar" | "payments" | "payments-full" | "daily" | "seal";
+export type JobName = "calendar" | "payments" | "payments-full" | "daily" | "seal" | "pet";
 export type Job = { name: JobName; everyMs: number } | { name: JobName; utcHour: number };
 
 const MINUTE = 60_000;
@@ -11,6 +11,8 @@ export const JOBS: readonly Job[] = [
   { name: "payments-full", utcHour: 3 },
   { name: "daily", utcHour: 3 },
   { name: "seal", everyMs: 5 * MINUTE },
+  // 18:00 in Moscow, 20:00 in Almaty.
+  { name: "pet", utcHour: 15 },
 ];
 
 /** A job is due when its last start is older than this moment. A missed daily hour is caught up later, once. */

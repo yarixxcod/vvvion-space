@@ -10,6 +10,8 @@ const achievements: Readonly<Partial<Record<string, Record<Exclude<Lang, "ru">, 
   file: { en: ["Attachment", "Send a file"], kk: ["Тіркеме", "Файл жіберіңіз"] },
   post: { en: ["Post", "Publish a post in the feed"], kk: ["Жазба", "Жаңалықтар таспасында жазба жариялаңыз"] },
   book: { en: ["Bookshelf", "Add a book"], kk: ["Кітап сөресі", "Кітап қосыңыз"] },
+  "pet-week": { en: ["Caring friend", "Seven days of care for your vion"], kk: ["Қамқор дос", "Вионға жеті күн қамқорлық"] },
+  "pet-month": { en: ["A vion's best friend", "Thirty days of care for your vion"], kk: ["Вионның ең жақсы досы", "Вионға отыз күн қамқорлық"] },
 };
 
 export function localizeAchievement(item: { code: string; title: string; text: string }, lang: Lang): { title: string; text: string } {

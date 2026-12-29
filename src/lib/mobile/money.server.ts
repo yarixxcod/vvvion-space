@@ -78,7 +78,7 @@ export async function mobileShop(userId: string | null) {
 export async function shopAct(userId: string, body: Record<string, unknown>) {
   if (body.action !== "buy" || typeof body.sku !== "string" || typeof body.order !== "string" || !UUID.test(body.order)) return mobileError(400, "Действие не найдено");
   const { purchaseSku } = await import("@/lib/pay/shop.server");
-  return settled(await purchaseSku(userId, body.sku.slice(0, 80), body.order));
+  return settled(await purchaseSku(userId, body.sku.slice(0, 80), body.order, body.count === undefined ? 1 : Number(body.count)));
 }
 
 // ---------- Connect ----------

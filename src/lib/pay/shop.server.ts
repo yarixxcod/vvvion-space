@@ -12,15 +12,25 @@ import { PREMIUM_DAYS, PREMIUM_PRICE, purchasePremium } from "@/lib/social/premi
 import { MEGA_PRICE } from "@/lib/social/mega-plan";
 import { VPN_PRICE, purchaseVpn } from "@/lib/social/vpn";
 import { DISK_COST } from "@/lib/social/disk";
+import { foodCost, foodOf, FOODS } from "@/lib/pet/pet-core";
 import { loadPrices, priceOf } from "@/lib/social/prices";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 type Sku =
   | { sku: string; kind: "premium" | "vpn" | "mega" | "boost" | "disk"; price: number; ledger: string }
-  | { sku: string; kind: "persona"; price: number; ledger: string; persona: string };
+  | { sku: string; kind: "persona"; price: number; ledger: string; persona: string }
+  | { sku: string; kind: "food"; price: number; ledger: string; food: string; count: number; each: number };
 
-async function parseSku(sku: string): Promise<Sku | null> {
+async function parseSku(sku: string, count = 1): Promise<Sku | null> {
+  if (sku.startsWith("food:")) {
+    const food = foodOf(sku.slice("food:".length));
+    // Only what is on the shelf now: a price of the admin panel, not the one from the code.
+    const each = food ? (await loadPrices()).get(sku) : undefined;
+    if (!food || each === undefined || !Number.isInteger(count) || count < 1) return null;
+    return { sku: `${sku}*${count}`, kind: "food", price: foodCost(each, count), ledger: "shop_other", food: food.id, count, each };
+  }
+  if (count !== 1) return null;
   if (sku === "premium") return { sku, kind: "premium", price: await priceOf("premium", PREMIUM_PRICE), ledger: "shop_premium" };
   if (sku === "vpn") return { sku, kind: "vpn", price: await priceOf("vpn", VPN_PRICE), ledger: "shop_vpn" };
   if (sku === "mega") return { sku, kind: "mega", price: await priceOf("mega", MEGA_PRICE), ledger: "shop_mega" };
@@ -40,6 +50,7 @@ function httpError(err: unknown): { status: number; body: Record<string, unknown
   const message = err instanceof Error ? err.message : "Покупка не прошла";
   if (/почт/i.test(message)) return { status: 403, body: { code: "email_not_verified", message } };
   if (/уже куплен/i.test(message)) return { status: 409, body: { code: "already", message } };
+  if (/запасе/i.test(message)) return { status: 409, body: { code: "stock_full", message } };
   if (/Нужно|не хватает|вубл/i.test(message)) return { status: 402, body: { code: "insufficient", message } };
   return { status: 400, body: { code: "purchase_failed", message } };
 }
@@ -56,6 +67,8 @@ async function sideEffect(userId: string, sku: Sku, idem: string): Promise<boole
           ? `mega-${idem}`
           : sku.kind === "disk"
             ? `disk-${idem}`
+            : sku.kind === "food"
+            ? `food-${idem}`
             : `persona-${idem}`;
   const rows = await sql.query(`select id from wallet_transfers where id = $1 and from_id = $2`, [transfer, userId]);
   return rows.length > 0;
@@ -64,6 +77,12 @@ async function sideEffect(userId: string, sku: Sku, idem: string): Promise<boole
 async function perform(userId: string, sku: Sku, idem: string): Promise<void> {
   if (sku.kind === "persona") {
     await purchasePersona(userId, sku.persona, idem);
+    return;
+  }
+  if (sku.kind === "food") {
+    await ensureWallet(userId);
+    const { purchaseFood } = await import("@/lib/pet/pet.server");
+    await purchaseFood(userId, sku.food, sku.count, sku.each, idem);
     return;
   }
   if (sku.kind === "premium") await purchasePremium(userId, idem);
@@ -97,8 +116,9 @@ async function balanceOf(userId: string): Promise<number> {
   return Number(rows[0]?.balance ?? 0);
 }
 
-export async function purchaseSku(userId: string, skuRaw: string, idem: string): Promise<{ status: number; body: Record<string, unknown> }> {
-  const sku = await parseSku(skuRaw);
+export async function purchaseSku(userId: string, skuRaw: string, idem: string, count = 1): Promise<{ status: number; body: Record<string, unknown> }> {
+  let sku: Sku | null;
+  try { sku = await parseSku(skuRaw, count); } catch (err) { return httpError(err); }
   if (!sku || !UUID.test(idem)) return { status: 400, body: { code: "bad_sku", message: "Такого товара нет" } };
   const sql = await getSql();
   const existing = await sql.query<{ sku: string; status: string; created_at: string }>(
@@ -168,6 +188,10 @@ export async function shopCatalog() {
         section: "look",
         note: persona.role,
       })),
+      ...FOODS.flatMap((food) => {
+        const price = prices.get(`food:${food.id}`);
+        return price === undefined ? [] : [{ sku: `food:${food.id}`, title: food.title.ru, price, section: "food", note: `Радость +${food.joy}` }];
+      }),
     ],
   };
 }
