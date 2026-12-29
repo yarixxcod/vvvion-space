@@ -4,10 +4,11 @@ set -Eeuo pipefail
 [[ $EUID == 0 && $(hostname -s) == vvvion-amd-micro && $(uname -m) == x86_64 && $# == 0 ]] ||
   { echo 'Запусти на VPS сайта от root, без аргументов.'; exit 1; }
 umask 077
-expected_release=ec303bd58ca1d2effd9c1c83a7dfffdf516438a0
-remote=ghcr.io/yarixxcod/vvvion-web@sha256:22f1d7ba0095a049d7249e67c709c2bd7eb58545d220627dee5e94854f55a896
+expected_release=565981b089b1b2bf7605624dc02a45a8ddc3c3cd
+remote=ghcr.io/yarixxcod/vvvion-web@sha256:1faa980995b644c4f7895ff6bc7f6f7b35a49f5f86dda02b46b250f631079dae
 # Releases this one was built on top of. Anything else is newer or unknown and is never overwritten.
 known=(
+  ec303bd58ca1d2effd9c1c83a7dfffdf516438a0
   5be2daf586273725d8034508f741c7d01b105321
   8c57b42ec8a5af665212a48a2e76d23051fbd350
   040f6954ca0ed4439255776137283bb56e46b403
@@ -196,6 +197,7 @@ probe_id=$(docker run -d --name "$probe" --network none \\
     test -s migrations/0130_call_proof.sql
     test -s migrations/0131_grab_access.sql
     test -s migrations/0132_ai_settings.sql
+    test -s migrations/0133_pet.sql
     python3 -I /opt/vvvion/yt-dlp --version >/dev/null
     d=/app/node_modules/@electric-sql/pglite/dist
     out=/app/.output/server/_libs
@@ -425,10 +427,10 @@ if bash "$w/src/scripts/vps-mobile-backend-caddy.sh" "$sha"; then
   account=$(api https://backend.vvvion.space/api/mobile/v1/account)
   calls=$(api https://backend.vvvion.space/api/mobile/v1/calls)
   fresh=""
-  for path in music support notices storage projects bank shop studio voice connect/desk ai/settings apikeys grab search; do fresh+="$(api "https://backend.vvvion.space/api/mobile/v1/$path") "; done
+  for path in music support notices storage projects bank shop studio voice connect/desk ai/settings apikeys grab search pet article; do fresh+="$(api "https://backend.vvvion.space/api/mobile/v1/$path") "; done
   login=$(api https://backend.vvvion.space/api/mobile/v1/login)
-  if [[ "$rooms $chats $options $stories $story $wall $account $calls $fresh$login" == '401 401 401 401 401 401 401 401 401 401 401 401 401 401 401 401 401 401 401 401 401 200 200' ]]; then mobile_ok=1; echo 'VVVION_APP_CHATS_OK'; else
-    echo "Чаты приложения ответили $rooms, $chats, $options, $stories, $story, $wall, $account, $calls, музыка, поддержка, уведомления, хранилище, проекты, кошелёк, магазин, видео, голос, Connect, настройки ИИ, API, загрузчик, поиск: $fresh и $login вместо 401 (последние два 200). Пришли эту строку."
+  if [[ "$rooms $chats $options $stories $story $wall $account $calls $fresh$login" == '401 401 401 401 401 401 401 401 401 401 401 401 401 401 401 401 401 401 401 401 401 401 401 200 200' ]]; then mobile_ok=1; echo 'VVVION_APP_CHATS_OK'; else
+    echo "Чаты приложения ответили $rooms, $chats, $options, $stories, $story, $wall, $account, $calls, музыка, поддержка, уведомления, хранилище, проекты, кошелёк, магазин, видео, голос, Connect, настройки ИИ, API, загрузчик, поиск, вион, новости: $fresh и $login вместо 401 (последние два 200). Пришли эту строку."
   fi
 else
   echo 'Сайт обновлён, но адрес приложения остался прежним. Пришли вывод выше.'
