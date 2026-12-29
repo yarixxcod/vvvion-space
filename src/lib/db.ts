@@ -71,8 +71,12 @@ const identity = (v: string) => v;
 
 type Run = <T>(text: string, params: unknown[]) => Promise<T[]>;
 
+/** Opens the sealed keys of outside services in every answer, see lib/seal/secrets.ts. */
+let open = <T>(rows: T[]): T[] => rows;
+
 /** Wrap a query runner in the tagged-template + `.query()` `Sql` surface. */
-function toSql(run: Run): Sql {
+function toSql(plain: Run): Sql {
+  const run: Run = async <T>(text: string, params: unknown[]) => open(await plain<T>(text, params));
   const sql = (async <T = Record<string, unknown>>(
     strings: TemplateStringsArray,
     ...values: unknown[]
@@ -200,6 +204,7 @@ async function createSql(): Promise<Sql> {
         "or a server route loader, never from client code.",
     );
   }
+  open = (await import("@/lib/seal/secrets")).openSecrets;
   return dbSource === "neon" ? createNeonSql() : createPgliteSql();
 }
 

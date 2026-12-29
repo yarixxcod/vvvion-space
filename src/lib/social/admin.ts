@@ -302,6 +302,9 @@ async function writeProviders(
   if (new Set(rows.map(row => row.id)).size !== rows.length || providers.filter(provider => provider.keepLegacyKey).length > 1) {
     throw new Error("Провайдер повторяется");
   }
+  // Sealed before they are compared with the stored ones: an unchanged key must not look new.
+  const { lockSecret } = await import("@/lib/seal/secrets");
+  for (const row of rows) row.key = lockSecret(row.key);
   const first = rows[0];
   await sql`with input as (select * from jsonb_to_recordset(${JSON.stringify(rows)}::jsonb) as r(slot int,id text,base text,key text,model text)),
     saved as (insert into catalog_providers(model_name,slot,provider_id,base_url,api_key,model_id)

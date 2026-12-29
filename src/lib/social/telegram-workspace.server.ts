@@ -141,6 +141,7 @@ export async function workspaceAction(
       id: string;
       title: string;
     }>`select id,title from saved_chats where user_id=${userId} order by updated_at desc limit 8`;
+    await (await import("@/lib/ai/chat-seal.server")).openChats(rows);
     const keyboard: Key = rows
       .map((r) => [{ text: r.title.slice(0, 55) || "Диалог", data: `chat:${r.id}` }])
       .filter((r) => r[0].data.length <= 64);
@@ -164,6 +165,7 @@ export async function workspaceAction(
       await say(token, chatId, "Диалог удалён или недоступен.", AI);
       return true;
     }
+    row.title = await (await import("@/lib/ai/chat-seal.server")).openTitle(row.id, row.title);
     await session(userId);
     const changed =
       await sql`update telegram_sessions set chat_id=${row.id},ai_enabled=true where user_id=${userId} and busy_until<now() returning user_id`;
@@ -375,7 +377,7 @@ export async function aiMessage(
     const { appendToChat, currentChat } = await import("@/lib/social/telegram-agent.server");
     const id = await currentChat(userId, s.chat_id, text);
     const [row] = await sql<{ messages: unknown }>`select messages from saved_chats where id=${id} and user_id=${userId}`;
-    const messages = Array.isArray(row?.messages) ? row.messages : [];
+    const messages = row ? await (await import("@/lib/ai/chat-seal.server")).openMessages(id, row.messages) as { role: string; content: string }[] : [];
     const user = {
       id: `telegram-${crypto.randomUUID()}`,
       role: "user",

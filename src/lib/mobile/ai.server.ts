@@ -1,3 +1,4 @@
+import { openChats, openMessages, openTitle, sealTitle } from "@/lib/ai/chat-seal.server";
 import { asCloudChat, dropCloudChats, finishCloudReply, persistCloudChat } from "@/lib/ai/cloud";
 import { documentText } from "@/lib/files/document-text";
 import { getSql } from "@/lib/db";
@@ -18,18 +19,12 @@ export async function aiChats(userId: string, query = new URLSearchParams()) {
   const [mark] = await sql<{ stamp: string }>`select md5(coalesce(string_agg(id || title || updated_at::text || coalesce(unread, false)::text || coalesce(pinned_at::text, ''), ',' order by id), '') || coalesce(max(date_trunc('minute', now()))::text, '')) as stamp from saved_chats where user_id = ${userId}`;
   const stamp = mark?.stamp ?? "";
   if (stamp && query.get("stamp") === stamp) return { same: true, stamp };
-  const rows = await sql<{ id: string; title: string; pinned: boolean; unread: boolean | null; at: string; preview: string | null; live: boolean }>`
-    select c.id, c.title, c.pinned_at is not null as pinned, c.unread, (extract(epoch from c.updated_at) * 1000)::bigint::text as at,
-      left(regexp_replace(coalesce(last.e->>'content', ''), '\\s+', ' ', 'g'), 140) as preview,
-      coalesce(last.e->>'live' = 'true', false) and c.updated_at > now() - interval '5 minutes' as live
-    from saved_chats c
-    left join lateral (
-      select t.e from jsonb_array_elements(case jsonb_typeof(c.messages) when 'array' then c.messages when 'string' then (c.messages #>> '{}')::jsonb else '[]'::jsonb end)
-        with ordinality as t(e, i) order by t.i desc limit 1
-    ) last on true
-    where c.user_id = ${userId} order by (c.pinned_at is not null) desc, c.updated_at desc limit 80
-  `;
-  return { stamp, chats: rows.map((row) => ({ id: row.id, title: row.title, preview: row.preview ?? "", at: Number(row.at), unread: row.unread === true, pinned: row.pinned, live: row.live })) };
+  const rows = await sql<{ id: string; title: string; pinned: boolean; unread: boolean | null; at: string; messages: unknown; near: boolean }>`
+    select id, title, pinned_at is not null as pinned, unread, (extract(epoch from updated_at) * 1000)::bigint::text as at, messages, updated_at > now() - interval '5 minutes' as near
+    from saved_chats where user_id = ${userId} order by (pinned_at is not null) desc, updated_at desc limit 80`;
+  await openChats(rows);
+  const last = (row: { messages: unknown }) => (row.messages as { content?: unknown; live?: unknown }[]).at(-1);
+  return { stamp, chats: rows.map((row) => ({ id: row.id, title: row.title, preview: String(last(row)?.content ?? "").slice(0, 600).replace(/\s+/g, " ").slice(0, 140), at: Number(row.at), unread: row.unread === true, pinned: row.pinned, live: row.near && last(row)?.live === true })) };
 }
 
 async function readChat(userId: string, id: string): Promise<Chat | null> {
@@ -38,8 +33,8 @@ async function readChat(userId: string, id: string): Promise<Chat | null> {
     select title, messages, extract(epoch from created_at) * 1000 as created, extract(epoch from updated_at) * 1000 as updated
     from saved_chats where id = ${id} and user_id = ${userId}
   `;
-  return row ? asCloudChat({ id, title: row.title, createdAt: Math.round(Number(row.created)), updatedAt: Math.round(Number(row.updated)),
-    messages: typeof row.messages === "string" ? JSON.parse(row.messages) : row.messages }) : null;
+  return row ? asCloudChat({ id, title: await openTitle(id, row.title), createdAt: Math.round(Number(row.created)), updatedAt: Math.round(Number(row.updated)),
+    messages: await openMessages(id, row.messages) as never }) : null;
 }
 
 /** One conversation. Heavy inline pictures stay out: a phone asks for them by address. */
@@ -146,7 +141,7 @@ export async function aiAct(userId: string, body: Record<string, unknown>) {
   if (body.action === "rename") {
     const title = typeof body.title === "string" ? body.title.trim().slice(0, 80) : "";
     if (!title) mobileError(400, "Введите название");
-    const changed = await sql`update saved_chats set title = ${title}, updated_at = updated_at + interval '1 millisecond' where id = ${id} and user_id = ${userId} returning id`;
+    const changed = await sql`update saved_chats set title = ${await sealTitle(userId, id, title)}, updated_at = updated_at + interval '1 millisecond' where id = ${id} and user_id = ${userId} returning id`;
     return changed.length ? { ok: true } : mobileError(404, "Диалог не найден");
   }
   return mobileError(400, "Действие не найдено");

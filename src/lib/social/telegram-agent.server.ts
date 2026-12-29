@@ -30,8 +30,9 @@ export async function appendToChat(userId: string, id: string, items: Record<str
   await withTransaction(async (tx) => {
     const [current] = await tx<{ messages: unknown }>`select messages from saved_chats where id = ${id} and user_id = ${userId} for update`;
     if (!current) throw new Error("Диалог удалён. Нажмите /new");
-    const list = Array.isArray(current.messages) ? current.messages : [];
-    await tx`update saved_chats set messages = ${JSON.stringify([...list, ...items].slice(-80))}::jsonb, updated_at = now(), unread = ${unread} where id = ${id} and user_id = ${userId}`;
+    const seal = await import("@/lib/ai/chat-seal.server");
+    const list = await seal.openMessages(id, current.messages, tx);
+    await tx`update saved_chats set messages = ${await seal.sealChat(userId, id, JSON.stringify([...list, ...items].slice(-80)), tx)}::jsonb, updated_at = now(), unread = ${unread} where id = ${id} and user_id = ${userId}`;
   });
 }
 
@@ -43,7 +44,8 @@ export async function currentChat(userId: string, chatId: string | null, text: s
     if (rows.length) return chatId;
   }
   const id = crypto.randomUUID();
-  await sql`insert into saved_chats (id, user_id, title, messages, created_at, updated_at) values (${id}, ${userId}, ${`Telegram · ${text.slice(0, 45)}`}, '[]'::jsonb, now(), now())`;
+  const title = await (await import("@/lib/ai/chat-seal.server")).sealTitle(userId, id, `Telegram · ${text.slice(0, 45)}`);
+  await sql`insert into saved_chats (id, user_id, title, messages, created_at, updated_at) values (${id}, ${userId}, ${title}, '[]'::jsonb, now(), now())`;
   await sql`update telegram_sessions set chat_id = ${id} where user_id = ${userId}`;
   return id;
 }
@@ -55,7 +57,7 @@ export async function startTelegramTask(token: string, chat: string, userId: str
   const sql = await getSql();
   const chatId = await currentChat(userId, session.chat_id, goal);
   const [row] = await sql<{ messages: unknown }>`select messages from saved_chats where id = ${chatId} and user_id = ${userId}`;
-  const history = (Array.isArray(row?.messages) ? row.messages as { role?: unknown; content?: unknown }[] : [])
+  const history = (row ? await (await import("@/lib/ai/chat-seal.server")).openMessages(chatId, row.messages) as { role?: unknown; content?: unknown }[] : [])
     .flatMap((item) => (item.role === "user" || item.role === "assistant") && typeof item.content === "string" ? [{ role: item.role, content: item.content }] : []).slice(-6);
   const [digest] = await sql<{ tz: string }>`select tz from telegram_digest_prefs where user_id = ${userId}`.catch(() => []);
   const now = Date.now();

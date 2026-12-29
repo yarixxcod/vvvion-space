@@ -37,12 +37,13 @@ async function savedOf(userId: string, key?: string): Promise<Entry[]> {
 /** Only conversations with a fenced block can hold a finished thing. */
 async function madeIn(userId: string, chatId?: string): Promise<Entry[]> {
   const sql = await getSql();
-  const rows = await sql<{ id: string; title: string; messages: unknown }>`select id, title, messages from (select id, title, messages, updated_at from saved_chats
-      where user_id = ${userId} and (${chatId ?? null}::text is null or id = ${chatId ?? null}) order by updated_at desc limit 80) c
-    where messages::text like '%\`\`\`%' or messages::text like '%~~~%'`;
+  const rows = await sql<{ id: string; title: string; messages: unknown }>`select id, title, messages from saved_chats
+      where user_id = ${userId} and (${chatId ?? null}::text is null or id = ${chatId ?? null}) order by updated_at desc limit 80`;
+  await (await import("@/lib/ai/chat-seal.server")).openChats(rows);
   return rows.flatMap((row) => {
+    if (!(row.messages as { content?: unknown }[]).some((item) => typeof item?.content === "string" && /```|~~~/.test(item.content))) return [];
     try {
-      const chat = asCloudChat({ id: row.id, title: row.title, createdAt: 0, updatedAt: 0, messages: typeof row.messages === "string" ? JSON.parse(row.messages) : row.messages });
+      const chat = asCloudChat({ id: row.id, title: row.title, createdAt: 0, updatedAt: 0, messages: row.messages as never });
       return extractArtifacts({ id: chat.id, title: showChatTitle(chat.title), messages: chat.messages });
     } catch { return []; } // One broken conversation must not hide the rest.
   });

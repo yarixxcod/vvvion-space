@@ -1,7 +1,7 @@
 import { readFreeChatQuota } from "./free-chat-quota";
 import { chatReactions, isChatReaction, type ChatReaction } from "./question-like";
 import { cleanSearchSummary, type SearchSummary } from "./search-types";
-import { createServerFn } from "@tanstack/react-start";
+import { createServerFn, createServerOnlyFn } from "@tanstack/react-start";
 import { getSql, withTransaction } from "@/lib/db";
 import { fitsCloudChat, MAX_CLOUD_MESSAGE_CONTENT } from "./cloud-budget";
 import { authMiddleware } from "@/lib/auth/middleware";
@@ -10,6 +10,7 @@ import { joinGone, mergeMessages } from "./chat-merge";
 import { isDiskPath } from "@/lib/social/disk-path";
 
 const MAX_CHATS = 80;
+const chatSeal = createServerOnlyFn(() => import("@/lib/ai/chat-seal.server"));
 
 function keepImageUrl(value: unknown): string | undefined {
   if (typeof value !== "string") return undefined;
@@ -185,6 +186,7 @@ async function readChats(userId: string): Promise<Chat[]> {
     order by updated_at desc
     limit ${MAX_CHATS}
   `;
+  await (await chatSeal()).openChats(rows);
   return rows.map((row) => ({
     ...(asGone(row.gone).length ? { gone: asGone(row.gone) } : {}),
     id: row.id,
@@ -233,13 +235,14 @@ export const saveCloudChat = createServerFn({ method: "POST" })
 export async function persistCloudChat(userId: string, data: Chat, how: { restore?: boolean } = {}): Promise<{ ok: true } | { ok: false; reason: "size" | "stale" | "gone" }> {
   const whole = JSON.stringify(data.messages);
   if (!fitsCloudChat(data.messages, whole)) return { ok: false, reason: "size" };
+  const seal = await chatSeal(), kept = await seal.sealChat(userId, data.id, whole), title = await seal.sealTitle(userId, data.id, data.title);
   return withTransaction(async (sql) => {
     if (how.restore) await sql`delete from saved_chat_gone where user_id = ${userId} and id = ${data.id}`;
     else if ((await sql`select 1 from saved_chat_gone where user_id = ${userId} and id = ${data.id}`).length) return { ok: false, reason: "gone" };
     const inserted = await sql<{ id: string }>`
       insert into saved_chats (id, user_id, title, messages, gone, unread, created_at, updated_at)
       values (
-        ${data.id}, ${userId}, ${data.title}, ${whole}::jsonb, ${JSON.stringify(joinGone(data.gone))}::jsonb, ${data.unread === true},
+        ${data.id}, ${userId}, ${title}, ${kept}::jsonb, ${JSON.stringify(joinGone(data.gone))}::jsonb, ${data.unread === true},
         to_timestamp(${data.createdAt} / 1000.0), to_timestamp(${data.updatedAt} / 1000.0)
       )
       on conflict (id) do nothing returning id
@@ -253,7 +256,7 @@ export async function persistCloudChat(userId: string, data: Chat, how: { restor
       if (!prev) return { ok: false, reason: "stale" };
       const at = Math.round(Number(prev.updated_ms)), stale = at > data.updatedAt;
       const gone = joinGone(asGone(prev.gone), data.gone);
-      const known = parseMessages(prev.messages);
+      const known = parseMessages(await seal.openMessages(data.id, prev.messages, sql));
       const joined = mergeMessages(known, data.messages, new Set(gone), stale);
       if (stale && !joined.added && joined.messages.length === known.length) return { ok: false, reason: "stale" };
       const messages = JSON.stringify(joined.messages);
@@ -262,7 +265,7 @@ export async function persistCloudChat(userId: string, data: Chat, how: { restor
       const updated = stale || joined.extra || joined.kept ? Math.max(at, data.updatedAt) + 1 : data.updatedAt;
       await sql`
         update saved_chats
-        set title = case when ${stale} then title else ${data.title} end, messages = ${messages}::jsonb, gone = ${JSON.stringify(gone)}::jsonb,
+        set title = case when ${stale} then title else ${title} end, messages = ${await seal.sealChat(userId, data.id, messages, sql)}::jsonb, gone = ${JSON.stringify(gone)}::jsonb,
             unread = case when ${stale} then unread else ${data.unread === true} end, updated_at = to_timestamp(${updated} / 1000.0)
         where id = ${data.id} and user_id = ${userId}
       `;
@@ -329,12 +332,13 @@ export const deleteAllCloudChats = createServerFn({ method: "POST" })
 /** Adds a question typed outside the open page, with an empty reply that finishCloudReply will fill in. */
 export async function startCloudReply(userId: string, chatId: string, text: string) {
   if (!/^[A-Za-z0-9-]{8,80}$/.test(chatId)) return { state: "missing" as const };
+  const seal = await chatSeal();
   return withTransaction(async (sql) => {
     const [row] = await sql<{ messages: unknown }>`
       select messages from saved_chats where id = ${chatId} and user_id = ${userId} for update
     `;
     if (!row) return { state: "missing" as const };
-    const messages = parseMessages(row.messages);
+    const messages = parseMessages(await seal.openMessages(chatId, row.messages, sql));
     const now = Date.now();
     const last = messages.at(-1);
     // A reply that is still being written; one that stopped long ago no longer counts.
@@ -347,7 +351,7 @@ export async function startCloudReply(userId: string, chatId: string, text: stri
     const next = [...messages, question, reply];
     const serialized = JSON.stringify(next);
     if (!fitsCloudChat(next, serialized)) return { state: "full" as const };
-    await sql`update saved_chats set messages = ${serialized}::jsonb, updated_at = greatest(updated_at, now()) where id = ${chatId} and user_id = ${userId}`;
+    await sql`update saved_chats set messages = ${await seal.sealChat(userId, chatId, serialized, sql)}::jsonb, updated_at = greatest(updated_at, now()) where id = ${chatId} and user_id = ${userId}`;
     return {
       state: "ready" as const, model, messageId: reply.id,
       history: [...messages, question].filter((item) => item.content.trim() && !item.error).slice(-31).map(({ role, content }) => ({ role, content })),
@@ -362,13 +366,14 @@ export async function finishCloudReply(
   patch: { taskId?: string; discardEmpty?: boolean; modelReaction?: ChatReaction; files?: ChatFile[]; sources?: Source[]; search?: SearchSummary; content: string; reasoning?: string; error?: string; imageUrl?: string; truncated?: boolean; live?: boolean; sync?: number; unread?: boolean; stopped?: boolean },
 ): Promise<void> {
   if (!/^[A-Za-z0-9-]{8,80}$/.test(chatId) || !/^[A-Za-z0-9-]{8,80}$/.test(messageId)) return;
+  const seal = await chatSeal();
   await withTransaction(async (sql) => {
     const rows = await sql<{ messages: unknown }>`
       select messages from saved_chats where id = ${chatId} and user_id = ${userId} for update
     `;
     const row = rows[0];
     if (!row) return;
-    const messages = parseMessages(row.messages);
+    const messages = parseMessages(await seal.openMessages(chatId, row.messages, sql));
     const index = messages.findIndex((item) => item.id === messageId);
     const current = messages[index];
     if (!current || current.role !== "assistant") return;
@@ -406,7 +411,7 @@ export async function finishCloudReply(
     if (!fitsCloudChat(messages, serialized)) return;
     await sql`
       update saved_chats
-      set messages = ${serialized}::jsonb,
+      set messages = ${await seal.sealChat(userId, chatId, serialized, sql)}::jsonb,
           unread = ${patch.unread !== false},
           updated_at = greatest(updated_at, now())
       where id = ${chatId} and user_id = ${userId}

@@ -1,3 +1,4 @@
+import { openChats } from "@/lib/ai/chat-seal.server";
 import { showChatTitle } from "@/lib/ai/defaults";
 import { getSql } from "@/lib/db";
 import { artistKey } from "@/lib/music/wiki";
@@ -33,16 +34,17 @@ async function chats({ userId, query, size }: Ask): Promise<SearchItem[]> {
 }
 
 /** By the title, and by the words of any message; the line under the title shows the place. */
-async function ai({ userId, words, like, size }: Ask): Promise<SearchItem[]> {
+async function ai({ userId, words, size }: Ask): Promise<SearchItem[]> {
   const sql = await getSql();
-  const rows = await sql<{ id: string; title: string; hit: string | null }>`
-    select c.id, c.title, m.text as hit from (select id, title, messages, updated_at from saved_chats where user_id = ${userId} order by updated_at desc limit 200) c
-    left join lateral (
-      select left(e.value->>'content', 60000) as text from jsonb_array_elements(case when jsonb_typeof(c.messages) = 'array' then c.messages else '[]'::jsonb end) with ordinality as e(value, at)
-      where replace(lower(left(e.value->>'content', 60000)), 'ё', 'е') like all(${like}::text[]) order by e.at desc limit 1
-    ) m on true
-    where m.text is not null or replace(lower(c.title), 'ё', 'е') like all(${like}::text[])
-    order by c.updated_at desc limit 60`;
+  const all = await sql<{ id: string; title: string; messages: unknown }>`select id, title, messages from saved_chats where user_id = ${userId} order by updated_at desc limit 200`;
+  await openChats(all);
+  // The words lie sealed, so the search goes through them here and not in the database.
+  const has = (text: string) => { const low = text.toLowerCase().replaceAll("ё", "е"); return words.every((word) => low.includes(word)); };
+  const rows = all.flatMap((row) => {
+    let hit: string | null = null;
+    for (const item of (row.messages as { content?: unknown }[]).toReversed()) if (typeof item?.content === "string" && has(item.content.slice(0, 60_000))) { hit = item.content.slice(0, 60_000); break; }
+    return hit !== null || has(row.title) ? [{ id: row.id, title: row.title, hit }] : [];
+  }).slice(0, 60);
   return rows.map((row) => ({ row, title: showChatTitle(row.title) })).sort((a, b) => Number(rank(words, b.title) > 0) - Number(rank(words, a.title) > 0)).slice(0, size)
     .map(({ row, title }) => ({ id: row.id, title, note: row.hit ? around(bare(row.hit), words) : "", path: `/?chat=${encodeURIComponent(row.id)}` }));
 }

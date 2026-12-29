@@ -486,7 +486,7 @@ export async function pushAiReady(
   const rows = await sql<{ title: string | null }>`
     select title from saved_chats where id = ${chatId} and user_id = ${userId} limit 1
   `;
-  const title = clipText(rows[0]?.title || "", 80) || "Чат с ИИ";
+  const title = clipText(rows[0]?.title ? await (await import("@/lib/ai/chat-seal.server")).openTitle(chatId, rows[0].title) : "", 80) || "Чат с ИИ";
   const settings = await getPushSettings(userId);
   const preview = settings.preview ? clipText(plainText(extra?.preview || ""), 600) : "";
   const model = clipText(extra?.model || "", 60);

@@ -1,4 +1,4 @@
-import { getSql } from "@/lib/db";
+import { getSql, withTransaction } from "@/lib/db";
 import { aiScope, mailScope, masters, roomScope, sealerFor, ticketScope } from "./seal.server";
 import { SEALED_LIKE } from "./seal";
 
@@ -9,7 +9,7 @@ export async function sealState(): Promise<SealState> {
   const sql = await getSql(), { now } = masters();
   const [[work], [words], [files]] = await Promise.all([
     sql<{ state: SealState["state"]; sealed: string; note: string }>`select state, sealed::text as sealed, note from seal_work where id = 1`,
-    sql<{ sealed: number; open: number }>`select (count(*) filter (where refs is not null))::int as sealed, (count(*) filter (where refs is null and body <> ''))::int as open from room_messages`,
+    sql<{ sealed: number; open: number }>`select (count(*) filter (where sealed))::int as sealed, (count(*) filter (where not sealed and body <> ''))::int as open from (select refs is not null as sealed, body from room_messages union all select jsonb_typeof(messages) = 'string' and starts_with(messages #>> '{}', 'vvs1.'), title from saved_chats where user_id is not null) one`,
     sql<{ sealed: number; open: number }>`select (count(*) filter (where sealed))::int as sealed, (count(*) filter (where not sealed))::int as open from (
       select coalesce(left((select c.data from file_chunks c where c.id = f.blob_path order by c.idx limit 1), 5), left(f.data, 5)) = ${SEALED_LIKE.slice(0, 5)} as sealed from room_files f) one`,
   ]);
@@ -38,10 +38,11 @@ export async function sealOn(): Promise<void> {
   try {
     await words();
     await letters();
+    await dialogs();
     await pieces();
     await sql`update seal_work set state = 'done', done_at = now(), beat_at = now(), note = '' where id = 1 and state = 'running'`;
     // The old open rows leave the pages of the tables.
-    for (const table of ["room_messages", "room_files", "file_chunks", "direct_messages", "support_messages"]) await sql.query(`vacuum (analyze) ${table}`).catch(() => undefined);
+    for (const table of ["room_messages", "room_files", "file_chunks", "direct_messages", "support_messages", "saved_chats"]) await sql.query(`vacuum (analyze) ${table}`).catch(() => undefined);
   } catch (error) {
     console.error("[seal]", error instanceof Error ? error.message : "error");
     await sql`update seal_work set state = 'failed', note = ${error instanceof Error && /^[А-ЯЁ]/.test(error.message) ? error.message : "Работа прервалась. Запустите ещё раз, она продолжится с того же места"} where id = 1`.catch(() => undefined);
@@ -68,6 +69,22 @@ async function words() {
       const kept = seal.text(row.id, row.suffix && row.body.endsWith(row.suffix) && row.body.length > row.suffix.length ? row.body.slice(0, -row.suffix.length) : row.body);
       await sql`update room_messages set body = ${kept.body}, refs = ${kept.refs}::text[] where id = ${row.id} and refs is null and body = ${row.body}`;
     }
+    after = rows.at(-1)!.id;
+    await beat(rows.length);
+  }
+}
+/** Conversations with the AI. */
+async function dialogs() {
+  const sql = await getSql(), { openMessages, sealChat, sealTitle } = await import("@/lib/ai/chat-seal.server");
+  for (let after = "";;) {
+    const rows = await sql<{ id: string }>`select id from saved_chats where id > ${after} and (title <> '' and title not like ${SEALED_LIKE} or not (jsonb_typeof(messages) = 'string' and starts_with(messages #>> '{}', 'vvs1.'))) order by id limit 50`;
+    if (!rows.length) return;
+    for (const { id } of rows) await withTransaction(async (tx) => {
+      const [row] = await tx<{ user_id: string; title: string; messages: unknown }>`select user_id, title, messages from saved_chats where id = ${id} for update`;
+      if (!row) return;
+      const title = row.title.startsWith(SEALED_LIKE.slice(0, 5)) ? row.title : await sealTitle(row.user_id, id, row.title, tx);
+      await tx`update saved_chats set title = ${title}, messages = ${await sealChat(row.user_id, id, JSON.stringify(await openMessages(id, row.messages, tx)), tx)}::jsonb where id = ${id}`;
+    });
     after = rows.at(-1)!.id;
     await beat(rows.length);
   }
