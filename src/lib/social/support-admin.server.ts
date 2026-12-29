@@ -1,4 +1,5 @@
 import type { Sql } from "@/lib/db";
+import { sealerFor, ticketScope } from "@/lib/seal/seal.server";
 
 export type TicketChange = { id: string; status: string; priority: string; assign: boolean; assigneeId: string | null };
 
@@ -21,9 +22,11 @@ export async function changeTicketFields(sql: Sql, change: TicketChange): Promis
 
 /** Caller holds the ticket lock from the start of the reply transaction. */
 export async function addAdminTicketMessage(sql: Sql, id: string, staff: string, body: string, internal: boolean) {
+  const messageId = crypto.randomUUID();
+  const kept = (await sealerFor(ticketScope(id), sql)).text(messageId, body).body;
   await sql`
     insert into support_messages (id, ticket_id, author_id, body, internal)
-    values (${crypto.randomUUID()}, ${id}, ${staff}, ${body}, ${internal})
+    values (${messageId}, ${id}, ${staff}, ${kept}, ${internal})
   `;
   // A private note changes neither public ticket state nor the overdue clock.
   if (!internal) await sql`

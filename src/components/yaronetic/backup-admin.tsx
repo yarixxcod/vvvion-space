@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useLang, useTx } from "@/lib/lang";
 import { AdminActionDialog } from "@/components/yaronetic/admin-action-dialog";
+import { SealCard } from "@/components/yaronetic/seal-card";
 import { DbCopyCard } from "@/components/yaronetic/db-copy-card";
 import { MailCodeDialog } from "@/components/yaronetic/mail-code-dialog";
 import { PageLoader } from "@/components/yaronetic/page-loader";
@@ -297,6 +298,7 @@ export function BackupAdmin() {
           })}>{tx({ ru: "Проверить связь", en: "Check the link", kk: "Байланысты тексеру" })}</button> : null}
         </div>
       ) : null}
+      <SealCard />
       <DbCopyCard busy={busy || live || Boolean(opened)} onStarted={(id) => { setOpenedError(false); setOpened(id); }} />
       <h4 className="text-lg font-semibold">{tx({ ru: "Перенос на свой сервер", en: "Move to your server", kk: "Өз серверіңізге көшіру" })}</h4>
       <p className="text-xs leading-relaxed text-muted">{tx({ ru: "Пароль и ключ нигде не сохраняются. На сервер уйдут настройки и данные пользователей. Расписание задач на копии выключено, пока вы сами его не включите.", en: "The password and key are not stored. Settings and user data will be copied. Scheduled jobs stay off until you turn them on.", kk: "Құпиясөз бен кілт сақталмайды. Баптаулар мен пайдаланушы деректері көшіріледі. Кесте сөндірулі." })}</p>

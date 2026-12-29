@@ -6,6 +6,8 @@ import { getSql } from "@/lib/db";
 import { assertActive, assertModelEntitlement } from "@/lib/social/access";
 import { enforceDailyLimit } from "@/lib/social/limits";
 import { splitChat } from "@/lib/screen/mark";
+import { isSealed, SEALED_LIKE } from "@/lib/seal/seal";
+import { openPiece, openRows } from "@/lib/seal/seal.server";
 import { stickerCode } from "@/lib/stickers";
 import { CODE_FILE, deskPrompt, PEEK_LIMIT, peekable, roomTranscript, VOICE_FILE, type AnyFile, type DeskTab, type ShelfItem } from "./circle-desk-core";
 
@@ -26,11 +28,12 @@ export async function roomShelf(userId: string, data: { roomId: string; tab: Des
     const rows = await sql<{ id: string; body: string; at: string; name: string }>`
       select m.id, m.body, m.created_at::text as at, coalesce(u.name, 'Участник') as name
       from room_messages m left join "user" u on u.id = m.user_id
-      where m.room_id = ${data.roomId} and m.body ~* 'https?://'
+      where m.room_id = ${data.roomId} and (m.refs @> array['link']::text[] or m.refs is null and m.body ~* 'https?://')
         and (${data.before}::timestamptz is null or m.created_at < ${data.before}::timestamptz)
         and not exists (select 1 from circle_hidden_messages h where h.user_id = ${userId} and h.message_id = m.id)
       order by m.created_at desc, m.id desc limit ${PAGE}
     `;
+    await openRows(rows, [{ key: "body", id: (row) => row.id }]);
     const items = rows.flatMap((row) => [...new Set(row.body.match(/https?:\/\/[^\s<>"`]+/gi) ?? [])].slice(0, 4).map((raw, index) => {
       const url = raw.replace(/[.,!?;:)\]]+$/, "");
       return { id: `${row.id}:${index}`, messageId: row.id, name: url.replace(/^https?:\/\/(?:www\.)?/i, "").slice(0, 120), at: row.at, from: row.name, url } satisfies ShelfItem;
@@ -89,7 +92,8 @@ async function headOf(userId: string, fileId: string) {
   const sql = await getSql();
   const [file] = await sql<{ name: string; mime: string; size: number; blob_path: string | null; head: string | null }>`
     select f.name, f.mime, f.size, f.blob_path,
-      case when f.blob_path is null then left(f.data, 2000) else (select left(c.data, 2000) from file_chunks c where c.id = f.blob_path order by c.idx limit 1) end as head
+      case when f.blob_path is null then case when f.data like ${SEALED_LIKE} then f.data else left(f.data, 2000) end
+        else (select case when c.data like ${SEALED_LIKE} then c.data else left(c.data, 2000) end from file_chunks c where c.id = f.blob_path order by c.idx limit 1) end as head
     from room_files f join room_members m on m.room_id = f.room_id and m.user_id = ${userId}
     where f.id = ${fileId} and not exists (select 1 from circle_hidden_messages h where h.user_id = ${userId} and h.message_id = f.message_id)
   `;
@@ -101,7 +105,8 @@ async function headOf(userId: string, fileId: string) {
 export async function peekRoomFile(userId: string, fileId: string): Promise<{ text: string | null }> {
   const { file } = await headOf(userId, fileId);
   if (!peekable(file.name, file.mime) || !file.head) return { text: null };
-  const bytes = Buffer.from(file.head.slice(0, file.head.length - (file.head.length % 4)), "base64");
+  const bytes = isSealed(file.head) ? (await openPiece(file.blob_path ?? fileId, file.blob_path ? 0 : "whole", file.head)).subarray(0, 1_500)
+    : Buffer.from(file.head.slice(0, file.head.length - (file.head.length % 4)), "base64");
   if (bytes.includes(0)) return { text: null };
   // The cut may fall inside a letter: a streaming decoder drops the unfinished one.
   const text = new TextDecoder("utf-8").decode(bytes, { stream: true }).replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
@@ -115,9 +120,10 @@ export async function transcribeRoomFile(userId: string, fileId: string): Promis
   if (!new RegExp(VOICE_FILE, "i").test(file.name) && !/^audio\//.test(file.mime)) throw new Error("Это не голосовое сообщение");
   if (Number(file.size) > 8_000_000) throw new Error("Запись слишком длинная");
   const parts = file.blob_path
-    ? await sql<{ data: string }>`select data from file_chunks where id = ${file.blob_path} order by idx`
-    : await sql<{ data: string }>`select data from room_files where id = ${fileId}`;
-  const answer = await transcribeVoice(userId, Buffer.concat(parts.map((part) => Buffer.from(part.data, "base64"))), file.mime);
+    ? await sql<{ idx: number; data: string }>`select idx, data from file_chunks where id = ${file.blob_path} order by idx`
+    : await sql<{ idx: number; data: string }>`select -1 as idx, data from room_files where id = ${fileId}`;
+  const bytes = await Promise.all(parts.map((part) => openPiece(file.blob_path ?? fileId, part.idx < 0 ? "whole" : Number(part.idx), part.data)));
+  const answer = await transcribeVoice(userId, Buffer.concat(bytes), file.mime);
   if ("error" in answer) throw new Error(answer.error);
   return answer;
 }
@@ -125,15 +131,16 @@ export async function transcribeRoomFile(userId: string, fileId: string): Promis
 /** A digest of the conversation, or an answer about it. Only the person who asked sees it. */
 export async function askRoom(userId: string, data: { roomId: string; question: string; lang: "ru" | "en" | "kk"; model: string }): Promise<{ text: string; model: string }> {
   const sql = await assertReader(data.roomId, userId);
-  const rows = await sql<{ name: string; body: string; at: string; files: string | null }>`
-    select coalesce(u.name, 'Участник') as name, left(m.body, 1200) as body, to_char(m.created_at, 'DD.MM HH24:MI') as at,
+  const rows = await sql<{ id: string; name: string; body: string; at: string; files: string | null }>`
+    select m.id, coalesce(u.name, 'Участник') as name, case when m.refs is null then left(m.body, 1200) else m.body end as body, to_char(m.created_at, 'DD.MM HH24:MI') as at,
       (select string_agg(f.name, ', ' order by f.created_at) from room_files f where f.message_id = m.id) as files
     from room_messages m left join "user" u on u.id = m.user_id
     where m.room_id = ${data.roomId}
       and not exists (select 1 from circle_hidden_messages h where h.user_id = ${userId} and h.message_id = m.id)
     order by m.created_at desc, m.id desc limit 120
   `;
-  const transcript = roomTranscript(rows.map((row) => ({ ...row, body: stickerCode(row.body) ? "" : splitChat(row.body).text })).reverse());
+  await openRows(rows, [{ key: "body", id: (row) => row.id }]);
+  const transcript = roomTranscript(rows.map((row) => ({ ...row, body: stickerCode(row.body) ? "" : splitChat(row.body).text.slice(0, 1_200) })).reverse());
   if (!transcript && !data.question) throw new Error("В этой переписке пока нечего пересказывать");
   return tellModel(userId, data.model, [
     { role: "system", content: deskPrompt(data.lang, Boolean(data.question)) },

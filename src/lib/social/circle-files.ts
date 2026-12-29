@@ -5,7 +5,9 @@ import { stat } from "node:fs/promises";
 import { join } from "node:path";
 import { Readable } from "node:stream";
 import { acceptUpload, claimedMime, serveFile } from "@/lib/social/file-accept";
-import { byteRange } from "@/lib/http/byte-range";
+import { byteRange, bytesResponse } from "@/lib/http/byte-range";
+import { SEALED_LIKE } from "@/lib/seal/seal";
+import { aiScope, openPiece, roomScope, sealerFor } from "@/lib/seal/seal.server";
 import { storedBytesResponse } from "@/lib/http/db-blob";
 import { getSql, withTransaction, type Sql } from "@/lib/db";
 import { lockCirclePair, lockCircleSend } from "./circle-send-policy.server";
@@ -168,17 +170,21 @@ async function takeChunk(userId: string, body: Record<string, unknown>): Promise
   }
   const bytes = Buffer.from(data, "base64");
   if (bytes.length < 1 || bytes.length > CHUNK_MAX) throw new Error("Слишком большой кусок файла");
+  // The key of the chat is taken before the transaction: it may have to be made first.
+  const owner = await readMeta(id);
+  if (!owner || owner.userId !== userId) throw new Error("Загрузка не найдена");
+  const seal = await sealerFor(owner.roomId === "chat" ? aiScope(userId) : roomScope(owner.roomId));
   return withTransaction(async (sql) => {
     const meta = await readMeta(id, sql, true);
     if (!meta || meta.userId !== userId) throw new Error("Загрузка не найдена");
     if (index === meta.next - 1) {
       // The piece arrived and only the answer was lost: the sender repeats it.
-      const [last] = await sql<{ same: boolean }>`select data = ${data} as same from file_chunks where id = ${id} and idx = ${index}`;
-      if (last?.same) return json(200, { received: meta.received });
+      const [last] = await sql<{ data: string }>`select data from file_chunks where id = ${id} and idx = ${index}`;
+      if (last && (await openPiece(id, index, last.data, sql)).equals(bytes)) return json(200, { received: meta.received });
     }
     if (index !== meta.next) throw new Error("Кусок файла пришёл не по порядку");
     if (meta.received + bytes.length > meta.size) throw new Error("Файл больше заявленного размера");
-    await sql`insert into file_chunks (id, idx, data, bytes) values (${id}, ${index}, ${data}, ${bytes.length})`;
+    await sql`insert into file_chunks (id, idx, data, bytes) values (${id}, ${index}, ${seal.piece(id, index, data)}, ${bytes.length})`;
     await sql`update file_uploads set received = received + ${bytes.length}, next_idx = next_idx + 1 where id = ${id}`;
     return json(200, { received: meta.received + bytes.length });
   });
@@ -200,7 +206,7 @@ async function cancelUpload(userId: string, body: Record<string, unknown>): Prom
 
 async function signedMime(id: string, claimed: string, sql: Sql): Promise<string> {
   const rows = await sql<{ data: string }>`select data from file_chunks where id = ${id} and idx = 0`;
-  const head = Buffer.from(rows[0]?.data || "", "base64").subarray(0, 64);
+  const head = (await openPiece(id, 0, rows[0]?.data || "", sql)).subarray(0, 64);
   const mime = acceptUpload(claimed, head);
   if (!mime) throw new Error("Этот тип файла не принимается");
   return mime;
@@ -215,6 +221,9 @@ async function finishUpload(userId: string, body: Record<string, unknown>): Prom
   const replyTo = !attachTo && typeof body.replyToId === "string" ? body.replyToId.trim() : "";
   if (replyTo && !isUuid(replyTo)) throw new Error("Сообщение не найдено");
 
+  const owner = await readMeta(id);
+  if (!owner || owner.userId !== userId) throw new Error("Загрузка не найдена");
+  const seal = owner.roomId === "chat" ? null : await sealerFor(roomScope(owner.roomId));
   const result = await withTransaction(async (sql) => {
     const initial = await readMeta(id, sql);
     if (!initial || initial.userId !== userId) throw new Error("Загрузка не найдена");
@@ -274,9 +283,10 @@ async function finishUpload(userId: string, body: Record<string, unknown>): Prom
         `;
         if (!target.length) throw new Error("Сообщение не найдено");
       }
+      const kept = seal?.text(messageId, text) ?? { body: text, refs: null };
       await sql`
-        insert into room_messages (id, room_id, user_id, body, reply_to_id)
-        values (${messageId}, ${meta.roomId}, ${userId}, ${text}, ${replyTo || null})
+        insert into room_messages (id, room_id, user_id, body, refs, reply_to_id)
+        values (${messageId}, ${meta.roomId}, ${userId}, ${kept.body}, ${kept.refs}::text[], ${replyTo || null})
       `;
     }
     await sql`
@@ -326,7 +336,7 @@ async function chunkBody(request: Request, id: string, name: string, mime: strin
     let bytes = Number(row.bytes);
     if (!bytes) {
       const data = await sql<{ data: string }>`select data from file_chunks where id = ${id} and idx = ${row.idx}`;
-      bytes = Buffer.from(data[0]?.data || "", "base64").length;
+      bytes = (await openPiece(id, Number(row.idx), data[0]?.data || "")).length;
     }
     spans.push({ idx: Number(row.idx), bytes, start: cursor });
     cursor += bytes;
@@ -370,7 +380,7 @@ async function chunkBody(request: Request, id: string, name: string, mime: strin
         controller.error(new Error("chunk"));
         return;
       }
-      const decoded = Buffer.from(raw, "base64");
+      const decoded = await openPiece(id, span.idx, raw);
       const from = Math.max(0, start - span.start);
       const to = Math.min(decoded.length, end - span.start + 1);
       controller.enqueue(from === 0 && to === decoded.length ? decoded : Buffer.from(decoded.subarray(from, to)));
@@ -387,8 +397,8 @@ export async function readCircleFile(request: Request, id: string, known?: strin
   const sql = await getSql();
   // `data` (the base64 file) is NOT selected: HEAD / Range / chunked files never need it,
   // and the inline case below reads only the slice it answers with.
-  const rows = await sql<{ name: string; mime: string; size: number; room_id: string; blob_path: string | null; chars: number; tail: string | null }>`
-    select name, mime, size, room_id, blob_path, length(data) as chars, right(data, 2) as tail
+  const rows = await sql<{ name: string; mime: string; size: number; room_id: string; blob_path: string | null; chars: number; tail: string | null; sealed: boolean }>`
+    select name, mime, size, room_id, blob_path, length(data) as chars, right(data, 2) as tail, data like ${SEALED_LIKE} as sealed
     from room_files f
     where f.id = ${id} and not exists (
       select 1 from circle_hidden_messages h where h.message_id = f.message_id and h.user_id = ${userId}
@@ -439,6 +449,11 @@ export async function readCircleFile(request: Request, id: string, known?: strin
     } catch {
       return json(404, { message: "Файл не найден" });
     }
+  }
+  if (file.sealed) {
+    const [whole] = await sql<{ data: string }>`select data from room_files where id = ${id}`;
+    if (!whole) return json(404, { message: "Файл не найден" });
+    return bytesResponse(request, await openPiece(id, "whole", whole.data), headers);
   }
   return storedBytesResponse({
     request,

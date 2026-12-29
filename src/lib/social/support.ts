@@ -120,6 +120,7 @@ export const openTicketOf = createServerOnlyFn(async (userId: string, data: Retu
   if (blocked) throw new Error(blocked);
   const id = crypto.randomUUID();
   const messageId = crypto.randomUUID();
+  const seal = await ticketSeal(id);
   await withTransaction(async (tx) => {
     await tx`
       insert into support_tickets (id, user_id, category, subject, status, priority)
@@ -127,7 +128,7 @@ export const openTicketOf = createServerOnlyFn(async (userId: string, data: Retu
     `;
     await tx`
       insert into support_messages (id, ticket_id, author_id, body, internal)
-      values (${messageId}, ${id}, ${userId}, ${data.body}, false)
+      values (${messageId}, ${id}, ${userId}, ${seal.text(messageId, data.body).body}, false)
     `;
     await saveImages(tx, id, messageId, userId, data.images);
     await logEvent(tx, userId, "ticket", id, data.category);
@@ -135,6 +136,8 @@ export const openTicketOf = createServerOnlyFn(async (userId: string, data: Retu
   void notice(userId, "Обращение принято", "Мы получили обращение и ответим в этом диалоге.", id);
   return { id };
 });
+
+const ticketSeal = createServerOnlyFn(async (id: string) => { const { sealerFor, ticketScope } = await import("@/lib/seal/seal.server"); return sealerFor(ticketScope(id)); });
 
 export const openTicket = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
@@ -169,6 +172,7 @@ export const ticketOf = createServerOnlyFn(async (userId: string, data: string) 
     order by created_at asc
     limit 80
   `;
+  await (await import("@/lib/seal/seal.server")).openRows(messages, [{ key: "body", id: (row) => row.id }]);
   const files = await sql<{ id: string; message_id: string | null; mime: string; data: string }>`
     select id, message_id, mime, data from support_attachments where ticket_id = ${data} order by created_at asc limit 12
   `;
@@ -195,7 +199,7 @@ export const replyTicketOf = createServerOnlyFn(async (userId: string, data: Ret
   const messageId = crypto.randomUUID();
   await sql`
     insert into support_messages (id, ticket_id, author_id, body, internal)
-    values (${messageId}, ${data.id}, ${userId}, ${data.body}, false)
+    values (${messageId}, ${data.id}, ${userId}, ${(await ticketSeal(data.id)).text(messageId, data.body).body}, false)
   `;
   await saveImages(sql, data.id, messageId, userId, data.images);
   await sql`update support_tickets set status = 'open', closed_at = null, updated_at = now() where id = ${data.id}`;
@@ -289,7 +293,7 @@ export const reportContent = createServerOnlyFn(async (userId: string, data: Rep
     `;
     if (!rows[0]) throw new Error("Сообщение не найдено");
     authorId = rows[0].user_id;
-    snapshot = snapshotOf(rows[0].body);
+    snapshot = snapshotOf(await (await import("@/lib/seal/seal.server")).openText(rows[0].id, rows[0].body));
   }
   if (authorId === userId) throw new Error("На себя пожаловаться нельзя");
   const priority = data.reason === "threat" || data.reason === "fraud" ? "high" : "normal";

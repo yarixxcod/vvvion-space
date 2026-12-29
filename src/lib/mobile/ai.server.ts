@@ -169,8 +169,9 @@ async function attached(userId: string, ids: string[]): Promise<{ files: ChatFil
       notes.push(`Приложен файл «${meta.name}», он больше 12 МБ и не прочитан.`);
       continue;
     }
-    const parts = await sql<{ data: string }>`select data from file_chunks where id = ${id} order by idx`;
-    const bytes = Buffer.concat(parts.map((part) => Buffer.from(part.data, "base64")));
+    const parts = await sql<{ idx: number; data: string }>`select idx, data from file_chunks where id = ${id} order by idx`;
+    const { openPiece } = await import("@/lib/seal/seal.server");
+    const bytes = Buffer.concat(await Promise.all(parts.map((part) => openPiece(id, Number(part.idx), part.data))));
     const plain = !bytes.subarray(0, 4_000).includes(0) && !/^(?:application\/pdf|image|audio|video)/.test(meta.mime);
     const read = plain ? { text: bytes.toString("utf8") } : documentText(meta.name, bytes, meta.mime);
     const text = read.text.trim();

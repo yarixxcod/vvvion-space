@@ -1,5 +1,6 @@
 import { getSql, withTransaction, type Sql } from "@/lib/db";
 import { splitChat } from "@/lib/screen/mark";
+import { openText, roomScope, sealerFor } from "@/lib/seal/seal.server";
 import type { CircleReaction, CircleReactionCount } from "./circle-reactions";
 import { setMessageLike } from "./message-likes-core";
 import { retryCircleBlobGc } from "./circle-blob-gc.server";
@@ -91,6 +92,7 @@ export async function changeRoomMessage(
   userId: string,
   data: { roomId: string; messageId: string; action: "edit" | "delete" | "hide"; body: string },
 ) {
+  const seal = data.action === "edit" ? await sealerFor(roomScope(data.roomId)) : null;
   await withTransaction(async (sql) => {
     await requireVisibleRoom(sql, data.roomId, userId);
     const [message] = await sql<{ user_id: string; body: string }>`
@@ -113,8 +115,9 @@ export async function changeRoomMessage(
         return Boolean(books.length || posts.length || mega.length || screen.length);
       };
       // A text edit must not create or discard a resource card.
-      if (hasCard(message.body) || hasCard(data.body)) throw new Error("Карточки нельзя редактировать");
-      await sql`update room_messages set body = ${data.body}, edited_at = now() where id = ${data.messageId}`;
+      if (hasCard(await openText(data.messageId, message.body, sql)) || hasCard(data.body)) throw new Error("Карточки нельзя редактировать");
+      const kept = seal!.text(data.messageId, data.body);
+      await sql`update room_messages set body = ${kept.body}, refs = ${kept.refs}::text[], edited_at = now() where id = ${data.messageId}`;
     }
     await sql`update rooms set updated_at = now() where id = ${data.roomId}`;
   });
@@ -197,6 +200,8 @@ export async function setRoomState(userId: string, roomId: string, state: "pin" 
 }
 
 export async function forwardRoomText(userId: string, roomId: string, messageId: string, toRoomId: string) {
+  await requireVisibleRoom(await getSql(), toRoomId, userId);
+  const seal = await sealerFor(roomScope(toRoomId));
   const result = await withTransaction(async (sql) => {
     const ids = [...new Set([roomId, toRoomId])].sort();
     const peers = new Map<string, string>();
@@ -214,10 +219,11 @@ export async function forwardRoomText(userId: string, roomId: string, messageId:
       select m.body from room_messages m where m.id = ${messageId} and m.room_id = ${roomId}
         and not exists (select 1 from circle_hidden_messages h where h.message_id = m.id and h.user_id = ${userId})
     `;
-    const body = source && splitChat(source.body).text;
+    const body = source && splitChat(await openText(messageId, source.body, sql)).text;
     if (!body) throw new Error("Пересылается только текст, без вложений и карточек");
     const id = crypto.randomUUID();
-    await sql`insert into room_messages (id, room_id, user_id, body, created_at) values (${id}, ${toRoomId}, ${userId}, ${body}, clock_timestamp())`;
+    const kept = seal.text(id, body);
+    await sql`insert into room_messages (id, room_id, user_id, body, refs, created_at) values (${id}, ${toRoomId}, ${userId}, ${kept.body}, ${kept.refs}::text[], clock_timestamp())`;
     await sql`update rooms set updated_at = now() where id = ${toRoomId}`;
     await sql`update room_members set last_read_at = now() where room_id = ${toRoomId} and user_id = ${userId}`;
     return { id, body };

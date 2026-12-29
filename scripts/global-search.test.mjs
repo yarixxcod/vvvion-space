@@ -23,6 +23,7 @@ test("global search returns only recent visible conversations and treats input l
     create table file_uploads (room_id text, blob_path text);
   `);
   await db.exec(readFileSync("migrations/0071_circle_management.sql", "utf8"));
+  await db.exec(readFileSync("migrations/0127_chat_seal.sql", "utf8"));
   await db.exec(`
     insert into "user" values ('me','Viewer'), ('other','Unaffiliated'), ('blocked','Blockee'), ('robot','Agent'), ('friend','My Friend');
     insert into circle_agent values ('robot');
@@ -78,4 +79,36 @@ test("global search returns only recent visible conversations and treats input l
   await db.query("delete from room_members where room_id = 'visible-room' and user_id = 'me'");
   assert.deepEqual(await searchCircle(sql, "me", "alpha"), []);
   assert.deepEqual(await searchRoomHistory(sql, "me", { roomId: "visible-room", query: "alpha" }), []);
+});
+
+test("sealed messages are found by their words, stay unread in the database and open only with the key", async (t) => {
+  const { randomBytes } = await import("node:crypto");
+  const { LOST, forgetKeys, openRows, openText, roomScope, sealerFor } = await import("../src/lib/seal/seal.server.ts");
+  process.env.VVVION_CHAT_KEY = randomBytes(32).toString("base64");
+  const db = new PGlite();
+  t.after(async () => { delete process.env.VVVION_CHAT_KEY; delete process.env.VVVION_CHAT_KEY_OLD; await db.close(); });
+  await db.exec(readFileSync("migrations/0006_circle.sql", "utf8"));
+  await db.exec(`create table "user" (id text primary key, name text); create table circle_agent (user_id text primary key); alter table room_files add column blob_path text; create table file_uploads (room_id text, blob_path text);`);
+  await db.exec(readFileSync("migrations/0071_circle_management.sql", "utf8"));
+  await db.exec(readFileSync("migrations/0127_chat_seal.sql", "utf8"));
+  await db.exec(`insert into "user" values ('me','Viewer'), ('other','Friend'); insert into rooms(id,kind,title,created_by) values ('visible-room','group','Desk','me'); insert into room_members(room_id,user_id) values ('visible-room','me'), ('visible-room','other');`);
+  const sql = async (strings, ...values) => (await db.query(strings.reduce((out, str, i) => out + str + (i < values.length ? "$" + (i + 1) : ""), ""), values)).rows;
+  const seal = await sealerFor(roomScope("visible-room"), sql);
+  const kept = seal.text("m1", "Встреча у фонтана, https://a.example");
+  await sql`insert into room_messages(id,room_id,user_id,body,refs) values ('m1','visible-room','other',${kept.body},${kept.refs}::text[]), ('m2','visible-room','other','открытый фонтан',null)`;
+  assert.deepEqual(kept.refs, ["link"]);
+  assert.equal((await db.query("select count(*)::int as n from room_messages where body like '%Встреча%'")).rows[0].n, 0);
+  assert.equal((await searchCircle(sql, "me", "ВСТРЕЧА"))[0]?.snippet, "Встреча у фонтана, https://a.example");
+  assert.deepEqual((await searchRoomHistory(sql, "me", { roomId: "visible-room", query: "фонтан" })).map((hit) => hit.messageId).sort(), ["m1", "m2"]);
+  assert.deepEqual(await searchCircle(sql, "me", "vvs1"), []);
+  // Another master key: the old words wait for the old key, new ones are sealed by a new one.
+  const old = process.env.VVVION_CHAT_KEY;
+  process.env.VVVION_CHAT_KEY = randomBytes(32).toString("base64"); forgetKeys();
+  assert.equal(await openText("m1", kept.body, sql), LOST);
+  const next = (await sealerFor(roomScope("visible-room"), sql)).text("m3", "новое");
+  process.env.VVVION_CHAT_KEY_OLD = old; forgetKeys();
+  assert.deepEqual((await openRows([{ id: "m1", body: kept.body }, { id: "m3", body: next.body }], [{ key: "body", id: (row) => row.id }], sql)).map((row) => row.body), ["Встреча у фонтана, https://a.example", "новое"]);
+  // A spoiled key is an error, never a quiet writing in the open.
+  process.env.VVVION_CHAT_KEY = "short"; forgetKeys();
+  await assert.rejects(sealerFor(roomScope("visible-room"), sql), /Ключ шифрования/);
 });

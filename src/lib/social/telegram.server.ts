@@ -3,6 +3,7 @@ import { commandOf, privateActor, safeBotError } from "@/lib/social/telegram-cor
 import { ensureTelegramWorkspace } from "@/lib/social/telegram-schema.server";
 import { withTransaction } from "@/lib/db";
 import { getSql } from "@/lib/db";
+import { openRows, roomScope, sealerFor } from "@/lib/seal/seal.server";
 import { entryName } from "@/lib/social/mega-plan";
 import { storeMegaBytes } from "@/lib/social/mega";
 
@@ -504,12 +505,13 @@ async function textUnread(userId: string): Promise<string> {
   const n = Number(count[0]?.n ?? 0);
   if (!n) return "Непрочитанных сообщений нет.";
   const rows = await sql<{
+    id: string;
     title: string | null;
     kind: string;
     body: string | null;
     name: string | null;
   }>`
-    select r.kind, r.title, msg.body, coalesce(u.name, 'Участник') as name
+    select msg.id, r.kind, r.title, msg.body, coalesce(u.name, 'Участник') as name
     from room_messages msg
     join rooms r on r.id = msg.room_id
     join room_members me on me.room_id = r.id and me.user_id = ${userId}
@@ -519,6 +521,7 @@ async function textUnread(userId: string): Promise<string> {
     order by msg.created_at desc
     limit 3
   `;
+  await openRows(rows, [{ key: "body", id: (row) => row.id }]);
   const lines = rows.map((row) => {
     const who = row.kind === "group" ? row.title || "Группа" : row.name || "Диалог";
     const body = (row.body || "").trim();
@@ -639,9 +642,10 @@ async function sendToFriend(userId: string, arg: string): Promise<string> {
   if (Number(recent[0]?.n ?? 0) >= 20) return "Слишком много сообщений. Подождите немного.";
   const roomId = await roomWith(userId, hit.id);
   const id = crypto.randomUUID();
+  const kept = (await sealerFor(roomScope(roomId))).text(id, body);
   await sql`
-    insert into room_messages (id, room_id, user_id, body)
-    values (${id}, ${roomId}, ${userId}, ${body})
+    insert into room_messages (id, room_id, user_id, body, refs)
+    values (${id}, ${roomId}, ${userId}, ${kept.body}, ${kept.refs}::text[])
   `;
   await sql`update rooms set updated_at = now() where id = ${roomId}`;
   await sql`

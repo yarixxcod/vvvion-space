@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { auth } from "@/lib/auth/server";
 import { getSql, withTransaction, type Sql } from "@/lib/db";
+import { roomScope, sealerFor } from "@/lib/seal/seal.server";
 import { MAIN_ORIGIN } from "@/lib/site-hosts";
 import { assertActive } from "./access";
 import { openCircleDmLocked, notifyCircleMessage } from "./messenger";
@@ -183,6 +184,7 @@ export async function replyToStoryAs(from: string, storyId: string, raw: string 
     const suffix = `\n\n${MAIN_ORIGIN}/?place=chat&story=${storyId}`;
     const body = text + suffix;
     const db = await getSql();
+    // The room of the two may not exist yet: its key is made inside, by the same connection.
     const result = await withTransaction(async (sql) => {
       const author = await storyAuthor(sql, from, storyId);
       if (from === author) throw new ReplyProblem(403, "story_reply_forbidden");
@@ -206,9 +208,12 @@ export async function replyToStoryAs(from: string, storyId: string, raw: string 
         throw new ReplyProblem(404, "story_unavailable");
       }
       const messageId = randomUUID();
+      const seal = await sealerFor(roomScope(room.id), sql);
+      // Sealed, the words and the link of the story live apart; in the open they stand together, as before.
+      const kept = seal.on ? seal.text(messageId, text) : { body, refs: null };
       const [inserted] = await sql<{ created_at: string }>`
-        insert into room_messages(id,room_id,user_id,body,created_at)
-        select ${messageId},${room.id},${from},${body},clock_timestamp()
+        insert into room_messages(id,room_id,user_id,body,refs,created_at)
+        select ${messageId},${room.id},${from},${kept.body},${kept.refs}::text[],clock_timestamp()
         from circle_stories s where s.id=${storyId} and s.expires_at > clock_timestamp()
         returning created_at::text as created_at
       `;

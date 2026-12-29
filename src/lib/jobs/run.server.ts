@@ -6,6 +6,7 @@ const work: Record<JobName, () => Promise<unknown>> = {
   payments: () => import("@/lib/pay/topup.server").then((mod) => mod.reconcilePending()),
   "payments-full": () => import("@/lib/pay/topup.server").then((mod) => mod.reconcilePending(true)),
   daily: () => import("./daily.server").then((mod) => mod.runDailyJobs()),
+  seal: () => import("@/lib/seal/seal-work.server").then((mod) => mod.sealOn()),
 };
 
 const LIMIT_MS = 15 * 60_000;

@@ -1149,7 +1149,7 @@ async function shareMeta(viewerId: string, id: string): Promise<{ name: string; 
       select 1 as ok
       from room_messages m
       join room_members me on me.room_id = m.room_id and me.user_id = ${viewerId}
-      where m.user_id = ${row.user_id} and strpos(m.body, ${mark}) > 0
+      where m.user_id = ${row.user_id} and (strpos(m.body, ${mark}) > 0 or m.refs @> array[${`mega:${id.toLowerCase()}`}]::text[])
       union all
       select 1
       from posts p

@@ -68,6 +68,7 @@ export const listInbox = createServerFn({ method: "GET" })
       await assertActive(context.userId);
       const sql = await getSql();
       const rows = await sql<{
+        id: string;
         from_user_id: string;
         to_user_id: string;
         body: string;
@@ -77,7 +78,8 @@ export const listInbox = createServerFn({ method: "GET" })
         from_image: string | null;
         to_image: string | null;
       }>`
-        select m.from_user_id,
+        select m.id,
+               m.from_user_id,
                m.to_user_id,
                m.body,
                m.created_at::text as created_at,
@@ -92,6 +94,7 @@ export const listInbox = createServerFn({ method: "GET" })
         order by m.created_at desc
         limit 200
       `;
+      await (await import("@/lib/seal/seal.server")).openRows(rows, [{ key: "body", id: (row) => row.id }]);
       const seen = new Set<string>();
       const list: Conversation[] = [];
       for (const row of rows) {
@@ -133,6 +136,7 @@ export const listThread = createServerFn({ method: "GET" })
         order by created_at desc
         limit 80
       `;
+      await (await import("@/lib/seal/seal.server")).openRows(rows, [{ key: "body", id: (row) => row.id }]);
       return rows.reverse().map((row) => ({
         id: row.id,
         body: row.body,
@@ -180,9 +184,11 @@ export const sendMessage = createServerFn({ method: "POST" })
         throw new Error("Слишком много сообщений подряд. Подождите немного.");
       }
       const id = crypto.randomUUID();
+      const { mailScope, sealerFor } = await import("@/lib/seal/seal.server");
+      const kept = (await sealerFor(mailScope(context.userId, data.to))).text(id, data.body).body;
       await sql`
         insert into direct_messages (id, from_user_id, to_user_id, body)
-        values (${id}, ${context.userId}, ${data.to}, ${data.body})
+        values (${id}, ${context.userId}, ${data.to}, ${kept})
       `;
       const to = data.to;
       const from = context.userId;

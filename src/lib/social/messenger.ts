@@ -461,6 +461,7 @@ export const roomsOf = createServerOnlyFn(async (userId: string): Promise<RoomSu
       id: string;
       kind: string;
       title: string | null;
+      last_id: string | null;
       preview: string | null;
       at: string | null;
       unread: number;
@@ -482,7 +483,7 @@ export const roomsOf = createServerOnlyFn(async (userId: string): Promise<RoomSu
              r.title,
              r.updated_at::text as at,
              r.dm_key = ${selfKey(userId)} as saved, me.pinned_at is not null as pinned, me.muted, me.unread_mark as marked,
-             last.body as preview, last.user_id = ${userId} as mine, last.file_name, last.file_mime,
+             last.id as last_id, last.body as preview, last.user_id = ${userId} as mine, last.file_name, last.file_mime,
              exists (select 1 from room_files f where f.room_id = r.id) as files,
              exists (
                select 1 from room_members rm join circle_presence p on p.user_id = rm.user_id
@@ -520,7 +521,7 @@ export const roomsOf = createServerOnlyFn(async (userId: string): Promise<RoomSu
       from rooms r
       join room_members me on me.room_id = r.id and me.user_id = ${userId}
       left join lateral (
-        select msg.body, msg.user_id, f.name as file_name, f.mime as file_mime
+        select msg.id, msg.body, msg.user_id, f.name as file_name, f.mime as file_mime
         from room_messages msg
         left join lateral (select name, mime from room_files where message_id = msg.id order by created_at, id limit 1) f on true
         where msg.room_id = r.id
@@ -534,6 +535,8 @@ export const roomsOf = createServerOnlyFn(async (userId: string): Promise<RoomSu
       order by me.pinned_at desc nulls last, r.updated_at desc
       limit 80
     `;
+    const { openRows } = await import("@/lib/seal/seal.server");
+    await openRows(rows, [{ key: "preview", id: (row) => row.last_id }]);
     return rows.map((row) => ({
       id: row.id,
       kind: row.kind === "group" ? "group" : "dm",
@@ -682,6 +685,7 @@ async function loadRoomPage(roomId: string, userId: string, before?: RoomHistory
     edited_at: string | null;
     reply_id: string | null;
     reply_body: string | null;
+    suffix: string | null;
     reply_name: string | null;
     read_by: number;
   }>(`
@@ -697,7 +701,8 @@ async function loadRoomPage(roomId: string, userId: string, before?: RoomHistory
     )
     select m.id, m.user_id, coalesce(u.name, 'Участник') as name, u.image, m.body,
            m.created_at::text as created_at, m.edited_at::text as edited_at,
-           quoted.id as reply_id, left(quoted.body, 240) as reply_body, coalesce(qu.name, 'Участник') as reply_name,
+           (select ref.suffix from circle_story_reply_refs ref where ref.message_id = m.id and m.refs is not null) as suffix,
+           quoted.id as reply_id, case when quoted.refs is null then left(quoted.body, 240) else quoted.body end as reply_body, coalesce(qu.name, 'Участник') as reply_name,
            (select count(*)::int from peers) as reader_count,
            (select count(*)::int from peers where last_read_at >= m.created_at) as read_by
     from page m
@@ -707,6 +712,8 @@ async function loadRoomPage(roomId: string, userId: string, before?: RoomHistory
     left join "user" qu on qu.id = quoted.user_id
     order by m.created_at desc, m.id desc
   `, [roomId, userId, before?.createdAt ?? null, before?.id ?? null, ROOM_PAGE_SIZE + 1]);
+  const { openRows } = await import("@/lib/seal/seal.server");
+  await openRows(rows, [{ key: "body", id: (row) => row.id }, { key: "reply_body", id: (row) => row.reply_id }]);
   const newest = rows[0];
   const page = rows.slice(0, ROOM_PAGE_SIZE);
   const ids = page.map((row) => row.id);
@@ -768,13 +775,14 @@ async function loadRoomPage(roomId: string, userId: string, before?: RoomHistory
       userId: row.user_id,
       name: row.name,
       image: row.image,
-      body: row.body,
+      // A sealed reply to a story keeps its link apart, so that it leaves with the story.
+      body: row.suffix ? row.body + row.suffix : row.body,
       mine,
       read: mine && row.reader_count > 0 && row.read_by === row.reader_count,
       ...(mine ? { readBy: row.read_by, readerCount: row.reader_count } : {}),
       createdAt: row.created_at,
       ...(row.edited_at ? { editedAt: row.edited_at } : {}),
-      ...(row.reply_id ? { replyTo: { id: row.reply_id, body: row.reply_body ?? "", name: row.reply_name ?? "Участник" } } : {}),
+      ...(row.reply_id ? { replyTo: { id: row.reply_id, body: (row.reply_body ?? "").slice(0, 240), name: row.reply_name ?? "Участник" } } : {}),
       likes: reactions.get(row.id)?.n ?? 0,
       liked: reactions.get(row.id)?.mine ?? false,
       reactions: emojiByMessage.get(row.id) ?? [],
@@ -898,6 +906,9 @@ export const deliverRoomMessage = createServerOnlyFn(async (from: string, data: 
       mime: file.mime,
     }));
     const notificationsSql = await getSql();
+    const { roomScope, sealerFor } = await import("@/lib/seal/seal.server");
+    await assertMember(roomId, from);
+    const seal = await sealerFor(roomScope(roomId));
     const sent = await withTransaction(async (sql) => {
       const room = await assertWritableRoom(sql, roomId, from);
       await lockCircleSend(sql, from, { files: prepared.length });
@@ -912,15 +923,17 @@ export const deliverRoomMessage = createServerOnlyFn(async (from: string, data: 
         if (!quote.length) throw new Error("Сообщение для ответа не найдено");
       }
       const id = crypto.randomUUID();
+      const kept = seal.text(id, body);
       const created = await sql<{ created_at: string }>`
-        insert into room_messages (id, room_id, user_id, body, reply_to_id, created_at)
-        values (${id}, ${roomId}, ${from}, ${body}, ${data.replyToId}, clock_timestamp())
+        insert into room_messages (id, room_id, user_id, body, refs, reply_to_id, created_at)
+        values (${id}, ${roomId}, ${from}, ${kept.body}, ${kept.refs}::text[], ${data.replyToId}, clock_timestamp())
         returning created_at::text as created_at
       `;
       for (const file of prepared) {
+        const fileId = crypto.randomUUID();
         await sql`
           insert into room_files (id, room_id, message_id, user_id, name, mime, size, data)
-          values (${crypto.randomUUID()}, ${roomId}, ${id}, ${from}, ${file.name}, ${file.mime}, ${file.size}, ${file.b64})
+          values (${fileId}, ${roomId}, ${id}, ${from}, ${file.name}, ${file.mime}, ${file.size}, ${seal.piece(fileId, "whole", file.b64)})
         `;
       }
       await sql`update rooms set updated_at = greatest(updated_at, ${created[0].created_at}::timestamptz) where id = ${roomId}`;
@@ -996,20 +1009,24 @@ export const deliverFromPlace = createServerOnlyFn(async (userId: string, data: 
     file = { name: row.name, mime: row.mime, size: Number(row.bytes), data: row.data };
     body = "";
   }
+  const { roomScope, sealerFor } = await import("@/lib/seal/seal.server");
+  const seal = await sealerFor(roomScope(data.roomId));
   const sent = await withTransaction(async (tx) => {
     await assertWritableRoom(tx, data.roomId, userId);
     await lockCircleSend(tx, userId, { files: file ? 1 : 0 });
     await lockWritableRoom(tx, data.roomId, userId);
     const id = crypto.randomUUID();
+    const kept = seal.text(id, body);
     const created = await tx<{ created_at: string }>`
-      insert into room_messages (id, room_id, user_id, body, created_at)
-      values (${id}, ${data.roomId}, ${userId}, ${body}, clock_timestamp())
+      insert into room_messages (id, room_id, user_id, body, refs, created_at)
+      values (${id}, ${data.roomId}, ${userId}, ${kept.body}, ${kept.refs}::text[], clock_timestamp())
       returning created_at::text as created_at
     `;
     if (file) {
+      const fileId = crypto.randomUUID();
       await tx`
         insert into room_files (id, room_id, message_id, user_id, name, mime, size, data)
-        values (${crypto.randomUUID()}, ${data.roomId}, ${id}, ${userId}, ${file.name}, ${file.mime}, ${file.size}, ${file.data})
+        values (${fileId}, ${data.roomId}, ${id}, ${userId}, ${file.name}, ${file.mime}, ${file.size}, ${seal.piece(fileId, "whole", file.data)})
       `;
     }
     await tx`update rooms set updated_at = greatest(updated_at, ${created[0].created_at}::timestamptz) where id = ${data.roomId}`;
@@ -1053,7 +1070,8 @@ export const readRoomFile = createServerFn({ method: "POST" })
       const file = rows[0];
       if (!file) throw new Error("Файл не найден");
       await assertMember(file.room_id, context.userId);
-      return { name: file.name, mime: file.mime, data: file.data };
+      const { openPiece } = await import("@/lib/seal/seal.server");
+      return { name: file.name, mime: file.mime, data: (await openPiece(data, "whole", file.data)).toString("base64") };
     } catch (err) {
       fail(err);
     }
