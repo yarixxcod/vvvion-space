@@ -12,9 +12,10 @@ await pg.exec(readFileSync("migrations/0100_studio_artifacts.sql", "utf8"));
 await pg.exec(readFileSync("migrations/0100_studio_artifacts.sql", "utf8"));
 await pg.exec(readFileSync("migrations/0109_kept_artifacts.sql", "utf8"));
 await pg.exec(readFileSync("migrations/0109_kept_artifacts.sql", "utf8"));
+await pg.exec(readFileSync("migrations/0125_connect_studio_voice.sql", "utf8"));
 await pg.exec(`insert into "user" values ('anna'), ('boris'), ('root')`);
-const over = (db) => async (strings, ...values) =>
-  (await db.query(strings.reduce((text, part, i) => text + part + (i < values.length ? `$${i + 1}` : ""), ""), values)).rows;
+const over = (db) => Object.assign(async (strings, ...values) =>
+  (await db.query(strings.reduce((text, part, i) => text + part + (i < values.length ? `$${i + 1}` : ""), ""), values)).rows, { query: async (text, values) => (await db.query(text, values)).rows });
 const sql = over(pg);
 const premium = new Set(["anna"]);
 let caller = "root";
@@ -37,6 +38,7 @@ const mocks = {
   "@/lib/security/net-guard": { publicFetch: async (url) => (files.push(url), new Response(new Uint8Array(5_000))) },
   "@/lib/social/access": { assertActive: access, assertAdmin: async (id) => { if (id !== "root") throw new Error("Недостаточно прав"); return access(id); } },
   "@/lib/social/premium": { isPremium: async (id) => premium.has(id) },
+  "@/lib/site-hosts": { MAIN_ORIGIN: "https://x.test" },
   "@/lib/storage/vvvion-s3.server": { configuredVvvionS3: () => null },
 };
 const cache = new Map();
@@ -45,7 +47,7 @@ function load(path) {
   const exports = {};
   cache.set(path, exports);
   const js = ts.transpileModule(readFileSync(path, "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
-  new Function("require", "exports", js)((id) => mocks[id] ?? (id.startsWith("./") ? load(`src/lib/social/${id.slice(2)}.ts`) : id === "@/lib/social/kept-artifacts.server" ? load("src/lib/social/kept-artifacts.server.ts") : id === "@/lib/artifacts" ? {} : require(id)), exports);
+  new Function("require", "exports", js)((id) => mocks[id] ?? (id.startsWith("./") ? load(`src/lib/social/${id.slice(2).replace(/\.ts$/, "")}.ts`) : id === "@/lib/social/kept-artifacts.server" ? load("src/lib/social/kept-artifacts.server.ts") : id === "@/lib/artifacts" ? {} : require(id)), exports);
   return exports;
 }
 const studio = load("src/lib/social/studio.server.ts");
@@ -62,7 +64,7 @@ test.before(() => {
 });
 test.after(async () => { globalThis.setTimeout = realTimer; await pg.close(); });
 
-const input = { model: "video-1", prompt: "Маяк на закате", seconds: 8, aspect: "16:9", resolution: "720p", image: "" };
+const input = { model: "video-1", prompt: "Маяк на закате", seconds: 8, aspect: "16:9", resolution: "720p", mode: "create", image: "", last: "", refs: [], source: "", negative: "", seed: null, audio: true, presets: [] };
 const model = { name: "video-1", previousName: "", displayName: "Видео", baseUrl: "https://video.example/v1", apiKey: "secret-key", protocol: "xai", premiumOnly: true, dailyLimit: 2 };
 const again = () => pg.exec("update video_jobs set checked_at = now() - interval '1 minute'");
 
@@ -114,7 +116,7 @@ test("parallel requests cannot pass the daily limit", async () => {
   assert.match(results.find((item) => item.status === "rejected").reason.message, /Лимит/);
 });
 test("a job without an answer ends after its deadline", async () => {
-  await pg.exec("update video_jobs set created_at = now() - interval '2 hours', checked_at = now() - interval '1 hour' where status = 'running'");
+  await pg.exec("update video_jobs set started_at = now() - interval '2 hours', checked_at = now() - interval '1 hour' where status = 'running'");
   assert.ok((await studio.listVideoJobs("anna")).every((job) => ["done", "failed"].includes(job.status)));
 });
 test("saved artifacts are private, keep a given name and refresh their versions", async () => {

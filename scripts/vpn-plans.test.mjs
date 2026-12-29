@@ -45,6 +45,7 @@ export async function vpnFixture() {
   ]) {
     await db.exec(readFileSync(`migrations/${name}`, "utf8"));
   }
+  await db.exec(readFileSync("migrations/0125_connect_studio_voice.sql", "utf8").split("-- Video Studio")[0]);
   let queries = 0;
   const makeSql = (session) => {
     const sql = async (strings, ...values) => {
