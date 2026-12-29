@@ -116,5 +116,18 @@ try {
   await pet.petAct("pb", { action: "remind", on: true }, start);
   assert.equal(await pet.remindPets(start), 0);
   assert.equal(await pet.remindPets(start + DAY), 1);
+
+  // ---------- gifts for others, as the programs for a computer send them ----------
+  const { mobileShop, shopAct } = await vite.ssrLoadModule("/src/lib/mobile/money.server.ts");
+  await sql`insert into user_handles (user_id, handle) values ('pb', 'friend_b') on conflict (user_id) do update set handle = 'friend_b'`;
+  await sql`insert into shop_prices (sku, title, note, section, price, enabled) values ('gift:rose', 'Роза', '', 'gifts', 100, true) on conflict (sku) do update set price = 100, enabled = true`;
+  await sql`update wallets set balance = 1000 where user_id = 'pa'`;
+  assert.ok((await mobileShop("pa")).gifts.some((gift) => gift.sku === "gift:rose" && gift.section === "gifts"));
+  const gift = { action: "gift", sku: "gift:rose", to: "@friend_b", note: "Держи", order: crypto.randomUUID() };
+  await shopAct("pa", gift); await shopAct("pa", gift);
+  assert.equal((await sql`select balance::int as balance from wallets where user_id = 'pa'`)[0].balance, 900, "the same order is paid once");
+  assert.deepEqual((await sql`select to_id, note from gift_receipts where from_id = 'pa'`)[0], { to_id: "pb", note: "Держи" });
+  await assert.rejects(() => shopAct("pa", { ...gift, sku: "premium", order: crypto.randomUUID() }));
+  await assert.rejects(() => shopAct("pa", { ...gift, to: "@nobody_here", order: crypto.randomUUID() }));
   console.log("pet: ok");
 } finally { await vite.close(); }

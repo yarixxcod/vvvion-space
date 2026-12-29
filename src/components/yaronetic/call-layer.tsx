@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { PersonFace } from "./person-face";
 import { appHas, desktopHas } from "@/lib/app-bridge";
 import { useCurrentUser } from "@/lib/auth/use-current-user";
-import { accept, callNow, canCall, hangUp, listenForCalls, setCamera, setMicrophone, setScreen, switchDevice, watchCall, type CallLook } from "@/lib/calls/client";
+import { accept, callNow, canCall, dial, hangUp, listenForCalls, setCamera, setMicrophone, setScreen, switchDevice, watchCall, type CallLook } from "@/lib/calls/client";
 import { keepDevice, pickedDevices, type Picked } from "@/lib/calls/media";
 import { ring } from "@/lib/calls/ring";
 import { useTx } from "@/lib/lang";
@@ -108,7 +108,9 @@ export function CallLayer() {
   useEffect(() => {
     if (!desktopHas("call")) return;
     const act = (event: Event) => {
-      const name = (event as CustomEvent<{ name?: string }>).detail?.name;
+      const { name, room, video } = (event as CustomEvent<{ name?: string; room?: Parameters<typeof dial>[0]; video?: boolean }>).detail ?? {};
+      // The program asks to call a person from its own chat. Saying "taken" keeps it from opening the page of the chat.
+      if (name === "dial" && room?.id && room.peerId) { event.preventDefault(); void dial(room, video === true).catch((error: unknown) => toast.error(error instanceof Error ? error.message : "")); return; }
       const now = callNow();
       if (!now) return;
       if (name === "answer" || name === "answer-voice") void accept(name === "answer" && now.call.video).catch((error: unknown) => toast.error(error instanceof Error ? error.message : ""));

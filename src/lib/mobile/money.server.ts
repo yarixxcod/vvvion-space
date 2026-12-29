@@ -70,12 +70,21 @@ export async function mobileShop(userId: string | null) {
     quiet(import("@/lib/social/premium").then((mod) => mod.readPremium(userId))), quiet(import("@/lib/social/vpn").then((mod) => mod.readShowcase(userId))),
     quiet(import("@/lib/social/mega").then((mod) => mod.readMegaOffer(userId))), quiet(import("@/lib/pay/promo.server").then((mod) => mod.waitingPromo(userId))),
   ]);
+  // The programs for a computer show the gifts too; an older app reads only the shelf.
+  const { getSql } = await import("@/lib/db");
+  const gifts = await quiet((await getSql())<{ sku: string; title: string; note: string; price: number }>`select sku, title, note, price from shop_prices where section = 'gifts' and enabled = true order by price, title`);
   return {
-    ...shop, promo, verified: premium?.verified ?? true,
+    ...shop, gifts: (gifts ?? []).map((gift) => ({ ...gift, price: Number(gift.price), section: "gifts" })), promo, verified: premium?.verified ?? true,
     mine: { premium: premium?.active ? premium.until : null, vpn: vpn?.active ? vpn.until : null, mega: mega?.active ? mega.until : null },
   };
 }
 export async function shopAct(userId: string, body: Record<string, unknown>) {
+  if (body.action === "gift") {
+    if (typeof body.sku !== "string" || typeof body.to !== "string" || typeof body.order !== "string" || !UUID.test(body.order)) return mobileError(400, "Выберите подарок и получателя");
+    const { sku, to, order } = body, note = typeof body.note === "string" ? body.note.slice(0, 300) : "";
+    if (!sku.startsWith("gift:")) return mobileError(400, "Подарок не выбран");
+    return spoken(async () => { const [{ sendGiftTo }, { normalizeHandle }] = await Promise.all([import("@/lib/social/gifts"), import("@/lib/social/handles")]); await sendGiftTo(userId, sku.slice(0, 80), normalizeHandle(to), note, order); return { ok: true }; });
+  }
   if (body.action !== "buy" || typeof body.sku !== "string" || typeof body.order !== "string" || !UUID.test(body.order)) return mobileError(400, "Действие не найдено");
   const { purchaseSku } = await import("@/lib/pay/shop.server");
   return settled(await purchaseSku(userId, body.sku.slice(0, 80), body.order, body.count === undefined ? 1 : Number(body.count)));
