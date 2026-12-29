@@ -97,8 +97,10 @@ export async function loadMobileServices(actorId: string | null, request?: Reque
     actorId ? serviceCalendar(actorId) : Promise.resolve([]),
     actorId ? savedCities(actorId) : Promise.resolve([] as string[]),
   ]);
-  if (!actorId && !weather && !rates.length) return mobileError(503, "Источники сервисов временно недоступны");
-  return { weather, rates, calendar, ratesBase: base, cities };
+  // The source is still answering: the app asks again in a moment.
+  const late = !weather && Boolean(weatherCache.get((await city).toLocaleLowerCase("ru"))?.pending);
+  if (!actorId && !weather && !late && !rates.length) return mobileError(503, "Источники сервисов временно недоступны");
+  return { weather, rates, calendar, ratesBase: base, cities, ...(late ? { weatherLate: true } : {}) };
 }
 const CITY_LIMIT = 8;
 async function savedCities(actorId: string): Promise<string[]> {
