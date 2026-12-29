@@ -572,15 +572,17 @@ export async function borrowVubli(userId: string, data: number): Promise<BankSna
   await assertActive(userId);
   await ensureWallet(userId);
   await collectDueLoan(userId);
-  const sql = await getSql();
+  const loanId = crypto.randomUUID();
+  const moveId = `loan-${loanId}`;
+  await withTransaction(async (sql) => {
+  // The purse is held first: two taps at once used to open two debts.
+  await sql`select user_id from wallets where user_id = ${userId} for update`;
   const open = await sql<{ id: string }>`
     select id from bank_loans where user_id = ${userId} and closed_at is null limit 1
   `;
   if (open.length) throw new Error("Сначала верните прошлый долг");
   const purse = await sql<{ balance: number }>`select balance from wallets where user_id = ${userId}`;
   if (Number(purse[0]?.balance ?? 0) < 0) throw new Error("Пока баланс ниже нуля, взять в долг нельзя");
-  const loanId = crypto.randomUUID();
-  const moveId = `loan-${loanId}`;
   const done = await sql<{ id: string }>`
     with credit as (
       update wallets
@@ -600,6 +602,7 @@ export async function borrowVubli(userId: string, data: number): Promise<BankSna
     returning id
   `;
   if (!done.length) throw new Error("Не получилось взять в долг");
+  });
   return readBank(userId);
 }
 
@@ -613,7 +616,9 @@ export const repayLoan = createServerFn({ method: "POST" })
 export async function repayVubli(userId: string, data: number): Promise<BankSnapshot> {
   await assertActive(userId);
   await ensureWallet(userId);
-  const sql = await getSql();
+  await withTransaction(async (sql) => {
+  // The same for a payment: the second of two taps used to take money for a debt that was closed already.
+  await sql`select user_id from wallets where user_id = ${userId} for update`;
   const open = await sql<{ id: string; left_amount: number }>`
     select id, left_amount from bank_loans
     where user_id = ${userId} and closed_at is null
@@ -646,6 +651,7 @@ export async function repayVubli(userId: string, data: number): Promise<BankSnap
     returning id
   `;
   if (!done.length) rejectAmount("Не хватает вублей для этого возврата");
+  });
   return readBank(userId);
 }
 

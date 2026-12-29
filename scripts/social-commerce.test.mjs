@@ -183,6 +183,15 @@ test("borrowed Vubli stay with the borrower and invitations are paid a few times
     await bank.transferWoobli({ data: { toId: "friend", amount: 400 } });
     await gifts.sendGiftTo("buyer", "gift:rose", "", "", crypto.randomUUID(), true);
     assert.deepEqual([await balance("buyer"), await balance("friend")], [1100, 400]);
+    // A double tap: one debt, one payment, and no money that disappears.
+    const owes = async (id) => Number((await sql`select coalesce(sum(left_amount),0) as n from bank_loans where user_id = ${id} and closed_at is null`)[0].n);
+    const paid = await Promise.allSettled([bank.repayLoan({ data: { amount: 1000 } }), bank.repayLoan({ data: { amount: 1000 } })]);
+    assert.equal(paid.filter((one) => one.status === "fulfilled").length, 1);
+    assert.deepEqual([await balance("buyer"), await owes("buyer")], [100, 1000]);
+    await sql`update bank_loans set left_amount = 0, closed_at = now()`;
+    const taken = await Promise.allSettled([bank.takeLoan({ data: { amount: 500 } }), bank.takeLoan({ data: { amount: 500 } })]);
+    assert.equal(taken.filter((one) => one.status === "fulfilled").length, 1);
+    assert.deepEqual([await balance("buyer"), await owes("buyer")], [600, 500]);
     assert.equal((await bank.findCardOwner({ data: { pan: "5555 6666" } })).id, "friend");
     assert.equal((await bank.findCardOwner({ data: { pan: "7770444455556666" } })).id, "friend");
     assert.equal((await bank.getBank({ data: 5 })).card.pan, "22223333");

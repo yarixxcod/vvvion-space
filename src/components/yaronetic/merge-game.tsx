@@ -554,7 +554,9 @@ export function StallGame({ onBack }: { onBack: () => void }) {
           onClick={() => {
             if (!window.confirm("Собрать стол заново? Вубли, которые уже пришли, останутся."))
               return;
-            const next = fresh();
+            // Only the table is laid anew: the bag and the orders stay, or this button would fill the bag for free.
+            const now = withEnergy(save);
+            const next = { ...now, cells: fresh().cells };
             setSave(next);
             localStorage.setItem(KEY, JSON.stringify(next));
           }}
