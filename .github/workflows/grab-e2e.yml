@@ -1,4 +1,4 @@
-name: Downloader and the networks
+name: Downloader, news and the real sites
 
 on:
   push:
@@ -25,3 +25,5 @@ jobs:
           curl -fsSL -o "$RUNNER_TEMP/yt-dlp" "https://github.com/yt-dlp/yt-dlp/releases/download/$version/yt-dlp"
           echo "$sum  $RUNNER_TEMP/yt-dlp" | sha256sum -c
       - run: node scripts/grab-e2e.mjs "$RUNNER_TEMP/yt-dlp"
+      - run: npm ci
+      - run: node scripts/news-e2e.mjs
