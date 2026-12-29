@@ -26,10 +26,11 @@ const text = (value: unknown, max: number) => typeof value === "string" ? value.
 export async function circleHome(actor: MobileActor) {
   return spoken(async () => {
     const { roomsOf, friendsList, requestsList } = await import("@/lib/social/messenger");
-    const [rooms, friends, requests] = await Promise.all([roomsOf(actor.id), friendsList(actor.id), requestsList(actor.id)]);
+    const { faceMarks } = await import("@/lib/social/premium");
+    const [rooms, friends, requests, marks] = await Promise.all([roomsOf(actor.id), friendsList(actor.id), requestsList(actor.id), faceMarks().catch(() => null)]);
     return {
       me: { id: actor.id, name: actor.name ?? "", image: actor.image ?? null },
-      rooms, friends, requests, unread: rooms.reduce((sum, room) => sum + room.unread, 0),
+      rooms, friends, requests, marks, unread: rooms.reduce((sum, room) => sum + room.unread, 0),
     };
   });
 }

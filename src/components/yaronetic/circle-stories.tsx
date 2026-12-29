@@ -22,6 +22,7 @@ import { pushBackLayer } from "@/lib/app-back";
 import { appHas, shareOut } from "@/lib/app-bridge";
 import { copyText } from "@/lib/copy-text";
 import { previewPathPrefix } from "@/lib/preview-path-prefix";
+import { FaceBadges } from "@/components/yaronetic/person-face";
 import { useTx } from "@/lib/lang";
 import {
   STORY_CLIENT_TIMEOUT_MS,
@@ -431,6 +432,7 @@ function StoryStrip({
                   aria-valuenow={loading ?? undefined}
                 >
                   <Avatar person={person} />
+                  <FaceBadges userId={person.id} size={42} />
                 </span>
                 <span className="vv-stories-name">{name}</span>
               </button>

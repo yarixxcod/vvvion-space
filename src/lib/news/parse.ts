@@ -13,6 +13,12 @@ export type NewsItem = {
   description: string | null;
 };
 
+export const NEWS_TOPICS = ["main", "economy", "tech", "science", "sport", "culture", "auto"] as const;
+export type NewsTopic = (typeof NEWS_TOPICS)[number];
+export const TOPIC_WORDS: Record<Exclude<NewsTopic, "main">, string> = { economy: "экономика", tech: "технологии", science: "наука", sport: "спорт", culture: "культура", auto: "автомобили" };
+export const cleanTopic = (value: unknown): NewsTopic => NEWS_TOPICS.find((item) => item === value) ?? "main";
+export const cleanQuery = (value: unknown): string => typeof value === "string" ? value.replace(/[\p{Cc}\p{Cf}]+/gu, " ").replace(/\s+/g, " ").trim().slice(0, 80) : "";
+
 const CODES = new Set<string>(NEWS_COUNTRIES);
 
 export function cleanCountries(value: unknown): NewsCode[] {

@@ -46,6 +46,7 @@
   background: var(--subtle);
 }
 .vv-stories-ring {
+  position: relative;
   display: grid;
   place-items: center;
   flex: none;

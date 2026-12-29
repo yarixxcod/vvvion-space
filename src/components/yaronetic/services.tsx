@@ -1,14 +1,13 @@
-import { FriendlyErrorText } from "@/components/yaronetic/section-unavailable";
 import { lazy, Suspense, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { ArrowUpRight, AudioLines, ChevronLeft, Clapperboard, ExternalLink, FolderKanban, Plus, RefreshCw, X } from "lucide-react";
+import { ArrowUpRight, AudioLines, ChevronLeft, Clapperboard, FolderKanban, Plus, RefreshCw, X } from "lucide-react";
 import { toast } from "sonner";
-import { forgetCity, loadWeather, watchCity } from "@/lib/weather/service";
+import { forgetCity, loadCityMap, loadWeather, watchCity } from "@/lib/weather/service";
 import { setWidgetCity } from "@/lib/app-bridge";
 import { weatherKind, type WeatherCard, type WeatherHour, type WeatherKind } from "@/lib/weather/parse";
 import { PageLoader } from "@/components/yaronetic/page-loader";
-import { loadNews } from "@/lib/news/service";
-import { NEWS_COUNTRIES, type NewsCode, type NewsItem } from "@/lib/news/parse";
+import { News } from "@/components/yaronetic/news-desk";
+import { MAP_HEIGHT, MAP_WIDTH, type CityMap } from "@/lib/weather/city-map";
 import { RatesDesk } from "@/components/yaronetic/rates-desk";
 import { VpnService } from "@/components/yaronetic/vpn";
 import { ApiService } from "@/components/yaronetic/api-service";
@@ -18,22 +17,12 @@ import { Grabber } from "@/components/yaronetic/grabber";
 import { CalendarDesk } from "@/components/yaronetic/calendar";
 import { useLang, useTx } from "@/lib/lang";
 import "./connect.css";
-import { loadError } from "@/lib/load-error";
 import { type ServiceView } from "@/lib/service-view";
 import { SERVICES } from "@/lib/services-list";
 
 const VoiceStudio = lazy(() => import("./voice-studio").then(module => ({ default: module.VoiceStudio })));
 const BenchService = lazy(() => import("./bench-service").then((module) => ({ default: module.BenchService })));
 
-const COUNTRY_NAME: Record<NewsCode, string> = {
-  KZ: "Казахстан",
-  RU: "Россия",
-  UZ: "Узбекистан",
-  KG: "Кыргызстан",
-  BY: "Беларусь",
-};
-
-const NEWS_KEY = "vvvion.newsCountries";
 export function Services({
   initial = null,
   eventId,
@@ -360,6 +349,33 @@ function Weather({ onBack }: { onBack: () => void }) {
   );
 }
 
+/** The dark streets and rivers of the city behind its weather. Without them the card looks as before. */
+function CityOutline({ city }: { city: string }) {
+  const [map, setMap] = useState<CityMap | null>(null);
+  useEffect(() => {
+    let live = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const ask = (left: number) => void loadCityMap({ data: { city } }).then((answer) => {
+      if (!live) return;
+      if (answer.map) setMap(answer.map);
+      else if (answer.late && left > 0) timer = setTimeout(() => ask(left - 1), 4_000);
+    }, () => undefined);
+    ask(6);
+    return () => { live = false; clearTimeout(timer); };
+  }, [city]);
+  if (!map) return null;
+  return (
+    <div className="city-outline" aria-hidden="true">
+      <svg viewBox={`0 0 ${MAP_WIDTH} ${MAP_HEIGHT}`} preserveAspectRatio="xMidYMid slice" fill="none" strokeLinecap="round" strokeLinejoin="round">
+        <path d={map.water} stroke="#6f9ad6" strokeWidth="9" opacity=".5" />
+        <path d={map.streets} stroke="currentColor" strokeWidth="1.6" opacity=".55" />
+        <path d={map.roads} stroke="currentColor" strokeWidth="3.4" />
+      </svg>
+      <span>© OpenStreetMap</span>
+    </div>
+  );
+}
+
 function CityCard({ card, onRemove }: { card: WeatherCard; onRemove: () => void }) {
   const tx = useTx();
   const failed = !card.advice && card.hours.length === 0;
@@ -369,6 +385,7 @@ function CityCard({ card, onRemove }: { card: WeatherCard; onRemove: () => void 
       className="weather-card relative overflow-hidden rounded-[1.6rem] border border-line bg-elev p-4"
       data-weather-kind={kind}
     >
+      {failed ? null : <CityOutline city={card.city} />}
       <button
         type="button"
         className="press absolute top-3 right-3 inline-flex size-11 items-center justify-center rounded-2xl border border-line text-muted"
@@ -513,296 +530,6 @@ function SkyMore({ card }: { card: WeatherCard }) {
 
 function Pill({ children }: { children: ReactNode }) {
   return <span className="rounded-full bg-subtle px-2.5 py-1 text-xs text-muted">{children}</span>;
-}
-
-function readCountries(): NewsCode[] {
-  try {
-    const raw = localStorage.getItem(NEWS_KEY);
-    if (!raw) return [...NEWS_COUNTRIES];
-    const picked = raw
-      .split(",")
-      .map((item) => item.trim().toUpperCase())
-      .filter((item): item is NewsCode => (NEWS_COUNTRIES as readonly string[]).includes(item));
-    return picked.length
-      ? NEWS_COUNTRIES.filter((code) => picked.includes(code))
-      : [...NEWS_COUNTRIES];
-  } catch {
-    return [...NEWS_COUNTRIES];
-  }
-}
-
-function when(value: string, locale: string) {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "";
-  return date.toLocaleString(locale, {
-    day: "numeric",
-    month: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
-
-function News({ onBack }: { onBack: () => void }) {
-  const tx = useTx();
-  const locale = tx({ ru: "ru-RU", en: "en-GB", kk: "kk-KZ" });
-  const [countries, setCountries] = useState<NewsCode[]>(() => [...NEWS_COUNTRIES]);
-  const [ready, setReady] = useState(false);
-  const [refresh, setRefresh] = useState(0);
-  const [items, setItems] = useState<NewsItem[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    const stored = readCountries();
-    setCountries((current) => (stored.join(",") === current.join(",") ? current : stored));
-    setReady(true);
-  }, []);
-
-  useEffect(() => {
-    if (!ready) return;
-    let cancelled = false;
-    setItems(null);
-    setError(null);
-    void loadNews({ data: { countries } })
-      .then((rows) => {
-        if (!cancelled) setItems(rows);
-      })
-      .catch((err) => {
-        if (!cancelled) {
-          setItems([]);
-          setError(
-            loadError(
-              err instanceof Error ? err.message : "",
-              tx({
-                ru: "Новости сейчас не открылись",
-                en: "The bulletin did not open",
-                kk: "Жаңалық ашылмады",
-              }),
-            ),
-          );
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [ready, countries, refresh]);
-
-  function toggle(code: NewsCode) {
-    setCountries((current) => {
-      const has = current.includes(code);
-      if (has && current.length === 1) {
-        toast(
-          tx({
-            ru: "Нужна хотя бы одна страна",
-            en: "Keep at least one country",
-            kk: "Кемінде бір ел керек",
-          }),
-        );
-        return current;
-      }
-      const next = NEWS_COUNTRIES.filter((item) => (item === code ? !has : current.includes(item)));
-      try {
-        localStorage.setItem(NEWS_KEY, next.join(","));
-      } catch {
-        /* private mode */
-      }
-      return next;
-    });
-  }
-
-  return (
-    <div className="flex h-full min-h-0 flex-col">
-      <div className="flex items-center gap-2 px-3 pt-3">
-        <button
-          type="button"
-          className="press inline-flex h-10 items-center gap-1 rounded-xl px-2 text-sm text-muted"
-          onClick={onBack}
-        >
-          <ChevronLeft className="size-4" />
-          {tx({ ru: "Сервисы", en: "Services", kk: "Сервистер" })}
-        </button>
-        <h3 className="flex-1 font-serif text-xl tracking-tight">
-          {tx({ ru: "Новости", en: "News", kk: "Жаңалық" })}
-        </h3>
-        <button
-          type="button"
-          aria-label={tx({
-            ru: "Обновить новости",
-            en: "Refresh news",
-            kk: "Жаңалықтарды жаңарту",
-          })}
-          className="press grid size-11 place-items-center rounded-xl text-muted"
-          disabled={items === null}
-          onClick={() => setRefresh((n) => n + 1)}
-        >
-          <RefreshCw className={items === null ? "size-4 animate-spin" : "size-4"} />
-        </button>
-      </div>
-      <div className="px-4 pt-3">
-        <div className="flex items-center justify-between text-xs text-faint">
-          <span>
-            {tx({
-              ru: "Лента по вашим странам",
-              en: "News from your countries",
-              kk: "Таңдалған елдер жаңалықтары",
-            })}
-          </span>
-          <span>{tx({ ru: "Последние новости", en: "Latest", kk: "Соңғы жаңалықтар" })}</span>
-        </div>
-        <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
-          {NEWS_COUNTRIES.map((code) => {
-            const on = countries.includes(code);
-            return (
-              <button
-                key={code}
-                type="button"
-                aria-pressed={on}
-                className={
-                  on
-                    ? "press h-10 shrink-0 rounded-full bg-accent px-3 text-sm font-medium text-accent-fg"
-                    : "press h-10 shrink-0 rounded-full border border-line px-3 text-sm text-muted"
-                }
-                onClick={() => toggle(code)}
-              >
-                {tx({
-                  ru: COUNTRY_NAME[code],
-                  en: {
-                    KZ: "Kazakhstan",
-                    RU: "Russia",
-                    UZ: "Uzbekistan",
-                    KG: "Kyrgyzstan",
-                    BY: "Belarus",
-                  }[code],
-                  kk: {
-                    KZ: "Қазақстан",
-                    RU: "Ресей",
-                    UZ: "Өзбекстан",
-                    KG: "Қырғызстан",
-                    BY: "Беларусь",
-                  }[code],
-                })}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
-        {items === null ? (
-          <PageLoader fill label={tx({
-            ru: "Загружаем новости",
-            en: "Loading news",
-            kk: "Жаңалықтар жүктелуде",
-          })} />
-        ) : error ? (
-          <div>
-            <p className="text-sm text-danger"><FriendlyErrorText error={error} /></p>
-            <button
-              type="button"
-              className="press mt-3 h-10 rounded-xl border border-line px-3 text-sm"
-              onClick={() => setCountries((current) => [...current])}
-            >
-              {tx({ ru: "Повторить", en: "Try again", kk: "Қайталау" })}
-            </button>
-          </div>
-        ) : items.length === 0 ? (
-          <p className="py-8 text-center text-sm text-muted">
-            {tx({
-              ru: "За сегодня по этим странам пока тихо.",
-              en: "Quiet for these countries today.",
-              kk: "Бүгін бұл елдер бойынша тыныш.",
-            })}
-          </p>
-        ) : (
-          <ul className="space-y-2">
-            {items.map((item, index) => {
-              const lead = index === 0;
-              return (
-                <li key={item.id}>
-                  <a
-                    href={item.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className={
-                      lead
-                        ? "press block overflow-hidden rounded-[1.6rem] border border-line bg-elev"
-                        : "press flex min-h-[6rem] overflow-hidden rounded-[1.4rem] border border-line bg-elev"
-                    }
-                  >
-                    <NewsImage item={item} lead={lead} />
-                    <span className={lead ? "block p-3.5" : "min-w-0 flex-1 p-3"}>
-                      <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-faint">
-                        <span className="inline-flex items-center gap-1 font-medium text-muted">
-                          {item.source}
-                          <ExternalLink className="size-3" aria-hidden="true" />
-                        </span>
-                        {item.country ? (
-                          <span>
-                            {tx({
-                              ru: COUNTRY_NAME[item.country],
-                              en: {
-                                KZ: "Kazakhstan",
-                                RU: "Russia",
-                                UZ: "Uzbekistan",
-                                KG: "Kyrgyzstan",
-                                BY: "Belarus",
-                              }[item.country],
-                              kk: {
-                                KZ: "Қазақстан",
-                                RU: "Ресей",
-                                UZ: "Өзбекстан",
-                                KG: "Қырғызстан",
-                                BY: "Беларусь",
-                              }[item.country],
-                            })}
-                          </span>
-                        ) : null}
-                        {item.publishedAt ? (
-                          <time className="tabular-nums" dateTime={item.publishedAt}>{when(item.publishedAt, locale)}</time>
-                        ) : null}
-                      </span>
-                      <span
-                        className={
-                          lead
-                            ? "mt-1 block font-serif text-[1.65rem] leading-tight tracking-tight text-pretty"
-                            : "mt-1 block font-serif text-lg leading-snug tracking-tight text-pretty"
-                        }
-                      >
-                        {item.title}
-                      </span>
-                      {item.description ? (
-                        <span className="mt-1 line-clamp-2 block text-sm text-muted">
-                          {item.description}
-                        </span>
-                      ) : null}
-                    </span>
-                  </a>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </div>
-    </div>
-  );
-}
-
-function NewsImage({ item, lead }: { item: NewsItem; lead: boolean }) {
-  const [failed, setFailed] = useState(false);
-  if (!item.image || failed)
-    return lead ? <div className="h-1 bg-accent/60" aria-hidden="true" /> : null;
-  return (
-    <img
-      src={item.image}
-      alt=""
-      loading="lazy"
-      referrerPolicy="no-referrer"
-      onError={() => setFailed(true)}
-      className={
-        lead
-          ? "aspect-[2/1] max-h-52 w-full object-cover"
-          : "m-3 size-20 shrink-0 rounded-xl object-cover"
-      }
-    />
-  );
 }
 
 function WeatherArt({ kind }: { kind: WeatherKind }) {

@@ -87,6 +87,15 @@ async function serviceCalendar(actorId: string) {
 
 export async function loadMobileServices(actorId: string | null, request?: Request) {
   const params = request ? new URL(request.url).searchParams : null;
+  // Two more questions live at this address: the outline of a city and the news.
+  if (params?.has("map")) return (await import("@/lib/weather/city-map.server")).cityMap(safeCity(params.get("map")));
+  if (params?.has("news")) {
+    const [{ fetchNews }, { cleanCountries, cleanQuery, cleanTopic }] = await Promise.all([import("@/lib/news/service"), import("@/lib/news/parse")]);
+    const countries = cleanCountries(params.get("news")), query = cleanQuery(params.get("q"));
+    if (query && !actorId) return mobileError(401, "Поиск по новостям открыт со входом");
+    if (!countries.length) return mobileError(400, "Выберите страну");
+    return { news: await fetchNews(countries, cleanTopic(params.get("topic")), query).catch(() => mobileError(503, "Новости сейчас не отвечают")) };
+  }
   const cityQuery = safeCity(params?.get("city") ?? null);
   const base = cleanFx(params?.get("base") ?? "RUB");
   if (!base) return mobileError(400, "Недопустимая базовая валюта");

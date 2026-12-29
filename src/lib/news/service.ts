@@ -3,53 +3,42 @@ import { authMiddleware } from "@/lib/auth/middleware";
 import { assertActive } from "@/lib/social/access";
 import {
   cleanCountries,
+  cleanQuery,
+  cleanTopic,
+  TOPIC_WORDS,
   parseNews,
   parseRss,
   type NewsCode,
   type NewsItem,
+  type NewsTopic,
 } from "@/lib/news/parse";
 
 const TTL = 5 * 60 * 1000;
 
 const cache = new Map<string, { at: number; items: NewsItem[] }>();
 
-const GOOGLE: Record<NewsCode, string> = {
-  KZ: "https://news.google.com/rss/search?q=%D0%9A%D0%B0%D0%B7%D0%B0%D1%85%D1%81%D1%82%D0%B0%D0%BD+when:1d&hl=ru&gl=KZ&ceid=KZ:ru",
-  RU: "https://news.google.com/rss/search?q=%D0%A0%D0%BE%D1%81%D1%81%D0%B8%D1%8F+when:1d&hl=ru&gl=RU&ceid=RU:ru",
-  UZ: "https://news.google.com/rss/search?q=%D0%A3%D0%B7%D0%B1%D0%B5%D0%BA%D0%B8%D1%81%D1%82%D0%B0%D0%BD+when:1d&hl=ru&gl=UZ&ceid=UZ:ru",
-  KG: "https://news.google.com/rss/search?q=%D0%9A%D1%8B%D1%80%D0%B3%D1%8B%D0%B7%D1%81%D1%82%D0%B0%D0%BD+when:1d&hl=ru&gl=KG&ceid=KG:ru",
-  BY: "https://news.google.com/rss/search?q=%D0%91%D0%B5%D0%BB%D0%B0%D1%80%D1%83%D1%81%D1%8C+when:1d&hl=ru&gl=BY&ceid=BY:ru",
-};
+const NAME: Record<NewsCode, string> = { KZ: "Казахстан", RU: "Россия", UZ: "Узбекистан", KG: "Кыргызстан", BY: "Беларусь" };
 
-// Direct publisher feeds keep selected countries usable if the aggregator is down.
-const PUBLISHERS: Partial<Record<NewsCode, { url: string; name: string }>> = {
-  UZ: { url: "https://www.gazeta.uz/ru/rss/", name: "Газета.uz" },
-  KG: { url: "https://24.kg/rss/", name: "24.kg" },
+// Publishers give pictures and a short text, which the aggregator does not.
+const PUBLISHERS: Record<NewsCode, { url: string; name: string }[]> = {
+  KZ: [{ url: "https://tengrinews.kz/news.rss", name: "Tengrinews" }],
+  RU: [{ url: "https://lenta.ru/rss/news", name: "Lenta.ru" }, { url: "https://tass.ru/rss/v2.xml", name: "ТАСС" }],
+  UZ: [{ url: "https://www.gazeta.uz/ru/rss/", name: "Газета.uz" }],
+  KG: [{ url: "https://24.kg/rss/", name: "24.kg" }],
+  BY: [{ url: "https://www.belta.by/rss", name: "БелТА" }],
 };
-async function publisherNews(country: NewsCode): Promise<NewsItem[]> {
-  const feed = PUBLISHERS[country];
-  if (!feed) return [];
+const FRESH = 36 * 60 * 60 * 1000;
+async function feed(url: string, country: NewsCode, name = ""): Promise<NewsItem[]> {
   try {
-    const response = await fetch(feed.url, {
-      headers: {
-        accept: "application/rss+xml,application/xml,text/xml",
-        "user-agent": "vvvion.space",
-      },
-      signal: AbortSignal.timeout(8000),
-    });
-    if (!response.ok) return [];
+    const response = await fetch(url, { headers: { accept: "application/rss+xml, application/xml, text/xml", "user-agent": name ? "vvvion.space" : "Mozilla/5.0" }, signal: AbortSignal.timeout(8_000) });
+    if (!response.ok) { await response.body?.cancel(); return []; }
     const xml = await response.text();
-    if (xml.length > 1_500_000 || !xml.includes("<item")) return [];
-    return parseRss(xml, country, feed.name)
-      .filter(
-        (item) =>
-          item.publishedAt && Date.parse(item.publishedAt) > Date.now() - 36 * 60 * 60 * 1000,
-      )
-      .slice(0, 8);
-  } catch {
-    return [];
-  }
+    return xml.length <= 3_000_000 && xml.includes("<item") ? parseRss(xml, country, name) : [];
+  } catch { return []; }
 }
+const publisherNews = async (country: NewsCode) => (await Promise.all(PUBLISHERS[country].map((item) => feed(item.url, country, item.name))))
+  .flatMap((rows) => rows.filter((item) => item.publishedAt && Date.parse(item.publishedAt) > Date.now() - FRESH).slice(0, 8));
+const google = (country: NewsCode, words: string, days: number) => feed(`https://news.google.com/rss/search?q=${encodeURIComponent(`${words} when:${days}d`)}&hl=ru&gl=${country}&ceid=${country}:ru`, country);
 
 async function fetchFreeNews(countries: NewsCode[], token: string): Promise<NewsItem[]> {
   const url = `https://freenewsapi.ai/v1/search?country=${countries.join(",")}&lang=ru&date=today&size=20`;
@@ -68,49 +57,31 @@ async function fetchFreeNews(countries: NewsCode[], token: string): Promise<News
   return parseNews(JSON.parse(text) as unknown);
 }
 
-async function fetchGoogle(countries: NewsCode[]): Promise<NewsItem[]> {
-  const settled = await Promise.allSettled(
-    countries.map(async (country) => {
-      try {
-        const response = await fetch(GOOGLE[country], {
-          headers: {
-            accept: "application/rss+xml, application/xml, text/xml",
-            "user-agent": "Mozilla/5.0",
-          },
-          signal: AbortSignal.timeout(8000),
-        });
-        if (response.ok) {
-          const xml = await response.text();
-          if (xml.length <= 1_500_000 && xml.includes("<item")) {
-            const items = parseRss(xml, country).slice(0, 8);
-            if (items.length) return items;
-          }
-        }
-      } catch {
-        /* try the country's direct publisher */
-      }
-      return publisherNews(country);
-    }),
-  );
-  const seen = new Set<string>();
-  return settled
-    .flatMap((result) => (result.status === "fulfilled" ? result.value : []))
-    .filter((item) => {
-      if (seen.has(item.url)) return false;
-      seen.add(item.url);
-      return true;
-    })
-    .sort((a, b) => Date.parse(b.publishedAt || "") - Date.parse(a.publishedAt || ""))
-    .slice(0, 24);
+/** The newest first; the same story from two places is shown once, the one with a picture wins. */
+function mergeNews(all: NewsItem[], most: number): NewsItem[] {
+  const at = new Map<string, NewsItem>();
+  for (const item of all) {
+    const key = item.title.toLocaleLowerCase("ru").replace(/[^\p{L}\p{N}]+/gu, " ").trim().slice(0, 80);
+    const known = at.get(key);
+    if (!known || (!known.image && item.image)) at.set(key, item);
+  }
+  return [...at.values()].sort((a, b) => (Date.parse(b.publishedAt) || 0) - (Date.parse(a.publishedAt) || 0)).slice(0, most);
+}
+async function fetchOpen(countries: NewsCode[], topic: NewsTopic, query: string): Promise<NewsItem[]> {
+  if (query) return mergeNews(await google(countries[0]!, query, 7), 40);
+  const found = await Promise.all(countries.map(async (country) => topic === "main"
+    ? [...(await google(country, NAME[country], 1)).slice(0, 10), ...(await publisherNews(country))]
+    : (await google(country, `${NAME[country]} ${TOPIC_WORDS[topic]}`, 2)).slice(0, 14)));
+  return mergeNews(found.flat(), 40);
 }
 
-export async function fetchNews(countries: NewsCode[]): Promise<NewsItem[]> {
-  const key = countries.join(",");
+export async function fetchNews(countries: NewsCode[], topic: NewsTopic = "main", query = ""): Promise<NewsItem[]> {
+  const key = `${query ? countries[0] : countries.join(",")}|${query ? "" : topic}|${query.toLocaleLowerCase("ru")}`;
   const hit = cache.get(key);
   if (hit && Date.now() - hit.at < TTL) return hit.items;
   const token = (process.env.FREENEWS_API_KEY || "").trim();
   let items: NewsItem[] = [];
-  if (token) {
+  if (token && topic === "main" && !query) {
     try {
       items = await fetchFreeNews(countries, token);
     } catch {
@@ -119,7 +90,7 @@ export async function fetchNews(countries: NewsCode[]): Promise<NewsItem[]> {
   }
   if (!items.length) {
     try {
-      items = await fetchGoogle(countries);
+      items = await fetchOpen(countries, topic, query);
     } catch {
       if (hit) return hit.items;
       throw new Error("Новости сейчас не отвечают");
@@ -127,8 +98,11 @@ export async function fetchNews(countries: NewsCode[]): Promise<NewsItem[]> {
   }
   if (!items.length) {
     if (hit) return hit.items;
+    if (query || topic !== "main") return [];
     throw new Error("Новости сейчас не отвечают");
   }
+  // Searches are many: the oldest answers leave first.
+  if (cache.size >= 200) cache.delete(cache.keys().next().value!);
   cache.set(key, { at: Date.now(), items });
   return items;
 }
@@ -136,13 +110,12 @@ export async function fetchNews(countries: NewsCode[]): Promise<NewsItem[]> {
 export const loadNews = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: unknown) => {
-    const raw =
-      input && typeof input === "object" ? (input as { countries?: unknown }).countries : input;
-    const countries = cleanCountries(raw);
+    const raw = input && typeof input === "object" ? (input as { countries?: unknown; topic?: unknown; query?: unknown }) : { countries: input };
+    const countries = cleanCountries(raw.countries);
     if (!countries.length) throw new Error("Выберите страну");
-    return { countries };
+    return { countries, topic: cleanTopic(raw.topic), query: cleanQuery(raw.query) };
   })
   .handler(async ({ context, data }): Promise<NewsItem[]> => {
     await assertActive(context.userId);
-    return fetchNews(data.countries);
+    return fetchNews(data.countries, data.topic, data.query);
   });

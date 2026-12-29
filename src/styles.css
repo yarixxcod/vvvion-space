@@ -443,6 +443,13 @@ html.circle-open.vv-kb-open [data-player-mini] { display: none; }
 .service-tile:active .service-tile-art { transform: scale(1.04); }
 @media(hover:hover) and (pointer:fine) { .service-tile:hover .service-tile-art { transform: scale(1.04); } }
 .weather-card { background-image: radial-gradient(ellipse at 100% 0%,color-mix(in oklab,var(--accent) 18%,transparent),transparent 65%); }
+.weather-card { isolation: isolate; }
+/* The dark streets of the city: seen, but never in the way of the words. */
+.city-outline { position: absolute; z-index: -1; inset: 0 0 auto 0; block-size: 19rem; color: var(--fg); pointer-events: none; }
+.city-outline svg { inline-size: 100%; block-size: 100%; opacity: .15; mask-image: linear-gradient(#000 45%, transparent); animation: city-in .8s ease-out; }
+.city-outline span { position: absolute; inset-block-start: .3rem; inset-inline-start: 1rem; font-size: .625rem; color: var(--faint); }
+@keyframes city-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .city-outline svg { animation: none; } }
 .weather-card[data-weather-kind="sun"] { background-image: radial-gradient(ellipse at 100% 0%,#e8c98a30,transparent 65%); }
 .speed-panel { background: radial-gradient(ellipse at 50% 0%,color-mix(in oklab,var(--accent) 14%,transparent),transparent 65%),var(--elev); }
 @media(prefers-reduced-motion:reduce) { .service-tile-art { transition:none; } }

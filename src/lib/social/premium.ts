@@ -1,4 +1,4 @@
-import { createServerFn } from "@tanstack/react-start";
+import { createServerFn, createServerOnlyFn } from "@tanstack/react-start";
 import { authMiddleware } from "@/lib/auth/middleware";
 import { getSql } from "@/lib/db";
 import { assertActive } from "@/lib/social/access";
@@ -140,7 +140,8 @@ export const getPremium = createServerFn({ method: "GET" })
     return readPremium(context.userId);
   });
 
-export const listFaceMarks = createServerFn({ method: "GET" }).handler(async (): Promise<FaceMarks> => {
+/** Who wears the check of an administrator and the gem of Premium. */
+export const faceMarks = createServerOnlyFn(async (): Promise<FaceMarks> => {
   const sql = await getSql();
   const admins = await sql<{ user_id: string }>`select user_id from members where role = 'admin' limit 40`;
   const premiums = await sql<{ user_id: string }>`
@@ -151,3 +152,4 @@ export const listFaceMarks = createServerFn({ method: "GET" }).handler(async ():
     premiums: premiums.map((row) => row.user_id),
   };
 });
+export const listFaceMarks = createServerFn({ method: "GET" }).handler((): Promise<FaceMarks> => faceMarks());

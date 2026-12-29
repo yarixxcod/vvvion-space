@@ -18,8 +18,11 @@ export async function accountRead(actor: MobileActor, request: Request) {
       quiet(sql<{ posts: number; friends: number; roles: number }>`select
         (select count(*) from posts where user_id = ${actor.id} and parent_id is null and hidden_at is null)::int as posts,
         (select count(*) from friend_links where status = 'accepted' and (from_id = ${actor.id} or to_id = ${actor.id}))::int as friends,
-        (select count(*) from owned_personas where user_id = ${actor.id})::int as roles`),
+        0 as roles`),
     ]);
+    // Every character the person may turn on: bought, free for all and opened by Premium.
+    const roles = await quiet((await import("@/lib/social/personas")).personaShopOf(actor.id));
+    if (counts?.[0] && roles) counts[0].roles = roles.items.filter((item) => item.owned || item.viaPremium).length;
     return { person, facts: about, mail, achievements, gifts: inbox, telegram: bot, push: notices, premium: plus, sessions: devices, counts: counts?.[0] ?? null };
   });
 }

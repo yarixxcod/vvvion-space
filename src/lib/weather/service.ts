@@ -133,6 +133,15 @@ export const loadWeather = createServerFn({ method: "GET" })
     return cards;
   });
 
+/** The dark outline of a city behind its card. */
+export const loadCityMap = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => ({ city: cleanCity((input as { city?: unknown } | null)?.city) }))
+  .handler(async ({ context, data }) => {
+    await assertActive(context.userId);
+    return (await import("@/lib/weather/city-map.server")).cityMap(data.city);
+  });
+
 export const watchCity = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: unknown) => {

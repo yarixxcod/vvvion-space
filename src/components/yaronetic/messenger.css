@@ -52,6 +52,8 @@ html.vv-lowend .ms-glass { background: var(--elev); -webkit-backdrop-filter: non
 .ms-row[aria-current="true"] { background: var(--ms-tint); border-color: var(--ms-edge); }
 .ms-face { position: relative; display: grid; flex: none; place-items: center; }
 .ms-face > i { position: absolute; inset-block-end: -1px; inset-inline-end: -1px; inline-size: .8rem; block-size: .8rem; border: 2px solid var(--elev); border-radius: 50%; background: var(--ok); }
+/* The check of an administrator owns the corner: the green dot moves to the other one. */
+.ms-face:has(.person-admin-check) > i { inset-inline-end: auto; inset-inline-start: -1px; }
 .ms-badge { display: grid; place-items: center; inline-size: 2.625rem; block-size: 2.625rem; border-radius: 50%; font-weight: 700; color: var(--accent-fg); background: linear-gradient(140deg, var(--accent), color-mix(in oklab, var(--accent) 58%, #000)); }
 .ms-badge[data-kind="ai"] { color: #0b1310; background: linear-gradient(140deg, #9dccb6, #4f846b); }
 .ms-badge[data-kind="saved"] { color: #231300; background: linear-gradient(140deg, #f6cf7c, #e48a35); }

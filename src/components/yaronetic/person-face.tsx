@@ -98,10 +98,37 @@ export function PersonFace({
   );
 }
 
+/** The check and the gem alone, for a face that already has a ring of its own. */
+export function FaceBadges({ userId, size }: { userId: string; size: number }) {
+  const { admin, premium } = useFaceMarks(userId);
+  const tx = useTx();
+  return <Badges admin={admin} premium={premium} size={size} adminLabel={tx({ ru: "Администратор", en: "Administrator", kk: "Әкімші" })} />;
+}
+
+function Badges({ admin, premium, size, adminLabel }: { admin: boolean; premium: boolean; size: number; adminLabel: string }) {
+  if (size < 26) return null;
+  const badge = Math.max(14, Math.round(size * (size > 80 ? 0.27 : 0.38)));
+  return <>
+      {admin ? (
+        <span className="person-admin-check" style={{ width: badge, height: badge }} aria-label={adminLabel}>
+          <svg viewBox="0 0 16 16" width={Math.max(8, badge - 6)} height={Math.max(8, badge - 6)} aria-hidden="true">
+            <path d="M3.2 8.2 6.3 11.2 12.8 4.6" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </span>
+      ) : null}
+      {premium ? (
+        <span className="person-premium-gem" style={{ width: badge, height: badge }} aria-label="Premium">
+          <svg viewBox="0 0 16 16" width={Math.max(8, badge - 6)} height={Math.max(8, badge - 6)} aria-hidden="true">
+            <path d="M8 1.6 13.2 6.4 8 14.4 2.8 6.4Z" fill="currentColor" />
+          </svg>
+        </span>
+      ) : null}
+  </>;
+}
+
 function mark(face: ReactNode, admin: boolean, premium: boolean, size: number, adminLabel: string) {
   if (!admin && !premium) return face;
   const tiny = size < 26;
-  const badge = Math.max(11, Math.round(size * 0.42));
   const title = admin && premium ? `${adminLabel}, Premium` : admin ? adminLabel : "Premium";
   return (
     <span
@@ -114,20 +141,7 @@ function mark(face: ReactNode, admin: boolean, premium: boolean, size: number, a
       title={title}
     >
       {face}
-      {admin && !tiny ? (
-        <span className="person-admin-check" style={{ width: badge, height: badge }} aria-label={adminLabel}>
-          <svg viewBox="0 0 16 16" width={Math.max(8, badge - 6)} height={Math.max(8, badge - 6)} aria-hidden="true">
-            <path d="M3.2 8.2 6.3 11.2 12.8 4.6" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
-        </span>
-      ) : null}
-      {premium && !tiny ? (
-        <span className="person-premium-gem" style={{ width: badge, height: badge }} aria-label="Premium">
-          <svg viewBox="0 0 16 16" width={Math.max(8, badge - 6)} height={Math.max(8, badge - 6)} aria-hidden="true">
-            <path d="M8 1.6 13.2 6.4 8 14.4 2.8 6.4Z" fill="currentColor" />
-          </svg>
-        </span>
-      ) : null}
+      <Badges admin={admin} premium={premium} size={size} adminLabel={adminLabel} />
     </span>
   );
 }
