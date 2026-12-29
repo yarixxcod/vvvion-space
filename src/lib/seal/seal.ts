@@ -7,7 +7,7 @@ import { createCipheriv, createDecipheriv, createHash, hkdfSync, randomBytes } f
 const MARK = "vvs1.";
 const SEALED = /^vvs1\.([A-Za-z0-9_-]{12})\.([A-Za-z0-9+/]+={0,2})$/;
 
-export const isSealed = (value: string | null | undefined): value is string => typeof value === "string" && value.startsWith(MARK) && SEALED.test(value);
+export const isSealed = (value: string | null | undefined): boolean => typeof value === "string" && value.startsWith(MARK) && SEALED.test(value);
 export const keyIdOf = (value: string): string => value.slice(MARK.length, MARK.length + 12);
 /** Every sealed value begins so; for a question to the database. */
 export const SEALED_LIKE = `${MARK}%`;

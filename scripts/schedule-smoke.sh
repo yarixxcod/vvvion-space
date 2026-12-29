@@ -4,7 +4,7 @@ set -Eeuo pipefail
 fail() { echo "::error title=Schedule::$*"; docker logs --tail 15 smoke-web 2>&1 | cut -c1-200 | tr '\n' ' ' | sed 's/^/::error title=Site log::/'; exit 1; }
 sql() { docker exec -i smoke-db psql -v ON_ERROR_STOP=1 -U vvvion -d vvvion -AtX "$@"; }
 
-[[ $(sql -c 'select count(*) from scheduled_jobs') == 4 ]] || fail 'no job rows'
+[[ $(sql -c 'select count(*) from scheduled_jobs') == 5 ]] || fail 'no job rows'
 [[ $(sql -c "select count(*) from scheduled_jobs where name in ('daily','payments-full') and finished_at is not null") == 0 ]] || fail 'daily jobs must not run on deploy'
 sql <<'SQL' >/dev/null
 insert into "user" (id, name, email, "emailVerified") values ('job-a','A','job-a@example.test',true), ('job-b','B','job-b@example.test',true);
@@ -23,7 +23,7 @@ insert into calendar_reminder_queue (id, user_id, event_id, occurrence_at, fire_
 update scheduled_jobs set started_at = now() - interval '2 days';
 SQL
 for n in {1..75}; do
-  [[ $(sql -c "select count(*) from scheduled_jobs where finished_at is not null and started_at > now() - interval '10 minutes'") == 4 ]] && break
+  [[ $(sql -c "select count(*) from scheduled_jobs where finished_at is not null and started_at > now() - interval '10 minutes'") == 5 ]] && break
   (( n < 75 )) || fail "jobs did not run: $(sql -c 'select name, finished_at from scheduled_jobs' | tr '\n' ' ')"
   sleep 2
 done

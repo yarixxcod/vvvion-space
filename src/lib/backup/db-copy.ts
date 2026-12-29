@@ -298,7 +298,7 @@ export async function copyByTools(sourceUrl: string, link: DbLink, options: { re
       sent: (sent) => { if (sent - told < 2_000_000) return; told = sent; hooks.step("db-data", Math.min(99, Math.round((sent / whole) * 100)), `Передано ${Math.round(sent / 1024 ** 2)} МБ`); },
       check: async (ask) => {
         hooks.step("db-data", 100, `Передано ${Math.max(1, Math.round(told / 1024 ** 2))} МБ`);
-        await ask(SAME_TEXT);
+        await ask(`${SAME_TEXT};`);
         for (const [index, table] of tables.entries()) {
           guard();
           const sum = sumOf(table, (await columnsOf(from, table)).filter((column) => !column.generated));

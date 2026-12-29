@@ -6,6 +6,7 @@ delete process.env.DATABASE_URL;
 process.env.PGLITE_DATA_DIR = "memory";
 process.env.VITE_AUTH_ENABLED = "true";
 process.env.BETTER_AUTH_URL = "http://localhost:8080";
+process.env.ALTCHA_HMAC_KEY = "second-step-test-altcha-second-step-test";
 process.env.BETTER_AUTH_SECRET = "second-step-test-secret-second-step-test";
 
 const vite = await createServer({ server: { middlewareMode: true, hmr: false }, appType: "custom" });

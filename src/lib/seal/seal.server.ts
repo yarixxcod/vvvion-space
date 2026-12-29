@@ -64,7 +64,7 @@ export async function sealerFor(scope: string, sql?: Sql): Promise<Sealer> {
 
 async function learn(values: Iterable<string | null | undefined>, given?: Sql): Promise<void> {
   const missing = new Set<string>();
-  for (const value of values) if (isSealed(value) && !byId.has(keyIdOf(value))) missing.add(keyIdOf(value));
+  for (const value of values) if (value && isSealed(value) && !byId.has(keyIdOf(value))) missing.add(keyIdOf(value));
   if (!missing.size) return;
   const sql = given ?? await getSql(), { all, now } = masters();
   for (const row of await sql<{ id: string; scope: string; master: string; wrapped: string }>`select id, scope, master, wrapped from seal_keys where id = any(${[...missing]}::text[])`) {
