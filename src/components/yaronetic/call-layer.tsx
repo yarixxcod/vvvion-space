@@ -80,6 +80,7 @@ export function CallLayer() {
   const [small, setSmall] = useState(false);
   const [now, setNow] = useState(0);
   const [devices, setDevices] = useState(false);
+  const [proof, setProof] = useState(false);
   const [speaker, setSpeaker] = useState(() => (typeof window === "undefined" ? undefined : pickedDevices().audiooutput));
   const box = useRef<HTMLDivElement>(null);
   const id = user?.id;
@@ -141,6 +142,10 @@ export function CallLayer() {
       {phase === "talking" && look.health && (look.health.loss > 0.05 || (look.health.rtt ?? 0) > 450) ? <span className="cl-net">{tx({ ru: "Слабая сеть", en: "Weak network", kk: "Желі әлсіз" })}</span> : null}
       {talking && !desktopHas("peer") ? <button type="button" className="press cl-round" aria-expanded={devices} onClick={() => setDevices((open) => !open)} aria-label={tx({ ru: "Микрофон, звук и камера", en: "Microphone, sound and camera", kk: "Микрофон, дыбыс және камера" })}><Settings2 aria-hidden /></button> : null}
     </header>
+    {talking && look.signs ? <button type="button" className="press cl-signs" aria-expanded={proof} aria-label={tx({ ru: `Проверка звонка: ${look.signs.map((one) => one[1]).join(", ")}`, en: `Call check: ${look.signs.map((one) => one[2]).join(", ")}`, kk: `Қоңырауды тексеру: ${look.signs.map((one) => one[2]).join(", ")}` })} onClick={() => setProof((open) => !open)}>
+      <span aria-hidden>{look.signs.map((one) => <span key={one[0]}>{one[0]}</span>)}</span>
+      {proof ? <small>{tx({ ru: "Если у собеседника те же картинки в том же порядке, звонок никто не слушает.", en: "If the other side sees the same pictures in the same order, nobody is listening.", kk: "Әңгімелесушіңізде дәл осы суреттер осы ретпен тұрса, қоңырауды ешкім тыңдап отырған жоқ." })}</small> : null}
+    </button> : null}
     {devices ? <Devices onSpeaker={setSpeaker} onError={fail} /> : null}
     <div className="cl-mid">{film ? null : <>
       <div className="cl-face" data-ring={phase === "incoming" || phase === "dialing" || undefined}><PersonFace name={name} image={call.peer.image} size={132} userId={call.peer.id} pressable={false} /></div>

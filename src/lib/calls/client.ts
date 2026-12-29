@@ -3,6 +3,7 @@ import { getBearerToken } from "@/lib/auth/client";
 import { txNow } from "@/lib/lang";
 import type { CallSignal, CallView, IceServer, SignalKind } from "./core";
 import { DesktopMedia } from "./desktop-media";
+import { CallProof, type ProofLetter, type ProofSign } from "./proof";
 import { BrowserMedia, type CallMedia, type Ears, type Health, type Letter } from "./media";
 
 /** What the call looks like at this moment. One call at a time. */
@@ -14,6 +15,7 @@ export type CallLook = {
   local: MediaStream | null; remote: MediaStream | null;
   since: number | null; problem: string;
   health: Health | null;
+  /** What both sides compare aloud. */ signs: readonly ProofSign[] | null;
 };
 
 let look: CallLook | null = null;
@@ -57,6 +59,7 @@ class Line {
   /** From Wi-Fi to mobile and back. The same event also comes with every new estimate of the speed, which changes nothing here. */
   private readonly net = () => { const now = netKind(); if (now !== this.way && callNow()?.since) this.again(400); this.way = now; };
   private readonly back = () => { if (callNow()?.since) this.again(400); };
+  private readonly proof = new CallProof((signs) => { if (!this.over) patch({ signs }); });
   over = false;
 
   constructor(public id: string, public mine: boolean, readonly media: CallMedia) {
@@ -107,16 +110,25 @@ class Line {
     if (this.over) return;
     const letter = await this.media.offer(again);
     this.offered = true;
-    this.send("offer", letter);
+    this.send("offer", { ...letter, ...await this.proof.write("offer", letter.sdp) });
     if (!again) this.tell();
   }
   private async take(signal: CallSignal) {
     if (this.over) return;
     if (signal.kind === "media") { patch({ peerCamera: signal.payload.camera === true, peerMicrophone: signal.payload.microphone !== false }); return; }
     if (signal.kind === "ice") { await this.media.candidate(signal.payload as RTCIceCandidateInit); return; }
+    if (signal.kind === "proof") { await this.proof.open(signal.payload.nonce); return; }
     const letter = signal.payload as unknown as Letter;
-    if (signal.kind === "answer") { await this.media.accept(letter); return; }
-    this.send("answer", await this.media.answer(letter));
+    if (signal.kind === "answer") {
+      await this.media.accept({ type: "answer", sdp: letter.sdp });
+      const nonce = await this.proof.read("answer", signal.payload as ProofLetter);
+      if (nonce) this.send("proof", { nonce });
+      return;
+    }
+    if (signal.kind !== "offer") return;
+    const own = await this.media.answer({ type: "offer", sdp: letter.sdp });
+    await this.proof.read("offer", signal.payload as ProofLetter);
+    this.send("answer", { ...own, ...await this.proof.write("answer", own.sdp) });
     this.tell();
   }
   tell() { const now = callNow(); this.send("media", { camera: Boolean(now?.camera || now?.screen), microphone: now?.microphone !== false }); }
@@ -201,7 +213,7 @@ class Line {
 }
 
 let line: Line | null = null;
-const fresh = (call: CallView, phase: CallLook["phase"], video: boolean): CallLook => ({ call, phase, microphone: true, camera: video, screen: false, peerMicrophone: true, peerCamera: call.video, local: null, remote: null, since: null, problem: "", health: null });
+const fresh = (call: CallView, phase: CallLook["phase"], video: boolean): CallLook => ({ call, phase, microphone: true, camera: video, screen: false, peerMicrophone: true, peerCamera: call.video, local: null, remote: null, since: null, problem: "", signs: null, health: null });
 const why = (error: unknown) => error instanceof DOMException && (error.name === "NotAllowedError" || error.name === "SecurityError")
   ? txNow({ ru: "Разрешите доступ к микрофону в настройках браузера", en: "Allow the microphone in the browser settings", kk: "Браузер баптауларында микрофонға рұқсат беріңіз" })
   : error instanceof DOMException && error.name === "NotFoundError" ? txNow({ ru: "Микрофон не найден", en: "No microphone found", kk: "Микрофон табылмады" })

@@ -6,7 +6,7 @@ export type CallView = {
   id: string; roomId: string; video: boolean; state: CallState; reason: CallReason | null;
   /** This account started the call. */ mine: boolean; peer: CallPeer; at: string; answeredAt: string | null;
 };
-export type SignalKind = "offer" | "answer" | "ice" | "media";
+export type SignalKind = "offer" | "answer" | "ice" | "media" | "proof";
 export type CallSignal = { id: number; kind: SignalKind; payload: Record<string, unknown> };
 export type IceServer = { urls: string[]; username?: string; credential?: string };
 
@@ -21,6 +21,8 @@ export function asDevice(value: unknown): string {
   return value;
 }
 
+/** A number for the pictures of a call, see proof.ts. */
+const isWord = (value: unknown) => typeof value === "string" && /^[0-9a-f]{64}$/.test(value);
 /** Only what a connection needs: a description, candidates in a row, or "my camera is off". */
 export function asSignals(value: unknown): { kind: SignalKind; payload: Record<string, unknown> }[] {
   if (!Array.isArray(value) || !value.length || value.length > 40) throw new Error("Пустой сигнал звонка");
@@ -30,7 +32,8 @@ export function asSignals(value: unknown): { kind: SignalKind; payload: Record<s
     if (!payload) throw new Error("Сигнал звонка не читается");
     if (row.kind === "offer" || row.kind === "answer") {
       if (typeof payload.sdp !== "string" || !payload.sdp.startsWith("v=0") || payload.sdp.length > 28_000) throw new Error("Сигнал звонка не читается");
-      return { kind: row.kind, payload: { type: row.kind, sdp: payload.sdp } };
+      const word = row.kind === "offer" ? "commit" : "nonce";
+      return { kind: row.kind, payload: { type: row.kind, sdp: payload.sdp, ...(isWord(payload[word]) ? { [word]: payload[word] } : {}) } };
     }
     if (row.kind === "ice") {
       if (typeof payload.candidate !== "string" || payload.candidate.length > 600) throw new Error("Сигнал звонка не читается");
@@ -39,6 +42,7 @@ export function asSignals(value: unknown): { kind: SignalKind; payload: Record<s
         sdpMLineIndex: Number.isInteger(payload.sdpMLineIndex) ? payload.sdpMLineIndex : null,
       } };
     }
+    if (row.kind === "proof") { if (!isWord(payload.nonce)) throw new Error("Сигнал звонка не читается"); return { kind: "proof", payload: { nonce: payload.nonce } }; }
     if (row.kind === "media") return { kind: "media", payload: { camera: payload.camera === true, microphone: payload.microphone !== false } };
     throw new Error("Сигнал звонка не читается");
   });
