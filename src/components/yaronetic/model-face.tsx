@@ -61,7 +61,7 @@ const EXPRESSIONS: Record<FaceMood, Expression> = {
   seek: "thinking",
 };
 
-const CLAY = {
+export const FACE_COLORS = {
   pebble: ["#b8add4", "#8778ad", "#534675", 36, 28, 72, 55],
   moon: ["#89a6c4", "#567291", "#2e4159", 35, 28, 72, 58],
   spark: ["#ffd97d", "#f0a83c", "#b86b18", 40, 32, 68, 55],
@@ -281,7 +281,7 @@ export function ModelFace({
   variant?: FaceVariant;
 }) {
   const id = useId();
-  const [light, middle, shade, cx, cy, radius, mid] = CLAY[variant];
+  const [light, middle, shade, cx, cy, radius, mid] = FACE_COLORS[variant];
   const expression = EXPRESSIONS[mood];
   const screen = variant === "visor" || variant === "pixel";
   const gradient = `url(#${id})`;
@@ -423,11 +423,13 @@ export function ModelFace({
             <circle cx="77" cy="87" r="2.2" fill="#b8785c" />
           </>
         )}
-        {screen ? (
-          <ScreenFace expression={expression} pixel={variant === "pixel"} />
-        ) : (
-          <OrganicFace expression={expression} face={variant} />
-        )}
+        <g className="ai-face-look">
+          {screen ? (
+            <ScreenFace expression={expression} pixel={variant === "pixel"} />
+          ) : (
+            <OrganicFace expression={expression} face={variant} />
+          )}
+        </g>
       </g>
     </svg>
   );

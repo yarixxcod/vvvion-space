@@ -391,6 +391,7 @@ html, body { overscroll-behavior-y: none; }
 /* Soft Clay companions. Expressions also read without motion. */
 .ai-face { overflow: visible; vertical-align: middle; contain: layout style; }
 .ai-face-body { transform-origin: 60px 64px; }
+.ai-face-look { transform: translate(var(--look-x, 0px), var(--look-y, 0px)); }
 .ai-face[data-mood="talk"] .ai-face-speaking { animation: af-speak .55s ease-in-out infinite alternate; }
 .ai-face[data-mood="think"] .ai-face-body,
 .ai-face[data-mood="seek"] .ai-face-body { animation: af-focus 4s ease-in-out infinite; }

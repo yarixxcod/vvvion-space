@@ -119,3 +119,12 @@ export const loadNews = createServerFn({ method: "POST" })
     await assertActive(context.userId);
     return fetchNews(data.countries, data.topic, data.query);
   });
+
+/** The full text of a story, to read it here and not on the page of the paper. */
+export const loadArticle = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => ({ url: typeof (input as { url?: unknown } | null)?.url === "string" ? (input as { url: string }).url.slice(0, 2_500) : "" }))
+  .handler(async ({ context, data }) => {
+    await assertActive(context.userId);
+    return (await import("@/lib/news/article.server")).openArticle(context.userId, data.url);
+  });

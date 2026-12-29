@@ -133,6 +133,8 @@ import { Route as ApiMobileV1ConfigRouteImport } from './routes/api/mobile/v1/co
 import { Route as ApiMobileV1DiskRouteImport } from './routes/api/mobile/v1/disk'
 import { Route as ApiMobileV1FeedRouteRouteImport } from './routes/api/mobile/v1/feed/route'
 import { Route as ApiMobileV1GrabRouteImport } from './routes/api/mobile/v1/grab'
+import { Route as ApiMobileV1ArticleRouteImport } from './routes/api/mobile/v1/article'
+import { Route as ApiMobileV1ApikeysRouteImport } from './routes/api/mobile/v1/apikeys'
 import { Route as ApiMobileV1MeRouteImport } from './routes/api/mobile/v1/me'
 import { Route as ApiMobileV1ModelsRouteImport } from './routes/api/mobile/v1/models'
 import { Route as ApiMobileV1ReplyRouteImport } from './routes/api/mobile/v1/reply'
@@ -140,6 +142,7 @@ import { Route as ApiMobileV1CircleStoryRouteImport } from './routes/api/mobile/
 import { Route as ApiMobileV1CircleWallRouteImport } from './routes/api/mobile/v1/circle/wall'
 import { Route as ApiMobileV1CircleStoriesRouteImport } from './routes/api/mobile/v1/circle/stories'
 import { Route as ApiMobileV1AiOptionsRouteImport } from './routes/api/mobile/v1/ai/options'
+import { Route as ApiMobileV1AiSettingsRouteImport } from './routes/api/mobile/v1/ai/settings'
 import { Route as ApiMobileV1AiTaskRouteImport } from './routes/api/mobile/v1/ai/task'
 import { Route as ApiMobileV1CircleStickerRouteImport } from './routes/api/mobile/v1/circle/sticker'
 import { Route as ApiMobileV1CircleStickersRouteImport } from './routes/api/mobile/v1/circle/stickers'
@@ -801,6 +804,16 @@ const ApiMobileV1GrabRoute = ApiMobileV1GrabRouteImport.update({
   path: '/api/mobile/v1/grab',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiMobileV1ArticleRoute = ApiMobileV1ArticleRouteImport.update({
+  id: '/api/mobile/v1/article',
+  path: '/api/mobile/v1/article',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMobileV1ApikeysRoute = ApiMobileV1ApikeysRouteImport.update({
+  id: '/api/mobile/v1/apikeys',
+  path: '/api/mobile/v1/apikeys',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiMobileV1MeRoute = ApiMobileV1MeRouteImport.update({
   id: '/api/mobile/v1/me',
   path: '/api/mobile/v1/me',
@@ -834,6 +847,11 @@ const ApiMobileV1CircleStoriesRoute = ApiMobileV1CircleStoriesRouteImport.update
 const ApiMobileV1AiOptionsRoute = ApiMobileV1AiOptionsRouteImport.update({
   id: '/api/mobile/v1/ai/options',
   path: '/api/mobile/v1/ai/options',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMobileV1AiSettingsRoute = ApiMobileV1AiSettingsRouteImport.update({
+  id: '/api/mobile/v1/ai/settings',
+  path: '/api/mobile/v1/ai/settings',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiMobileV1AiTaskRoute = ApiMobileV1AiTaskRouteImport.update({
@@ -1165,6 +1183,8 @@ export interface FileRoutesByFullPath {
   '/api/mobile/v1/config': typeof ApiMobileV1ConfigRoute
   '/api/mobile/v1/disk': typeof ApiMobileV1DiskRoute
   '/api/mobile/v1/grab': typeof ApiMobileV1GrabRoute
+  '/api/mobile/v1/article': typeof ApiMobileV1ArticleRoute
+  '/api/mobile/v1/apikeys': typeof ApiMobileV1ApikeysRoute
   '/api/mobile/v1/me': typeof ApiMobileV1MeRoute
   '/api/mobile/v1/models': typeof ApiMobileV1ModelsRoute
   '/api/mobile/v1/reply': typeof ApiMobileV1ReplyRoute
@@ -1172,6 +1192,7 @@ export interface FileRoutesByFullPath {
   '/api/mobile/v1/circle/wall': typeof ApiMobileV1CircleWallRoute
   '/api/mobile/v1/circle/stories': typeof ApiMobileV1CircleStoriesRoute
   '/api/mobile/v1/ai/options': typeof ApiMobileV1AiOptionsRoute
+  '/api/mobile/v1/ai/settings': typeof ApiMobileV1AiSettingsRoute
   '/api/mobile/v1/ai/task': typeof ApiMobileV1AiTaskRoute
   '/api/mobile/v1/circle/sticker': typeof ApiMobileV1CircleStickerRoute
   '/api/mobile/v1/circle/stickers': typeof ApiMobileV1CircleStickersRoute
@@ -1337,6 +1358,8 @@ export interface FileRoutesByTo {
   '/api/mobile/v1/config': typeof ApiMobileV1ConfigRoute
   '/api/mobile/v1/disk': typeof ApiMobileV1DiskRoute
   '/api/mobile/v1/grab': typeof ApiMobileV1GrabRoute
+  '/api/mobile/v1/article': typeof ApiMobileV1ArticleRoute
+  '/api/mobile/v1/apikeys': typeof ApiMobileV1ApikeysRoute
   '/api/mobile/v1/me': typeof ApiMobileV1MeRoute
   '/api/mobile/v1/models': typeof ApiMobileV1ModelsRoute
   '/api/mobile/v1/reply': typeof ApiMobileV1ReplyRoute
@@ -1344,6 +1367,7 @@ export interface FileRoutesByTo {
   '/api/mobile/v1/circle/wall': typeof ApiMobileV1CircleWallRoute
   '/api/mobile/v1/circle/stories': typeof ApiMobileV1CircleStoriesRoute
   '/api/mobile/v1/ai/options': typeof ApiMobileV1AiOptionsRoute
+  '/api/mobile/v1/ai/settings': typeof ApiMobileV1AiSettingsRoute
   '/api/mobile/v1/ai/task': typeof ApiMobileV1AiTaskRoute
   '/api/mobile/v1/circle/sticker': typeof ApiMobileV1CircleStickerRoute
   '/api/mobile/v1/circle/stickers': typeof ApiMobileV1CircleStickersRoute
@@ -1510,6 +1534,8 @@ export interface FileRoutesById {
   '/api/mobile/v1/config': typeof ApiMobileV1ConfigRoute
   '/api/mobile/v1/disk': typeof ApiMobileV1DiskRoute
   '/api/mobile/v1/grab': typeof ApiMobileV1GrabRoute
+  '/api/mobile/v1/article': typeof ApiMobileV1ArticleRoute
+  '/api/mobile/v1/apikeys': typeof ApiMobileV1ApikeysRoute
   '/api/mobile/v1/me': typeof ApiMobileV1MeRoute
   '/api/mobile/v1/models': typeof ApiMobileV1ModelsRoute
   '/api/mobile/v1/reply': typeof ApiMobileV1ReplyRoute
@@ -1517,6 +1543,7 @@ export interface FileRoutesById {
   '/api/mobile/v1/circle/wall': typeof ApiMobileV1CircleWallRoute
   '/api/mobile/v1/circle/stories': typeof ApiMobileV1CircleStoriesRoute
   '/api/mobile/v1/ai/options': typeof ApiMobileV1AiOptionsRoute
+  '/api/mobile/v1/ai/settings': typeof ApiMobileV1AiSettingsRoute
   '/api/mobile/v1/ai/task': typeof ApiMobileV1AiTaskRoute
   '/api/mobile/v1/circle/sticker': typeof ApiMobileV1CircleStickerRoute
   '/api/mobile/v1/circle/stickers': typeof ApiMobileV1CircleStickersRoute
@@ -1684,6 +1711,8 @@ export interface FileRouteTypes {
     | '/api/mobile/v1/config'
     | '/api/mobile/v1/disk'
     | '/api/mobile/v1/grab'
+    | '/api/mobile/v1/article'
+    | '/api/mobile/v1/apikeys'
     | '/api/mobile/v1/me'
     | '/api/mobile/v1/models'
     | '/api/mobile/v1/reply'
@@ -1691,6 +1720,7 @@ export interface FileRouteTypes {
     | '/api/mobile/v1/circle/wall'
     | '/api/mobile/v1/circle/stories'
     | '/api/mobile/v1/ai/options'
+    | '/api/mobile/v1/ai/settings'
     | '/api/mobile/v1/ai/task'
     | '/api/mobile/v1/circle/sticker'
     | '/api/mobile/v1/circle/stickers'
@@ -1856,6 +1886,8 @@ export interface FileRouteTypes {
     | '/api/mobile/v1/config'
     | '/api/mobile/v1/disk'
     | '/api/mobile/v1/grab'
+    | '/api/mobile/v1/article'
+    | '/api/mobile/v1/apikeys'
     | '/api/mobile/v1/me'
     | '/api/mobile/v1/models'
     | '/api/mobile/v1/reply'
@@ -1863,6 +1895,7 @@ export interface FileRouteTypes {
     | '/api/mobile/v1/circle/wall'
     | '/api/mobile/v1/circle/stories'
     | '/api/mobile/v1/ai/options'
+    | '/api/mobile/v1/ai/settings'
     | '/api/mobile/v1/ai/task'
     | '/api/mobile/v1/circle/sticker'
     | '/api/mobile/v1/circle/stickers'
@@ -2028,6 +2061,8 @@ export interface FileRouteTypes {
     | '/api/mobile/v1/config'
     | '/api/mobile/v1/disk'
     | '/api/mobile/v1/grab'
+    | '/api/mobile/v1/article'
+    | '/api/mobile/v1/apikeys'
     | '/api/mobile/v1/me'
     | '/api/mobile/v1/models'
     | '/api/mobile/v1/reply'
@@ -2035,6 +2070,7 @@ export interface FileRouteTypes {
     | '/api/mobile/v1/circle/wall'
     | '/api/mobile/v1/circle/stories'
     | '/api/mobile/v1/ai/options'
+    | '/api/mobile/v1/ai/settings'
     | '/api/mobile/v1/ai/task'
     | '/api/mobile/v1/circle/sticker'
     | '/api/mobile/v1/circle/stickers'
@@ -2183,6 +2219,8 @@ export interface RootRouteChildren {
   ApiMobileV1ConfigRoute: typeof ApiMobileV1ConfigRoute
   ApiMobileV1DiskRoute: typeof ApiMobileV1DiskRoute
   ApiMobileV1GrabRoute: typeof ApiMobileV1GrabRoute
+  ApiMobileV1ArticleRoute: typeof ApiMobileV1ArticleRoute
+  ApiMobileV1ApikeysRoute: typeof ApiMobileV1ApikeysRoute
   ApiMobileV1MeRoute: typeof ApiMobileV1MeRoute
   ApiMobileV1ModelsRoute: typeof ApiMobileV1ModelsRoute
   ApiMobileV1ReplyRoute: typeof ApiMobileV1ReplyRoute
@@ -2190,6 +2228,7 @@ export interface RootRouteChildren {
   ApiMobileV1CircleWallRoute: typeof ApiMobileV1CircleWallRoute
   ApiMobileV1CircleStoriesRoute: typeof ApiMobileV1CircleStoriesRoute
   ApiMobileV1AiOptionsRoute: typeof ApiMobileV1AiOptionsRoute
+  ApiMobileV1AiSettingsRoute: typeof ApiMobileV1AiSettingsRoute
   ApiMobileV1AiTaskRoute: typeof ApiMobileV1AiTaskRoute
   ApiMobileV1CircleStickerRoute: typeof ApiMobileV1CircleStickerRoute
   ApiMobileV1CircleStickersRoute: typeof ApiMobileV1CircleStickersRoute
@@ -3089,6 +3128,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiMobileV1GrabRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/mobile/v1/article': {
+      id: '/api/mobile/v1/article'
+      path: '/api/mobile/v1/article'
+      fullPath: '/api/mobile/v1/article'
+      preLoaderRoute: typeof ApiMobileV1ArticleRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/mobile/v1/apikeys': {
+      id: '/api/mobile/v1/apikeys'
+      path: '/api/mobile/v1/apikeys'
+      fullPath: '/api/mobile/v1/apikeys'
+      preLoaderRoute: typeof ApiMobileV1ApikeysRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/mobile/v1/me': {
       id: '/api/mobile/v1/me'
       path: '/api/mobile/v1/me'
@@ -3136,6 +3189,13 @@ declare module '@tanstack/react-router' {
       path: '/api/mobile/v1/ai/options'
       fullPath: '/api/mobile/v1/ai/options'
       preLoaderRoute: typeof ApiMobileV1AiOptionsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/mobile/v1/ai/settings': {
+      id: '/api/mobile/v1/ai/settings'
+      path: '/api/mobile/v1/ai/settings'
+      fullPath: '/api/mobile/v1/ai/settings'
+      preLoaderRoute: typeof ApiMobileV1AiSettingsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/mobile/v1/ai/task': {
@@ -3739,6 +3799,8 @@ const rootRouteChildren: RootRouteChildren = {
   ApiMobileV1ConfigRoute: ApiMobileV1ConfigRoute,
   ApiMobileV1DiskRoute: ApiMobileV1DiskRoute,
   ApiMobileV1GrabRoute: ApiMobileV1GrabRoute,
+  ApiMobileV1ArticleRoute: ApiMobileV1ArticleRoute,
+  ApiMobileV1ApikeysRoute: ApiMobileV1ApikeysRoute,
   ApiMobileV1MeRoute: ApiMobileV1MeRoute,
   ApiMobileV1ModelsRoute: ApiMobileV1ModelsRoute,
   ApiMobileV1ReplyRoute: ApiMobileV1ReplyRoute,
@@ -3746,6 +3808,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiMobileV1CircleWallRoute: ApiMobileV1CircleWallRoute,
   ApiMobileV1CircleStoriesRoute: ApiMobileV1CircleStoriesRoute,
   ApiMobileV1AiOptionsRoute: ApiMobileV1AiOptionsRoute,
+  ApiMobileV1AiSettingsRoute: ApiMobileV1AiSettingsRoute,
   ApiMobileV1AiTaskRoute: ApiMobileV1AiTaskRoute,
   ApiMobileV1CircleStickerRoute: ApiMobileV1CircleStickerRoute,
   ApiMobileV1CircleStickersRoute: ApiMobileV1CircleStickersRoute,

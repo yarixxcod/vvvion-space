@@ -48,7 +48,7 @@ export async function listKeys(userId: string): Promise<PublicKey[]> {
            k.revoked_at::text as revoked_at,
            (select count(*)::int from api_usage u where u.key_id = k.id and u.created_at > now() - interval '24 hours') as requests24h
     from api_keys k
-    where k.user_id = ${userId}
+    where k.user_id = ${userId} and k.revoked_at is null
     order by k.created_at desc
   `;
   return rows.map((row) => toPublicKey(row));

@@ -15,22 +15,6 @@ function cleanName(name: unknown): string {
   return clean;
 }
 
-async function usageFor(userId: string) {
-  const sql = await getSql();
-  const rows = await sql<{ requests: number; tokens: number; images: number }>`
-    select count(*)::int as requests,
-           coalesce(sum(prompt_tokens + completion_tokens), 0)::int as tokens,
-           coalesce(sum(images), 0)::int as images
-    from api_usage
-    where user_id = ${userId} and created_at > now() - interval '24 hours'
-  `;
-  return {
-    requests: Number(rows[0]?.requests ?? 0),
-    tokens: Number(rows[0]?.tokens ?? 0),
-    images: Number(rows[0]?.images ?? 0),
-  };
-}
-
 export const getApiEntry = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .handler(async ({ context }): Promise<{ visible: boolean }> => {
@@ -66,6 +50,7 @@ export const getApiDesk = createServerFn({ method: "GET" })
     const { readApiSettings } = await import("@/lib/api/settings.server");
     const { listKeys } = await import("@/lib/api/keys.server");
     const { listApiModels } = await import("@/lib/api/models.server");
+    const { usageFor } = await import("@/lib/api/usage.server");
     const settings = await readApiSettings();
     const admin = access.role === "admin";
     if (!settings.enabled && !admin) throw new Error("Сервис API выключен");

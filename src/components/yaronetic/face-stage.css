@@ -1,0 +1,38 @@
+.fs { position: fixed; inset: 0; z-index: 120; display: flex; flex-direction: column; overflow: hidden; color: #fff; background: linear-gradient(#0000 58%, #0006), radial-gradient(120% 70% at 50% 34%, color-mix(in oklab, var(--fs-light) 55%, #0c0d12), color-mix(in oklab, var(--fs-shade) 60%, #0c0d12) 58%, #0c0d12); touch-action: none; user-select: none; transition: background .5s; }
+.fs-top { position: relative; z-index: 3; display: flex; align-items: center; justify-content: space-between; padding: max(.75rem, env(safe-area-inset-top)) .75rem .5rem 1.25rem; }
+.fs-round { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: 999px; background: #ffffff1f; }
+.fs-room { position: relative; flex: 1; min-height: 0; perspective: 900px; cursor: grab; }
+/* The floor lies flat: a round light under the feet and thin rings that go away into the dark. */
+.fs-floor { position: absolute; left: 50%; bottom: -18%; width: 190vmax; height: 90vmax; margin-left: -95vmax; transform-origin: 50% 0; transform: rotateX(76deg); border-radius: 50%; background: radial-gradient(closest-side, color-mix(in oklab, var(--fs-light) 60%, #0000), color-mix(in oklab, var(--fs-shade) 45%, #0000) 34%, #0000 72%), repeating-radial-gradient(closest-side, #0000 0 5.6%, #ffffff17 5.7% 6%); }
+.fs-actor { position: absolute; left: 50%; top: 46%; width: min(68vw, 46vh, 26rem); aspect-ratio: 1; margin: 0; translate: -50% -50%; transform-style: preserve-3d; }
+.fs-actor svg { width: 100%; height: 100%; display: block; }
+.fs-body { position: absolute; inset: 0; transform-origin: 50% 88%; transform: rotateX(calc(var(--ry, 0) * -1deg)) rotateY(calc(var(--rx, 0) * 1deg)); --look-x: calc(var(--rx, 0) * .34px); --look-y: calc(var(--ry, 0) * .26px); filter: drop-shadow(calc(var(--rx, 0) * -.5px) 14px 22px #0007); }
+.fs-move { width: 100%; height: 100%; transform-origin: 50% 88%; animation: fs-breathe 3.6s ease-in-out infinite; }
+.fs-shine { position: absolute; inset: 12%; border-radius: 50%; background: radial-gradient(circle at calc(38% + var(--rx, 0) * 1.1%) calc(24% + var(--ry, 0) * 1.1%), #ffffff5c, #0000 34%); mix-blend-mode: soft-light; pointer-events: none; }
+.fs-shadow { position: absolute; left: 14%; right: 14%; top: 86%; height: 12%; border-radius: 50%; background: radial-gradient(closest-side, #000c, #0000); translate: calc(var(--rx, 0) * -.6px) 0; animation: fs-shadow 3.6s ease-in-out infinite; }
+.fs-mirror { position: absolute; left: 0; right: 0; top: 84%; aspect-ratio: 1; transform: scaleY(-1); opacity: .22; filter: blur(3px); -webkit-mask: linear-gradient(#0000 58%, #000); mask: linear-gradient(#0000 58%, #000); }
+.fs[data-mood="think"] .fs-move { animation: fs-think 3.2s ease-in-out infinite; }
+.fs[data-mood="talk"] .fs-move { animation: fs-talk .62s ease-in-out infinite alternate; }
+.fs[data-mood="happy"] .fs-move { animation: fs-jump 1.05s cubic-bezier(.3,.1,.3,1) infinite; }
+.fs[data-mood="happy"] .fs-shadow { animation: fs-jump-shadow 1.05s cubic-bezier(.3,.1,.3,1) infinite; }
+.fs[data-mood="oops"] .fs-move { animation: fs-oops 2.6s ease-in-out infinite; }
+.fs-poke .fs-body { animation: fs-poke .55s cubic-bezier(.2,.8,.3,1); }
+.fs-bit { position: absolute; width: .55rem; height: .55rem; border-radius: 2px; background: var(--fs-bit); animation: fs-bit 1.05s ease-out infinite; opacity: 0; }
+.fs-name { position: relative; z-index: 3; text-align: center; font-size: 1.75rem; font-weight: 600; letter-spacing: -.01em; }
+.fs-row { position: relative; z-index: 3; display: flex; gap: .5rem; overflow-x: auto; padding: .75rem 1rem; scrollbar-width: none; justify-content: safe center; }
+.fs-pill { flex: none; min-height: 2.75rem; padding: 0 1.1rem; border-radius: 999px; background: #ffffff1a; font-size: .9rem; }
+.fs-pill[aria-pressed="true"] { background: #fff; color: #14151a; font-weight: 600; }
+.fs-pick { position: relative; z-index: 3; margin: .25rem 1rem max(1rem, env(safe-area-inset-bottom)); min-height: 3.25rem; border-radius: 1.4rem; background: #fff; color: #14151a; font-weight: 600; align-self: center; width: min(24rem, calc(100% - 2rem)); }
+.fs-pick:disabled { background: #ffffff24; color: #fff; }
+@keyframes fs-breathe { 0%, 100% { transform: scale(1, 1); } 50% { transform: translateY(-1.5%) scale(.988, 1.018); } }
+@keyframes fs-shadow { 50% { transform: scaleX(.95); opacity: .85; } }
+@keyframes fs-think { 0%, 100% { transform: rotate(-3deg); } 50% { transform: translateY(-2%) rotate(4deg); } }
+@keyframes fs-talk { from { transform: scale(1.012, .985); } to { transform: translateY(-1.5%) scale(.99, 1.02); } }
+@keyframes fs-jump { 0%, 100% { transform: scale(1.09, .9); } 18% { transform: scale(.95, 1.07); } 48% { transform: translateY(-17%) scale(.98, 1.03) rotate(-3deg); } 82% { transform: scale(.97, 1.04) rotate(2deg); } }
+@keyframes fs-jump-shadow { 0%, 100% { transform: scaleX(1.1); } 48% { transform: scaleX(.66); opacity: .5; } }
+@keyframes fs-oops { 0%, 100% { transform: scale(1.03, .96) rotate(-1.5deg); } 50% { transform: translateY(1%) scale(1.045, .94) rotate(1.5deg); } }
+@keyframes fs-poke { 30% { scale: 1.12 .86; } 60% { scale: .94 1.08; } }
+@keyframes fs-bit { 0% { transform: translate(0, 0) rotate(0); opacity: 1; } 100% { transform: translate(var(--bx), var(--by)) rotate(260deg); opacity: 0; } }
+html.vv-reduce-motion .fs *, html.vv-lowend .fs * { animation: none !important; }
+@media (prefers-reduced-motion: reduce) { .fs * { animation: none !important; } }
+@media (max-height: 34rem) and (min-aspect-ratio: 1/1) { .fs-name { position: absolute; left: 1.25rem; bottom: 6rem; } .fs-actor { width: 56vh; top: 42%; } }

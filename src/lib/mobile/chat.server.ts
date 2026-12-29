@@ -8,6 +8,9 @@ import { clientAddress } from "@/lib/mirror-identity.server";
 import { assertActive } from "@/lib/social/access";
 import { mobileActor, mobileErrorReply, mobileJson, mobileMutationAllowed } from "./http.server";
 import { adaptChatStream, MobileReplay } from "./chat-stream.ts";
+import { memoryFor, readAiSettings } from "@/lib/ai/ai-settings.server";
+import { readAssistantName } from "@/lib/ai/assistant-name.server";
+import { DEFAULT_NAME } from "@/lib/ai/defaults";
 import { failTurn, openTurn } from "./ai.server";
 import { parseReasoningChoice, type ReasoningChoice } from "@/lib/ai/reasoning";
 import { pluginNote } from "@/lib/ai/calc";
@@ -285,6 +288,15 @@ async function produce(run: Run, input: ChatInput, request: Request, scope: Scop
     return;
   }
   if (turn?.saved) run.savedFor = scope.userId!;
+  // The same assistant as on the site: its name, the instructions of the person and what it remembers.
+  const [own, alias, memory] = scope.userId ? await Promise.all([
+    readAiSettings(scope.userId).catch(() => null), readAssistantName(scope.userId, scope.userId).catch(() => null), memoryFor(scope.userId, input.chatId),
+  ]) : [null, null, { on: false, texts: [] as string[] }];
+  const wantVoice = Boolean(own?.voice && turn?.saved && !input.voice && !input.format && !input.webSearch && !input.images && !input.files);
+  const note = [
+    input.voice ? VOICE_PROMPT : input.ask && input.format !== "image" ? pluginNote({ calc: false, clock: false, brief: false, translate: false, ask: true }, input.messages.at(-1)!.content) : "",
+    alias && alias.toLowerCase() !== DEFAULT_NAME.toLowerCase() ? `Если спрашивают, как тебя зовут, назови пользовательский псевдоним как текст: ${JSON.stringify(alias)}.` : "",
+  ].filter(Boolean).join("\n\n");
   const body = JSON.stringify({
     kind: "builtin", mode: input.format === "image" && scope.userId ? "image" : "chat", model: input.model, messages: turn?.messages ?? input.messages,
     ...(turn?.saved ? { track: { chatId: input.chatId, messageId } } : {}),
@@ -294,7 +306,10 @@ async function produce(run: Run, input: ChatInput, request: Request, scope: Scop
     ...(input.format === "scenario" ? { scenario: true } : {}),
     ...(input.format === "job" && scope.userId ? { agentTask: true } : {}),
     ...(input.persona && scope.userId ? { personaId: input.persona } : {}),
-    ...(input.voice ? { toolNote: VOICE_PROMPT } : input.ask && input.format !== "image" ? { toolNote: pluginNote({ calc: false, clock: false, brief: false, translate: false, ask: true }, input.messages.at(-1)!.content) } : {}),
+    ...(note ? { toolNote: note } : {}),
+    ...(own?.prompt ? { systemPrompt: own.prompt } : {}),
+    ...(memory.on && input.format !== "image" ? { memory: memory.texts, memoryOn: true } : {}),
+    ...(wantVoice ? { voiceReplies: "auto" } : {}),
     agent: {
       autonomy: input.agent?.autonomy ?? "auto",
       web: input.agent?.web ?? true,

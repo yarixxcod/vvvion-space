@@ -1,3 +1,4 @@
+import { useAiSettingsSync } from "@/components/yaronetic/use-ai-settings-sync";
 import { readVoiceReplies } from "@/lib/ai/voice-reply";
 import type { RetryableChatFailure } from "@/lib/ai/chat-response-failure";
 import { applyTheme } from "@/lib/appearance";
@@ -58,6 +59,7 @@ import type { TaskView } from "@/lib/ai/tasks/types";
 import { haptic } from "@/lib/haptic";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 
+const USUAL_PROMPT = builtinProvider().systemPrompt;
 const LEGACY_NAME = "Yaronetic";
 
 function seedBuiltin(rows?: { name: string; displayName: string; icon?: string; premiumOnly?: boolean; popular?: boolean; reasoning?: ReasoningCapability }[]): Provider {
@@ -643,6 +645,11 @@ export function useStudio(
       }),
     );
   }, []);
+
+  useAiSettingsSync(user?.id ?? null, ready, face, providers.find((item) => item.kind === "builtin")?.systemPrompt ?? USUAL_PROMPT, USUAL_PROMPT, (next) => {
+    if (next.face) setFaceState(next.face);
+    if (next.prompt !== undefined) updateProvider(BUILTIN_ID, { systemPrompt: next.prompt });
+  });
 
   const addProvider = useCallback(() => {
     const next = blankProvider();

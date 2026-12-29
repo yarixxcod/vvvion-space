@@ -7,9 +7,10 @@ import { readAgentPrefs, writeAgentPrefs, type AgentPrefs } from "@/lib/ai/agent
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import * as AlertDialog from "@radix-ui/react-alert-dialog";
 import * as Dialog from "@radix-ui/react-dialog";
-import { AudioLines, Bot, Check, ChevronDown, MessageCircleQuestion, Plug, Smile, Sparkles, X } from "lucide-react";
+import { AudioLines, Bot, Check, ChevronDown, Maximize2, MessageCircleQuestion, Plug, Smile, Sparkles, X } from "lucide-react";
 import { pushBackLayer } from "@/lib/app-back";
-import { FACE_VARIANTS, ModelFace, type FaceVariant, type FaceMood } from "@/components/yaronetic/model-face";
+import { FaceStage } from "@/components/yaronetic/face-stage";
+import { FACE_VARIANTS, ModelFace, type FaceVariant } from "@/components/yaronetic/model-face";
 import { SEARCH_ENGINES, type SearchEngine } from "@/lib/ai/search-engine";
 import { ui } from "@/lib/i18n";
 import { useLang, useTx } from "@/lib/lang";
@@ -63,6 +64,7 @@ export function SettingsDialog({
   onClear: () => Promise<void> | void;
 }) {
   const [draft, setDraft] = useState(prompt);
+  const [stage, setStage] = useState(false);
   const lang = useLang();
   const tx = useTx();
   useEffect(() => {
@@ -77,7 +79,7 @@ export function SettingsDialog({
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
         <Dialog.Overlay className="vv-sheet-scrim fixed inset-0 z-[80]" />
-        <Dialog.Content className="vv-sheet vv-sheet--layout vv-sheet--full vv-chat-settings fixed inset-x-0 bottom-0 z-[90] flex h-[100dvh] max-h-[100dvh] flex-col overflow-hidden sm:inset-auto sm:top-1/2 sm:left-1/2 sm:h-auto sm:max-h-[min(720px,calc(100dvh-3rem))] sm:w-[min(36rem,calc(100vw-3rem))] sm:-translate-x-1/2 sm:-translate-y-1/2">
+        <Dialog.Content onEscapeKeyDown={(event) => { if (stage) event.preventDefault(); }} onInteractOutside={(event) => { if (stage) event.preventDefault(); }} className="vv-sheet vv-sheet--layout vv-sheet--full vv-chat-settings fixed inset-x-0 bottom-0 z-[90] flex h-[100dvh] max-h-[100dvh] flex-col overflow-hidden sm:inset-auto sm:top-1/2 sm:left-1/2 sm:h-auto sm:max-h-[min(720px,calc(100dvh-3rem))] sm:w-[min(36rem,calc(100vw-3rem))] sm:-translate-x-1/2 sm:-translate-y-1/2">
           <header className="vv-account-settings-head flex shrink-0 items-center gap-3 px-3 py-3 sm:px-5">
             <span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-accent/15 text-accent" aria-hidden="true"><Sparkles className="size-5" /></span>
             <div className="min-w-0 flex-1">
@@ -110,7 +112,12 @@ export function SettingsDialog({
                   </button>
                 ))}
               </div>
-              <Fold title={tx({ ru: "Посмотреть эмоции", en: "Preview expressions", kk: "Әлпеттерді көру" })}><FaceEmotionPreview variant={face} /></Fold>
+              <button type="button" className="press mt-3 flex min-h-14 w-full items-center gap-3 rounded-2xl bg-subtle px-3 text-left text-sm" onClick={() => setStage(true)}>
+                <ModelFace name="" variant={face} mood="happy" size={36} />
+                <span className="min-w-0 flex-1"><span className="block font-medium">{tx({ ru: "Открыть на весь экран", en: "Open full screen", kk: "Толық экранда ашу" })}</span><span className="block text-xs text-muted">{tx({ ru: "Объёмный вид, движения и эмоции", en: "Depth, motion and emotions", kk: "Көлем, қозғалыс және эмоциялар" })}</span></span>
+                <Maximize2 className="size-4 text-muted" />
+              </button>
+              {stage ? <FaceStage face={face} chosen={face} onChoose={onFace} onClose={() => setStage(false)} /> : null}
               <Fold title={activePersona ? tx({ ru: "Текст персонажа", en: "Character text", kk: "Кейіпкер мәтіні" }) : tx({ ru: "Указания для ИИ", en: "Instructions for the AI", kk: "ЖИ-ге нұсқаулар" })}>
             <label className="mt-3 block">
               <span className="mb-1.5 block text-sm text-muted">
@@ -370,29 +377,4 @@ function AgentAccess({ engines }: { engines: ReactNode }) {
       </button>)}
     </div>
   </Group>;
-}
-
-function FaceEmotionPreview({ variant }: { variant: FaceVariant }) {
-  const [mood, setMood] = useState<FaceMood>("idle");
-  const tx = useTx();
-  const moods: [FaceMood, string][] = [
-    ["idle", tx({ ru: "Спокойствие", en: "Calm", kk: "Сабыр" })],
-    ["think", tx({ ru: "Размышление", en: "Thinking", kk: "Ойлану" })],
-    ["talk", tx({ ru: "Речь", en: "Speaking", kk: "Сөйлеу" })],
-    ["happy", tx({ ru: "Радость", en: "Joy", kk: "Қуаныш" })],
-  ];
-  return <section className="mb-1 rounded-2xl bg-bg p-3" aria-label={tx({ ru: "Эмоции лица ИИ", en: "AI face expressions", kk: "ЖИ бетінің әлпеттері" })}>
-    <div className="flex items-center gap-4">
-      <ModelFace name="VVVion" variant={variant} mood={mood} size={80} />
-      <div>
-        <p className="text-sm font-medium">{moods.find(item => item[0] === mood)?.[1]}</p>
-        <p className="mt-1 text-xs leading-relaxed text-muted">{tx({
-          ru: "Лицо меняется в зависимости от того, что делает ИИ. Здесь можно посмотреть разные выражения.",
-          en: "The face changes with what the AI is doing. Preview its expressions here.",
-          kk: "ЖИ әрекетіне қарай бет әлпеті өзгереді. Түрлі әлпеттерді осында көре аласыз.",
-        })}</p>
-      </div>
-    </div>
-    <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">{moods.map(([id, label]) => <button type="button" key={id} aria-pressed={mood === id} className={`press min-h-11 rounded-full border px-2 text-xs ${mood === id ? "border-accent bg-subtle" : "border-line text-muted"}`} onClick={() => setMood(id)}>{label}</button>)}</div>
-  </section>;
 }
