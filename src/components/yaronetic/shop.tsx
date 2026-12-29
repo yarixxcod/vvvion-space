@@ -20,6 +20,7 @@ import { fmtRubApprox, fmtVub } from "@/lib/pay/format";
 import { CatalogArt } from "@/components/yaronetic/catalog-art";
 import { artSrcSet } from "@/lib/art-srcset";
 import { writeLivePersona } from "@/lib/social/persona-live";
+import { FoodShelf } from "@/components/yaronetic/food-shop";
 import { GiftDesk } from "@/components/yaronetic/gift-desk";
 import { getShopShelf } from "@/lib/social/prices";
 import { localizePersona } from "@/lib/social/persona-label";
@@ -36,6 +37,7 @@ const SECTIONS = [
   ["ai", { ru: "ИИ", en: "AI", kk: "ЖИ" }],
   ["storage", { ru: "Хранилище", en: "Storage", kk: "Сақтау орны" }],
   ["look", { ru: "Роли и персонажи", en: "Roles and characters", kk: "Рөлдер мен кейіпкерлер" }],
+  ["food", { ru: "Еда для виона", en: "Food for the vion", kk: "Вионға тағам" }],
   ["gifts", { ru: "Подарки", en: "Gifts", kk: "Сыйлықтар" }],
 ] as const;
 
@@ -503,6 +505,7 @@ export function Shop() {
           </button>
         ) : null}
 
+        {show("food") ? <FoodShelf balance={bank.balance} brief={section === "main"} onMore={() => pick("food")} onTopup={(short) => refill(short)} /> : null}
         {section === "gifts" && bank ? (
           <GiftDesk
             balance={bank.balance}

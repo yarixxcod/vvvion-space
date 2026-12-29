@@ -1,0 +1,34 @@
+.ph .fs-actor { top: 50%; width: min(60vw, 36vh, 22rem); }
+.ph-head { position: relative; z-index: 3; padding: max(.75rem, env(safe-area-inset-top)) 1rem 0; display: grid; gap: .75rem; width: min(100%, 34rem); margin-inline: auto; }
+.ph-line { display: flex; align-items: center; gap: .75rem; }
+.ph-name { min-width: 0; flex: 1; font-size: 1.5rem; line-height: 1.2; font-weight: 700; text-align: start; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ph-joy { height: .85rem; border-radius: 999px; background: #ffffff24; overflow: hidden; position: relative; }
+.ph-joy i { position: absolute; inset: 0 auto 0 0; border-radius: 999px; background: linear-gradient(90deg, #ff9f7a, #ffd36b 55%, #a8ec9a); background-size: var(--ph-wide, 100vw) 100%; transition: width .6s cubic-bezier(.2,.9,.3,1); }
+/* The notch says where a good day begins. */
+.ph-joy b { position: absolute; top: 0; bottom: 0; width: 2px; background: #0b0c10a8; }
+.ph-hint { font-size: .9rem; opacity: .82; min-height: 1.35rem; }
+.ph-way { display: flex; align-items: center; gap: .5rem; min-height: 2.75rem; padding: 0 1rem; border-radius: 999px; background: #ffffff1f; font-size: .9rem; font-weight: 600; white-space: nowrap; }
+.ph-tray { position: relative; z-index: 3; display: flex; gap: .625rem; overflow-x: auto; padding: .5rem 1rem .25rem; scrollbar-width: none; justify-content: safe center; }
+.ph-tray::-webkit-scrollbar { display: none; }
+.ph-food { position: relative; flex: none; width: 5.25rem; padding: .375rem .25rem .5rem; border-radius: 1.4rem; background: #ffffff1c; text-align: center; font-size: .75rem; touch-action: pan-x; }
+.ph-food img { width: 3.75rem; height: 3.75rem; margin: 0 auto .125rem; pointer-events: none; }
+.ph-food[data-none="true"] img { opacity: .45; }
+.ph-food[data-treat="true"] { background: #fff; color: #14151a; }
+.ph-count { position: absolute; top: .3rem; right: .3rem; min-width: 1.5rem; padding: 0 .35rem; border-radius: 999px; background: #fff; color: #14151a; font-weight: 700; line-height: 1.5rem; }
+.ph-love { position: absolute; top: .45rem; left: .45rem; color: #ff8fa3; }
+.ph-foot { position: relative; z-index: 3; display: flex; gap: .625rem; width: min(100%, 34rem); margin-inline: auto; padding: .625rem 1rem max(1rem, env(safe-area-inset-bottom)); }
+.ph-foot button { flex: 1; min-height: 3.25rem; border-radius: 1.4rem; font-weight: 600; background: #ffffff1f; }
+.ph-foot button:first-child { background: #fff; color: #14151a; }
+.ph-fly { position: fixed; z-index: 130; width: 6rem; height: 6rem; margin: -3rem 0 0 -3rem; pointer-events: none; filter: drop-shadow(0 12px 14px #0006); }
+.ph-crumb { position: fixed; z-index: 129; width: .5rem; height: .5rem; border-radius: 3px; pointer-events: none; }
+.ph-plus { position: absolute; left: 50%; top: 4%; translate: -50% 0; font-size: 1.75rem; font-weight: 800; animation: ph-plus 1.4s ease-out both; pointer-events: none; text-shadow: 0 2px 12px #0008; }
+.ph[data-chew="true"] .fs-move { animation: ph-chew .28s ease-in-out infinite alternate; }
+.ph[data-want="true"] .fs-move { animation: ph-want .5s ease-in-out infinite alternate; }
+.ph-gift { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; padding: 1.25rem; background: #0b0c10b8; animation: ph-in .3s ease-out; }
+.ph-gift > div { width: min(100%, 23rem); padding: 1.75rem 1.5rem 1.25rem; border-radius: 2rem; background: #fff; color: #14151a; text-align: center; animation: ph-rise .55s cubic-bezier(.2,1.4,.4,1); }
+@keyframes ph-chew { from { transform: scale(1.03, .96); } to { transform: scale(.985, 1.025); } }
+@keyframes ph-want { from { transform: scale(1, 1); } to { transform: translateY(-4%) scale(.97, 1.05); } }
+@keyframes ph-plus { 0% { opacity: 0; transform: translateY(1.5rem) scale(.6); } 25% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(-3.5rem); } }
+@keyframes ph-in { from { opacity: 0; } }
+@keyframes ph-rise { from { transform: translateY(2.5rem) scale(.88); opacity: 0; } }
+@media (max-height: 34rem) { .ph .fs-actor { width: 34vh; } .ph-foot { display: none; } }

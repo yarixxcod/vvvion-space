@@ -27,9 +27,12 @@ export function useAiSettingsSync(userId: string | null, ready: boolean, face: F
       setLoaded(true);
     }, () => undefined);
     pull();
+    // The home of the pet saves the face itself and only tells about it.
+    const worn = (event: Event) => { const next = (event as CustomEvent<unknown>).detail; if (typeof next === "string" && isFaceVariant(next)) { if (known.current) known.current = { ...known.current, face: next }; put.current({ face: next }); } };
+    window.addEventListener("vv-face", worn);
     const back = () => { if (document.visibilityState === "visible") pull(); };
     document.addEventListener("visibilitychange", back);
-    return () => { live = false; document.removeEventListener("visibilitychange", back); };
+    return () => { live = false; document.removeEventListener("visibilitychange", back); window.removeEventListener("vv-face", worn); };
   }, [ready, userId, usual]);
   useEffect(() => {
     const before = known.current;

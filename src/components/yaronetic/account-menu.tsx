@@ -12,7 +12,7 @@ import { openAccountPanel, type AccountPanel } from "@/lib/account-panel";
 import { pushBackLayer } from "@/lib/app-back";
 import { ServiceStatus } from "@/components/yaronetic/service-status";
 import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
-import { ChevronRight, Globe2, Headphones, SlidersHorizontal, Check, Copy, Eye, EyeOff, Info, LogOut, Send, UserRound, X, type LucideIcon } from "lucide-react";
+import { Heart, ChevronRight, Globe2, Headphones, SlidersHorizontal, Check, Copy, Eye, EyeOff, Info, LogOut, Send, UserRound, X, type LucideIcon } from "lucide-react";
 import { BackButton } from "@/components/yaronetic/back-button";
 import { toast } from "sonner";
 import { authClient, rememberBearer, signOut } from "@/lib/auth/client";
@@ -20,6 +20,7 @@ import { hasGateSessionMarker } from "@/lib/auth/gate-session-marker";
 import { useCurrentUser } from "@/lib/auth/use-current-user";
 import { clearAvatar, saveAvatar } from "@/lib/social/profile";
 import { editable, editPhoto } from "@/lib/photo/edit";
+import { openPet } from "@/lib/pet/open";
 import { PersonFace, refreshFaceMarks } from "@/components/yaronetic/person-face";
 import { PageLoader } from "@/components/yaronetic/page-loader";
 import { MailAccount } from "@/components/yaronetic/mail-account";
@@ -241,6 +242,9 @@ function AccountSettings({ label, image, userId, appearance, signingOut, showSig
             </div>
             <div className="border-t border-line"><SettingsTile icon={UserRound} onClick={onProfile}>
               {tx({ ru: "Редактировать профиль и аккаунт", en: "Edit profile and account", kk: "Профиль мен аккаунтты өңдеу" })}
+            </SettingsTile></div>
+            <div className="border-t border-line"><SettingsTile icon={Heart} onClick={() => { onClose(); openPet(); }}>
+              {tx({ ru: "Мой вион", en: "My vion", kk: "Менің вионым" })}
             </SettingsTile></div>
           </section> : null}
           <section className="vv-account-settings-group overflow-hidden">

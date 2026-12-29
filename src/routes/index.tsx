@@ -21,7 +21,7 @@ function cleanId(value: unknown) {
   return id;
 }
 
-const SHOP_SECTIONS = new Set(["main", "subs", "ai", "storage", "look", "gifts"]);
+const SHOP_SECTIONS = new Set(["main", "subs", "ai", "storage", "look", "gifts", "food"]);
 
 function topupId(value: unknown) {
   if (typeof value !== "string") return undefined;

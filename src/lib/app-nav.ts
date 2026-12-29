@@ -10,6 +10,7 @@ export type AppSearch = {
   svc?: ServiceView;
   event?: string;
   desktop?: "account";
+  s?: string;
 };
 
 const ID = /^[A-Za-z0-9_-]{8,80}$/;
@@ -74,6 +75,7 @@ export function destinationFor(input: string): { to: "/"; search: AppSearch } | 
     if (params.get("desktop") === "account") search.desktop = "account";
     const place = params.get("place") || "";
     if (isTab(place)) search.place = place;
+    if (place === "shop" && params.get("s") === "food") search.s = "food";
     const story = place === "chat" && storyLinkId(params.get("story"));
     if (story) search.story = story;
     return { to: "/", search };

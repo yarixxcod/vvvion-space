@@ -47,7 +47,7 @@ export function FaceStage({ face, chosen, onChoose, onClose }: { face: FaceVaria
   ];
   return createPortal(
     <div ref={stage} className="fs" data-mood={mood} role="dialog" aria-modal="true" aria-label={name} style={{ "--fs-light": light, "--fs-shade": shade, pointerEvents: "auto" } as CSSProperties}>
-      <div className="fs-top"><span className="text-sm opacity-70">{tx({ ru: "Потяните, чтобы повернуть. Нажмите, чтобы обрадовать.", en: "Drag to turn. Tap to cheer up.", kk: "Бұру үшін сүйреңіз. Қуанту үшін басыңыз." })}</span>
+      <div className="fs-top"><span />
         <button type="button" autoFocus className="press fs-round" aria-label={tx({ ru: "Закрыть", en: "Close", kk: "Жабу" })} onClick={onClose}><X className="size-5" /></button></div>
       <div className="fs-room" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
         <div className="fs-floor" />

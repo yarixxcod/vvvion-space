@@ -3,7 +3,7 @@ import { openAccountPanel } from "@/lib/account-panel";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "@tanstack/react-router";
-import { Shield } from "lucide-react";
+import { Heart, Shield } from "lucide-react";
 import { BackButton } from "@/components/yaronetic/back-button";
 import { CatalogArt } from "@/components/yaronetic/catalog-art";
 import { PersonFace } from "@/components/yaronetic/person-face";
@@ -92,6 +92,7 @@ function PersonSheet({ userId, onClose }: { userId: string; onClose: () => void 
               <div className="mt-2 flex flex-wrap justify-center gap-1.5">
                 {person.admin ? <span className="rounded-full border border-line bg-subtle px-2.5 py-1 text-xs">{tx({ ru: "Администратор", en: "Administrator", kk: "Әкімші" })}</span> : null}
                 {person.premium ? <span className="rounded-full border border-line bg-subtle px-2.5 py-1 text-xs">Premium</span> : null}
+                {person.care >= 7 ? <span className="inline-flex items-center gap-1 rounded-full border border-line bg-subtle px-2.5 py-1 text-xs"><Heart size={12} fill="currentColor" className="text-accent" aria-hidden="true" />{person.care >= 30 ? tx({ ru: "Лучший друг виона", en: "Vion's best friend", kk: "Вионның ең жақсы досы" }) : tx({ ru: "Заботливый друг", en: "Caring friend", kk: "Қамқор дос" })}</span> : null}
               </div>
               {place || born ? (
                 <p className="mt-3 text-sm text-muted">

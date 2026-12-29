@@ -241,7 +241,7 @@ export function TopupSheet({
   if (!open || !node) return null;
   const statusText = phase === "paid" ? "Готово" : phase === "expired" ? "Счёт закрыт" : phase === "invoice" ? "Ждём оплату" : note;
   return createPortal(
-    <div className="vv-sheet-scrim fixed inset-0 z-[80] flex items-end sm:items-center sm:justify-center" onClick={onClose}>
+    <div className="vv-sheet-scrim fixed inset-0 z-[235] flex items-end sm:items-center sm:justify-center" onClick={onClose}>
       <div
         role="dialog"
         aria-modal="true"

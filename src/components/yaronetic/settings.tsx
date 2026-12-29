@@ -9,6 +9,7 @@ import * as AlertDialog from "@radix-ui/react-alert-dialog";
 import * as Dialog from "@radix-ui/react-dialog";
 import { AudioLines, Bot, Check, ChevronDown, Maximize2, MessageCircleQuestion, Plug, Smile, Sparkles, X } from "lucide-react";
 import { pushBackLayer } from "@/lib/app-back";
+import { openPet } from "@/lib/pet/open";
 import { FaceStage } from "@/components/yaronetic/face-stage";
 import { FACE_VARIANTS, ModelFace, type FaceVariant } from "@/components/yaronetic/model-face";
 import { SEARCH_ENGINES, type SearchEngine } from "@/lib/ai/search-engine";
@@ -117,6 +118,10 @@ export function SettingsDialog({
                 <span className="min-w-0 flex-1"><span className="block font-medium">{tx({ ru: "Открыть на весь экран", en: "Open full screen", kk: "Толық экранда ашу" })}</span><span className="block text-xs text-muted">{tx({ ru: "Объёмный вид, движения и эмоции", en: "Depth, motion and emotions", kk: "Көлем, қозғалыс және эмоциялар" })}</span></span>
                 <Maximize2 className="size-4 text-muted" />
               </button>
+              {nameAccount ? <button type="button" className="press mt-2 flex min-h-14 w-full items-center gap-3 rounded-2xl bg-subtle px-3 text-left text-sm" onClick={() => { onOpenChange(false); openPet(); }}>
+                <img src="/food/cookie.webp" alt="" width={36} height={36} className="size-9" />
+                <span className="min-w-0 flex-1"><span className="block font-medium">{tx({ ru: "Покормить", en: "Feed it", kk: "Тамақтандыру" })}</span><span className="block text-xs text-muted">{tx({ ru: "Это ваш вион: за заботу он приносит награды", en: "It is your vion: care for it and it brings rewards", kk: "Бұл сіздің вионыңыз: қамқорлық үшін сыйлық әкеледі" })}</span></span>
+              </button> : null}
               {stage ? <FaceStage face={face} chosen={face} onChoose={onFace} onClose={() => setStage(false)} /> : null}
               <Fold title={activePersona ? tx({ ru: "Текст персонажа", en: "Character text", kk: "Кейіпкер мәтіні" }) : tx({ ru: "Указания для ИИ", en: "Instructions for the AI", kk: "ЖИ-ге нұсқаулар" })}>
             <label className="mt-3 block">

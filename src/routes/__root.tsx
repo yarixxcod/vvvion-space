@@ -7,6 +7,7 @@ import { AppBridgeHost } from "@/components/yaronetic/app-bridge-host";
 import { CallLayer } from "@/components/yaronetic/call-layer";
 import { PhotoEditorHost } from "@/components/yaronetic/photo-editor-host";
 import { AccountPanelHost } from "@/components/yaronetic/account-menu";
+import { PetHost } from "@/components/yaronetic/pet-host";
 import { PersonCardHost } from "@/components/yaronetic/person-card";
 import { ToastStack } from "@/components/yaronetic/toast-stack";
 import { MusicDockHost } from "@/components/yaronetic/music-dock-host";
@@ -85,6 +86,7 @@ function DocumentShell({ regional, regionPreference, yandexMetrica }: { regional
         <AuthProvider>
           <AppBridgeHost />
           <PersonCardHost />
+          <PetHost />
           <AccountPanelHost />
           <CallLayer />
           <PhotoEditorHost />
