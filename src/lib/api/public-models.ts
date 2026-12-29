@@ -1,4 +1,5 @@
-export type PublicModel = { id: string; displayName: string; type: "chat" | "image" };
+export type PublicModel = { id: string; displayName: string; type: PublicKind };
+export type PublicKind = "chat" | "image" | "video" | "audio";
 
 export const PUBLIC_MODELS_URL = "https://api.vvvion.space/v1/models";
 
@@ -13,7 +14,7 @@ export function parsePublicModels(body: unknown): PublicModel[] {
     if (typeof item.id !== "string" || !item.id.trim()) continue;
     const id = item.id.trim();
     const displayName = typeof item.display_name === "string" && item.display_name.trim() ? item.display_name.trim() : id;
-    models.push({ id, displayName, type: item.type === "image" ? "image" : "chat" });
+    models.push({ id, displayName, type: item.type === "image" || item.type === "video" || item.type === "audio" ? item.type : "chat" });
   }
   return models;
 }

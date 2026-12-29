@@ -1,7 +1,7 @@
 export type CatalogCard = {
   id: string;
   displayName: string;
-  type: "chat" | "image";
+  type: "chat" | "image" | "video" | "audio";
 };
 
 export const MODELS_PAGE_SIZE = 12;
@@ -22,7 +22,7 @@ export function parseModelsQuery(search: URLSearchParams): {
   limit: number | null;
   after: string;
   page: number;
-  type: "all" | "chat" | "image";
+  type: "all" | CatalogCard["type"];
 } {
   const rawLimit = search.get("limit");
   let limit: number | null = null;
@@ -37,7 +37,7 @@ export function parseModelsQuery(search: URLSearchParams): {
     limit,
     after: (search.get("after") || search.get("after_id") || "").trim().slice(0, 80),
     page,
-    type: kind === "chat" || kind === "image" ? kind : "all",
+    type: kind === "chat" || kind === "image" || kind === "video" || kind === "audio" ? kind : "all",
   };
 }
 
@@ -55,7 +55,7 @@ export function sliceByCursor<T extends { id: string }>(
   return { data: models.slice(start, start + limit), hasMore: start + limit < models.length };
 }
 
-export function catalogWindow(models: CatalogCard[], page: number, type: "all" | "chat" | "image", size = MODELS_PAGE_SIZE) {
+export function catalogWindow(models: CatalogCard[], page: number, type: "all" | CatalogCard["type"], size = MODELS_PAGE_SIZE) {
   const filtered = type === "all" ? models : models.filter((model) => model.type === type);
   const pages = Math.max(1, Math.ceil(filtered.length / size));
   const current = Math.min(pages, Math.max(1, page));
@@ -140,7 +140,8 @@ export function renderModelsShell(): string {
       var pager = document.getElementById("pager");
       var params = new URLSearchParams(location.search);
       var page = Math.max(1, parseInt(params.get("page") || "1", 10) || 1);
-      var kind = params.get("type") === "chat" || params.get("type") === "image" ? params.get("type") : "all";
+      var KINDS = { chat: ["Чат", "чат"], image: ["Картинки", "картинка"], video: ["Видео", "видео"], audio: ["Голос", "голос"] };
+      var kind = Object.prototype.hasOwnProperty.call(KINDS, params.get("type")) ? params.get("type") : "all";
       function link(type, nextPage) {
         var query = new URLSearchParams();
         if (type !== "all") query.set("type", type);
@@ -153,9 +154,10 @@ export function renderModelsShell(): string {
         var pages = Math.max(1, Math.ceil(filtered.length / PAGE) || 1);
         var current = Math.min(pages, page);
         var slice = filtered.slice((current - 1) * PAGE, current * PAGE);
-        var chats = models.filter(function (model) { return model.type === "chat"; }).length;
         filters.textContent = "";
-        [["all", "Все", models.length], ["chat", "Чат", chats], ["image", "Картинки", models.length - chats]].forEach(function (item) {
+        [["all", "Все", models.length]].concat(Object.keys(KINDS).map(function (type) {
+          return [type, KINDS[type][0], models.filter(function (model) { return model.type === type; }).length];
+        }).filter(function (item) { return item[2] > 0; })).forEach(function (item) {
           var anchor = document.createElement("a");
           anchor.className = item[0] === kind ? "chip on" : "chip";
           anchor.href = link(item[0], 1);
@@ -173,12 +175,12 @@ export function renderModelsShell(): string {
           root.append(empty);
           return;
         }
-        ["chat", "image"].forEach(function (type) {
+        Object.keys(KINDS).forEach(function (type) {
           var rows = slice.filter(function (model) { return model.type === type; });
           if (!rows.length) return;
           var section = document.createElement("section");
           var heading = document.createElement("h2");
-          heading.textContent = type === "chat" ? "Чат" : "Картинки";
+          heading.textContent = KINDS[type][0];
           var grid = document.createElement("div");
           grid.className = "grid";
           rows.forEach(function (model) {
@@ -188,7 +190,7 @@ export function renderModelsShell(): string {
             top.className = "card-top";
             var badge = document.createElement("span");
             badge.className = "kind";
-            badge.textContent = type === "chat" ? "чат" : "картинка";
+            badge.textContent = KINDS[type][1];
             var button = document.createElement("button");
             button.type = "button";
             button.className = "copy";
@@ -252,7 +254,7 @@ export function renderModelsShell(): string {
               var id = row && typeof row.id === "string" ? row.id.trim() : "";
               if (!id) return null;
               var name = row.display_name && String(row.display_name).trim() ? String(row.display_name).trim() : id;
-              return { id: id, name: name, type: row.type === "image" ? "image" : "chat" };
+              return { id: id, name: name, type: Object.prototype.hasOwnProperty.call(KINDS, row.type) ? row.type : "chat" };
             }).filter(Boolean));
           })
           .catch(function () { attempt(index + 1); });

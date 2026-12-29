@@ -29,6 +29,21 @@ export function usedBytes(usage: VpnUsage): number | null {
   return usage.upload + usage.download;
 }
 
+/** The servers and the apps count the same bytes, each in its own way. They are never added: the side that has seen more is the answer. */
+export function joinUsage(server: VpnUsage, app: VpnUsage): VpnUsage {
+  if (!usageKnown(server)) return usageKnown(app) ? app : null;
+  if (!usageKnown(app)) return server;
+  return server.upload + server.download >= app.upload + app.download ? server : app;
+}
+
+const STEP = 100 * 1024 ** 3;
+/** The next total of one installation. A smaller number is a repeated or late report and changes nothing; a leap no phone can make is cut. */
+export function appStep(before: number, now: number): { total: number; delta: number } {
+  if (!Number.isSafeInteger(now) || now <= before) return { total: before, delta: 0 };
+  const delta = Math.min(now - before, STEP);
+  return { total: before + delta, delta };
+}
+
 /** Subscription header. Unknown usage is omitted — never reported as zero. */
 export function subscriptionInfo(usage: VpnUsage, quota: number, expireSec: number): string {
   const expire = Number.isFinite(expireSec) ? Math.max(0, Math.floor(expireSec)) : 0;

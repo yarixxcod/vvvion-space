@@ -31,7 +31,7 @@ function dialectOf(request: Request): ApiDialect {
   return new URL(request.url).pathname.includes("/v1/messages") ? "anthropic" : "openai";
 }
 
-export async function guardRequest(request: Request, kind: "chat" | "image" | "models" | "count"): Promise<GuardOk | { ok: false; response: Response }> {
+export async function guardRequest(request: Request, kind: "chat" | "image" | "models" | "count" | "video" | "audio"): Promise<GuardOk | { ok: false; response: Response }> {
   const requestId = crypto.randomUUID();
   const dialect = dialectOf(request);
   const settings = await readApiSettings();

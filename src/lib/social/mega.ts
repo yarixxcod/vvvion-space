@@ -370,6 +370,8 @@ function folderOf(input: unknown): string | null {
   return raw;
 }
 
+export async function readMegaOffer(userId: string): Promise<{ active: boolean; until: string | null }> { const { active, until } = await offerOf(userId); return { active, until }; }
+
 export const getMegaOffer = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .handler(async ({ context }): Promise<MegaOffer> => {

@@ -173,7 +173,7 @@ try {
   assert.equal(await anna.page.getByRole("tab", { name: "Админ", exact: true }).count(), 0, "the admin panel is not among the sections");
   await look("wallet", "/c/bank?lang=ru", 390, 844);
   await anna.page.getByRole("button", { name: "Ещё", exact: true }).last().click();
-  await anna.page.getByRole("link", { name: "Studio", exact: true }).last().waitFor();
+  await anna.page.getByRole("link", { name: "Video Studio", exact: true }).last().waitFor();
   await anna.page.waitForTimeout(400);
   await anna.page.screenshot({ path: "/tmp/shots/menu-phone.png" });
   await look("games", "/c/play?lang=ru", 390, 844);

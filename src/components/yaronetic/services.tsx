@@ -1,11 +1,11 @@
 import { FriendlyErrorText } from "@/components/yaronetic/section-unavailable";
 import { lazy, Suspense, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { useNavigate } from "@tanstack/react-router";
-import { ArrowUpRight, ChevronLeft, ExternalLink, Plus, RefreshCw, X } from "lucide-react";
+import { Link, useNavigate } from "@tanstack/react-router";
+import { ArrowUpRight, AudioLines, ChevronLeft, Clapperboard, ExternalLink, FolderKanban, Plus, RefreshCw, X } from "lucide-react";
 import { toast } from "sonner";
 import { forgetCity, loadWeather, watchCity } from "@/lib/weather/service";
 import { setWidgetCity } from "@/lib/app-bridge";
-import { weatherKind, type WeatherCard, type WeatherKind } from "@/lib/weather/parse";
+import { weatherKind, type WeatherCard, type WeatherHour, type WeatherKind } from "@/lib/weather/parse";
 import { PageLoader } from "@/components/yaronetic/page-loader";
 import { loadNews } from "@/lib/news/service";
 import { NEWS_COUNTRIES, type NewsCode, type NewsItem } from "@/lib/news/parse";
@@ -16,7 +16,8 @@ import { getApiEntry } from "@/lib/api/desk";
 import { SpeedTest } from "@/components/yaronetic/speed-test";
 import { Grabber } from "@/components/yaronetic/grabber";
 import { CalendarDesk } from "@/components/yaronetic/calendar";
-import { useTx } from "@/lib/lang";
+import { useLang, useTx } from "@/lib/lang";
+import "./connect.css";
 import { loadError } from "@/lib/load-error";
 import { type ServiceView } from "@/lib/service-view";
 import { SERVICES } from "@/lib/services-list";
@@ -45,6 +46,7 @@ export function Services({
   onNested?: (nested: boolean) => void;
 }) {
   const tx = useTx();
+  const lang = useLang();
   const navigate = useNavigate();
   const [view, setView] = useState<ServiceView | null>(initial);
   const [apiOn, setApiOn] = useState(false);
@@ -102,9 +104,14 @@ export function Services({
   if (view === "api") return <ApiService onBack={back} />;
   if (view === "bench") return <Suspense fallback={<PageLoader />}><BenchService onBack={back} /></Suspense>;
   if (view === "calendar") return <CalendarDesk eventId={eventId} onBack={back} />;
-  const tiles = SERVICES.filter((row) => row.id !== "api" || apiOn);
+  const tiles = SERVICES.filter((row) => row.id !== "voice" && (row.id !== "api" || apiOn));
   return (
     <div className="h-full overflow-y-auto px-4 py-4" data-services-grid>
+      <nav className="sv-makers" aria-label={tx({ ru: "Главные инструменты", en: "Main tools", kk: "Негізгі құралдар" })}>
+        <Link to="/projects" search={lang === "ru" ? {} : { lang }} className="press" data-hue="violet"><FolderKanban aria-hidden="true" /><b>{tx({ ru: "Проекты", en: "Projects", kk: "Жобалар" })}</b><span>{tx({ ru: "Сайты и документы", en: "Sites and documents", kk: "Сайттар мен құжаттар" })}</span></Link>
+        <Link to="/studio" search={lang === "ru" ? {} : { lang }} className="press" data-hue="rose"><Clapperboard aria-hidden="true" /><b>Video Studio</b><span>{tx({ ru: "Видео и раскадровки", en: "Videos and storyboards", kk: "Видео мен сториборд" })}</span></Link>
+        <button type="button" className="press" data-hue="green" onClick={() => open("voice")}><AudioLines aria-hidden="true" /><b>Voice Studio</b><span>{tx({ ru: "Озвучка и свой голос", en: "Speech and your voice", kk: "Дыбыстау және өз дауысыңыз" })}</span></button>
+      </nav>
       <div className="mb-4 flex items-end justify-between gap-3">
         <div>
           <h3 className="font-serif text-2xl tracking-tight">
@@ -439,6 +446,7 @@ function CityCard({ card, onRemove }: { card: WeatherCard; onRemove: () => void 
                   <p className="text-xs text-faint">{hour.label}</p>
                   <MiniArt kind={weatherKind(hour.code)} />
                   <p className="text-sm tabular-nums">{hour.temp}°</p>
+                  {hour.rain ? <p className="text-[11px] tabular-nums text-accent">{hour.rain}%</p> : null}
                 </div>
               ))}
             </div>
@@ -455,10 +463,12 @@ function CityCard({ card, onRemove }: { card: WeatherCard; onRemove: () => void 
                   <p className="text-xs tabular-nums text-muted">
                     {day.max}° / {day.min}°
                   </p>
+                  {day.hours?.length ? <DayRain hours={day.hours} /> : null}
                 </div>
               ))}
             </div>
           ) : null}
+          <SkyMore card={card} />
           <div className="mt-3 rounded-2xl bg-subtle px-3 py-3">
             <p className="text-xs tracking-wide text-accent">
               {tx({ ru: "Что надеть", en: "What to wear", kk: "Не кию керек" })}
@@ -468,6 +478,36 @@ function CityCard({ card, onRemove }: { card: WeatherCard; onRemove: () => void 
         </>
       )}
     </article>
+  );
+}
+
+/** The biggest chance of rain or snow of the day. */
+function DayRain({ hours }: { hours: WeatherHour[] }) {
+  const most = Math.max(0, ...hours.map((hour) => hour.rain ?? 0));
+  return most ? <p className="text-[11px] tabular-nums text-accent">{most}%</p> : null;
+}
+function SkyMore({ card }: { card: WeatherCard }) {
+  const tx = useTx();
+  const more = card.more ?? {}, today = card.days[0];
+  const sides = [
+    { ru: "северный", en: "north", kk: "солтүстік" }, { ru: "северо-восточный", en: "north-east", kk: "солтүстік-шығыс" }, { ru: "восточный", en: "east", kk: "шығыс" }, { ru: "юго-восточный", en: "south-east", kk: "оңтүстік-шығыс" },
+    { ru: "южный", en: "south", kk: "оңтүстік" }, { ru: "юго-западный", en: "south-west", kk: "оңтүстік-батыс" }, { ru: "западный", en: "west", kk: "батыс" }, { ru: "северо-западный", en: "north-west", kk: "солтүстік-батыс" },
+  ];
+  const rows: [string, string][] = [];
+  if (today?.sunrise && today.sunset) rows.push([tx({ ru: "Восход и закат", en: "Sunrise and sunset", kk: "Күннің шығуы мен батуы" }), `${today.sunrise} – ${today.sunset}`]);
+  if (more.windFrom !== undefined && card.wind > 0) rows.push([tx({ ru: "Ветер", en: "Wind", kk: "Жел" }), tx(sides[Math.round(more.windFrom / 45) % 8]) + (more.gust && more.gust > card.wind ? tx({ ru: `, порывы ${more.gust} км/ч`, en: `, gusts ${more.gust} km/h`, kk: `, екпіні ${more.gust} км/сағ` }) : "")]);
+  if (more.pressure !== undefined) rows.push([tx({ ru: "Давление", en: "Pressure", kk: "Қысым" }), tx({ ru: `${Math.round(more.pressure * 0.750062)} мм рт. ст.`, en: `${more.pressure} hPa`, kk: `${Math.round(more.pressure * 0.750062)} мм сын. бағ.` })]);
+  if (more.visibility !== undefined) rows.push([tx({ ru: "Видимость", en: "Visibility", kk: "Көріну" }), tx({ ru: `${more.visibility} км`, en: `${more.visibility} km`, kk: `${more.visibility} км` })]);
+  const uv = today?.uv ?? more.uv;
+  if (uv !== undefined) rows.push([tx({ ru: "Солнце, UV", en: "Sun, UV", kk: "Күн, UV" }), `${uv} · ${uv <= 2 ? tx({ ru: "слабое", en: "low", kk: "әлсіз" }) : uv <= 5 ? tx({ ru: "среднее", en: "moderate", kk: "орташа" }) : uv <= 7 ? tx({ ru: "сильное", en: "high", kk: "күшті" }) : tx({ ru: "опасное", en: "very high", kk: "қауіпті" })}`]);
+  if (more.cloud !== undefined) rows.push([tx({ ru: "Облачность", en: "Clouds", kk: "Бұлттылық" }), `${more.cloud}%`]);
+  if (!rows.length) return null;
+  return (
+    <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3 rounded-2xl border border-line px-3 py-3 sm:grid-cols-3">
+      {rows.map(([name, value]) => (
+        <div key={name} className="min-w-0"><dt className="text-xs text-faint">{name}</dt><dd className="mt-0.5 text-sm">{value}</dd></div>
+      ))}
+    </dl>
   );
 }
 

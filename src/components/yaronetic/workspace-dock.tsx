@@ -9,7 +9,7 @@ import "./workspace-dock.css";
 const TABS = [
   { id: "chat", to: "/", icon: MessagesSquare, label: { ru: "Чат", en: "Chat", kk: "Чат" } },
   { id: "projects", to: "/projects", icon: FolderKanban, label: { ru: "Проекты", en: "Projects", kk: "Жобалар" } },
-  { id: "studio", to: "/studio", icon: Clapperboard, label: { ru: "Studio", en: "Studio", kk: "Studio" } },
+  { id: "studio", to: "/studio", icon: Clapperboard, label: { ru: "Video Studio", en: "Video Studio", kk: "Video Studio" } },
   { id: "disk", to: "/disk", icon: HardDrive, label: { ru: "Хранилище", en: "Storage", kk: "Қойма" } },
 ] as const;
 export type WorkspaceTab = (typeof TABS)[number]["id"];

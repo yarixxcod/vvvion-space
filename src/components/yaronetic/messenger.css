@@ -296,3 +296,18 @@ html.vv-reduce-motion .ms-ghost i { animation: none; }
 .ms-file .ms-thing > span { min-inline-size: 0; }
 .ms-sound > div { flex: 1; min-inline-size: 0; }
 .ms-sound small { display: block; margin: .15rem .25rem 0; font-size: .75rem; color: var(--muted); }
+
+/* The list in two cards: the helpers and the recent chats; the invitation closes it. */
+.ms-part { display: flex; align-items: center; gap: .4rem; padding: .9rem .35rem .45rem; font-size: .8125rem; font-weight: 600; color: var(--muted); }
+.ms-part svg { inline-size: .9rem; block-size: .9rem; }
+.ms-list .ms-card { gap: 0; overflow: hidden; border: 1px solid var(--ms-hair); border-radius: 1.4rem; background: var(--elev); }
+.ms-card > li + li { position: relative; }
+.ms-card > li + li::before { content: ""; position: absolute; inset-block-start: 0; inset-inline: 3.9rem 0; block-size: 1px; background: var(--ms-hair); }
+.ms-card .ms-row { border-radius: 0; border-color: transparent; }
+.ms-card > li:only-child:empty, .ms-card:empty { display: none; }
+.ms-tag { padding: .05rem .45rem; border-radius: 1rem; font-size: .6875rem; font-weight: 600; background: color-mix(in oklab, var(--accent) 22%, transparent); color: color-mix(in oklab, var(--accent) 80%, var(--fg)); }
+.ms-invite { display: grid; justify-items: center; gap: .3rem; margin-block-start: 1rem; padding: 1.2rem 1rem; border: 1px dashed color-mix(in oklab, var(--accent) 38%, var(--line)); border-radius: 1.4rem; background: color-mix(in oklab, var(--accent) 7%, var(--elev)); text-align: center; }
+.ms-invite > svg { inline-size: 1.6rem; block-size: 1.6rem; color: var(--accent); }
+.ms-invite p { font-size: .875rem; line-height: 1.35; color: var(--muted); }
+.ms-invite > button { display: inline-flex; min-block-size: 2.75rem; align-items: center; gap: .5rem; margin-block-start: .5rem; padding-inline: 1.2rem; border-radius: 2rem; font-size: .9375rem; font-weight: 600; background: var(--accent); color: var(--accent-fg); }
+.ms-invite > button svg { inline-size: 1.05rem; block-size: 1.05rem; }

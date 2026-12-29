@@ -9,6 +9,7 @@ import { CryptoDesk } from "@/components/yaronetic/crypto-desk";
 import { TopupSheet } from "@/components/yaronetic/topup-sheet";
 import { BankCoin } from "@/components/yaronetic/bank-coin";
 import { VubleIcon } from "@/components/yaronetic/vuble-coin";
+import { PromoEntry } from "@/components/yaronetic/promo-entry";
 import "./bank.css";
 import { fmtRubApprox } from "@/lib/pay/format";
 import { txNow, useTx } from "@/lib/lang";
@@ -125,7 +126,6 @@ export function Bank() {
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
   const [desk, setDesk] = useState<"pay" | "loan" | null>(null);
-  const [origin, setOrigin] = useState("");
   const [topupOpen, setTopupOpen] = useState(false);
   const [history, setHistory] = useState<{ id: string; status: string; rub: number; vubliTotal: number; createdAt: string }[]>([]);
 
@@ -135,10 +135,6 @@ export function Bank() {
     setError(null);
     return row;
   }
-
-  useEffect(() => {
-    setOrigin(window.location.origin);
-  }, []);
 
   useEffect(() => {
     let dead = false;
@@ -310,16 +306,6 @@ export function Bank() {
     } finally {
       lock.current = false;
       setBusy(false);
-    }
-  }
-
-  async function copyLink() {
-    if (!bank || !origin) return;
-    try {
-      await navigator.clipboard.writeText(`${origin}/r/${bank.referralCode}`);
-      toast(tx({ ru: "Ссылка скопирована", en: "Link copied", kk: "Сілтеме көшірілді" }));
-    } catch {
-      toast.error(tx({ ru: "Не удалось скопировать", en: "Could not copy", kk: "Көшіру мүмкін болмады" }));
     }
   }
 
@@ -598,34 +584,12 @@ export function Bank() {
 
       <CryptoDesk onTopup={() => setTopupOpen(true)} />
 
-      <section className="vv-bank-panel">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <h3 className="text-sm font-medium">{tx({ ru: "Приглашения", en: "Invitations", kk: "Шақырулар" })}</h3>
-            <p className="mt-1 text-[13px] text-muted">{tx({ ru: "300 вублей вам за каждого нового участника по ссылке, до трёх наград в сутки.", en: "300 Vubli for every new member who signs up with your link, up to three rewards a day.", kk: "Сілтемеңізбен тіркелген әр жаңа қатысушы үшін 300 вубль, тәулігіне үш сыйақыға дейін." })}</p>
-          </div>
-          <button type="button" className="press inline-flex h-10 shrink-0 items-center gap-2 rounded-xl border border-line px-3 text-sm" onClick={() => void copyLink()}>
-            <Link2 className="size-3.5" />
-            {tx({ ru: "Ссылка", en: "Link", kk: "Сілтеме" })}
-          </button>
-        </div>
-        {origin && bank.referralCode ? (
-          <p className="mt-2 truncate rounded-xl bg-elev px-3 py-2 text-xs text-muted">{`${origin}/r/${bank.referralCode}`}</p>
-        ) : null}
-        {bank.invited.length === 0 ? (
-          <p className="mt-2 text-xs text-faint">{tx({ ru: "Пока никого. Новый человек должен зайти по ссылке и создать аккаунт.", en: "No referrals yet. A new member must follow your link and create an account.", kk: "Әзірге ешкім жоқ. Жаңа қатысушы сілтемеңізге өтіп, аккаунт ашуы керек." })}</p>
-        ) : (
-          <ul className="mt-2">
-            {bank.invited.map((person) => (
-              <li key={person.id} className="flex items-center gap-2 border-t border-line py-2 first:border-t-0">
-                <PersonFace name={person.name} image={person.image} size={28} userId={person.id} />
-                <span className="min-w-0 flex-1 truncate text-sm">{person.name}</span>
-                <span className="shrink-0 text-xs text-faint">{when(person.createdAt, locale)}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+      <PromoEntry />
+
+      <button type="button" className="press vv-bank-panel flex w-full items-center gap-3 text-left" onClick={() => void navigate({ to: "/", search: (prev) => ({ ...prev, place: "chat" }) })}>
+        <Link2 className="size-5 shrink-0 text-accent" aria-hidden="true" />
+        <span className="min-w-0 flex-1"><span className="block text-sm font-medium">{tx({ ru: "Пригласить друзей", en: "Invite friends", kk: "Достарды шақыру" })}</span><span className="block text-xs text-muted">{tx({ ru: `Ваш код ${bank.referralCode}, ссылка и список теперь в Чатах`, en: `Your code ${bank.referralCode}, the link and the list are now in Chats`, kk: `Кодыңыз ${bank.referralCode}, сілтеме мен тізім енді Чаттарда` })}</span></span>
+      </button>
 
       <section className="vv-bank-panel">
         <div className="flex items-center justify-between gap-2 px-1">

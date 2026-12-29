@@ -1,0 +1,32 @@
+.vc-hero { display: grid; justify-items: center; padding: 1.75rem 1.1rem 1.25rem; border: 1px solid color-mix(in oklab, var(--vc-tone, var(--line)) 32%, var(--line)); border-radius: 1.9rem; background: linear-gradient(color-mix(in oklab, var(--vc-tone, transparent) 15%, var(--elev)), var(--elev) 70%); text-align: center; }
+.vc-hero[data-state="on"] { --vc-tone: #6fbf97; }
+.vc-hero[data-state="stop"] { --vc-tone: var(--danger); }
+.vc-ring { position: relative; inline-size: 9.5rem; block-size: 9.5rem; }
+.vc-ring svg { inline-size: 100%; block-size: 100%; transform: rotate(-90deg); }
+.vc-ring circle { fill: none; stroke: color-mix(in oklab, var(--fg) 9%, transparent); stroke-width: 5; }
+.vc-ring .vc-spent { stroke: var(--accent); stroke-linecap: round; transition: stroke-dasharray .5s ease; }
+.vc-ring .vc-spent[data-near] { stroke: var(--danger); }
+.vc-ring > div { position: absolute; inset: .95rem; display: grid; place-content: center; justify-items: center; border-radius: 50%; background: color-mix(in oklab, var(--vc-tone, var(--accent)) 14%, var(--elev)); }
+.vc-ring b { font-size: 2.6rem; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+.vc-ring span { margin-block-start: .2rem; font-size: .875rem; color: var(--muted); }
+.vc-ring > div > svg { inline-size: 2.8rem; block-size: 2.8rem; transform: none; color: var(--accent); }
+.vc-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; inline-size: 100%; max-inline-size: 34rem; margin-block-start: 1.1rem; }
+.vc-facts > div { display: grid; align-content: start; gap: .15rem; padding: .7rem .5rem; border-radius: 1rem; background: color-mix(in oklab, var(--fg) 5%, transparent); }
+.vc-facts dt { font-size: .75rem; color: var(--muted); }
+.vc-facts dd { font-size: .9375rem; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
+.vc-days { inline-size: 100%; max-inline-size: 34rem; margin-block-start: 1rem; }
+.vc-days figcaption { font-size: .75rem; color: var(--muted); text-align: start; }
+.vc-days ol { display: flex; align-items: flex-end; gap: 2px; block-size: 3.5rem; margin-block-start: .4rem; }
+.vc-days li { display: flex; flex: 1; align-items: flex-end; block-size: 100%; }
+.vc-days i { inline-size: 100%; border-radius: 4px 4px 0 0; background: color-mix(in oklab, var(--accent) 70%, var(--elev)); }
+@media (hover: hover) { .vc-days li:hover i { background: var(--accent); } }
+@media (prefers-reduced-motion: reduce) { .vc-ring .vc-spent { transition: none; } }
+
+/* The three tools that make things stand above the services. */
+.sv-makers { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr)); gap: .75rem; margin-block-end: 1.5rem; }
+.sv-makers > * { --hue: #a78bdb; display: grid; align-content: start; gap: .15rem; min-block-size: 7rem; padding: 1rem; border: 1px solid color-mix(in oklab, var(--hue) 35%, var(--line)); border-radius: 1.4rem; background: radial-gradient(circle at 100% 0, color-mix(in oklab, var(--hue) 26%, transparent), transparent 65%), var(--elev); text-align: start; }
+.sv-makers > [data-hue="rose"] { --hue: #e07f9b; }
+.sv-makers > [data-hue="green"] { --hue: #6fbf97; }
+.sv-makers svg { inline-size: 1.7rem; block-size: 1.7rem; margin-block-end: 1.2rem; color: color-mix(in oklab, var(--hue) 80%, var(--fg)); }
+.sv-makers b { font-size: 1.0625rem; font-weight: 600; }
+.sv-makers span { font-size: .8125rem; color: var(--muted); }

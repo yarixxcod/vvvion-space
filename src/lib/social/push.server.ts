@@ -720,13 +720,18 @@ async function remindVpnTraffic() {
   if (!(quota > 0)) return;
   const rows = await sql<{ user_id: string; used: string | number; anchor: string; quota:string|number }>`
     select p.user_id, case when p.plan_id='base' or coalesce(pl.traffic_bytes,0)<=0 then ${quota}::bigint else pl.traffic_bytes end as quota,
-           coalesce(sum(greatest(c.upload_bytes - c.baseline_upload, 0) + greatest(c.download_bytes - c.baseline_download, 0)), 0)::bigint as used,
+           c.used,
            coalesce(to_char(p.quota_reset_at at time zone 'utc', 'YYYY-MM-DD'), 'open') as anchor
     from vpn_passes p
-    join vpn_counters c on c.user_id = p.user_id
+    join (
+      select user_id, max(bytes)::bigint as used from (
+        select user_id, sum(greatest(upload_bytes - baseline_upload, 0) + greatest(download_bytes - baseline_download, 0)) as bytes from vpn_counters group by user_id
+        union all
+        select user_id, sum(greatest(upload_bytes - baseline_upload, 0) + greatest(download_bytes - baseline_download, 0)) from vpn_app_counters group by user_id
+      ) sides group by user_id
+    ) c on c.user_id = p.user_id
     left join vpn_plans pl on pl.id=p.plan_id
     where p.blocked_at is null and p.until_at > now()
-    group by p.user_id, p.quota_reset_at, p.plan_id, pl.traffic_bytes
   `;
   for (const row of rows) {
     const used = Number(row.used);

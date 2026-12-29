@@ -1,6 +1,7 @@
 import { VubleIcon } from "./vuble-coin";
 import { PageLoader } from "./page-loader";
-import { useEffect, useRef, useState } from "react";
+import "./connect.css";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronLeft, Copy, ShieldCheck, RefreshCw, Smartphone } from "lucide-react";
 import * as AlertDialog from "@radix-ui/react-alert-dialog";
 import { encode } from "uqr";
@@ -49,6 +50,33 @@ function Qr({ value, label }: { value: string; label: string }) {
     </svg>
   );
 }
+/** The traffic that is spent, as a ring: the same sign as on the screen of the app. */
+function Ring({ share, children }: { share: number; children: ReactNode }) {
+  const around = 2 * Math.PI * 52;
+  return (
+    <div className="vc-ring">
+      <svg viewBox="0 0 112 112" aria-hidden="true">
+        <circle cx="56" cy="56" r="52" />
+        {share > 0 ? <circle className="vc-spent" cx="56" cy="56" r="52" strokeDasharray={`${Math.max(4, share * around)} ${around}`} data-near={share > 0.92 || undefined} /> : null}
+      </svg>
+      <div>{children}</div>
+    </div>
+  );
+}
+
+function UsageDays({ days, label, show, locale }: { days: VpnShowcase["usageDays"]; label: string; show: (bytes: number) => string; locale: string }) {
+  const rows = [...days].reverse(), most = Math.max(1, ...rows.map((day) => day.upload + day.download));
+  return (
+    <figure className="vc-days">
+      <figcaption>{label}</figcaption>
+      <ol>{rows.map((day) => {
+        const sum = day.upload + day.download, name = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" }).format(new Date(`${day.day}T12:00:00`));
+        return <li key={day.day} title={`${name}: ${show(sum)}`}><i style={{ blockSize: `${Math.max(3, (100 * sum) / most)}%` }} /><span className="sr-only">{name}: {show(sum)}</span></li>;
+      })}</ol>
+    </figure>
+  );
+}
+
 const button =
   "press inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-line px-3 text-sm disabled:opacity-40";
 export function VpnService({ onBack }: { onBack: () => void }) {
@@ -214,19 +242,15 @@ export function VpnService({ onBack }: { onBack: () => void }) {
           <ChevronLeft className="size-4" />
           {t("Сервисы", "Services", "Сервистер")}
         </button>
-        <header className="mt-3 flex items-center justify-between gap-3">
-          <div>
-            <p className="text-xs tracking-widest text-muted">VVVION SPACE</p>
-            <h2 className="font-serif text-4xl">Connect</h2>
-            <p className="mt-1 text-sm text-muted">
-              {t(
-                "Ваше подключение, устройства и тариф",
-                "Your connection, devices and plan",
-                "Байланысыңыз, құрылғылар мен тариф",
-              )}
-            </p>
-          </div>
-          <ShieldCheck className="size-12 text-accent" />
+        <header className="mt-2">
+          <h2 className="text-3xl font-semibold tracking-tight">Connect</h2>
+          <p className="mt-1 text-sm text-muted">
+            {t(
+              "Здесь подписка, устройства и трафик. Само подключение включается в приложении.",
+              "Your subscription, devices and traffic. The connection itself is switched on in the app.",
+              "Мұнда жазылым, құрылғылар және трафик. Қосылымның өзі қолданбада қосылады.",
+            )}
+          </p>
         </header>
         {!row && !failed ? (
           <PageLoader label={t("Загрузка Connect", "Loading Connect", "Connect жүктелуде")} />
@@ -248,78 +272,41 @@ export function VpnService({ onBack }: { onBack: () => void }) {
         ) : null}
         {row ? (
           <>
-            <section className="mt-5 rounded-3xl border border-line bg-elev p-4 sm:p-5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-2 text-sm">
-                  <ShieldCheck
-                    className={`size-4 ${status === "ok" ? "text-accent" : "text-muted"}`}
-                  />
-                  {statusLabel}
-                </span>
-                <span className="text-sm text-muted">{amount(row.balance)}</span>
-              </div>
-              <div className="mt-5 flex items-end justify-between gap-3">
-                <div>
-                  <p className="text-sm text-muted">
-                    {row.active
-                      ? t("Подписка активна", "Subscription active", "Жазылым белсенді")
-                      : row.blocked
-                        ? t("Доступ приостановлен", "Access paused", "Қолжетімділік тоқтатылды")
-                        : t("Выберите тариф", "Choose a plan", "Тариф таңдаңыз")}
-                  </p>
-                  <p className="mt-1 font-serif text-4xl tabular-nums">
-                    {row.active ? `${row.daysLeft} ${t("дн.", "days", "күн")}` : "VVVion Connect"}
-                  </p>
-                </div>
-                {row.active ? (
-                  <p className="text-right text-sm text-muted">{date(row.until)}</p>
-                ) : null}
-              </div>
-              <div className="mt-5 flex justify-between gap-3 text-sm">
-                <span>{t("Трафик", "Traffic", "Трафик")}</span>
-                <span>
-                  {row.usedBytes === null
-                    ? t("Нет данных", "No data yet", "Дерек жоқ")
-                    : `${gb(row.usedBytes)} / ${gb(row.trafficBytes)}`}
-                </span>
-              </div>
-              <div className="mt-2 h-2 overflow-hidden rounded-full bg-subtle">
-                <div
-                  className="h-full rounded-full bg-accent"
-                  style={{
-                    width: `${row.usedBytes === null ? 0 : Math.min(100, (100 * row.usedBytes) / row.trafficBytes)}%`,
-                  }}
-                />
-              </div>
-              <p className="mt-2 text-xs text-muted">
+            <section className="vc-hero mt-4" data-state={row.active ? "on" : row.blocked ? "stop" : "off"}>
+              <Ring share={row.usedBytes === null || !row.active ? 0 : Math.min(1, row.usedBytes / Math.max(1, row.trafficBytes))}>
+                {row.active ? <><b>{row.daysLeft}</b><span>{t(row.daysLeft % 10 === 1 && row.daysLeft % 100 !== 11 ? "день" : [2, 3, 4].includes(row.daysLeft % 10) && ![12, 13, 14].includes(row.daysLeft % 100) ? "дня" : "дней", row.daysLeft === 1 ? "day" : "days", "күн")}</span></> : <ShieldCheck aria-hidden="true" />}
+              </Ring>
+              <p className="mt-4 text-2xl font-semibold leading-tight">
+                {row.active
+                  ? t("Подписка активна", "Subscription active", "Жазылым белсенді")
+                  : row.blocked
+                    ? t("Доступ приостановлен", "Access paused", "Қолжетімділік тоқтатылды")
+                    : t("Подписки нет", "No subscription", "Жазылым жоқ")}
+              </p>
+              <p className="mt-1 text-sm text-muted">
+                {row.active ? `${t("До", "Until", "Мерзімі")} ${date(row.until)}` : t("Выберите тариф ниже", "Choose a plan below", "Төменнен тариф таңдаңыз")}
+              </p>
+              <dl className="vc-facts">
+                <div><dt>{t("Израсходовано", "Used", "Жұмсалды")}</dt><dd>{gb(row.usedBytes)}</dd></div>
+                <div><dt>{t("Осталось", "Left", "Қалды")}</dt><dd>{row.active ? gb(Math.max(0, row.trafficBytes - (row.usedBytes ?? 0))) : "—"}</dd></div>
+                <div><dt>{t("Серверы", "Servers", "Серверлер")}</dt><dd>{statusLabel}</dd></div>
+              </dl>
+              {row.active && row.usageDays.length > 1 ? <UsageDays days={row.usageDays} label={t("Трафик по дням, 14 дней", "Traffic by day, 14 days", "Күндік трафик, 14 күн")} show={gb} locale={lang} /> : null}
+              <p className="mt-3 text-xs leading-relaxed text-muted">
                 {row.usedBytes === null
                   ? t(
-                      "Счётчик появится после первой проверки сервером",
-                      "Traffic appears after the first server report",
-                      "Трафик сервердің алғашқы есебінен кейін көрсетіледі",
+                      "Расход появится, как только его посчитает приложение или сервер",
+                      "Usage appears once the app or the server counts it",
+                      "Шығын қолданба не сервер санаған соң көрінеді",
                     )
-                  : t("Отсчёт с", "Counting from", "Есептеу басталған уақыт") +
-                    " " +
-                    date(row.quotaReset)}
+                  : t("Считаем с", "Counting from", "Есептеу басы") + " " + date(row.quotaReset) + t(". Одни и те же гигабайты приложение и сервер не складывают.", ". The app and the server never add up the same gigabytes.", ". Қолданба мен сервер бір гигабайтты екі рет санамайды.")}
               </p>
-              <details className="mt-4 text-sm text-muted">
-                <summary className="min-h-11 cursor-pointer py-3">
-                  {t("Подробности", "Details", "Толығырақ")}
-                </summary>
-                <p>
-                  {t(
-                    "Личное подключение настраивается автоматически. До завершения настройки прежний общий ключ может ещё действовать. Получение подписки приложением не подтверждает установку защищённого соединения.",
-                    "Your personal connection is set up automatically. The previous shared key may remain active during setup. Fetching a subscription does not confirm a secure connection.",
-                    "Жеке байланыс автоматты түрде бапталады. Баптау кезінде бұрынғы ортақ кілт жұмыс істеуі мүмкін. Жазылымды жүктеу Connect қосылғанын растамайды.",
-                  )}
-                </p>
-              </details>
             </section>
             {url ? (
               <section className="mt-4 rounded-3xl border border-line bg-elev p-4 sm:p-5">
                 <h3 className="flex items-center gap-2 text-lg font-medium">
                   <Smartphone className="size-5" />
-                  {t("Подключить", "Connect", "Қосылу")}
+                  {t("Добавить в приложение", "Add to an app", "Қолданбаға қосу")}
                 </h3>
                 <p className="mt-2 text-sm text-muted">
                   {row.lastPull

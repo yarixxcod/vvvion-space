@@ -33,6 +33,8 @@ type TopupRow = {
   network: string;
   rate_version: string;
   provider_invoice_id: string | null;
+  promo_code: string;
+  promo_bonus: number;
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -81,7 +83,8 @@ export async function settleInvoice(
   const rows = await sql.query<TopupRow>(
     `select id, user_id, status, fiat, fiat_amount::text as fiat_amount,
             vubli_purchased::int as vubli_purchased, vubli_bonus::int as vubli_bonus,
-            network, rate_version, provider_invoice_id::text as provider_invoice_id
+            network, rate_version, provider_invoice_id::text as provider_invoice_id,
+            promo_code, promo_bonus::int as promo_bonus
      from vubli_topups
      where provider = 'cryptobot' and network = $1
        and (provider_invoice_id = $2::bigint or ($3 <> '' and id = $3))
@@ -122,6 +125,22 @@ export async function settleInvoice(
     );
     return "mismatch";
   }
+  // A promo code counts once, for the first top-up that is really paid. Others that were waiting for the payment lose its part.
+  let extra = Number(row.vubli_bonus);
+  if (Number(row.promo_bonus) > 0) {
+    const taken = await sql.query<{ id: string }>(
+      `update promo_uses set state = 'used', topup_id = $3, given = $4, used_at = now()
+       where user_id = $1 and code = $2 and state = 'waiting' returning id`,
+      [row.user_id, row.promo_code, row.id, Number(row.promo_bonus)],
+    );
+    if (!taken.length) {
+      extra -= Number(row.promo_bonus);
+      await sql.query(
+        `update vubli_topups set vubli_total = vubli_total - promo_bonus, vubli_bonus = vubli_bonus - promo_bonus, promo_bonus = 0 where id = $1`,
+        [row.id],
+      );
+    }
+  }
   const key = `cryptobot:${row.network}:${inv.invoiceId}`;
   await sql.query(
     `insert into wallets (user_id, balance, last_grant_at) values ($1, 1000, now()) on conflict (user_id) do nothing`,
@@ -140,7 +159,7 @@ export async function settleInvoice(
     row,
     "topup_bonus",
     split ? "earned" : "balance",
-    Number(row.vubli_bonus),
+    extra,
     `${key}:bonus`,
   );
   const added = main + bonus;

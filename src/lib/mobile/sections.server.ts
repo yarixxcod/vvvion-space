@@ -2,6 +2,7 @@ import { getSql } from "@/lib/db";
 import { fetchFx } from "@/lib/fx/service";
 import { cleanFx } from "@/lib/fx/parse";
 import { fetchWttr } from "@/lib/weather/service";
+import { localWear, type WeatherDay, type WeatherMore } from "@/lib/weather/parse";
 import { listOccurrences } from "@/lib/calendar/sql.server";
 import { shopCatalog } from "@/lib/pay/shop.server";
 import { readWalletBalance } from "@/lib/pay/topup.server";
@@ -12,14 +13,21 @@ import { readDisk } from "@/lib/social/disk";
 import { DISK_ID } from "@/lib/social/disk-path";
 import { mobileError } from "@/lib/mobile/http.server";
 
-type Weather = { city: string; temp: number; feels: number; wind: number; humidity: number; code: number;
-  days: Array<{ date: string; min: number; max: number; code: number }> };
+type Weather = { city: string; place: string; temp: number; feels: number; wind: number; humidity: number; precip: number; code: number; more?: WeatherMore; advice: string; days: WeatherDay[] };
 const CITIES = 128;
 const REFRESH = 600_000;
 const STALE = 30 * 60_000;
 const weatherCache = new Map<string, { at: number; data: Weather | null; pending?: Promise<Weather | null> }>();
 
-async function mobileWeather(city: string): Promise<Weather | null> {
+/** The source is sometimes slow. The app is not kept waiting: it gets what is known, and the fresh sky a moment later. */
+async function mobileWeather(city: string, patient = false): Promise<Weather | null> {
+  const known = weatherCache.get(city.toLocaleLowerCase("ru"))?.data ?? null, fresh = skyOf(city);
+  if (patient) return fresh;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<Weather | null>((resolve) => { timer = setTimeout(() => resolve(known), 1_350); });
+  return Promise.race([fresh, late]).finally(() => clearTimeout(timer));
+}
+async function skyOf(city: string): Promise<Weather | null> {
   const key = city.toLocaleLowerCase("ru");
   const cached = weatherCache.get(key);
   if (cached?.pending) return cached.pending;
@@ -30,9 +38,9 @@ async function mobileWeather(city: string): Promise<Weather | null> {
     if (!oldest) return null;
     weatherCache.delete(oldest);
   }
-  const pending = fetchWttr(city, { timeoutMs: 1350, mobile: true }).then(card => ({
-    city: card.city, temp: card.temp, feels: card.feels, wind: card.wind, humidity: card.humidity,
-    code: card.code, days: card.days.flatMap(({ date, min, max, code }) => date ? [{ date, min, max, code }] : []),
+  const pending = fetchWttr(city, { timeoutMs: 8_000, mobile: true }).then(card => ({
+    city: card.city, place: card.place, temp: card.temp, feels: card.feels, wind: card.wind, humidity: card.humidity, precip: card.precip,
+    code: card.code, more: card.more, advice: localWear(card), days: card.days.filter((day) => day.date),
   })).then(data => {
     weatherCache.set(key, { at: Date.now(), data });
     return data;
@@ -83,13 +91,33 @@ export async function loadMobileServices(actorId: string | null, request?: Reque
   const base = cleanFx(params?.get("base") ?? "RUB");
   if (!base) return mobileError(400, "Недопустимая базовая валюта");
   const city = cityQuery ? Promise.resolve(cityQuery) : actorId ? savedCity(actorId) : Promise.resolve("");
-  const [weather, rates, calendar] = await Promise.all([
+  const [weather, rates, calendar, cities] = await Promise.all([
     city.then(value => value ? mobileWeather(value) : null),
     fetchFx(base, 650).then(board => board.quotes.map(quote => ({ code: quote.code, value: quote.perBase, delta: null }))).catch(() => []),
     actorId ? serviceCalendar(actorId) : Promise.resolve([]),
+    actorId ? savedCities(actorId) : Promise.resolve([] as string[]),
   ]);
   if (!actorId && !weather && !rates.length) return mobileError(503, "Источники сервисов временно недоступны");
-  return { weather, rates, calendar, ratesBase: base };
+  return { weather, rates, calendar, ratesBase: base, cities };
+}
+const CITY_LIMIT = 8;
+async function savedCities(actorId: string): Promise<string[]> {
+  const sql = await getSql();
+  return (await sql<{ city: string }>`select city from weather_cities where user_id = ${actorId} order by added_at desc limit ${CITY_LIMIT}`).map((row) => row.city);
+}
+/** The cities a person follows are the same on the site and in the app. */
+export async function mobileCities(actorId: string, body: Record<string, unknown>) {
+  const city = safeCity(typeof body.city === "string" ? body.city : "");
+  const sql = await getSql();
+  if (body.action === "city-drop") { await sql`delete from weather_cities where user_id = ${actorId} and lower(city) = lower(${city})`; return { cities: await savedCities(actorId) }; }
+  if (body.action !== "city-add") return mobileError(400, "Действие не найдено");
+  const have = await savedCities(actorId);
+  if (!have.some((item) => item.toLocaleLowerCase("ru") === city.toLocaleLowerCase("ru"))) {
+    if (have.length >= CITY_LIMIT) mobileError(400, "Можно следить не больше чем за восемью городами");
+    if (!(await mobileWeather(city, true))) mobileError(404, "Погода для этого города не нашлась");
+    await sql`insert into weather_cities (user_id, city) values (${actorId}, ${city})`;
+  }
+  return { cities: await savedCities(actorId) };
 }
 
 export async function loadMobileShop(actorId: string | null) {

@@ -6,7 +6,7 @@ import { useSectionScroll } from "@/lib/section-scroll";
 import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { createPortal } from "react-dom";
-import { ChevronLeft, Clapperboard, FolderKanban, MoreHorizontal, Search, Shield } from "lucide-react";
+import { AudioLines, ChevronLeft, Clapperboard, FolderKanban, MoreHorizontal, Search, Shield } from "lucide-react";
 import { useReducedMotion } from "motion/react";
 import { AuthForm } from "@/components/yaronetic/auth-form";
 import { Bank } from "@/components/yaronetic/bank";
@@ -521,8 +521,9 @@ function RailLabel({ children }: { children: ReactNode }) {
 /** The work places of the AI: the chat itself has its own button. */
 function WorkLinks({ className, iconClass }: { className: string; iconClass: string }) {
   const lang = useLang();
-  return <>{([["/projects", FolderKanban, WORK[lang]], ["/studio", Clapperboard, "Studio"]] as const).map(([to, Icon, label]) =>
-    <Link key={to} to={to as "/"} search={lang === "ru" ? {} : { lang }} className={className}><Icon className={iconClass} aria-hidden="true" />{label}</Link>)}</>;
+  return <>{([["/projects", FolderKanban, WORK[lang]], ["/studio", Clapperboard, "Video Studio"]] as const).map(([to, Icon, label]) =>
+    <Link key={to} to={to as "/"} search={lang === "ru" ? {} : { lang }} className={className}><Icon className={iconClass} aria-hidden="true" />{label}</Link>)}
+    <Link to="/" search={{ ...(lang === "ru" ? {} : { lang }), place: "services", svc: "voice" }} className={className}><AudioLines className={iconClass} aria-hidden="true" />Voice Studio</Link></>;
 }
 const WORK = { ru: "Проекты", en: "Projects", kk: "Жобалар" };
 

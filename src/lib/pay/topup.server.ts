@@ -17,6 +17,8 @@ import { rubAmount, toCents } from "./money.ts";
 import { settleInvoice, type SettleOutcome } from "./settle.ts";
 import { rateForOrder } from "./vubli-float.server.ts";
 import { quote, tierBonusPct, type Quote } from "./vubli-rate.ts";
+import { waitingPromo } from "./promo.server.ts";
+import { promoBonus } from "./promo-core.ts";
 
 export type TopupResult = { status: number; body: Record<string, unknown> };
 
@@ -44,6 +46,8 @@ type TopupDb = {
   idem_key: string;
   network: string;
   created_at: string;
+  promo_code: string;
+  promo_bonus: number;
 };
 
 function num(value: unknown): number {
@@ -88,6 +92,7 @@ function publicTopup(row: TopupDb, balance?: number) {
       label: null as string | null,
       bonusPct: tierBonusPct(row.tier_id),
     },
+    ...(num(row.promo_bonus) > 0 ? { promo: { code: row.promo_code, vubli: num(row.promo_bonus) } } : {}),
     expiresAt: row.expires_at,
     ...(row.paid_at ? { paidAt: row.paid_at } : {}),
     urls: {
@@ -103,7 +108,7 @@ const ROW = `id, user_id, status, fiat, fiat_amount::text as fiat_amount, tier_i
   rate_version, vubli_total::int as vubli_total, vubli_purchased::int as vubli_purchased,
   vubli_bonus::int as vubli_bonus, return_to, invoice_url, mini_app_url, web_app_url,
   expires_at::text as expires_at, paid_at::text as paid_at, provider_invoice_id::text as provider_invoice_id,
-  idem_key, network, created_at::text as created_at`;
+  idem_key, network, created_at::text as created_at, promo_code, promo_bonus::int as promo_bonus`;
 
 async function readRow(sql: Sql, id: string): Promise<TopupDb | null> {
   const rows = await sql.query<TopupDb>(`select ${ROW} from vubli_topups where id = $1`, [id]);
@@ -209,14 +214,16 @@ export async function createTopup(
   }
   // Never charge at another rate than the one on the buyer's screen.
   if (!rate) return { status: 409, body: { code: "rate_changed" } };
+  const promo = await waitingPromo(userId, quoted.rub);
+  const gift = promo ? promoBonus(quoted.vubliTotal, promo.amount) : 0;
   const reused = await sql.query<TopupDb>(
     `select ${ROW} from vubli_topups
      where user_id = $1 and status = 'pending' and fiat = 'RUB' and network = $2
        and fiat_amount = $3::numeric and expires_at > now() + interval '5 minutes'
-       and provider_invoice_id is not null and rate_version = $4
+       and provider_invoice_id is not null and rate_version = $4 and promo_code = $5
      order by created_at desc
      limit 1`,
-    [userId, flags.network, rubAmount(quoted.rub), quoted.rateVersion],
+    [userId, flags.network, rubAmount(quoted.rub), quoted.rateVersion, gift ? promo!.code : ""],
   );
   if (reused[0]) return present(reused[0]);
 
@@ -252,10 +259,10 @@ export async function createTopup(
     await sql.query(
       `insert into vubli_topups (
          id, user_id, provider, network, status, fiat, fiat_amount, tier_id, rate_x1000, rate_version,
-         vubli_total, vubli_purchased, vubli_bonus, return_to, expires_at, idem_key, ip_hash
+         vubli_total, vubli_purchased, vubli_bonus, return_to, expires_at, idem_key, ip_hash, promo_code, promo_bonus
        ) values (
          $1, $2, 'cryptobot', $3, 'pending', 'RUB', $4::numeric, $5, $6, $7,
-         $8, $9, $10, $11, now() + interval '30 minutes', $12, $13
+         $8, $9, $10, $11, now() + interval '30 minutes', $12, $13, $14, $15
        )`,
       [
         id,
@@ -265,12 +272,14 @@ export async function createTopup(
         quoted.tierId,
         quoted.perRubX1000,
         quoted.rateVersion,
-        quoted.vubliTotal,
+        quoted.vubliTotal + gift,
         quoted.vubliPurchased,
-        quoted.vubliBonus,
+        quoted.vubliBonus + gift,
         input.returnTo,
         input.idem,
         input.ipHash,
+        gift ? promo!.code : "",
+        gift,
       ],
     );
   } catch (err) {

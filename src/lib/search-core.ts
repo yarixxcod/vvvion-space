@@ -50,7 +50,7 @@ export const SEARCH_PLACES: readonly SearchPlace[] = [
   place("feed", "feed", "/?place=feed", { ru: "Лента", en: "Feed", kk: "Таспа" }, "посты записи публикации истории"),
   place("projects", "projects", "/projects", { ru: "Проекты", en: "Projects", kk: "Жобалар" }, "артефакты страницы сайты документы forge"),
   place("forge", "forge", "/forge", { ru: "Forge", en: "Forge", kk: "Forge" }, "форж код сайт приложение разработка программирование"),
-  place("studio", "studio", "/studio", { ru: "Studio", en: "Studio", kk: "Studio" }, "видео генерация ролик студия"),
+  place("studio", "studio", "/studio", { ru: "Video Studio", en: "Video Studio", kk: "Video Studio" }, "studio видео генерация ролик студия раскадровка"),
   place("disk", "disk", "/disk", { ru: "Хранилище", en: "Storage", kk: "Қойма" }, "диск мегадиск файлы облако фото"),
   place("play", "play", "/?place=play", { ru: "Досуг", en: "Leisure", kk: "Демалыс" }, "развлечения"),
   place("read", "book", "/?place=play&view=read", { ru: "Читальня", en: "Reading room", kk: "Оқу залы" }, "книги читать epub fb2"),

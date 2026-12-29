@@ -1,22 +1,8 @@
 import { randomBytes } from "node:crypto";
 import { MAX_RESULT_BYTES } from "./voice-studio";
 const MODEL = "qwen-audio-3.1-tts-flash";
-export function qwenCloudConfig() {
-  const key = process.env.VVVION_QWEN_API_KEY?.trim(),
-    workspace = process.env.VVVION_QWEN_WORKSPACE?.trim();
-  if (
-    process.env.VVVION_QWEN_CLOUD_ENABLED !== "1" ||
-    !key ||
-    !workspace ||
-    !/^[a-z0-9-]{8,80}$/i.test(workspace)
-  )
-    return null;
-  return {
-    key,
-    base: `https://${workspace}.ap-southeast-1.maas.aliyuncs.com/api/v1/services/audio/tts`,
-  };
-}
-type Config = NonNullable<ReturnType<typeof qwenCloudConfig>>;
+export const qwenCloudConfig = (key: string, workspace: string) => ({ key, base: `https://${workspace}.ap-southeast-1.maas.aliyuncs.com/api/v1/services/audio/tts` });
+type Config = ReturnType<typeof qwenCloudConfig>;
 export async function qwenCloudAudio(
   config: Config,
   payload: { text: string; reference: string },

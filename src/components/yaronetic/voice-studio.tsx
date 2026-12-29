@@ -17,6 +17,12 @@ import { getBearerToken } from "@/lib/auth/client";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { normalizeVoiceReference } from "@/lib/voice-reference";
 import { MAX_REFERENCE_BYTES, MAX_TEXT } from "@/lib/voice-studio";
+import type { ReadyVoice } from "@/lib/voice-engines";
+import { ReadyVoices } from "./voice-ready";
+
+type Cloner = "elevenlabs" | "fish" | "qwen-cloud" | "qwen";
+const CLONERS: readonly Cloner[] = ["elevenlabs", "fish", "qwen-cloud", "qwen"];
+const CLONER_NAMES: Record<Cloner, string> = { elevenlabs: "ElevenLabs", fish: "Fish Audio", "qwen-cloud": "Qwen · API", qwen: "Qwen3-TTS · Local" };
 
 const copy = {
   ru: {
@@ -167,8 +173,11 @@ export function VoiceStudio({ onBack }: { onBack: () => void }) {
 function VoiceStudioBody({ onBack, pending }: { onBack: () => void; pending: boolean }) {
   const lang = useLang(),
     t = copy[lang];
-  const [providers, setProviders] = useState({ qwen: false, fish: false, "qwen-cloud": false });
-  const [provider, setProvider] = useState<"qwen" | "fish" | "qwen-cloud">("qwen");
+  const [providers, setProviders] = useState<Record<Cloner, boolean>>({ elevenlabs: false, qwen: false, fish: false, "qwen-cloud": false });
+  const [voices, setVoices] = useState<ReadyVoice[]>([]);
+  const [mode, setMode] = useState<"ready" | "clone">("ready");
+  const [resultName, setResultName] = useState("vvvion-voice.ogg");
+  const [provider, setProvider] = useState<Cloner>("qwen");
   const [access, setAccess] = useState<ErrorCode | "allowed" | "loading">("loading");
   const [attempt, setAttempt] = useState(0),
     [file, setFile] = useState<File | null>(null),
@@ -191,12 +200,16 @@ function VoiceStudioBody({ onBack, pending }: { onBack: () => void; pending: boo
         if (!c.signal.aborted) {
           if (r.ok) {
             const p = {
+              elevenlabs: data.providers?.elevenlabs === true,
               qwen: data.providers?.qwen === true,
               fish: data.providers?.fish === true,
               "qwen-cloud": data.providers?.["qwen-cloud"] === true,
             };
             setProviders(p);
-            setProvider(p.fish ? "fish" : p["qwen-cloud"] ? "qwen-cloud" : "qwen");
+            setProvider(CLONERS.find((item) => p[item]) ?? "qwen");
+            const ready: ReadyVoice[] = Array.isArray(data.voices) ? data.voices : [];
+            setVoices(ready);
+            setMode(ready.length || !CLONERS.some((item) => p[item]) ? "ready" : "clone");
             setAccess("allowed");
           } else setAccess(getCode(data.code));
         }
@@ -260,7 +273,7 @@ function VoiceStudioBody({ onBack, pending }: { onBack: () => void; pending: boo
         return;
       }
       const blob = await r.blob();
-      if (!c.signal.aborted) setResult(blob);
+      if (!c.signal.aborted) { setResultName(blob.type === "audio/mpeg" ? "vvvion-voice.mp3" : "vvvion-voice.ogg"); setResult(blob); }
     } catch (e) {
       if (!c.signal.aborted)
         setError(e instanceof Error && e.message === "reference" ? "reference" : "unavailable");
@@ -324,12 +337,17 @@ function VoiceStudioBody({ onBack, pending }: { onBack: () => void; pending: boo
           </section>
         ) : (
           <>
+            <div role="group" aria-label={lang === "ru" ? "Чей голос" : lang === "kk" ? "Кімнің дауысы" : "Whose voice"} className="grid grid-cols-2 gap-1 rounded-2xl bg-subtle p-1">
+              {(["ready", "clone"] as const).map((item) => <button key={item} type="button" aria-pressed={mode === item} className={`press min-h-11 rounded-xl text-sm font-medium ${mode === item ? "bg-elev text-fg shadow-sm" : "text-muted"}`} onClick={() => setMode(item)}>{item === "ready" ? (lang === "ru" ? "Готовые голоса" : lang === "kk" ? "Дайын дауыстар" : "Ready voices") : lang === "ru" ? "Мой голос" : lang === "kk" ? "Менің дауысым" : "My voice"}</button>)}
+            </div>
+            {mode === "ready" ? voices.length ? <ReadyVoices voices={voices} headers={authHeaders} explain={(code) => getCode(code) === "limit" ? (lang === "ru" ? "Слишком много озвучек подряд. Подождите 10 минут." : lang === "kk" ? "Тым жиі. 10 минут күтіңіз." : "Too many in a row. Wait 10 minutes.") : t[getCode(code)]} />
+              : <section className={card}><p className="text-sm text-muted">{lang === "ru" ? "Готовых голосов пока нет: администратор ещё не подключил движок." : lang === "kk" ? "Дайын дауыстар әзірге жоқ: әкімші қозғалтқышты қоспаған." : "No ready voices yet: the administrator has not connected an engine."}</p></section> : <>
             <section className={card}>
               <h2 className="mb-3 font-semibold">
                 {lang === "ru" ? "Движок" : lang === "kk" ? "Дауыс моделі" : "Engine"}
               </h2>
               <div className="grid grid-cols-2 min-[480px]:grid-cols-3 gap-2">
-                {(["fish", "qwen-cloud", "qwen"] as const).map((p) => (
+                {CLONERS.map((p) => (
                   <button
                     key={p}
                     type="button"
@@ -341,14 +359,10 @@ function VoiceStudioBody({ onBack, pending }: { onBack: () => void; pending: boo
                       setResult(null);
                       setError(null);
                     }}
-                    className={`min-h-16 rounded-2xl border p-3 text-left ${p === "qwen" ? "col-span-2 min-[480px]:col-span-1" : ""} ${provider === p ? "border-accent bg-accent/10" : "border-line bg-bg"} disabled:opacity-50`}
+                    className={`min-h-16 rounded-2xl border p-3 text-left ${provider === p ? "border-accent bg-accent/10" : "border-line bg-bg"} disabled:opacity-50`}
                   >
                     <span className="block text-sm font-semibold">
-                      {p === "qwen"
-                        ? "Qwen3-TTS · Local"
-                        : p === "qwen-cloud"
-                          ? "Qwen · API"
-                          : "Fish Audio"}
+                      {CLONER_NAMES[p]}
                     </span>
                     <span className="block text-xs text-muted mt-1">
                       {providers[p]
@@ -480,6 +494,7 @@ function VoiceStudioBody({ onBack, pending }: { onBack: () => void; pending: boo
                         : "Alibaba Cloud receives the reference and text; temporary voice deletion is attempted after synthesis."}
                   </>
                 )}
+                {provider === "elevenlabs" && (lang === "ru" ? " ElevenLabs получит образец и текст; временный голос удаляется сразу после ответа." : lang === "kk" ? " ElevenLabs үлгі мен мәтінді алады; уақытша дауыс жауаптан кейін бірден жойылады." : " ElevenLabs receives the sample and the text; the temporary voice is deleted right after the answer.")}
                 {provider === "fish" && (
                   <>
                     {" "}
@@ -531,17 +546,18 @@ function VoiceStudioBody({ onBack, pending }: { onBack: () => void; pending: boo
                   <h2 className="font-semibold">{t.result}</h2>
                   <span className="text-xs text-muted">{t.synthetic}</span>
                 </div>
-                <VoicePlayer src={resultUrl} name="vvvion-voice.ogg" synthetic download={false} />
+                <VoicePlayer src={resultUrl} name={resultName} synthetic download={false} />
                 <a
                   href={resultUrl}
-                  download="vvvion-voice.ogg"
+                  download={resultName}
                   className="mt-4 flex min-h-11 items-center justify-center gap-2 rounded-xl border border-line text-sm font-semibold"
                 >
                   <Download size={17} />
-                  {t.download}
+                  {resultName.endsWith("mp3") ? t.download.replace("OGG", "MP3") : t.download}
                 </a>
               </section>
             )}
+            </>}
           </>
         )}
       </div>

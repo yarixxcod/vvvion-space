@@ -6,12 +6,9 @@ export const Route = createFileRoute("/api/studio/$id")({
   server: {
     handlers: {
       GET: async ({ request, params }) => {
-        let userId: string;
-        try {
-          userId = await requireUserId();
-        } catch {
-          return Response.json({ message: "Войдите в аккаунт" }, { status: 401, headers: { "cache-control": "no-store" } });
-        }
+        // A gateway reads a source clip or a frame by a short-lived signed address, without an account.
+        const open = params.id.startsWith("frame-") || new URL(request.url).searchParams.has("sign");
+        const userId = open ? null : await requireUserId().catch(() => null);
         return videoFile(request, userId, params.id);
       },
     },

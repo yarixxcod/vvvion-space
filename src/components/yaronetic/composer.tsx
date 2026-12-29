@@ -46,9 +46,9 @@ import "./composer-desktop.css";
 import "./composer-calm.css";
 
 const SETTINGS = {
-  ru: { title: "Настройки чата", context: "Контекст", format: "Формат ответа", defaultRole: "По умолчанию", choose: "Выбрать" },
-  en: { title: "Chat settings", context: "Context", format: "Response format", defaultRole: "Default", choose: "Choose" },
-  kk: { title: "Чат баптаулары", context: "Мәтінмән", format: "Жауап пішімі", defaultRole: "Әдепкі", choose: "Таңдау" },
+  ru: { add: "Добавить к вопросу", context: "Контекст", format: "Формат ответа", defaultRole: "По умолчанию", choose: "Выбрать" },
+  en: { add: "Add to the question", context: "Context", format: "Response format", defaultRole: "Default", choose: "Choose" },
+  kk: { add: "Сұраққа қосу", context: "Мәтінмән", format: "Жауап пішімі", defaultRole: "Әдепкі", choose: "Таңдау" },
 };
 
 
@@ -140,6 +140,7 @@ export function Composer({
   sectionOpen = false,
   roleSlot,
   roleLabel,
+  roleFace,
   desktopModelLabel,
   statusSlot,
   captureFiles = true,
@@ -173,6 +174,7 @@ export function Composer({
   sectionOpen?: boolean;
   roleSlot?: ReactNode | ((close: () => void, roomy?: boolean) => ReactNode);
   roleLabel?: string;
+  roleFace?: string;
   desktopModelLabel: string;
   statusSlot?: ReactNode;
   captureFiles?: boolean;
@@ -217,7 +219,8 @@ export function Composer({
   }
 
   const [upload, setUpload] = useState<UploadView | null>(null);
-  const [more, setMore] = useState(false);
+  /** The sheet of a phone: what goes with the question ("add") or who answers it ("model"). */
+  const [more, setMore] = useState<false | "add" | "model">(false);
   const [desktopOpen, setDesktopOpen] = useState(false);
   const desktopContent = useRef<HTMLDivElement>(null);
   const desktopRoleOpen = useRef(false);
@@ -336,25 +339,25 @@ export function Composer({
 
   const formatLabel = ui(lang, imageMode ? "image" : scenarioMode ? "scenario" : "composerText");
 
-  function settingsBody(desktop: boolean) {
+  function settingsBody(part: "all" | "add" | "model") {
+    const desktop = part === "all";
     return roleView ? (
       typeof roleSlot === "function" ? roleSlot(() => { if (desktop) setRoleView(false); else setMore(false); }, true) : roleSlot
     ) : (
       <div className="cs-body" data-composer-sheet={desktop ? undefined : ""}>
-        {!desktop && ((!imageMode && captureFiles) || onCall) ? (
+        {part === "add" && ((!imageMode && captureFiles) || onCall) ? (
           <div className="cs-shortcuts">
             {!imageMode && captureFiles ? <SheetButton icon={<Paperclip />} label={ui(lang, "composerFile")} disabled={attachLocked || files.length >= CHAT_FILE_COUNT} onClick={() => { setMore(false); fileRef.current?.click(); }} /> : null}
             {onCall ? <SheetButton icon={<AudioLines />} label={ui(lang, "composerCall")} disabled={locked} onClick={() => { setMore(false); onCall(); }} /> : null}
           </div>
         ) : null}
-        {modelSlot || roleSlot ? (
+        {part !== "add" && (modelSlot || roleSlot) ? (
           <section aria-label={SETTINGS[lang].context}>
-            {desktop ? null : <h3 className="cs-caption">{SETTINGS[lang].context}</h3>}
             <div className="cs-context">
               {typeof modelSlot === "function" ? modelSlot(!imageMode && reasoningCapability && availableReasoning(reasoningCapability).length > 0 ? chatReasoningBadge(lang, reasoning ?? "auto") : undefined, desktop) : modelSlot}
               {roleSlot ? (
                 <button data-cs-role type="button" className="press cs-context-row" disabled={locked} onClick={() => setRoleView(true)}>
-                  <span className="cs-context-icon"><UserRound aria-hidden="true" /></span>
+                  <span className="cs-context-icon">{roleFace ? <img src={roleFace} alt="" className="size-full rounded-full object-cover" /> : <UserRound aria-hidden="true" />}</span>
                   <span className="cs-context-main">
                     <span className="cs-context-label">{ui(lang, "composerRole")}</span>
                     <strong>{roleLabel || SETTINGS[lang].defaultRole}</strong>
@@ -366,19 +369,21 @@ export function Composer({
             </div>
           </section>
         ) : null}
-        <section aria-label={SETTINGS[lang].format}>
+        {part === "model" ? null : <section aria-label={SETTINGS[lang].format}>
           <h3 className="cs-caption">{desktop ? DESKTOP[lang].format : SETTINGS[lang].format}</h3>
           <div className="cs-segments" role="group" aria-label={SETTINGS[lang].format}>
             <SheetButton icon={<AlignLeft />} label={ui(lang, "composerText")} pressed={!imageMode && !scenarioMode} disabled={locked} onClick={() => { onImageMode(false); onScenarioMode?.(false); }} />
             <SheetButton icon={<ImageIcon />} label={ui(lang, "image")} pressed={imageMode} disabled={locked} onClick={() => { onScenarioMode?.(false); onImageMode(true); }} />
             {onScenarioMode ? <SheetButton icon={<Clapperboard />} label={ui(lang, "scenario")} pressed={scenarioMode} disabled={locked} onClick={() => { onImageMode(false); onScenarioMode(true); }} /> : null}
           </div>
-        </section>
+        </section>}
         <div className="cs-toggles">
+          {part === "model" ? null : <>
           {onJobMode ? <SheetButton icon={<Bot />} label={ui(lang, "composerAgent")} ariaLabel={ui(lang, "agentMode")} pressed={jobMode} disabled={locked} onClick={() => onJobMode(!jobMode)} /> : null}
           <SheetButton icon={<Globe />} label={ui(lang, "composerSearch")} ariaLabel={ui(lang, "webSearch")} pressed={webMode} disabled={locked} onClick={() => onWebMode(!webMode)} />
-          {onReasoning && reasoningCapability ? <ReasoningSelect sheet lang={lang} capability={reasoningCapability} value={reasoning ?? "auto"} onChange={onReasoning} disabled={locked} /> : null}
-          {onAsk ? <SheetButton icon={<MessageCircleQuestion />} label={ui(lang, "composerQuestions")} ariaLabel={ui(lang, ask ? "askOn" : "askOff")} pressed={Boolean(ask)} disabled={locked} onClick={() => onAsk(!ask)} /> : null}
+          </>}
+          {part !== "add" && onReasoning && reasoningCapability ? <ReasoningSelect sheet lang={lang} capability={reasoningCapability} value={reasoning ?? "auto"} onChange={onReasoning} disabled={locked} /> : null}
+          {part !== "model" && onAsk ? <SheetButton icon={<MessageCircleQuestion />} label={ui(lang, "composerQuestions")} ariaLabel={ui(lang, ask ? "askOn" : "askOff")} pressed={Boolean(ask)} disabled={locked} onClick={() => onAsk(!ask)} /> : null}
         </div>
       </div>
     );
@@ -521,13 +526,13 @@ export function Composer({
               type="button"
               data-tour="composer-add"
               className="press inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-subtle text-fg"
-              aria-label={SETTINGS[lang].title}
+              aria-label={SETTINGS[lang].add}
               aria-haspopup="dialog"
-              aria-expanded={more}
+              aria-expanded={more === "add"}
               onClick={() => {
                 setDesktopOpen(false);
                 setRoleView(false);
-                setMore((v) => !v);
+                setMore((v) => v === "add" ? false : "add");
               }}
             >
               <Plus className="size-5" strokeWidth={1.8} />
@@ -550,8 +555,8 @@ export function Composer({
             </button>
           ) : null}
           {dictating ? null : (
-            <button type="button" className="press cc-model" aria-label={`${DESKTOP[lang].title}: ${desktopModelLabel}`}
-              onClick={() => { setDesktopOpen(false); setRoleView(false); setMore(true); }}>
+            <button type="button" className="press cc-model" aria-haspopup="dialog" aria-expanded={more === "model"} aria-label={`${DESKTOP[lang].title}: ${desktopModelLabel}`}
+              onClick={() => { setDesktopOpen(false); setRoleView(false); setMore("model"); }}>
               <span>{desktopModelLabel}</span><ChevronDown aria-hidden="true" />
             </button>
           )}
@@ -628,7 +633,7 @@ export function Composer({
                 <button type="button" className="press dc-close" aria-label={ui(lang,"close")}><X aria-hidden="true" /></button>
               </Popover.Close>
             </header>
-            {settingsBody(true)}
+            {settingsBody("all")}
           </Popover.Content>
         </Popover.Portal>
         <span className="dc-status">{statusSlot}</span>
@@ -662,8 +667,8 @@ export function Composer({
         />
       ) : null}
       {more && !sectionOpen ? (
-        <MoreSheet onClose={closeMore} onBack={roleView ? exitRoleView : undefined}>
-          {settingsBody(false)}
+        <MoreSheet title={more === "add" ? SETTINGS[lang].add : ui(lang, "composerModel")} onClose={closeMore} onBack={roleView ? exitRoleView : undefined}>
+          {settingsBody(more)}
         </MoreSheet>
       ) : null}
     </form>
@@ -683,7 +688,7 @@ function SheetButton({icon,label,ariaLabel,pressed,disabled,onClick}:{icon?:Reac
   return <button type="button" aria-label={ariaLabel || label} aria-pressed={pressed} disabled={disabled} onClick={onClick} className="press cs-action">{icon ? <span aria-hidden="true" className="cs-action-icon">{icon}</span> : null}<span>{label}</span></button>;
 }
 
-function MoreSheet({ onClose, onBack, children }: { onClose: () => void; onBack?: () => void; children: ReactNode }) {
+function MoreSheet({ title, onClose, onBack, children }: { title: string; onClose: () => void; onBack?: () => void; children: ReactNode }) {
   const lang = useLang();
   const [node, setNode] = useState<HTMLElement | null>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
@@ -735,7 +740,7 @@ function MoreSheet({ onClose, onBack, children }: { onClose: () => void; onBack?
         ref={sheetRef}
         role="dialog"
         aria-modal="true"
-        aria-label={onBack ? ui(lang, "composerRoleTitle") : SETTINGS[lang].title}
+        aria-label={onBack ? ui(lang, "composerRoleTitle") : title}
         className="vv-sheet vv-enter cs-panel"
         onClick={(event) => event.stopPropagation()}
       >
@@ -770,7 +775,7 @@ function MoreSheet({ onClose, onBack, children }: { onClose: () => void; onBack?
         </div>
         <div className="cs-header">
           {onBack ? <button type="button" className="press cs-close" data-cs-back aria-label={ui(lang, "composerBack")} onClick={onBack}><ArrowLeft aria-hidden="true" /></button> : null}
-          <h2>{onBack ? ui(lang, "composerRoleTitle") : SETTINGS[lang].title}</h2>
+          <h2>{onBack ? ui(lang, "composerRoleTitle") : title}</h2>
           <button
             type="button"
             className="press cs-close"

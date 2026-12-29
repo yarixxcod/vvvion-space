@@ -83,6 +83,15 @@ import { Route as ApiMegaJoinRouteImport } from './routes/api/mega/join'
 import { Route as ApiPostFileIdRouteImport } from './routes/api/post-file/$id'
 import { Route as ApiPodcastIdRouteImport } from './routes/api/podcast/$id'
 import { Route as ApiStickerIdRouteImport } from './routes/api/sticker/$id'
+import { Route as V1AudioVoicesRouteImport } from './routes/v1/audio/voices'
+import { Route as V1AudioSpeechRouteImport } from './routes/v1/audio/speech'
+import { Route as V1VideosSplatRouteImport } from './routes/v1/videos/$'
+import { Route as V1VideosRouteImport } from './routes/v1/videos'
+import { Route as ApiMobileV1VoiceRouteImport } from './routes/api/mobile/v1/voice'
+import { Route as ApiMobileV1StudioFileRouteImport } from './routes/api/mobile/v1/studio/file'
+import { Route as ApiMobileV1StudioRouteImport } from './routes/api/mobile/v1/studio'
+import { Route as ApiMobileV1ConnectUsageRouteImport } from './routes/api/mobile/v1/connect/usage'
+import { Route as ApiMobileV1ConnectDeskRouteImport } from './routes/api/mobile/v1/connect/desk'
 import { Route as ApiMobileV1SearchRouteImport } from './routes/api/mobile/v1/search'
 import { Route as ApiMobileV1ProjectsRouteImport } from './routes/api/mobile/v1/projects'
 import { Route as ApiMobileV1StorageUploadRouteImport } from './routes/api/mobile/v1/storage/upload'
@@ -539,6 +548,51 @@ const ApiPodcastIdRoute = ApiPodcastIdRouteImport.update({
 const ApiStickerIdRoute = ApiStickerIdRouteImport.update({
   id: '/api/sticker/$id',
   path: '/api/sticker/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const V1AudioVoicesRoute = V1AudioVoicesRouteImport.update({
+  id: '/v1/audio/voices',
+  path: '/v1/audio/voices',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const V1AudioSpeechRoute = V1AudioSpeechRouteImport.update({
+  id: '/v1/audio/speech',
+  path: '/v1/audio/speech',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const V1VideosSplatRoute = V1VideosSplatRouteImport.update({
+  id: '/v1/videos/$',
+  path: '/v1/videos/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const V1VideosRoute = V1VideosRouteImport.update({
+  id: '/v1/videos',
+  path: '/v1/videos',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMobileV1VoiceRoute = ApiMobileV1VoiceRouteImport.update({
+  id: '/api/mobile/v1/voice',
+  path: '/api/mobile/v1/voice',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMobileV1StudioFileRoute = ApiMobileV1StudioFileRouteImport.update({
+  id: '/api/mobile/v1/studio/file',
+  path: '/api/mobile/v1/studio/file',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMobileV1StudioRoute = ApiMobileV1StudioRouteImport.update({
+  id: '/api/mobile/v1/studio',
+  path: '/api/mobile/v1/studio',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMobileV1ConnectUsageRoute = ApiMobileV1ConnectUsageRouteImport.update({
+  id: '/api/mobile/v1/connect/usage',
+  path: '/api/mobile/v1/connect/usage',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMobileV1ConnectDeskRoute = ApiMobileV1ConnectDeskRouteImport.update({
+  id: '/api/mobile/v1/connect/desk',
+  path: '/api/mobile/v1/connect/desk',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiMobileV1SearchRoute = ApiMobileV1SearchRouteImport.update({
@@ -1055,6 +1109,15 @@ export interface FileRoutesByFullPath {
   '/api/post-file/$id': typeof ApiPostFileIdRoute
   '/api/podcast/$id': typeof ApiPodcastIdRoute
   '/api/sticker/$id': typeof ApiStickerIdRoute
+  '/v1/audio/voices': typeof V1AudioVoicesRoute
+  '/v1/audio/speech': typeof V1AudioSpeechRoute
+  '/v1/videos/$': typeof V1VideosSplatRoute
+  '/v1/videos': typeof V1VideosRoute
+  '/api/mobile/v1/voice': typeof ApiMobileV1VoiceRoute
+  '/api/mobile/v1/studio/file': typeof ApiMobileV1StudioFileRoute
+  '/api/mobile/v1/studio': typeof ApiMobileV1StudioRoute
+  '/api/mobile/v1/connect/usage': typeof ApiMobileV1ConnectUsageRoute
+  '/api/mobile/v1/connect/desk': typeof ApiMobileV1ConnectDeskRoute
   '/api/mobile/v1/search': typeof ApiMobileV1SearchRoute
   '/api/mobile/v1/projects': typeof ApiMobileV1ProjectsRoute
   '/api/mobile/v1/storage/upload': typeof ApiMobileV1StorageUploadRoute
@@ -1217,6 +1280,15 @@ export interface FileRoutesByTo {
   '/api/post-file/$id': typeof ApiPostFileIdRoute
   '/api/podcast/$id': typeof ApiPodcastIdRoute
   '/api/sticker/$id': typeof ApiStickerIdRoute
+  '/v1/audio/voices': typeof V1AudioVoicesRoute
+  '/v1/audio/speech': typeof V1AudioSpeechRoute
+  '/v1/videos/$': typeof V1VideosSplatRoute
+  '/v1/videos': typeof V1VideosRoute
+  '/api/mobile/v1/voice': typeof ApiMobileV1VoiceRoute
+  '/api/mobile/v1/studio/file': typeof ApiMobileV1StudioFileRoute
+  '/api/mobile/v1/studio': typeof ApiMobileV1StudioRoute
+  '/api/mobile/v1/connect/usage': typeof ApiMobileV1ConnectUsageRoute
+  '/api/mobile/v1/connect/desk': typeof ApiMobileV1ConnectDeskRoute
   '/api/mobile/v1/search': typeof ApiMobileV1SearchRoute
   '/api/mobile/v1/projects': typeof ApiMobileV1ProjectsRoute
   '/api/mobile/v1/storage/upload': typeof ApiMobileV1StorageUploadRoute
@@ -1380,6 +1452,15 @@ export interface FileRoutesById {
   '/api/post-file/$id': typeof ApiPostFileIdRoute
   '/api/podcast/$id': typeof ApiPodcastIdRoute
   '/api/sticker/$id': typeof ApiStickerIdRoute
+  '/v1/audio/voices': typeof V1AudioVoicesRoute
+  '/v1/audio/speech': typeof V1AudioSpeechRoute
+  '/v1/videos/$': typeof V1VideosSplatRoute
+  '/v1/videos': typeof V1VideosRoute
+  '/api/mobile/v1/voice': typeof ApiMobileV1VoiceRoute
+  '/api/mobile/v1/studio/file': typeof ApiMobileV1StudioFileRoute
+  '/api/mobile/v1/studio': typeof ApiMobileV1StudioRoute
+  '/api/mobile/v1/connect/usage': typeof ApiMobileV1ConnectUsageRoute
+  '/api/mobile/v1/connect/desk': typeof ApiMobileV1ConnectDeskRoute
   '/api/mobile/v1/search': typeof ApiMobileV1SearchRoute
   '/api/mobile/v1/projects': typeof ApiMobileV1ProjectsRoute
   '/api/mobile/v1/storage/upload': typeof ApiMobileV1StorageUploadRoute
@@ -1544,6 +1625,15 @@ export interface FileRouteTypes {
     | '/api/post-file/$id'
     | '/api/podcast/$id'
     | '/api/sticker/$id'
+    | '/v1/audio/voices'
+    | '/v1/audio/speech'
+    | '/v1/videos/$'
+    | '/v1/videos'
+    | '/api/mobile/v1/voice'
+    | '/api/mobile/v1/studio/file'
+    | '/api/mobile/v1/studio'
+    | '/api/mobile/v1/connect/usage'
+    | '/api/mobile/v1/connect/desk'
     | '/api/mobile/v1/search'
     | '/api/mobile/v1/projects'
     | '/api/mobile/v1/storage/upload'
@@ -1706,6 +1796,15 @@ export interface FileRouteTypes {
     | '/api/post-file/$id'
     | '/api/podcast/$id'
     | '/api/sticker/$id'
+    | '/v1/audio/voices'
+    | '/v1/audio/speech'
+    | '/v1/videos/$'
+    | '/v1/videos'
+    | '/api/mobile/v1/voice'
+    | '/api/mobile/v1/studio/file'
+    | '/api/mobile/v1/studio'
+    | '/api/mobile/v1/connect/usage'
+    | '/api/mobile/v1/connect/desk'
     | '/api/mobile/v1/search'
     | '/api/mobile/v1/projects'
     | '/api/mobile/v1/storage/upload'
@@ -1868,6 +1967,15 @@ export interface FileRouteTypes {
     | '/api/post-file/$id'
     | '/api/podcast/$id'
     | '/api/sticker/$id'
+    | '/v1/audio/voices'
+    | '/v1/audio/speech'
+    | '/v1/videos/$'
+    | '/v1/videos'
+    | '/api/mobile/v1/voice'
+    | '/api/mobile/v1/studio/file'
+    | '/api/mobile/v1/studio'
+    | '/api/mobile/v1/connect/usage'
+    | '/api/mobile/v1/connect/desk'
     | '/api/mobile/v1/search'
     | '/api/mobile/v1/projects'
     | '/api/mobile/v1/storage/upload'
@@ -2018,6 +2126,15 @@ export interface RootRouteChildren {
   ApiPostFileIdRoute: typeof ApiPostFileIdRoute
   ApiPodcastIdRoute: typeof ApiPodcastIdRoute
   ApiStickerIdRoute: typeof ApiStickerIdRoute
+  V1AudioVoicesRoute: typeof V1AudioVoicesRoute
+  V1AudioSpeechRoute: typeof V1AudioSpeechRoute
+  V1VideosSplatRoute: typeof V1VideosSplatRoute
+  V1VideosRoute: typeof V1VideosRoute
+  ApiMobileV1VoiceRoute: typeof ApiMobileV1VoiceRoute
+  ApiMobileV1StudioFileRoute: typeof ApiMobileV1StudioFileRoute
+  ApiMobileV1StudioRoute: typeof ApiMobileV1StudioRoute
+  ApiMobileV1ConnectUsageRoute: typeof ApiMobileV1ConnectUsageRoute
+  ApiMobileV1ConnectDeskRoute: typeof ApiMobileV1ConnectDeskRoute
   ApiMobileV1SearchRoute: typeof ApiMobileV1SearchRoute
   ApiMobileV1ProjectsRoute: typeof ApiMobileV1ProjectsRoute
   ApiMobileV1StorageUploadRoute: typeof ApiMobileV1StorageUploadRoute
@@ -2607,6 +2724,69 @@ declare module '@tanstack/react-router' {
       path: '/api/sticker/$id'
       fullPath: '/api/sticker/$id'
       preLoaderRoute: typeof ApiStickerIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/v1/audio/voices': {
+      id: '/v1/audio/voices'
+      path: '/v1/audio/voices'
+      fullPath: '/v1/audio/voices'
+      preLoaderRoute: typeof V1AudioVoicesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/v1/audio/speech': {
+      id: '/v1/audio/speech'
+      path: '/v1/audio/speech'
+      fullPath: '/v1/audio/speech'
+      preLoaderRoute: typeof V1AudioSpeechRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/v1/videos/$': {
+      id: '/v1/videos/$'
+      path: '/v1/videos/$'
+      fullPath: '/v1/videos/$'
+      preLoaderRoute: typeof V1VideosSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/v1/videos': {
+      id: '/v1/videos'
+      path: '/v1/videos'
+      fullPath: '/v1/videos'
+      preLoaderRoute: typeof V1VideosRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/mobile/v1/voice': {
+      id: '/api/mobile/v1/voice'
+      path: '/api/mobile/v1/voice'
+      fullPath: '/api/mobile/v1/voice'
+      preLoaderRoute: typeof ApiMobileV1VoiceRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/mobile/v1/studio/file': {
+      id: '/api/mobile/v1/studio/file'
+      path: '/api/mobile/v1/studio/file'
+      fullPath: '/api/mobile/v1/studio/file'
+      preLoaderRoute: typeof ApiMobileV1StudioFileRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/mobile/v1/studio': {
+      id: '/api/mobile/v1/studio'
+      path: '/api/mobile/v1/studio'
+      fullPath: '/api/mobile/v1/studio'
+      preLoaderRoute: typeof ApiMobileV1StudioRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/mobile/v1/connect/usage': {
+      id: '/api/mobile/v1/connect/usage'
+      path: '/api/mobile/v1/connect/usage'
+      fullPath: '/api/mobile/v1/connect/usage'
+      preLoaderRoute: typeof ApiMobileV1ConnectUsageRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/mobile/v1/connect/desk': {
+      id: '/api/mobile/v1/connect/desk'
+      path: '/api/mobile/v1/connect/desk'
+      fullPath: '/api/mobile/v1/connect/desk'
+      preLoaderRoute: typeof ApiMobileV1ConnectDeskRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/mobile/v1/search': {
@@ -3494,6 +3674,15 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPostFileIdRoute: ApiPostFileIdRoute,
   ApiPodcastIdRoute: ApiPodcastIdRoute,
   ApiStickerIdRoute: ApiStickerIdRoute,
+  V1AudioVoicesRoute: V1AudioVoicesRoute,
+  V1AudioSpeechRoute: V1AudioSpeechRoute,
+  V1VideosSplatRoute: V1VideosSplatRoute,
+  V1VideosRoute: V1VideosRoute,
+  ApiMobileV1VoiceRoute: ApiMobileV1VoiceRoute,
+  ApiMobileV1StudioFileRoute: ApiMobileV1StudioFileRoute,
+  ApiMobileV1StudioRoute: ApiMobileV1StudioRoute,
+  ApiMobileV1ConnectUsageRoute: ApiMobileV1ConnectUsageRoute,
+  ApiMobileV1ConnectDeskRoute: ApiMobileV1ConnectDeskRoute,
   ApiMobileV1SearchRoute: ApiMobileV1SearchRoute,
   ApiMobileV1ProjectsRoute: ApiMobileV1ProjectsRoute,
   ApiMobileV1StorageUploadRoute: ApiMobileV1StorageUploadRoute,

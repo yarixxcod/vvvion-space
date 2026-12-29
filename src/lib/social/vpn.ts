@@ -12,6 +12,8 @@ import {
 } from "@/lib/social/connect-route";
 import {
   accessOf,
+  appStep,
+  joinUsage,
   quotaForPlan,
   canSwitchPlan,
   afterAgent,
@@ -537,16 +539,43 @@ export async function renderVpnSubscription(token: string, request?: Request): P
 
 async function readUsage(userId: string, sql?: Sql): Promise<VpnUsage> {
   const client = sql ?? await getSql();
-  const rows = await client<{ upload: string | number; download: string | number; n: number }>`
-    select coalesce(sum(greatest(upload_bytes - baseline_upload, 0)), 0)::bigint as upload,
-           coalesce(sum(greatest(download_bytes - baseline_download, 0)), 0)::bigint as download,
-           count(*)::int as n
-    from vpn_counters
-    where user_id = ${userId}
+  type Row = { side: string; upload: string | number; download: string | number };
+  const rows = await client<Row>`
+    select 'server' as side, sum(greatest(upload_bytes - baseline_upload, 0))::bigint as upload, sum(greatest(download_bytes - baseline_download, 0))::bigint as download
+    from vpn_counters where user_id = ${userId} having count(*) > 0
+    union all
+    select 'app', sum(greatest(upload_bytes - baseline_upload, 0))::bigint, sum(greatest(download_bytes - baseline_download, 0))::bigint
+    from vpn_app_counters where user_id = ${userId} having count(*) > 0
   `;
-  if (!rows[0] || Number(rows[0].n) === 0) return null;
-  return { upload: Number(rows[0].upload), download: Number(rows[0].download) };
+  const side = (name: string) => { const row = rows.find((item) => item.side === name); return row ? { upload: Number(row.upload), download: Number(row.download) } : null; };
+  return joinUsage(side("server"), side("app"));
 }
+
+/**
+ * What an app has counted by itself: a total that only grows, for one installation. The same report twice changes nothing.
+ * It never adds to what the servers count: whoever has seen more is believed.
+ */
+export const saveAppTraffic = createServerOnlyFn(async (userId: string, report: { source: string; upload: number; download: number }) =>
+  withTransaction(async (sql) => {
+    const [pass] = await sql<{ user_id: string }>`select user_id from vpn_passes where user_id = ${userId} for update`;
+    if (!pass) return { saved: false, usedBytes: null as number | null };
+    const [old] = await sql<{ upload: string; download: string }>`
+      select upload_bytes::text as upload, download_bytes::text as download from vpn_app_counters where user_id = ${userId} and source = ${report.source}`;
+    if (!old) {
+      const [many] = await sql<{ n: number }>`select count(*)::int as n from vpn_app_counters where user_id = ${userId}`;
+      if (Number(many?.n ?? 0) >= 20) await sql`
+        delete from vpn_app_counters where user_id = ${userId} and source in (select source from vpn_app_counters where user_id = ${userId} order by reported_at limit 1)`;
+    }
+    const upload = appStep(old ? Number(old.upload) : 0, report.upload), download = appStep(old ? Number(old.download) : 0, report.download);
+    await sql`
+      insert into vpn_app_counters (user_id, source, upload_bytes, download_bytes)
+      values (${userId}, ${report.source}, ${upload.total}, ${download.total})
+      on conflict (user_id, source) do update set upload_bytes = excluded.upload_bytes, download_bytes = excluded.download_bytes, reported_at = now()`;
+    if (upload.delta || download.delta) await sql`
+      insert into vpn_app_days (user_id, day, upload_bytes, download_bytes) values (${userId}, current_date, ${upload.delta}, ${download.delta})
+      on conflict (user_id, day) do update set upload_bytes = vpn_app_days.upload_bytes + excluded.upload_bytes, download_bytes = vpn_app_days.download_bytes + excluded.download_bytes`;
+    return { saved: true, usedBytes: usedBytes(await readUsage(userId, sql)) };
+  }));
 
 type KeySlot = { userId: string; nodeId: string; deviceId: string; protocol: "vless" | "hy2" };
 const slotId = (v: KeySlot) => JSON.stringify([v.userId, v.nodeId, v.deviceId]);
@@ -658,11 +687,17 @@ export async function readShowcase(userId: string): Promise<VpnShowcase> {
     limit 8
   `;
   const days = await sql<{ day: string; upload: string | number; download: string | number }>`
-    select day::text as day, sum(upload_bytes)::bigint as upload, sum(download_bytes)::bigint as download
-    from vpn_usage_days
-    where user_id = ${userId} and day > current_date - 14
-    group by day
-    order by day desc
+    with server as (
+      select day, sum(upload_bytes) as upload, sum(download_bytes) as download from vpn_usage_days
+      where user_id = ${userId} and day > current_date - 14 group by day
+    ), app as (
+      select day, upload_bytes as upload, download_bytes as download from vpn_app_days where user_id = ${userId} and day > current_date - 14
+    )
+    select coalesce(s.day, a.day)::text as day,
+      (case when coalesce(a.upload + a.download, -1) > coalesce(s.upload + s.download, -1) then a.upload else s.upload end)::bigint as upload,
+      (case when coalesce(a.upload + a.download, -1) > coalesce(s.upload + s.download, -1) then a.download else s.download end)::bigint as download
+    from server s full join app a on a.day = s.day
+    order by 1 desc
   `;
   const row = pass[0];
   const untilMs = Number(row?.until_ms ?? 0);
@@ -939,6 +974,9 @@ export async function purchaseVpn(
       ), baseline as (
         update vpn_counters set baseline_upload=upload_bytes,baseline_download=download_bytes
         where user_id=${userId} and exists(select 1 from pass) returning user_id
+      ), counted as (
+        update vpn_app_counters set baseline_upload=upload_bytes,baseline_download=download_bytes
+        where user_id=${userId} and exists(select 1 from pass) returning user_id
       )
       insert into wallet_transfers(id,from_id,to_id,amount,note)
       select ${id},${userId},null,${chosen.price},'VPN' where exists(select 1 from pass) returning id`;
@@ -1213,6 +1251,16 @@ async function userByEmail(email: string, expectedUserId?: string): Promise<stri
   return id;
 }
 
+/** Days of Connect from a promo code: the plan a person has stays theirs. */
+export async function giftConnectDays(sql: Sql, userId: string, days: number) {
+  await sql`
+    insert into vpn_passes (user_id, token, until_at, plan_id, quota_reset_at)
+    values (${userId}, ${newToken()}, now() + ${days} * interval '1 day', 'base', now())
+    on conflict (user_id) do update
+      set until_at = greatest(vpn_passes.until_at, now()) + ${days} * interval '1 day', updated_at = now()
+  `;
+}
+
 async function extendPass(userId: string, days: number, plan: string) {
   const sql = await getSql();
   await sql`
@@ -1387,6 +1435,8 @@ export const resetVpnQuota = createServerFn({ method: "POST" })
     const userId = await userByEmail(data.email, data.userId);
     const sql = await getSql();
     await sql`update vpn_counters set baseline_upload = upload_bytes, baseline_download = download_bytes where user_id = ${userId}`;
+    await sql`update vpn_app_counters set baseline_upload = upload_bytes, baseline_download = download_bytes where user_id = ${userId}`;
+    await sql`delete from vpn_app_days where user_id = ${userId}`;
     await sql`update vpn_passes set quota_reset_at = now(), updated_at = now() where user_id = ${userId}`;
     await sql`delete from vpn_usage_days where user_id = ${userId}`;
     await audit(context.userId, userId, "reset-quota", "");
@@ -1395,18 +1445,19 @@ export const resetVpnQuota = createServerFn({ method: "POST" })
 
 export const rotateVpnToken = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .handler(async ({ context }): Promise<VpnShowcase> => {
-    await assertActive(context.userId);
-    const sql = await getSql();
-    const rows = await sql<{ token: string }>`
-      update vpn_passes set token = ${newToken()}, updated_at = now()
-      where user_id = ${context.userId}
-      returning token
-    `;
-    if (!rows.length) throw new Error("Сначала оформите подписку");
-    await audit(context.userId, context.userId, "rotate-token", "");
-    return readShowcase(context.userId);
-  });
+  .handler(({ context }) => newConnectLink(context.userId));
+export async function newConnectLink(userId: string): Promise<VpnShowcase> {
+  await assertActive(userId);
+  const sql = await getSql();
+  const rows = await sql<{ token: string }>`
+    update vpn_passes set token = ${newToken()}, updated_at = now()
+    where user_id = ${userId}
+    returning token
+  `;
+  if (!rows.length) throw new Error("Сначала оформите подписку");
+  await audit(userId, userId, "rotate-token", "");
+  return readShowcase(userId);
+}
 
 export const setVpnAutoRenew = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
@@ -1415,41 +1466,43 @@ export const setVpnAutoRenew = createServerFn({ method: "POST" })
     if (typeof on !== "boolean") throw new Error("Некорректное действие");
     return on;
   })
-  .handler(async ({ context, data }): Promise<VpnShowcase> => {
-    await assertActive(context.userId);
-    const sql = await getSql();
-    const rows = await sql<{ user_id: string }>`
-      update vpn_passes set auto_renew = ${data}, updated_at = now() where user_id = ${context.userId} and (plan_id <> 'trial' or ${data} = false) returning user_id
-    `;
-    if (!rows.length) throw new Error("Пробный тариф нельзя продлевать автоматически");
-    return readShowcase(context.userId);
-  });
+  .handler(({ context, data }) => renewConnect(context.userId, data));
+export async function renewConnect(userId: string, data: boolean): Promise<VpnShowcase> {
+  await assertActive(userId);
+  const sql = await getSql();
+  const rows = await sql<{ user_id: string }>`
+    update vpn_passes set auto_renew = ${data}, updated_at = now() where user_id = ${userId} and (plan_id <> 'trial' or ${data} = false) returning user_id
+  `;
+  if (!rows.length) throw new Error("Пробный тариф нельзя продлевать автоматически");
+  return readShowcase(userId);
+}
 
 export const addVpnDevice = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: unknown) =>
     nodeName(input && typeof input === "object" ? (input as { name?: unknown }).name : input),
   )
-  .handler(async ({ context, data }): Promise<VpnShowcase> => {
-    await assertActive(context.userId);
-    await withTransaction(async (sql) => {
-      const pass = await sql<{
-        plan_id: string;
-      }>`select plan_id from vpn_passes where user_id=${context.userId} and blocked_at is null and until_at>now() for update`;
-      if (!pass.length) throw new Error("Нужна действующая подписка");
-      const plans = await sql<{
-        device_cap: number;
-      }>`select device_cap from vpn_plans where id=${pass[0].plan_id}`;
-      const cap = Number(plans[0]?.device_cap || 3);
-      const count = await sql<{
-        n: number;
-      }>`select count(*)::int n from vpn_devices where user_id=${context.userId} and revoked_at is null`;
-      if (Number(count[0]?.n || 0) >= cap)
-        throw new Error(`Уже ${cap} устройств. Отзовите одно, чтобы добавить новое.`);
-      await sql`insert into vpn_devices(id,user_id,name,token) values(${crypto.randomUUID()},${context.userId},${data},${newToken()})`;
-    });
-    return readShowcase(context.userId);
+  .handler(({ context, data }) => addConnectDevice(context.userId, data));
+export async function addConnectDevice(userId: string, data: string): Promise<VpnShowcase> {
+  await assertActive(userId);
+  await withTransaction(async (sql) => {
+    const pass = await sql<{
+      plan_id: string;
+    }>`select plan_id from vpn_passes where user_id=${userId} and blocked_at is null and until_at>now() for update`;
+    if (!pass.length) throw new Error("Нужна действующая подписка");
+    const plans = await sql<{
+      device_cap: number;
+    }>`select device_cap from vpn_plans where id=${pass[0].plan_id}`;
+    const cap = Number(plans[0]?.device_cap || 3);
+    const count = await sql<{
+      n: number;
+    }>`select count(*)::int n from vpn_devices where user_id=${userId} and revoked_at is null`;
+    if (Number(count[0]?.n || 0) >= cap)
+      throw new Error(`Уже ${cap} устройств. Отзовите одно, чтобы добавить новое.`);
+    await sql`insert into vpn_devices(id,user_id,name,token) values(${crypto.randomUUID()},${userId},${data},${newToken()})`;
   });
+  return readShowcase(userId);
+}
 
 export const revokeVpnDevice = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
@@ -1458,13 +1511,14 @@ export const revokeVpnDevice = createServerFn({ method: "POST" })
       throw new Error("Устройство не найдено");
     return input;
   })
-  .handler(async ({ context, data }): Promise<VpnShowcase> => {
-    await assertActive(context.userId);
-    const sql = await getSql();
-    await sql`update vpn_devices set revoked_at = now() where id = ${data} and user_id = ${context.userId} and revoked_at is null`;
-    await sql`update vpn_keys set revoked_at = now() where user_id = ${context.userId} and device_id = ${data} and revoked_at is null`;
-    return readShowcase(context.userId);
-  });
+  .handler(({ context, data }) => dropConnectDevice(context.userId, data));
+export async function dropConnectDevice(userId: string, data: string): Promise<VpnShowcase> {
+  await assertActive(userId);
+  const sql = await getSql();
+  await sql`update vpn_devices set revoked_at = now() where id = ${data} and user_id = ${userId} and revoked_at is null`;
+  await sql`update vpn_keys set revoked_at = now() where user_id = ${userId} and device_id = ${data} and revoked_at is null`;
+  return readShowcase(userId);
+}
 
 export const reissueVpnDevice = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
@@ -1473,19 +1527,20 @@ export const reissueVpnDevice = createServerFn({ method: "POST" })
       throw new Error("Устройство не найдено");
     return input;
   })
-  .handler(async ({ context, data }): Promise<VpnShowcase> => {
-    await assertActive(context.userId);
-    const sql = await getSql();
-    const rows = await sql<{ id: string }>`
-      update vpn_devices set token = ${newToken()}
-      where id = ${data} and user_id = ${context.userId} and revoked_at is null
-      returning id
-    `;
-    if (!rows.length) throw new Error("Устройство не найдено");
-    await sql`update vpn_keys set revoked_at = now() where user_id = ${context.userId} and device_id = ${data} and revoked_at is null`;
-    await audit(context.userId, context.userId, "reissue-device", "");
-    return readShowcase(context.userId);
-  });
+  .handler(({ context, data }) => newDeviceLink(context.userId, data));
+export async function newDeviceLink(userId: string, data: string): Promise<VpnShowcase> {
+  await assertActive(userId);
+  const sql = await getSql();
+  const rows = await sql<{ id: string }>`
+    update vpn_devices set token = ${newToken()}
+    where id = ${data} and user_id = ${userId} and revoked_at is null
+    returning id
+  `;
+  if (!rows.length) throw new Error("Устройство не найдено");
+  await sql`update vpn_keys set revoked_at = now() where user_id = ${userId} and device_id = ${data} and revoked_at is null`;
+  await audit(userId, userId, "reissue-device", "");
+  return readShowcase(userId);
+}
 
 export async function renewDueVpn(): Promise<number> {
   const sql = await getSql();
@@ -1578,8 +1633,11 @@ export const handleVpnAgent=createServerOnlyFn(async (request: Request): Promise
     const protocol = protocolOf(node.uri, node.protocol);
     const people = await sql<{ user_id: string; plan_id: string; used: string | null }>`
       select p.user_id,p.plan_id,u.used from vpn_passes p left join (
-        select user_id,sum(greatest(upload_bytes-baseline_upload,0)+greatest(download_bytes-baseline_download,0))::text used
-        from vpn_counters group by user_id
+        select user_id,max(bytes)::text used from (
+          select user_id,sum(greatest(upload_bytes-baseline_upload,0)+greatest(download_bytes-baseline_download,0)) bytes from vpn_counters group by user_id
+          union all
+          select user_id,sum(greatest(upload_bytes-baseline_upload,0)+greatest(download_bytes-baseline_download,0)) from vpn_app_counters group by user_id
+        ) sides group by user_id
       ) u on u.user_id=p.user_id where p.blocked_at is null and p.until_at>now() order by p.user_id`;
     const devices = await sql<{
       id: string;
@@ -1901,6 +1959,8 @@ export async function claimTrialFor(userId: string, hash: string): Promise<VpnSh
   });
   return readShowcase(userId);
 }
+export async function connectTrial(userId: string, request: Request) { await assertActive(userId); return claimTrialFor(userId, await ipHash(request)); }
+export const deviceNameInput = nodeName;
 export const claimVpnTrial = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .handler(async ({ context }) => {

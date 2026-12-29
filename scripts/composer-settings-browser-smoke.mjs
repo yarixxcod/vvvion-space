@@ -19,22 +19,36 @@ try {
     await trigger.waitFor();
     await page.evaluate(theme => document.documentElement.classList.toggle("light", theme === "light"), theme);
     await trigger.click();
-    const dialog = page.getByRole("dialog", { name: "Chat settings", exact: true });
+    // The plus holds what goes with the question, the name of the model holds who answers it.
+    const adding = page.getByRole("dialog", { name: "Add to the question", exact: true });
+    await adding.waitFor();
+    for (const name of ["File", "Call"]) {
+      const box = await adding.getByRole("button", { name, exact: true }).boundingBox();
+      assert.ok(box && box.width >= 44 && box.height >= 44 && box.x >= 0 && box.x + box.width <= width + 1, `${width}: ${name} fits`);
+    }
+    assert.equal(await adding.getByRole("button", { name: /^Role\b/ }).count(), 0, "the role is not behind the plus");
+    assert.deepEqual(await adding.getByRole("group", { name: "Response format" }).getByRole("button").allTextContents(),
+      ["Text", "Image", "Script"]);
+    const initiallyPressed = await adding.getByRole("button", { name: "Text", exact: true }).getAttribute("aria-pressed");
+    assert.equal(initiallyPressed, "true");
+    await adding.getByRole("button", { name: "Script", exact: true }).click();
+    assert.equal(await adding.getByRole("button", { name: "Script", exact: true }).getAttribute("aria-pressed"), "true");
+    await adding.getByRole("button", { name: "Text", exact: true }).click();
+    await page.keyboard.press("Escape");
+    await adding.waitFor({ state: "hidden" });
+    assert.ok(await trigger.evaluate(el => el === document.activeElement), "sheet restores trigger focus");
+    const chip = page.locator(".cc-model");
+    await chip.click();
+    const dialog = page.getByRole("dialog", { name: "Model", exact: true }).first();
     await dialog.waitFor();
+    assert.equal(await dialog.getByRole("group", { name: "Response format" }).count(), 0, "the format is not behind the model");
     const model = dialog.getByRole("button", { name: /^Model\b/ });
     const role = dialog.getByRole("button", { name: /^Role\b/ });
-    for (const el of [model, role, dialog.getByRole("button", { name: "File", exact: true }), dialog.getByRole("button", { name: "Call", exact: true })]) {
+    for (const el of [model, role]) {
       const box = await el.boundingBox();
       assert.ok(box && box.width >= 44 && box.height >= 44, `${width}: touch target`);
       assert.ok(box.x >= 0 && box.x + box.width <= width + 1, `${width}: controls fit viewport`);
     }
-    assert.deepEqual(await dialog.getByRole("group", { name: "Response format" }).getByRole("button").allTextContents(),
-      ["Text", "Image", "Script"]);
-    const initiallyPressed = await dialog.getByRole("button", { name: "Text", exact: true }).getAttribute("aria-pressed");
-    assert.equal(initiallyPressed, "true");
-    await dialog.getByRole("button", { name: "Script", exact: true }).click();
-    assert.equal(await dialog.getByRole("button", { name: "Script", exact: true }).getAttribute("aria-pressed"), "true");
-    await dialog.getByRole("button", { name: "Text", exact: true }).click();
     await role.click();
     await page.getByRole("dialog", { name: "Roles and characters", exact: true }).waitFor();
     await page.keyboard.press("Escape");
@@ -42,7 +56,7 @@ try {
     assert.ok(await role.evaluate(el => el === document.activeElement), "back restores role control focus");
     if (await model.isEnabled()) {
       await model.click();
-      const picker = page.getByRole("dialog", { name: "Model", exact: true });
+      const picker = page.locator("[data-cs-model-popup]");
       await picker.getByRole("listbox").waitFor();
       await page.keyboard.press("Escape");
       await picker.waitFor({ state: "hidden" });
@@ -55,7 +69,7 @@ try {
     assert.ok(await dialog.evaluate(el => el.contains(document.activeElement)), "focus stays inside the sheet");
     await page.keyboard.press("Escape");
     await dialog.waitFor({ state: "hidden" });
-    assert.ok(await trigger.evaluate(el => el === document.activeElement), "sheet restores trigger focus");
+    assert.ok(await chip.evaluate(el => el === document.activeElement), "sheet restores the focus to the model");
     await page.close();
     console.log(`PASS composer settings ${width}px / ${theme}`);
   }

@@ -335,6 +335,12 @@ async function readBank(userId: string, days: 5 | 30 = 5): Promise<BankSnapshot>
   };
 }
 
+/** The whole wallet for the app: the same numbers as on the page. */
+export async function walletFor(userId: string): Promise<BankSnapshot> { return readBank(userId, 30); }
+export const sendInput = (raw: { toId?: unknown; amount?: unknown; note?: unknown }) => ({ toId: personId(raw.toId), amount: amountOf(raw.amount), note: noteOf(raw.note) });
+export const loanInput = loanAmount;
+export const sumInput = amountOf;
+
 export const getBank = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .validator((input: unknown): 5 | 30 => {
@@ -349,22 +355,23 @@ export const getBank = createServerFn({ method: "GET" })
 export const searchBankPeople = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: unknown) => queryOf(input && typeof input === "object" ? (input as { query?: unknown }).query : ""))
-  .handler(async ({ context, data }): Promise<BankPerson[]> => {
-    await assertActive(context.userId);
-    if (data.length < 2) return [];
-    const sql = await getSql();
-    const like = peopleLike(data);
-    return await sql<BankPerson>`
-      select u.id, coalesce(u.name, 'Участник') as name, u.image, h.handle
-      from "user" u
-      left join user_handles h on h.user_id = u.id
-      where u.id <> ${context.userId}
-        and (u.name ilike ${like} or h.handle ilike ${like})
-        and not exists (select 1 from members m where m.user_id = u.id and m.banned_at is not null)
-      order by (h.handle = ${data.toLowerCase()}) desc nulls last, u.name asc, u.id
-      limit 8
-    `;
-  });
+  .handler(({ context, data }) => bankPeople(context.userId, data));
+export async function bankPeople(userId: string, data: string): Promise<BankPerson[]> {
+  await assertActive(userId);
+  if (data.length < 2) return [];
+  const sql = await getSql();
+  const like = peopleLike(data);
+  return await sql<BankPerson>`
+    select u.id, coalesce(u.name, 'Участник') as name, u.image, h.handle
+    from "user" u
+    left join user_handles h on h.user_id = u.id
+    where u.id <> ${userId}
+      and (u.name ilike ${like} or h.handle ilike ${like})
+      and not exists (select 1 from members m where m.user_id = u.id and m.banned_at is not null)
+    order by (h.handle = ${data.toLowerCase()}) desc nulls last, u.name asc, u.id
+    limit 8
+  `;
+}
 
 export const findCardOwner = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
@@ -375,22 +382,23 @@ export const findCardOwner = createServerFn({ method: "POST" })
     if (!/^(?:\d{8}|\d{16})$/.test(pan)) throw new Error("Номер кошелька — 8 цифр");
     return pan;
   })
-  .handler(async ({ context, data }): Promise<BankPerson> => {
-    await assertActive(context.userId);
-    const sql = await getSql();
-    const rows = await sql<{ id: string; name: string | null; image: string | null }>`
-      select u.id, u.name, u.image
-      from wallets w
-      join "user" u on u.id = w.user_id
-      where w.card_pan = ${data} or (length(${data}) = 8 and right(w.card_pan, 8) = ${data})
-      limit 2
-    `;
-    const row = rows[0];
-    if (!row) throw new Error("Кошелёк не найден");
-    if (rows.length > 1) throw new Error("Номер совпал у двоих. Найдите человека по имени");
-    if (row.id === context.userId) throw new Error("Это ваш кошелёк");
-    return { id: row.id, name: row.name || "Участник", image: row.image };
-  });
+  .handler(({ context, data }) => walletOwner(context.userId, data));
+export async function walletOwner(userId: string, data: string): Promise<BankPerson> {
+  await assertActive(userId);
+  const sql = await getSql();
+  const rows = await sql<{ id: string; name: string | null; image: string | null }>`
+    select u.id, u.name, u.image
+    from wallets w
+    join "user" u on u.id = w.user_id
+    where w.card_pan = ${data} or (length(${data}) = 8 and right(w.card_pan, 8) = ${data})
+    limit 2
+  `;
+  const row = rows[0];
+  if (!row) throw new Error("Кошелёк не найден");
+  if (rows.length > 1) throw new Error("Номер совпал у двоих. Найдите человека по имени");
+  if (row.id === userId) throw new Error("Это ваш кошелёк");
+  return { id: row.id, name: row.name || "Участник", image: row.image };
+}
 
 export const DEBT_STAYS = "Вубли, взятые в долг, можно потратить только на себя в Магазине";
 
@@ -409,54 +417,55 @@ export const transferWoobli = createServerFn({ method: "POST" })
     const raw = input as { toId?: unknown; amount?: unknown; note?: unknown };
     return { toId: personId(raw.toId), amount: amountOf(raw.amount), note: noteOf(raw.note) };
   })
-  .handler(async ({ context, data }): Promise<BankSnapshot> => {
-    await assertActive(context.userId);
-    if (data.toId === context.userId) throw new Error("Себе перевести нельзя");
-    const sql = await getSql();
-    const known = await sql<{ id: string }>`select id from "user" where id = ${data.toId}`;
-    if (!known.length) throw new Error("Такого участника нет");
-    await ensureWallet(context.userId);
-    await ensureWallet(data.toId);
-    const id = crypto.randomUUID();
-    const done = await withTransaction(async (sql) => {
-    // The row is taken first, so a debt opened at the same moment is seen too.
-    const free = await freeToSend(sql, context.userId);
-    if (free.balance >= data.amount && free.free < data.amount) rejectAmount(400, DEBT_STAYS);
-    return sql<{ id: string }>`
-      with debit as (
-        update wallets
-        set balance = balance - ${data.amount}
-        where user_id = ${context.userId} and balance >= ${data.amount}
-        returning user_id
-      ),
-      credit as (
-        update wallets
-        set balance = balance + ${data.amount}
-        where user_id = ${data.toId} and exists (select 1 from debit)
-        returning user_id
-      )
-      insert into wallet_transfers (id, from_id, to_id, amount, note)
-      select ${id}, ${context.userId}, ${data.toId}, ${data.amount}, ${data.note}
-      where exists (select 1 from credit)
-      returning id
-    `;
-    });
-    if (!done.length) rejectAmount(400, "Не хватает вублей");
-    const from = context.userId;
-    void import("@/lib/social/push.server")
-      .then(async (mod) => {
-        const { senderName } = await import("@/lib/social/telegram.server");
-        const name = await senderName(from);
-        await mod.pushNotice(data.toId, "money", {
-          id: `vubli-in:${id}`,
-          title: `Вам перевели ${data.amount} вублей`,
-          body: `От ${name}`,
-          url: "/c/bank",
-        });
-      })
-      .catch(() => undefined);
-    return readBank(context.userId);
+  .handler(({ context, data }) => sendVubli(context.userId, data));
+export async function sendVubli(userId: string, data: { toId: string; amount: number; note: string }): Promise<BankSnapshot> {
+  await assertActive(userId);
+  if (data.toId === userId) throw new Error("Себе перевести нельзя");
+  const sql = await getSql();
+  const known = await sql<{ id: string }>`select id from "user" where id = ${data.toId}`;
+  if (!known.length) throw new Error("Такого участника нет");
+  await ensureWallet(userId);
+  await ensureWallet(data.toId);
+  const id = crypto.randomUUID();
+  const done = await withTransaction(async (sql) => {
+  // The row is taken first, so a debt opened at the same moment is seen too.
+  const free = await freeToSend(sql, userId);
+  if (free.balance >= data.amount && free.free < data.amount) rejectAmount(400, DEBT_STAYS);
+  return sql<{ id: string }>`
+    with debit as (
+      update wallets
+      set balance = balance - ${data.amount}
+      where user_id = ${userId} and balance >= ${data.amount}
+      returning user_id
+    ),
+    credit as (
+      update wallets
+      set balance = balance + ${data.amount}
+      where user_id = ${data.toId} and exists (select 1 from debit)
+      returning user_id
+    )
+    insert into wallet_transfers (id, from_id, to_id, amount, note)
+    select ${id}, ${userId}, ${data.toId}, ${data.amount}, ${data.note}
+    where exists (select 1 from credit)
+    returning id
+  `;
   });
+  if (!done.length) rejectAmount(400, "Не хватает вублей");
+  const from = userId;
+  void import("@/lib/social/push.server")
+    .then(async (mod) => {
+      const { senderName } = await import("@/lib/social/telegram.server");
+      const name = await senderName(from);
+      await mod.pushNotice(data.toId, "money", {
+        id: `vubli-in:${id}`,
+        title: `Вам перевели ${data.amount} вублей`,
+        body: `От ${name}`,
+        url: "/c/bank",
+      });
+    })
+    .catch(() => undefined);
+  return readBank(userId);
+}
 
 export const claimReferral = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
@@ -464,19 +473,24 @@ export const claimReferral = createServerFn({ method: "POST" })
   .handler(async ({ context, data }): Promise<{ status: ClaimStatus }> => {
     if (!data) return { status: "empty" };
     await assertActive(context.userId);
+    return claimFriend(context.userId, data);
+  });
+
+/** A new account names who has invited it. */
+export async function claimFriend(userId: string, data: string): Promise<{ status: ClaimStatus }> {
     const sql = await getSql();
     const inviter = await sql<{ user_id: string }>`select user_id from referral_codes where code = ${data}`;
     if (!inviter.length) return { status: "unknown" };
     const inviterId = inviter[0].user_id;
-    if (inviterId === context.userId) return { status: "self" };
+    if (inviterId === userId) return { status: "self" };
     const joined = await sql<{ invitee_id: string }>`
-      select invitee_id from referral_joins where invitee_id = ${context.userId}
+      select invitee_id from referral_joins where invitee_id = ${userId}
     `;
     if (joined.length) return { status: "already" };
     const fresh = await sql<{ created_at: string }>`
       select "createdAt"::text as created_at
       from "user"
-      where id = ${context.userId}
+      where id = ${userId}
     `;
     const created = fresh[0] ? Date.parse(fresh[0].created_at) : Number.NaN;
     if (!Number.isFinite(created) || Date.now() - created > 48 * 60 * 60 * 1000) return { status: "stale" };
@@ -489,7 +503,7 @@ export const claimReferral = createServerFn({ method: "POST" })
     const paid = await sql<{ user_id: string }>`
       with joined as (
         insert into referral_joins (invitee_id, inviter_id, paid)
-        values (${context.userId}, ${inviterId}, ${pay})
+        values (${userId}, ${inviterId}, ${pay})
         on conflict (invitee_id) do nothing
         returning invitee_id
       )
@@ -502,7 +516,7 @@ export const claimReferral = createServerFn({ method: "POST" })
     if (!paid.length) return { status: "already" };
     return { status: pay ? "rewarded" : "limit" };
     });
-  });
+}
 
 const LOAN_AMOUNTS = new Set([500, 1000, 2000]);
 
@@ -550,40 +564,41 @@ async function collectDueLoan(userId: string): Promise<void> {
 export const takeLoan = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: unknown) => loanAmount(input && typeof input === "object" ? (input as { amount?: unknown }).amount : input))
-  .handler(async ({ context, data }): Promise<BankSnapshot> => {
-    await assertActive(context.userId);
-    await ensureWallet(context.userId);
-    await collectDueLoan(context.userId);
-    const sql = await getSql();
-    const open = await sql<{ id: string }>`
-      select id from bank_loans where user_id = ${context.userId} and closed_at is null limit 1
-    `;
-    if (open.length) throw new Error("Сначала верните прошлый долг");
-    const purse = await sql<{ balance: number }>`select balance from wallets where user_id = ${context.userId}`;
-    if (Number(purse[0]?.balance ?? 0) < 0) throw new Error("Пока баланс ниже нуля, взять в долг нельзя");
-    const loanId = crypto.randomUUID();
-    const moveId = `loan-${loanId}`;
-    const done = await sql<{ id: string }>`
-      with credit as (
-        update wallets
-        set balance = balance + ${data}
-        where user_id = ${context.userId}
-        returning user_id
-      ),
-      loan as (
-        insert into bank_loans (id, user_id, principal, left_amount, due_at)
-        select ${loanId}, user_id, ${data}, ${data}, now() + interval '7 days'
-        from credit
-        returning id
-      )
-      insert into wallet_transfers (id, from_id, to_id, amount, note)
-      select ${moveId}, null, ${context.userId}, ${data}, 'Кредит'
-      where exists (select 1 from loan)
+  .handler(({ context, data }) => borrowVubli(context.userId, data));
+export async function borrowVubli(userId: string, data: number): Promise<BankSnapshot> {
+  await assertActive(userId);
+  await ensureWallet(userId);
+  await collectDueLoan(userId);
+  const sql = await getSql();
+  const open = await sql<{ id: string }>`
+    select id from bank_loans where user_id = ${userId} and closed_at is null limit 1
+  `;
+  if (open.length) throw new Error("Сначала верните прошлый долг");
+  const purse = await sql<{ balance: number }>`select balance from wallets where user_id = ${userId}`;
+  if (Number(purse[0]?.balance ?? 0) < 0) throw new Error("Пока баланс ниже нуля, взять в долг нельзя");
+  const loanId = crypto.randomUUID();
+  const moveId = `loan-${loanId}`;
+  const done = await sql<{ id: string }>`
+    with credit as (
+      update wallets
+      set balance = balance + ${data}
+      where user_id = ${userId}
+      returning user_id
+    ),
+    loan as (
+      insert into bank_loans (id, user_id, principal, left_amount, due_at)
+      select ${loanId}, user_id, ${data}, ${data}, now() + interval '7 days'
+      from credit
       returning id
-    `;
-    if (!done.length) throw new Error("Не получилось взять в долг");
-    return readBank(context.userId);
-  });
+    )
+    insert into wallet_transfers (id, from_id, to_id, amount, note)
+    select ${moveId}, null, ${userId}, ${data}, 'Кредит'
+    where exists (select 1 from loan)
+    returning id
+  `;
+  if (!done.length) throw new Error("Не получилось взять в долг");
+  return readBank(userId);
+}
 
 export const repayLoan = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
@@ -591,77 +606,79 @@ export const repayLoan = createServerFn({ method: "POST" })
     const raw = input && typeof input === "object" ? (input as { amount?: unknown; full?: unknown }).amount : input;
     return amountOf(raw);
   })
-  .handler(async ({ context, data }): Promise<BankSnapshot> => {
-    await assertActive(context.userId);
-    await ensureWallet(context.userId);
-    const sql = await getSql();
-    const open = await sql<{ id: string; left_amount: number }>`
-      select id, left_amount from bank_loans
-      where user_id = ${context.userId} and closed_at is null
-      limit 1
-    `;
-    const loan = open[0];
-    if (!loan) throw new Error("Долга нет");
-    const left = Number(loan.left_amount);
-    if (data > left) rejectAmount(400, "Сумма больше остатка");
-    const pay = data;
-    const moveId = `repay-${crypto.randomUUID()}`;
-    const done = await sql<{ id: string }>`
-      with debit as (
-        update wallets
-        set balance = balance - ${pay}
-        where user_id = ${context.userId} and balance >= ${pay}
-        returning user_id
-      ),
-      loan as (
-        update bank_loans
-        set left_amount = left_amount - ${pay},
-            closed_at = case when left_amount - ${pay} <= 0 then now() else null end
-        where id = ${loan.id} and closed_at is null and left_amount >= ${pay}
-          and exists (select 1 from debit)
-        returning id
-      )
-      insert into wallet_transfers (id, from_id, to_id, amount, note)
-      select ${moveId}, ${context.userId}, null, ${pay}, 'Возврат кредита'
-      where exists (select 1 from loan)
+  .handler(({ context, data }) => repayVubli(context.userId, data));
+export async function repayVubli(userId: string, data: number): Promise<BankSnapshot> {
+  await assertActive(userId);
+  await ensureWallet(userId);
+  const sql = await getSql();
+  const open = await sql<{ id: string; left_amount: number }>`
+    select id, left_amount from bank_loans
+    where user_id = ${userId} and closed_at is null
+    limit 1
+  `;
+  const loan = open[0];
+  if (!loan) throw new Error("Долга нет");
+  const left = Number(loan.left_amount);
+  if (data > left) rejectAmount(400, "Сумма больше остатка");
+  const pay = data;
+  const moveId = `repay-${crypto.randomUUID()}`;
+  const done = await sql<{ id: string }>`
+    with debit as (
+      update wallets
+      set balance = balance - ${pay}
+      where user_id = ${userId} and balance >= ${pay}
+      returning user_id
+    ),
+    loan as (
+      update bank_loans
+      set left_amount = left_amount - ${pay},
+          closed_at = case when left_amount - ${pay} <= 0 then now() else null end
+      where id = ${loan.id} and closed_at is null and left_amount >= ${pay}
+        and exists (select 1 from debit)
       returning id
-    `;
-    if (!done.length) rejectAmount(400, "Не хватает вублей для этого возврата");
-    return readBank(context.userId);
-  });
+    )
+    insert into wallet_transfers (id, from_id, to_id, amount, note)
+    select ${moveId}, ${userId}, null, ${pay}, 'Возврат кредита'
+    where exists (select 1 from loan)
+    returning id
+  `;
+  if (!done.length) rejectAmount(400, "Не хватает вублей для этого возврата");
+  return readBank(userId);
+}
 
 export const settleLoan = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .handler(async ({ context }): Promise<BankSnapshot> => {
-    await assertActive(context.userId);
-    await ensureWallet(context.userId);
-    const sql = await getSql();
-    const open = await sql<{ id: string; left_amount: number }>`
-      select id, left_amount from bank_loans
-      where user_id = ${context.userId} and closed_at is null
-      limit 1
-    `;
-    const loan = open[0];
-    if (!loan) throw new Error("Долга нет");
-    const left = Number(loan.left_amount);
-    const moveId = `loan-minus-${loan.id}`;
-    await sql`
-      with done as (
-        update bank_loans
-        set left_amount = 0, closed_at = now()
-        where id = ${loan.id} and closed_at is null
-        returning id
-      ),
-      cut as (
-        update wallets
-        set balance = balance - ${left}
-        where user_id = ${context.userId} and exists (select 1 from done)
-        returning user_id
-      )
-      insert into wallet_transfers (id, from_id, to_id, amount, note)
-      select ${moveId}, ${context.userId}, null, ${left}, 'Кредит в минус'
-      where exists (select 1 from cut)
-    `;
-    return readBank(context.userId);
-  });
+  .handler(({ context }) => settleVubli(context.userId));
+export async function settleVubli(userId: string): Promise<BankSnapshot> {
+  await assertActive(userId);
+  await ensureWallet(userId);
+  const sql = await getSql();
+  const open = await sql<{ id: string; left_amount: number }>`
+    select id, left_amount from bank_loans
+    where user_id = ${userId} and closed_at is null
+    limit 1
+  `;
+  const loan = open[0];
+  if (!loan) throw new Error("Долга нет");
+  const left = Number(loan.left_amount);
+  const moveId = `loan-minus-${loan.id}`;
+  await sql`
+    with done as (
+      update bank_loans
+      set left_amount = 0, closed_at = now()
+      where id = ${loan.id} and closed_at is null
+      returning id
+    ),
+    cut as (
+      update wallets
+      set balance = balance - ${left}
+      where user_id = ${userId} and exists (select 1 from done)
+      returning user_id
+    )
+    insert into wallet_transfers (id, from_id, to_id, amount, note)
+    select ${moveId}, ${userId}, null, ${left}, 'Кредит в минус'
+    where exists (select 1 from cut)
+  `;
+  return readBank(userId);
+}
 

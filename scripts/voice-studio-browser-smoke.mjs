@@ -30,7 +30,7 @@ try {
  for(let i=0;i<50;i++){if(await fetch(base+'/api/health').then(r=>r.ok,()=>false))break;if(i===49)throw Error('Nitro unavailable');await delay(400);}
  assert.equal((await fetch(base+'/api/voice-studio')).status,401);
  const signed=await serializeSignedCookie(cookieName,token,secret);const cookie=signed.split(';')[0];
- const access=await fetch(base+'/api/voice-studio',{headers:{cookie}}); assert.equal(access.status,200);assert.deepEqual(await access.json(),{providers:{qwen:true,fish:true,'qwen-cloud':true}});
+ const access=await fetch(base+'/api/voice-studio',{headers:{cookie}}); assert.equal(access.status,200);assert.deepEqual((await access.json()).providers,{elevenlabs:false,qwen:true,fish:true,'qwen-cloud':true});
  const foreign=await fetch(base+'/api/voice-studio',{method:'POST',headers:{cookie,origin:'https://evil.invalid','content-type':'application/json'},body:'{}'});assert.equal(foreign.status,403);
  const malformed=await fetch(base+'/api/voice-studio',{method:'POST',headers:{cookie,origin:base,'content-type':'application/json'},body:'{}'});assert.equal(malformed.status,400);
  for(const provider of ['qwen','fish','qwen-cloud']){const r=await fetch(base+'/api/voice-studio',{method:'POST',headers:{cookie,origin:base,'content-type':'application/json'},body:JSON.stringify({text:'Тест',transcript:'Образец',consent:true,provider,reference:canonical.toString('base64')})});assert.equal(r.status,200,provider);assert.equal(Buffer.from(await r.arrayBuffer()).subarray(0,4).toString(),'OggS');}

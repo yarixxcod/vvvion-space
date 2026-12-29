@@ -5,6 +5,7 @@ import { guardRequest, type GuardOk } from "@/lib/api/guard.server";
 import { apiError, apiJson } from "@/lib/api/http";
 import { generateApiImage } from "@/lib/api/images.server";
 import { listApiModels, type ApiModel } from "@/lib/api/models.server";
+import { listVideoModels } from "@/lib/social/studio.server";
 import { parseModelsQuery, renderModelsShell, sliceByCursor, wantsModelsHtml } from "@/lib/api/models-page";
 import { buildChatPayload, normalizeChatCompletion, textOfCompletion, usageOf } from "@/lib/api/openai-wire";
 import { ResponsesEncoder, chatCompletionToResponse, responsesRequestToChat } from "@/lib/api/responses-convert";
@@ -32,7 +33,19 @@ async function fail(gate: GuardOk, status: number, code: string, message?: strin
   return apiError(gate.dialect, status, code, gate.requestId, message, gate.headers);
 }
 
-function modelsDocument(request: Request, models: ApiModel[], requestId: string, extra?: Record<string, string>): Response {
+/** Everything a key can call: chats, pictures, videos and the voices as one model of speech. */
+async function allModels(): Promise<ListedModel[]> {
+  const { readyVoices } = await import("@/lib/voice-engines.server");
+  const [models, videos, voices] = await Promise.all([listApiModels(), listVideoModels().catch(() => []), readyVoices().catch(() => [])]);
+  const made = Math.floor(Date.parse("2026-12-29T00:00:00Z") / 1000);
+  return [
+    ...models, ...videos.map((item) => ({ id: item.name, created: made, type: "video" as const, displayName: item.displayName })),
+    ...(voices.length ? [{ id: "vvvion-voice", created: made, type: "audio" as const, displayName: "VVVion Voice" }] : []),
+  ];
+}
+type ListedModel = Pick<ApiModel, "id" | "created" | "displayName"> & { type: ApiModel["type"] | "video" | "audio" };
+
+function modelsDocument(request: Request, models: ListedModel[], requestId: string, extra?: Record<string, string>): Response {
   const query = parseModelsQuery(new URL(request.url).searchParams);
   if (request.headers.get("anthropic-version")) {
     const chats = sliceByCursor(models.filter((model) => model.type === "chat"), query.limit, query.after);
@@ -86,7 +99,7 @@ export async function v1Models(request: Request): Promise<Response> {
   }
   if (!authed) {
     try {
-      return modelsDocument(request, await listApiModels(), crypto.randomUUID());
+      return modelsDocument(request, await allModels(), crypto.randomUUID());
     } catch (error) {
       console.error("[api] models", error instanceof Error ? error.name : "failed");
       return apiError("openai", 502, "upstream_error", crypto.randomUUID());
@@ -95,7 +108,7 @@ export async function v1Models(request: Request): Promise<Response> {
   const gate = await guardRequest(request, "models");
   if (!gate.ok) return gate.response;
   try {
-    const models = await listApiModels();
+    const models = await allModels();
     await gate.finish({ status: 200 });
     return modelsDocument(request, models, gate.requestId, gate.headers);
   } catch (error) {

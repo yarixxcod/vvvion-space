@@ -17,7 +17,7 @@ import { PICK_MAX } from "@/lib/pick-files";
 import { ProgressRing } from "@/components/yaronetic/progress-ring";
 import { sizeLabel, type UploadView } from "@/components/yaronetic/upload-meter";
 import * as Popover from "@radix-ui/react-popover";
-import { ArrowLeft, ArrowRight, AudioLines, Bell, BellOff, Bookmark, BookOpen, Check, Images, Library, Mic, Newspaper, PanelRight, Paperclip, PenLine, Phone, Pin, Reply, Search, Smile, Sparkles, UserPlus, Users, UsersRound, Video, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, AudioLines, Bell, BellOff, Bookmark, BookOpen, Check, ChevronRight, Images, Library, Mic, Newspaper, PanelRight, Paperclip, PenLine, Phone, Pin, Reply, Search, Smile, Sparkles, UserPlus, Users, UsersRound, Video, X } from "lucide-react";
 import { RoomFileCard } from "./room-file-card";
 import { DigestText, RoomDigest } from "./room-digest";
 import { RoomAbout } from "./room-about";
@@ -25,6 +25,7 @@ import { AI_NOTE, aiCommand, splitAiNote } from "@/lib/social/circle-desk-core";
 import { globalCircleSearch } from "@/lib/social/global-search";
 import "./messenger.css";
 import { CircleStories, type StoryFriend } from "./circle-stories";
+import { InviteFriends } from "./invite-friends";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { CircleMessageReactions } from "./circle-message-reactions";
 import { CircleRoomSearch } from "./circle-room-search";
@@ -341,7 +342,7 @@ function MessengerSession({ owner, account, openRoom, onThreadOpen }: { owner: s
       <div className="ms-side" data-away={roomId ? "" : undefined}>
         <header className="ms-top ms-glass">
           <div className="ms-brand">
-            <div><h1>{pane === "friends" ? friendsLabel : tx({ ru: "Сообщения", en: "Messages", kk: "Хабарламалар" })}</h1><p>VVVion Messenger</p></div>
+            <div><h1>{pane === "friends" ? friendsLabel : tx({ ru: "Чаты", en: "Chats", kk: "Чаттар" })}</h1></div>
             <button type="button" className="press ms-icon" aria-pressed={pane === "friends"} onClick={() => selectPane(pane === "friends" ? "chats" : "friends")}
               aria-label={requests.length ? `${friendsLabel}. ${tx({ ru: "Есть заявки", en: "New requests", kk: "Сұраулар бар" })}` : friendsLabel} title={friendsLabel}>
               <Users aria-hidden />{requests.length ? <span className="ms-dotmark" /> : null}
@@ -364,10 +365,6 @@ function MessengerSession({ owner, account, openRoom, onThreadOpen }: { owner: s
             {query ? <button type="button" className="press ms-icon" onClick={closeSearch}
               aria-label={tx({ ru: "Очистить поиск", en: "Clear search", kk: "Іздеуді тазалау" })}><X aria-hidden /></button> : null}
           </div>
-          {pane === "chats" ? <div className="ms-tabs" role="group" aria-label={tx({ ru: "Какие чаты показать", en: "Which chats to show", kk: "Қай чаттарды көрсету" })}>
-            {([["all", tx({ ru: "Все", en: "All", kk: "Бәрі" })], ["personal", tx({ ru: "Личные", en: "Direct", kk: "Жеке" })], ["ai", tx({ ru: "ИИ", en: "AI", kk: "ЖИ" })], ["files", tx({ ru: "Файлы", en: "Files", kk: "Файлдар" })]] as const).map(([id, label]) =>
-              <button key={id} type="button" className="press" aria-pressed={filter === id} onClick={() => { haptic("selection"); setFilter(id); }}>{label}</button>)}
-          </div> : <div className="h-2.5" />}
           <div data-no-swipe>
             <CircleStories friends={friends} accountId={owner} account={account} linkedId={story} onDismissLink={dismissStory}
               onReply={(id) => {
@@ -379,6 +376,10 @@ function MessengerSession({ owner, account, openRoom, onThreadOpen }: { owner: s
               if (person) void startWith(person);
             }} />
           </div>
+          {pane === "chats" ? <div className="ms-tabs" role="group" aria-label={tx({ ru: "Какие чаты показать", en: "Which chats to show", kk: "Қай чаттарды көрсету" })}>
+            {([["all", tx({ ru: "Все", en: "All", kk: "Бәрі" })], ["personal", tx({ ru: "Личные", en: "Direct", kk: "Жеке" })], ["ai", tx({ ru: "ИИ", en: "AI", kk: "ЖИ" })], ["files", tx({ ru: "Файлы", en: "Files", kk: "Файлдар" })]] as const).map(([id, label]) =>
+              <button key={id} type="button" className="press" aria-pressed={filter === id} onClick={() => { haptic("selection"); setFilter(id); }}>{label}</button>)}
+          </div> : <div className="h-2.5" />}
         </header>
         <div className="ms-list">
           {error && isNetworkError(error) ? <SectionUnavailable retry={() => void refreshLists()} /> : error ? <p className="px-2 py-2 text-sm text-danger">{loadError(error, txNow({ ru: "Круг недоступен", en: "Circle is unavailable", kk: "Круг қолжетімсіз" }))}</p> : null}
@@ -451,19 +452,25 @@ function MessengerSession({ owner, account, openRoom, onThreadOpen }: { owner: s
           </section> : null}
           {pane === "chats" ? (
             <>
-              {filter === "files" ? <AllFiles query={query.trim()} onMessage={(id, message) => { setSought(message); selectRoom(id); }} /> : loadedRooms === null && !error ? <CircleListGhost /> : <ul>
-                {(filter === "all" || filter === "ai") && !needle ? <>
-                  {filter === "ai" ? <li><button type="button" className="press ms-row" onClick={() => void navigate({ to: "/", search: () => ({}) })}>
+              {filter === "files" ? <AllFiles query={query.trim()} onMessage={(id, message) => { setSought(message); selectRoom(id); }} /> : loadedRooms === null && !error ? <CircleListGhost /> : <>
+                {(filter === "all" || filter === "ai") && !needle ? <section aria-label={tx({ ru: "Помощники", en: "Helpers", kk: "Көмекшілер" })}>
+                  <h2 className="ms-part"><Pin aria-hidden />{tx({ ru: "Помощники", en: "Helpers", kk: "Көмекшілер" })}</h2>
+                  <ul className="ms-card">
+                  <li><button type="button" className="press ms-row" onClick={() => void navigate({ to: "/", search: () => ({}) })}>
                     <span className="ms-face"><span className="ms-badge" data-kind="ai"><Sparkles aria-hidden /></span></span>
-                    <span className="min-w-0 flex-1"><span className="ms-line"><span className="ms-name">VVVion AI</span></span>
-                      <span className="ms-line"><span className="ms-last">{tx({ ru: "Спросить, найти, сделать файл", en: "Ask, search, make a file", kk: "Сұрау, іздеу, файл жасау" })}</span></span></span>
-                  </button></li> : null}
+                    <span className="min-w-0 flex-1"><span className="ms-line"><span className="ms-name">VVVion AI</span><span className="ms-tag">AI</span></span>
+                      <span className="ms-line"><span className="ms-last">{tx({ ru: "Спросить, найти, сделать файл", en: "Ask, search, make a file", kk: "Сұрау, іздеу, файл жасау" })}</span></span></span><ChevronRight className="size-4 shrink-0 text-faint" aria-hidden />
+                  </button></li>
                   <li><button type="button" aria-current={roomId === AGENT_ROOM_ID ? "true" : undefined} className="press ms-row" onClick={() => selectRoom(AGENT_ROOM_ID)}>
                     <span className="ms-face">{agent?.image ? <PersonFace name="VVVion Agent" image={agent.image} size={42} pressable={false} /> : <span className="ms-badge"><Bell aria-hidden /></span>}</span>
                     <span className="min-w-0 flex-1"><span className="ms-line"><span className="ms-name">VVVion Agent</span></span>
-                      <span className="ms-line"><span className="ms-last">{tx({ ru: "Объявления и уведомления", en: "Announcements and notifications", kk: "Хабарландырулар мен ескертулер" })}</span></span></span>
+                      <span className="ms-line"><span className="ms-last">{tx({ ru: "Уведомления и поддержка", en: "Notifications and support", kk: "Хабарландырулар және қолдау" })}</span></span></span>
                   </button></li>
-                </> : null}
+                  </ul>
+                </section> : null}
+                {filter === "ai" ? null : <section aria-label={tx({ ru: "Недавние", en: "Recent", kk: "Соңғылары" })}>
+                {needle ? null : <h2 className="ms-part">{tx({ ru: "Недавние", en: "Recent", kk: "Соңғылары" })}</h2>}
+                <ul className="ms-card">
                 {filter !== "ai" && (!needle || savedLabel.toLowerCase().includes(needle) || saved?.preview.toLowerCase().includes(needle)) ? <li>
                   <button type="button" aria-current={saved && roomId === saved.id ? "true" : undefined} className="press ms-row" onClick={() => void openSaved()}>
                     <span className="ms-face"><span className="ms-badge" data-kind="saved"><Bookmark aria-hidden /></span></span>
@@ -484,7 +491,9 @@ function MessengerSession({ owner, account, openRoom, onThreadOpen }: { owner: s
                     </span> : null}
                   </button>
                 </li>)}
-              </ul>}
+                </ul></section>}
+                {!needle && filter !== "ai" ? <InviteFriends /> : null}
+              </>}
               {loadedRooms && !error && !needle && !shown.length && filter !== "ai" && filter !== "files" ? (
                 <div className="ms-hint">
                   <strong>{tx({ ru: "Личных чатов пока нет", en: "No chats yet", kk: "Әзірге чат жоқ" })}</strong>

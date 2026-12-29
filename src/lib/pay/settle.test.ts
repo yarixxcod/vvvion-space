@@ -4,7 +4,7 @@ import test from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 import { settleInvoice, type ProviderInvoice, type SqlRunner } from "./settle.ts";
 
-const migration = readFileSync(new URL("../../../migrations/0045_wallet_pay.sql", import.meta.url), "utf8");
+const migration = ["0045_wallet_pay", "0124_promo_codes"].map((name) => readFileSync(new URL(`../../../migrations/${name}.sql`, import.meta.url), "utf8")).join("\n");
 
 function paid(over: Partial<ProviderInvoice> = {}): ProviderInvoice {
   return {
@@ -74,6 +74,25 @@ test("parallel settles still credit once", async () => {
   const balance = await pg.query<{ balance: number }>(`select balance from wallets where user_id = 'u1'`);
   assert.deepEqual(results.slice().sort(), ["credited", "duplicate"]);
   assert.equal(Number(balance.rows[0]?.balance), 580);
+});
+
+test("a promo code is given with the first paid top-up only", async () => {
+  const { pg, runner } = await db();
+  await pg.exec(`
+    insert into promo_codes (code, kind, amount) values ('WINTER', 'bonus', 20);
+    insert into promo_uses (id, code, user_id, state) values ('p1', 'WINTER', 'u1', 'waiting');
+    update vubli_topups set promo_code = 'WINTER', promo_bonus = 96, vubli_bonus = 96, vubli_total = 576;
+    insert into vubli_topups (id, user_id, network, status, fiat, fiat_amount, tier_id, rate_x1000, rate_version,
+      vubli_total, vubli_purchased, vubli_bonus, idem_key, expires_at, provider_invoice_id, promo_code, promo_bonus)
+    values ('22222222-2222-4222-8222-222222222222', 'u1', 'mainnet', 'pending', 'RUB', 50, 'xs', 9600, '2026-11-v1',
+      576, 480, 96, 'idem-2', now() + interval '30 minutes', 43, 'WINTER', 96);
+  `);
+  await pg.transaction(async (tx) => settleInvoice(runner(tx), "mainnet", paid(), false));
+  await pg.transaction(async (tx) => settleInvoice(runner(tx), "mainnet", paid({ invoiceId: "43" }), false));
+  const balance = await pg.query<{ balance: number }>(`select balance from wallets where user_id = 'u1'`);
+  assert.equal(Number(balance.rows[0]?.balance), 100 + 576 + 480);
+  const second = await pg.query<{ total: number }>(`select vubli_total::int as total from vubli_topups where provider_invoice_id = 43`);
+  assert.equal(second.rows[0]?.total, 480);
 });
 
 test("a mismatched amount is not credited", async () => {

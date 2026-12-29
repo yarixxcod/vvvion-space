@@ -7,7 +7,7 @@ import { getApiDesk, createApiKey, revokeApiKey, type ApiDesk } from "@/lib/api/
 import { loadPublicModels, type PublicModel } from "@/lib/api/public-models";
 import { useTx } from "@/lib/lang";
 
-const TABS = ["curl", "python", "node", "claude", "codex", "cursor"] as const;
+const TABS = ["curl", "python", "node", "video", "voice", "claude", "codex", "cursor"] as const;
 type Tab = (typeof TABS)[number];
 
 function bar(used: number, cap: number | null) {
@@ -81,7 +81,7 @@ export function ApiService({ onBack }: { onBack: () => void }) {
   }
 
   const chatModel = models.find((model) => model.type === "chat")?.id || "model";
-  const example = exampleOf(tab, desk?.openaiBase || "https://api.vvvion.space/v1", desk?.anthropicBase || "https://api.vvvion.space", chatModel);
+  const example = exampleOf(tab, desk?.openaiBase || "https://api.vvvion.space/v1", desk?.anthropicBase || "https://api.vvvion.space", chatModel, models.find((model) => model.type === "video")?.id || "video-model");
 
   return (
     <div className="h-full overflow-x-hidden overflow-y-auto px-4 py-4">
@@ -218,7 +218,7 @@ export function ApiService({ onBack }: { onBack: () => void }) {
                     <span className="block truncate font-mono text-[11px] text-faint">{model.id}</span>
                   </span>
                   <button type="button" className="press min-h-11 shrink-0 rounded-xl px-2 text-xs text-muted" onClick={() => void copy(model.id)}>
-                    {model.type === "image" ? tx({ ru: "картинка", en: "image", kk: "сурет" }) : tx({ ru: "чат", en: "chat", kk: "чат" })}
+                    {model.type === "image" ? tx({ ru: "картинка", en: "image", kk: "сурет" }) : model.type === "video" ? tx({ ru: "видео", en: "video", kk: "видео" }) : model.type === "audio" ? tx({ ru: "голос", en: "voice", kk: "дауыс" }) : tx({ ru: "чат", en: "chat", kk: "чат" })}
                   </button>
                 </li>
               ))}
@@ -231,7 +231,7 @@ export function ApiService({ onBack }: { onBack: () => void }) {
             <div className="mt-2 flex flex-wrap gap-2">
               {TABS.map((id) => (
                 <button key={id} type="button" className={tab === id ? "press min-h-11 rounded-xl bg-subtle px-3 text-xs" : "press min-h-11 rounded-xl px-3 text-xs text-muted"} onClick={() => setTab(id)}>
-                  {id === "curl" ? "curl" : id === "python" ? "Python" : id === "node" ? "Node" : id === "claude" ? "Claude Code" : id === "codex" ? "Codex" : "Cursor"}
+                  {id === "curl" ? "curl" : id === "python" ? "Python" : id === "node" ? "Node" : id === "video" ? tx({ ru: "Видео", en: "Video", kk: "Видео" }) : id === "voice" ? tx({ ru: "Голос", en: "Voice", kk: "Дауыс" }) : id === "claude" ? "Claude Code" : id === "codex" ? "Codex" : "Cursor"}
                 </button>
               ))}
             </div>
@@ -243,7 +243,7 @@ export function ApiService({ onBack }: { onBack: () => void }) {
 
           <section className="mt-3 mb-6 rounded-[1.4rem] border border-line bg-elev p-4 text-sm">
             <p className="text-xs text-faint">{tx({ ru: "Что поддерживается", en: "What works", kk: "Не істейді" })}</p>
-            <p className="mt-2 text-muted">{tx({ ru: "Чат, поток, инструменты и картинки. Не поддерживаются эмбеддинги, аудио, файлы, батчи, Assistants и сохранённые ответы Responses.", en: "Chat, streaming, tools and images. Not supported: embeddings, audio, files, batches, Assistants, and stored Responses.", kk: "Чат, ағын, құралдар және суреттер. Қолдау жоқ: эмбеддинг, аудио, файл, батч, Assistants және сақталған Responses." })}</p>
+            <p className="mt-2 text-muted">{tx({ ru: "Чат, поток, инструменты, картинки, видео и озвучка текста. Не поддерживаются эмбеддинги, распознавание речи, файлы, батчи, Assistants и сохранённые ответы Responses.", en: "Chat, streaming, tools, images, videos and speech. Not supported: embeddings, transcription, files, batches, Assistants, and stored Responses.", kk: "Чат, ағын, құралдар, суреттер, видео және мәтінді дауыстау. Қолдау жоқ: эмбеддинг, сөзді тану, файл, батч, Assistants және сақталған Responses." })}</p>
             <p className="mt-2 text-muted">{tx({ ru: "Ключ личный: не передавайте и не публикуйте его. Запросы по ключу — на владельце. При злоупотреблении ключи отзываются.", en: "The key is personal. Do not share or publish it. You are responsible for requests made with it. Abuse gets keys revoked.", kk: "Кілт жеке. Оны бермеңіз және жарияламаңыз. Кілтпен жасалған сұрауға иесі жауапты. Теріс пайдаланса, кілт қайтарылады." })}</p>
             {tab === "codex" ? <p className="mt-2 text-xs text-faint">{tx({ ru: "Пример Codex сверьте с актуальной документацией CLI.", en: "Check the Codex example against the current CLI docs.", kk: "Codex мысалын CLI құжатымен салыстырыңыз." })}</p> : null}
           </section>
@@ -280,7 +280,27 @@ function Meter({ label, used, cap }: { label: string; used: number; cap: number 
   );
 }
 
-function exampleOf(tab: Tab, openai: string, anthropic: string, model: string): string {
+function exampleOf(tab: Tab, openai: string, anthropic: string, model: string, video: string): string {
+  if (tab === "video") return `# 1. Задание: слова, а при желании первый и последний кадр, образцы, звук
+curl ${openai}/videos \\
+  -H "Authorization: Bearer vvvion-sk-…" -H "Content-Type: application/json" \\
+  -d '{"model":"${video}","prompt":"Рассвет над степью, камера летит вперёд","seconds":"5","size":"1280x720"}'
+
+# 2. Готово ли: ответ придёт, как только видео готово, но не позже чем через 60 секунд
+curl "${openai}/videos/video_ID?wait=60" -H "Authorization: Bearer vvvion-sk-…"
+
+# 3. Файл
+curl ${openai}/videos/video_ID/content -H "Authorization: Bearer vvvion-sk-…" -o clip.mp4
+
+# Изменить:   POST ${openai}/videos/video_ID/remix       {"prompt":"…"}
+# Продолжить: POST ${openai}/videos/video_ID/extensions  {"prompt":"…","seconds":"5"}
+# Раскадровка: POST ${openai}/videos/storyboards         {"model":"…","scenes":["…","…"]}
+# Что умеет каждая модель: GET ${openai}/videos/models`;
+  if (tab === "voice") return `curl ${openai}/audio/voices -H "Authorization: Bearer vvvion-sk-…"
+
+curl ${openai}/audio/speech \\
+  -H "Authorization: Bearer vvvion-sk-…" -H "Content-Type: application/json" \\
+  -d '{"model":"vvvion-voice","voice":"VVVion","input":"Привет!","response_format":"mp3"}' -o voice.mp3`;
   if (tab === "curl") return `curl ${openai}/chat/completions \\\n  -H "Authorization: Bearer vvvion-sk-…" \\\n  -H "Content-Type: application/json" \\\n  -d '{"model":"${model}","messages":[{"role":"user","content":"ping"}]}'`;
   if (tab === "python") return `from openai import OpenAI\nclient = OpenAI(base_url="${openai}", api_key="vvvion-sk-…")\nprint(client.chat.completions.create(model="${model}", messages=[{"role":"user","content":"ping"}]))`;
   if (tab === "node") return `import OpenAI from "openai";\nconst client = new OpenAI({ baseURL: "${openai}", apiKey: "vvvion-sk-…" });\nawait client.chat.completions.create({ model: "${model}", messages: [{ role: "user", content: "ping" }] });`;

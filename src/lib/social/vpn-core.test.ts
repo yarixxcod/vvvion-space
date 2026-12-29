@@ -6,8 +6,7 @@ import {
   outboundLabel,
   routeFromAdmin,
 } from "./connect-route.ts";
-import {
-  accessOf,
+import { appStep, joinUsage, accessOf,
   accountedBytes,
   afterAgent,
   billingStep,
@@ -31,8 +30,7 @@ import {
   syncState,
   tokenRejected,
   trafficReminder,
-  usedBytes,
-} from "./vpn-core.ts";
+  usedBytes, } from "./vpn-core.ts";
 
 const NOW = Date.parse("2026-11-16T12:00:00Z");
 const DAY = 86_400_000;
@@ -177,4 +175,18 @@ test("connect route keeps a stored link, hides its secret and rejects a domain t
   const encoded = encodeConnectRoute(kept);
   assert.equal(decodeConnectRoute(encoded).outbound, stored);
   assert.deepEqual(decodeConnectRoute("").block, []);
+});
+
+test("what the servers and the apps count is never added together", () => {
+  assert.deepEqual(joinUsage({ upload: 1, download: 9 }, { upload: 2, download: 7 }), { upload: 1, download: 9 });
+  assert.deepEqual(joinUsage({ upload: 1, download: 1 }, { upload: 2, download: 7 }), { upload: 2, download: 7 });
+  assert.deepEqual(joinUsage(null, { upload: 2, download: 7 }), { upload: 2, download: 7 });
+  assert.equal(joinUsage(null, null), null);
+});
+test("a repeated or late report of an app changes nothing", () => {
+  assert.deepEqual(appStep(100, 150), { total: 150, delta: 50 });
+  assert.deepEqual(appStep(150, 150), { total: 150, delta: 0 });
+  assert.deepEqual(appStep(150, 90), { total: 150, delta: 0 });
+  assert.equal(appStep(0, Number.MAX_SAFE_INTEGER).total, 100 * 1024 ** 3);
+  assert.deepEqual(appStep(5, Number.NaN), { total: 5, delta: 0 });
 });

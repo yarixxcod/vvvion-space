@@ -5,7 +5,7 @@ import { isServiceModel, servicePurpose, serviceModelName, type ServicePurpose }
 import { MAX_MODEL_PROVIDERS } from "@/lib/ai/model-access";
 import { ProviderStats } from "./provider-stats";
 import { useEffect, useRef, useState } from "react";
-import { Archive, BarChart3, Coins, Crown, FileText, LayoutGrid, Lock, MoreHorizontal, Trash2, Terminal, ShieldCheck, Cpu, Image, Key, LifeBuoy, Mic, Send, Server, Smartphone, Tag, Users, type LucideIcon, Clapperboard, Wrench, Bot, Globe, HardDrive, PhoneCall } from "lucide-react";
+import { Archive, BarChart3, Coins, Crown, FileText, LayoutGrid, Lock, MoreHorizontal, Trash2, Terminal, ShieldCheck, Cpu, Image, Key, LifeBuoy, Mic, Send, Server, Smartphone, Tag, TicketPercent, Users, type LucideIcon, Clapperboard, Wrench, Bot, Globe, HardDrive, PhoneCall } from "lucide-react";
 import { toast } from "sonner";
 import { HoldSheet } from "./hold-sheet";
 import { adminOverview, type AdminOverview } from "@/lib/social/admin-overview";
@@ -29,6 +29,8 @@ import { AppReleaseCard } from "@/components/yaronetic/app-release-admin";
 import { CallRelayAdmin } from "@/components/yaronetic/call-relay-admin";
 import { TelegramAdmin } from "@/components/yaronetic/telegram-admin";
 import { PriceAdmin } from "@/components/yaronetic/price-admin";
+import { PromoAdmin } from "@/components/yaronetic/promo-admin";
+import { VoiceAdmin } from "@/components/yaronetic/voice-admin";
 import { ApiAdmin } from "@/components/yaronetic/api-admin";
 import { BackupAdmin, BackupChip } from "@/components/yaronetic/backup-admin";
 import { AgentAdmin, LegalAdmin } from "./legal-agent-admin";
@@ -73,11 +75,12 @@ const TABS: { id: TabId; label: string; icon: LucideIcon }[] = [
   { id: "models", label: "Модели чата", icon: Cpu },
   { id: "images", label: "Картинки", icon: Image },
   { id: "service", label: "Голос и распознавание", icon: Mic },
-  { id: "studio", label: "Studio", icon: Clapperboard },
+  { id: "studio", label: "Видео и голос", icon: Clapperboard },
   { id: "prompt", label: "Системный промпт", icon: Terminal },
   { id: "inner", label: "Служебные модели", icon: Wrench },
   { id: "api", label: "API", icon: Key },
   { id: "prices", label: "Цены", icon: Tag },
+  { id: "promo", label: "Промокоды", icon: TicketPercent },
   { id: "legal", label: "Документы", icon: FileText },
   { id: "release", label: "Версии приложений", icon: Smartphone },
   { id: "telegram", label: "Telegram-бот", icon: Bot },
@@ -92,7 +95,7 @@ const GROUPS: { id: string; label: string; tabs: TabId[] }[] = [
   { id: "overview", label: "Обзор", tabs: ["stats"] },
   { id: "people", label: "Люди", tabs: ["people", "desk", "watch", "agent"] },
   { id: "ai", label: "ИИ", tabs: ["models", "images", "service", "studio", "prompt", "inner", "api"] },
-  { id: "money", label: "Вубли", tabs: ["prices"] },
+  { id: "money", label: "Вубли", tabs: ["prices", "promo"] },
   { id: "site", label: "Сайт", tabs: ["legal", "release", "telegram"] },
   { id: "system", label: "Система", tabs: ["servers", "vpn", "mega", "calls", "backup"] },
 ];
@@ -356,7 +359,7 @@ export function AdminPanel() {
       {tab === "models" ? <CatalogLoad load={models}><Models key="chat" models={models.value} policy={policy.value} onModels={models.setValue} onPolicy={policy.setValue} policyError={policy.failed} onRetryPolicy={policy.retry} /></CatalogLoad> : null}
       {tab === "images" ? <CatalogLoad load={images}><Images models={images.value} onChange={images.setValue} /></CatalogLoad> : null}
       {tab === "service" ? <div className="mt-4 space-y-5"><p className="text-sm text-muted">Whisper переводит голос в текст, модели озвучки читают ответы вслух.</p><WhisperCard/><CatalogLoad load={voices}><Voices models={voices.value} onChange={voices.setValue}/></CatalogLoad></div> : null}
-      {tab === "studio" ? <div className="mt-4"><StudioAdmin/></div> : null}
+      {tab === "studio" ? <div className="mt-4 space-y-8"><StudioAdmin/><VoiceAdmin/></div> : null}
       {tab === "inner" ? <div className="mt-4 space-y-5"><p className="text-sm text-muted">Внутренние модели сайта. В чате и публичном API их не видно.</p><CatalogLoad load={models}><Models key="service" service models={models.value} policy={null} onModels={models.setValue} onPolicy={policy.setValue}/></CatalogLoad></div> : null}
       {tab === "calls" ? <div className="mt-4"><CallRelayAdmin/></div> : null}
       {tab === "vpn" ? <div className="mt-4"><VpnDeskCard /></div> : null}
@@ -366,6 +369,7 @@ export function AdminPanel() {
       {tab === "stats" ? <><Overview data={overview} /><Stats /></> : null}
       {tab === "release" ? <AppReleaseCard /> : null}
       {tab === "prices" ? <PriceAdmin /> : null}
+      {tab === "promo" ? <div className="mt-4"><PromoAdmin /></div> : null}
       {tab === "api" ? <ApiAdmin /> : null}
       {tab === "backup" ? <BackupAdmin /> : null}
       {tab === "servers" ? (

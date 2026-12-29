@@ -6,6 +6,8 @@ import { fmtVub } from "@/lib/pay/format";
 import { VubleIcon } from "@/components/yaronetic/vuble-coin";
 import { useTx } from "@/lib/lang";
 import { haptic } from "@/lib/haptic";
+import { PromoWaits, useWaitingPromo } from "@/components/yaronetic/promo-entry";
+import { promoBonus } from "@/lib/pay/promo-core";
 
 type Packages = {
   payment?: "ready" | "disabled" | "configuration_error" | "unavailable";
@@ -75,6 +77,7 @@ export function TopupSheet({
   onPaid?: (balance?: number) => void;
 }) {
   const creating = useRef(false);
+  const waiting = useWaitingPromo();
   const tx = useTx();
   const attempt = useRef<{ rub: number; key: string } | null>(null);
   const [node, setNode] = useState<HTMLElement | null>(null);
@@ -86,6 +89,7 @@ export function TopupSheet({
   const [note, setNote] = useState("");
   const [verify, setVerify] = useState(false);
   const [stamp, setStamp] = useState(0);
+  const promo = waiting && rub >= waiting.minRub ? waiting : null;
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
   const paidRef = useRef(onPaid);
@@ -282,11 +286,12 @@ export function TopupSheet({
             />
             <div className="mt-3 rounded-2xl border border-line bg-subtle px-3 py-3">
               <p className="text-xs font-medium text-muted">{tx({ ru: "К зачислению", en: "You’ll receive", kk: "Есепке түседі" })}</p>
-              <p className="mt-1 flex items-center gap-2 font-serif text-3xl tabular-nums"><VubleIcon className="shrink-0 text-accent" />{quote ? fmtVub(quote.vubliTotal) : "…"}</p>
+              <p className="mt-1 flex items-center gap-2 font-serif text-3xl tabular-nums"><VubleIcon className="shrink-0 text-accent" />{quote ? fmtVub(quote.vubliTotal + (promo ? promoBonus(quote.vubliTotal, promo.amount) : 0)) : "…"}</p>
               {packages ? <p className="text-sm text-muted">{tx({ ru: "Курс сейчас", en: "Rate now", kk: "Қазіргі бағам" })}: 1 ₽ = {packages.baseVubPerRub.toLocaleString("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 3 })} {tx({ ru: "вуб", en: "vub", kk: "вуб" })}{until ? ` · ${tx({ ru: "до", en: "until", kk: "дейін" })} ${new Date(until).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })}` : ""}</p> : null}
               {quote?.label ? <p className="text-sm text-faint">{quote.label}</p> : null}
               {packages && rub > 0 ? <p className="mt-1 text-xs text-muted">{hint(rub, packages.tiers)}</p> : null}
             </div>
+            {waiting ? <PromoWaits promo={waiting} className="mt-3" /> : null}
             {packages?.payment === "configuration_error" ? <p role="status" className="mt-3 rounded-xl border border-line bg-elev p-3 text-xs text-muted">CryptoBot отклонил подключение магазина. Администратору нужно проверить настройки Crypto Pay.</p> : packages?.payment === "unavailable" ? <p role="status" className="mt-3 text-xs text-muted">CryptoBot сейчас не отвечает. Можно повторить попытку позже.</p> : null}
             {note ? <p className="mt-2 text-sm text-danger">{note}</p> : null}
             {verify ? <p className="mt-1 text-sm text-muted">Кнопка «Подтвердить почту» есть на карточке товара.</p> : null}

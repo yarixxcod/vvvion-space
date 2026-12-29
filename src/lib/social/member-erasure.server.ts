@@ -8,7 +8,7 @@ const ownedTables = [
   "push_dialog_gate", "push_log", "push_settings", "push_tokens", "room_message_likes",
   "saved_chat_gone", "saved_chats", "session_epoch", "shared_chats", "support_notices", "telegram_codes",
   "telegram_sessions", "user_interests", "user_presence", "circle_presence", "sticker_installs", "sticker_packs", "podcast_subs", "vpn_counters", "vpn_pulls",
-  "vpn_sync", "vpn_trials", "vpn_usage_days", "wallets", "weather_cities",
+  "vpn_sync", "vpn_app_counters", "vpn_app_days", "promo_uses", "vpn_trials", "vpn_usage_days", "wallets", "weather_cities",
 ] as const;
 
 export async function purgeMemberRows(sql: Sql, id: string, email: string) {

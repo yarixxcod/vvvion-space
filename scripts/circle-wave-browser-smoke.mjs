@@ -181,7 +181,7 @@ try {
   await desktop.context().addCookies(await page.context().cookies());
   await desktop.goto(base + "/?place=chat");
   const desktopCircle = desktop.locator("[data-circle]");
-  await desktopCircle.getByRole("heading", { name: "Сообщения" }).waitFor();
+  await desktopCircle.getByRole("heading", { name: "Чаты" }).waitFor();
   assert.equal(await desktop.locator("html.vv-desktop").count(), 1);
   assert.equal(await desktopCircle.locator('nav[data-site-nav="sections"]').first().isVisible(), false);
   await desktop.evaluate(() => window.__vvvionNavigate("/?place=feed"));

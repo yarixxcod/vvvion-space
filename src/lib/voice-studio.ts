@@ -18,7 +18,7 @@ export function validateVoiceInput(value: unknown) {
   if (!value || typeof value !== "object") return null;
   const { text, transcript, reference, consent, provider } = value as Record<string, unknown>;
   if (
-    (provider !== "qwen" && provider !== "fish" && provider !== "qwen-cloud") ||
+    (provider !== "qwen" && provider !== "fish" && provider !== "qwen-cloud" && provider !== "elevenlabs") ||
     consent !== true ||
     typeof text !== "string" ||
     !text.trim() ||
@@ -39,7 +39,7 @@ export function validateVoiceInput(value: unknown) {
   }
   if (bytes.length > MAX_REFERENCE_BYTES || !audioKind(bytes)) return null;
   if (
-    ((provider === "fish" || provider === "qwen-cloud") && !canonicalFishWav(bytes)) ||
+    (provider !== "qwen" && !canonicalFishWav(bytes)) ||
     (provider === "fish" && !transcript.trim())
   )
     return null;

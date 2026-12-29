@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import ts from "typescript";
-import { parseWttr } from "../src/lib/weather/parse.ts";
+import { localWear, parseWttr } from "../src/lib/weather/parse.ts";
 
 function load(stubs) {
   const built = ts.transpileModule(readFileSync("src/lib/mobile/sections.server.ts", "utf8"), {
@@ -28,6 +28,7 @@ function fixtures() {
     "@/lib/fx/service": { fetchFx: async () => ({ quotes: [{ code: "USD", perBase: 0.02 }] }) },
     "@/lib/fx/parse": { cleanFx: code => code === "RUB" ? code : null },
     "@/lib/weather/service": { fetchWttr: async city => ({ city, temp: 4, feels: 1, wind: 5, humidity: 80, code: 122, days: [{ date: "2026-12-08", min: 2, max: 6, code: 122 }] }) },
+    "@/lib/weather/parse": { localWear },
     "@/lib/calendar/sql.server": { listOccurrences: async actor => { actors.push(actor); return { events: [{ id: "mine", title: "Agenda", startsAt: "2026-12-08T11:00:00Z", endsAt: "2026-12-08T11:20:00Z", notes: "private details" }] }; } },
     "@/lib/pay/shop.server": { shopCatalog: async () => ({ items: [{ sku: "example" }] }) },
     "@/lib/pay/topup.server": { readWalletBalance: async actor => { actors.push(actor); return 42; } },
@@ -49,10 +50,10 @@ test("services/shop anonymous projections contain no personalized data", async (
   const { api, actors } = fixtures();
   assert.deepEqual(await api.loadMobileShop(null), { items: [{ sku: "example" }], wallet: { balance: null } });
   assert.deepEqual(await api.loadMobileServices(null),
-    { weather: null, rates: [{ code: "USD", value: 0.02, delta: null }], calendar: [], ratesBase: "RUB" });
+    { weather: null, rates: [{ code: "USD", value: 0.02, delta: null }], calendar: [], ratesBase: "RUB", cities: [] });
   assert.deepEqual(actors, []);
   const data = await api.loadMobileServices("owner");
-  assert.deepEqual(actors, ["owner", "owner"]);
+  assert.deepEqual(actors, ["owner", "owner", "owner"]);
   assert.equal(data.weather.city, "Алматы");
   assert.equal(data.weather.humidity, 80);
   assert.deepEqual(data.calendar, [{ id: "mine", title: "Agenda", at: "2026-12-08T11:00:00Z", durationMin: 20 }]);

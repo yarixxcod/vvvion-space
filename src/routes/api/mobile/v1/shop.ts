@@ -1,10 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { mobileGet } from "@/lib/mobile/http.server";
-import { loadMobileShop } from "@/lib/mobile/sections.server";
+import { mobileGet, mobilePost } from "@/lib/mobile/http.server";
+import { mobileShop, shopAct } from "@/lib/mobile/money.server";
 
-const handle = ({ request }: { request: Request }) =>
-  mobileGet(request, "optional", (actor) => loadMobileShop(actor?.id ?? null));
+const read = ({ request }: { request: Request }) =>
+  mobileGet(request, "optional", (actor) => mobileShop(actor?.id ?? null), { timeoutMs: 10_000 });
 
 export const Route = createFileRoute("/api/mobile/v1/shop")({
-  server: { handlers: { GET: handle, HEAD: handle } },
+  server: { handlers: { GET: read, HEAD: read, POST: ({ request }) => mobilePost(request, "shop", (actor, body) => shopAct(actor.id, body)) } },
 });

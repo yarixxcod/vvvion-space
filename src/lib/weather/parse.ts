@@ -1,5 +1,7 @@
-export type WeatherHour = { label: string; temp: number; code: number };
-export type WeatherDay = { label: string; date?: string; max: number; min: number; code: number };
+export type WeatherHour = { label: string; temp: number; code: number; /** Chance of rain or snow, per cent. */ rain?: number; wind?: number; feels?: number };
+export type WeatherDay = { label: string; date?: string; max: number; min: number; code: number; sunrise?: string; sunset?: string; uv?: number; hours?: WeatherHour[] };
+/** What a detailed card shows beside the temperature. A part the source does not give is left out. */
+export type WeatherMore = { pressure?: number; visibility?: number; uv?: number; cloud?: number; windFrom?: number; gust?: number };
 
 export type WeatherCard = {
   city: string;
@@ -13,6 +15,7 @@ export type WeatherCard = {
   precip: number;
   hours: WeatherHour[];
   days: WeatherDay[];
+  more?: WeatherMore;
   advice: string;
 };
 
@@ -134,6 +137,33 @@ function hourLabel(value: unknown): string {
   return `${String(hour).padStart(2, "0")}:00`;
 }
 
+/** "07:41 AM" of the source becomes "07:41". */
+function clockOf(value: unknown): string | undefined {
+  const match = /^(\d{1,2}):(\d{2}) ?([AP]M)$/i.exec(typeof value === "string" ? value.trim() : "");
+  if (!match) return undefined;
+  const hour = (Number(match[1]) % 12) + (match[3].toUpperCase() === "PM" ? 12 : 0);
+  return `${String(hour).padStart(2, "0")}:${match[2]}`;
+}
+const plain = (value: unknown, least: number, most: number): number | undefined => {
+  const n = typeof value === "number" || (typeof value === "string" && value.trim()) ? Number(value) : Number.NaN;
+  return Number.isFinite(n) && n >= least && n <= most ? Math.round(n) : undefined;
+};
+function sunOf(list: unknown): { sunrise?: string; sunset?: string } {
+  const row = Array.isArray(list) && list[0] && typeof list[0] === "object" ? list[0] as Record<string, unknown> : {};
+  const sunrise = clockOf(row.sunrise), sunset = clockOf(row.sunset);
+  return { ...(sunrise ? { sunrise } : {}), ...(sunset ? { sunset } : {}) };
+}
+function hoursOf(list: unknown): WeatherHour[] {
+  return (Array.isArray(list) ? list : []).flatMap((slot) => {
+    if (!slot || typeof slot !== "object") return [];
+    const row = slot as Record<string, unknown>;
+    const label = hourLabel(row.time);
+    if (!label) return [];
+    const rain = Math.max(plain(row.chanceofrain, 0, 100) ?? 0, plain(row.chanceofsnow, 0, 100) ?? 0);
+    return [{ label, temp: num(row.tempC), code: codeOf(row.weatherCode), rain, wind: plain(row.windspeedKmph, 0, 500) ?? 0, feels: num(row.FeelsLikeC, num(row.tempC)) }];
+  });
+}
+
 function dayLabel(iso: string): string {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
   if (!match) return iso;
@@ -177,19 +207,18 @@ export function parseWttr(payload: unknown, city: string, mobile = false): Omit<
         max: num(row.maxtempC),
         min: num(row.mintempC),
         code: codeOf(noon?.weatherCode ?? code),
+        ...sunOf(row.astronomy),
+        ...(plain(row.uvIndex, 0, 20) === undefined ? {} : { uv: plain(row.uvIndex, 0, 20) }),
+        hours: hoursOf(hourly),
       },
     ];
   });
-  const todayHours = Array.isArray(root.weather) && root.weather[0] && typeof root.weather[0] === "object"
-    ? ((root.weather[0] as { hourly?: unknown[] }).hourly ?? [])
-    : [];
-  const hours = todayHours.flatMap((slot) => {
-    if (!slot || typeof slot !== "object") return [];
-    const row = slot as Record<string, unknown>;
-    const label = hourLabel(row.time);
-    if (!label) return [];
-    return [{ label, temp: num(row.tempC), code: codeOf(row.weatherCode) }];
-  });
+  const today = Array.isArray(root.weather) ? root.weather[0] : null;
+  const hours = hoursOf(today && typeof today === "object" ? (today as { hourly?: unknown }).hourly : []);
+  const more: WeatherMore = Object.fromEntries(Object.entries({
+    pressure: plain(now.pressure, 850, 1100), visibility: plain(now.visibility, 0, 100), uv: plain(now.uvIndex, 0, 20), cloud: plain(now.cloudcover, 0, 100),
+    windFrom: plain(now.winddirDegree, 0, 360), gust: plain(now.WindGustKmph, 0, 500),
+  }).filter(([, amount]) => amount !== undefined));
   return {
     city,
     place: where || city,
@@ -202,5 +231,6 @@ export function parseWttr(payload: unknown, city: string, mobile = false): Omit<
     precip: Math.max(0, Math.round((Number(now.precipMM) || 0) * 10) / 10),
     hours,
     days,
+    more,
   };
 }
