@@ -75,8 +75,6 @@
 .ag-meta { display: grid; gap: .15rem; padding: .7rem .8rem; }
 .ag-meta strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .9375rem; font-weight: 600; }
 .ag-meta span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .8125rem; color: var(--muted); }
-.ag-item footer { display: flex; justify-content: space-between; align-items: center; padding: 0 .3rem .3rem .8rem; font-size: .75rem; color: var(--muted); }
-.ag-item footer div { display: flex; margin-inline-start: auto; }
 
 .ag-auto { display: flex; align-items: flex-start; gap: .75rem; max-inline-size: 38rem; margin-block-start: 2rem; padding-block: .75rem; cursor: pointer; line-height: 1.4; }
 .ag-auto input { inline-size: 1.25rem; block-size: 1.25rem; flex: none; margin-block-start: .1rem; accent-color: var(--accent); }
@@ -85,6 +83,13 @@
 .ag-thumb .ft-kind { font-size: .8125rem; }
 .ag-thumb .ft-kind svg { inline-size: 2.5rem; block-size: 2.5rem; }
 /* Projects: the work of Forge above, finished things from the chats below. */
+@media (max-width: 30rem) { .wp-main > header h1 { font-size: 1.625rem; } }
+.pj-new { display: grid; gap: .5rem; margin-block-end: 1.5rem; padding: .6rem; border: 1px solid var(--line); border-radius: 1.6rem; background: var(--elev); }
+.pj-new:focus-within { border-color: var(--accent); }
+.pj-new textarea { inline-size: 100%; min-block-size: 3.25rem; max-block-size: 30dvh; field-sizing: content; padding: .4rem .65rem; resize: none; background: transparent; font-size: 1rem; line-height: 1.5; outline: none; } .pj-new textarea::placeholder { color: var(--faint); }
+.pj-new > div { display: flex; flex-wrap: wrap; gap: .45rem; } .pj-go { justify-content: flex-end; } .pj-go .wp-button { flex: 0 1 auto; } @media (max-width: 30rem) { .pj-go .wp-button { flex: 1 1 100%; } }
+.pj-ideas button { min-block-size: 2.75rem; padding-inline: .9rem; border-radius: 1.4rem; background: var(--subtle); font-size: .875rem; color: var(--muted); }
+.pj-name { display: grid; gap: .6rem; padding: .35rem .65rem .5rem; } .pj-name .wp-button { inline-size: 100%; }
 .pj-part { margin-block-end: 1.75rem; }
 .pj-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
 .pj-card > button:first-child { grid-column: 1 / -1; grid-row: 1; min-inline-size: 0; }

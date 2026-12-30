@@ -38,6 +38,11 @@ export const VIDEO_PROMPT_MAX = 4_000;
 export const VIDEO_IMAGE_MAX = 3_000_000;
 export const VIDEO_ACTIVE_LIMIT = 3;
 export const VIDEO_REFS_MAX = 9;
+/** The answer of the helper, one scene in a line, whatever numbers or dashes it put before them. */
+export function scenesOf(answer: string): string[] {
+  const lines = answer.replace(/<think>[\s\S]*?<\/think>/g, "").split("\n").map((line) => line.replace(/^[\s*#>"«-]+/, "").replace(/^(?:(?:сцена|scene|көрініс)\s*)?\d{1,2}\s*[.):—-]\s*/i, "").replace(/[\s*"»]+$/, "").trim());
+  return lines.filter((line) => line.length > 20).slice(0, BOARD_MAX).map((line) => line.slice(0, 1_000));
+}
 export const BOARD_MAX = 8;
 
 const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, index) => from + index);

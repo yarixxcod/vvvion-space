@@ -91,7 +91,7 @@ for (const width of [320, 390, 768, 1440]) {
     for (const box of await Promise.all((await page.locator(".ag-tools button:visible, .ag-search").all()).map((item) => item.boundingBox())))
       assert.ok(box.x >= 0 && box.x + box.width <= width + 1, "gallery tools fit");
     await fits("artifacts");
-    await page.locator(".ag-item > button").click();
+    await page.locator(".ag-item > button").first().click();
     await page.locator(".ap-revise input").fill("Добавь адрес");
     await page.locator(".ap-revise button").click();
     await page.waitForFunction(() => document.querySelector("#composer")?.value.includes("Добавь адрес"), undefined, { timeout: 20_000 });
@@ -106,7 +106,7 @@ for (const width of [320, 390, 768, 1440]) {
     await page.waitForTimeout(700);
     await fits("services", width >= 768);
     await page.goto(`${base}/projects`, { waitUntil: "networkidle" });
-    await page.getByRole("button", { name: "Открыть Forge" }).click();
+    await page.getByRole("button", { name: "Forge", exact: true }).click();
     await page.getByRole("heading", { name: "VVVion Forge" }).waitFor({ timeout: 20_000 });
     await fits("forge");
     assert.deepEqual(errors, []);

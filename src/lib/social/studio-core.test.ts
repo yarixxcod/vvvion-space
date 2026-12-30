@@ -1,4 +1,12 @@
 import test from "node:test";
+import { scenesOf } from "./studio-core.ts";
+
+test("a story comes back as scenes, whatever marks the helper put before them", () => {
+  const one = "Девочка в жёлтом плаще бежит по мокрой улице, камера летит рядом";
+  assert.deepEqual(scenesOf(`<think>сначала подумаю над этим хорошенько</think>\n1. ${one}\n\n- ${one}\n**Сцена 3: ${one}**\nКоротко`), [one, one, one]);
+  assert.deepEqual(scenesOf("Не могу"), []);
+  assert.equal(scenesOf(Array(40).fill(one).join("\n")).length <= 12, true);
+});
 import assert from "node:assert/strict";
 import { assertVideoOptions, fullPrompt, pollPath, providerError, readVideoStatus, remoteVideo, remoteVideoId, videoCaps, videoEndpoint, videoHeaders, videoInput, videoRequest, VIDEO_PROTOCOLS, type VideoSpec } from "./studio-core.ts";
 import { PRESETS, presetWords, TEMPLATES } from "./studio-presets.ts";

@@ -87,6 +87,14 @@ export const improveVideoPrompt = createServerFn({ method: "POST" })
     return { text: await improvePrompt(context.userId, data) };
   });
 
+export const splitVideoIdea = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((value: unknown) => { const text = typeof value === "string" ? value.trim() : ""; if (text.length < 10) throw new Error("Расскажите историю хотя бы одним предложением"); return text.slice(0, 2_000); })
+  .handler(async ({ context, data }) => {
+    const { splitIdea } = await import("./studio.server");
+    return { scenes: await splitIdea(context.userId, data) };
+  });
+
 type OwnCaps = Partial<VideoCaps> & { fields?: VideoFields };
 export type AdminVideoModel = VideoModel & { baseUrl: string; hasKey: boolean; imageModel: string; own: string; enabled: boolean };
 export type AdminVideoInput = {

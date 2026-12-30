@@ -6,7 +6,7 @@ import { assertActive } from "@/lib/social/access";
 import { isPremium } from "@/lib/social/premium";
 import { configuredVvvionS3 } from "@/lib/storage/vvvion-s3.server";
 import {
-  assertVideoOptions, BOARD_MAX, pollPath, providerError, readVideoStatus, remoteVideo, videoCaps, videoEndpoint, videoHeaders, videoRequest, VIDEO_ACTIVE_LIMIT,
+  assertVideoOptions, BOARD_MAX, pollPath, providerError, readVideoStatus, remoteVideo, scenesOf, videoCaps, videoEndpoint, videoHeaders, videoRequest, VIDEO_ACTIVE_LIMIT,
   type VideoAspect, type VideoInput, type VideoJob, type VideoMode, type VideoModel, type VideoProtocol, type VideoResolution, type VideoSource, type VideoSpec, type VideoStatus,
 } from "./studio-core";
 import { CLIP_MAX, clipCover, clipKey, clipLink, clipLinkOk, frameFile, frameLink, joinClips, lastFrameOf, storedClip } from "./studio-media.server";
@@ -380,8 +380,8 @@ export async function deleteVideoJob(userId: string, id: string) {
   void removeOrphans().catch(() => undefined);
 }
 
-/** The words of a person become the words of a director. */
-export async function improvePrompt(userId: string, text: string): Promise<string> {
+/** One question to the first model that answers. [read] gives null when the answer is of no use. */
+async function askHelper<T>(userId: string, system: string, text: string, size: number, read: (answer: string) => T | null): Promise<T> {
   await assertActive(userId);
   const { allowPush } = await import("@/lib/social/push.server");
   if (!allowPush(`studio-words:${userId}`, 20, 10 * 60_000)) refuse("Слишком часто. Подождите пару минут");
@@ -389,18 +389,31 @@ export async function improvePrompt(userId: string, text: string): Promise<strin
   const models = (await readPublicModels()).filter((item) => item.premiumOnly !== true).slice(0, 3);
   for (const model of models) {
     const result = await runUpstream(model.name, {
-      stream: false, max_tokens: 500, temperature: 0.7,
+      stream: false, max_tokens: size, temperature: 0.7,
       messages: [
-        { role: "system", content: "Ты режиссёр. Перепиши идею как описание одного короткого видеокадра: кто или что в кадре, действие, место, свет, движение камеры, детали. Сохрани смысл, имена и язык автора. От 40 до 90 слов, одним абзацем, без заголовков, кавычек и пояснений." },
+        { role: "system", content: system },
         { role: "user", content: text.slice(0, 2_000) },
       ],
     }, AbortSignal.timeout(25_000), userId).catch(() => null);
     if (!result?.ok) continue;
-    const words = textOfCompletion(await result.response.json().catch(() => null)).replace(/<think>[\s\S]*?<\/think>/g, "").replace(/\s+/g, " ").trim().replace(/^["«]|["»]$/g, "");
-    if (words.length > 20) return words.slice(0, 2_000);
+    const answer = read(textOfCompletion(await result.response.json().catch(() => null)));
+    if (answer !== null) return answer;
   }
   return refuse("Помощник не ответил. Попробуйте ещё раз");
 }
+
+/** The words of a person become the words of a director. */
+export const improvePrompt = (userId: string, text: string) => askHelper(userId,
+  "Ты режиссёр. Перепиши идею как описание одного короткого видеокадра: кто или что в кадре, действие, место, свет, движение камеры, детали. Сохрани смысл, имена и язык автора. От 40 до 90 слов, одним абзацем, без заголовков, кавычек и пояснений.",
+  text, 500, (answer) => {
+    const words = answer.replace(/<think>[\s\S]*?<\/think>/g, "").replace(/\s+/g, " ").trim().replace(/^["«]|["»]$/g, "");
+    return words.length > 20 ? words.slice(0, 2_000) : null;
+  });
+
+/** A whole story becomes a storyboard: every scene is described so that a model that sees only it draws the same people and places. */
+export const splitIdea = (userId: string, text: string) => askHelper(userId,
+  "Ты режиссёр. Разложи историю на короткие видеосцены по порядку: от 3 до 6. Каждая сцена на своей строке, 25–50 слов: кто в кадре, что делает, где, какой свет, как движется камера. Внешность героев и место повторяй в каждой сцене одинаковыми словами: модель видит только одну сцену. Сохрани смысл, имена и язык автора. Без номеров, заголовков и пояснений.",
+  text, 1_400, (answer) => { const scenes = scenesOf(answer); return scenes.length >= 2 ? scenes : null; });
 
 export async function videoFile(request: Request, userId: string | null, id: string): Promise<Response> {
   const none = (status: number, message: string) => Response.json({ message }, { status, headers: { "cache-control": "no-store" } });

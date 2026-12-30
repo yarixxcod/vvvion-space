@@ -46,7 +46,7 @@ function restore(key: string) {
 }
 const isPage = (path: string) => /\.html$/i.test(path);
 
-export function Forge({ owner, onClose, openId, dock }: { owner: string; onClose: () => void; /** A project to open, for example from its artifact. */ openId?: string; dock?: ReactNode }) {
+export function Forge({ owner, onClose, openId, wish, dock }: { owner: string; onClose: () => void; /** A project to open, for example from its artifact. */ openId?: string; /** What a new project should become. */ wish?: string; dock?: ReactNode }) {
   const lang = useLang();
   const t = FORGE_TEXT[lang];
   const storageKey = "vvvion.forge.project.v2:" + owner;
@@ -123,6 +123,15 @@ export function Forge({ owner, onClose, openId, dock }: { owner: string; onClose
     opened.current = openId;
     if (openId !== book.id) void switchTo(null, openId);
   }, [openId, book.id, switchTo]);
+  const wished = useRef(false);
+  useEffect(() => {
+    if (!wish || openId || wished.current) return;
+    wished.current = true;
+    // What was open is saved and stays among the projects.
+    if (book.id || book.history.length) void switchTo(wish.replace(/\s+/g, " ").slice(0, 40).trim(), "", FORGE_SEED).then(() => setTask(wish));
+    else setTask(wish);
+    setView("talk");
+  }, [wish, openId, book.id, book.history.length, switchTo]);
   useEffect(() => { talkEnd.current?.scrollIntoView({ block: "end" }); }, [book.history.length, run, starting, proposal, error, view]);
 
   // Colouring a long file on every letter is slow on phones: the text itself never waits for it.

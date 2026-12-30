@@ -23,7 +23,7 @@ import { FileFace } from "./file-tile";
 import { HoldSheet } from "./hold-sheet";
 import { ShareBox } from "./share-box";
 import { Spinner } from "./spinner";
-import { FORGE_TASK_KEY } from "./forge-text";
+import { FORGE_IDEAS, FORGE_TASK_KEY } from "./forge-text";
 import { keepsArtifacts, setKeepsArtifacts } from "./use-kept-artifacts";
 import { PageLoader } from "./page-loader";
 import { WorkBack, WorkMenu } from "./main-menu";
@@ -82,6 +82,9 @@ export function ProjectsPage() {
   const [menu, setMenu] = useState<{ project?: Project; item?: Entry } | null>(null);
   const [share, setShare] = useState<Entry | null>(null);
   const [sure, setSure] = useState(false);
+  /** The new name while it is typed in the menu of a card. */
+  const [naming, setNaming] = useState<string | null>(null);
+  const [wish, setWish] = useState("");
   const [busy, setBusy] = useState(false);
   useEffect(() => setAuto(keepsArtifacts()), []);
 
@@ -150,23 +153,9 @@ export function ProjectsPage() {
     if (text) handDraft(text);
     void navigate({ to: "/", search: { ...search, new: true } });
   }
-  async function change(action: () => Promise<unknown>) {
-    try {
-      await action();
-      await load();
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : tx({ ru: "Не удалось изменить", en: "Couldn’t update", kk: "Өзгертілмеді" }));
-    }
-  }
-  function rename(item: Entry) {
-    const title = window.prompt(tx({ ru: "Название", en: "Name", kk: "Атауы" }), item.title)?.trim();
-    if (title && title !== item.title) void change(() => renameSavedArtifact({ data: { id: item.savedId!, title } }));
-  }
-  function remove(item: Entry) {
-    if (window.confirm(tx({ ru: `Убрать «${item.title}» из сохранённых?`, en: `Remove “${item.title}” from saved?`, kk: `«${item.title}» сақталғандардан алынсын ба?` })))
-      void change(() => deleteSavedArtifact({ data: item.savedId! }));
-  }
-
+  /** A new project of Forge that begins with these words. */
+  const begin = (task: string) => void navigate({ to: "/forge", search: { ...search, task: task.trim().slice(0, 2_000) } });
+  const openMenu = (next: { project?: Project; item?: Entry }) => { setSure(false); setNaming(null); setMenu(next); };
   const openProject = (id?: string) => void navigate({ to: "/forge", search: { ...search, ...(id ? { project: id } : {}) } });
   async function act(work: () => Promise<unknown>) {
     if (busy) return;
@@ -175,9 +164,10 @@ export function ProjectsPage() {
     catch (error) { toast.error(error instanceof Error && error.message ? error.message : tx({ ru: "Не получилось", en: "That did not work", kk: "Болмады" })); }
     setBusy(false);
   }
-  async function renameProject(row: Project) {
-    const name = window.prompt(tx({ ru: "Название проекта", en: "Project name", kk: "Жоба атауы" }), cleanName(row.name))?.trim();
+  async function rename() {
+    const name = naming?.trim(), row = menu?.project, item = menu?.item;
     if (!name) return;
+    if (!row) { if (item?.savedId) await act(() => renameSavedArtifact({ data: { id: item.savedId!, title: name } })); return; }
     await act(async () => {
       const now = await forgeDisk({ data: { op: "open", id: row.id } });
       if (now.op !== "open") throw new Error();
@@ -216,8 +206,18 @@ export function ProjectsPage() {
         <header>
           <WorkBack />
           <h1>{tx({ ru: "Проекты", en: "Projects", kk: "Жобалар" })}</h1>
-          <button type="button" className="press wp-button wp-primary" onClick={() => openProject()}><Plus aria-hidden />{tx({ ru: "Открыть Forge", en: "Open Forge", kk: "Forge ашу" })}</button>
+          <button type="button" className="press wp-button" onClick={() => openProject()}><CodeXml aria-hidden />Forge</button>
         </header>
+        {userId ? <form className="pj-new" onSubmit={(event) => { event.preventDefault(); if (wish.trim()) begin(wish); }}>
+          <textarea rows={2} value={wish} maxLength={2_000} onChange={(event) => setWish(event.target.value)} aria-label={tx({ ru: "Что создать", en: "What to create", kk: "Не жасау керек" })}
+            placeholder={tx({ ru: "Что создать? Сайт, игру, калькулятор…", en: "What to create? A site, a game, a calculator…", kk: "Не жасау керек? Сайт, ойын, калькулятор…" })}
+            onKeyDown={(event) => { if (event.key === "Enter" && (event.ctrlKey || event.metaKey) && wish.trim()) { event.preventDefault(); begin(wish); } }} />
+          {wish.trim() ? null : <div className="pj-ideas">{FORGE_IDEAS[lang].map((idea) => <button key={idea.name} type="button" className="press" onClick={() => setWish(idea.task)}>{idea.name}</button>)}</div>}
+          {wish.trim() ? <div className="pj-go">
+            <button type="button" className="press wp-button" onClick={() => create(wish.trim())}>{tx({ ru: "Одной страницей в чате", en: "As one page in the chat", kk: "Чатта бір бетпен" })}</button>
+            <button type="submit" className="press wp-button wp-primary"><Plus aria-hidden />{tx({ ru: "Проект в Forge", en: "A project in Forge", kk: "Forge жобасы" })}</button>
+          </div> : null}
+        </form> : null}
         {failed ? (
           <p role="alert" className="mb-4 flex flex-wrap items-center gap-3 text-sm text-muted">
             {tx({ ru: "Загрузилось не всё.", en: "Not everything loaded.", kk: "Барлығы жүктелмеді." })}
@@ -228,13 +228,7 @@ export function ProjectsPage() {
           <div className="wp-empty">
             <strong>{tx({ ru: "Здесь будет всё, что вы создадите с ИИ", en: "Everything you make with AI will be here", kk: "ЖИ-мен жасағаныңыз осында болады" })}</strong>
             <p>{tx({ ru: "Сайты и игры собираются в Forge: работа идёт на сервере, даже если закрыть страницу. Готовое из чата попадает сюда само, с историей версий.", en: "Sites and games are built in Forge: the work goes on even with the page closed. Finished things from the chat come here by themselves, with their versions.", kk: "Сайттар мен ойындар Forge-та жиналады: бет жабық болса да жұмыс жүреді. Чаттағы дайын нәрсе нұсқаларымен өзі түседі." })}</p>
-            <div className="flex flex-wrap gap-2">
-              {[
-                { name: tx({ ru: "Сайт-визитка", en: "Personal site", kk: "Визитка-сайт" }), text: tx({ ru: "Сделай одностраничный сайт-визитку. Сначала спроси, чем я занимаюсь.", en: "Make a one-page personal site. First ask what I do.", kk: "Бір беттік визитка-сайт жаса. Алдымен немен айналысатынымды сұра." }) },
-                { name: tx({ ru: "Мини-игра", en: "Mini game", kk: "Шағын ойын" }), text: tx({ ru: "Сделай простую игру на одной HTML-странице, чтобы работала и на телефоне.", en: "Make a simple game in one HTML page that also works on a phone.", kk: "Телефонда да жұмыс істейтін бір HTML бетте қарапайым ойын жаса." }) },
-                { name: tx({ ru: "Калькулятор", en: "Calculator", kk: "Калькулятор" }), text: tx({ ru: "Сделай калькулятор личного бюджета на одной HTML-странице.", en: "Make a personal budget calculator in one HTML page.", kk: "Бір HTML бетте жеке бюджет калькуляторын жаса." }) },
-              ].map((item) => <button key={item.name} type="button" className="press wp-button" onClick={() => create(item.text)}>{item.name}</button>)}
-            </div>
+            {userId ? null : <div className="flex flex-wrap gap-2">{FORGE_IDEAS[lang].map((idea) => <button key={idea.name} type="button" className="press wp-button" onClick={() => create(idea.task)}>{idea.name}</button>)}</div>}
           </div>
         ) : (
           <>
@@ -277,7 +271,7 @@ export function ProjectsPage() {
                               : `Forge · ${new Date(row.date).toLocaleDateString(lang)}${row.status === "failed" ? ` · ${tx({ ru: "остановился", en: "stopped", kk: "тоқтады" })}` : ""}`}</span>
                           </div>
                         </button>
-                        <button type="button" className="press ap-icon pj-more" aria-label={`${tx({ ru: "Действия", en: "Actions", kk: "Әрекеттер" })}: ${cleanName(row.name)}`} onClick={() => { setSure(false); setMenu({ project: row, item }); }}><MoreHorizontal aria-hidden /></button>
+                        <button type="button" className="press ap-icon pj-more" aria-label={`${tx({ ru: "Действия", en: "Actions", kk: "Әрекеттер" })}: ${cleanName(row.name)}`} onClick={() => openMenu({ project: row, item })}><MoreHorizontal aria-hidden /></button>
                       </article>
                     );
                   })}
@@ -301,24 +295,15 @@ export function ProjectsPage() {
               {visible.slice(0, shown).map((item) => {
                 const name = artifactHeading(item);
                 return (
-                  <article key={item.key} className="ag-item">
+                  <article key={item.key} className="ag-item pj-card">
                     <button type="button" className="press" onClick={() => setOpen(item.key)}>
                       <Thumb item={item} />
                       <div className="ag-meta">
                         <strong>{name}</strong>
-                        <span>{[item.kind === "file" ? item.lang.toUpperCase() : label(item.kind), forgeProjectOf(item.key) ? "Forge" : item.chatTitle].filter(Boolean).join(" · ")}</span>
+                        <span>{[item.kind === "file" ? item.lang.toUpperCase() : label(item.kind), item.savedId && !item.auto ? tx({ ru: "сохранён", en: "saved", kk: "сақталған" }) : "", forgeProjectOf(item.key) ? "Forge" : item.chatTitle].filter(Boolean).join(" · ")}</span>
                       </div>
                     </button>
-                    {item.savedId ? (
-                      <footer>
-                        <span>{item.auto ? tx({ ru: "Сохранён сам", en: "Kept automatically", kk: "Өзі сақталды" }) : tx({ ru: "Сохранён", en: "Saved", kk: "Сақталған" })}</span>
-                        <div>
-                          <button type="button" className="press ap-icon" onClick={() => { setSure(false); setMenu({ item }); }} aria-label={`${tx({ ru: "Действия", en: "Actions", kk: "Әрекеттер" })}: ${item.title}`}><MoreHorizontal aria-hidden /></button>
-                          <button type="button" className="press ap-icon" onClick={() => rename(item)} aria-label={`${tx({ ru: "Переименовать", en: "Rename", kk: "Атын өзгерту" })}: ${item.title}`}><Pencil aria-hidden /></button>
-                          <button type="button" className="press ap-icon" onClick={() => remove(item)} aria-label={`${tx({ ru: "Убрать из сохранённых", en: "Remove from saved", kk: "Сақталғандардан алу" })}: ${item.title}`}><Trash2 aria-hidden /></button>
-                        </div>
-                      </footer>
-                    ) : null}
+                    {item.savedId || item.kind !== "file" ? <button type="button" className="press ap-icon pj-more" onClick={() => openMenu({ item })} aria-label={`${tx({ ru: "Действия", en: "Actions", kk: "Әрекеттер" })}: ${item.title}`}><MoreHorizontal aria-hidden /></button> : null}
                   </article>
                 );
               })}
@@ -337,17 +322,23 @@ export function ProjectsPage() {
       <div className="wd-page"><WorkMenu section="projects" /></div>
       {menu ? (
         <HoldSheet title={menu.project ? cleanName(menu.project.name) : menu.item!.title} onClose={() => setMenu(null)}>
-          <div className="pj-menu">
+          {naming !== null ? <form className="pj-name" onSubmit={(event) => { event.preventDefault(); void rename(); }}>
+            <input className="field" autoFocus value={naming} maxLength={80} aria-label={tx({ ru: "Название", en: "Name", kk: "Атауы" })} onChange={(event) => setNaming(event.target.value)} />
+            <button type="submit" className="press wp-button wp-primary" disabled={busy || !naming.trim()}>{busy ? <Spinner /> : null}{tx({ ru: "Сохранить", en: "Save", kk: "Сақтау" })}</button>
+          </form> : <div className="pj-menu">
             {menu.project ? option(CodeXml, tx({ ru: "Открыть в Forge", en: "Open in Forge", kk: "Forge-та ашу" }), () => openProject(menu.project!.id)) : null}
             {menu.item && menu.item.kind !== "file" ? option(Eye, tx({ ru: "Просмотр и версии", en: "View and versions", kk: "Көру және нұсқалар" }), () => { setOpen(menu.item!.key); setMenu(null); }) : null}
             {menu.item?.savedId && menu.item.kind !== "file" ? option(Link2, tx({ ru: "Опубликовать по ссылке", en: "Publish by link", kk: "Сілтемемен жариялау" }), () => { setShare(menu.item!); setMenu(null); }) : null}
             {!menu.project && (menu.item?.kind === "html" || menu.item?.kind === "svg") ? option(FolderPlus, tx({ ru: "Продолжить как проект в Forge", en: "Go on as a Forge project", kk: "Forge жобасы ретінде жалғастыру" }), () => void grow(menu.item!)) : null}
             {menu.project ? <>
-              {option(Pencil, tx({ ru: "Переименовать", en: "Rename", kk: "Атын өзгерту" }), () => void renameProject(menu.project!))}
+              {option(Pencil, tx({ ru: "Переименовать", en: "Rename", kk: "Атын өзгерту" }), () => setNaming(cleanName(menu.project!.name)))}
               {option(Copy, tx({ ru: "Сделать копию", en: "Make a copy", kk: "Көшірмесін жасау" }), () => void act(() => forgeDisk({ data: { op: "copy", id: menu.project!.id } }).then((out) => { if (out.op !== "saved") throw new Error(tx({ ru: "На Диске нет места", en: "The Disk is full", kk: "Дискіде орын жоқ" })); })))}
               {option(Trash2, sure ? tx({ ru: "Нажмите ещё раз: удалятся файлы и версии", en: "Tap again: files and versions will be deleted", kk: "Тағы басыңыз: файлдар мен нұсқалар жойылады" }) : tx({ ru: "Удалить проект", en: "Delete the project", kk: "Жобаны жою" }), () => { if (sure) void act(() => forgeDisk({ data: { op: "drop", id: menu.project!.id } })); else setSure(true); }, true)}
+            </> : menu.item?.savedId ? <>
+              {option(Pencil, tx({ ru: "Переименовать", en: "Rename", kk: "Атын өзгерту" }), () => setNaming(menu.item!.title))}
+              {option(Trash2, sure ? tx({ ru: "Нажмите ещё раз, чтобы убрать", en: "Tap again to remove", kk: "Алып тастау үшін тағы басыңыз" }) : tx({ ru: "Убрать из сохранённых", en: "Remove from saved", kk: "Сақталғандардан алу" }), () => { if (sure) void act(() => deleteSavedArtifact({ data: menu.item!.savedId! })); else setSure(true); }, true)}
             </> : null}
-          </div>
+          </div>}
         </HoldSheet>
       ) : null}
       {share?.savedId ? <ShareBox name={share.title} at="w" peek={() => peekProjectLink({ data: share.savedId! })} create={() => shareProject({ data: share.savedId! })} drop={() => dropProjectLink({ data: share.savedId! })} onClose={() => setShare(null)}

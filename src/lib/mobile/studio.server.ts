@@ -32,6 +32,7 @@ export async function studioAct(actor: MobileActor, body: Record<string, unknown
       case "board": { const { boardInput } = await import("@/lib/social/studio"); const input = boardInput(body); return studio.createBoard(actor.id, input.base, input.scenes, input.linked, "app"); }
       case "join": return studio.joinVideos(actor.id, Array.isArray(body.ids) ? body.ids.slice(0, 12).map(idOf) : []);
       case "improve": { const text = typeof body.text === "string" ? body.text.trim() : ""; if (text.length < 3) mobileError(400, "Сначала напишите идею"); return { text: await studio.improvePrompt(actor.id, text) }; }
+      case "scenes": { const text = typeof body.text === "string" ? body.text.trim() : ""; if (text.length < 10) mobileError(400, "Расскажите историю хотя бы одним предложением"); return { scenes: await studio.splitIdea(actor.id, text.slice(0, 2_000)) }; }
       case "star": await studio.starVideo(actor.id, idOf(body.id), body.on === true); return { ok: true };
       case "remove": await studio.deleteVideoJob(actor.id, idOf(body.id)); return { ok: true };
       default: return mobileError(400, "Действие не найдено");

@@ -1,20 +1,23 @@
 import { Spinner } from "./spinner";
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { Link } from "@tanstack/react-router";
-import { ArrowUp, Check, Clapperboard, Download, ImagePlus, Images, ListVideo, Plus, RotateCcw, Scissors, Search, SlidersHorizontal, Star, StepForward, Trash2, Volume2, VolumeX, WandSparkles, X } from "lucide-react";
+import { Link, useNavigate } from "@tanstack/react-router";
+import { ArrowUp, Check, Clapperboard, Download, ImagePlus, Images, ListVideo, MoreHorizontal, Plus, RotateCcw, Scissors, Search, SlidersHorizontal, Star, StepForward, Trash2, Volume2, VolumeX, WandSparkles, X } from "lucide-react";
 import { toast } from "sonner";
 import { pushBackLayer } from "@/lib/app-back";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { txNow, useLang, useTx } from "@/lib/lang";
-import { improveVideoPrompt, joinVideoJobs, loadStudio, removeVideo, startBoard, startVideo, starVideoJob, takeLastFrame, type StudioState } from "@/lib/social/studio";
+import { improveVideoPrompt, joinVideoJobs, loadStudio, removeVideo, splitVideoIdea, startBoard, startVideo, starVideoJob, takeLastFrame, type StudioState } from "@/lib/social/studio";
 import { BOARD_MAX, videoCaps, VIDEO_ACTIVE_LIMIT, VIDEO_PROMPT_MAX, type VideoAspect, type VideoCaps, type VideoJob, type VideoMode, type VideoResolution } from "@/lib/social/studio-core";
 import { PRESET_GROUPS, PRESETS, presetOf, TEMPLATES, type Template } from "@/lib/social/studio-presets";
+import { handDraft } from "./artifact-context";
+import { HoldSheet } from "./hold-sheet";
 import { PageLoader } from "./page-loader";
 import { WorkBack, WorkMenu } from "./main-menu";
 import "./artifacts.css";
 import "./studio.css";
 
 const DRAFT = "vvvion.studio.draft";
+const SCENES = "vvvion.studio.scenes";
 
 /** Large phone photos are reduced before upload; the clip is at most 720p anyway. */
 async function readFrame(file: File): Promise<string> {
@@ -59,6 +62,7 @@ const NONE: Pictures = { image: "", last: "", refs: [] };
 export function StudioPage() {
   const tx = useTx();
   const lang = useLang();
+  const navigate = useNavigate();
   const { user, isPending } = useCurrentUserState();
   const userId = user && !user.isDevFallback ? user.id : null;
   const [state, setState] = useState<StudioState | null>(null);
@@ -66,6 +70,9 @@ export function StudioPage() {
   const [kind, setKind] = useState<"clip" | "board">("clip");
   const [prompt, setPrompt] = useState("");
   const [scenes, setScenes] = useState<string[]>(["", ""]);
+  const [story, setStory] = useState("");
+  const [menu, setMenu] = useState<VideoJob | null>(null);
+  const [sure, setSure] = useState(false);
   const [linked, setLinked] = useState(true);
   const [presets, setPresets] = useState<string[]>([]);
   const [modelName, setModelName] = useState("");
@@ -114,7 +121,8 @@ export function StudioPage() {
     void load();
     return () => { turn.current += 1; };
   }, [isPending, userId, load]);
-  useEffect(() => { try { setPrompt(sessionStorage.getItem(DRAFT) ?? ""); } catch { /* optional */ } }, []);
+  useEffect(() => { try { setPrompt(sessionStorage.getItem(DRAFT) ?? ""); const old: unknown = JSON.parse(sessionStorage.getItem(SCENES) ?? "[]"); if (Array.isArray(old) && old.length > 1) setScenes(old.map(String).slice(0, BOARD_MAX)); } catch { /* optional */ } }, []);
+  useEffect(() => { try { if (scenes.some(Boolean)) sessionStorage.setItem(SCENES, JSON.stringify(scenes)); else sessionStorage.removeItem(SCENES); } catch { /* optional */ } }, [scenes]);
   useEffect(() => { try { sessionStorage.setItem(DRAFT, prompt); } catch { /* optional */ } }, [prompt]);
 
   const jobs = state?.jobs ?? [];
@@ -204,8 +212,14 @@ export function StudioPage() {
     catch (error) { toast.error(error instanceof Error ? error.message : "Error"); }
     finally { setImproving(false); }
   }
+  async function split() {
+    if (improving || story.trim().length < 10) return;
+    setImproving(true);
+    try { const made = (await splitVideoIdea({ data: story })).scenes; setScenes(made); setStory(""); }
+    catch (error) { toast.error(error instanceof Error ? error.message : "Error"); }
+    finally { setImproving(false); }
+  }
   async function remove(job: VideoJob) {
-    if (job.status === "done" && !window.confirm(tx({ ru: "Удалить это видео?", en: "Delete this video?", kk: "Бұл видео жойылсын ба?" }))) return;
     try { await removeVideo({ data: job.id }); await load(); } catch (error) { toast.error(error instanceof Error ? error.message : "Error"); }
   }
   async function star(job: VideoJob) {
@@ -242,7 +256,10 @@ export function StudioPage() {
       {state.admin ? <>
         <p>{tx({ ru: "Добавьте модель и ключ API: Администрирование → ИИ → Видео и голос.", en: "Add a model and API key: Admin → AI → Video and voice.", kk: "Модель мен API кілтін қосыңыз: Әкімшілік → ЖИ → Видео мен дауыс." })}</p>
         <Link className="press wp-button wp-primary" to="/" search={{ lang, place: "admin", adminTab: "studio" }}>{tx({ ru: "Открыть настройки", en: "Open settings", kk: "Баптауларды ашу" })}</Link>
-      </> : <p>{tx({ ru: "Создание видео появится, когда администратор её включит.", en: "Video creation starts once an administrator enables it.", kk: "Әкімші қосқаннан кейін видео жасауға болады." })}</p>}
+      </> : <>
+        <p>{tx({ ru: "Как только видео включат, здесь можно будет снимать ролики. А картинку ИИ нарисует уже сейчас, потом она станет первым кадром.", en: "Clips will be made here as soon as video is switched on. The AI can draw a picture right now, and later it becomes the first frame.", kk: "Видео қосылғанда роликтер осында түсіріледі. Ал суретті ЖИ қазір-ақ салады, кейін ол бірінші кадр болады." })}</p>
+        <button type="button" className="press wp-button wp-primary" onClick={() => { handDraft(tx({ ru: "Нарисуй картинку: ", en: "Draw a picture: ", kk: "Сурет сал: " })); void navigate({ to: "/", search: { ...(lang === "ru" ? {} : { lang }), new: true } }); }}>{tx({ ru: "Нарисовать картинку", en: "Draw a picture", kk: "Сурет салу" })}</button>
+      </>}
     </div>
   );
   else {
@@ -268,7 +285,7 @@ export function StudioPage() {
         <div className="st-grid">
           {rows.map((job) => {
             const at = chosen?.indexOf(job.id) ?? -1;
-            const say = { again: tx({ ru: "Повторить с правками", en: "Edit and repeat", kk: "Түзетіп қайталау" }), on: tx({ ru: "Продолжить это видео", en: "Go on with this video", kk: "Видеоны жалғастыру" }), edit: tx({ ru: "Изменить видео словами", en: "Change the video with words", kk: "Видеоны сөзбен өзгерту" }), star: job.starred ? tx({ ru: "Убрать из избранных", en: "Remove from favourites", kk: "Таңдаулылардан алу" }) : tx({ ru: "В избранные", en: "Add to favourites", kk: "Таңдаулыларға қосу" }), save: tx({ ru: "Скачать", en: "Download", kk: "Жүктеп алу" }), drop: tx({ ru: "Удалить", en: "Delete", kk: "Жою" }) };
+            const say = { star: job.starred ? tx({ ru: "Убрать из избранных", en: "Remove from favourites", kk: "Таңдаулылардан алу" }) : tx({ ru: "В избранные", en: "Add to favourites", kk: "Таңдаулыларға қосу" }), more: `${tx({ ru: "Действия", en: "Actions", kk: "Әрекеттер" })}: ${job.prompt.slice(0, 60)}` };
             const names = [job.mode === "edit" ? tx({ ru: "правка", en: "edit", kk: "түзету" }) : job.mode === "extend" ? tx({ ru: "продолжение", en: "extension", kk: "жалғасы" }) : "", ...job.presets.map((id) => presetOf(id)?.name[lang] ?? "")].filter(Boolean);
             return (
               <article key={job.id} className="st-job">
@@ -284,14 +301,8 @@ export function StudioPage() {
                 <footer>
                   <span>{job.seconds} {tx({ ru: "с", en: "s", kk: "с" })}, {job.aspect}, {job.resolution}</span>
                   <div>
-                    <button type="button" className="press ap-icon" onClick={() => reuse(job)} title={say.again} aria-label={say.again}><RotateCcw aria-hidden /></button>
-                    {job.status === "done" ? <>
-                      <button type="button" className="press ap-icon" disabled={Boolean(taking)} onClick={() => takeSource(job, "extend")} title={say.on} aria-label={say.on}>{taking === job.id ? <Spinner /> : <StepForward aria-hidden />}</button>
-                      {usable.some((item) => item.caps.edit) ? <button type="button" className="press ap-icon" onClick={() => takeSource(job, "edit")} title={say.edit} aria-label={say.edit}><WandSparkles aria-hidden /></button> : null}
-                      <button type="button" className="press ap-icon" aria-pressed={job.starred} onClick={() => void star(job)} title={say.star} aria-label={say.star}><Star aria-hidden fill={job.starred ? "currentColor" : "none"} /></button>
-                      <a className="press ap-icon" href={`/api/studio/${job.id}?download`} download title={say.save} aria-label={say.save}><Download aria-hidden /></a>
-                    </> : null}
-                    {job.status === "done" || job.status === "failed" || job.waits ? <button type="button" className="press ap-icon" onClick={() => void remove(job)} title={say.drop} aria-label={say.drop}><Trash2 aria-hidden /></button> : null}
+                    {job.status === "done" ? <button type="button" className="press ap-icon" aria-pressed={job.starred} onClick={() => void star(job)} title={say.star} aria-label={say.star}><Star aria-hidden fill={job.starred ? "currentColor" : "none"} /></button> : null}
+                    <button type="button" className="press ap-icon" disabled={taking === job.id} onClick={() => { setSure(false); setMenu(job); }} title={say.more} aria-label={say.more}>{taking === job.id ? <Spinner /> : <MoreHorizontal aria-hidden />}</button>
                   </div>
                 </footer>
               </article>
@@ -303,9 +314,21 @@ export function StudioPage() {
   }
 
   const label = { image: tx({ ru: "Первый кадр", en: "First frame", kk: "Бірінші кадр" }), last: tx({ ru: "Последний кадр", en: "Last frame", kk: "Соңғы кадр" }), refs: tx({ ru: "Образцы", en: "References", kk: "Үлгілер" }) };
+  const option = (Icon: typeof Star, name: string, act: () => void) => <button type="button" className="press pj-option" onClick={() => { setMenu(null); act(); }}><Icon aria-hidden />{name}</button>;
   const thumb = (src: string, name: string, drop: () => void, key?: string) => <span key={key} className="st-image"><img src={src} alt={name} /><button type="button" className="press ap-icon" onClick={drop} aria-label={`${tx({ ru: "Убрать", en: "Remove", kk: "Алып тастау" })}: ${name}`}><X aria-hidden /></button><small>{name}</small></span>;
   return (
     <div className="wp st-page">
+      {menu ? <HoldSheet title={menu.prompt || tx({ ru: "Склейка", en: "Joined clips", kk: "Біріктірілген" })} onClose={() => setMenu(null)}>
+        <div className="pj-menu">
+          {menu.status === "done" ? <>
+            {option(StepForward, tx({ ru: "Продолжить это видео", en: "Go on with this video", kk: "Видеоны жалғастыру" }), () => { if (!taking) void takeSource(menu, "extend"); })}
+            {usable.some((item) => item.caps.edit) ? option(WandSparkles, tx({ ru: "Изменить видео словами", en: "Change the video with words", kk: "Видеоны сөзбен өзгерту" }), () => void takeSource(menu, "edit")) : null}
+          </> : null}
+          {option(RotateCcw, tx({ ru: "Повторить с правками", en: "Edit and repeat", kk: "Түзетіп қайталау" }), () => reuse(menu))}
+          {menu.status === "done" ? <a className="press pj-option" href={`/api/studio/${menu.id}?download`} download onClick={() => setMenu(null)}><Download aria-hidden />{tx({ ru: "Скачать", en: "Download", kk: "Жүктеп алу" })}</a> : null}
+          {menu.status === "done" || menu.status === "failed" || menu.waits ? <button type="button" className="press pj-option text-danger" onClick={() => { if (menu.status === "done" && !sure) { setSure(true); return; } setMenu(null); void remove(menu); }}><Trash2 aria-hidden />{sure ? tx({ ru: "Точно удалить? Нажмите ещё раз", en: "Really delete? Tap again", kk: "Шынымен жою керек пе? Тағы басыңыз" }) : tx({ ru: "Удалить", en: "Delete", kk: "Жою" })}</button> : null}
+        </div>
+      </HoldSheet> : null}
       <main className="wp-main"><header><WorkBack /><h1>Video Studio</h1></header>{body}</main>
       <div className="wd-page st-dock">
         {state && model ? (
@@ -322,6 +345,11 @@ export function StudioPage() {
               {frames.last ? thumb(frames.last, label.last, () => setPictures((now) => ({ ...now, last: "" }))) : null}
               {frames.refs.map((src, index) => thumb(src, `${tx({ ru: "Образец", en: "Reference", kk: "Үлгі" })} ${index + 1}`, () => setPictures((now) => ({ ...now, refs: now.refs.filter((_, at) => at !== index) })), `r${index}`))}
             </div> : null}
+            {kind === "board" && !from && !scenes.some((text) => text.trim()) ? <div className="st-story">
+              <textarea rows={2} value={story} maxLength={VIDEO_PROMPT_MAX} onChange={(event) => setStory(event.target.value)} aria-label={tx({ ru: "Вся история", en: "The whole story", kk: "Бүкіл оқиға" })} placeholder={tx({ ru: "Расскажите историю целиком, ИИ разложит её на сцены", en: "Tell the whole story, the AI will split it into scenes", kk: "Оқиғаны толық айтыңыз, ЖИ оны көріністерге бөледі" })} />
+              <button type="button" className="press wp-button" disabled={improving || story.trim().length < 10} onClick={() => void split()}>{improving ? <Spinner /> : <WandSparkles aria-hidden />}{tx({ ru: "Разложить на сцены", en: "Split into scenes", kk: "Көріністерге бөлу" })}</button>
+            </div> : null}
+            {kind === "clip" && !from && !prompt.trim() && state.jobs.length ? <div className="st-touches" role="group" aria-label={tx({ ru: "Идеи", en: "Ideas", kk: "Идеялар" })}>{TEMPLATES.map((item) => <button key={item.id} type="button" className="press" onClick={() => apply(item)}>{item.name[lang]}</button>)}</div> : null}
             {kind === "board" && !from ? <div className="st-scenes">
               {scenes.map((text, index) => <label key={index}><span>{index + 1}</span><textarea rows={1} value={text} maxLength={VIDEO_PROMPT_MAX} aria-label={`${tx({ ru: "Сцена", en: "Scene", kk: "Көрініс" })} ${index + 1}`} placeholder={index ? tx({ ru: "Что дальше", en: "What happens next", kk: "Әрі қарай не" }) : tx({ ru: "С чего начинается", en: "How it begins", kk: "Неден басталады" })} onChange={(event) => setScenes((now) => now.map((item, at) => at === index ? event.target.value : item))} />
                 {scenes.length > 2 ? <button type="button" className="press ap-icon" onClick={() => setScenes((now) => now.filter((_, at) => at !== index))} aria-label={`${tx({ ru: "Убрать сцену", en: "Remove scene", kk: "Көріністі алу" })} ${index + 1}`}><X aria-hidden /></button> : null}</label>)}

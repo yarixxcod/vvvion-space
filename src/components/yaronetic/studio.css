@@ -67,6 +67,8 @@
 .st-images .st-image { flex: none; margin: .2rem 0 0; }
 .st-image small { display: block; margin-block-start: .25rem; font-size: .75rem; color: var(--muted); }
 .st-images .st-image img { block-size: 4.5rem; }
+.st-story { display: grid; justify-items: start; gap: .35rem; margin-block: .35rem .5rem; padding: .4rem .4rem .5rem; border: 1px dashed var(--line-strong); border-radius: 1.1rem; }
+.st-story button:disabled { opacity: .5; }
 .st-scenes { display: grid; gap: .4rem; max-block-size: 38dvh; overflow-y: auto; }
 .st-scenes > label { display: flex; align-items: flex-start; gap: .5rem; padding: .3rem .3rem .3rem .7rem; border-radius: 1rem; background: var(--subtle); }
 .st-scenes > label > span { padding-block-start: .6rem; font-weight: 600; font-size: .875rem; color: var(--muted); }

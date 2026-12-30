@@ -92,6 +92,7 @@
 .cr-card { inline-size: min(100%, 28rem); max-block-size: 100%; overflow-y: auto; border-radius: 1.75rem; background: var(--elev); outline: none; box-shadow: 0 1.5rem 4rem #0008; }
 .cr-shot { display: flex; justify-content: center; block-size: 12.5rem; overflow: hidden; background: center 55% / cover; } .cr-shot img { block-size: 26rem; max-inline-size: none; margin-block-start: .75rem; }
 .cr-words { display: grid; gap: .75rem; padding: 1.25rem; line-height: 1.55; } .cr-words h3 { font-family: var(--font-serif, inherit); font-size: 1.5rem; line-height: 1.2; }
+.cr-shot + .cr-words > :is(h3, p:not(.cr-badge)) { font-family: Georgia, "Noto Serif", "Times New Roman", serif; } .cr-shot + .cr-words > p:not(.cr-badge) { font-size: 1.0625rem; line-height: 1.6; }
 .cr-badge { display: flex; justify-content: space-between; font-weight: 700; } .cr-badge span { display: inline-flex; align-items: center; gap: .3rem; color: var(--accent); }
 .cr-pick { display: grid; gap: .15rem; padding: .8rem 1rem; border: 1.5px solid var(--line-strong); border-radius: 1.1rem; text-align: start; } .cr-pick small { color: var(--accent); font-size: .8125rem; }
 .cr-gift { inline-size: 6rem; margin-inline: auto; } .cr-sum { text-align: center; font-size: 2rem; font-weight: 800; }
