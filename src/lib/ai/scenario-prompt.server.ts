@@ -7,7 +7,7 @@ export function readScenarioFlag(body: unknown): boolean {
 }
 
 /** How much wider the window of a model is than the careful estimate says, when almost all of the text is Russian. */
-export const SCENARIO_ROOM = 2;
+export const SCENARIO_ROOM = 1.5;
 
 /** A script is written in the chat; the Disk is touched only when the person asks to keep it. */
 export const scenarioSaves = (ask: string): boolean => /сохран|на (?:мега)?диск|в (?:папк|файл)|файлом|\bsave\b|\bto (?:my )?disk\b|дискіге|сақта/i.test(ask);

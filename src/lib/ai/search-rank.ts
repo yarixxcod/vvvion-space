@@ -83,7 +83,7 @@ export function sourceKey(value: string): string {
 export function sourceRow(title: unknown, url: unknown, snippet: unknown): WebSource | null {
   const link = httpUrl(url);
   const name = clean(typeof title === "string" ? decodeHtml(title) : title, 180) || link;
-  const text = clean(typeof snippet === "string" ? decodeHtml(snippet) : snippet, 600);
+  const text = clean(typeof snippet === "string" ? decodeHtml(snippet) : snippet, 420);
   if (!link || !name) return null;
   return { title: name, url: link, snippet: text };
 }
@@ -203,6 +203,9 @@ export function sourceSite(value: string): string {
   return labels.slice(countrySuffix ? -3 : -2).join(".");
 }
 
+/** Places with nothing to read for an answer: boards of pictures, link farms, pages behind a login. */
+const JUNK = /(?:^|\.)(?:pinterest\.[a-z.]+|facebook\.com|instagram\.com|tiktok\.com|ok\.ru|coursehero\.com|scribd\.com|slideshare\.net)$/i;
+
 export function rankSources(query: string, items: WebSource[], limit = 5): WebSource[] {
   const seen = new Set<string>();
   const unique: WebSource[] = [];
@@ -223,7 +226,8 @@ export function rankSources(query: string, items: WebSource[], limit = 5): WebSo
       )
     : [];
 
-  return unique
+  const ranked = unique
+    .filter((item) => !JUNK.test(new URL(item.url).hostname))
     .map((item, order) => {
       const hit = hitScore(tokens, query, item);
       const entityHits = hitScore(names, query, item).hits;
@@ -254,7 +258,11 @@ export function rankSources(query: string, items: WebSource[], limit = 5): WebSo
         row.score > 0 &&
         (row.hits >= need || (row.hits > 0 && row.authority >= 6)),
     )
-    .sort((a, b) => b.score - a.score || a.order - b.order)
+    .sort((a, b) => b.score - a.score || a.order - b.order);
+  // A page that shares only one common word with the question is noise next to a page that answers it.
+  const best = ranked[0]?.hits ?? 0;
+  return ranked
+    .filter((row) => best < 3 || row.hits * 2 > best || row.authority >= 6)
     .filter(
       (row, index, all) =>
         all

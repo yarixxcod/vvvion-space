@@ -308,7 +308,6 @@ export function createProviderRouter(
 ) {
   const hard = new Set<number>();
   const soft = new Map<number, number>();
-  const started = Date.now();
   const cooldown = new Map<number, number>();
   const plain = new Set<number>();
   const prefersPlain = (i: number) => options.nativeTools === false || plain.has(i);
@@ -329,6 +328,8 @@ export function createProviderRouter(
       soft.clear();
     },
     async send(payload: Record<string, unknown>): Promise<ChatAttempt> {
+      // The time is counted for one request: a job of ten steps must not run out of it on the fifth.
+      const started = Date.now();
       const fresh: number[] = [];
       const retry: number[] = [];
       for (let i = 0; i < targets.length; i++) {

@@ -18,7 +18,8 @@ export async function searchWithFallback(search: Search, query: string, primary:
   if (!fallback || first.sources.length) return first;
   const attempts = [...first.summary.attempts];
   let elapsed = first.summary.durationMs;
-  for (const engine of (["duck", "tinyfish", "freeserp"] as const)) {
+  // In the order of quality: DuckDuckGo closes itself after a few questions in a row, FreeSERP is slow and mixes in other cities.
+  for (const engine of (["tinyfish", "duck", "freeserp"] as const)) {
     if (engine === primary) continue;
     signal.throwIfAborted();
     const next = await search(query, engine, signal);

@@ -2,11 +2,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
+import { focusedText, pageBody } from "../src/lib/ai/page-text.ts";
 
 const source = readFileSync("src/lib/ai/agent-web.ts", "utf8").replace(/import[\s\S]*?from ["'][^"']+["'];\n/g, "");
 
 function load() {
-  const js = `const { publicFetch, searchWeb, isSearchEngine } = globalThis.__webToolsTest;\n${ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText}`;
+  Object.assign(globalThis.__webToolsTest, { focusedText, pageBody });
+  const js = `const { publicFetch, searchWeb, isSearchEngine, focusedText, pageBody } = globalThis.__webToolsTest;\n${ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText}`;
   return import(`data:text/javascript;base64,${Buffer.from(js).toString("base64")}#${Math.random()}`);
 }
 

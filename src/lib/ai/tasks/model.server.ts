@@ -1,6 +1,6 @@
 import { fitAgentRequest, type AgentWire } from "@/lib/ai/agent-context";
 import { approxTextTokens, resolveChatTokenBudget } from "@/lib/ai/chat-context";
-import { modelProfile } from "@/lib/ai/model-profile";
+import { ANSWER_TOKENS, modelProfile } from "@/lib/ai/model-profile";
 import { createProviderRouter, parseRetryAfter } from "@/lib/ai/provider-router";
 import { orderByHealth, soonestReturn } from "@/lib/ai/provider-health";
 import { parseProviderUsage } from "@/lib/ai/provider-usage";
@@ -12,7 +12,7 @@ import type { TaskDeps, ToolSchema } from "./loop.ts";
 
 /** One round of a model with tools, outside a web request: long jobs and the Telegram bot. */
 export function createTaskModel(model: string, targets: Exclude<ReturnType<typeof builtinTargets>, Response>, signal: AbortSignal, allSchemas: () => ToolSchema[], taskIndex: (messages: AgentWire[]) => number = () => 1, own = false): TaskDeps["model"] {
-  const { contextWindow, outputTokens } = resolveChatTokenBudget(model, targets, own, undefined, (id) => modelProfile(id, own ? "custom" : "builtin").maxOutputTokens);
+  const { contextWindow, outputTokens } = resolveChatTokenBudget(model, targets, own, ANSWER_TOKENS, (id) => modelProfile(id, own ? "custom" : "builtin").maxOutputTokens);
   return async (messages, tools, plain, maxTokens) => {
     // Asked anew every round: a provider that has just answered 429 goes to the end of the line.
     const router = createProviderRouter(orderByHealth(targets), (url, headers, body, wait, secret) =>

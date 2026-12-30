@@ -186,7 +186,7 @@ function parseChat(raw: unknown): ChatInput | null {
     chatId: typeof chatId === "string" ? chatId : undefined,
     messageId: typeof messageId === "string" ? messageId : undefined,
     agent: agent ? { autonomy: agent.autonomy === "ask" ? "ask" : "auto", web: agent.web !== false,
-      image: agent.image !== false, files: agent.files === true, fallback: agent.fallback === true } : undefined,
+      image: agent.image !== false, files: agent.files === true, fallback: agent.fallback !== false } : undefined,
     webSearch: row.webSearch === true ? true : undefined,
     searchEngine: engine ?? undefined,
     // Absent when unused: the fingerprint of an ordinary request stays the same.
@@ -316,7 +316,7 @@ async function produce(run: Run, input: ChatInput, request: Request, scope: Scop
       web: input.agent?.web ?? true,
       image: Boolean(scope.userId && input.agent?.image !== false),
       files: Boolean(scope.userId && input.agent?.files),
-      ...(input.agent?.fallback ? { fallback: true } : {}),
+      fallback: input.agent?.fallback !== false,
     },
   });
   // The saved answer must never stay "being written" after the run is over.

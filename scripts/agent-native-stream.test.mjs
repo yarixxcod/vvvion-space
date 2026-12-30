@@ -131,6 +131,7 @@ test("provider budget reserves output and declines another tool round after exha
       assert.ok(payload.max_tokens <= 300);
       return { failed: false, response: streaming(one(), packet({}, "tool_calls"), { usage: { total_tokens: 300 } }, "[DONE]") };
     },
+    sendCloseout: async () => ({ failed: true, response: Response.json({ message: "busy" }, { status: 502 }) }),
     invoke: async () => "{}",
   });
   assert.equal(round, 1);
@@ -252,7 +253,7 @@ test("two searches and two long Cyrillic page receipts leave a full DeepSeek ans
   let step = 0;
   const result = await runAgentLoop({
     ...base, wire, signal: AbortSignal.timeout(2_000), streamFirstRound: false,
-    contextWindowTokens: 32_768, maxTurnTokens: 65_536,
+    contextWindowTokens: 20_000, maxTurnTokens: 65_536,
     payload: { max_tokens: 4_096, tools: [{ function: { name: "web_search" } }, { function: { name: "fetch_url" } }] },
     async send({ messages, max_tokens }) {
       const item = calls[step];

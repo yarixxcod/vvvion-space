@@ -4,14 +4,19 @@ type Turn = { role: string; content: string | ChatPart[] };
 
 const bytes = new TextEncoder();
 export function approxTextTokens(text: string) {
-  const size = bytes.encode(text).length;
-  const commonAscii = size === text.length;
-  return commonAscii ? Math.ceil(size / 3) : Math.ceil(size / 2);
+  // Three bytes for a token: a Latin letter is a third of a token, a Russian one two thirds, a hieroglyph a whole one.
+  // Modern models spend less than that, so the estimate stays on the safe side without doubling every Russian text.
+  return Math.ceil(bytes.encode(text).length / 3);
 }
 
+/** Families whose every current model reads at least 128 thousand tokens. */
+const ROOMY = /deepseek|claude|gemini|grok|gpt-(?:4o|4\.1|[5-9])|(?:^|\/)o[134](?:-|$)|qwen-?[3-9]|glm-?[4-9]|kimi|minimax|mistral-(?:large|medium|small)|llama-?(?:3\.[1-3]|4)/i;
+
+/** An alias or an unknown route gets a smaller window; a provider that still refuses makes the caller shrink it (see rejectsContextLength). */
 export function chatContextWindow(model: string, custom: boolean) {
   if (/^(?:gpt-3\.5|gpt-4(?:-\d{4})?$|llama-2)/i.test(model)) return 8_192;
-  return custom ? 16_384 : 32_768; // Deliberately conservative for aliases and mixed provider routes.
+  if (ROOMY.test(model)) return custom ? 65_536 : 128_000;
+  return custom ? 32_768 : 65_536;
 }
 
 function partCost(part: ChatPart): number {

@@ -6,7 +6,7 @@ test("custom providers use native tools by default and can opt out explicitly", 
   assert.equal(modelProfile("grok-4").tools, "native");
   assert.equal(modelProfile("grok-4").core, "full");
   assert.equal(modelProfile("grok-4").reasoning.first, "medium");
-  assert.equal(modelProfile("deepseek-chat").maxOutputTokens, 8192);
+  assert.equal(modelProfile("deepseek-chat").maxOutputTokens, 32_768);
   assert.equal(modelProfile("ernie-4").core, "lite");
   assert.equal(modelProfile("my-local", "custom").tools, "native");
   assert.equal(modelProfile("gpt-5", "custom").tools, "native");

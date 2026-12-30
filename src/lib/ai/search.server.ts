@@ -35,14 +35,19 @@ function dateOf(value: unknown): string | undefined {
 }
 export function searchRegion(query: string): { language: "ru" | "en"; location?: "KZ" | "RU" } {
   const language = /[А-Яа-яЁёӘәҒғҚқҢңӨөҰұҮүҺһІі]/.test(query) ? "ru" : "en";
-  if (/алмат|астан|казахстан|қазақстан|almaty|astana|kazakhstan/i.test(query))
+  if (/алмат|астан(?!ов)|казахстан|қазақстан|шымкент|караганд|қарағанд|актоб|ақтөбе|павлодар|усть-каменогорск|тенге|₸|almaty|astana|kazakhstan/i.test(query))
     return { language, location: "KZ" };
   if (/росси|москв|петербург|russia|moscow/i.test(query)) return { language, location: "RU" };
   return { language };
 }
 type SearchAdapter = (query: string, signal: AbortSignal) => Promise<WebSource[]>;
 
+/** After a check for robots the engine stays closed for a while; asking again only loses time, so the next engine goes first. */
+let duckRests = 0;
+const DUCK_REST_MS = 3 * 60_000;
+
 async function fetchDuck(query: string, signal: AbortSignal): Promise<WebSource[]> {
+  if (duckRests > Date.now()) throw new SearchFailure("blocked");
   const region = searchRegion(query);
   const url = new URL("https://html.duckduckgo.com/html/");
   url.searchParams.set("q", query);
@@ -56,8 +61,10 @@ async function fetchDuck(query: string, signal: AbortSignal): Promise<WebSource[
   if (
     response.status === 202 ||
     /anomaly\.js|anomaly-modal|bots use DuckDuckGo|challenge-form/i.test(html)
-  )
+  ) {
+    duckRests = Date.now() + DUCK_REST_MS;
     throw new SearchFailure("blocked");
+  }
   return parseDuckHtml(html);
 }
 

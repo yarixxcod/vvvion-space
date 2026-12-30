@@ -254,6 +254,7 @@ test("real chat handler routes contextual photo, generation and web through boun
         return JSON.stringify({ text: "Факты страницы", next_offset: null });
       },
     }) },
+    "@/lib/ai/turn-evidence": loadFixture("src/lib/ai/turn-evidence.ts"),
     "@/lib/ai/chat-wire": { closeoutChatPayload: (_payload, messages) => ({ messages }) },
     "@/lib/ai/web-image": {
       webImageTool: { function: { name: "send_web_image" } },

@@ -58,7 +58,7 @@ test("verified endpoint/model limits win and cached exact specs may only lower c
   assert.deepEqual(resolveChatTokenBudget("nice-name", [routeA], false, 16_000, () => 8_192, verified, cached),
     { contextWindow: 96_000, outputTokens: 16_000 });
   assert.deepEqual(resolveChatTokenBudget("nice-name", [routeA], false, 16_000, () => 8_192, undefined, cached),
-    { contextWindow: 32_768, outputTokens: 8_192 });
+    { contextWindow: 65_536, outputTokens: 8_192 });
   assert.deepEqual(verifiedRouteCaps(config, routeB.url, routeA.model), {});
   assert.deepEqual(verifiedRouteCaps({ [routeA.url]: { [routeA.model]: { context: "64000", maxOutput: -1 } } }, routeA.url, routeA.model), {});
 });
