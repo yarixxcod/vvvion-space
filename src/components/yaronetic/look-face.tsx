@@ -40,7 +40,9 @@ function Part({ part, paint, fresh }: { part: LookPart; paint: string; fresh: bo
   const form = part.t === "path" ? <path d={part.d} {...look} /> : part.t === "oval" ? <ellipse cx={part.x} cy={part.y} rx={part.rx} ry={part.ry} {...look} /> : <rect x={part.x} y={part.y} width={part.w} height={part.h} rx={part.r} {...look} />;
   const alive = part.move ? <g className={`look-${part.move}`} style={{ transformOrigin: `${part.px}px ${part.py}px` }}>{form}</g> : form;
   const whole: ReactNode = <>{part.fill && part.fill2 ? <defs><linearGradient id={paint} x1="0" y1="0" x2="0" y2="1"><stop stopColor={part.fill} /><stop offset="100%" stopColor={part.fill2} /></linearGradient></defs> : null}{alive}{part.mirror ? <g transform="matrix(-1 0 0 1 120 0)">{alive}</g> : null}</>;
-  return fresh ? <g className="look-new" style={{ transformOrigin: `${middle[0]}px ${middle[1]}px` } as CSSProperties}>{whole}</g> : whole;
+  // What lies near the eyes turns together with them, or glasses would slide off.
+  const near = part.at === "front" && middle[1]! >= 44 && middle[1]! <= 86;
+  return fresh ? <g className="look-new" style={{ transformOrigin: `${middle[0]}px ${middle[1]}px` } as CSSProperties}>{near ? <g className="ai-face-look">{whole}</g> : whole}</g> : near ? <g className="ai-face-look">{whole}</g> : whole;
 }
 
 function Face({ code, expression }: { code: LookCode; expression: string }) {
