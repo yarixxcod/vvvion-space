@@ -1,3 +1,5 @@
+import { setWornLook, wornLook } from "@/components/yaronetic/worn-look";
+import { saveAiSettings } from "@/lib/ai/ai-settings";
 import { useAiSettingsSync } from "@/components/yaronetic/use-ai-settings-sync";
 import { readVoiceReplies } from "@/lib/ai/voice-reply";
 import type { RetryableChatFailure } from "@/lib/ai/chat-response-failure";
@@ -610,6 +612,8 @@ export function useStudio(
 
   const setFace = useCallback((next: FaceVariant) => {
     setFaceState(next);
+    // A face takes the place of the worn look, even when it is the face that was there under it.
+    if (wornLook()) { setWornLook(null); void saveAiSettings({ data: { face: next } }).catch(() => undefined); }
   }, []);
 
   const setSearchEngine = useCallback((next: SearchEngine) => {

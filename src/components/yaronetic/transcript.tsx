@@ -24,7 +24,8 @@ import { SelectText } from "@/components/yaronetic/select-text";
 import { looksLikeAscii } from "@/lib/ascii";
 import { replaceStickerTokens } from "@/lib/stickers";
 import { chatReactionIds, chatReactions, peelModelReaction, type ChatReaction } from "@/lib/ai/question-like";
-import { ModelFace, usePassingMood, type FaceVariant } from "@/components/yaronetic/model-face";
+import { usePassingMood, type FaceVariant } from "@/components/yaronetic/model-face";
+import { MyFace } from "@/components/yaronetic/worn-look";
 import { ThinkingStatus } from "@/components/yaronetic/live-status";
 import { formatTime } from "@/lib/format-time";
 import { useGestureSurface } from "@/lib/app-back";
@@ -634,7 +635,7 @@ function AssistantBubble({
   return (
     <div className="group/msg flex sm:gap-3" {...swipe}>
       <div className="hidden sm:block">
-        {personaId ? <CatalogArt kind="personas" id={personaId} className="size-11 rounded-full" sizes="44px" /> : <ModelFace name={message.model || message.providerName || "vvvion"} mood={mood} size={44} variant={face} />}
+        {personaId ? <CatalogArt kind="personas" id={personaId} className="size-11 rounded-full" sizes="44px" /> : <MyFace mood={mood} size={44} variant={face} />}
       </div>
       <div className="min-w-0 flex-1 pb-3">
         <MessageActionMenu bodyClassName="w-full" disabled={!done || !(message.content || canRegenerate || onDelete)}
@@ -642,7 +643,7 @@ function AssistantBubble({
           body={<div ref={box} className="relative min-w-0">
         <div className="mb-1 flex items-center gap-2 text-xs text-faint">
           <span className="sm:hidden">
-            {personaId ? <CatalogArt kind="personas" id={personaId} className="size-7 rounded-full" sizes="28px" /> : <ModelFace name={message.model || message.providerName || "vvvion"} mood={mood} size={28} variant={face} />}
+            {personaId ? <CatalogArt kind="personas" id={personaId} className="size-7 rounded-full" sizes="28px" /> : <MyFace mood={mood} size={28} variant={face} />}
           </span>
           <span>{assistantName.trim() || message.providerName || "vvvion.space"}</span>
           {label ? <span className="max-w-[14rem] truncate">{label}</span> : null}

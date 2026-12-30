@@ -3,10 +3,10 @@ import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } fr
 import { createPortal } from "react-dom";
 import { useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
-import { FaceStage } from "./face-stage";
 import { FoodArt, FoodBuy, type FoodRow } from "./food-shop";
 import { FACE_COLORS, isFaceVariant, type FaceMood, type FaceVariant } from "./model-face";
 import { lookColors, lookMouth, PetFace } from "./look-face";
+import { setWornLook } from "./worn-look";
 import { LookPanel } from "./look-panel";
 import { PageLoader } from "./page-loader";
 import { TopupSheet } from "./topup-sheet";
@@ -33,7 +33,7 @@ export function PetHome({ onClose }: { onClose: () => void }) {
   const [mood, setMood] = useState<FaceMood | null>(null), [chew, setChew] = useState(false), [want, setWant] = useState(false), [plus, setPlus] = useState<{ sum: number; at: number } | null>(null);
   const [gift, setGift] = useState<PetGift | null>(null), [pick, setPick] = useState<FoodId | null>(null), [need, setNeed] = useState<number | null>(null);
   const [looks, setLooks] = useState(false), [job, setJob] = useState<{ id: string; code: LookCode } | null>(null);
-  const [way, setWay] = useState(false), [faces, setFaces] = useState(false), [held, setHeld] = useState<FoodId | null>(null);
+  const [way, setWay] = useState(false), [held, setHeld] = useState<FoodId | null>(null);
   const stage = useRef<HTMLDivElement>(null), actor = useRef<HTMLDivElement>(null), ghost = useRef<HTMLDivElement>(null), busy = useRef(false), alive = useRef(true), close = useRef(onClose);
   close.current = onClose;
   const load = () => getPet().then((next) => { if (alive.current) { setPet(next); setFailed(false); } }).catch(() => { if (alive.current) setFailed(true); });
@@ -124,6 +124,13 @@ export function PetHome({ onClose }: { onClose: () => void }) {
   async function wear(id: string, code: LookCode | null) {
     try { const next = await actPet({ data: { action: "look-wear", id } }); if (alive.current) { setPet(next); if (code) void glad(1_300); } haptic("success"); } catch (err) { said(err); throw err; }
   }
+  // Whatever it wears here it wears everywhere: beside the answers, in a call, in the settings.
+  useEffect(() => { if (pet) setWornLook(pet.look); }, [pet]);
+  async function choose(next: FaceVariant) {
+    const before = pet;
+    setPet((old) => old && { ...old, face: next, look: null });
+    try { await saveAiSettings({ data: { face: next } }); window.dispatchEvent(new CustomEvent("vv-face", { detail: next })); haptic("success"); void glad(1_300); } catch (err) { setPet(before); said(err); throw err; }
+  }
   async function dropLook(id: string) { try { const next = await actPet({ data: { action: "look-drop", id } }); if (alive.current) setPet(next); } catch (err) { said(err); } }
   async function stroke() {
     if (!pet || busy.current) return;
@@ -204,7 +211,7 @@ export function PetHome({ onClose }: { onClose: () => void }) {
             {plus ? <span key={plus.at} className="ph-plus" onAnimationEnd={() => setPlus(null)}>+{plus.sum}</span> : null}
           </div>
         </div>
-        {looks ? <LookPanel face={face} drawing={job !== null} parts={job?.code.length ?? 0} said={said} onDraw={(id) => setJob({ id, code: [] })} onWear={wear} onDrop={dropLook} onFaces={() => setFaces(true)} onClose={() => setLooks(false)} /> : <>
+        {looks ? <LookPanel face={face} drawing={job !== null} parts={job?.code.length ?? 0} said={said} onDraw={(id) => setJob({ id, code: [] })} onWear={wear} onDrop={dropLook} onFace={choose} onClose={() => setLooks(false)} /> : <>
         <div className="ph-tray">
           {pet.treat ? <button type="button" className="press ph-food" data-treat="true" onClick={() => void act({ action: "treat" })}><FoodArt id={pet.treat} /><span className="flex items-center justify-center gap-1 font-semibold"><Gift size={13} aria-hidden="true" />{tx({ ru: "Подарок", en: "Gift", kk: "Сыйлық" })}</span></button> : null}
           {tray.map((food) => <button key={food.id} type="button" className="press ph-food" data-none={!food.count} aria-label={`${tx(foodOf(food.id)!.title)}: ${food.count}`}
@@ -229,7 +236,6 @@ export function PetHome({ onClose }: { onClose: () => void }) {
     </div>
     {pet && way ? <WaySheet pet={pet} onClose={() => setWay(false)} onName={(next) => void act({ action: "name", name: next })} onRemind={(on) => void act({ action: "remind", on })} /> : null}
     {pet && chosen ? <FoodBuy food={chosen} favorite={pet.favorite === chosen.id} balance={pet.balance} onClose={() => setPick(null)} onTopup={(short) => { setPick(null); setNeed(short); }} onBought={() => { setPick(null); void load(); }} /> : null}
-    {faces ? <FaceStage face={face} chosen={face} onClose={() => setFaces(false)} onChoose={(next) => { setPet((old) => old && { ...old, face: next }); window.dispatchEvent(new CustomEvent("vv-face", { detail: next })); void saveAiSettings({ data: { face: next } }).then(() => (pet?.look ? wear("", null) : load())).catch(said); }} /> : null}
     <TopupSheet open={need !== null} needVub={need ?? undefined} returnTo="shop" onClose={() => setNeed(null)} onPaid={() => void load()} />
   </>, document.body);
 }

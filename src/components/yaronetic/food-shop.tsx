@@ -11,7 +11,8 @@ import { openPet } from "@/lib/pet/open";
 import { getPet } from "@/lib/pet/pet";
 import { discountOf, foodCost, foodOf, MOST_AT_ONCE, type FoodId } from "@/lib/pet/pet-core";
 import type { PetState } from "@/lib/pet/pet.server";
-import { isFaceVariant, ModelFace } from "./model-face";
+import { isFaceVariant } from "./model-face";
+import { MyFace } from "./worn-look";
 
 export type FoodRow = PetState["foods"][number];
 
@@ -97,7 +98,7 @@ export function FoodShelf({ balance, onTopup, brief, onMore }: { balance: number
   return (
     <section className="mt-3 overflow-hidden rounded-3xl border border-line bg-elev/70">
       <button type="button" className="press flex w-full items-center gap-4 px-4 py-4 text-left" onClick={openPet}>
-        <ModelFace name="" variant={isFaceVariant(pet.face) ? pet.face : "pebble"} mood={pet.mood === "sad" ? "oops" : pet.mood === "calm" ? "idle" : "happy"} size={64} />
+        <MyFace variant={isFaceVariant(pet.face) ? pet.face : "pebble"} mood={pet.mood === "sad" ? "oops" : pet.mood === "calm" ? "idle" : "happy"} size={64} />
         <span className="min-w-0 flex-1">
           <span className="block text-lg font-semibold">{pet.name || tx({ ru: "Ваш вион", en: "Your vion", kk: "Сіздің вион" })}</span>
           <span className="mt-0.5 block text-sm text-muted">{tx({ ru: "Кормите его каждый день: за 30 дней заботы он приносит вубли, бейджи и Premium", en: "Feed it every day: thirty days of care bring vubles, badges and Premium", kk: "Күн сайын тамақтандырыңыз: 30 күн қамқорлық вубль, белгі және Premium әкеледі" })}</span>

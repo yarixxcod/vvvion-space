@@ -21,7 +21,7 @@ export function LookFace({ code, mood, expression, size = 36, fresh = false }: {
   const id = useId().replace(/:/g, "");
   const skin = pick(code, "skin") ?? PLAIN, body = pick(code, "body")?.d ?? BODIES.drop!, parts = code.filter((item): item is LookPart => item.k === "part");
   const layer = (at: LookPart["at"]) => parts.map((part, index) => part.at === at ? <Part key={index} part={part} paint={`${id}p${index}`} fresh={fresh} /> : null);
-  return <svg width={size} height={size} viewBox="0 0 120 120" className="ai-face look-face shrink-0" data-mood={mood} data-expression={expression} aria-hidden="true">
+  return <svg width={size} height={size} viewBox="0 0 120 120" className={`ai-face look-face shrink-0 ${size < 60 && expression !== "joy" ? "look-small" : ""}`} data-mood={mood} data-expression={expression} aria-hidden="true">
     <defs>
       <radialGradient id={`${id}s`} cx="38%" cy="28%" r="74%"><stop stopColor={skin.light} /><stop offset="55%" stopColor={skin.middle} /><stop offset="100%" stopColor={skin.shade} /></radialGradient>
       <clipPath id={`${id}c`}><path d={body} /></clipPath>

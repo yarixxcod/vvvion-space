@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { isFaceVariant, type FaceVariant } from "@/components/yaronetic/model-face";
+import { openWornLook, setWornLook } from "@/components/yaronetic/worn-look";
 import { getAiSettings, saveAiSettings, type AiSettingsPatch } from "@/lib/ai/ai-settings";
 import { readVoiceReplies, watchVoiceReplies, writeVoiceReplies } from "@/lib/ai/voice-reply";
 
@@ -13,11 +14,13 @@ export function useAiSettingsSync(userId: string | null, ready: boolean, face: F
   useEffect(() => {
     known.current = null;
     setLoaded(false);
+    if (ready) openWornLook(userId);
     if (!ready || !userId) return;
     let live = true;
     const pull = () => void getAiSettings().then((now) => {
       if (!live) return;
       const mine = known.current;
+      setWornLook(now.look);
       if (now.known) {
         // A change made here a moment ago is still on its way: it is newer than this answer.
         known.current = { user: userId, face: now.face, prompt: now.prompt ?? usual, voice: now.voice };

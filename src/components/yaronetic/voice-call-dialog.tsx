@@ -4,7 +4,8 @@ import { createPortal } from "react-dom";
 import { AudioLines, MicOff, Play, Square, X } from "lucide-react";
 import { VoiceCall, EMPTY_CALL, type CallPhase, type VoiceReply } from "@/lib/ai/voice-call";
 import { pushBackLayer } from "@/lib/app-back";
-import { ModelFace, type FaceVariant } from "./model-face";
+import type { FaceVariant } from "./model-face";
+import { MyFace } from "./worn-look";
 import { CatalogArt } from "./catalog-art";
 
 const STATUS: Record<CallPhase, string> = {
@@ -173,8 +174,7 @@ export function VoiceCallDialog({
               />
             ) : (
               <div className="voice-call-face size-full">
-                <ModelFace
-                  name={name}
+                <MyFace
                   variant={face}
                   size={176}
                   mood={

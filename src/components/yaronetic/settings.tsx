@@ -10,7 +10,10 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { AudioLines, Bot, Check, ChevronDown, Maximize2, MessageCircleQuestion, Plug, Smile, Sparkles, X } from "lucide-react";
 import { pushBackLayer } from "@/lib/app-back";
 import { openPet } from "@/lib/pet/open";
+import { toast } from "sonner";
 import { FaceStage } from "@/components/yaronetic/face-stage";
+import { PetFace } from "@/components/yaronetic/look-face";
+import { MyFace, putOnLook, useMyLooks, useWornLook } from "@/components/yaronetic/worn-look";
 import { FACE_VARIANTS, ModelFace, type FaceVariant } from "@/components/yaronetic/model-face";
 import { SEARCH_ENGINES, type SearchEngine } from "@/lib/ai/search-engine";
 import { ui } from "@/lib/i18n";
@@ -66,6 +69,7 @@ export function SettingsDialog({
 }) {
   const [draft, setDraft] = useState(prompt);
   const [stage, setStage] = useState(false);
+  const worn = useWornLook(), mine = useMyLooks(open && !!nameAccount);
   const lang = useLang();
   const tx = useTx();
   useEffect(() => {
@@ -96,15 +100,22 @@ export function SettingsDialog({
               <AssistantNameField key={nameAccount ?? "guest"} saved={displayName} enabled={!!nameAccount} loading={nameLoading} onSave={onDisplayName} />
               <p className="mt-4 text-sm text-muted">{tx({ ru: "Лицо", en: "Face", kk: "Бет" })}</p>
               <div className="mt-2 grid grid-cols-3 gap-1.5">
+                {mine.map((look) => (
+                  <button key={look.id} type="button" aria-pressed={worn?.id === look.id} className={cn("press flex flex-col items-center gap-1 rounded-2xl border px-1 py-2", worn?.id === look.id ? "border-accent bg-subtle text-fg" : "border-line text-muted")}
+                    onClick={() => void putOnLook(look).catch(() => toast.error(tx({ ru: "Не получилось. Проверьте связь", en: "It did not work. Check the connection", kk: "Болмады. Байланысты тексеріңіз" })))}>
+                    <PetFace look={look.code} variant={face} size={36} />
+                    <span className="max-w-full truncate text-xs">{look.title || tx({ ru: "Мой облик", en: "My look", kk: "Менің келбетім" })}</span>
+                  </button>
+                ))}
                 {FACE_VARIANTS.map((item) => (
                   <button
                     key={item.id}
                     type="button"
-                    aria-pressed={face === item.id}
+                    aria-pressed={!worn && face === item.id}
                     aria-label={tx({ ru: `Лицо «${tx(item.label)}»`, en: `Face “${tx(item.label)}”`, kk: `«${tx(item.label)}» беті` })}
                     className={cn(
                       "press flex flex-col items-center gap-1 rounded-2xl border px-1 py-2",
-                      face === item.id ? "border-accent bg-subtle text-fg" : "border-line text-muted",
+                      !worn && face === item.id ? "border-accent bg-subtle text-fg" : "border-line text-muted",
                     )}
                     onClick={() => onFace(item.id)}
                   >
@@ -114,7 +125,7 @@ export function SettingsDialog({
                 ))}
               </div>
               <button type="button" className="press mt-3 flex min-h-14 w-full items-center gap-3 rounded-2xl bg-subtle px-3 text-left text-sm" onClick={() => setStage(true)}>
-                <ModelFace name="" variant={face} mood="happy" size={36} />
+                <MyFace variant={face} mood="happy" size={36} />
                 <span className="min-w-0 flex-1"><span className="block font-medium">{tx({ ru: "Открыть на весь экран", en: "Open full screen", kk: "Толық экранда ашу" })}</span><span className="block text-xs text-muted">{tx({ ru: "Объёмный вид, движения и эмоции", en: "Depth, motion and emotions", kk: "Көлем, қозғалыс және эмоциялар" })}</span></span>
                 <Maximize2 className="size-4 text-muted" />
               </button>
@@ -122,7 +133,7 @@ export function SettingsDialog({
                 <img src="/food/cookie.webp" alt="" width={36} height={36} className="size-9" />
                 <span className="min-w-0 flex-1"><span className="block font-medium">{tx({ ru: "Покормить", en: "Feed it", kk: "Тамақтандыру" })}</span><span className="block text-xs text-muted">{tx({ ru: "Это ваш вион: за заботу он приносит награды", en: "It is your vion: care for it and it brings rewards", kk: "Бұл сіздің вионыңыз: қамқорлық үшін сыйлық әкеледі" })}</span></span>
               </button> : null}
-              {stage ? <FaceStage face={face} chosen={face} onChoose={onFace} onClose={() => setStage(false)} /> : null}
+              {stage ? <FaceStage face={face} chosen={face} own={!!nameAccount} onChoose={onFace} onClose={() => setStage(false)} /> : null}
               <Fold title={activePersona ? tx({ ru: "Текст персонажа", en: "Character text", kk: "Кейіпкер мәтіні" }) : tx({ ru: "Указания для ИИ", en: "Instructions for the AI", kk: "ЖИ-ге нұсқаулар" })}>
             <label className="mt-3 block">
               <span className="mb-1.5 block text-sm text-muted">

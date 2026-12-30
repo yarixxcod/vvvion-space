@@ -18,3 +18,5 @@
 @keyframes look-spin { to { transform: rotate(360deg); } }
 @keyframes look-beak { from { transform: scaleY(.4); } to { transform: scaleY(1); } }
 @keyframes look-new { from { transform: scale(0) rotate(-20deg); opacity: 0; } 55% { opacity: 1; } }
+/* Beside every answer of a long chat ears and tails keep still: they are too small to see and there are many of them. */
+.look-small :is(.look-sway, .look-flap, .look-bob, .look-spin) { animation: none; }

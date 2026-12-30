@@ -18,8 +18,12 @@ export async function writeAiSettings(userId: string, patch: AiSettingsPatch): P
   await sql`insert into ai_settings (user_id, face, prompt, voice) values (${userId}, ${patch.face ?? "pebble"}, ${prompt}, ${patch.voice ?? false})
     on conflict (user_id) do update set face = coalesce(${patch.face ?? null}::text, ai_settings.face), voice = coalesce(${patch.voice ?? null}::boolean, ai_settings.voice),
       prompt = case when ${has} then excluded.prompt else ai_settings.prompt end, updated_at = now()`;
+  // One figure for the account: a face that is chosen takes the place of the look that was worn. The look itself stays on its shelf.
+  if (patch.face !== undefined) await sql`update pets set look_id = null where user_id = ${userId} and look_id is not null`;
   return readAiSettings(userId);
 }
+/** What the assistant wears instead of a face, if anything. */
+export async function readWornLook(userId: string) { return (await import("@/lib/pet/look.server")).lookWorn(await getSql(), userId); }
 
 const kept = new Map<string, { at: number; value: Promise<{ on: boolean; off: string[]; texts: string[] }> }>();
 export const forgetMemoryCopy = (userId: string) => { kept.delete(userId); };

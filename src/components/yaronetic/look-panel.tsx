@@ -2,7 +2,7 @@ import { Camera, Loader2, Sparkles, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { PetFace } from "./look-face";
-import type { FaceVariant } from "./model-face";
+import { FACE_VARIANTS, type FaceVariant } from "./model-face";
 import { pushBackLayer } from "@/lib/app-back";
 import { haptic } from "@/lib/haptic";
 import { useTx } from "@/lib/lang";
@@ -22,8 +22,8 @@ async function shrink(file: File): Promise<string> {
 }
 
 /** Under the pet, in place of the tray: a picture, words, and the looks it already has. The pet above changes while it is drawn. */
-export function LookPanel({ face, drawing, parts, said, onDraw, onWear, onDrop, onFaces, onClose }: {
-  face: FaceVariant; drawing: boolean; parts: number; said: (err: unknown) => void; onDraw: (id: string) => void; onWear: (id: string, code: LookCode | null) => Promise<void>; onDrop: (id: string) => Promise<void>; onFaces: () => void; onClose: () => void;
+export function LookPanel({ face, drawing, parts, said, onDraw, onWear, onDrop, onFace, onClose }: {
+  face: FaceVariant; drawing: boolean; parts: number; said: (err: unknown) => void; onDraw: (id: string) => void; onWear: (id: string, code: LookCode | null) => Promise<void>; onDrop: (id: string) => Promise<void>; onFace: (face: FaceVariant) => Promise<void>; onClose: () => void;
 }) {
   const tx = useTx();
   const [shelf, setShelf] = useState<LookShelf | null>(null), [text, setText] = useState(""), [image, setImage] = useState(""), [busy, setBusy] = useState(false);
@@ -43,6 +43,7 @@ export function LookPanel({ face, drawing, parts, said, onDraw, onWear, onDrop, 
     try { const job = await drawPetLook({ data: { text: text.trim(), image } }); setText(""); setImage(""); haptic("success"); onDraw(job.id); } catch (err) { said(err); } finally { setBusy(false); }
   };
   const wear = async (id: string, code: LookCode | null) => { if (busy) return; setBusy(true); try { await onWear(id, code); setShelf((old) => old && { ...old, worn: id || null }); } catch { /* it has been told */ } finally { setBusy(false); } };
+  const choose = async (next: FaceVariant) => { if (busy) return; setBusy(true); try { await onFace(next); setShelf((old) => old && { ...old, worn: null }); } catch { /* it has been told */ } finally { setBusy(false); } };
   const drop = async (id: string) => { if (busy) return; setBusy(true); try { await onDrop(id); await load(); } finally { setBusy(false); } };
   const ready = Boolean(image) || text.trim().length > 1, empty = shelf !== null && shelf.left < 1, worn = shelf?.worn ?? "";
   return <div className="lp">
@@ -57,12 +58,14 @@ export function LookPanel({ face, drawing, parts, said, onDraw, onWear, onDrop, 
       <button type="button" className="press lp-go" disabled={!ready || busy || empty} onClick={() => void draw()}><Sparkles size={19} aria-hidden="true" />{tx({ ru: "Преобразить", en: "Transform", kk: "Өзгерту" })}</button>
       <p className="lp-note">{empty ? tx({ ru: `На сегодня превращения закончились: их ${shelf.limit} за сутки`, en: `No more transformations today: ${shelf.limit} a day`, kk: `Бүгінгі өзгертулер бітті: тәулігіне ${shelf.limit}` }) : tx({ ru: `Картинка, описание или всё вместе.${shelf ? ` Сегодня осталось ${shelf.left}` : ""}`, en: `A picture, words or both.${shelf ? ` ${shelf.left} left today` : ""}`, kk: `Сурет, сипаттама немесе екеуі де.${shelf ? ` Бүгін қалды: ${shelf.left}` : ""}` })}</p>
     </>}
-    <div className="lp-row">
-      <button type="button" className="press lp-look" aria-pressed={!worn} disabled={drawing} onClick={() => (worn ? void wear("", null) : onFaces())}><PetFace variant={face} size={56} /><span>{worn ? tx({ ru: "Обычный", en: "Usual", kk: "Әдеттегі" }) : tx({ ru: "Другой", en: "Another", kk: "Басқа" })}</span></button>
+    <div className="lp-row" role="group" aria-label={tx({ ru: "Готовые фигуры", en: "Ready figures", kk: "Дайын фигуралар" })}>
+      {FACE_VARIANTS.map((item) => <button key={item.id} type="button" className="press lp-look lp-ready" aria-label={tx(item.label)} aria-pressed={!worn && face === item.id} disabled={drawing || busy} onClick={() => void choose(item.id)}><PetFace variant={item.id} size={46} /></button>)}
+    </div>
+    {shelf?.looks.length ? <div className="lp-row" role="group" aria-label={tx({ ru: "Мои облики", en: "My looks", kk: "Менің келбеттерім" })}>
       {shelf?.looks.map((look) => <div key={look.id} className="lp-look" data-on={worn === look.id}>
         <button type="button" className="press" aria-pressed={worn === look.id} disabled={drawing} onClick={() => void wear(look.id, look.code)}><PetFace look={look.code} variant={face} size={56} /><span>{look.title || tx({ ru: "Без имени", en: "No name", kk: "Атаусыз" })}</span></button>
         {worn === look.id && !drawing ? <button type="button" className="press lp-drop" aria-label={tx({ ru: "Удалить облик", en: "Delete the look", kk: "Келбетті жою" })} onClick={() => void drop(look.id)}><Trash2 size={15} /></button> : null}
       </div>)}
-    </div>
+    </div> : null}
   </div>;
 }

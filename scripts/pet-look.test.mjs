@@ -54,6 +54,16 @@ try {
   shelf = await look.lookShelf("la");
   assert.deepEqual([shelf.looks.length, shelf.worn, shelf.left], [0, null, 4], "a deleted one is still counted in the day");
 
+  // ---------- one figure for the account: a chosen face takes the place of the look, which stays on the shelf ----------
+  const settings = await vite.ssrLoadModule("/src/lib/ai/ai-settings.server.ts"), mobile = await vite.ssrLoadModule("/src/lib/mobile/ai-settings.server.ts");
+  answer = () => Response.json({ choices: [{ message: { content: cat } }] });
+  const second = await until("lb", (await look.drawLook("lb", "кот", "")).id);
+  assert.equal((await mobile.aiSettingsFor("lb")).look.id, second.id, "the settings of the app know the look");
+  await settings.writeAiSettings("lb", { voice: true });
+  assert.equal((await settings.readWornLook("lb")).id, second.id, "another setting does not touch it");
+  const bare = await mobile.aiSettingsAct("lb", { action: "save", face: "moon" });
+  assert.deepEqual([bare.face, bare.look, (await pet.petState("lb")).look, (await look.lookShelf("lb")).looks.length], ["moon", null, null, 1]);
+
   // ---------- another model helps out, a failure is free, a refusal is told ----------
   answer = (path) => (path.includes("eyes") ? new Response("{}", { status: 500 }) : Response.json({ choices: [{ message: { content: `\`\`\`json\n${cat}\n\`\`\`` } }] }));
   done = await until("la", (await look.drawLook("la", "кот", "")).id);

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { getSql } from "@/lib/db";
 import { aiSettingsPatch } from "@/lib/ai/ai-settings";
-import { forgetMemoryCopy, readAiSettings, writeAiSettings } from "@/lib/ai/ai-settings.server";
+import { forgetMemoryCopy, readAiSettings, readWornLook, writeAiSettings } from "@/lib/ai/ai-settings.server";
 import { readAssistantName, writeAssistantName } from "@/lib/ai/assistant-name.server";
 import { DEFAULT_NAME } from "@/lib/ai/defaults";
 import { TONES, TOPICS } from "@/lib/ai/interest-topics";
@@ -16,12 +16,12 @@ import { mobileError } from "./http.server";
 /** The whole page "AI chat settings" for the app: the same tables as the site has. */
 export async function aiSettingsFor(userId: string) {
   const sql = await getSql();
-  const [own, name, memory, mcp, interests, voiceReady] = await Promise.all([
+  const [own, name, memory, mcp, interests, voiceReady, look] = await Promise.all([
     readAiSettings(userId), readAssistantName(userId, userId), memoryView(userId), listAccountMcp(userId).catch(() => [] as AccountMcpLink[]),
-    sql<{ topics: string; tone: string }>`select topics, tone from user_interests where user_id = ${userId}`, voiceReplyReady(),
+    sql<{ topics: string; tone: string }>`select topics, tone from user_interests where user_id = ${userId}`, voiceReplyReady(), readWornLook(userId),
   ]);
   return {
-    name: name ?? "", usualName: DEFAULT_NAME, face: own.face, prompt: own.prompt ?? "", voice: own.voice, voiceReady, memory,
+    name: name ?? "", usualName: DEFAULT_NAME, face: own.face, look, prompt: own.prompt ?? "", voice: own.voice, voiceReady, memory,
     mcp: { max: MCP_MAX, rows: mcp.map(link), cards: MCP_GALLERY.map((card) => ({ id: card.id, name: card.name, endpoint: card.endpoint, about: card.about.ru, example: card.example.ru })) },
     interests: { topics: (interests[0]?.topics ?? "").split(",").filter(Boolean), tone: interests[0]?.tone ?? "clear", allTopics: TOPICS.map(({ id, label }) => ({ id, label })), allTones: TONES.map(({ id, label }) => ({ id, label })) },
   };
