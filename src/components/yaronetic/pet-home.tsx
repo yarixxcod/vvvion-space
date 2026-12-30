@@ -1,11 +1,13 @@
-import { Bell, Check, Gift, Heart, Pencil, ShoppingBag, Smile, Sparkles, X } from "lucide-react";
+import { Bell, Check, Gift, Heart, Pencil, ShoppingBag, Sparkles, Wand2, X } from "lucide-react";
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { FaceStage } from "./face-stage";
 import { FoodArt, FoodBuy, type FoodRow } from "./food-shop";
-import { FACE_COLORS, FACE_VARIANTS, isFaceVariant, ModelFace, type FaceMood, type FaceVariant } from "./model-face";
+import { FACE_COLORS, isFaceVariant, ModelFace, type FaceMood, type FaceVariant } from "./model-face";
+import { lookColors, lookMouth } from "./look-face";
+import { LookPanel } from "./look-panel";
 import { PageLoader } from "./page-loader";
 import { TopupSheet } from "./topup-sheet";
 import { VubleIcon } from "./vuble-coin";
@@ -14,7 +16,8 @@ import { pushBackLayer } from "@/lib/app-back";
 import { haptic } from "@/lib/haptic";
 import { useTx } from "@/lib/lang";
 import { fmtVub } from "@/lib/pay/format";
-import { actPet, getPet } from "@/lib/pet/pet";
+import { actPet, getPet, getPetLook } from "@/lib/pet/pet";
+import type { LookCode } from "@/lib/pet/look-core";
 import { foodOf, type FoodId } from "@/lib/pet/pet-core";
 import type { PetAnswer, PetGift } from "@/lib/pet/pet.server";
 import "./face-stage.css";
@@ -29,6 +32,7 @@ export function PetHome({ onClose }: { onClose: () => void }) {
   const [pet, setPet] = useState<PetAnswer | null>(null), [failed, setFailed] = useState(false);
   const [mood, setMood] = useState<FaceMood | null>(null), [chew, setChew] = useState(false), [want, setWant] = useState(false), [plus, setPlus] = useState<{ sum: number; at: number } | null>(null);
   const [gift, setGift] = useState<PetGift | null>(null), [pick, setPick] = useState<FoodId | null>(null), [need, setNeed] = useState<number | null>(null);
+  const [looks, setLooks] = useState(false), [job, setJob] = useState<{ id: string; code: LookCode } | null>(null);
   const [way, setWay] = useState(false), [faces, setFaces] = useState(false), [held, setHeld] = useState<FoodId | null>(null);
   const stage = useRef<HTMLDivElement>(null), actor = useRef<HTMLDivElement>(null), ghost = useRef<HTMLDivElement>(null), busy = useRef(false), alive = useRef(true), close = useRef(onClose);
   close.current = onClose;
@@ -41,13 +45,13 @@ export function PetHome({ onClose }: { onClose: () => void }) {
     const timer = window.setInterval(() => { if (!document.hidden && !busy.current) void load(); }, 120_000);
     return () => { alive.current = false; back(); window.clearInterval(timer); };
   }, []);
-  const face: FaceVariant = pet && isFaceVariant(pet.face) ? pet.face : "pebble", [light, , shade] = FACE_COLORS[face];
-  const usual: FaceMood = !pet ? "idle" : pet.mood === "sad" ? "oops" : "idle", shown = mood ?? usual;
+  const face: FaceVariant = pet && isFaceVariant(pet.face) ? pet.face : "pebble", look = job?.code.length ? job.code : pet?.look?.code ?? null, [light, , shade] = look ? lookColors(look) : FACE_COLORS[face];
+  const usual: FaceMood = !pet ? "idle" : pet.mood === "sad" ? "oops" : "idle", shown = mood ?? (job && !job.code.length ? "think" : usual);
   const said = (err: unknown) => { haptic("error"); toast.error(err instanceof Error && /^[А-ЯЁ]/.test(err.message) ? err.message : tx({ ru: "Не получилось. Проверьте связь", en: "It did not work. Check the connection", kk: "Болмады. Байланысты тексеріңіз" })); };
   const glad = async (ms: number) => { setMood("happy"); await rest(ms); if (alive.current) setMood(null); };
 
   /** The point between the lips of the figure, wherever it stands now. */
-  const mouth = () => { const box = actor.current?.getBoundingClientRect(); return box ? { x: box.left + box.width / 2, y: box.top + box.height * .625 } : { x: innerWidth / 2, y: innerHeight / 2 }; };
+  const mouth = () => { const box = actor.current?.getBoundingClientRect(); return box ? { x: box.left + box.width / 2, y: box.top + box.height * (look ? lookMouth(look) : .625) } : { x: innerWidth / 2, y: innerHeight / 2 }; };
   async function fly(id: FoodId, from: { x: number; y: number }) {
     const node = document.createElement("img");
     node.src = `/food/${id}.webp`; node.className = "ph-fly"; node.alt = "";
@@ -92,6 +96,35 @@ export function PetHome({ onClose }: { onClose: () => void }) {
       if (first) setGift(first);
     } catch (err) { await show.catch(() => undefined); setChew(false); setWant(false); said(err); void load(); } finally { busy.current = false; }
   }
+  // A look that is being drawn: what is ready of it is put on the pet at once, piece by piece.
+  const drawn = job?.id ?? pet?.drawing ?? null;
+  useEffect(() => {
+    if (!drawn) return;
+    let on = true, missed = 0;
+    setJob((old) => (old?.id === drawn ? old : { id: drawn, code: [] }));
+    const watch = async () => {
+      while (on) {
+        await rest(900);
+        if (!on) return;
+        try {
+          const next = await getPetLook({ data: drawn });
+          missed = 0;
+          if (!on) return;
+          if (next.state === "drawing") { setJob((old) => (next.code.length > (old?.code.length ?? 0) || next.code.length === 0 ? { id: drawn, code: next.code } : old)); continue; }
+          on = false;
+          if (next.state === "ready") { setPet((old) => old && { ...old, drawing: null, look: { id: next.id, title: next.title, code: next.code } }); setJob(null); haptic("success"); void glad(2_600); }
+          else { setPet((old) => old && { ...old, drawing: null }); setJob(null); haptic("error"); toast.error(next.error); }
+        } catch (err) { missed += 1; if (missed > 12) { on = false; setPet((old) => old && { ...old, drawing: null }); setJob(null); said(err); } else await rest(1_500); }
+      }
+    };
+    void watch();
+    return () => { on = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [drawn]);
+  async function wear(id: string, code: LookCode | null) {
+    try { const next = await actPet({ data: { action: "look-wear", id } }); if (alive.current) { setPet(next); if (code) void glad(1_300); } haptic("success"); } catch (err) { said(err); throw err; }
+  }
+  async function dropLook(id: string) { try { const next = await actPet({ data: { action: "look-drop", id } }); if (alive.current) setPet(next); } catch (err) { said(err); } }
   async function stroke() {
     if (!pet || busy.current) return;
     haptic("light");
@@ -138,7 +171,7 @@ export function PetHome({ onClose }: { onClose: () => void }) {
     if (!cancelled && tray && event.clientY < tray.top - 10) void feed(now.id, { x: event.clientX, y: event.clientY });
   };
 
-  const name = pet?.name || tx({ ru: "Вион", en: "Vion", kk: "Вион" }), kind = tx(FACE_VARIANTS.find((item) => item.id === face)!.label);
+  const name = pet?.name || tx({ ru: "Вион", en: "Vion", kk: "Вион" });
   const hint = !pet ? "" : pet.caredToday ? tx({ ru: `День ${pet.path.day} засчитан. До завтра!`, en: `Day ${pet.path.day} is counted. See you tomorrow!`, kk: `${pet.path.day}-күн есептелді. Ертеңге дейін!` })
     : pet.joy >= pet.good ? tx({ ru: "Угостите его чем-нибудь, и день засчитан", en: "Give it something to eat and the day counts", kk: "Бірдеңе жегізіңіз, күн есептеледі" })
       : tx({ ru: `До хорошего дня ещё ${Math.ceil(pet.good - pet.joy)} радости`, en: `${Math.ceil(pet.good - pet.joy)} more joy makes a good day`, kk: `Жақсы күнге дейін тағы ${Math.ceil(pet.good - pet.joy)} қуаныш` });
@@ -147,7 +180,7 @@ export function PetHome({ onClose }: { onClose: () => void }) {
   const tray = pet ? [...pet.foods.filter((food) => food.count > 0), ...pet.foods.filter((food) => !food.count && food.price !== null)] : [];
 
   return createPortal(<>
-    <div ref={stage} className="fs ph" data-mood={shown} data-chew={chew} data-want={want} role="dialog" aria-modal="true" aria-label={name} style={{ "--fs-light": light, "--fs-shade": shade, pointerEvents: "auto" } as CSSProperties}>
+    <div ref={stage} className="fs ph" data-mood={shown} data-chew={chew} data-want={want} data-look={looks} data-drawing={job !== null} role="dialog" aria-modal="true" aria-label={name} style={{ "--fs-light": light, "--fs-shade": shade, pointerEvents: "auto" } as CSSProperties}>
       <div className="ph-head">
         <div className="ph-line">
           <button type="button" className="press ph-name" onClick={() => setWay(true)}>{name}</button>
@@ -164,13 +197,14 @@ export function PetHome({ onClose }: { onClose: () => void }) {
         <div className="fs-room" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
           <div className="fs-floor" />
           <div ref={actor} className="fs-actor">
-            <div className="fs-mirror"><ModelFace name="" variant={face} mood={chew ? "talk" : shown} size={300} /></div>
+            <div className="fs-mirror"><ModelFace name="" variant={face} look={look} mood={chew ? "talk" : shown} size={300} /></div>
             <div className="fs-shadow" />
-            <div className="fs-body"><div className="fs-move"><ModelFace name={name} variant={face} mood={chew || want ? "talk" : shown} size={300} /></div><div className="fs-shine" /></div>
+            <div className="fs-body"><div className="fs-move"><ModelFace name={name} variant={face} look={look} fresh={job !== null} mood={chew || want ? "talk" : shown} size={300} /></div><div className="fs-shine" /></div>
             {shown === "happy" ? Array.from({ length: 10 }, (_, at) => <i key={at} className="fs-bit" style={{ left: "48%", top: "34%", animationDelay: `${(at % 5) * .12}s`, "--fs-bit": at % 2 ? light : "#fff", "--bx": `${Math.cos(at * .63) * 11}rem`, "--by": `${-Math.abs(Math.sin(at * .63 + .4)) * 9 - 2}rem` } as CSSProperties} />) : null}
             {plus ? <span key={plus.at} className="ph-plus" onAnimationEnd={() => setPlus(null)}>+{plus.sum}</span> : null}
           </div>
         </div>
+        {looks ? <LookPanel face={face} drawing={job !== null} parts={job?.code.length ?? 0} said={said} onDraw={(id) => setJob({ id, code: [] })} onWear={wear} onDrop={dropLook} onFaces={() => setFaces(true)} onClose={() => setLooks(false)} /> : <>
         <div className="ph-tray">
           {pet.treat ? <button type="button" className="press ph-food" data-treat="true" onClick={() => void act({ action: "treat" })}><FoodArt id={pet.treat} /><span className="flex items-center justify-center gap-1 font-semibold"><Gift size={13} aria-hidden="true" />{tx({ ru: "Подарок", en: "Gift", kk: "Сыйлық" })}</span></button> : null}
           {tray.map((food) => <button key={food.id} type="button" className="press ph-food" data-none={!food.count} aria-label={`${tx(foodOf(food.id)!.title)}: ${food.count}`}
@@ -182,12 +216,12 @@ export function PetHome({ onClose }: { onClose: () => void }) {
         </div>
         <div className="ph-foot">
           <button type="button" className="press flex items-center justify-center gap-2" onClick={() => { onClose(); void navigate({ to: "/", search: { place: "shop", s: "food" } }); }}><ShoppingBag size={19} aria-hidden="true" />{tx({ ru: "Еда", en: "Food", kk: "Тағам" })}</button>
-          <button type="button" className="press flex items-center justify-center gap-2" onClick={() => setFaces(true)}><Smile size={19} aria-hidden="true" />{kind}</button>
-        </div>
+          <button type="button" className="press flex items-center justify-center gap-2" onClick={() => setLooks(true)}><Wand2 size={19} aria-hidden="true" />{tx({ ru: "Внешность", en: "Look", kk: "Келбеті" })}</button>
+        </div></>}
       </>}
       {held ? <div ref={ghost} className="ph-fly"><FoodArt id={held} className="size-24" /></div> : null}
       {gift ? <div className="ph-gift"><div role="alertdialog" aria-label={tx({ ru: "Награда", en: "Reward", kk: "Сыйлық" })}>
-        <div className="mx-auto grid size-24 place-items-center"><ModelFace name="" variant={face} mood="happy" size={96} /></div>
+        <div className="mx-auto grid size-24 place-items-center"><ModelFace name="" variant={face} look={look} mood="happy" size={96} /></div>
         <h2 className="mt-3 text-2xl font-bold">{tx({ ru: `${gift.day} дней заботы`.replace("3 дней", "3 дня").replace("21 дней", "21 день"), en: `${gift.day} days of care`, kk: `${gift.day} күн қамқорлық` })}</h2>
         <p className="mt-2 text-base">{gift.premiumDays ? tx({ ru: `Premium на ${gift.premiumDays} дней уже включён.`, en: `Premium for ${gift.premiumDays} days is on.`, kk: `Premium ${gift.premiumDays} күнге қосылды.` }) : tx({ ru: `В кошелёк пришло ${gift.vubli} вублей.`, en: `${gift.vubli} vubles are in the wallet.`, kk: `Әмиянға ${gift.vubli} вубль түсті.` })}{gift.badge ? tx({ ru: " Бейдж появился в вашем профиле.", en: " The badge is in your profile.", kk: " Белгі профиліңізде пайда болды." }) : ""}</p>
         <button type="button" autoFocus className="press mt-5 min-h-12 w-full rounded-2xl bg-[#14151a] font-semibold text-white" onClick={() => { setGift(null); window.dispatchEvent(new Event("vv-wallet-refresh")); if (gift.premiumDays) window.dispatchEvent(new Event("vv-premium-refresh")); }}>{tx({ ru: "Отлично", en: "Great", kk: "Керемет" })}</button>
@@ -195,7 +229,7 @@ export function PetHome({ onClose }: { onClose: () => void }) {
     </div>
     {pet && way ? <WaySheet pet={pet} onClose={() => setWay(false)} onName={(next) => void act({ action: "name", name: next })} onRemind={(on) => void act({ action: "remind", on })} /> : null}
     {pet && chosen ? <FoodBuy food={chosen} favorite={pet.favorite === chosen.id} balance={pet.balance} onClose={() => setPick(null)} onTopup={(short) => { setPick(null); setNeed(short); }} onBought={() => { setPick(null); void load(); }} /> : null}
-    {faces ? <FaceStage face={face} chosen={face} onClose={() => setFaces(false)} onChoose={(next) => { setPet((old) => old && { ...old, face: next }); window.dispatchEvent(new CustomEvent("vv-face", { detail: next })); void saveAiSettings({ data: { face: next } }).then(load).catch(said); }} /> : null}
+    {faces ? <FaceStage face={face} chosen={face} onClose={() => setFaces(false)} onChoose={(next) => { setPet((old) => old && { ...old, face: next }); window.dispatchEvent(new CustomEvent("vv-face", { detail: next })); void saveAiSettings({ data: { face: next } }).then(() => (pet?.look ? wear("", null) : load())).catch(said); }} /> : null}
     <TopupSheet open={need !== null} needVub={need ?? undefined} returnTo="shop" onClose={() => setNeed(null)} onPaid={() => void load()} />
   </>, document.body);
 }

@@ -1,0 +1,20 @@
+.look-sway { animation: look-sway 2.8s ease-in-out infinite alternate; }
+.look-flap { animation: look-flap .9s ease-in-out infinite alternate; }
+.look-bob { animation: look-bob 1.7s ease-in-out infinite alternate; }
+.look-spin { animation: look-spin 2.4s linear infinite; }
+.look-beak { animation: look-beak .28s ease-in-out infinite alternate; }
+/* Joy makes everything on it livelier, sadness slows it down. */
+.look-face[data-expression="joy"] .look-sway { animation-duration: .5s; }
+.look-face[data-expression="joy"] .look-flap { animation-duration: .22s; }
+.look-face[data-expression="joy"] .look-bob { animation-duration: .45s; }
+.look-face[data-expression="joy"] .look-spin { animation-duration: .7s; }
+.look-face[data-expression="error"] .look-sway, .look-face[data-expression="error"] .look-flap { animation-duration: 5s; }
+/* While it is drawn every new part grows out of its place. */
+.look-new { animation: look-new .6s cubic-bezier(.2,1.5,.4,1) both; }
+.look-skin { transition: d .5s ease; }
+@keyframes look-sway { from { transform: rotate(-4deg); } to { transform: rotate(5deg); } }
+@keyframes look-flap { from { transform: scaleX(1); } to { transform: scaleX(.72) rotate(-7deg); } }
+@keyframes look-bob { from { transform: translateY(-1.2px); } to { transform: translateY(1.8px); } }
+@keyframes look-spin { to { transform: rotate(360deg); } }
+@keyframes look-beak { from { transform: scaleY(.4); } to { transform: scaleY(1); } }
+@keyframes look-new { from { transform: scale(0) rotate(-20deg); opacity: 0; } 55% { opacity: 1; } }

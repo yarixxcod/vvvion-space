@@ -65,7 +65,7 @@ export async function probeServiceModel(data: string, actorId?: string) {
       !Array.isArray((result.data[0] as { embedding?: unknown })?.embedding))
   )
     throw Error("Провайдер не вернул вектор эмбеддинга");
-  if (purpose === "internal" && !Array.isArray(result.choices))
+  if ((purpose === "internal" || purpose === "look") && !Array.isArray(result.choices))
     throw Error("Провайдер не вернул текстовый ответ");
   if (purpose === "rerank" && !Array.isArray(result.results) && !Array.isArray(result.data))
     throw Error("Провайдер не вернул результат ранжирования");

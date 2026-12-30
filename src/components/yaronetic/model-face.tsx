@@ -1,4 +1,6 @@
 import { useEffect, useId, useState } from "react";
+import { LookFace } from "./look-face";
+import type { LookCode } from "@/lib/pet/look-core";
 
 export const FACE_VARIANTS = [
   { id: "pebble", label: { ru: "Камешек", en: "Pebble", kk: "Малтатас" } },
@@ -269,7 +271,12 @@ function ScreenFace({ expression, pixel }: { expression: Expression; pixel: bool
   );
 }
 
-export function ModelFace({
+/** The figure of the assistant, or the pet in the look drawn for its owner. */
+export function ModelFace({ look, fresh, ...rest }: Parameters<typeof PlainFace>[0] & { look?: LookCode | null; fresh?: boolean }) {
+  return look ? <LookFace code={look} fresh={fresh} size={rest.size} mood={rest.mood ?? "idle"} expression={EXPRESSIONS[rest.mood ?? "idle"]} /> : <PlainFace {...rest} />;
+}
+
+function PlainFace({
   mood = "idle",
   size = 36,
   variant = "pebble",

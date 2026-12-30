@@ -5,6 +5,8 @@ import {
   PREMIUM_REST_DAYS, START_JOY, streakNow, STROKE_JOY, STROKES, treatOf, type FoodId, type PetMood,
 } from "./pet-core.ts";
 
+import { dropLook, lookDrawing, lookWorn, wearLook, type PetLook } from "./look.server.ts";
+
 type Sql = Awaited<ReturnType<typeof getSql>>;
 type Row = {
   name: string; joy: number; joy_ms: string | number; last_food: string | null; streak: number; best: number; rests: number; run: number; care_day: string | null; fed_day: string | null;
@@ -20,6 +22,8 @@ export type PetState = {
   strokes: number; treat: FoodId | null; caredToday: boolean; fedToday: boolean;
   path: { day: number; days: number; streak: number; best: number; rests: number; marks: { day: number; vubli: number; premiumDays: number; badge: string | null; done: boolean }[] };
   remind: boolean; verified: boolean; balance: number;
+  /** The look drawn for this person, or null for the usual one of the face. */ look: PetLook | null;
+  /** The look that is being drawn right now. */ drawing: string | null;
 };
 export type PetAnswer = PetState & { /** What the last action gave. */ gained?: number; gifts?: PetGift[] };
 
@@ -43,7 +47,7 @@ export async function petState(userId: string, now = Date.now()): Promise<PetSta
   const { ensureWallet } = await import("@/lib/social/bank");
   await ensureWallet(userId);
   const sql = await getSql();
-  const [row, about, stock, prices] = await Promise.all([rowOf(sql, userId), facts(sql, userId), sql<{ food: string; count: number }>`select food, count from pet_food where user_id = ${userId}`, loadPrices()]);
+  const [row, about, stock, prices, look, drawing] = await Promise.all([rowOf(sql, userId), facts(sql, userId), sql<{ food: string; count: number }>`select food, count from pet_food where user_id = ${userId}`, loadPrices(), lookWorn(sql, userId), lookDrawing(sql, userId)]);
   const today = careDay(now), joy = joyNow(Number(row.joy), Number(row.joy_ms), now), have = new Map(stock.map((item) => [item.food, Number(item.count)]));
   const streak = streakNow({ streak: row.streak, best: row.best, rests: row.rests, run: row.run, day: row.care_day }, today), day = placeOf(streak), withPremium = premiumOpen(row, about.verified, now);
   return {
@@ -59,7 +63,7 @@ export async function petState(userId: string, now = Date.now()): Promise<PetSta
         return { day: mark.day, vubli: gave ? 0 : mark.vubli, premiumDays: gave ? mark.premiumDays : 0, badge: mark.badge, done: day >= mark.day };
       }),
     },
-    remind: row.remind, verified: about.verified, balance: about.balance,
+    remind: row.remind, verified: about.verified, balance: about.balance, look, drawing,
   };
 }
 
@@ -101,6 +105,8 @@ async function settle(sql: Sql, userId: string, row: Row, joy: number, fed: bool
 }
 
 export async function petAct(userId: string, body: Record<string, unknown>, now = Date.now()): Promise<PetAnswer> {
+  if (body.action === "look-wear") { await wearLook(userId, String(body.id ?? "")); return petState(userId, now); }
+  if (body.action === "look-drop") { await dropLook(userId, String(body.id ?? "")); return petState(userId, now); }
   const today = careDay(now);
   const { ensureWallet } = await import("@/lib/social/bank");
   await ensureWallet(userId);
