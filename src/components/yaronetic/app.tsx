@@ -807,6 +807,7 @@ export function App({
                 modelSlot={(badge, desktop) => <MobileModel studio={studio} fieldId={desktop ? "model-desktop" : undefined} settings={{ badge, desktop }} />}
                 desktopModelLabel={composerModelLabel(studio, lang)}
                 sectionOpen={circle}
+                limitsOf={hasAccount && user && studio.activeProvider.kind === "builtin" ? user.id : undefined}
                 roleLabel={personaShop?.items.find(item=>item.id===personaShop.activeId)?.name}
                 roleFace={personaShop?.items.find(item=>item.id===personaShop.activeId)?.face}
                 roleSlot={(close, roomy) => <RolePicker roomy={roomy} items={personaShop?.items ?? []} activeId={personaShop?.activeId ?? null} onShop={() => { close(); openPlace("shop"); }} onSelect={user ? async (id) => { try { const shop = await setActivePersona({ data: id ?? "" }); setPersonaShop(shop); writeLivePersona(shop.activeId); close(); } catch (err) { toast.error(err instanceof Error ? err.message : ui(lang, "personaFailed")); } } : undefined} />}

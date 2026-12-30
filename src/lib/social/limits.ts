@@ -79,6 +79,30 @@ export async function readEffectiveChatQuota(userId: string): Promise<EffectiveC
   return readCurrentQuota(userId, await isPremium(userId), await getSql());
 }
 
+export type ChatUsage = EffectiveChatQuota & {
+  /** When the oldest spending leaves the 24-hour window, and when the bought pack ends; ms. */
+  freesAt: number | null;
+  boostUntil: number | null;
+};
+
+/** The limits with the times for the ring beside the question. */
+export async function readChatUsage(userId: string): Promise<ChatUsage> {
+  const sql = await getSql();
+  const [quota, [row]] = await Promise.all([
+    readEffectiveChatQuota(userId),
+    sql<{ frees: number | null; boost: number | null }>`
+      select
+        (select ceil(extract(epoch from min(at) + interval '24 hours') * 1000)::float8 from (
+          select min(created_at) as at from ai_quota_admissions where user_id = ${userId} and created_at > now() - interval '24 hours'
+          union all
+          select min(created_at) from chat_attempts where user_id = ${userId} and kind = 'builtin' and ok = true and created_at > now() - interval '24 hours'
+        ) spent) as frees,
+        (select ceil(extract(epoch from max(expires_at)) * 1000)::float8 from limit_boosts where user_id = ${userId} and expires_at > now()) as boost
+    `,
+  ]);
+  return { ...quota, freesAt: row?.frees ?? null, boostUntil: row?.boost ?? null };
+}
+
 /** First instant both rolling limits allow another request, including expiring boosts. */
 export async function nextFreeChatReset(userId: string, baseRequests: number | null, tokenCap: number | null, conn?: Sql): Promise<number | null> {
   const sql = conn ?? await getSql();
@@ -157,10 +181,10 @@ export async function enforceDailyLimit(userId: string): Promise<LimitDecision> 
 
 export const getMyChatQuota = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
-  .handler(async ({ context }): Promise<EffectiveChatQuota> => {
+  .handler(async ({ context }): Promise<ChatUsage> => {
     setResponseHeader("Cache-Control", "private, no-store");
     await assertActive(context.userId);
-    return readEffectiveChatQuota(context.userId);
+    return readChatUsage(context.userId);
   });
 
 export const getUsagePolicy = createServerFn({ method: "GET" })

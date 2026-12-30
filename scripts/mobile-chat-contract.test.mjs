@@ -107,13 +107,14 @@ test("mobile chat forwards authorized agent options and replays bounded tool eve
   assert.match(text, /event: image/);
   assert.match(text, /fixture-image/);
   assert.doesNotMatch(text, /private-fixture|javascript/);
-  assert.deepEqual(fixture.actual().body.agent, body.agent);
+  // An older app says nothing of the other engines: they stand in when the chosen one is closed.
+  assert.deepEqual(fixture.actual().body.agent, { ...body.agent, fallback: true });
   const resumed = await fixture.mobileChat(req("agent-mobile-1", { body, add:{ "last-event-id": runId + ".1" } }));
   assert.match(await resumed.text(), /event: image/);
   assert.equal(fixture.requests(), 1);
   const guest = await fixture.mobileChat(req("agent-mobile-2", { actor:null, body }));
   await guest.text();
-  assert.deepEqual(fixture.actual().body.agent, { ...body.agent, image: false, files: false });
+  assert.deepEqual(fixture.actual().body.agent, { ...body.agent, image: false, files: false, fallback: true });
 });
 
 test("in-memory replay provides heartbeat then releases timers on cancel", async () => {

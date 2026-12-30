@@ -30,6 +30,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { MicButton } from "@/components/yaronetic/mic-button";
+import { LimitRing } from "@/components/yaronetic/limit-ring";
 import { attachmentQueue, composerSubmitKey } from "@/lib/ai/composer-input";
 import { CHAT_FILE_COUNT, CHAT_FILE_MAX, pasteAsFile, readChatFile } from "@/lib/ai/attach";
 import { uploadChatFile } from "@/lib/social/circle-upload";
@@ -146,6 +147,7 @@ export function Composer({
   captureFiles = true,
   onCall,
   dictationScope,
+  limitsOf,
 }: {
   value: string;
   onChange: (value: string) => void;
@@ -172,6 +174,8 @@ export function Composer({
   onAsk?: (value: boolean) => void;
   modelSlot?: ReactNode | ((badge: string | undefined, desktop?: boolean) => ReactNode);
   sectionOpen?: boolean;
+  /** The account whose AI limits the ring shows; without it there is no ring. */
+  limitsOf?: string;
   roleSlot?: ReactNode | ((close: () => void, roomy?: boolean) => ReactNode);
   roleLabel?: string;
   roleFace?: string;
@@ -564,6 +568,7 @@ export function Composer({
               <span>{desktopModelLabel}</span><ChevronDown aria-hidden="true" />
             </button>
           )}
+          {limitsOf && !dictating ? <LimitRing userId={limitsOf} busy={streaming} /> : null}
           <div className="ml-auto flex shrink-0 items-center gap-1 lg:hidden">
             {!streaming ? <MicButton key={`mobile:${dictationScope ?? ""}`} className="rounded-full" value={value} onChange={onChange} disabled={locked || sectionOpen} onBusy={onDictationBusy} onCall={onCall} /> : null}
             {streaming ? (
@@ -641,6 +646,7 @@ export function Composer({
           </Popover.Content>
         </Popover.Portal>
         <span className="dc-status">{statusSlot}</span>
+        {limitsOf ? <LimitRing userId={limitsOf} busy={streaming} /> : null}
         <MicButton key={`desktop:${dictationScope ?? ""}`} className="dc-icon dc-mic" value={value} onChange={onChange} disabled={locked || sectionOpen} onBusy={onDictationBusy} onCall={onCall} />
         {streaming ? (
           <button type="button" className="press dc-submit" aria-label={ui(lang,"stop")} title={`${ui(lang,"stop")} · Esc`} onClick={onStop}>

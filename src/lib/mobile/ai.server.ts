@@ -75,15 +75,18 @@ export async function aiChat(userId: string, query: URLSearchParams) {
 }
 
 /** What the settings of the chat offer: the same choices as on the site. */
-export async function aiOptions(userId: string) {
+export async function aiOptions(userId: string, query = new URLSearchParams()) {
+  const { readChatUsage } = await import("@/lib/social/limits");
+  if (query.get("only") === "usage") return { usage: await readChatUsage(userId) };
   const [{ readPublicModels, readImageModels }, { personaShopOf }] = await Promise.all([import("@/lib/social/admin"), import("@/lib/social/personas")]);
-  const [models, images, shop] = await Promise.all([readPublicModels(), readImageModels(), personaShopOf(userId)]);
+  const [models, images, shop, usage] = await Promise.all([readPublicModels(), readImageModels(), personaShopOf(userId), readChatUsage(userId).catch(() => null)]);
   const small = (icon: string | undefined) => (icon && icon.length < 40_000 ? icon : "");
   return {
     models: models.map((row) => ({ id: row.name, name: row.displayName, premium: row.premiumOnly === true, icon: small(row.icon), reasoning: row.reasoning ? availableReasoning(row.reasoning) : [] })),
     images: images.map((row) => ({ id: row.name, name: row.displayName, icon: small(row.icon) })),
     personas: shop.items.map((row) => ({ id: row.id, name: row.name, role: row.role, face: row.face, open: row.owned || row.viaPremium, price: row.price })),
     persona: shop.activeId,
+    usage,
   };
 }
 

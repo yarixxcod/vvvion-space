@@ -36,7 +36,7 @@ async function fixture(t) {
     create table usage_policy (id integer primary key, daily_requests int, daily_tokens int);
     insert into usage_policy values (1, null, null);
   `);
-  for (const file of ["0008_attempts.sql","0015_profile_limits.sql","0019_bank.sql","0045_wallet_pay.sql","0097_ai_plan_limits.sql","0099_chat_attempt_quota_tokens.sql"]) {
+  for (const file of ["0008_attempts.sql","0015_profile_limits.sql","0019_bank.sql","0045_wallet_pay.sql","0097_ai_plan_limits.sql","0099_chat_attempt_quota_tokens.sql","0138_higher_ai_limits.sql"]) {
     await db.exec(readFileSync("migrations/" + file, "utf8"));
   }
   const sql = sqlFor(db);
@@ -138,12 +138,13 @@ test("typed free limit is separate from provider rate limits and malformed times
 
 test("Free defaults, larger Premium budgets, actual request slots and policy overrides are enforced", async (t) => {
   const { db, limits } = await fixture(t);
-  assert.deepEqual(await limits.readUsagePolicy(), { dailyRequests: 30, dailyTokens: 120_000 });
+  assert.deepEqual(await limits.readUsagePolicy(), { dailyRequests: 50, dailyTokens: 300_000 });
   assert.deepEqual(await limits.readEffectiveChatQuota("premium"), {
     premium: true,
-    requests: { base: 120, extra: 0, used: 0, limit: 120 },
-    tokens: { base: 600_000, extra: 0, used: 0, limit: 600_000 },
+    requests: { base: 250, extra: 0, used: 0, limit: 250 },
+    tokens: { base: 1_800_000, extra: 0, used: 0, limit: 1_800_000 },
   });
+  assert.equal((await limits.readChatUsage("premium")).freesAt, null);
   await db.exec("update usage_policy set daily_requests=1, daily_tokens=null");
   const results = await Promise.all(Array.from({length:8}, () => limits.enforceDailyLimit("member")));
   assert.equal(results.filter(result => !result.blocked).length, 1);
@@ -154,6 +155,9 @@ test("Free defaults, larger Premium budgets, actual request slots and policy ove
   const quota = await limits.readEffectiveChatQuota("member");
   assert.equal(quota.requests.used,1);
   assert.equal(quota.tokens.used,21);
+  const usage = await limits.readChatUsage("member");
+  assert.ok(usage.freesAt > Date.now() + 23 * 3_600_000 && usage.freesAt <= Date.now() + 24 * 3_600_000 + 60_000);
+  assert.equal(usage.boostUntil, null);
   assert.equal(quota.tokens.limit,null);
   // The seed path must not override one explicitly configured cap.
   await db.exec(readFileSync("migrations/0097_ai_plan_limits.sql","utf8"));
@@ -171,8 +175,9 @@ test("Vubles pack covers both limits, expires and has exact wallet journal/recei
   assert.equal((await db.query("select count(*)::int as n from wallet_transfers where from_id='member'")).rows[0].n,1);
   const [ledger] = (await db.query("select amount::int, balance_after::int from wallet_ledger where user_id='member'")).rows;
   assert.deepEqual(ledger,{amount:-1000,balance_after:500});
-  assert.equal((await limits.readEffectiveChatQuota("member")).requests.limit,130);
-  assert.equal((await limits.readEffectiveChatQuota("member")).tokens.limit,520_000);
+  assert.equal((await limits.readEffectiveChatQuota("member")).requests.limit,250);
+  assert.equal((await limits.readEffectiveChatQuota("member")).tokens.limit,1_300_000);
+  assert.ok((await limits.readChatUsage("member")).boostUntil > Date.now());
   assert.equal((await boost.grantAiBoost("other",idem,1000)).replay,false);
   await assert.rejects(boost.grantAiBoost("member",crypto.randomUUID(),1000),/Нужно/);
   await db.exec("update limit_boosts set expires_at=now() where user_id='member'");
