@@ -29,9 +29,10 @@ for (const width of [320, 390, 768, 1440]) {
     const errors = [];
     // The root document already reports a recoverable hydration warning about <html>; see ai-bench-browser-smoke.
     page.on("pageerror", (error) => { if (!/React error #418.*HTML/.test(error.message)) errors.push(`${page.url()} ${error.message}`); });
-    const fits = async (where) => {
+    const fits = async (where, menu = true) => {
       const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       assert.ok(wide <= 0, `${where}: horizontal overflow ${wide}px`);
+      if (!menu) return;
       for (const tab of await page.locator(".mm-item:visible:not([inert] *)").all()) {
         const box = await tab.boundingBox();
         assert.ok(box && box.x >= 0 && box.x + box.width <= width + 1 && box.y + box.height <= 845, `${where}: navigation is off screen`);
@@ -100,9 +101,10 @@ for (const width of [320, 390, 768, 1440]) {
     await fits("studio");
     await page.getByRole("link", { name: "Назад в Сервисы", exact: true }).click();
     await page.waitForURL(/place=services/);
-    await page.locator('[data-circle] .mm-item[aria-current="page"]:visible').waitFor({ timeout: 20_000 });
+    // A guest is asked to sign in here: on a phone that takes the whole screen, beside the rail on a wide one.
+    await page.locator("[data-circle]").getByRole("heading", { name: "Регистрация" }).waitFor({ timeout: 20_000 });
     await page.waitForTimeout(700);
-    await fits("services");
+    await fits("services", width >= 768);
     await page.goto(`${base}/projects`, { waitUntil: "networkidle" });
     await page.getByRole("button", { name: "Открыть Forge" }).click();
     await page.getByRole("heading", { name: "VVVion Forge" }).waitFor({ timeout: 20_000 });
