@@ -32,11 +32,11 @@ for (const width of [320, 390, 768, 1440]) {
     const fits = async (where) => {
       const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       assert.ok(wide <= 0, `${where}: horizontal overflow ${wide}px`);
-      for (const tab of await page.locator(".wd-tab").all()) {
+      for (const tab of await page.locator(".mm-item:visible").all()) {
         const box = await tab.boundingBox();
         assert.ok(box && box.x >= 0 && box.x + box.width <= width + 1 && box.y + box.height <= 845, `${where}: navigation is off screen`);
       }
-      assert.equal(await page.locator('.wd-tab[aria-current="page"]').count(), 1, `${where}: one active tab`);
+      assert.equal(await page.locator('.mm-item[aria-current="page"]:visible').count(), 1, `${where}: one active tab`);
     };
     await page.goto(`${base}/?app=1`, { waitUntil: "networkidle" });
     await page.locator("#composer:not([disabled])").waitFor({ timeout: 20_000 });
@@ -95,10 +95,13 @@ for (const width of [320, 390, 768, 1440]) {
     await page.locator(".ap-revise button").click();
     await page.waitForFunction(() => document.querySelector("#composer")?.value.includes("Добавь адрес"), undefined, { timeout: 20_000 });
 
-    await page.locator('.wd-tab[href^="/studio"]').click();
+    await page.goto(`${base}/studio`, { waitUntil: "networkidle" });
     await page.getByRole("link", { name: "Войти" }).waitFor({ timeout: 20_000 });
     await fits("studio");
-    await page.locator('.wd-tab[href^="/projects"]').click();
+    await page.getByRole("link", { name: "Назад в Сервисы", exact: true }).click();
+    await page.waitForURL(/place=services/);
+    await fits("services");
+    await page.goto(`${base}/projects`, { waitUntil: "networkidle" });
     await page.getByRole("button", { name: "Открыть Forge" }).click();
     await page.getByRole("heading", { name: "VVVion Forge" }).waitFor({ timeout: 20_000 });
     await fits("forge");

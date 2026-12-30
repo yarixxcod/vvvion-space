@@ -4,7 +4,7 @@ import { useLang, useTx } from "@/lib/lang";
 import { Disk } from "./disk";
 import { PageLoader } from "./page-loader";
 import { SectionBoundary } from "./section-unavailable";
-import { WorkspaceDock } from "./workspace-dock";
+import { WorkBack, WorkMenu } from "./main-menu";
 import "./artifacts.css";
 
 /** Files of the person beside the chat: the Disk and the Megadisk. The same screen opens in Circle. */
@@ -16,7 +16,7 @@ export function StoragePage() {
   return (
     <div className="wp st-page">
       <main className="wp-main st-main">
-        <header><h1>{tx({ ru: "Хранилище", en: "Storage", kk: "Қойма" })}</h1></header>
+        <header><WorkBack /><h1>{tx({ ru: "Хранилище", en: "Storage", kk: "Қойма" })}</h1></header>
         {isPending ? <PageLoader /> : inside ? <div className="st-body"><SectionBoundary><Disk /></SectionBoundary></div> : (
           <div className="wp-empty">
             <strong>{tx({ ru: "Файлы, которые всегда под рукой", en: "Files always at hand", kk: "Әрқашан қол астындағы файлдар" })}</strong>
@@ -25,7 +25,7 @@ export function StoragePage() {
           </div>
         )}
       </main>
-      <div className="wd-page"><WorkspaceDock active="disk" /></div>
+      <div className="wd-page"><WorkMenu section="disk" /></div>
     </div>
   );
 }

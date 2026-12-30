@@ -20,9 +20,9 @@ try {
     await page.goto(url.href);
     const header = page.locator(".app-root header").first();
     await header.getByText("VVVion", { exact: true }).waitFor();
-    assert.equal(await header.getByRole("button").count(), 3);
-    const circle = header.getByRole("button", { name: "Circle", exact: true });
-    await circle.getByText("Circle", { exact: true }).waitFor();
+    assert.ok(await header.getByRole("button").filter({ visible: true }).count() >= 2);
+    const circle = page.locator('[data-tour="place-chat"]:visible');
+    await circle.getByText("Chats", { exact: true }).waitFor();
     const tour = page.getByRole("button", { name: "Take the tour", exact: true });
     const guest = page.locator(".guest-strip");
     await guest.getByText(/Questions without signing in/).waitFor();

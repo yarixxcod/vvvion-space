@@ -1,9 +1,22 @@
 import { SITE } from "@/lib/release";
 import { MIRROR_HOST, MIRROR_ORIGIN } from "./site-hosts.ts";
 
-export type CircleTab = "chat" | "feed" | "play" | "services" | "disk" | "bank" | "shop" | "apps" | "admin";
+export type CircleTab = "chat" | "feed" | "play" | "services" | "disk" | "bank" | "shop" | "apps" | "profile" | "admin";
 
-const CIRCLE_TABS: readonly CircleTab[] = ["chat", "feed", "play", "services", "disk", "bank", "shop", "apps", "admin"];
+const CIRCLE_TABS: readonly CircleTab[] = ["chat", "feed", "play", "services", "disk", "bank", "shop", "apps", "profile", "admin"];
+/** The five places of the menu, as in the app. Everything else is inside one of them, and only one. */
+export type MenuPlace = "ai" | "chat" | "feed" | "services" | "profile";
+
+/** What is about the person (the wallet, the shop) is in Profile; what is about work and rest is in Services. */
+export function menuOf(tab: CircleTab): Exclude<MenuPlace, "ai"> {
+  if (tab === "chat" || tab === "feed") return tab;
+  return tab === "bank" || tab === "shop" || tab === "profile" || tab === "admin" ? "profile" : "services";
+}
+/** Where one step back leads. Null: this is the first screen of its place already. */
+export function upOf(tab: CircleTab): "services" | "profile" | null {
+  const home = menuOf(tab);
+  return tab === home || home === "chat" || home === "feed" ? null : home;
+}
 
 export function isCircleTab(value: unknown): value is CircleTab {
   return typeof value === "string" && (CIRCLE_TABS as readonly string[]).includes(value);

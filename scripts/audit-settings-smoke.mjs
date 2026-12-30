@@ -53,7 +53,7 @@ try {
   assert.equal(await dialog.getByRole("button", { name: "Face “Moon”" }).getAttribute("aria-pressed"), "true");
   await dialog.getByRole("button", { name: "Done", exact: true }).click();
 
-  await page.getByRole("button", { name: "Circle", exact: true }).click();
+  await page.locator('[data-tour="place-chat"]:visible').click();
   const circle = page.getByRole("dialog", { name: "Circle", exact: true });
   const signup = circle.getByRole("heading", { name: "Create account", exact: true });
   await signup.waitFor();

@@ -3,7 +3,7 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import { CodeXml } from "lucide-react";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { useLang } from "@/lib/lang";
-import { WorkspaceDock } from "@/components/yaronetic/workspace-dock";
+import { WorkMenu } from "@/components/yaronetic/main-menu";
 import { getForgeAccess } from "@/lib/social/forge-disk";
 
 const Forge = lazy(() => import("@/components/yaronetic/forge").then(module => ({ default: module.Forge })));
@@ -54,7 +54,7 @@ function ForgePage() {
 
   const loading = <p role="status" className="grid min-h-dvh place-items-center bg-bg px-4 text-muted">{words.loading}</p>;
   if (access === "loading") return loading;
-  if (access === "allowed" && owner) return <Suspense fallback={loading}><Forge key={owner} owner={owner} openId={project} dock={<WorkspaceDock active="projects" inside="Forge" />}
+  if (access === "allowed" && owner) return <Suspense fallback={loading}><Forge key={owner} owner={owner} openId={project} dock={<WorkMenu section="projects" inside="Forge" />}
     onClose={() => void navigate({ to: "/projects" })} /></Suspense>;
   const button = "inline-flex min-h-11 items-center justify-center rounded-xl border border-line bg-elev px-4 text-sm font-semibold hover:bg-subtle";
   return (
@@ -72,7 +72,7 @@ function ForgePage() {
         </div>
       </section>
     </main>
-    <div className="wd-page"><WorkspaceDock active="projects" inside="Forge" /></div>
+    <div className="wd-page"><WorkMenu section="projects" inside="Forge" /></div>
     </div>
   );
 }

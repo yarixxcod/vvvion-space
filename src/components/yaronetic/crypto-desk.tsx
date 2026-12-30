@@ -13,7 +13,7 @@ import "./crypto-desk.css";
 const CHAIN_NAME: Record<Chain, string> = { ton: "TON", eth: "Ethereum", btc: "Bitcoin" };
 const usdOf = (coin: Coin, prices: Prices) => coin.usd ?? (prices[coin.symbol] ? coin.amount * prices[coin.symbol]!.usd : null);
 
-export function CryptoDesk({ onTopup }: { onTopup: () => void }) {
+export function CryptoDesk() {
   const tx = useTx();
   const locale = uiLocale(useLang());
   const [desk, setDesk] = useState<Desk | null>(null);
@@ -57,7 +57,7 @@ export function CryptoDesk({ onTopup }: { onTopup: () => void }) {
           <p className="font-serif text-2xl leading-tight tabular-nums">{desk?.wallets.length ? usd(total) : tx({ ru: "Кошельки в одном месте", en: "Your wallets together", kk: "Әмияндар бір жерде" })}</p>
           {desk?.wallets.length && rub !== null ? <p className="text-xs text-muted tabular-nums">≈ {rub.toLocaleString(locale, { maximumFractionDigits: 0 })} ₽</p> : null}
         </div>
-        <button type="button" className="press min-h-11 shrink-0 rounded-xl border border-line px-3 text-sm font-medium" onClick={onTopup}>{tx({ ru: "Купить вубли", en: "Buy Vubli", kk: "Вубль алу" })}</button>
+
       </div>
 
       {desk && Object.keys(desk.prices).length ? <ul className="cd-prices" aria-label={tx({ ru: "Курсы", en: "Prices", kk: "Бағамдар" })}>{Object.entries(desk.prices).map(([symbol, price]) => <li key={symbol}>

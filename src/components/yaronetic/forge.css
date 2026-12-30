@@ -143,6 +143,7 @@ html.light .fg { --code-key: #2b4fa8; --code-text: #1d6a46; --code-name: #8a4b12
 .fg-diff footer { padding: .5rem; }
 
 .fg-dock { position: static; }
+@media (min-width: 48rem) { html:not(.vv-native-bars, .vv-desktop-bars) .fg:not([data-expanded]):has(.mm-rail--fixed) { inset-inline-start: calc(5.5rem + env(safe-area-inset-left, 0px)); } }
 .fg[data-expanded] :is(.fg-head, .fg-tabs, .fg-ask, .fg-dock, .fg-talk) { display: none; }
 .fg[data-expanded] .fg-stage { display: flex; }
 @media (hover: hover) {

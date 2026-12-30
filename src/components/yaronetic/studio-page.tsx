@@ -10,7 +10,7 @@ import { improveVideoPrompt, joinVideoJobs, loadStudio, removeVideo, startBoard,
 import { BOARD_MAX, videoCaps, VIDEO_ACTIVE_LIMIT, VIDEO_PROMPT_MAX, type VideoAspect, type VideoCaps, type VideoJob, type VideoMode, type VideoResolution } from "@/lib/social/studio-core";
 import { PRESET_GROUPS, PRESETS, presetOf, TEMPLATES, type Template } from "@/lib/social/studio-presets";
 import { PageLoader } from "./page-loader";
-import { WorkspaceDock } from "./workspace-dock";
+import { WorkBack, WorkMenu } from "./main-menu";
 import "./artifacts.css";
 import "./studio.css";
 
@@ -306,7 +306,7 @@ export function StudioPage() {
   const thumb = (src: string, name: string, drop: () => void, key?: string) => <span key={key} className="st-image"><img src={src} alt={name} /><button type="button" className="press ap-icon" onClick={drop} aria-label={`${tx({ ru: "Убрать", en: "Remove", kk: "Алып тастау" })}: ${name}`}><X aria-hidden /></button><small>{name}</small></span>;
   return (
     <div className="wp st-page">
-      <main className="wp-main"><header><h1>Video Studio</h1><Link className="press wp-button" to="/" search={{ lang, place: "services", svc: "voice" }}>Voice Studio</Link></header>{body}</main>
+      <main className="wp-main"><header><WorkBack /><h1>Video Studio</h1></header>{body}</main>
       <div className="wd-page st-dock">
         {state && model ? (
           <form className="st-form" data-over={over || undefined} onSubmit={(event) => void send(event)}
@@ -358,7 +358,7 @@ export function StudioPage() {
           {caps.negative ? <label className="st-extra">{tx({ ru: "Чего не должно быть", en: "What must not be there", kk: "Не болмауы керек" })}<input className="field" value={negative} maxLength={1_000} onChange={(event) => setNegative(event.target.value)} /></label> : null}
           {caps.seed ? <label className="st-extra">{tx({ ru: "Число для повтора: одно и то же даёт похожее видео", en: "Seed: the same number gives a similar video", kk: "Қайталау саны: бірдей сан ұқсас видео береді" })}<input className="field" inputMode="numeric" value={seed} placeholder={tx({ ru: "Случайное", en: "Random", kk: "Кездейсоқ" })} onChange={(event) => setSeed(event.target.value.replace(/\D/g, "").slice(0, 10))} /></label> : null}
         </Director> : null}
-        <WorkspaceDock active="studio" />
+        <WorkMenu section="studio" />
       </div>
     </div>
   );

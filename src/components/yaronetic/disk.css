@@ -7,7 +7,7 @@
 .sd-head > h2 { flex: 1; min-inline-size: 0; padding-inline: .35rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-serif); font-size: 1.6rem; font-weight: 600; letter-spacing: -.01em; }
 .sd-head .sd-round { border: 1px solid var(--line); background: var(--elev); }
 .sd-head .sd-plus { border-color: transparent; background: var(--accent); color: var(--accent-fg); }
-.sd-lanes { position: relative; display: grid; grid-template-columns: 1fr 1fr; margin-inline: .75rem; padding: .25rem; border-radius: 1.4rem; background: var(--subtle); isolation: isolate; }
+.sd-lanes { position: relative; display: grid; flex: 1; min-inline-size: 0; grid-template-columns: 1fr 1fr; padding: .25rem; border-radius: 1.4rem; background: var(--subtle); isolation: isolate; }
 .sd-lanes::before { content: ""; position: absolute; z-index: -1; inset-block: .25rem; inset-inline-start: .25rem; inline-size: calc(50% - .25rem); border-radius: 1.15rem; background: var(--elev); box-shadow: 0 1px 6px rgb(0 0 0 / .14); transition: translate .32s cubic-bezier(.2, .9, .3, 1); }
 .sd-lanes[data-at="mega"]::before { translate: 100% 0; }
 .sd-lanes button { min-block-size: 2.6rem; border-radius: 1.15rem; font-size: .9375rem; color: var(--muted); }

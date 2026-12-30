@@ -111,7 +111,7 @@ try {
       peer: async (op) => { turn = turn.then(() => ops[op.op]?.(op)).catch((error) => tell({ type: "error", text: String(error) })); return true; } });
   });
   await boris.page.close();
-  await desk.page.waitForFunction(() => window.said.bars?.title === "Сообщения" && window.said.bars.me?.name === "Борис");
+  await desk.page.waitForFunction(() => window.said.bars?.title === "Чаты" && window.said.bars.me?.name === "Борис");
   assert.equal(await desk.page.locator("header[data-site-bar]").first().isVisible(), false, "the header of the program is enough");
   await desk.page.screenshot({ path: "/tmp/shots/desktop-page.png" });
   await anna.page.getByRole("button", { name: "Позвонить", exact: true }).click();
@@ -169,13 +169,12 @@ try {
     assert.ok(await anna.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${name}: no sideways scrolling`);
     await anna.page.screenshot({ path: `/tmp/shots/${name}.png` });
   };
-  await look("chat-wide", `/?place=chat&room=${ROOM}&lang=ru`, 1440, 900, (page) => page.getByRole("button", { name: "Админ", exact: true }).waitFor());
-  assert.equal(await anna.page.getByRole("tab", { name: "Админ", exact: true }).count(), 0, "the admin panel is not among the sections");
+  await look("chat-wide", `/?place=chat&room=${ROOM}&lang=ru`, 1440, 900, (page) => page.locator('.mm-rail [data-tour="place-profile"]:visible').waitFor());
+  assert.equal(await anna.page.locator(".mm-item", { hasText: "Админ" }).count(), 0, "the admin panel is not among the sections");
   await look("wallet", "/c/bank?lang=ru", 390, 844);
-  await anna.page.getByRole("button", { name: "Ещё", exact: true }).last().click();
-  await anna.page.getByRole("link", { name: "Video Studio", exact: true }).last().waitFor();
-  await anna.page.waitForTimeout(400);
-  await anna.page.screenshot({ path: "/tmp/shots/menu-phone.png" });
+  await look("profile-phone", "/?place=profile&lang=ru", 390, 844, (page) => page.getByRole("button", { name: /^Админ/ }).waitFor());
+  await look("profile-wide", "/?place=profile&lang=ru", 1280, 800, (page) => page.getByRole("button", { name: /^Настройки/ }).waitFor());
+  await look("services-phone", "/?place=services&lang=ru", 390, 844, (page) => page.getByRole("link", { name: /^Video Studio/ }).last().waitFor());
   await look("games", "/c/play?lang=ru", 390, 844);
   await look("admin-phone", "/?place=admin&lang=ru", 390, 844, (page) => page.waitForFunction(() => document.title.startsWith("Админка — ")));
   await look("admin-wide", "/?place=admin&adminTab=watch&lang=ru", 1440, 900, (page) => page.waitForFunction(() => document.title.startsWith("Админка — ")));

@@ -3,8 +3,6 @@ import { Navigate } from "@tanstack/react-router";
 import { resolveSignInGateState } from "./sign-in-gate";
 import { useCurrentUserState } from "./use-current-user";
 
-export { UserButton } from "@/components/yaronetic/account-menu";
-
 /**
  * Auth state components — plain wrappers around `useCurrentUserState()`.
  *

@@ -12,6 +12,8 @@ html.vv-lowend .ms-glass { background: var(--elev); -webkit-backdrop-filter: non
 .ms-side { display: flex; flex-direction: column; inline-size: 100%; min-block-size: 0; }
 .ms-side[data-away] { display: none; }
 .ms-top { flex: none; border-block-end: 1px solid var(--ms-hair); }
+/* On a computer the list has a title of its own: a second one above both panes only took the height. */
+@media (min-width: 64rem) { .isles[data-place="chat"] { display: none; } }
 /* On a phone the section title is already in the header: search and the two buttons share one row, nothing lies on a strip. */
 @media (max-width: 63.99rem) {
   .ms-top.ms-glass { display: grid; grid-template-columns: minmax(0, 1fr) auto; border: 0; background: none; -webkit-backdrop-filter: none; backdrop-filter: none; }

@@ -23,10 +23,16 @@
 @media (prefers-reduced-motion: reduce) { .vc-ring .vc-spent { transition: none; } }
 
 /* The three tools that make things stand above the services. */
-.sv-makers { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr)); gap: .75rem; margin-block-end: 1.5rem; }
+.sv-makers { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .75rem; margin-block-end: 1rem; }
 .sv-makers > * { --hue: #a78bdb; display: grid; align-content: start; gap: .15rem; min-block-size: 7rem; padding: 1rem; border: 1px solid color-mix(in oklab, var(--hue) 35%, var(--line)); border-radius: 1.4rem; background: radial-gradient(circle at 100% 0, color-mix(in oklab, var(--hue) 26%, transparent), transparent 65%), var(--elev); text-align: start; }
 .sv-makers > [data-hue="rose"] { --hue: #e07f9b; }
 .sv-makers > [data-hue="green"] { --hue: #6fbf97; }
 .sv-makers svg { inline-size: 1.7rem; block-size: 1.7rem; margin-block-end: 1.2rem; color: color-mix(in oklab, var(--hue) 80%, var(--fg)); }
 .sv-makers b { font-size: 1.0625rem; font-weight: 600; }
 .sv-makers span { font-size: .8125rem; color: var(--muted); }
+@media (max-width: 39.99rem) {
+  .sv-makers { gap: .5rem; }
+  .sv-makers > * { min-block-size: 5.75rem; padding: .8rem .7rem; }
+  .sv-makers b { font-size: .8125rem; line-height: 1.2; }
+  .sv-makers span { display: none; }
+}

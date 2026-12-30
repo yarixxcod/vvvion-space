@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { Link, useNavigate } from "@tanstack/react-router";
-import { ArrowUpRight, AudioLines, ChevronLeft, Clapperboard, FolderKanban, Plus, RefreshCw, X } from "lucide-react";
+import { useNavigate } from "@tanstack/react-router";
+import { ArrowUpRight, ChevronLeft, Plus, RefreshCw, X } from "lucide-react";
 import { toast } from "sonner";
 import { forgetCity, loadCityMap, loadWeather, watchCity } from "@/lib/weather/service";
 import { setWidgetCity } from "@/lib/app-bridge";
@@ -15,7 +15,10 @@ import { getApiEntry } from "@/lib/api/desk";
 import { SpeedTest } from "@/components/yaronetic/speed-test";
 import { Grabber } from "@/components/yaronetic/grabber";
 import { CalendarDesk } from "@/components/yaronetic/calendar";
-import { useLang, useTx } from "@/lib/lang";
+import { useTx } from "@/lib/lang";
+import type { CircleTab } from "@/lib/places";
+import { Makers, TodayStrip } from "./makers";
+import { sectionIcons } from "./section-icons";
 import "./connect.css";
 import { type ServiceView } from "@/lib/service-view";
 import { SERVICES } from "@/lib/services-list";
@@ -23,19 +26,26 @@ import { SERVICES } from "@/lib/services-list";
 const VoiceStudio = lazy(() => import("./voice-studio").then(module => ({ default: module.VoiceStudio })));
 const BenchService = lazy(() => import("./bench-service").then((module) => ({ default: module.BenchService })));
 
+const SECTIONS = [
+  { id: "disk", hue: "blue", title: { ru: "Хранилище", en: "Storage", kk: "Қойма" }, text: { ru: "Файлы, архивы и Мегадиск", en: "Files, archives and the Megadisk", kk: "Файлдар, мұрағаттар және Мегадиск" } },
+  { id: "play", hue: "rose", title: { ru: "Досуг", en: "Leisure", kk: "Демалыс" }, text: { ru: "Музыка, книги, видео и игры", en: "Music, books, videos and games", kk: "Музыка, кітап, бейне және ойын" } },
+  { id: "apps", hue: "green", title: { ru: "Приложения", en: "Apps", kk: "Қолданбалар" }, text: { ru: "Для телефона и компьютера", en: "For the phone and the computer", kk: "Телефон мен компьютерге" } },
+] as const;
+
 export function Services({
   initial = null,
   eventId,
   onWide,
   onNested,
+  onPlace,
 }: {
   initial?: ServiceView | null;
   eventId?: string;
   onWide?: (wide: boolean) => void;
   onNested?: (nested: boolean) => void;
+  onPlace: (tab: CircleTab) => void;
 }) {
   const tx = useTx();
-  const lang = useLang();
   const navigate = useNavigate();
   const [view, setView] = useState<ServiceView | null>(initial);
   const [apiOn, setApiOn] = useState(false);
@@ -96,29 +106,17 @@ export function Services({
   const tiles = SERVICES.filter((row) => row.id !== "voice" && (row.id !== "api" || apiOn));
   return (
     <div className="h-full overflow-y-auto px-4 py-4" data-services-grid>
-      <nav className="sv-makers" aria-label={tx({ ru: "Главные инструменты", en: "Main tools", kk: "Негізгі құралдар" })}>
-        <Link to="/projects" search={lang === "ru" ? {} : { lang }} className="press" data-hue="violet"><FolderKanban aria-hidden="true" /><b>{tx({ ru: "Проекты", en: "Projects", kk: "Жобалар" })}</b><span>{tx({ ru: "Сайты и документы", en: "Sites and documents", kk: "Сайттар мен құжаттар" })}</span></Link>
-        <Link to="/studio" search={lang === "ru" ? {} : { lang }} className="press" data-hue="rose"><Clapperboard aria-hidden="true" /><b>Video Studio</b><span>{tx({ ru: "Видео и раскадровки", en: "Videos and storyboards", kk: "Видео мен сториборд" })}</span></Link>
-        <button type="button" className="press" data-hue="green" onClick={() => open("voice")}><AudioLines aria-hidden="true" /><b>Voice Studio</b><span>{tx({ ru: "Озвучка и свой голос", en: "Speech and your voice", kk: "Дыбыстау және өз дауысыңыз" })}</span></button>
-      </nav>
-      <div className="mb-4 flex items-end justify-between gap-3">
-        <div>
-          <h3 className="font-serif text-2xl tracking-tight">
-            {tx({ ru: "На каждый день", en: "Everyday essentials", kk: "Күн сайын" })}
-          </h3>
-          <p className="mt-1 text-sm text-muted">
-            {tx({
-              ru: "Полезное — в одном месте",
-              en: "Useful tools in one place",
-              kk: "Пайдалы құралдар бір жерде",
-            })}
-          </p>
-        </div>
-        <span className="pb-1 text-xs tabular-nums text-faint">
-          {tiles.length} {tx({ ru: "сервисов", en: "tools", kk: "сервис" })}
-        </span>
+      <Makers onVoice={() => open("voice")} />
+      <TodayStrip onOpen={open} />
+      <h2 className="mm-head">{tx({ ru: "Разделы", en: "Sections", kk: "Бөлімдер" })}</h2>
+      <div className="mm-cards">
+        {SECTIONS.map(({ id, hue, title, text }) => {
+          const Icon = sectionIcons[id];
+          return <button key={id} type="button" className="press mm-card" data-hue={hue} data-tour={`place-${id}`} onClick={() => onPlace(id)}><span className="mm-mark"><Icon aria-hidden="true" /></span><span><b>{tx(title)}</b><small>{tx(text)}</small></span></button>;
+        })}
       </div>
-      <div className="grid grid-cols-2 gap-3 min-[600px]:grid-cols-3">
+      <h2 className="mm-head">{tx({ ru: "На каждый день", en: "Everyday essentials", kk: "Күн сайын" })}</h2>
+      <div className="grid grid-cols-2 gap-3 min-[600px]:grid-cols-3 min-[1100px]:grid-cols-5">
         {tiles.map((tile) => (
           <button
             key={tile.id}

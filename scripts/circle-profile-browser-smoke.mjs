@@ -84,11 +84,10 @@ try {
       assert.equal((await auth.json())?.user?.id, account.id);
       const page = await context.newPage();
       page.setDefaultTimeout(20_000);
-      await page.goto(base + "/?place=services&lang=" + row.lang);
-      await page.getByRole("button", { name: row.profile, exact: true }).filter({ visible: true }).last().click();
-      const profile = page.getByRole("dialog", { name: "Fixture", exact: true });
+      await page.goto(base + "/?place=profile&lang=" + row.lang);
+      const profile = page.locator("#circle-panel");
       await profile.getByRole("heading", { name: "Fixture", exact: true }).waitFor();
-      await profile.getByRole("button", { name: row.settings, exact: true }).click();
+      await profile.getByRole("button", { name: new RegExp("^" + row.settings) }).click();
       const settings = page.getByRole("dialog", { name: row.title, exact: true });
       await settings.getByRole("heading", { name: row.settings, exact: true }).waitFor();
       const bounds = await settings.boundingBox();

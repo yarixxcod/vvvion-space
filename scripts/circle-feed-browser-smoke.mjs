@@ -159,9 +159,8 @@ try {
   await write.waitFor({ state: "detached" });
   await page.locator('[data-tour="place-feed"]:visible').click();
   await assertDraft();
-  await page.getByRole("button", { name: "To chat", exact: true }).click();
+  await page.locator('[data-tour="place-ai"]:visible').click();
   await write.waitFor({ state: "detached" });
-  await page.getByRole("button", { name: "Circle", exact: true }).click();
   await page.locator('[data-tour="place-feed"]:visible').click();
   await assertDraft();
 

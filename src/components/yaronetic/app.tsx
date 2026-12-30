@@ -13,7 +13,7 @@ import { RolePicker } from "./role-picker";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "@tanstack/react-router";
-import { Bot, Check, Circle as CircleIcon, Download, MoreHorizontal, PanelLeft, Search, Settings, Share2, SlidersHorizontal, X } from "lucide-react";
+import { Bot, Check, Download, MoreHorizontal, PanelLeft, Search, Settings, Share2, SlidersHorizontal, Sparkles, X } from "lucide-react";
 import { BackButton } from "@/components/yaronetic/back-button";
 import { toast } from "sonner";
 import { DesktopQrSignIn } from "@/components/yaronetic/desktop-qr-sign-in";
@@ -27,8 +27,9 @@ import "@/components/yaronetic/artifacts.css";
 import { TaskList, TaskStrip } from "@/components/yaronetic/task-strip";
 import { useAgentTasks } from "@/components/yaronetic/use-agent-task";
 import { cn } from "@/lib/utils";
-import { useNativeAct, type NativeAct } from "@/lib/native-bars";
-import { WorkspaceDock } from "@/components/yaronetic/workspace-dock";
+import { useNativeAct, useNativeBars, type NativeAct } from "@/lib/native-bars";
+import { MainBar, MainRail } from "@/components/yaronetic/main-menu";
+import { Makers } from "@/components/yaronetic/makers";
 import { extractArtifacts, findArtifact, revisePrompt } from "@/lib/artifacts";
 import { useKeptArtifacts } from "@/components/yaronetic/use-kept-artifacts";
 import { stopVoice } from "@/lib/ai/voice-note";
@@ -42,7 +43,6 @@ import { stripChatCards } from "@/lib/ai/chat-card-fences";
 import { peelModelReaction } from "@/lib/ai/question-like";
 import { useStudio } from "@/components/yaronetic/use-studio";
 import { Wordmark } from "@/components/yaronetic/wordmark";
-import { artSrcSet } from "@/lib/art-srcset";
 import { useCircleUnread } from "@/components/yaronetic/use-circle-unread";
 import { GUEST_QUESTION_LIMIT } from "@/lib/ai/guest-limit";
 import { personalSuggestions, topicLabel } from "@/lib/ai/interest-topics";
@@ -60,7 +60,7 @@ import { txNow, useLang, useTx } from "@/lib/lang";
 import { APPEARANCE_EVENT, type Appearance } from "@/lib/appearance";
 import { isPaper } from "@/lib/ai/paper";
 import { previewPathPrefix } from "@/lib/preview-path-prefix";
-import { type CircleTab } from "@/lib/places";
+import { menuOf, type CircleTab, type MenuPlace } from "@/lib/places";
 import { getAccess } from "@/lib/social/admin";
 import { claimReferral } from "@/lib/social/bank";
 import { getPersonaShop, setActivePersona, type PersonaShop } from "@/lib/social/personas";
@@ -74,7 +74,7 @@ import { modLabel, useChatShortcuts } from "@/lib/chat-shortcuts";
 import { haptic } from "@/lib/haptic";
 import { AppTour } from "@/components/yaronetic/app-tour";
 import { localizePersona } from "@/lib/social/persona-label";
-import { dayPart, FREE_ROLES, welcomeName } from "@/lib/social/persona-free";
+import { dayPart, welcomeName } from "@/lib/social/persona-free";
 
 
 const GUEST_READ_ONLY = {
@@ -136,6 +136,7 @@ export function App({
     else if (name === "jobs") setJobsOpen(true);
     else if (name === "chat-settings") setSettings(true);
   }, []));
+  useNativeBars({ tabs: "work", tab: "chat", title: "VVVion", head: false, back: "", unread: 0 });
   const [headerMenu, setHeaderMenu] = useState(false);
   const [jobsOpen, setJobsOpen] = useState(false);
   const [keysOpen, setKeysOpen] = useState(false);
@@ -272,7 +273,6 @@ export function App({
     document.getElementById("composer")?.focus({ preventScroll: true });
   }, [studio.ready, studio.draftReady, startNew, activeChatId, messages.length, setDraft, setAttachments, send, isPending]);
 
-  const circleBtn = useRef<HTMLButtonElement>(null);
   const chatShell = useRef<HTMLDivElement>(null);
   const circleViaUi = useRef(false);
 
@@ -285,24 +285,12 @@ export function App({
     const steps = circleExitDelta();
     if (steps > 0) window.history.go(-steps);
     else void navigate({ to: "/", search: lang !== "ru" ? { lang } : {}, replace: true });
-    window.setTimeout(() => circleBtn.current?.focus(), 0);
+    if (!tourFocusPending.current) window.setTimeout(() => [...document.querySelectorAll<HTMLElement>('.mm-item[aria-current="page"]')].find((item) => item.getClientRects().length)?.focus({ preventScroll: true }), 0);
   }
 
-  async function pickRole(id: string) {
-    if (!user) {
-      setSignIn(true);
-      return;
-    }
-    try {
-      const next = personaShop?.activeId === id ? "" : id;
-      const shop = await setActivePersona({ data: next });
-      setPersonaShop(shop);
-      writeLivePersona(shop.activeId);
-      const role = FREE_ROLES.find((item) => item.id === id);
-      toast(next ? fill(ui(lang, "roleOn"), { name: role ? localizePersona(role, lang).name : "" }) : ui(lang, "roleOff"));
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : ui(lang, "personaFailed"));
-    }
+  function pickMenu(id: MenuPlace) {
+    if (id !== "ai") openPlace(id);
+    else if (circle) closeCircle();
   }
 
   useEffect(() => {
@@ -645,6 +633,7 @@ export function App({
         <div className="orb orb-b" />
         <div className="grain" />
       </div>
+      <MainRail active="ai" unread={unread} onSearch={focusSearch} onPick={pickMenu} />
       <Sidebar
         loading={!studio.searchHistoryReady}
         open={sidebar}
@@ -680,28 +669,9 @@ export function App({
             <div className="flex shrink-0 items-center gap-2">
               <button type="button" onClick={focusSearch} aria-label={searchLabel(lang)}
                 title={`${searchLabel(lang)} (${modLabel()}+K)`} aria-haspopup="dialog"
-                className="press isle vv-in-header">
+                className="press isle isle--narrow vv-in-header">
                 <Search aria-hidden="true" />
               </button>
-              <span data-site-nav="circle">
-                <button
-                  ref={circleBtn}
-                  type="button"
-                  className="press isle isle--text"
-                  aria-label={ui(lang, "circle")}
-                  aria-haspopup="dialog"
-                  data-tour="circle"
-                  onClick={() => (circle ? closeCircle() : openPlace("chat"))}
-                >
-                  <CircleIcon aria-hidden="true" />
-                  <span className="hidden min-[400px]:inline">{ui(lang, "circle")}</span>
-                  {unread > 0 ? (
-                    <span className="grid min-w-5 place-items-center rounded-full bg-accent px-1 text-xs font-medium tabular-nums text-accent-fg">
-                      {unread > 9 ? "9+" : unread}
-                    </span>
-                  ) : null}
-                </button>
-              </span>
               <button
                 type="button"
                 className="press isle relative"
@@ -718,6 +688,7 @@ export function App({
         </header>
         <main
           aria-label={ui(lang, "chat")}
+          data-empty={empty ? "" : undefined}
           className="chat-paper flex min-h-0 flex-1 flex-col"
           onClick={(event) => {
             const target = event.target;
@@ -731,10 +702,9 @@ export function App({
               suggestions={suggestions}
               personal={personal}
               name={welcomeName(lang, isPending ? "pending" : hasAccount ? "account" : "guest", user?.displayName)}
-              activeRole={personaShop?.activeId ?? null}
-              onRole={(id) => void pickRole(id)}
               onTour={() => setTour(0)}
               onPick={(prompt) => void studio.send(prompt)}
+              onVoice={() => follow("/?place=services&svc=voice")}
             />
           ) : (
             <Suspense fallback={<PageLoader />}>
@@ -862,7 +832,7 @@ export function App({
                 onCall={() => { stopVoice(); setVoiceCall(true); }}
                 captureFiles={!circle}
               />
-              <WorkspaceDock active="chat" />
+              <MainBar className="wd" active="ai" unread={unread} onPick={pickMenu} />
             </div>
           </div>
         </main>
@@ -890,10 +860,13 @@ export function App({
       </Suspense> : null}
       {studio.needAccount ? <AccountGate onClose={studio.dismissAccountGate} /> : null}
       {circle && !studio.needAccount && !signIn ? (
-          <aside role="dialog" aria-modal="true" aria-label={ui(lang, "circle")} data-circle className="fixed inset-0 z-40 flex min-w-0 flex-col bg-bg">
+          <aside role="dialog" aria-modal="true" aria-label={ui(lang, "circle")} data-circle className="fixed inset-0 z-40 flex min-w-0 bg-bg">
+            <MainRail active={place ? menuOf(place) : "chat"} unread={unread} onSearch={focusSearch} onPick={pickMenu} />
+            <div className="flex min-w-0 flex-1 flex-col">
             <Suspense fallback={<PageLoader />}>
-              <Circle onSearch={focusSearch} onClose={closeCircle} tab={place} onTab={openPlace} theme={studio.theme} onTheme={studio.setTheme} unread={unread} roomId={openRoom} svc={svc} eventId={eventId} />
+              <Circle onSearch={focusSearch} onClose={closeCircle} tab={place} onTab={openPlace} unread={unread} roomId={openRoom} svc={svc} eventId={eventId} />
             </Suspense>
+            </div>
           </aside>
       ) : null}
       {searchOpen && <GlobalSearch key={user?.id ?? ""}
@@ -1001,7 +974,6 @@ export function App({
           onClose={() => {
             tourFocusPending.current = true;
             setTour(null);
-            window.dispatchEvent(new CustomEvent("vv-circle-more", { detail: false }));
             if (circle) closeCircle();
           }}
           onPlace={(tab) => {
@@ -1244,22 +1216,20 @@ function mixCards<T>(items: readonly T[], salt: number): T[] {
 
 function EmptyChat({
   onPick,
-  onRole,
   onTour,
+  onVoice,
   disabled,
   suggestions,
   personal,
   name,
-  activeRole,
 }: {
   onPick: (prompt: string) => void;
-  onRole: (id: string) => void;
   onTour: () => void;
+  onVoice: () => void;
   disabled?: boolean;
   suggestions: readonly { title: string; prompt: string }[];
   personal: boolean;
   name: string;
-  activeRole: string | null;
 }) {
   const lang = useLang();
   const [salt, setSalt] = useState(1);
@@ -1278,51 +1248,23 @@ function EmptyChat({
   const greet = ui(lang, part === "morning" ? "greetMorning" : part === "afternoon" ? "greetAfternoon" : part === "evening" ? "greetEvening" : "greetNight");
   const title = name ? `${greet}, ${name}` : greet;
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4">
-      <div className="m-auto flex w-full max-w-xl flex-col items-center py-5 lg:mb-3 lg:max-w-3xl">
+    <div className="empty-chat flex min-h-0 flex-1 flex-col overflow-y-auto px-4">
+      <div className="m-auto flex w-full max-w-xl flex-col items-center py-5 lg:max-w-3xl">
         <Mark size={72} />
         {/* The server knows neither the name nor the local hour, and React keeps its text on hydration: draw the line anew. */}
         <h1 key={mounted ? "live" : "server"} className="mt-5 text-center font-serif text-4xl tracking-tight" suppressHydrationWarning>{title}</h1>
-        <p className="mt-2 max-w-md text-center text-sm text-pretty text-muted lg:hidden">{ui(lang, "emptyRoles")}</p>
-        <p className="mt-2 hidden max-w-xl text-center text-sm text-pretty text-muted lg:block">
+        <p className="mt-2 max-w-xl text-center text-sm text-pretty text-muted">
           {personal ? ui(lang, "emptyPersonal") : ui(lang, "emptyPlain")}
         </p>
-        <div className="mt-8 grid w-full grid-cols-2 gap-2 lg:hidden">
-          {FREE_ROLES.map(item => localizePersona(item, lang)).map((item) => {
-            const on = activeRole === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                disabled={disabled}
-                aria-pressed={on}
-                className={`press flex min-h-32 flex-col items-center justify-center gap-1.5 rounded-3xl border px-3 py-3 text-center disabled:opacity-40 ${on ? "border-accent bg-elev shadow-sm" : "border-line bg-elev/90 hover:bg-subtle"}`}
-                onClick={() => onRole(item.id)}
-              >
-                <img src={`/personas/${item.id}-v2.webp`} srcSet={artSrcSet(`/personas/${item.id}-v2.webp`)} sizes="48px" width={48} height={48} decoding="async" alt="" className="size-12 rounded-2xl object-cover" />
-                <span className="text-sm font-medium">{item.name}</span>
-                <span className="text-[11px] leading-tight text-muted">{item.role}</span>
-              </button>
-            );
-          })}
-        </div>
+        <div className="mt-7 w-full"><Makers onVoice={onVoice} /></div>
         {suggestions.length === 0 ? (
-          <p className="mt-8 hidden text-sm text-faint lg:block">{ui(lang, "gathering")}</p>
+          <p className="text-sm text-faint">{ui(lang, "gathering")}</p>
         ) : (
-          <div className="mt-5 hidden w-full grid-cols-2 gap-3 lg:grid">
+          <ul className="empty-ideas">
             {cards.map((item, index) => (
-              <button
-                key={`${item.title}-${index}`}
-                type="button"
-                disabled={disabled}
-                className="press flex min-h-28 flex-col items-start rounded-3xl border border-line bg-elev/80 px-4 py-4 text-left hover:border-line-strong hover:bg-elev disabled:opacity-40"
-                onClick={() => onPick(item.prompt)}
-              >
-                <span className="text-[15px] font-medium leading-snug">{item.title}</span>
-                <span className="mt-1.5 text-sm leading-relaxed text-muted">{item.prompt}</span>
-              </button>
+              <li key={`${item.title}-${index}`}><button type="button" disabled={disabled} className="press" onClick={() => onPick(item.prompt)}><Sparkles aria-hidden="true" /><span><b>{item.title}</b><small>{item.prompt}</small></span></button></li>
             ))}
-          </div>
+          </ul>
         )}
         <div className="mt-3 flex flex-wrap justify-center gap-2">
           <button type="button" data-tour-launch className="press inline-flex min-h-11 items-center rounded-xl border border-line bg-elev px-4 text-sm text-fg hover:bg-subtle" onClick={onTour}>
@@ -1431,22 +1373,24 @@ function HeaderMenu({
 
 function KeysSheet({ onClose }: { onClose: () => void }) {
   const lang = useLang();
+  const tx = useTx();
   const mod = modLabel();
+  const title = tx({ ru: "Горячие клавиши", en: "Keyboard shortcuts", kk: "Перне тіркесімдері" });
   const rows = [
-    ["Enter", "Отправить"],
-    ["Shift+Enter", "Новая строка"],
-    ["Esc", "Стоп или закрыть"],
+    ["Enter", tx({ ru: "Отправить", en: "Send", kk: "Жіберу" })],
+    ["Shift+Enter", tx({ ru: "Новая строка", en: "New line", kk: "Жаңа жол" })],
+    ["Esc", tx({ ru: "Стоп или закрыть", en: "Stop or close", kk: "Тоқтату не жабу" })],
     [`${mod}+K`, searchLabel(lang)],
-    [`${mod}+Shift+O`, "Новый чат"],
-    [`${mod}+B`, "История"],
-    ["/", "В поле ввода"],
-    ["↑", "Править последнее"],
-    [`${mod}+Shift+C`, "Копировать ответ"],
-    [`${mod}+/`, "Эти клавиши"],
+    [`${mod}+Shift+O`, tx({ ru: "Новый чат", en: "New chat", kk: "Жаңа чат" })],
+    [`${mod}+B`, ui(lang, "tourHistoryTitle")],
+    ["/", tx({ ru: "В поле ввода", en: "To the input", kk: "Енгізу өрісіне" })],
+    ["↑", tx({ ru: "Править последнее", en: "Edit the last one", kk: "Соңғысын түзету" })],
+    [`${mod}+Shift+C`, tx({ ru: "Копировать ответ", en: "Copy the answer", kk: "Жауапты көшіру" })],
+    [`${mod}+/`, title],
   ];
   return (
-    <SheetFrame label="Горячие клавиши" onClose={onClose}>
-      <p className="px-2 py-2 text-center text-sm font-medium">Горячие клавиши</p>
+    <SheetFrame label={title} onClose={onClose}>
+      <p className="px-2 py-2 text-center text-sm font-medium">{title}</p>
       <ul className="flex flex-col">
         {rows.map(([key, label]) => (
           <li key={key} className="flex items-center justify-between gap-3 px-2 py-2 text-sm">
@@ -1468,7 +1412,7 @@ function SignInSheet({ onClose }: { onClose: () => void }) {
       {qr ? <DesktopQrSignIn onBack={() => setQr(false)} /> : <>
         <AuthForm onComplete={onClose} />
         {windows && <button type="button" className="press mt-2 min-h-11 w-full rounded-xl border border-line text-sm" onClick={() => setQr(true)}>
-          Войти по QR-коду
+          {txNow({ ru: "Войти по QR-коду", en: "Sign in with a QR code", kk: "QR-кодпен кіру" })}
         </button>}
       </>}
     </SheetFrame>

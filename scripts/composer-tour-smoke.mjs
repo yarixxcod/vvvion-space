@@ -85,12 +85,12 @@ try {
     await page.waitForFunction(() => document.activeElement?.hasAttribute("data-tour-launch"));
     if (width === 390 || width === 1440) {
       await launch.click();
-      for (const title of ["The message", "Response settings", "History", "Circle", "Messages", "Feed", "Leisure", "Services", "More sections", "Disk", "Bank", "Shop", "Apps"]) {
+      for (const title of ["The message", "Response settings", "History", "Messages", "Feed", "Services", "Storage", "Leisure", "Apps", "Profile", "Wallet", "Shop"]) {
         const overlay = page.locator("[data-tour-card]");
         await overlay.getByRole("heading", { name: title, exact: true }).waitFor();
         const card = await overlay.boundingBox();
         assert.ok(card && card.y >= 0 && card.y + card.height <= height + 1, `${width}: ${title} is outside the viewport`);
-        await overlay.getByRole("button", { name: title === "Apps" ? "Done" : "Next", exact: true }).click();
+        await overlay.getByRole("button", { name: title === "Shop" ? "Done" : "Next", exact: true }).click();
       }
       await page.locator("[data-tour-card]").waitFor({ state: "hidden" });
       await page.waitForFunction(() => document.activeElement?.hasAttribute("data-tour-launch"));

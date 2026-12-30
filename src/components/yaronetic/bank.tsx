@@ -582,7 +582,7 @@ export function Bank() {
         </section>
       ) : null}
 
-      <CryptoDesk onTopup={() => setTopupOpen(true)} />
+      <CryptoDesk />
 
       <PromoEntry />
 

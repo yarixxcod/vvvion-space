@@ -68,7 +68,7 @@ export const Route = createFileRoute("/")({
   head: ({ match, matches }) => {
     const lang = documentHeadLang(match.search.lang, matches);
     const place = match.search.place;
-    if (place === "admin" || match.search.story) {
+    if (place === "admin" || place === "profile" || match.search.story) {
       return { meta: [{ title: "vvvion.space" }, { name: "robots", content: "noindex, nofollow" }] };
     }
     if (place) {

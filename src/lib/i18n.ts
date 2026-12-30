@@ -94,13 +94,6 @@ const UI = {
   greetAfternoon: { ru: "Добрый день", en: "Good afternoon", kk: "Қайырлы күн" },
   greetEvening: { ru: "Добрый вечер", en: "Good evening", kk: "Қайырлы кеш" },
   greetNight: { ru: "Доброй ночи", en: "Good night", kk: "Қайырлы түн" },
-  emptyRoles: {
-    ru: "Четыре роли уже бесплатные. Нажмите, чтобы включить. Остальные — в магазине.",
-    en: "Four roles are free. Tap one to turn it on. The rest stay in the shop.",
-    kk: "Төрт рөл тегін. Қосу үшін басыңыз. Қалғаны дүкенде.",
-  },
-  roleOn: { ru: "Теперь отвечает {name}", en: "{name} is on", kk: "Енді {name} жауап береді" },
-  roleOff: { ru: "Снова обычный помощник", en: "Back to the usual assistant", kk: "Қайта қалыпты көмекші" },
   tourStart: { ru: "Пройти обучение", en: "Take the tour", kk: "Оқуды бастау" },
   tourLabel: { ru: "Экскурсия по VVVion", en: "VVVion tour", kk: "VVVion шолуы" },
   tourSettingsTitle: { ru: "Настройки ответа", en: "Response settings", kk: "Жауап баптаулары" },
@@ -109,11 +102,11 @@ const UI = {
     en: "Open response settings by the input to choose a model, role and format. On a phone, open + to find these controls.",
     kk: "Модельді, рөлді және пішімді енгізу өрісінің жанындағы баптаулардан таңдаңыз. Телефонда оларды «+» ашады.",
   },
-  tourMoreTitle: { ru: "Остальные разделы", en: "More sections", kk: "Басқа бөлімдер" },
-  tourMoreBody: {
-    ru: "На телефоне «Ещё» открывает Диск, Кошелёк, Магазин и Приложения. На ПК эти разделы уже видны в боковой панели.",
-    en: "On a phone, More opens Disk, Wallet, Shop and Apps. On desktop, these sections are already in the sidebar.",
-    kk: "Телефонда «Тағы» арқылы Диск, Әмиян, Дүкен және Қолданбалар ашылады. Компьютерде бұл бөлімдер бүйір панельде тұр.",
+  tourProfileTitle: { ru: "Профиль", en: "Profile", kk: "Профиль" },
+  tourProfileBody: {
+    ru: "Всё, что про вас: кошелёк, магазин, ваш вион, настройки и поддержка.",
+    en: "Everything about you: the wallet, the shop, your vion, settings and support.",
+    kk: "Сізге қатыстының бәрі: әмиян, дүкен, вионыңыз, баптаулар және қолдау.",
   },
   tourSkip: { ru: "Пропустить", en: "Skip", kk: "Өткізу" },
   tourBack: { ru: "Назад", en: "Back", kk: "Артқа" },
@@ -131,12 +124,7 @@ const UI = {
     en: "This button opens earlier chats. A new chat starts next to the title.",
     kk: "Бұл батырма бұрынғы диалогтарды ашады. Жаңа чат атаудың жанында басталады.",
   },
-  tourCircleTitle: { ru: "Круг", en: "Circle", kk: "Шеңбер" },
-  tourCircleBody: {
-    ru: "«Круг» — это люди и разделы сервиса, не ответ ИИ. Дальше покажу, что внутри.",
-    en: "Circle is the people and the sections, not the AI reply. Next is what’s inside.",
-    kk: "«Шеңбер» — адамдар мен бөлімдер, ЖИ жауабы емес. Ішінде не бар, келесіде.",
-  },
+
   tourMessagesTitle: { ru: "Сообщения", en: "Messages", kk: "Хабарламалар" },
   tourMessagesBody: {
     ru: "Здесь переписываются с людьми, а не с ИИ. Откройте личный или групповой чат, а истории друзей ищите над списком диалогов.",
@@ -163,9 +151,9 @@ const UI = {
   },
   tourDiskTitle: { ru: "Хранилище", en: "Storage", kk: "Қойма" },
   tourDiskBody: {
-    ru: "Рисунки и голосовые из чата. На телефоне Диск, Кошелёк, Магазин и Приложения лежат в «Ещё».",
-    en: "Pictures and voice from chat. On a phone, Disk, Wallet, Shop and Apps sit under More.",
-    kk: "Чаттағы сурет пен дауыс. Телефонда Диск, Әмиян, Дүкен және Қолданбалар «Тағы» ішінде.",
+    ru: "Диск ИИ сам хранит файлы для ИИ и всё, что он сделал. Мегадиск — для ваших файлов.",
+    en: "The AI Disk keeps files for the AI and everything it made. The Megadisk is for your own files.",
+    kk: "ЖИ дискі ЖИ файлдарын және ол жасағанның бәрін сақтайды. Мегадиск — өз файлдарыңызға.",
   },
   tourBankTitle: { ru: "Кошелёк", en: "Wallet", kk: "Әмиян" },
   tourBankBody: {
@@ -175,15 +163,15 @@ const UI = {
   },
   tourShopTitle: { ru: "Магазин", en: "Shop", kk: "Дүкен" },
   tourShopBody: {
-    ru: "Подписка, место на диске и остальные персонажи. Четыре роли на главной уже бесплатные.",
-    en: "The plan, disk space and the other characters. Four roles on the home screen are already free.",
-    kk: "Жазылым, диск орны және қалған кейіпкерлер. Басты беттегі төрт рөл тегін.",
+    ru: "Подписка, место на диске, персонажи и еда для виона.",
+    en: "The plan, disk space, characters and food for the vion.",
+    kk: "Жазылым, диск орны, кейіпкерлер және вионға тағам.",
   },
   tourAppsTitle: { ru: "Приложения", en: "Apps", kk: "Қолданбалар" },
   tourAppsBody: {
-    ru: "Свежие программы для Windows, Linux и Android. На компьютере раздел в списке слева, на телефоне — в «Ещё».",
-    en: "Fresh apps for Windows, Linux and Android. On a computer it is in the list on the left, on a phone it is under More.",
-    kk: "Windows, Linux және Android үшін жаңа бағдарламалар. Компьютерде сол жақ тізімде, телефонда «Тағы» ішінде.",
+    ru: "Свежие программы для Windows, Linux и Android.",
+    en: "Fresh apps for Windows, Linux and Android.",
+    kk: "Windows, Linux және Android үшін жаңа бағдарламалар.",
   },
   emptyPersonal: {
     ru: "Вопросы под ваши интересы. Напишите внизу или выберите карточку. Сменить темы можно в настройках.",
@@ -191,9 +179,9 @@ const UI = {
     kk: "Сұрақтар қызығушылығыңызға сай. Төменге жазыңыз немесе карточканы таңдаңыз. Тақырыпты баптауда ауыстыруға болады.",
   },
   emptyPlain: {
-    ru: "Напишите внизу. Можно включить «Сеть», чтобы ИИ посмотрел открытые источники, или «Картинка», чтобы нарисовать ответ.",
-    en: "Write below. Turn on Web so the AI checks open sources, or Image to draw an answer.",
-    kk: "Төменге жазыңыз. «Желі» ашық дереккөзді қарайды, «Сурет» жауапты салады.",
+    ru: "Спросите, приложите фото или файл. ИИ сам решит, нужен ли поиск.",
+    en: "Ask, attach a photo or a file. The AI decides whether it needs to search.",
+    kk: "Сұраңыз, фото не файл тіркеңіз. ЖИ іздеу керек пе, өзі шешеді.",
   },
   gathering: { ru: "Собираю вопросы…", en: "Gathering questions…", kk: "Сұрақтар жиналуда…" },
   toChat: { ru: "К чату", en: "To chat", kk: "Чатқа" },

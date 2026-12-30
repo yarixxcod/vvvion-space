@@ -127,7 +127,7 @@ try {
   await page.reload();
   await thread.getByText("Класс:", { exact: true }).waitFor();
   const circle = page.locator("[data-circle]");
-  const rail = circle.locator('nav [aria-orientation="vertical"]');
+  const rail = circle.locator(".mm-rail");
   const back = circle.getByRole("button", { name: "К списку", exact: true });
   const mini = page.locator("[data-player-mini]");
   const composer = circle.locator("[data-circle-thread-composer]");
@@ -153,14 +153,14 @@ try {
   for (const width of [640, 768, 1023]) {
     await page.setViewportSize({ width, height: 800 });
     assert.ok(await back.isVisible(), "narrow thread provides a back button at " + width);
-    assert.ok(!await rail.isVisible(), "desktop rail stays hidden at " + width);
+    assert.equal(await rail.isVisible(), width >= 768, "the rail stands at the left edge from 768px, not " + width);
   }
   await page.setViewportSize({ width: 1024, height: 800 });
-  assert.ok(await rail.isVisible(), "three-pane layout starts at 1024px");
+  assert.ok(await rail.isVisible(), "the rail stays beside the list and the talk at 1024px");
   await assertDockClear("mini player clears composer on desktop");
   assert.ok(!await back.isVisible(), "thread relies on the visible room list at 1024px");
   assert.ok(await circle.evaluate(root => window.innerWidth - root.getBoundingClientRect().width < 24), "Circle fills the viewport apart from a possible scrollbar gutter");
-  await rail.locator('button[aria-controls="circle-panel"]').first().locator("span[aria-label^=Непрочитанных]").waitFor();
+  await rail.locator('[data-tour="place-chat"]').locator("span[aria-label^=Непрочитанных]").waitFor();
   await page.setViewportSize({ width: 820, height: 800 });
   await back.click();
   await circle.getByRole("button", { name: /Аудит B/ }).waitFor();

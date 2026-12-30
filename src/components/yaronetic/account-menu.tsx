@@ -12,7 +12,7 @@ import { openAccountPanel, type AccountPanel } from "@/lib/account-panel";
 import { pushBackLayer } from "@/lib/app-back";
 import { ServiceStatus } from "@/components/yaronetic/service-status";
 import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
-import { Heart, ChevronRight, Globe2, Headphones, SlidersHorizontal, Check, Copy, Eye, EyeOff, Info, LogOut, Send, UserRound, X, type LucideIcon } from "lucide-react";
+import { ChevronRight, Globe2, Headphones, SlidersHorizontal, Check, Copy, Eye, EyeOff, Info, LogOut, Send, UserRound, X, type LucideIcon } from "lucide-react";
 import { BackButton } from "@/components/yaronetic/back-button";
 import { toast } from "sonner";
 import { authClient, rememberBearer, signOut } from "@/lib/auth/client";
@@ -20,7 +20,7 @@ import { hasGateSessionMarker } from "@/lib/auth/gate-session-marker";
 import { useCurrentUser } from "@/lib/auth/use-current-user";
 import { clearAvatar, saveAvatar } from "@/lib/social/profile";
 import { editable, editPhoto } from "@/lib/photo/edit";
-import { openPet } from "@/lib/pet/open";
+
 import { PersonFace, refreshFaceMarks } from "@/components/yaronetic/person-face";
 import { PageLoader } from "@/components/yaronetic/page-loader";
 import { MailAccount } from "@/components/yaronetic/mail-account";
@@ -89,19 +89,6 @@ async function fileToJpeg(file: File): Promise<string> {
   return btoa(text);
 }
 
-export function UserButton({ compact = false, onTheme, theme }: { compact?: boolean; onTheme?: () => void; theme?: "dark" | "light" } = {}) {
-  const user = useCurrentUser();
-  const lang = useLang();
-  const tx = useTx();
-  const release = useReleaseFlag();
-  if (!user) return null;
-  const label = user.displayName || user.primaryEmail || ui(lang, "menuProfile");
-  return <button type="button" aria-label={ui(lang, "menuProfile")} aria-haspopup="dialog" className={compact ? "press relative grid size-11 place-items-center rounded-full border border-line bg-elev" : "press relative flex min-h-11 min-w-0 items-center gap-2 rounded-2xl border border-line bg-elev py-1 pr-3 pl-1"} onClick={() => openPersonCard(user.id)}>
-    <PersonFace name={label} image={user.profileImageUrl} size={36} userId={user.id} pressable={false} />
-    {compact ? null : <span className="truncate text-sm">{label}</span>}
-    {release ? <span className="absolute -right-0.5 -top-0.5 size-2 rounded-full bg-accent" aria-label={tx({ ru: "Есть обновление", en: "Update available", kk: "Жаңарту бар" })} /> : null}
-  </button>;
-}
 
 /** One host prevents duplicate panels when avatar buttons exist in several layouts. */
 export function AccountPanelHost() {
@@ -151,7 +138,7 @@ export function AccountPanelHost() {
     else if (name === "support") { openAccountPanel("settings"); setSupport(true); }
   }, [user, setLang]));
   function go(next: AccountPanel) { setPrevious(view); setView(next); }
-  function back() { if (previous) { setView(previous); setPrevious(null); } else { setView(null); if (user) openPersonCard(user.id); } }
+  function back() { setView(previous); setPrevious(null); }
   useEffect(() => { if (!view) return; return pushBackLayer(back); }, [view, previous, user?.id]);
   useEffect(() => { if (!view || !support) return; return pushBackLayer(() => setSupport(false)); }, [view, support]);
   if (!view || (view === "profile" && !user)) return null;
@@ -243,9 +230,7 @@ function AccountSettings({ label, image, userId, appearance, signingOut, showSig
             <div className="border-t border-line"><SettingsTile icon={UserRound} onClick={onProfile}>
               {tx({ ru: "Редактировать профиль и аккаунт", en: "Edit profile and account", kk: "Профиль мен аккаунтты өңдеу" })}
             </SettingsTile></div>
-            <div className="border-t border-line"><SettingsTile icon={Heart} onClick={() => { onClose(); openPet(); }}>
-              {tx({ ru: "Мой вион", en: "My vion", kk: "Менің вионым" })}
-            </SettingsTile></div>
+
           </section> : null}
           <section className="vv-account-settings-group overflow-hidden">
             <SettingsTile icon={Info} onClick={onAbout} trailing={showUpdate ? <span className="rounded-full bg-accent/15 px-2 py-1 text-xs text-accent">{tx({ ru: "Новое", en: "New", kk: "Жаңа" })}</span> : undefined}>

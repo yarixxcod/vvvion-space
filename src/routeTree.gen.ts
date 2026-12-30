@@ -18,11 +18,11 @@ import { Route as ForgeRouteImport } from './routes/forge'
 import { Route as LegalRouteImport } from './routes/legal'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as OutRouteImport } from './routes/out'
-import { Route as StudioRouteImport } from './routes/studio'
 import { Route as ProjectsRouteImport } from './routes/projects'
+import { Route as StudioRouteImport } from './routes/studio'
 import { Route as UpdatesRouteImport } from './routes/updates'
-import { Route as ApiAgentTaskRouteImport } from './routes/api/agent-task'
 import { Route as AiTopicRouteImport } from './routes/ai/$topic'
+import { Route as ApiAgentTaskRouteImport } from './routes/api/agent-task'
 import { Route as ApiAiBenchRouteImport } from './routes/api/ai-bench'
 import { Route as ApiAppReleaseRouteImport } from './routes/api/app-release'
 import { Route as ApiBooksRouteImport } from './routes/api/books'
@@ -55,11 +55,12 @@ import { Route as MessagesIdRouteImport } from './routes/messages/$id'
 import { Route as PTokenRouteImport } from './routes/p/$token'
 import { Route as RCodeRouteImport } from './routes/r/$code'
 import { Route as STokenRouteImport } from './routes/s/$token'
-import { Route as WTokenRouteImport } from './routes/w/$token'
 import { Route as StoryIdRouteImport } from './routes/story/$id'
 import { Route as V1MessagesRouteImport } from './routes/v1/messages'
 import { Route as V1ModelsRouteImport } from './routes/v1/models'
 import { Route as V1ResponsesRouteImport } from './routes/v1/responses'
+import { Route as V1VideosRouteImport } from './routes/v1/videos'
+import { Route as WTokenRouteImport } from './routes/w/$token'
 import { Route as ApiAppConnectPlanRouteImport } from './routes/api/app/connect-plan'
 import { Route as ApiAppWidgetsRouteImport } from './routes/api/app/widgets'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
@@ -80,91 +81,64 @@ import { Route as ApiCronCryptopayReconcileRouteImport } from './routes/api/cron
 import { Route as ApiDiskIdRouteImport } from './routes/api/disk/$id'
 import { Route as ApiMegaIdRouteImport } from './routes/api/mega/$id'
 import { Route as ApiMegaJoinRouteImport } from './routes/api/mega/join'
-import { Route as ApiPostFileIdRouteImport } from './routes/api/post-file/$id'
-import { Route as ApiPodcastIdRouteImport } from './routes/api/podcast/$id'
-import { Route as ApiStickerIdRouteImport } from './routes/api/sticker/$id'
-import { Route as V1AudioVoicesRouteImport } from './routes/v1/audio/voices'
-import { Route as V1AudioSpeechRouteImport } from './routes/v1/audio/speech'
-import { Route as V1VideosSplatRouteImport } from './routes/v1/videos/$'
-import { Route as V1VideosRouteImport } from './routes/v1/videos'
-import { Route as ApiMobileV1VoiceRouteImport } from './routes/api/mobile/v1/voice'
-import { Route as ApiMobileV1StudioFileRouteImport } from './routes/api/mobile/v1/studio/file'
-import { Route as ApiMobileV1StudioRouteImport } from './routes/api/mobile/v1/studio'
-import { Route as ApiMobileV1ConnectUsageRouteImport } from './routes/api/mobile/v1/connect/usage'
-import { Route as ApiMobileV1ConnectDeskRouteImport } from './routes/api/mobile/v1/connect/desk'
-import { Route as ApiMobileV1SearchRouteImport } from './routes/api/mobile/v1/search'
-import { Route as ApiMobileV1ProjectsRouteImport } from './routes/api/mobile/v1/projects'
-import { Route as ApiMobileV1StorageUploadRouteImport } from './routes/api/mobile/v1/storage/upload'
-import { Route as ApiMobileV1StorageRouteImport } from './routes/api/mobile/v1/storage'
-import { Route as ApiMusicCoverRouteImport } from './routes/api/music/cover'
-import { Route as ApiMusicArtistRouteImport } from './routes/api/music/artist'
 import { Route as ApiMusicIdRouteImport } from './routes/api/music/$id'
+import { Route as ApiMusicArtistRouteImport } from './routes/api/music/artist'
+import { Route as ApiMusicCoverRouteImport } from './routes/api/music/cover'
+import { Route as ApiPodcastIdRouteImport } from './routes/api/podcast/$id'
+import { Route as ApiPostFileIdRouteImport } from './routes/api/post-file/$id'
 import { Route as ApiPushCronRouteImport } from './routes/api/push/cron'
 import { Route as ApiPushRegisterRouteImport } from './routes/api/push/register'
 import { Route as ApiPushSeenRouteImport } from './routes/api/push/seen'
 import { Route as ApiPushSettingsRouteImport } from './routes/api/push/settings'
-import { Route as ApiStudioIdRouteImport } from './routes/api/studio/$id'
 import { Route as ApiPushUnregisterRouteImport } from './routes/api/push/unregister'
 import { Route as ApiShopCatalogRouteImport } from './routes/api/shop/catalog'
 import { Route as ApiShopPurchaseRouteImport } from './routes/api/shop/purchase'
+import { Route as ApiStickerIdRouteImport } from './routes/api/sticker/$id'
+import { Route as ApiStudioIdRouteImport } from './routes/api/studio/$id'
 import { Route as ApiVpnTokenRouteImport } from './routes/api/vpn/$token'
 import { Route as ApiVubliPackagesRouteImport } from './routes/api/vubli/packages'
 import { Route as ApiVubliQuoteRouteImport } from './routes/api/vubli/quote'
 import { Route as ApiVubliTopupRouteImport } from './routes/api/vubli/topup'
 import { Route as ApiVubliTopupsRouteImport } from './routes/api/vubli/topups'
+import { Route as V1AudioSpeechRouteImport } from './routes/v1/audio/speech'
+import { Route as V1AudioVoicesRouteImport } from './routes/v1/audio/voices'
 import { Route as V1ChatCompletionsRouteImport } from './routes/v1/chat/completions'
 import { Route as V1ImagesGenerationsRouteImport } from './routes/v1/images/generations'
 import { Route as V1MessagesCount_tokensRouteImport } from './routes/v1/messages/count_tokens'
 import { Route as V1ResponsesIdRouteImport } from './routes/v1/responses/$id'
+import { Route as V1VideosSplatRouteImport } from './routes/v1/videos/$'
 import { Route as ApiBooksSharedTokenRouteImport } from './routes/api/books/shared/$token'
 import { Route as ApiCalendarEventsIdRouteImport } from './routes/api/calendar/events/$id'
 import { Route as ApiCircleStoriesIdRouteImport } from './routes/api/circle/stories/$id'
 import { Route as ApiDTokenIdRouteImport } from './routes/api/d/$token/$id'
-import { Route as ApiMobileV1BankRouteImport } from './routes/api/mobile/v1/bank'
 import { Route as ApiMobileV1AccountRouteImport } from './routes/api/mobile/v1/account'
-import { Route as ApiMobileV1LoginRouteImport } from './routes/api/mobile/v1/login'
+import { Route as ApiMobileV1ApikeysRouteImport } from './routes/api/mobile/v1/apikeys'
+import { Route as ApiMobileV1ArticleRouteImport } from './routes/api/mobile/v1/article'
 import { Route as ApiMobileV1AvatarRouteImport } from './routes/api/mobile/v1/avatar'
+import { Route as ApiMobileV1BankRouteImport } from './routes/api/mobile/v1/bank'
 import { Route as ApiMobileV1CallsRouteImport } from './routes/api/mobile/v1/calls'
-import { Route as ApiMobileV1SupportRouteImport } from './routes/api/mobile/v1/support'
-import { Route as ApiMobileV1NoticesRouteImport } from './routes/api/mobile/v1/notices'
-import { Route as ApiMobileV1MusicRouteImport } from './routes/api/mobile/v1/music'
 import { Route as ApiMobileV1ChatRouteImport } from './routes/api/mobile/v1/chat'
 import { Route as ApiMobileV1ConfigRouteImport } from './routes/api/mobile/v1/config'
 import { Route as ApiMobileV1DiskRouteImport } from './routes/api/mobile/v1/disk'
 import { Route as ApiMobileV1FeedRouteRouteImport } from './routes/api/mobile/v1/feed/route'
 import { Route as ApiMobileV1GrabRouteImport } from './routes/api/mobile/v1/grab'
-import { Route as ApiMobileV1ArticleRouteImport } from './routes/api/mobile/v1/article'
-import { Route as ApiMobileV1ApikeysRouteImport } from './routes/api/mobile/v1/apikeys'
 import { Route as ApiMobileV1LeisureRouteImport } from './routes/api/mobile/v1/leisure'
-import { Route as ApiMobileV1PetRouteImport } from './routes/api/mobile/v1/pet'
+import { Route as ApiMobileV1LoginRouteImport } from './routes/api/mobile/v1/login'
 import { Route as ApiMobileV1MeRouteImport } from './routes/api/mobile/v1/me'
 import { Route as ApiMobileV1ModelsRouteImport } from './routes/api/mobile/v1/models'
+import { Route as ApiMobileV1MusicRouteImport } from './routes/api/mobile/v1/music'
+import { Route as ApiMobileV1NoticesRouteImport } from './routes/api/mobile/v1/notices'
+import { Route as ApiMobileV1PetRouteImport } from './routes/api/mobile/v1/pet'
+import { Route as ApiMobileV1ProjectsRouteImport } from './routes/api/mobile/v1/projects'
 import { Route as ApiMobileV1ReplyRouteImport } from './routes/api/mobile/v1/reply'
-import { Route as ApiMobileV1CircleStoryRouteImport } from './routes/api/mobile/v1/circle/story'
-import { Route as ApiMobileV1CircleWallRouteImport } from './routes/api/mobile/v1/circle/wall'
-import { Route as ApiMobileV1CircleStoriesRouteImport } from './routes/api/mobile/v1/circle/stories'
-import { Route as ApiMobileV1AiOptionsRouteImport } from './routes/api/mobile/v1/ai/options'
-import { Route as ApiMobileV1AiSettingsRouteImport } from './routes/api/mobile/v1/ai/settings'
-import { Route as ApiMobileV1AiTaskRouteImport } from './routes/api/mobile/v1/ai/task'
-import { Route as ApiMobileV1CircleStickerRouteImport } from './routes/api/mobile/v1/circle/sticker'
-import { Route as ApiMobileV1CircleStickersRouteImport } from './routes/api/mobile/v1/circle/stickers'
-import { Route as ApiMobileV1CircleRoomsRouteImport } from './routes/api/mobile/v1/circle/rooms'
-import { Route as ApiMobileV1CircleRoomRouteImport } from './routes/api/mobile/v1/circle/room'
-import { Route as ApiMobileV1CircleFindRouteImport } from './routes/api/mobile/v1/circle/find'
-import { Route as ApiMobileV1CircleShelfRouteImport } from './routes/api/mobile/v1/circle/shelf'
-import { Route as ApiMobileV1CirclePeekRouteImport } from './routes/api/mobile/v1/circle/peek'
-import { Route as ApiMobileV1CircleLinkRouteImport } from './routes/api/mobile/v1/circle/link'
-import { Route as ApiMobileV1CircleStreamRouteImport } from './routes/api/mobile/v1/circle/stream'
-import { Route as ApiMobileV1CircleFileRouteImport } from './routes/api/mobile/v1/circle/file'
-import { Route as ApiMobileV1CircleActRouteImport } from './routes/api/mobile/v1/circle/act'
-import { Route as ApiMobileV1CircleAskRouteImport } from './routes/api/mobile/v1/circle/ask'
-import { Route as ApiMobileV1CircleUploadRouteImport } from './routes/api/mobile/v1/circle/upload'
-import { Route as ApiMobileV1AiChatsRouteImport } from './routes/api/mobile/v1/ai/chats'
-import { Route as ApiMobileV1AiChatRouteImport } from './routes/api/mobile/v1/ai/chat'
-import { Route as ApiMobileV1AiActRouteImport } from './routes/api/mobile/v1/ai/act'
+import { Route as ApiMobileV1SearchRouteImport } from './routes/api/mobile/v1/search'
 import { Route as ApiMobileV1ServicesRouteImport } from './routes/api/mobile/v1/services'
 import { Route as ApiMobileV1ShopRouteImport } from './routes/api/mobile/v1/shop'
+import { Route as ApiMobileV1StorageRouteImport } from './routes/api/mobile/v1/storage'
+import { Route as ApiMobileV1StudioRouteImport } from './routes/api/mobile/v1/studio'
+import { Route as ApiMobileV1SupportRouteImport } from './routes/api/mobile/v1/support'
 import { Route as ApiMobileV1SyncRouteImport } from './routes/api/mobile/v1/sync'
+import { Route as ApiMobileV1VoiceRouteImport } from './routes/api/mobile/v1/voice'
 import { Route as ApiPostShareTokenIdRouteImport } from './routes/api/post-share/$token/$id'
 import { Route as ApiVpnTokenAccountRouteImport } from './routes/api/vpn/$token.account'
 import { Route as ApiVubliTopupIdRouteImport } from './routes/api/vubli/topup/$id'
@@ -174,11 +148,37 @@ import { Route as ApiCircleStoriesIdShareRouteImport } from './routes/api/circle
 import { Route as ApiCircleStoriesIdStatusRouteImport } from './routes/api/circle/stories/$id/status'
 import { Route as ApiCircleStoriesIdViewRouteImport } from './routes/api/circle/stories/$id/view'
 import { Route as ApiCircleStoriesIdViewsRouteImport } from './routes/api/circle/stories/$id/views'
+import { Route as ApiMobileV1AiActRouteImport } from './routes/api/mobile/v1/ai/act'
+import { Route as ApiMobileV1AiChatRouteImport } from './routes/api/mobile/v1/ai/chat'
+import { Route as ApiMobileV1AiChatsRouteImport } from './routes/api/mobile/v1/ai/chats'
+import { Route as ApiMobileV1AiOptionsRouteImport } from './routes/api/mobile/v1/ai/options'
+import { Route as ApiMobileV1AiSettingsRouteImport } from './routes/api/mobile/v1/ai/settings'
+import { Route as ApiMobileV1AiTaskRouteImport } from './routes/api/mobile/v1/ai/task'
 import { Route as ApiMobileV1AppsWidgetsRouteImport } from './routes/api/mobile/v1/apps/widgets'
 import { Route as ApiMobileV1ChatStopRouteImport } from './routes/api/mobile/v1/chat/stop'
+import { Route as ApiMobileV1CircleActRouteImport } from './routes/api/mobile/v1/circle/act'
+import { Route as ApiMobileV1CircleAskRouteImport } from './routes/api/mobile/v1/circle/ask'
+import { Route as ApiMobileV1CircleFileRouteImport } from './routes/api/mobile/v1/circle/file'
+import { Route as ApiMobileV1CircleFindRouteImport } from './routes/api/mobile/v1/circle/find'
+import { Route as ApiMobileV1CircleLinkRouteImport } from './routes/api/mobile/v1/circle/link'
+import { Route as ApiMobileV1CirclePeekRouteImport } from './routes/api/mobile/v1/circle/peek'
+import { Route as ApiMobileV1CircleRoomRouteImport } from './routes/api/mobile/v1/circle/room'
+import { Route as ApiMobileV1CircleRoomsRouteImport } from './routes/api/mobile/v1/circle/rooms'
+import { Route as ApiMobileV1CircleShelfRouteImport } from './routes/api/mobile/v1/circle/shelf'
+import { Route as ApiMobileV1CircleStickerRouteImport } from './routes/api/mobile/v1/circle/sticker'
+import { Route as ApiMobileV1CircleStickersRouteImport } from './routes/api/mobile/v1/circle/stickers'
+import { Route as ApiMobileV1CircleStoriesRouteImport } from './routes/api/mobile/v1/circle/stories'
+import { Route as ApiMobileV1CircleStoryRouteImport } from './routes/api/mobile/v1/circle/story'
+import { Route as ApiMobileV1CircleStreamRouteImport } from './routes/api/mobile/v1/circle/stream'
+import { Route as ApiMobileV1CircleUploadRouteImport } from './routes/api/mobile/v1/circle/upload'
+import { Route as ApiMobileV1CircleWallRouteImport } from './routes/api/mobile/v1/circle/wall'
 import { Route as ApiMobileV1ConnectConfigRouteImport } from './routes/api/mobile/v1/connect/config'
+import { Route as ApiMobileV1ConnectDeskRouteImport } from './routes/api/mobile/v1/connect/desk'
 import { Route as ApiMobileV1ConnectStatusRouteImport } from './routes/api/mobile/v1/connect/status'
+import { Route as ApiMobileV1ConnectUsageRouteImport } from './routes/api/mobile/v1/connect/usage'
 import { Route as ApiMobileV1PlayBooksRouteRouteImport } from './routes/api/mobile/v1/play/books/route'
+import { Route as ApiMobileV1StorageUploadRouteImport } from './routes/api/mobile/v1/storage/upload'
+import { Route as ApiMobileV1StudioFileRouteImport } from './routes/api/mobile/v1/studio/file'
 import { Route as ApiVubliTopupIdCancelRouteImport } from './routes/api/vubli/topup/$id/cancel'
 import { Route as ApiMobileV1FeedIdCommentsRouteImport } from './routes/api/mobile/v1/feed/$id/comments'
 import { Route as ApiMobileV1FeedIdLikeRouteImport } from './routes/api/mobile/v1/feed/$id/like'
@@ -230,14 +230,14 @@ const OutRoute = OutRouteImport.update({
   path: '/out',
   getParentRoute: () => rootRouteImport,
 } as any)
-const StudioRoute = StudioRouteImport.update({
-  id: '/studio',
-  path: '/studio',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const ProjectsRoute = ProjectsRouteImport.update({
   id: '/projects',
   path: '/projects',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const StudioRoute = StudioRouteImport.update({
+  id: '/studio',
+  path: '/studio',
   getParentRoute: () => rootRouteImport,
 } as any)
 const UpdatesRoute = UpdatesRouteImport.update({
@@ -245,14 +245,14 @@ const UpdatesRoute = UpdatesRouteImport.update({
   path: '/updates',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiAgentTaskRoute = ApiAgentTaskRouteImport.update({
-  id: '/api/agent-task',
-  path: '/api/agent-task',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const AiTopicRoute = AiTopicRouteImport.update({
   id: '/ai/$topic',
   path: '/ai/$topic',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAgentTaskRoute = ApiAgentTaskRouteImport.update({
+  id: '/api/agent-task',
+  path: '/api/agent-task',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiAiBenchRoute = ApiAiBenchRouteImport.update({
@@ -415,11 +415,6 @@ const STokenRoute = STokenRouteImport.update({
   path: '/s/$token',
   getParentRoute: () => rootRouteImport,
 } as any)
-const WTokenRoute = WTokenRouteImport.update({
-  id: '/w/$token',
-  path: '/w/$token',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const StoryIdRoute = StoryIdRouteImport.update({
   id: '/story/$id',
   path: '/story/$id',
@@ -438,6 +433,16 @@ const V1ModelsRoute = V1ModelsRouteImport.update({
 const V1ResponsesRoute = V1ResponsesRouteImport.update({
   id: '/v1/responses',
   path: '/v1/responses',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const V1VideosRoute = V1VideosRouteImport.update({
+  id: '/v1/videos',
+  path: '/v1/videos',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const WTokenRoute = WTokenRouteImport.update({
+  id: '/w/$token',
+  path: '/w/$token',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiAppConnectPlanRoute = ApiAppConnectPlanRouteImport.update({
@@ -541,89 +546,9 @@ const ApiMegaJoinRoute = ApiMegaJoinRouteImport.update({
   path: '/join',
   getParentRoute: () => ApiMegaRoute,
 } as any)
-const ApiPostFileIdRoute = ApiPostFileIdRouteImport.update({
-  id: '/api/post-file/$id',
-  path: '/api/post-file/$id',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiPodcastIdRoute = ApiPodcastIdRouteImport.update({
-  id: '/api/podcast/$id',
-  path: '/api/podcast/$id',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiStickerIdRoute = ApiStickerIdRouteImport.update({
-  id: '/api/sticker/$id',
-  path: '/api/sticker/$id',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const V1AudioVoicesRoute = V1AudioVoicesRouteImport.update({
-  id: '/v1/audio/voices',
-  path: '/v1/audio/voices',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const V1AudioSpeechRoute = V1AudioSpeechRouteImport.update({
-  id: '/v1/audio/speech',
-  path: '/v1/audio/speech',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const V1VideosSplatRoute = V1VideosSplatRouteImport.update({
-  id: '/v1/videos/$',
-  path: '/v1/videos/$',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const V1VideosRoute = V1VideosRouteImport.update({
-  id: '/v1/videos',
-  path: '/v1/videos',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiMobileV1VoiceRoute = ApiMobileV1VoiceRouteImport.update({
-  id: '/api/mobile/v1/voice',
-  path: '/api/mobile/v1/voice',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiMobileV1StudioFileRoute = ApiMobileV1StudioFileRouteImport.update({
-  id: '/api/mobile/v1/studio/file',
-  path: '/api/mobile/v1/studio/file',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiMobileV1StudioRoute = ApiMobileV1StudioRouteImport.update({
-  id: '/api/mobile/v1/studio',
-  path: '/api/mobile/v1/studio',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiMobileV1ConnectUsageRoute = ApiMobileV1ConnectUsageRouteImport.update({
-  id: '/api/mobile/v1/connect/usage',
-  path: '/api/mobile/v1/connect/usage',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiMobileV1ConnectDeskRoute = ApiMobileV1ConnectDeskRouteImport.update({
-  id: '/api/mobile/v1/connect/desk',
-  path: '/api/mobile/v1/connect/desk',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiMobileV1SearchRoute = ApiMobileV1SearchRouteImport.update({
-  id: '/api/mobile/v1/search',
-  path: '/api/mobile/v1/search',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiMobileV1ProjectsRoute = ApiMobileV1ProjectsRouteImport.update({
-  id: '/api/mobile/v1/projects',
-  path: '/api/mobile/v1/projects',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiMobileV1StorageUploadRoute = ApiMobileV1StorageUploadRouteImport.update({
-  id: '/api/mobile/v1/storage/upload',
-  path: '/api/mobile/v1/storage/upload',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiMobileV1StorageRoute = ApiMobileV1StorageRouteImport.update({
-  id: '/api/mobile/v1/storage',
-  path: '/api/mobile/v1/storage',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiMusicCoverRoute = ApiMusicCoverRouteImport.update({
-  id: '/api/music/cover',
-  path: '/api/music/cover',
+const ApiMusicIdRoute = ApiMusicIdRouteImport.update({
+  id: '/api/music/$id',
+  path: '/api/music/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiMusicArtistRoute = ApiMusicArtistRouteImport.update({
@@ -631,9 +556,19 @@ const ApiMusicArtistRoute = ApiMusicArtistRouteImport.update({
   path: '/api/music/artist',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiMusicIdRoute = ApiMusicIdRouteImport.update({
-  id: '/api/music/$id',
-  path: '/api/music/$id',
+const ApiMusicCoverRoute = ApiMusicCoverRouteImport.update({
+  id: '/api/music/cover',
+  path: '/api/music/cover',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPodcastIdRoute = ApiPodcastIdRouteImport.update({
+  id: '/api/podcast/$id',
+  path: '/api/podcast/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPostFileIdRoute = ApiPostFileIdRouteImport.update({
+  id: '/api/post-file/$id',
+  path: '/api/post-file/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiPushCronRoute = ApiPushCronRouteImport.update({
@@ -656,11 +591,6 @@ const ApiPushSettingsRoute = ApiPushSettingsRouteImport.update({
   path: '/api/push/settings',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiStudioIdRoute = ApiStudioIdRouteImport.update({
-  id: '/api/studio/$id',
-  path: '/api/studio/$id',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const ApiPushUnregisterRoute = ApiPushUnregisterRouteImport.update({
   id: '/api/push/unregister',
   path: '/api/push/unregister',
@@ -674,6 +604,16 @@ const ApiShopCatalogRoute = ApiShopCatalogRouteImport.update({
 const ApiShopPurchaseRoute = ApiShopPurchaseRouteImport.update({
   id: '/api/shop/purchase',
   path: '/api/shop/purchase',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiStickerIdRoute = ApiStickerIdRouteImport.update({
+  id: '/api/sticker/$id',
+  path: '/api/sticker/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiStudioIdRoute = ApiStudioIdRouteImport.update({
+  id: '/api/studio/$id',
+  path: '/api/studio/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiVpnTokenRoute = ApiVpnTokenRouteImport.update({
@@ -701,6 +641,16 @@ const ApiVubliTopupsRoute = ApiVubliTopupsRouteImport.update({
   path: '/api/vubli/topups',
   getParentRoute: () => rootRouteImport,
 } as any)
+const V1AudioSpeechRoute = V1AudioSpeechRouteImport.update({
+  id: '/v1/audio/speech',
+  path: '/v1/audio/speech',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const V1AudioVoicesRoute = V1AudioVoicesRouteImport.update({
+  id: '/v1/audio/voices',
+  path: '/v1/audio/voices',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const V1ChatCompletionsRoute = V1ChatCompletionsRouteImport.update({
   id: '/v1/chat/completions',
   path: '/v1/chat/completions',
@@ -720,6 +670,11 @@ const V1ResponsesIdRoute = V1ResponsesIdRouteImport.update({
   id: '/$id',
   path: '/$id',
   getParentRoute: () => V1ResponsesRoute,
+} as any)
+const V1VideosSplatRoute = V1VideosSplatRouteImport.update({
+  id: '/$',
+  path: '/$',
+  getParentRoute: () => V1VideosRoute,
 } as any)
 const ApiBooksSharedTokenRoute = ApiBooksSharedTokenRouteImport.update({
   id: '/shared/$token',
@@ -741,19 +696,19 @@ const ApiDTokenIdRoute = ApiDTokenIdRouteImport.update({
   path: '/api/d/$token/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiMobileV1BankRoute = ApiMobileV1BankRouteImport.update({
-  id: '/api/mobile/v1/bank',
-  path: '/api/mobile/v1/bank',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const ApiMobileV1AccountRoute = ApiMobileV1AccountRouteImport.update({
   id: '/api/mobile/v1/account',
   path: '/api/mobile/v1/account',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiMobileV1LoginRoute = ApiMobileV1LoginRouteImport.update({
-  id: '/api/mobile/v1/login',
-  path: '/api/mobile/v1/login',
+const ApiMobileV1ApikeysRoute = ApiMobileV1ApikeysRouteImport.update({
+  id: '/api/mobile/v1/apikeys',
+  path: '/api/mobile/v1/apikeys',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMobileV1ArticleRoute = ApiMobileV1ArticleRouteImport.update({
+  id: '/api/mobile/v1/article',
+  path: '/api/mobile/v1/article',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiMobileV1AvatarRoute = ApiMobileV1AvatarRouteImport.update({
@@ -761,24 +716,14 @@ const ApiMobileV1AvatarRoute = ApiMobileV1AvatarRouteImport.update({
   path: '/api/mobile/v1/avatar',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiMobileV1BankRoute = ApiMobileV1BankRouteImport.update({
+  id: '/api/mobile/v1/bank',
+  path: '/api/mobile/v1/bank',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiMobileV1CallsRoute = ApiMobileV1CallsRouteImport.update({
   id: '/api/mobile/v1/calls',
   path: '/api/mobile/v1/calls',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiMobileV1SupportRoute = ApiMobileV1SupportRouteImport.update({
-  id: '/api/mobile/v1/support',
-  path: '/api/mobile/v1/support',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiMobileV1NoticesRoute = ApiMobileV1NoticesRouteImport.update({
-  id: '/api/mobile/v1/notices',
-  path: '/api/mobile/v1/notices',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiMobileV1MusicRoute = ApiMobileV1MusicRouteImport.update({
-  id: '/api/mobile/v1/music',
-  path: '/api/mobile/v1/music',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiMobileV1ChatRoute = ApiMobileV1ChatRouteImport.update({
@@ -806,24 +751,14 @@ const ApiMobileV1GrabRoute = ApiMobileV1GrabRouteImport.update({
   path: '/api/mobile/v1/grab',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiMobileV1ArticleRoute = ApiMobileV1ArticleRouteImport.update({
-  id: '/api/mobile/v1/article',
-  path: '/api/mobile/v1/article',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiMobileV1ApikeysRoute = ApiMobileV1ApikeysRouteImport.update({
-  id: '/api/mobile/v1/apikeys',
-  path: '/api/mobile/v1/apikeys',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const ApiMobileV1LeisureRoute = ApiMobileV1LeisureRouteImport.update({
   id: '/api/mobile/v1/leisure',
   path: '/api/mobile/v1/leisure',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiMobileV1PetRoute = ApiMobileV1PetRouteImport.update({
-  id: '/api/mobile/v1/pet',
-  path: '/api/mobile/v1/pet',
+const ApiMobileV1LoginRoute = ApiMobileV1LoginRouteImport.update({
+  id: '/api/mobile/v1/login',
+  path: '/api/mobile/v1/login',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiMobileV1MeRoute = ApiMobileV1MeRouteImport.update({
@@ -836,119 +771,34 @@ const ApiMobileV1ModelsRoute = ApiMobileV1ModelsRouteImport.update({
   path: '/api/mobile/v1/models',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiMobileV1MusicRoute = ApiMobileV1MusicRouteImport.update({
+  id: '/api/mobile/v1/music',
+  path: '/api/mobile/v1/music',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMobileV1NoticesRoute = ApiMobileV1NoticesRouteImport.update({
+  id: '/api/mobile/v1/notices',
+  path: '/api/mobile/v1/notices',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMobileV1PetRoute = ApiMobileV1PetRouteImport.update({
+  id: '/api/mobile/v1/pet',
+  path: '/api/mobile/v1/pet',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMobileV1ProjectsRoute = ApiMobileV1ProjectsRouteImport.update({
+  id: '/api/mobile/v1/projects',
+  path: '/api/mobile/v1/projects',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiMobileV1ReplyRoute = ApiMobileV1ReplyRouteImport.update({
   id: '/api/mobile/v1/reply',
   path: '/api/mobile/v1/reply',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ApiMobileV1CircleStoryRoute = ApiMobileV1CircleStoryRouteImport.update({
-  id: '/api/mobile/v1/circle/story',
-  path: '/api/mobile/v1/circle/story',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiMobileV1CircleWallRoute = ApiMobileV1CircleWallRouteImport.update({
-  id: '/api/mobile/v1/circle/wall',
-  path: '/api/mobile/v1/circle/wall',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiMobileV1CircleStoriesRoute = ApiMobileV1CircleStoriesRouteImport.update({
-  id: '/api/mobile/v1/circle/stories',
-  path: '/api/mobile/v1/circle/stories',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiMobileV1AiOptionsRoute = ApiMobileV1AiOptionsRouteImport.update({
-  id: '/api/mobile/v1/ai/options',
-  path: '/api/mobile/v1/ai/options',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiMobileV1AiSettingsRoute = ApiMobileV1AiSettingsRouteImport.update({
-  id: '/api/mobile/v1/ai/settings',
-  path: '/api/mobile/v1/ai/settings',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiMobileV1AiTaskRoute = ApiMobileV1AiTaskRouteImport.update({
-  id: '/api/mobile/v1/ai/task',
-  path: '/api/mobile/v1/ai/task',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiMobileV1CircleStickerRoute = ApiMobileV1CircleStickerRouteImport.update({
-  id: '/api/mobile/v1/circle/sticker',
-  path: '/api/mobile/v1/circle/sticker',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiMobileV1CircleStickersRoute = ApiMobileV1CircleStickersRouteImport.update({
-  id: '/api/mobile/v1/circle/stickers',
-  path: '/api/mobile/v1/circle/stickers',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiMobileV1CircleRoomsRoute = ApiMobileV1CircleRoomsRouteImport.update({
-  id: '/api/mobile/v1/circle/rooms',
-  path: '/api/mobile/v1/circle/rooms',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiMobileV1CircleRoomRoute = ApiMobileV1CircleRoomRouteImport.update({
-  id: '/api/mobile/v1/circle/room',
-  path: '/api/mobile/v1/circle/room',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiMobileV1CircleFindRoute = ApiMobileV1CircleFindRouteImport.update({
-  id: '/api/mobile/v1/circle/find',
-  path: '/api/mobile/v1/circle/find',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiMobileV1CircleShelfRoute = ApiMobileV1CircleShelfRouteImport.update({
-  id: '/api/mobile/v1/circle/shelf',
-  path: '/api/mobile/v1/circle/shelf',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiMobileV1CirclePeekRoute = ApiMobileV1CirclePeekRouteImport.update({
-  id: '/api/mobile/v1/circle/peek',
-  path: '/api/mobile/v1/circle/peek',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiMobileV1CircleLinkRoute = ApiMobileV1CircleLinkRouteImport.update({
-  id: '/api/mobile/v1/circle/link',
-  path: '/api/mobile/v1/circle/link',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiMobileV1CircleStreamRoute = ApiMobileV1CircleStreamRouteImport.update({
-  id: '/api/mobile/v1/circle/stream',
-  path: '/api/mobile/v1/circle/stream',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiMobileV1CircleFileRoute = ApiMobileV1CircleFileRouteImport.update({
-  id: '/api/mobile/v1/circle/file',
-  path: '/api/mobile/v1/circle/file',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiMobileV1CircleActRoute = ApiMobileV1CircleActRouteImport.update({
-  id: '/api/mobile/v1/circle/act',
-  path: '/api/mobile/v1/circle/act',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiMobileV1CircleAskRoute = ApiMobileV1CircleAskRouteImport.update({
-  id: '/api/mobile/v1/circle/ask',
-  path: '/api/mobile/v1/circle/ask',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiMobileV1CircleUploadRoute = ApiMobileV1CircleUploadRouteImport.update({
-  id: '/api/mobile/v1/circle/upload',
-  path: '/api/mobile/v1/circle/upload',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiMobileV1AiChatsRoute = ApiMobileV1AiChatsRouteImport.update({
-  id: '/api/mobile/v1/ai/chats',
-  path: '/api/mobile/v1/ai/chats',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiMobileV1AiChatRoute = ApiMobileV1AiChatRouteImport.update({
-  id: '/api/mobile/v1/ai/chat',
-  path: '/api/mobile/v1/ai/chat',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiMobileV1AiActRoute = ApiMobileV1AiActRouteImport.update({
-  id: '/api/mobile/v1/ai/act',
-  path: '/api/mobile/v1/ai/act',
+const ApiMobileV1SearchRoute = ApiMobileV1SearchRouteImport.update({
+  id: '/api/mobile/v1/search',
+  path: '/api/mobile/v1/search',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiMobileV1ServicesRoute = ApiMobileV1ServicesRouteImport.update({
@@ -961,9 +811,29 @@ const ApiMobileV1ShopRoute = ApiMobileV1ShopRouteImport.update({
   path: '/api/mobile/v1/shop',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiMobileV1StorageRoute = ApiMobileV1StorageRouteImport.update({
+  id: '/api/mobile/v1/storage',
+  path: '/api/mobile/v1/storage',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMobileV1StudioRoute = ApiMobileV1StudioRouteImport.update({
+  id: '/api/mobile/v1/studio',
+  path: '/api/mobile/v1/studio',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMobileV1SupportRoute = ApiMobileV1SupportRouteImport.update({
+  id: '/api/mobile/v1/support',
+  path: '/api/mobile/v1/support',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiMobileV1SyncRoute = ApiMobileV1SyncRouteImport.update({
   id: '/api/mobile/v1/sync',
   path: '/api/mobile/v1/sync',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMobileV1VoiceRoute = ApiMobileV1VoiceRouteImport.update({
+  id: '/api/mobile/v1/voice',
+  path: '/api/mobile/v1/voice',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiPostShareTokenIdRoute = ApiPostShareTokenIdRouteImport.update({
@@ -1013,6 +883,36 @@ const ApiCircleStoriesIdViewsRoute = ApiCircleStoriesIdViewsRouteImport.update({
   path: '/views',
   getParentRoute: () => ApiCircleStoriesIdRoute,
 } as any)
+const ApiMobileV1AiActRoute = ApiMobileV1AiActRouteImport.update({
+  id: '/api/mobile/v1/ai/act',
+  path: '/api/mobile/v1/ai/act',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMobileV1AiChatRoute = ApiMobileV1AiChatRouteImport.update({
+  id: '/api/mobile/v1/ai/chat',
+  path: '/api/mobile/v1/ai/chat',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMobileV1AiChatsRoute = ApiMobileV1AiChatsRouteImport.update({
+  id: '/api/mobile/v1/ai/chats',
+  path: '/api/mobile/v1/ai/chats',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMobileV1AiOptionsRoute = ApiMobileV1AiOptionsRouteImport.update({
+  id: '/api/mobile/v1/ai/options',
+  path: '/api/mobile/v1/ai/options',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMobileV1AiSettingsRoute = ApiMobileV1AiSettingsRouteImport.update({
+  id: '/api/mobile/v1/ai/settings',
+  path: '/api/mobile/v1/ai/settings',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMobileV1AiTaskRoute = ApiMobileV1AiTaskRouteImport.update({
+  id: '/api/mobile/v1/ai/task',
+  path: '/api/mobile/v1/ai/task',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiMobileV1AppsWidgetsRoute = ApiMobileV1AppsWidgetsRouteImport.update({
   id: '/api/mobile/v1/apps/widgets',
   path: '/api/mobile/v1/apps/widgets',
@@ -1023,24 +923,128 @@ const ApiMobileV1ChatStopRoute = ApiMobileV1ChatStopRouteImport.update({
   path: '/stop',
   getParentRoute: () => ApiMobileV1ChatRoute,
 } as any)
+const ApiMobileV1CircleActRoute = ApiMobileV1CircleActRouteImport.update({
+  id: '/api/mobile/v1/circle/act',
+  path: '/api/mobile/v1/circle/act',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMobileV1CircleAskRoute = ApiMobileV1CircleAskRouteImport.update({
+  id: '/api/mobile/v1/circle/ask',
+  path: '/api/mobile/v1/circle/ask',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMobileV1CircleFileRoute = ApiMobileV1CircleFileRouteImport.update({
+  id: '/api/mobile/v1/circle/file',
+  path: '/api/mobile/v1/circle/file',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMobileV1CircleFindRoute = ApiMobileV1CircleFindRouteImport.update({
+  id: '/api/mobile/v1/circle/find',
+  path: '/api/mobile/v1/circle/find',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMobileV1CircleLinkRoute = ApiMobileV1CircleLinkRouteImport.update({
+  id: '/api/mobile/v1/circle/link',
+  path: '/api/mobile/v1/circle/link',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMobileV1CirclePeekRoute = ApiMobileV1CirclePeekRouteImport.update({
+  id: '/api/mobile/v1/circle/peek',
+  path: '/api/mobile/v1/circle/peek',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMobileV1CircleRoomRoute = ApiMobileV1CircleRoomRouteImport.update({
+  id: '/api/mobile/v1/circle/room',
+  path: '/api/mobile/v1/circle/room',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMobileV1CircleRoomsRoute = ApiMobileV1CircleRoomsRouteImport.update({
+  id: '/api/mobile/v1/circle/rooms',
+  path: '/api/mobile/v1/circle/rooms',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMobileV1CircleShelfRoute = ApiMobileV1CircleShelfRouteImport.update({
+  id: '/api/mobile/v1/circle/shelf',
+  path: '/api/mobile/v1/circle/shelf',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMobileV1CircleStickerRoute =
+  ApiMobileV1CircleStickerRouteImport.update({
+    id: '/api/mobile/v1/circle/sticker',
+    path: '/api/mobile/v1/circle/sticker',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiMobileV1CircleStickersRoute =
+  ApiMobileV1CircleStickersRouteImport.update({
+    id: '/api/mobile/v1/circle/stickers',
+    path: '/api/mobile/v1/circle/stickers',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiMobileV1CircleStoriesRoute =
+  ApiMobileV1CircleStoriesRouteImport.update({
+    id: '/api/mobile/v1/circle/stories',
+    path: '/api/mobile/v1/circle/stories',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiMobileV1CircleStoryRoute = ApiMobileV1CircleStoryRouteImport.update({
+  id: '/api/mobile/v1/circle/story',
+  path: '/api/mobile/v1/circle/story',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMobileV1CircleStreamRoute = ApiMobileV1CircleStreamRouteImport.update({
+  id: '/api/mobile/v1/circle/stream',
+  path: '/api/mobile/v1/circle/stream',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMobileV1CircleUploadRoute = ApiMobileV1CircleUploadRouteImport.update({
+  id: '/api/mobile/v1/circle/upload',
+  path: '/api/mobile/v1/circle/upload',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMobileV1CircleWallRoute = ApiMobileV1CircleWallRouteImport.update({
+  id: '/api/mobile/v1/circle/wall',
+  path: '/api/mobile/v1/circle/wall',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiMobileV1ConnectConfigRoute =
   ApiMobileV1ConnectConfigRouteImport.update({
     id: '/api/mobile/v1/connect/config',
     path: '/api/mobile/v1/connect/config',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiMobileV1ConnectDeskRoute = ApiMobileV1ConnectDeskRouteImport.update({
+  id: '/api/mobile/v1/connect/desk',
+  path: '/api/mobile/v1/connect/desk',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiMobileV1ConnectStatusRoute =
   ApiMobileV1ConnectStatusRouteImport.update({
     id: '/api/mobile/v1/connect/status',
     path: '/api/mobile/v1/connect/status',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiMobileV1ConnectUsageRoute = ApiMobileV1ConnectUsageRouteImport.update({
+  id: '/api/mobile/v1/connect/usage',
+  path: '/api/mobile/v1/connect/usage',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiMobileV1PlayBooksRouteRoute =
   ApiMobileV1PlayBooksRouteRouteImport.update({
     id: '/api/mobile/v1/play/books',
     path: '/api/mobile/v1/play/books',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiMobileV1StorageUploadRoute =
+  ApiMobileV1StorageUploadRouteImport.update({
+    id: '/upload',
+    path: '/upload',
+    getParentRoute: () => ApiMobileV1StorageRoute,
+  } as any)
+const ApiMobileV1StudioFileRoute = ApiMobileV1StudioFileRouteImport.update({
+  id: '/file',
+  path: '/file',
+  getParentRoute: () => ApiMobileV1StudioRoute,
+} as any)
 const ApiVubliTopupIdCancelRoute = ApiVubliTopupIdCancelRouteImport.update({
   id: '/cancel',
   path: '/cancel',
@@ -1080,12 +1084,12 @@ export interface FileRoutesByFullPath {
   '/legal': typeof LegalRoute
   '/login': typeof LoginRoute
   '/out': typeof OutRoute
-  '/studio': typeof StudioRoute
   '/projects': typeof ProjectsRoute
+  '/studio': typeof StudioRoute
   '/updates': typeof UpdatesRoute
   '/api/calendar': typeof ApiCalendarRouteRouteWithChildren
-  '/api/agent-task': typeof ApiAgentTaskRoute
   '/ai/$topic': typeof AiTopicRoute
+  '/api/agent-task': typeof ApiAgentTaskRoute
   '/api/ai-bench': typeof ApiAiBenchRoute
   '/api/app-release': typeof ApiAppReleaseRoute
   '/api/books': typeof ApiBooksRouteWithChildren
@@ -1117,11 +1121,12 @@ export interface FileRoutesByFullPath {
   '/p/$token': typeof PTokenRoute
   '/r/$code': typeof RCodeRoute
   '/s/$token': typeof STokenRoute
-  '/w/$token': typeof WTokenRoute
   '/story/$id': typeof StoryIdRoute
   '/v1/messages': typeof V1MessagesRouteWithChildren
   '/v1/models': typeof V1ModelsRoute
   '/v1/responses': typeof V1ResponsesRouteWithChildren
+  '/v1/videos': typeof V1VideosRouteWithChildren
+  '/w/$token': typeof WTokenRoute
   '/api/calendar/events': typeof ApiCalendarEventsRouteRouteWithChildren
   '/api/app/connect-plan': typeof ApiAppConnectPlanRoute
   '/api/app/widgets': typeof ApiAppWidgetsRoute
@@ -1142,91 +1147,64 @@ export interface FileRoutesByFullPath {
   '/api/disk/$id': typeof ApiDiskIdRoute
   '/api/mega/$id': typeof ApiMegaIdRoute
   '/api/mega/join': typeof ApiMegaJoinRoute
-  '/api/post-file/$id': typeof ApiPostFileIdRoute
-  '/api/podcast/$id': typeof ApiPodcastIdRoute
-  '/api/sticker/$id': typeof ApiStickerIdRoute
-  '/v1/audio/voices': typeof V1AudioVoicesRoute
-  '/v1/audio/speech': typeof V1AudioSpeechRoute
-  '/v1/videos/$': typeof V1VideosSplatRoute
-  '/v1/videos': typeof V1VideosRoute
-  '/api/mobile/v1/voice': typeof ApiMobileV1VoiceRoute
-  '/api/mobile/v1/studio/file': typeof ApiMobileV1StudioFileRoute
-  '/api/mobile/v1/studio': typeof ApiMobileV1StudioRoute
-  '/api/mobile/v1/connect/usage': typeof ApiMobileV1ConnectUsageRoute
-  '/api/mobile/v1/connect/desk': typeof ApiMobileV1ConnectDeskRoute
-  '/api/mobile/v1/search': typeof ApiMobileV1SearchRoute
-  '/api/mobile/v1/projects': typeof ApiMobileV1ProjectsRoute
-  '/api/mobile/v1/storage/upload': typeof ApiMobileV1StorageUploadRoute
-  '/api/mobile/v1/storage': typeof ApiMobileV1StorageRoute
-  '/api/music/cover': typeof ApiMusicCoverRoute
-  '/api/music/artist': typeof ApiMusicArtistRoute
   '/api/music/$id': typeof ApiMusicIdRoute
+  '/api/music/artist': typeof ApiMusicArtistRoute
+  '/api/music/cover': typeof ApiMusicCoverRoute
+  '/api/podcast/$id': typeof ApiPodcastIdRoute
+  '/api/post-file/$id': typeof ApiPostFileIdRoute
   '/api/push/cron': typeof ApiPushCronRoute
   '/api/push/register': typeof ApiPushRegisterRoute
   '/api/push/seen': typeof ApiPushSeenRoute
   '/api/push/settings': typeof ApiPushSettingsRoute
-  '/api/studio/$id': typeof ApiStudioIdRoute
   '/api/push/unregister': typeof ApiPushUnregisterRoute
   '/api/shop/catalog': typeof ApiShopCatalogRoute
   '/api/shop/purchase': typeof ApiShopPurchaseRoute
+  '/api/sticker/$id': typeof ApiStickerIdRoute
+  '/api/studio/$id': typeof ApiStudioIdRoute
   '/api/vpn/$token': typeof ApiVpnTokenRouteWithChildren
   '/api/vubli/packages': typeof ApiVubliPackagesRoute
   '/api/vubli/quote': typeof ApiVubliQuoteRoute
   '/api/vubli/topup': typeof ApiVubliTopupRouteWithChildren
   '/api/vubli/topups': typeof ApiVubliTopupsRoute
+  '/v1/audio/speech': typeof V1AudioSpeechRoute
+  '/v1/audio/voices': typeof V1AudioVoicesRoute
   '/v1/chat/completions': typeof V1ChatCompletionsRoute
   '/v1/images/generations': typeof V1ImagesGenerationsRoute
   '/v1/messages/count_tokens': typeof V1MessagesCount_tokensRoute
   '/v1/responses/$id': typeof V1ResponsesIdRoute
+  '/v1/videos/$': typeof V1VideosSplatRoute
   '/api/mobile/v1/feed': typeof ApiMobileV1FeedRouteRouteWithChildren
   '/api/books/shared/$token': typeof ApiBooksSharedTokenRoute
   '/api/calendar/events/$id': typeof ApiCalendarEventsIdRoute
   '/api/circle/stories/$id': typeof ApiCircleStoriesIdRouteWithChildren
   '/api/d/$token/$id': typeof ApiDTokenIdRoute
-  '/api/mobile/v1/bank': typeof ApiMobileV1BankRoute
   '/api/mobile/v1/account': typeof ApiMobileV1AccountRoute
-  '/api/mobile/v1/login': typeof ApiMobileV1LoginRoute
+  '/api/mobile/v1/apikeys': typeof ApiMobileV1ApikeysRoute
+  '/api/mobile/v1/article': typeof ApiMobileV1ArticleRoute
   '/api/mobile/v1/avatar': typeof ApiMobileV1AvatarRoute
+  '/api/mobile/v1/bank': typeof ApiMobileV1BankRoute
   '/api/mobile/v1/calls': typeof ApiMobileV1CallsRoute
-  '/api/mobile/v1/support': typeof ApiMobileV1SupportRoute
-  '/api/mobile/v1/notices': typeof ApiMobileV1NoticesRoute
-  '/api/mobile/v1/music': typeof ApiMobileV1MusicRoute
   '/api/mobile/v1/chat': typeof ApiMobileV1ChatRouteWithChildren
   '/api/mobile/v1/config': typeof ApiMobileV1ConfigRoute
   '/api/mobile/v1/disk': typeof ApiMobileV1DiskRoute
   '/api/mobile/v1/grab': typeof ApiMobileV1GrabRoute
-  '/api/mobile/v1/article': typeof ApiMobileV1ArticleRoute
-  '/api/mobile/v1/apikeys': typeof ApiMobileV1ApikeysRoute
   '/api/mobile/v1/leisure': typeof ApiMobileV1LeisureRoute
-  '/api/mobile/v1/pet': typeof ApiMobileV1PetRoute
+  '/api/mobile/v1/login': typeof ApiMobileV1LoginRoute
   '/api/mobile/v1/me': typeof ApiMobileV1MeRoute
   '/api/mobile/v1/models': typeof ApiMobileV1ModelsRoute
+  '/api/mobile/v1/music': typeof ApiMobileV1MusicRoute
+  '/api/mobile/v1/notices': typeof ApiMobileV1NoticesRoute
+  '/api/mobile/v1/pet': typeof ApiMobileV1PetRoute
+  '/api/mobile/v1/projects': typeof ApiMobileV1ProjectsRoute
   '/api/mobile/v1/reply': typeof ApiMobileV1ReplyRoute
-  '/api/mobile/v1/circle/story': typeof ApiMobileV1CircleStoryRoute
-  '/api/mobile/v1/circle/wall': typeof ApiMobileV1CircleWallRoute
-  '/api/mobile/v1/circle/stories': typeof ApiMobileV1CircleStoriesRoute
-  '/api/mobile/v1/ai/options': typeof ApiMobileV1AiOptionsRoute
-  '/api/mobile/v1/ai/settings': typeof ApiMobileV1AiSettingsRoute
-  '/api/mobile/v1/ai/task': typeof ApiMobileV1AiTaskRoute
-  '/api/mobile/v1/circle/sticker': typeof ApiMobileV1CircleStickerRoute
-  '/api/mobile/v1/circle/stickers': typeof ApiMobileV1CircleStickersRoute
-  '/api/mobile/v1/circle/rooms': typeof ApiMobileV1CircleRoomsRoute
-  '/api/mobile/v1/circle/room': typeof ApiMobileV1CircleRoomRoute
-  '/api/mobile/v1/circle/find': typeof ApiMobileV1CircleFindRoute
-  '/api/mobile/v1/circle/shelf': typeof ApiMobileV1CircleShelfRoute
-  '/api/mobile/v1/circle/peek': typeof ApiMobileV1CirclePeekRoute
-  '/api/mobile/v1/circle/link': typeof ApiMobileV1CircleLinkRoute
-  '/api/mobile/v1/circle/stream': typeof ApiMobileV1CircleStreamRoute
-  '/api/mobile/v1/circle/file': typeof ApiMobileV1CircleFileRoute
-  '/api/mobile/v1/circle/act': typeof ApiMobileV1CircleActRoute
-  '/api/mobile/v1/circle/ask': typeof ApiMobileV1CircleAskRoute
-  '/api/mobile/v1/circle/upload': typeof ApiMobileV1CircleUploadRoute
-  '/api/mobile/v1/ai/chats': typeof ApiMobileV1AiChatsRoute
-  '/api/mobile/v1/ai/chat': typeof ApiMobileV1AiChatRoute
-  '/api/mobile/v1/ai/act': typeof ApiMobileV1AiActRoute
+  '/api/mobile/v1/search': typeof ApiMobileV1SearchRoute
   '/api/mobile/v1/services': typeof ApiMobileV1ServicesRoute
   '/api/mobile/v1/shop': typeof ApiMobileV1ShopRoute
+  '/api/mobile/v1/storage': typeof ApiMobileV1StorageRouteWithChildren
+  '/api/mobile/v1/studio': typeof ApiMobileV1StudioRouteWithChildren
+  '/api/mobile/v1/support': typeof ApiMobileV1SupportRoute
   '/api/mobile/v1/sync': typeof ApiMobileV1SyncRoute
+  '/api/mobile/v1/voice': typeof ApiMobileV1VoiceRoute
   '/api/post-share/$token/$id': typeof ApiPostShareTokenIdRoute
   '/api/vpn/$token/account': typeof ApiVpnTokenAccountRoute
   '/api/vubli/topup/$id': typeof ApiVubliTopupIdRouteWithChildren
@@ -1237,10 +1215,36 @@ export interface FileRoutesByFullPath {
   '/api/circle/stories/$id/status': typeof ApiCircleStoriesIdStatusRoute
   '/api/circle/stories/$id/view': typeof ApiCircleStoriesIdViewRoute
   '/api/circle/stories/$id/views': typeof ApiCircleStoriesIdViewsRoute
+  '/api/mobile/v1/ai/act': typeof ApiMobileV1AiActRoute
+  '/api/mobile/v1/ai/chat': typeof ApiMobileV1AiChatRoute
+  '/api/mobile/v1/ai/chats': typeof ApiMobileV1AiChatsRoute
+  '/api/mobile/v1/ai/options': typeof ApiMobileV1AiOptionsRoute
+  '/api/mobile/v1/ai/settings': typeof ApiMobileV1AiSettingsRoute
+  '/api/mobile/v1/ai/task': typeof ApiMobileV1AiTaskRoute
   '/api/mobile/v1/apps/widgets': typeof ApiMobileV1AppsWidgetsRoute
   '/api/mobile/v1/chat/stop': typeof ApiMobileV1ChatStopRoute
+  '/api/mobile/v1/circle/act': typeof ApiMobileV1CircleActRoute
+  '/api/mobile/v1/circle/ask': typeof ApiMobileV1CircleAskRoute
+  '/api/mobile/v1/circle/file': typeof ApiMobileV1CircleFileRoute
+  '/api/mobile/v1/circle/find': typeof ApiMobileV1CircleFindRoute
+  '/api/mobile/v1/circle/link': typeof ApiMobileV1CircleLinkRoute
+  '/api/mobile/v1/circle/peek': typeof ApiMobileV1CirclePeekRoute
+  '/api/mobile/v1/circle/room': typeof ApiMobileV1CircleRoomRoute
+  '/api/mobile/v1/circle/rooms': typeof ApiMobileV1CircleRoomsRoute
+  '/api/mobile/v1/circle/shelf': typeof ApiMobileV1CircleShelfRoute
+  '/api/mobile/v1/circle/sticker': typeof ApiMobileV1CircleStickerRoute
+  '/api/mobile/v1/circle/stickers': typeof ApiMobileV1CircleStickersRoute
+  '/api/mobile/v1/circle/stories': typeof ApiMobileV1CircleStoriesRoute
+  '/api/mobile/v1/circle/story': typeof ApiMobileV1CircleStoryRoute
+  '/api/mobile/v1/circle/stream': typeof ApiMobileV1CircleStreamRoute
+  '/api/mobile/v1/circle/upload': typeof ApiMobileV1CircleUploadRoute
+  '/api/mobile/v1/circle/wall': typeof ApiMobileV1CircleWallRoute
   '/api/mobile/v1/connect/config': typeof ApiMobileV1ConnectConfigRoute
+  '/api/mobile/v1/connect/desk': typeof ApiMobileV1ConnectDeskRoute
   '/api/mobile/v1/connect/status': typeof ApiMobileV1ConnectStatusRoute
+  '/api/mobile/v1/connect/usage': typeof ApiMobileV1ConnectUsageRoute
+  '/api/mobile/v1/storage/upload': typeof ApiMobileV1StorageUploadRoute
+  '/api/mobile/v1/studio/file': typeof ApiMobileV1StudioFileRoute
   '/api/vubli/topup/$id/cancel': typeof ApiVubliTopupIdCancelRoute
   '/api/mobile/v1/feed/$id/comments': typeof ApiMobileV1FeedIdCommentsRoute
   '/api/mobile/v1/feed/$id/like': typeof ApiMobileV1FeedIdLikeRoute
@@ -1257,12 +1261,12 @@ export interface FileRoutesByTo {
   '/legal': typeof LegalRoute
   '/login': typeof LoginRoute
   '/out': typeof OutRoute
-  '/studio': typeof StudioRoute
   '/projects': typeof ProjectsRoute
+  '/studio': typeof StudioRoute
   '/updates': typeof UpdatesRoute
   '/api/calendar': typeof ApiCalendarRouteRouteWithChildren
-  '/api/agent-task': typeof ApiAgentTaskRoute
   '/ai/$topic': typeof AiTopicRoute
+  '/api/agent-task': typeof ApiAgentTaskRoute
   '/api/ai-bench': typeof ApiAiBenchRoute
   '/api/app-release': typeof ApiAppReleaseRoute
   '/api/books': typeof ApiBooksRouteWithChildren
@@ -1294,11 +1298,12 @@ export interface FileRoutesByTo {
   '/p/$token': typeof PTokenRoute
   '/r/$code': typeof RCodeRoute
   '/s/$token': typeof STokenRoute
-  '/w/$token': typeof WTokenRoute
   '/story/$id': typeof StoryIdRoute
   '/v1/messages': typeof V1MessagesRouteWithChildren
   '/v1/models': typeof V1ModelsRoute
   '/v1/responses': typeof V1ResponsesRouteWithChildren
+  '/v1/videos': typeof V1VideosRouteWithChildren
+  '/w/$token': typeof WTokenRoute
   '/api/calendar/events': typeof ApiCalendarEventsRouteRouteWithChildren
   '/api/app/connect-plan': typeof ApiAppConnectPlanRoute
   '/api/app/widgets': typeof ApiAppWidgetsRoute
@@ -1319,91 +1324,64 @@ export interface FileRoutesByTo {
   '/api/disk/$id': typeof ApiDiskIdRoute
   '/api/mega/$id': typeof ApiMegaIdRoute
   '/api/mega/join': typeof ApiMegaJoinRoute
-  '/api/post-file/$id': typeof ApiPostFileIdRoute
-  '/api/podcast/$id': typeof ApiPodcastIdRoute
-  '/api/sticker/$id': typeof ApiStickerIdRoute
-  '/v1/audio/voices': typeof V1AudioVoicesRoute
-  '/v1/audio/speech': typeof V1AudioSpeechRoute
-  '/v1/videos/$': typeof V1VideosSplatRoute
-  '/v1/videos': typeof V1VideosRoute
-  '/api/mobile/v1/voice': typeof ApiMobileV1VoiceRoute
-  '/api/mobile/v1/studio/file': typeof ApiMobileV1StudioFileRoute
-  '/api/mobile/v1/studio': typeof ApiMobileV1StudioRoute
-  '/api/mobile/v1/connect/usage': typeof ApiMobileV1ConnectUsageRoute
-  '/api/mobile/v1/connect/desk': typeof ApiMobileV1ConnectDeskRoute
-  '/api/mobile/v1/search': typeof ApiMobileV1SearchRoute
-  '/api/mobile/v1/projects': typeof ApiMobileV1ProjectsRoute
-  '/api/mobile/v1/storage/upload': typeof ApiMobileV1StorageUploadRoute
-  '/api/mobile/v1/storage': typeof ApiMobileV1StorageRoute
-  '/api/music/cover': typeof ApiMusicCoverRoute
-  '/api/music/artist': typeof ApiMusicArtistRoute
   '/api/music/$id': typeof ApiMusicIdRoute
+  '/api/music/artist': typeof ApiMusicArtistRoute
+  '/api/music/cover': typeof ApiMusicCoverRoute
+  '/api/podcast/$id': typeof ApiPodcastIdRoute
+  '/api/post-file/$id': typeof ApiPostFileIdRoute
   '/api/push/cron': typeof ApiPushCronRoute
   '/api/push/register': typeof ApiPushRegisterRoute
   '/api/push/seen': typeof ApiPushSeenRoute
   '/api/push/settings': typeof ApiPushSettingsRoute
-  '/api/studio/$id': typeof ApiStudioIdRoute
   '/api/push/unregister': typeof ApiPushUnregisterRoute
   '/api/shop/catalog': typeof ApiShopCatalogRoute
   '/api/shop/purchase': typeof ApiShopPurchaseRoute
+  '/api/sticker/$id': typeof ApiStickerIdRoute
+  '/api/studio/$id': typeof ApiStudioIdRoute
   '/api/vpn/$token': typeof ApiVpnTokenRouteWithChildren
   '/api/vubli/packages': typeof ApiVubliPackagesRoute
   '/api/vubli/quote': typeof ApiVubliQuoteRoute
   '/api/vubli/topup': typeof ApiVubliTopupRouteWithChildren
   '/api/vubli/topups': typeof ApiVubliTopupsRoute
+  '/v1/audio/speech': typeof V1AudioSpeechRoute
+  '/v1/audio/voices': typeof V1AudioVoicesRoute
   '/v1/chat/completions': typeof V1ChatCompletionsRoute
   '/v1/images/generations': typeof V1ImagesGenerationsRoute
   '/v1/messages/count_tokens': typeof V1MessagesCount_tokensRoute
   '/v1/responses/$id': typeof V1ResponsesIdRoute
+  '/v1/videos/$': typeof V1VideosSplatRoute
   '/api/mobile/v1/feed': typeof ApiMobileV1FeedRouteRouteWithChildren
   '/api/books/shared/$token': typeof ApiBooksSharedTokenRoute
   '/api/calendar/events/$id': typeof ApiCalendarEventsIdRoute
   '/api/circle/stories/$id': typeof ApiCircleStoriesIdRouteWithChildren
   '/api/d/$token/$id': typeof ApiDTokenIdRoute
-  '/api/mobile/v1/bank': typeof ApiMobileV1BankRoute
   '/api/mobile/v1/account': typeof ApiMobileV1AccountRoute
-  '/api/mobile/v1/login': typeof ApiMobileV1LoginRoute
+  '/api/mobile/v1/apikeys': typeof ApiMobileV1ApikeysRoute
+  '/api/mobile/v1/article': typeof ApiMobileV1ArticleRoute
   '/api/mobile/v1/avatar': typeof ApiMobileV1AvatarRoute
+  '/api/mobile/v1/bank': typeof ApiMobileV1BankRoute
   '/api/mobile/v1/calls': typeof ApiMobileV1CallsRoute
-  '/api/mobile/v1/support': typeof ApiMobileV1SupportRoute
-  '/api/mobile/v1/notices': typeof ApiMobileV1NoticesRoute
-  '/api/mobile/v1/music': typeof ApiMobileV1MusicRoute
   '/api/mobile/v1/chat': typeof ApiMobileV1ChatRouteWithChildren
   '/api/mobile/v1/config': typeof ApiMobileV1ConfigRoute
   '/api/mobile/v1/disk': typeof ApiMobileV1DiskRoute
   '/api/mobile/v1/grab': typeof ApiMobileV1GrabRoute
-  '/api/mobile/v1/article': typeof ApiMobileV1ArticleRoute
-  '/api/mobile/v1/apikeys': typeof ApiMobileV1ApikeysRoute
   '/api/mobile/v1/leisure': typeof ApiMobileV1LeisureRoute
-  '/api/mobile/v1/pet': typeof ApiMobileV1PetRoute
+  '/api/mobile/v1/login': typeof ApiMobileV1LoginRoute
   '/api/mobile/v1/me': typeof ApiMobileV1MeRoute
   '/api/mobile/v1/models': typeof ApiMobileV1ModelsRoute
+  '/api/mobile/v1/music': typeof ApiMobileV1MusicRoute
+  '/api/mobile/v1/notices': typeof ApiMobileV1NoticesRoute
+  '/api/mobile/v1/pet': typeof ApiMobileV1PetRoute
+  '/api/mobile/v1/projects': typeof ApiMobileV1ProjectsRoute
   '/api/mobile/v1/reply': typeof ApiMobileV1ReplyRoute
-  '/api/mobile/v1/circle/story': typeof ApiMobileV1CircleStoryRoute
-  '/api/mobile/v1/circle/wall': typeof ApiMobileV1CircleWallRoute
-  '/api/mobile/v1/circle/stories': typeof ApiMobileV1CircleStoriesRoute
-  '/api/mobile/v1/ai/options': typeof ApiMobileV1AiOptionsRoute
-  '/api/mobile/v1/ai/settings': typeof ApiMobileV1AiSettingsRoute
-  '/api/mobile/v1/ai/task': typeof ApiMobileV1AiTaskRoute
-  '/api/mobile/v1/circle/sticker': typeof ApiMobileV1CircleStickerRoute
-  '/api/mobile/v1/circle/stickers': typeof ApiMobileV1CircleStickersRoute
-  '/api/mobile/v1/circle/rooms': typeof ApiMobileV1CircleRoomsRoute
-  '/api/mobile/v1/circle/room': typeof ApiMobileV1CircleRoomRoute
-  '/api/mobile/v1/circle/find': typeof ApiMobileV1CircleFindRoute
-  '/api/mobile/v1/circle/shelf': typeof ApiMobileV1CircleShelfRoute
-  '/api/mobile/v1/circle/peek': typeof ApiMobileV1CirclePeekRoute
-  '/api/mobile/v1/circle/link': typeof ApiMobileV1CircleLinkRoute
-  '/api/mobile/v1/circle/stream': typeof ApiMobileV1CircleStreamRoute
-  '/api/mobile/v1/circle/file': typeof ApiMobileV1CircleFileRoute
-  '/api/mobile/v1/circle/act': typeof ApiMobileV1CircleActRoute
-  '/api/mobile/v1/circle/ask': typeof ApiMobileV1CircleAskRoute
-  '/api/mobile/v1/circle/upload': typeof ApiMobileV1CircleUploadRoute
-  '/api/mobile/v1/ai/chats': typeof ApiMobileV1AiChatsRoute
-  '/api/mobile/v1/ai/chat': typeof ApiMobileV1AiChatRoute
-  '/api/mobile/v1/ai/act': typeof ApiMobileV1AiActRoute
+  '/api/mobile/v1/search': typeof ApiMobileV1SearchRoute
   '/api/mobile/v1/services': typeof ApiMobileV1ServicesRoute
   '/api/mobile/v1/shop': typeof ApiMobileV1ShopRoute
+  '/api/mobile/v1/storage': typeof ApiMobileV1StorageRouteWithChildren
+  '/api/mobile/v1/studio': typeof ApiMobileV1StudioRouteWithChildren
+  '/api/mobile/v1/support': typeof ApiMobileV1SupportRoute
   '/api/mobile/v1/sync': typeof ApiMobileV1SyncRoute
+  '/api/mobile/v1/voice': typeof ApiMobileV1VoiceRoute
   '/api/post-share/$token/$id': typeof ApiPostShareTokenIdRoute
   '/api/vpn/$token/account': typeof ApiVpnTokenAccountRoute
   '/api/vubli/topup/$id': typeof ApiVubliTopupIdRouteWithChildren
@@ -1414,10 +1392,36 @@ export interface FileRoutesByTo {
   '/api/circle/stories/$id/status': typeof ApiCircleStoriesIdStatusRoute
   '/api/circle/stories/$id/view': typeof ApiCircleStoriesIdViewRoute
   '/api/circle/stories/$id/views': typeof ApiCircleStoriesIdViewsRoute
+  '/api/mobile/v1/ai/act': typeof ApiMobileV1AiActRoute
+  '/api/mobile/v1/ai/chat': typeof ApiMobileV1AiChatRoute
+  '/api/mobile/v1/ai/chats': typeof ApiMobileV1AiChatsRoute
+  '/api/mobile/v1/ai/options': typeof ApiMobileV1AiOptionsRoute
+  '/api/mobile/v1/ai/settings': typeof ApiMobileV1AiSettingsRoute
+  '/api/mobile/v1/ai/task': typeof ApiMobileV1AiTaskRoute
   '/api/mobile/v1/apps/widgets': typeof ApiMobileV1AppsWidgetsRoute
   '/api/mobile/v1/chat/stop': typeof ApiMobileV1ChatStopRoute
+  '/api/mobile/v1/circle/act': typeof ApiMobileV1CircleActRoute
+  '/api/mobile/v1/circle/ask': typeof ApiMobileV1CircleAskRoute
+  '/api/mobile/v1/circle/file': typeof ApiMobileV1CircleFileRoute
+  '/api/mobile/v1/circle/find': typeof ApiMobileV1CircleFindRoute
+  '/api/mobile/v1/circle/link': typeof ApiMobileV1CircleLinkRoute
+  '/api/mobile/v1/circle/peek': typeof ApiMobileV1CirclePeekRoute
+  '/api/mobile/v1/circle/room': typeof ApiMobileV1CircleRoomRoute
+  '/api/mobile/v1/circle/rooms': typeof ApiMobileV1CircleRoomsRoute
+  '/api/mobile/v1/circle/shelf': typeof ApiMobileV1CircleShelfRoute
+  '/api/mobile/v1/circle/sticker': typeof ApiMobileV1CircleStickerRoute
+  '/api/mobile/v1/circle/stickers': typeof ApiMobileV1CircleStickersRoute
+  '/api/mobile/v1/circle/stories': typeof ApiMobileV1CircleStoriesRoute
+  '/api/mobile/v1/circle/story': typeof ApiMobileV1CircleStoryRoute
+  '/api/mobile/v1/circle/stream': typeof ApiMobileV1CircleStreamRoute
+  '/api/mobile/v1/circle/upload': typeof ApiMobileV1CircleUploadRoute
+  '/api/mobile/v1/circle/wall': typeof ApiMobileV1CircleWallRoute
   '/api/mobile/v1/connect/config': typeof ApiMobileV1ConnectConfigRoute
+  '/api/mobile/v1/connect/desk': typeof ApiMobileV1ConnectDeskRoute
   '/api/mobile/v1/connect/status': typeof ApiMobileV1ConnectStatusRoute
+  '/api/mobile/v1/connect/usage': typeof ApiMobileV1ConnectUsageRoute
+  '/api/mobile/v1/storage/upload': typeof ApiMobileV1StorageUploadRoute
+  '/api/mobile/v1/studio/file': typeof ApiMobileV1StudioFileRoute
   '/api/vubli/topup/$id/cancel': typeof ApiVubliTopupIdCancelRoute
   '/api/mobile/v1/feed/$id/comments': typeof ApiMobileV1FeedIdCommentsRoute
   '/api/mobile/v1/feed/$id/like': typeof ApiMobileV1FeedIdLikeRoute
@@ -1435,12 +1439,12 @@ export interface FileRoutesById {
   '/legal': typeof LegalRoute
   '/login': typeof LoginRoute
   '/out': typeof OutRoute
-  '/studio': typeof StudioRoute
   '/projects': typeof ProjectsRoute
+  '/studio': typeof StudioRoute
   '/updates': typeof UpdatesRoute
   '/api/calendar': typeof ApiCalendarRouteRouteWithChildren
-  '/api/agent-task': typeof ApiAgentTaskRoute
   '/ai/$topic': typeof AiTopicRoute
+  '/api/agent-task': typeof ApiAgentTaskRoute
   '/api/ai-bench': typeof ApiAiBenchRoute
   '/api/app-release': typeof ApiAppReleaseRoute
   '/api/books': typeof ApiBooksRouteWithChildren
@@ -1472,11 +1476,12 @@ export interface FileRoutesById {
   '/p/$token': typeof PTokenRoute
   '/r/$code': typeof RCodeRoute
   '/s/$token': typeof STokenRoute
-  '/w/$token': typeof WTokenRoute
   '/story/$id': typeof StoryIdRoute
   '/v1/messages': typeof V1MessagesRouteWithChildren
   '/v1/models': typeof V1ModelsRoute
   '/v1/responses': typeof V1ResponsesRouteWithChildren
+  '/v1/videos': typeof V1VideosRouteWithChildren
+  '/w/$token': typeof WTokenRoute
   '/api/calendar/events': typeof ApiCalendarEventsRouteRouteWithChildren
   '/api/app/connect-plan': typeof ApiAppConnectPlanRoute
   '/api/app/widgets': typeof ApiAppWidgetsRoute
@@ -1497,91 +1502,64 @@ export interface FileRoutesById {
   '/api/disk/$id': typeof ApiDiskIdRoute
   '/api/mega/$id': typeof ApiMegaIdRoute
   '/api/mega/join': typeof ApiMegaJoinRoute
-  '/api/post-file/$id': typeof ApiPostFileIdRoute
-  '/api/podcast/$id': typeof ApiPodcastIdRoute
-  '/api/sticker/$id': typeof ApiStickerIdRoute
-  '/v1/audio/voices': typeof V1AudioVoicesRoute
-  '/v1/audio/speech': typeof V1AudioSpeechRoute
-  '/v1/videos/$': typeof V1VideosSplatRoute
-  '/v1/videos': typeof V1VideosRoute
-  '/api/mobile/v1/voice': typeof ApiMobileV1VoiceRoute
-  '/api/mobile/v1/studio/file': typeof ApiMobileV1StudioFileRoute
-  '/api/mobile/v1/studio': typeof ApiMobileV1StudioRoute
-  '/api/mobile/v1/connect/usage': typeof ApiMobileV1ConnectUsageRoute
-  '/api/mobile/v1/connect/desk': typeof ApiMobileV1ConnectDeskRoute
-  '/api/mobile/v1/search': typeof ApiMobileV1SearchRoute
-  '/api/mobile/v1/projects': typeof ApiMobileV1ProjectsRoute
-  '/api/mobile/v1/storage/upload': typeof ApiMobileV1StorageUploadRoute
-  '/api/mobile/v1/storage': typeof ApiMobileV1StorageRoute
-  '/api/music/cover': typeof ApiMusicCoverRoute
-  '/api/music/artist': typeof ApiMusicArtistRoute
   '/api/music/$id': typeof ApiMusicIdRoute
+  '/api/music/artist': typeof ApiMusicArtistRoute
+  '/api/music/cover': typeof ApiMusicCoverRoute
+  '/api/podcast/$id': typeof ApiPodcastIdRoute
+  '/api/post-file/$id': typeof ApiPostFileIdRoute
   '/api/push/cron': typeof ApiPushCronRoute
   '/api/push/register': typeof ApiPushRegisterRoute
   '/api/push/seen': typeof ApiPushSeenRoute
   '/api/push/settings': typeof ApiPushSettingsRoute
-  '/api/studio/$id': typeof ApiStudioIdRoute
   '/api/push/unregister': typeof ApiPushUnregisterRoute
   '/api/shop/catalog': typeof ApiShopCatalogRoute
   '/api/shop/purchase': typeof ApiShopPurchaseRoute
+  '/api/sticker/$id': typeof ApiStickerIdRoute
+  '/api/studio/$id': typeof ApiStudioIdRoute
   '/api/vpn/$token': typeof ApiVpnTokenRouteWithChildren
   '/api/vubli/packages': typeof ApiVubliPackagesRoute
   '/api/vubli/quote': typeof ApiVubliQuoteRoute
   '/api/vubli/topup': typeof ApiVubliTopupRouteWithChildren
   '/api/vubli/topups': typeof ApiVubliTopupsRoute
+  '/v1/audio/speech': typeof V1AudioSpeechRoute
+  '/v1/audio/voices': typeof V1AudioVoicesRoute
   '/v1/chat/completions': typeof V1ChatCompletionsRoute
   '/v1/images/generations': typeof V1ImagesGenerationsRoute
   '/v1/messages/count_tokens': typeof V1MessagesCount_tokensRoute
   '/v1/responses/$id': typeof V1ResponsesIdRoute
+  '/v1/videos/$': typeof V1VideosSplatRoute
   '/api/mobile/v1/feed': typeof ApiMobileV1FeedRouteRouteWithChildren
   '/api/books/shared/$token': typeof ApiBooksSharedTokenRoute
   '/api/calendar/events/$id': typeof ApiCalendarEventsIdRoute
   '/api/circle/stories/$id': typeof ApiCircleStoriesIdRouteWithChildren
   '/api/d/$token/$id': typeof ApiDTokenIdRoute
-  '/api/mobile/v1/bank': typeof ApiMobileV1BankRoute
   '/api/mobile/v1/account': typeof ApiMobileV1AccountRoute
-  '/api/mobile/v1/login': typeof ApiMobileV1LoginRoute
+  '/api/mobile/v1/apikeys': typeof ApiMobileV1ApikeysRoute
+  '/api/mobile/v1/article': typeof ApiMobileV1ArticleRoute
   '/api/mobile/v1/avatar': typeof ApiMobileV1AvatarRoute
+  '/api/mobile/v1/bank': typeof ApiMobileV1BankRoute
   '/api/mobile/v1/calls': typeof ApiMobileV1CallsRoute
-  '/api/mobile/v1/support': typeof ApiMobileV1SupportRoute
-  '/api/mobile/v1/notices': typeof ApiMobileV1NoticesRoute
-  '/api/mobile/v1/music': typeof ApiMobileV1MusicRoute
   '/api/mobile/v1/chat': typeof ApiMobileV1ChatRouteWithChildren
   '/api/mobile/v1/config': typeof ApiMobileV1ConfigRoute
   '/api/mobile/v1/disk': typeof ApiMobileV1DiskRoute
   '/api/mobile/v1/grab': typeof ApiMobileV1GrabRoute
-  '/api/mobile/v1/article': typeof ApiMobileV1ArticleRoute
-  '/api/mobile/v1/apikeys': typeof ApiMobileV1ApikeysRoute
   '/api/mobile/v1/leisure': typeof ApiMobileV1LeisureRoute
-  '/api/mobile/v1/pet': typeof ApiMobileV1PetRoute
+  '/api/mobile/v1/login': typeof ApiMobileV1LoginRoute
   '/api/mobile/v1/me': typeof ApiMobileV1MeRoute
   '/api/mobile/v1/models': typeof ApiMobileV1ModelsRoute
+  '/api/mobile/v1/music': typeof ApiMobileV1MusicRoute
+  '/api/mobile/v1/notices': typeof ApiMobileV1NoticesRoute
+  '/api/mobile/v1/pet': typeof ApiMobileV1PetRoute
+  '/api/mobile/v1/projects': typeof ApiMobileV1ProjectsRoute
   '/api/mobile/v1/reply': typeof ApiMobileV1ReplyRoute
-  '/api/mobile/v1/circle/story': typeof ApiMobileV1CircleStoryRoute
-  '/api/mobile/v1/circle/wall': typeof ApiMobileV1CircleWallRoute
-  '/api/mobile/v1/circle/stories': typeof ApiMobileV1CircleStoriesRoute
-  '/api/mobile/v1/ai/options': typeof ApiMobileV1AiOptionsRoute
-  '/api/mobile/v1/ai/settings': typeof ApiMobileV1AiSettingsRoute
-  '/api/mobile/v1/ai/task': typeof ApiMobileV1AiTaskRoute
-  '/api/mobile/v1/circle/sticker': typeof ApiMobileV1CircleStickerRoute
-  '/api/mobile/v1/circle/stickers': typeof ApiMobileV1CircleStickersRoute
-  '/api/mobile/v1/circle/rooms': typeof ApiMobileV1CircleRoomsRoute
-  '/api/mobile/v1/circle/room': typeof ApiMobileV1CircleRoomRoute
-  '/api/mobile/v1/circle/find': typeof ApiMobileV1CircleFindRoute
-  '/api/mobile/v1/circle/shelf': typeof ApiMobileV1CircleShelfRoute
-  '/api/mobile/v1/circle/peek': typeof ApiMobileV1CirclePeekRoute
-  '/api/mobile/v1/circle/link': typeof ApiMobileV1CircleLinkRoute
-  '/api/mobile/v1/circle/stream': typeof ApiMobileV1CircleStreamRoute
-  '/api/mobile/v1/circle/file': typeof ApiMobileV1CircleFileRoute
-  '/api/mobile/v1/circle/act': typeof ApiMobileV1CircleActRoute
-  '/api/mobile/v1/circle/ask': typeof ApiMobileV1CircleAskRoute
-  '/api/mobile/v1/circle/upload': typeof ApiMobileV1CircleUploadRoute
-  '/api/mobile/v1/ai/chats': typeof ApiMobileV1AiChatsRoute
-  '/api/mobile/v1/ai/chat': typeof ApiMobileV1AiChatRoute
-  '/api/mobile/v1/ai/act': typeof ApiMobileV1AiActRoute
+  '/api/mobile/v1/search': typeof ApiMobileV1SearchRoute
   '/api/mobile/v1/services': typeof ApiMobileV1ServicesRoute
   '/api/mobile/v1/shop': typeof ApiMobileV1ShopRoute
+  '/api/mobile/v1/storage': typeof ApiMobileV1StorageRouteWithChildren
+  '/api/mobile/v1/studio': typeof ApiMobileV1StudioRouteWithChildren
+  '/api/mobile/v1/support': typeof ApiMobileV1SupportRoute
   '/api/mobile/v1/sync': typeof ApiMobileV1SyncRoute
+  '/api/mobile/v1/voice': typeof ApiMobileV1VoiceRoute
   '/api/post-share/$token/$id': typeof ApiPostShareTokenIdRoute
   '/api/vpn/$token/account': typeof ApiVpnTokenAccountRoute
   '/api/vubli/topup/$id': typeof ApiVubliTopupIdRouteWithChildren
@@ -1592,10 +1570,36 @@ export interface FileRoutesById {
   '/api/circle/stories/$id/status': typeof ApiCircleStoriesIdStatusRoute
   '/api/circle/stories/$id/view': typeof ApiCircleStoriesIdViewRoute
   '/api/circle/stories/$id/views': typeof ApiCircleStoriesIdViewsRoute
+  '/api/mobile/v1/ai/act': typeof ApiMobileV1AiActRoute
+  '/api/mobile/v1/ai/chat': typeof ApiMobileV1AiChatRoute
+  '/api/mobile/v1/ai/chats': typeof ApiMobileV1AiChatsRoute
+  '/api/mobile/v1/ai/options': typeof ApiMobileV1AiOptionsRoute
+  '/api/mobile/v1/ai/settings': typeof ApiMobileV1AiSettingsRoute
+  '/api/mobile/v1/ai/task': typeof ApiMobileV1AiTaskRoute
   '/api/mobile/v1/apps/widgets': typeof ApiMobileV1AppsWidgetsRoute
   '/api/mobile/v1/chat/stop': typeof ApiMobileV1ChatStopRoute
+  '/api/mobile/v1/circle/act': typeof ApiMobileV1CircleActRoute
+  '/api/mobile/v1/circle/ask': typeof ApiMobileV1CircleAskRoute
+  '/api/mobile/v1/circle/file': typeof ApiMobileV1CircleFileRoute
+  '/api/mobile/v1/circle/find': typeof ApiMobileV1CircleFindRoute
+  '/api/mobile/v1/circle/link': typeof ApiMobileV1CircleLinkRoute
+  '/api/mobile/v1/circle/peek': typeof ApiMobileV1CirclePeekRoute
+  '/api/mobile/v1/circle/room': typeof ApiMobileV1CircleRoomRoute
+  '/api/mobile/v1/circle/rooms': typeof ApiMobileV1CircleRoomsRoute
+  '/api/mobile/v1/circle/shelf': typeof ApiMobileV1CircleShelfRoute
+  '/api/mobile/v1/circle/sticker': typeof ApiMobileV1CircleStickerRoute
+  '/api/mobile/v1/circle/stickers': typeof ApiMobileV1CircleStickersRoute
+  '/api/mobile/v1/circle/stories': typeof ApiMobileV1CircleStoriesRoute
+  '/api/mobile/v1/circle/story': typeof ApiMobileV1CircleStoryRoute
+  '/api/mobile/v1/circle/stream': typeof ApiMobileV1CircleStreamRoute
+  '/api/mobile/v1/circle/upload': typeof ApiMobileV1CircleUploadRoute
+  '/api/mobile/v1/circle/wall': typeof ApiMobileV1CircleWallRoute
   '/api/mobile/v1/connect/config': typeof ApiMobileV1ConnectConfigRoute
+  '/api/mobile/v1/connect/desk': typeof ApiMobileV1ConnectDeskRoute
   '/api/mobile/v1/connect/status': typeof ApiMobileV1ConnectStatusRoute
+  '/api/mobile/v1/connect/usage': typeof ApiMobileV1ConnectUsageRoute
+  '/api/mobile/v1/storage/upload': typeof ApiMobileV1StorageUploadRoute
+  '/api/mobile/v1/studio/file': typeof ApiMobileV1StudioFileRoute
   '/api/vubli/topup/$id/cancel': typeof ApiVubliTopupIdCancelRoute
   '/api/mobile/v1/feed/$id/comments': typeof ApiMobileV1FeedIdCommentsRoute
   '/api/mobile/v1/feed/$id/like': typeof ApiMobileV1FeedIdLikeRoute
@@ -1614,12 +1618,12 @@ export interface FileRouteTypes {
     | '/legal'
     | '/login'
     | '/out'
-    | '/studio'
     | '/projects'
+    | '/studio'
     | '/updates'
     | '/api/calendar'
-    | '/api/agent-task'
     | '/ai/$topic'
+    | '/api/agent-task'
     | '/api/ai-bench'
     | '/api/app-release'
     | '/api/books'
@@ -1651,11 +1655,12 @@ export interface FileRouteTypes {
     | '/p/$token'
     | '/r/$code'
     | '/s/$token'
-    | '/w/$token'
     | '/story/$id'
     | '/v1/messages'
     | '/v1/models'
     | '/v1/responses'
+    | '/v1/videos'
+    | '/w/$token'
     | '/api/calendar/events'
     | '/api/app/connect-plan'
     | '/api/app/widgets'
@@ -1676,91 +1681,64 @@ export interface FileRouteTypes {
     | '/api/disk/$id'
     | '/api/mega/$id'
     | '/api/mega/join'
-    | '/api/post-file/$id'
-    | '/api/podcast/$id'
-    | '/api/sticker/$id'
-    | '/v1/audio/voices'
-    | '/v1/audio/speech'
-    | '/v1/videos/$'
-    | '/v1/videos'
-    | '/api/mobile/v1/voice'
-    | '/api/mobile/v1/studio/file'
-    | '/api/mobile/v1/studio'
-    | '/api/mobile/v1/connect/usage'
-    | '/api/mobile/v1/connect/desk'
-    | '/api/mobile/v1/search'
-    | '/api/mobile/v1/projects'
-    | '/api/mobile/v1/storage/upload'
-    | '/api/mobile/v1/storage'
-    | '/api/music/cover'
-    | '/api/music/artist'
     | '/api/music/$id'
+    | '/api/music/artist'
+    | '/api/music/cover'
+    | '/api/podcast/$id'
+    | '/api/post-file/$id'
     | '/api/push/cron'
     | '/api/push/register'
     | '/api/push/seen'
     | '/api/push/settings'
-    | '/api/studio/$id'
     | '/api/push/unregister'
     | '/api/shop/catalog'
     | '/api/shop/purchase'
+    | '/api/sticker/$id'
+    | '/api/studio/$id'
     | '/api/vpn/$token'
     | '/api/vubli/packages'
     | '/api/vubli/quote'
     | '/api/vubli/topup'
     | '/api/vubli/topups'
+    | '/v1/audio/speech'
+    | '/v1/audio/voices'
     | '/v1/chat/completions'
     | '/v1/images/generations'
     | '/v1/messages/count_tokens'
     | '/v1/responses/$id'
+    | '/v1/videos/$'
     | '/api/mobile/v1/feed'
     | '/api/books/shared/$token'
     | '/api/calendar/events/$id'
     | '/api/circle/stories/$id'
     | '/api/d/$token/$id'
-    | '/api/mobile/v1/bank'
     | '/api/mobile/v1/account'
-    | '/api/mobile/v1/login'
+    | '/api/mobile/v1/apikeys'
+    | '/api/mobile/v1/article'
     | '/api/mobile/v1/avatar'
+    | '/api/mobile/v1/bank'
     | '/api/mobile/v1/calls'
-    | '/api/mobile/v1/support'
-    | '/api/mobile/v1/notices'
-    | '/api/mobile/v1/music'
     | '/api/mobile/v1/chat'
     | '/api/mobile/v1/config'
     | '/api/mobile/v1/disk'
     | '/api/mobile/v1/grab'
-    | '/api/mobile/v1/article'
-    | '/api/mobile/v1/apikeys'
     | '/api/mobile/v1/leisure'
-    | '/api/mobile/v1/pet'
+    | '/api/mobile/v1/login'
     | '/api/mobile/v1/me'
     | '/api/mobile/v1/models'
+    | '/api/mobile/v1/music'
+    | '/api/mobile/v1/notices'
+    | '/api/mobile/v1/pet'
+    | '/api/mobile/v1/projects'
     | '/api/mobile/v1/reply'
-    | '/api/mobile/v1/circle/story'
-    | '/api/mobile/v1/circle/wall'
-    | '/api/mobile/v1/circle/stories'
-    | '/api/mobile/v1/ai/options'
-    | '/api/mobile/v1/ai/settings'
-    | '/api/mobile/v1/ai/task'
-    | '/api/mobile/v1/circle/sticker'
-    | '/api/mobile/v1/circle/stickers'
-    | '/api/mobile/v1/circle/rooms'
-    | '/api/mobile/v1/circle/room'
-    | '/api/mobile/v1/circle/find'
-    | '/api/mobile/v1/circle/shelf'
-    | '/api/mobile/v1/circle/peek'
-    | '/api/mobile/v1/circle/link'
-    | '/api/mobile/v1/circle/stream'
-    | '/api/mobile/v1/circle/file'
-    | '/api/mobile/v1/circle/act'
-    | '/api/mobile/v1/circle/ask'
-    | '/api/mobile/v1/circle/upload'
-    | '/api/mobile/v1/ai/chats'
-    | '/api/mobile/v1/ai/chat'
-    | '/api/mobile/v1/ai/act'
+    | '/api/mobile/v1/search'
     | '/api/mobile/v1/services'
     | '/api/mobile/v1/shop'
+    | '/api/mobile/v1/storage'
+    | '/api/mobile/v1/studio'
+    | '/api/mobile/v1/support'
     | '/api/mobile/v1/sync'
+    | '/api/mobile/v1/voice'
     | '/api/post-share/$token/$id'
     | '/api/vpn/$token/account'
     | '/api/vubli/topup/$id'
@@ -1771,10 +1749,36 @@ export interface FileRouteTypes {
     | '/api/circle/stories/$id/status'
     | '/api/circle/stories/$id/view'
     | '/api/circle/stories/$id/views'
+    | '/api/mobile/v1/ai/act'
+    | '/api/mobile/v1/ai/chat'
+    | '/api/mobile/v1/ai/chats'
+    | '/api/mobile/v1/ai/options'
+    | '/api/mobile/v1/ai/settings'
+    | '/api/mobile/v1/ai/task'
     | '/api/mobile/v1/apps/widgets'
     | '/api/mobile/v1/chat/stop'
+    | '/api/mobile/v1/circle/act'
+    | '/api/mobile/v1/circle/ask'
+    | '/api/mobile/v1/circle/file'
+    | '/api/mobile/v1/circle/find'
+    | '/api/mobile/v1/circle/link'
+    | '/api/mobile/v1/circle/peek'
+    | '/api/mobile/v1/circle/room'
+    | '/api/mobile/v1/circle/rooms'
+    | '/api/mobile/v1/circle/shelf'
+    | '/api/mobile/v1/circle/sticker'
+    | '/api/mobile/v1/circle/stickers'
+    | '/api/mobile/v1/circle/stories'
+    | '/api/mobile/v1/circle/story'
+    | '/api/mobile/v1/circle/stream'
+    | '/api/mobile/v1/circle/upload'
+    | '/api/mobile/v1/circle/wall'
     | '/api/mobile/v1/connect/config'
+    | '/api/mobile/v1/connect/desk'
     | '/api/mobile/v1/connect/status'
+    | '/api/mobile/v1/connect/usage'
+    | '/api/mobile/v1/storage/upload'
+    | '/api/mobile/v1/studio/file'
     | '/api/vubli/topup/$id/cancel'
     | '/api/mobile/v1/feed/$id/comments'
     | '/api/mobile/v1/feed/$id/like'
@@ -1791,12 +1795,12 @@ export interface FileRouteTypes {
     | '/legal'
     | '/login'
     | '/out'
-    | '/studio'
     | '/projects'
+    | '/studio'
     | '/updates'
     | '/api/calendar'
-    | '/api/agent-task'
     | '/ai/$topic'
+    | '/api/agent-task'
     | '/api/ai-bench'
     | '/api/app-release'
     | '/api/books'
@@ -1828,11 +1832,12 @@ export interface FileRouteTypes {
     | '/p/$token'
     | '/r/$code'
     | '/s/$token'
-    | '/w/$token'
     | '/story/$id'
     | '/v1/messages'
     | '/v1/models'
     | '/v1/responses'
+    | '/v1/videos'
+    | '/w/$token'
     | '/api/calendar/events'
     | '/api/app/connect-plan'
     | '/api/app/widgets'
@@ -1853,91 +1858,64 @@ export interface FileRouteTypes {
     | '/api/disk/$id'
     | '/api/mega/$id'
     | '/api/mega/join'
-    | '/api/post-file/$id'
-    | '/api/podcast/$id'
-    | '/api/sticker/$id'
-    | '/v1/audio/voices'
-    | '/v1/audio/speech'
-    | '/v1/videos/$'
-    | '/v1/videos'
-    | '/api/mobile/v1/voice'
-    | '/api/mobile/v1/studio/file'
-    | '/api/mobile/v1/studio'
-    | '/api/mobile/v1/connect/usage'
-    | '/api/mobile/v1/connect/desk'
-    | '/api/mobile/v1/search'
-    | '/api/mobile/v1/projects'
-    | '/api/mobile/v1/storage/upload'
-    | '/api/mobile/v1/storage'
-    | '/api/music/cover'
-    | '/api/music/artist'
     | '/api/music/$id'
+    | '/api/music/artist'
+    | '/api/music/cover'
+    | '/api/podcast/$id'
+    | '/api/post-file/$id'
     | '/api/push/cron'
     | '/api/push/register'
     | '/api/push/seen'
     | '/api/push/settings'
-    | '/api/studio/$id'
     | '/api/push/unregister'
     | '/api/shop/catalog'
     | '/api/shop/purchase'
+    | '/api/sticker/$id'
+    | '/api/studio/$id'
     | '/api/vpn/$token'
     | '/api/vubli/packages'
     | '/api/vubli/quote'
     | '/api/vubli/topup'
     | '/api/vubli/topups'
+    | '/v1/audio/speech'
+    | '/v1/audio/voices'
     | '/v1/chat/completions'
     | '/v1/images/generations'
     | '/v1/messages/count_tokens'
     | '/v1/responses/$id'
+    | '/v1/videos/$'
     | '/api/mobile/v1/feed'
     | '/api/books/shared/$token'
     | '/api/calendar/events/$id'
     | '/api/circle/stories/$id'
     | '/api/d/$token/$id'
-    | '/api/mobile/v1/bank'
     | '/api/mobile/v1/account'
-    | '/api/mobile/v1/login'
+    | '/api/mobile/v1/apikeys'
+    | '/api/mobile/v1/article'
     | '/api/mobile/v1/avatar'
+    | '/api/mobile/v1/bank'
     | '/api/mobile/v1/calls'
-    | '/api/mobile/v1/support'
-    | '/api/mobile/v1/notices'
-    | '/api/mobile/v1/music'
     | '/api/mobile/v1/chat'
     | '/api/mobile/v1/config'
     | '/api/mobile/v1/disk'
     | '/api/mobile/v1/grab'
-    | '/api/mobile/v1/article'
-    | '/api/mobile/v1/apikeys'
     | '/api/mobile/v1/leisure'
-    | '/api/mobile/v1/pet'
+    | '/api/mobile/v1/login'
     | '/api/mobile/v1/me'
     | '/api/mobile/v1/models'
+    | '/api/mobile/v1/music'
+    | '/api/mobile/v1/notices'
+    | '/api/mobile/v1/pet'
+    | '/api/mobile/v1/projects'
     | '/api/mobile/v1/reply'
-    | '/api/mobile/v1/circle/story'
-    | '/api/mobile/v1/circle/wall'
-    | '/api/mobile/v1/circle/stories'
-    | '/api/mobile/v1/ai/options'
-    | '/api/mobile/v1/ai/settings'
-    | '/api/mobile/v1/ai/task'
-    | '/api/mobile/v1/circle/sticker'
-    | '/api/mobile/v1/circle/stickers'
-    | '/api/mobile/v1/circle/rooms'
-    | '/api/mobile/v1/circle/room'
-    | '/api/mobile/v1/circle/find'
-    | '/api/mobile/v1/circle/shelf'
-    | '/api/mobile/v1/circle/peek'
-    | '/api/mobile/v1/circle/link'
-    | '/api/mobile/v1/circle/stream'
-    | '/api/mobile/v1/circle/file'
-    | '/api/mobile/v1/circle/act'
-    | '/api/mobile/v1/circle/ask'
-    | '/api/mobile/v1/circle/upload'
-    | '/api/mobile/v1/ai/chats'
-    | '/api/mobile/v1/ai/chat'
-    | '/api/mobile/v1/ai/act'
+    | '/api/mobile/v1/search'
     | '/api/mobile/v1/services'
     | '/api/mobile/v1/shop'
+    | '/api/mobile/v1/storage'
+    | '/api/mobile/v1/studio'
+    | '/api/mobile/v1/support'
     | '/api/mobile/v1/sync'
+    | '/api/mobile/v1/voice'
     | '/api/post-share/$token/$id'
     | '/api/vpn/$token/account'
     | '/api/vubli/topup/$id'
@@ -1948,10 +1926,36 @@ export interface FileRouteTypes {
     | '/api/circle/stories/$id/status'
     | '/api/circle/stories/$id/view'
     | '/api/circle/stories/$id/views'
+    | '/api/mobile/v1/ai/act'
+    | '/api/mobile/v1/ai/chat'
+    | '/api/mobile/v1/ai/chats'
+    | '/api/mobile/v1/ai/options'
+    | '/api/mobile/v1/ai/settings'
+    | '/api/mobile/v1/ai/task'
     | '/api/mobile/v1/apps/widgets'
     | '/api/mobile/v1/chat/stop'
+    | '/api/mobile/v1/circle/act'
+    | '/api/mobile/v1/circle/ask'
+    | '/api/mobile/v1/circle/file'
+    | '/api/mobile/v1/circle/find'
+    | '/api/mobile/v1/circle/link'
+    | '/api/mobile/v1/circle/peek'
+    | '/api/mobile/v1/circle/room'
+    | '/api/mobile/v1/circle/rooms'
+    | '/api/mobile/v1/circle/shelf'
+    | '/api/mobile/v1/circle/sticker'
+    | '/api/mobile/v1/circle/stickers'
+    | '/api/mobile/v1/circle/stories'
+    | '/api/mobile/v1/circle/story'
+    | '/api/mobile/v1/circle/stream'
+    | '/api/mobile/v1/circle/upload'
+    | '/api/mobile/v1/circle/wall'
     | '/api/mobile/v1/connect/config'
+    | '/api/mobile/v1/connect/desk'
     | '/api/mobile/v1/connect/status'
+    | '/api/mobile/v1/connect/usage'
+    | '/api/mobile/v1/storage/upload'
+    | '/api/mobile/v1/studio/file'
     | '/api/vubli/topup/$id/cancel'
     | '/api/mobile/v1/feed/$id/comments'
     | '/api/mobile/v1/feed/$id/like'
@@ -1968,12 +1972,12 @@ export interface FileRouteTypes {
     | '/legal'
     | '/login'
     | '/out'
-    | '/studio'
     | '/projects'
+    | '/studio'
     | '/updates'
     | '/api/calendar'
-    | '/api/agent-task'
     | '/ai/$topic'
+    | '/api/agent-task'
     | '/api/ai-bench'
     | '/api/app-release'
     | '/api/books'
@@ -2005,11 +2009,12 @@ export interface FileRouteTypes {
     | '/p/$token'
     | '/r/$code'
     | '/s/$token'
-    | '/w/$token'
     | '/story/$id'
     | '/v1/messages'
     | '/v1/models'
     | '/v1/responses'
+    | '/v1/videos'
+    | '/w/$token'
     | '/api/calendar/events'
     | '/api/app/connect-plan'
     | '/api/app/widgets'
@@ -2030,91 +2035,64 @@ export interface FileRouteTypes {
     | '/api/disk/$id'
     | '/api/mega/$id'
     | '/api/mega/join'
-    | '/api/post-file/$id'
-    | '/api/podcast/$id'
-    | '/api/sticker/$id'
-    | '/v1/audio/voices'
-    | '/v1/audio/speech'
-    | '/v1/videos/$'
-    | '/v1/videos'
-    | '/api/mobile/v1/voice'
-    | '/api/mobile/v1/studio/file'
-    | '/api/mobile/v1/studio'
-    | '/api/mobile/v1/connect/usage'
-    | '/api/mobile/v1/connect/desk'
-    | '/api/mobile/v1/search'
-    | '/api/mobile/v1/projects'
-    | '/api/mobile/v1/storage/upload'
-    | '/api/mobile/v1/storage'
-    | '/api/music/cover'
-    | '/api/music/artist'
     | '/api/music/$id'
+    | '/api/music/artist'
+    | '/api/music/cover'
+    | '/api/podcast/$id'
+    | '/api/post-file/$id'
     | '/api/push/cron'
     | '/api/push/register'
     | '/api/push/seen'
     | '/api/push/settings'
-    | '/api/studio/$id'
     | '/api/push/unregister'
     | '/api/shop/catalog'
     | '/api/shop/purchase'
+    | '/api/sticker/$id'
+    | '/api/studio/$id'
     | '/api/vpn/$token'
     | '/api/vubli/packages'
     | '/api/vubli/quote'
     | '/api/vubli/topup'
     | '/api/vubli/topups'
+    | '/v1/audio/speech'
+    | '/v1/audio/voices'
     | '/v1/chat/completions'
     | '/v1/images/generations'
     | '/v1/messages/count_tokens'
     | '/v1/responses/$id'
+    | '/v1/videos/$'
     | '/api/mobile/v1/feed'
     | '/api/books/shared/$token'
     | '/api/calendar/events/$id'
     | '/api/circle/stories/$id'
     | '/api/d/$token/$id'
-    | '/api/mobile/v1/bank'
     | '/api/mobile/v1/account'
-    | '/api/mobile/v1/login'
+    | '/api/mobile/v1/apikeys'
+    | '/api/mobile/v1/article'
     | '/api/mobile/v1/avatar'
+    | '/api/mobile/v1/bank'
     | '/api/mobile/v1/calls'
-    | '/api/mobile/v1/support'
-    | '/api/mobile/v1/notices'
-    | '/api/mobile/v1/music'
     | '/api/mobile/v1/chat'
     | '/api/mobile/v1/config'
     | '/api/mobile/v1/disk'
     | '/api/mobile/v1/grab'
-    | '/api/mobile/v1/article'
-    | '/api/mobile/v1/apikeys'
     | '/api/mobile/v1/leisure'
-    | '/api/mobile/v1/pet'
+    | '/api/mobile/v1/login'
     | '/api/mobile/v1/me'
     | '/api/mobile/v1/models'
+    | '/api/mobile/v1/music'
+    | '/api/mobile/v1/notices'
+    | '/api/mobile/v1/pet'
+    | '/api/mobile/v1/projects'
     | '/api/mobile/v1/reply'
-    | '/api/mobile/v1/circle/story'
-    | '/api/mobile/v1/circle/wall'
-    | '/api/mobile/v1/circle/stories'
-    | '/api/mobile/v1/ai/options'
-    | '/api/mobile/v1/ai/settings'
-    | '/api/mobile/v1/ai/task'
-    | '/api/mobile/v1/circle/sticker'
-    | '/api/mobile/v1/circle/stickers'
-    | '/api/mobile/v1/circle/rooms'
-    | '/api/mobile/v1/circle/room'
-    | '/api/mobile/v1/circle/find'
-    | '/api/mobile/v1/circle/shelf'
-    | '/api/mobile/v1/circle/peek'
-    | '/api/mobile/v1/circle/link'
-    | '/api/mobile/v1/circle/stream'
-    | '/api/mobile/v1/circle/file'
-    | '/api/mobile/v1/circle/act'
-    | '/api/mobile/v1/circle/ask'
-    | '/api/mobile/v1/circle/upload'
-    | '/api/mobile/v1/ai/chats'
-    | '/api/mobile/v1/ai/chat'
-    | '/api/mobile/v1/ai/act'
+    | '/api/mobile/v1/search'
     | '/api/mobile/v1/services'
     | '/api/mobile/v1/shop'
+    | '/api/mobile/v1/storage'
+    | '/api/mobile/v1/studio'
+    | '/api/mobile/v1/support'
     | '/api/mobile/v1/sync'
+    | '/api/mobile/v1/voice'
     | '/api/post-share/$token/$id'
     | '/api/vpn/$token/account'
     | '/api/vubli/topup/$id'
@@ -2125,10 +2103,36 @@ export interface FileRouteTypes {
     | '/api/circle/stories/$id/status'
     | '/api/circle/stories/$id/view'
     | '/api/circle/stories/$id/views'
+    | '/api/mobile/v1/ai/act'
+    | '/api/mobile/v1/ai/chat'
+    | '/api/mobile/v1/ai/chats'
+    | '/api/mobile/v1/ai/options'
+    | '/api/mobile/v1/ai/settings'
+    | '/api/mobile/v1/ai/task'
     | '/api/mobile/v1/apps/widgets'
     | '/api/mobile/v1/chat/stop'
+    | '/api/mobile/v1/circle/act'
+    | '/api/mobile/v1/circle/ask'
+    | '/api/mobile/v1/circle/file'
+    | '/api/mobile/v1/circle/find'
+    | '/api/mobile/v1/circle/link'
+    | '/api/mobile/v1/circle/peek'
+    | '/api/mobile/v1/circle/room'
+    | '/api/mobile/v1/circle/rooms'
+    | '/api/mobile/v1/circle/shelf'
+    | '/api/mobile/v1/circle/sticker'
+    | '/api/mobile/v1/circle/stickers'
+    | '/api/mobile/v1/circle/stories'
+    | '/api/mobile/v1/circle/story'
+    | '/api/mobile/v1/circle/stream'
+    | '/api/mobile/v1/circle/upload'
+    | '/api/mobile/v1/circle/wall'
     | '/api/mobile/v1/connect/config'
+    | '/api/mobile/v1/connect/desk'
     | '/api/mobile/v1/connect/status'
+    | '/api/mobile/v1/connect/usage'
+    | '/api/mobile/v1/storage/upload'
+    | '/api/mobile/v1/studio/file'
     | '/api/vubli/topup/$id/cancel'
     | '/api/mobile/v1/feed/$id/comments'
     | '/api/mobile/v1/feed/$id/like'
@@ -2146,12 +2150,12 @@ export interface RootRouteChildren {
   LegalRoute: typeof LegalRoute
   LoginRoute: typeof LoginRoute
   OutRoute: typeof OutRoute
-  StudioRoute: typeof StudioRoute
   ProjectsRoute: typeof ProjectsRoute
+  StudioRoute: typeof StudioRoute
   UpdatesRoute: typeof UpdatesRoute
   ApiCalendarRouteRoute: typeof ApiCalendarRouteRouteWithChildren
-  ApiAgentTaskRoute: typeof ApiAgentTaskRoute
   AiTopicRoute: typeof AiTopicRoute
+  ApiAgentTaskRoute: typeof ApiAgentTaskRoute
   ApiAiBenchRoute: typeof ApiAiBenchRoute
   ApiAppReleaseRoute: typeof ApiAppReleaseRoute
   ApiBooksRoute: typeof ApiBooksRouteWithChildren
@@ -2183,11 +2187,12 @@ export interface RootRouteChildren {
   PTokenRoute: typeof PTokenRoute
   RCodeRoute: typeof RCodeRoute
   STokenRoute: typeof STokenRoute
-  WTokenRoute: typeof WTokenRoute
   StoryIdRoute: typeof StoryIdRoute
   V1MessagesRoute: typeof V1MessagesRouteWithChildren
   V1ModelsRoute: typeof V1ModelsRoute
   V1ResponsesRoute: typeof V1ResponsesRouteWithChildren
+  V1VideosRoute: typeof V1VideosRouteWithChildren
+  WTokenRoute: typeof WTokenRoute
   ApiAppConnectPlanRoute: typeof ApiAppConnectPlanRoute
   ApiAppWidgetsRoute: typeof ApiAppWidgetsRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
@@ -2195,92 +2200,88 @@ export interface RootRouteChildren {
   ApiBackupReportRoute: typeof ApiBackupReportRoute
   ApiCircleStoriesRoute: typeof ApiCircleStoriesRouteWithChildren
   ApiCronCryptopayReconcileRoute: typeof ApiCronCryptopayReconcileRoute
-  ApiPostFileIdRoute: typeof ApiPostFileIdRoute
-  ApiPodcastIdRoute: typeof ApiPodcastIdRoute
-  ApiStickerIdRoute: typeof ApiStickerIdRoute
-  V1AudioVoicesRoute: typeof V1AudioVoicesRoute
-  V1AudioSpeechRoute: typeof V1AudioSpeechRoute
-  V1VideosSplatRoute: typeof V1VideosSplatRoute
-  V1VideosRoute: typeof V1VideosRoute
-  ApiMobileV1VoiceRoute: typeof ApiMobileV1VoiceRoute
-  ApiMobileV1StudioFileRoute: typeof ApiMobileV1StudioFileRoute
-  ApiMobileV1StudioRoute: typeof ApiMobileV1StudioRoute
-  ApiMobileV1ConnectUsageRoute: typeof ApiMobileV1ConnectUsageRoute
-  ApiMobileV1ConnectDeskRoute: typeof ApiMobileV1ConnectDeskRoute
-  ApiMobileV1SearchRoute: typeof ApiMobileV1SearchRoute
-  ApiMobileV1ProjectsRoute: typeof ApiMobileV1ProjectsRoute
-  ApiMobileV1StorageUploadRoute: typeof ApiMobileV1StorageUploadRoute
-  ApiMobileV1StorageRoute: typeof ApiMobileV1StorageRoute
-  ApiMusicCoverRoute: typeof ApiMusicCoverRoute
-  ApiMusicArtistRoute: typeof ApiMusicArtistRoute
   ApiMusicIdRoute: typeof ApiMusicIdRoute
+  ApiMusicArtistRoute: typeof ApiMusicArtistRoute
+  ApiMusicCoverRoute: typeof ApiMusicCoverRoute
+  ApiPodcastIdRoute: typeof ApiPodcastIdRoute
+  ApiPostFileIdRoute: typeof ApiPostFileIdRoute
   ApiPushCronRoute: typeof ApiPushCronRoute
   ApiPushRegisterRoute: typeof ApiPushRegisterRoute
   ApiPushSeenRoute: typeof ApiPushSeenRoute
   ApiPushSettingsRoute: typeof ApiPushSettingsRoute
-  ApiStudioIdRoute: typeof ApiStudioIdRoute
   ApiPushUnregisterRoute: typeof ApiPushUnregisterRoute
   ApiShopCatalogRoute: typeof ApiShopCatalogRoute
   ApiShopPurchaseRoute: typeof ApiShopPurchaseRoute
+  ApiStickerIdRoute: typeof ApiStickerIdRoute
+  ApiStudioIdRoute: typeof ApiStudioIdRoute
   ApiVpnTokenRoute: typeof ApiVpnTokenRouteWithChildren
   ApiVubliPackagesRoute: typeof ApiVubliPackagesRoute
   ApiVubliQuoteRoute: typeof ApiVubliQuoteRoute
   ApiVubliTopupRoute: typeof ApiVubliTopupRouteWithChildren
   ApiVubliTopupsRoute: typeof ApiVubliTopupsRoute
+  V1AudioSpeechRoute: typeof V1AudioSpeechRoute
+  V1AudioVoicesRoute: typeof V1AudioVoicesRoute
   V1ChatCompletionsRoute: typeof V1ChatCompletionsRoute
   V1ImagesGenerationsRoute: typeof V1ImagesGenerationsRoute
   ApiMobileV1FeedRouteRoute: typeof ApiMobileV1FeedRouteRouteWithChildren
   ApiDTokenIdRoute: typeof ApiDTokenIdRoute
-  ApiMobileV1BankRoute: typeof ApiMobileV1BankRoute
   ApiMobileV1AccountRoute: typeof ApiMobileV1AccountRoute
-  ApiMobileV1LoginRoute: typeof ApiMobileV1LoginRoute
+  ApiMobileV1ApikeysRoute: typeof ApiMobileV1ApikeysRoute
+  ApiMobileV1ArticleRoute: typeof ApiMobileV1ArticleRoute
   ApiMobileV1AvatarRoute: typeof ApiMobileV1AvatarRoute
+  ApiMobileV1BankRoute: typeof ApiMobileV1BankRoute
   ApiMobileV1CallsRoute: typeof ApiMobileV1CallsRoute
-  ApiMobileV1SupportRoute: typeof ApiMobileV1SupportRoute
-  ApiMobileV1NoticesRoute: typeof ApiMobileV1NoticesRoute
-  ApiMobileV1MusicRoute: typeof ApiMobileV1MusicRoute
   ApiMobileV1ChatRoute: typeof ApiMobileV1ChatRouteWithChildren
   ApiMobileV1ConfigRoute: typeof ApiMobileV1ConfigRoute
   ApiMobileV1DiskRoute: typeof ApiMobileV1DiskRoute
   ApiMobileV1GrabRoute: typeof ApiMobileV1GrabRoute
-  ApiMobileV1ArticleRoute: typeof ApiMobileV1ArticleRoute
-  ApiMobileV1ApikeysRoute: typeof ApiMobileV1ApikeysRoute
   ApiMobileV1LeisureRoute: typeof ApiMobileV1LeisureRoute
-  ApiMobileV1PetRoute: typeof ApiMobileV1PetRoute
+  ApiMobileV1LoginRoute: typeof ApiMobileV1LoginRoute
   ApiMobileV1MeRoute: typeof ApiMobileV1MeRoute
   ApiMobileV1ModelsRoute: typeof ApiMobileV1ModelsRoute
+  ApiMobileV1MusicRoute: typeof ApiMobileV1MusicRoute
+  ApiMobileV1NoticesRoute: typeof ApiMobileV1NoticesRoute
+  ApiMobileV1PetRoute: typeof ApiMobileV1PetRoute
+  ApiMobileV1ProjectsRoute: typeof ApiMobileV1ProjectsRoute
   ApiMobileV1ReplyRoute: typeof ApiMobileV1ReplyRoute
-  ApiMobileV1CircleStoryRoute: typeof ApiMobileV1CircleStoryRoute
-  ApiMobileV1CircleWallRoute: typeof ApiMobileV1CircleWallRoute
-  ApiMobileV1CircleStoriesRoute: typeof ApiMobileV1CircleStoriesRoute
-  ApiMobileV1AiOptionsRoute: typeof ApiMobileV1AiOptionsRoute
-  ApiMobileV1AiSettingsRoute: typeof ApiMobileV1AiSettingsRoute
-  ApiMobileV1AiTaskRoute: typeof ApiMobileV1AiTaskRoute
-  ApiMobileV1CircleStickerRoute: typeof ApiMobileV1CircleStickerRoute
-  ApiMobileV1CircleStickersRoute: typeof ApiMobileV1CircleStickersRoute
-  ApiMobileV1CircleRoomsRoute: typeof ApiMobileV1CircleRoomsRoute
-  ApiMobileV1CircleRoomRoute: typeof ApiMobileV1CircleRoomRoute
-  ApiMobileV1CircleFindRoute: typeof ApiMobileV1CircleFindRoute
-  ApiMobileV1CircleShelfRoute: typeof ApiMobileV1CircleShelfRoute
-  ApiMobileV1CirclePeekRoute: typeof ApiMobileV1CirclePeekRoute
-  ApiMobileV1CircleLinkRoute: typeof ApiMobileV1CircleLinkRoute
-  ApiMobileV1CircleStreamRoute: typeof ApiMobileV1CircleStreamRoute
-  ApiMobileV1CircleFileRoute: typeof ApiMobileV1CircleFileRoute
-  ApiMobileV1CircleActRoute: typeof ApiMobileV1CircleActRoute
-  ApiMobileV1CircleAskRoute: typeof ApiMobileV1CircleAskRoute
-  ApiMobileV1CircleUploadRoute: typeof ApiMobileV1CircleUploadRoute
-  ApiMobileV1AiChatsRoute: typeof ApiMobileV1AiChatsRoute
-  ApiMobileV1AiChatRoute: typeof ApiMobileV1AiChatRoute
-  ApiMobileV1AiActRoute: typeof ApiMobileV1AiActRoute
+  ApiMobileV1SearchRoute: typeof ApiMobileV1SearchRoute
   ApiMobileV1ServicesRoute: typeof ApiMobileV1ServicesRoute
   ApiMobileV1ShopRoute: typeof ApiMobileV1ShopRoute
+  ApiMobileV1StorageRoute: typeof ApiMobileV1StorageRouteWithChildren
+  ApiMobileV1StudioRoute: typeof ApiMobileV1StudioRouteWithChildren
+  ApiMobileV1SupportRoute: typeof ApiMobileV1SupportRoute
   ApiMobileV1SyncRoute: typeof ApiMobileV1SyncRoute
+  ApiMobileV1VoiceRoute: typeof ApiMobileV1VoiceRoute
   ApiPostShareTokenIdRoute: typeof ApiPostShareTokenIdRoute
   ApiWebhooksCryptopaySecretRoute: typeof ApiWebhooksCryptopaySecretRoute
   ApiMobileV1PlayBooksRouteRoute: typeof ApiMobileV1PlayBooksRouteRouteWithChildren
+  ApiMobileV1AiActRoute: typeof ApiMobileV1AiActRoute
+  ApiMobileV1AiChatRoute: typeof ApiMobileV1AiChatRoute
+  ApiMobileV1AiChatsRoute: typeof ApiMobileV1AiChatsRoute
+  ApiMobileV1AiOptionsRoute: typeof ApiMobileV1AiOptionsRoute
+  ApiMobileV1AiSettingsRoute: typeof ApiMobileV1AiSettingsRoute
+  ApiMobileV1AiTaskRoute: typeof ApiMobileV1AiTaskRoute
   ApiMobileV1AppsWidgetsRoute: typeof ApiMobileV1AppsWidgetsRoute
+  ApiMobileV1CircleActRoute: typeof ApiMobileV1CircleActRoute
+  ApiMobileV1CircleAskRoute: typeof ApiMobileV1CircleAskRoute
+  ApiMobileV1CircleFileRoute: typeof ApiMobileV1CircleFileRoute
+  ApiMobileV1CircleFindRoute: typeof ApiMobileV1CircleFindRoute
+  ApiMobileV1CircleLinkRoute: typeof ApiMobileV1CircleLinkRoute
+  ApiMobileV1CirclePeekRoute: typeof ApiMobileV1CirclePeekRoute
+  ApiMobileV1CircleRoomRoute: typeof ApiMobileV1CircleRoomRoute
+  ApiMobileV1CircleRoomsRoute: typeof ApiMobileV1CircleRoomsRoute
+  ApiMobileV1CircleShelfRoute: typeof ApiMobileV1CircleShelfRoute
+  ApiMobileV1CircleStickerRoute: typeof ApiMobileV1CircleStickerRoute
+  ApiMobileV1CircleStickersRoute: typeof ApiMobileV1CircleStickersRoute
+  ApiMobileV1CircleStoriesRoute: typeof ApiMobileV1CircleStoriesRoute
+  ApiMobileV1CircleStoryRoute: typeof ApiMobileV1CircleStoryRoute
+  ApiMobileV1CircleStreamRoute: typeof ApiMobileV1CircleStreamRoute
+  ApiMobileV1CircleUploadRoute: typeof ApiMobileV1CircleUploadRoute
+  ApiMobileV1CircleWallRoute: typeof ApiMobileV1CircleWallRoute
   ApiMobileV1ConnectConfigRoute: typeof ApiMobileV1ConnectConfigRoute
+  ApiMobileV1ConnectDeskRoute: typeof ApiMobileV1ConnectDeskRoute
   ApiMobileV1ConnectStatusRoute: typeof ApiMobileV1ConnectStatusRoute
+  ApiMobileV1ConnectUsageRoute: typeof ApiMobileV1ConnectUsageRoute
   ApiAppDesktopUpdateTargetArchVersionRoute: typeof ApiAppDesktopUpdateTargetArchVersionRoute
 }
 
@@ -2349,18 +2350,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OutRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/studio': {
-      id: '/studio'
-      path: '/studio'
-      fullPath: '/studio'
-      preLoaderRoute: typeof StudioRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/projects': {
       id: '/projects'
       path: '/projects'
       fullPath: '/projects'
       preLoaderRoute: typeof ProjectsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/studio': {
+      id: '/studio'
+      path: '/studio'
+      fullPath: '/studio'
+      preLoaderRoute: typeof StudioRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/updates': {
@@ -2370,18 +2371,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof UpdatesRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/agent-task': {
-      id: '/api/agent-task'
-      path: '/api/agent-task'
-      fullPath: '/api/agent-task'
-      preLoaderRoute: typeof ApiAgentTaskRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/ai/$topic': {
       id: '/ai/$topic'
       path: '/ai/$topic'
       fullPath: '/ai/$topic'
       preLoaderRoute: typeof AiTopicRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/agent-task': {
+      id: '/api/agent-task'
+      path: '/api/agent-task'
+      fullPath: '/api/agent-task'
+      preLoaderRoute: typeof ApiAgentTaskRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/ai-bench': {
@@ -2608,13 +2609,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof STokenRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/w/$token': {
-      id: '/w/$token'
-      path: '/w/$token'
-      fullPath: '/w/$token'
-      preLoaderRoute: typeof WTokenRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/story/$id': {
       id: '/story/$id'
       path: '/story/$id'
@@ -2641,6 +2635,20 @@ declare module '@tanstack/react-router' {
       path: '/v1/responses'
       fullPath: '/v1/responses'
       preLoaderRoute: typeof V1ResponsesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/v1/videos': {
+      id: '/v1/videos'
+      path: '/v1/videos'
+      fullPath: '/v1/videos'
+      preLoaderRoute: typeof V1VideosRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/w/$token': {
+      id: '/w/$token'
+      path: '/w/$token'
+      fullPath: '/w/$token'
+      preLoaderRoute: typeof WTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/app/connect-plan': {
@@ -2783,123 +2791,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiMegaJoinRouteImport
       parentRoute: typeof ApiMegaRoute
     }
-    '/api/post-file/$id': {
-      id: '/api/post-file/$id'
-      path: '/api/post-file/$id'
-      fullPath: '/api/post-file/$id'
-      preLoaderRoute: typeof ApiPostFileIdRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/podcast/$id': {
-      id: '/api/podcast/$id'
-      path: '/api/podcast/$id'
-      fullPath: '/api/podcast/$id'
-      preLoaderRoute: typeof ApiPodcastIdRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/sticker/$id': {
-      id: '/api/sticker/$id'
-      path: '/api/sticker/$id'
-      fullPath: '/api/sticker/$id'
-      preLoaderRoute: typeof ApiStickerIdRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/v1/audio/voices': {
-      id: '/v1/audio/voices'
-      path: '/v1/audio/voices'
-      fullPath: '/v1/audio/voices'
-      preLoaderRoute: typeof V1AudioVoicesRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/v1/audio/speech': {
-      id: '/v1/audio/speech'
-      path: '/v1/audio/speech'
-      fullPath: '/v1/audio/speech'
-      preLoaderRoute: typeof V1AudioSpeechRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/v1/videos/$': {
-      id: '/v1/videos/$'
-      path: '/v1/videos/$'
-      fullPath: '/v1/videos/$'
-      preLoaderRoute: typeof V1VideosSplatRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/v1/videos': {
-      id: '/v1/videos'
-      path: '/v1/videos'
-      fullPath: '/v1/videos'
-      preLoaderRoute: typeof V1VideosRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/mobile/v1/voice': {
-      id: '/api/mobile/v1/voice'
-      path: '/api/mobile/v1/voice'
-      fullPath: '/api/mobile/v1/voice'
-      preLoaderRoute: typeof ApiMobileV1VoiceRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/mobile/v1/studio/file': {
-      id: '/api/mobile/v1/studio/file'
-      path: '/api/mobile/v1/studio/file'
-      fullPath: '/api/mobile/v1/studio/file'
-      preLoaderRoute: typeof ApiMobileV1StudioFileRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/mobile/v1/studio': {
-      id: '/api/mobile/v1/studio'
-      path: '/api/mobile/v1/studio'
-      fullPath: '/api/mobile/v1/studio'
-      preLoaderRoute: typeof ApiMobileV1StudioRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/mobile/v1/connect/usage': {
-      id: '/api/mobile/v1/connect/usage'
-      path: '/api/mobile/v1/connect/usage'
-      fullPath: '/api/mobile/v1/connect/usage'
-      preLoaderRoute: typeof ApiMobileV1ConnectUsageRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/mobile/v1/connect/desk': {
-      id: '/api/mobile/v1/connect/desk'
-      path: '/api/mobile/v1/connect/desk'
-      fullPath: '/api/mobile/v1/connect/desk'
-      preLoaderRoute: typeof ApiMobileV1ConnectDeskRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/mobile/v1/search': {
-      id: '/api/mobile/v1/search'
-      path: '/api/mobile/v1/search'
-      fullPath: '/api/mobile/v1/search'
-      preLoaderRoute: typeof ApiMobileV1SearchRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/mobile/v1/projects': {
-      id: '/api/mobile/v1/projects'
-      path: '/api/mobile/v1/projects'
-      fullPath: '/api/mobile/v1/projects'
-      preLoaderRoute: typeof ApiMobileV1ProjectsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/mobile/v1/storage/upload': {
-      id: '/api/mobile/v1/storage/upload'
-      path: '/api/mobile/v1/storage/upload'
-      fullPath: '/api/mobile/v1/storage/upload'
-      preLoaderRoute: typeof ApiMobileV1StorageUploadRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/mobile/v1/storage': {
-      id: '/api/mobile/v1/storage'
-      path: '/api/mobile/v1/storage'
-      fullPath: '/api/mobile/v1/storage'
-      preLoaderRoute: typeof ApiMobileV1StorageRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/music/cover': {
-      id: '/api/music/cover'
-      path: '/api/music/cover'
-      fullPath: '/api/music/cover'
-      preLoaderRoute: typeof ApiMusicCoverRouteImport
+    '/api/music/$id': {
+      id: '/api/music/$id'
+      path: '/api/music/$id'
+      fullPath: '/api/music/$id'
+      preLoaderRoute: typeof ApiMusicIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/music/artist': {
@@ -2909,11 +2805,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiMusicArtistRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/music/$id': {
-      id: '/api/music/$id'
-      path: '/api/music/$id'
-      fullPath: '/api/music/$id'
-      preLoaderRoute: typeof ApiMusicIdRouteImport
+    '/api/music/cover': {
+      id: '/api/music/cover'
+      path: '/api/music/cover'
+      fullPath: '/api/music/cover'
+      preLoaderRoute: typeof ApiMusicCoverRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/podcast/$id': {
+      id: '/api/podcast/$id'
+      path: '/api/podcast/$id'
+      fullPath: '/api/podcast/$id'
+      preLoaderRoute: typeof ApiPodcastIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/post-file/$id': {
+      id: '/api/post-file/$id'
+      path: '/api/post-file/$id'
+      fullPath: '/api/post-file/$id'
+      preLoaderRoute: typeof ApiPostFileIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/push/cron': {
@@ -2944,13 +2854,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPushSettingsRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/studio/$id': {
-      id: '/api/studio/$id'
-      path: '/api/studio/$id'
-      fullPath: '/api/studio/$id'
-      preLoaderRoute: typeof ApiStudioIdRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/api/push/unregister': {
       id: '/api/push/unregister'
       path: '/api/push/unregister'
@@ -2970,6 +2873,20 @@ declare module '@tanstack/react-router' {
       path: '/api/shop/purchase'
       fullPath: '/api/shop/purchase'
       preLoaderRoute: typeof ApiShopPurchaseRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/sticker/$id': {
+      id: '/api/sticker/$id'
+      path: '/api/sticker/$id'
+      fullPath: '/api/sticker/$id'
+      preLoaderRoute: typeof ApiStickerIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/studio/$id': {
+      id: '/api/studio/$id'
+      path: '/api/studio/$id'
+      fullPath: '/api/studio/$id'
+      preLoaderRoute: typeof ApiStudioIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/vpn/$token': {
@@ -3007,6 +2924,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiVubliTopupsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/v1/audio/speech': {
+      id: '/v1/audio/speech'
+      path: '/v1/audio/speech'
+      fullPath: '/v1/audio/speech'
+      preLoaderRoute: typeof V1AudioSpeechRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/v1/audio/voices': {
+      id: '/v1/audio/voices'
+      path: '/v1/audio/voices'
+      fullPath: '/v1/audio/voices'
+      preLoaderRoute: typeof V1AudioVoicesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/v1/chat/completions': {
       id: '/v1/chat/completions'
       path: '/v1/chat/completions'
@@ -3034,6 +2965,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/v1/responses/$id'
       preLoaderRoute: typeof V1ResponsesIdRouteImport
       parentRoute: typeof V1ResponsesRoute
+    }
+    '/v1/videos/$': {
+      id: '/v1/videos/$'
+      path: '/$'
+      fullPath: '/v1/videos/$'
+      preLoaderRoute: typeof V1VideosSplatRouteImport
+      parentRoute: typeof V1VideosRoute
     }
     '/api/books/shared/$token': {
       id: '/api/books/shared/$token'
@@ -3063,13 +3001,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiDTokenIdRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/mobile/v1/bank': {
-      id: '/api/mobile/v1/bank'
-      path: '/api/mobile/v1/bank'
-      fullPath: '/api/mobile/v1/bank'
-      preLoaderRoute: typeof ApiMobileV1BankRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/api/mobile/v1/account': {
       id: '/api/mobile/v1/account'
       path: '/api/mobile/v1/account'
@@ -3077,11 +3008,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiMobileV1AccountRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/mobile/v1/login': {
-      id: '/api/mobile/v1/login'
-      path: '/api/mobile/v1/login'
-      fullPath: '/api/mobile/v1/login'
-      preLoaderRoute: typeof ApiMobileV1LoginRouteImport
+    '/api/mobile/v1/apikeys': {
+      id: '/api/mobile/v1/apikeys'
+      path: '/api/mobile/v1/apikeys'
+      fullPath: '/api/mobile/v1/apikeys'
+      preLoaderRoute: typeof ApiMobileV1ApikeysRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/mobile/v1/article': {
+      id: '/api/mobile/v1/article'
+      path: '/api/mobile/v1/article'
+      fullPath: '/api/mobile/v1/article'
+      preLoaderRoute: typeof ApiMobileV1ArticleRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/mobile/v1/avatar': {
@@ -3091,32 +3029,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiMobileV1AvatarRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/mobile/v1/bank': {
+      id: '/api/mobile/v1/bank'
+      path: '/api/mobile/v1/bank'
+      fullPath: '/api/mobile/v1/bank'
+      preLoaderRoute: typeof ApiMobileV1BankRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/mobile/v1/calls': {
       id: '/api/mobile/v1/calls'
       path: '/api/mobile/v1/calls'
       fullPath: '/api/mobile/v1/calls'
       preLoaderRoute: typeof ApiMobileV1CallsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/mobile/v1/support': {
-      id: '/api/mobile/v1/support'
-      path: '/api/mobile/v1/support'
-      fullPath: '/api/mobile/v1/support'
-      preLoaderRoute: typeof ApiMobileV1SupportRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/mobile/v1/notices': {
-      id: '/api/mobile/v1/notices'
-      path: '/api/mobile/v1/notices'
-      fullPath: '/api/mobile/v1/notices'
-      preLoaderRoute: typeof ApiMobileV1NoticesRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/mobile/v1/music': {
-      id: '/api/mobile/v1/music'
-      path: '/api/mobile/v1/music'
-      fullPath: '/api/mobile/v1/music'
-      preLoaderRoute: typeof ApiMobileV1MusicRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/mobile/v1/chat': {
@@ -3154,20 +3078,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiMobileV1GrabRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/mobile/v1/article': {
-      id: '/api/mobile/v1/article'
-      path: '/api/mobile/v1/article'
-      fullPath: '/api/mobile/v1/article'
-      preLoaderRoute: typeof ApiMobileV1ArticleRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/mobile/v1/apikeys': {
-      id: '/api/mobile/v1/apikeys'
-      path: '/api/mobile/v1/apikeys'
-      fullPath: '/api/mobile/v1/apikeys'
-      preLoaderRoute: typeof ApiMobileV1ApikeysRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/api/mobile/v1/leisure': {
       id: '/api/mobile/v1/leisure'
       path: '/api/mobile/v1/leisure'
@@ -3175,11 +3085,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiMobileV1LeisureRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/mobile/v1/pet': {
-      id: '/api/mobile/v1/pet'
-      path: '/api/mobile/v1/pet'
-      fullPath: '/api/mobile/v1/pet'
-      preLoaderRoute: typeof ApiMobileV1PetRouteImport
+    '/api/mobile/v1/login': {
+      id: '/api/mobile/v1/login'
+      path: '/api/mobile/v1/login'
+      fullPath: '/api/mobile/v1/login'
+      preLoaderRoute: typeof ApiMobileV1LoginRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/mobile/v1/me': {
@@ -3196,6 +3106,34 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiMobileV1ModelsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/mobile/v1/music': {
+      id: '/api/mobile/v1/music'
+      path: '/api/mobile/v1/music'
+      fullPath: '/api/mobile/v1/music'
+      preLoaderRoute: typeof ApiMobileV1MusicRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/mobile/v1/notices': {
+      id: '/api/mobile/v1/notices'
+      path: '/api/mobile/v1/notices'
+      fullPath: '/api/mobile/v1/notices'
+      preLoaderRoute: typeof ApiMobileV1NoticesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/mobile/v1/pet': {
+      id: '/api/mobile/v1/pet'
+      path: '/api/mobile/v1/pet'
+      fullPath: '/api/mobile/v1/pet'
+      preLoaderRoute: typeof ApiMobileV1PetRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/mobile/v1/projects': {
+      id: '/api/mobile/v1/projects'
+      path: '/api/mobile/v1/projects'
+      fullPath: '/api/mobile/v1/projects'
+      preLoaderRoute: typeof ApiMobileV1ProjectsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/mobile/v1/reply': {
       id: '/api/mobile/v1/reply'
       path: '/api/mobile/v1/reply'
@@ -3203,158 +3141,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiMobileV1ReplyRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/mobile/v1/circle/story': {
-      id: '/api/mobile/v1/circle/story'
-      path: '/api/mobile/v1/circle/story'
-      fullPath: '/api/mobile/v1/circle/story'
-      preLoaderRoute: typeof ApiMobileV1CircleStoryRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/mobile/v1/circle/wall': {
-      id: '/api/mobile/v1/circle/wall'
-      path: '/api/mobile/v1/circle/wall'
-      fullPath: '/api/mobile/v1/circle/wall'
-      preLoaderRoute: typeof ApiMobileV1CircleWallRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/mobile/v1/circle/stories': {
-      id: '/api/mobile/v1/circle/stories'
-      path: '/api/mobile/v1/circle/stories'
-      fullPath: '/api/mobile/v1/circle/stories'
-      preLoaderRoute: typeof ApiMobileV1CircleStoriesRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/mobile/v1/ai/options': {
-      id: '/api/mobile/v1/ai/options'
-      path: '/api/mobile/v1/ai/options'
-      fullPath: '/api/mobile/v1/ai/options'
-      preLoaderRoute: typeof ApiMobileV1AiOptionsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/mobile/v1/ai/settings': {
-      id: '/api/mobile/v1/ai/settings'
-      path: '/api/mobile/v1/ai/settings'
-      fullPath: '/api/mobile/v1/ai/settings'
-      preLoaderRoute: typeof ApiMobileV1AiSettingsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/mobile/v1/ai/task': {
-      id: '/api/mobile/v1/ai/task'
-      path: '/api/mobile/v1/ai/task'
-      fullPath: '/api/mobile/v1/ai/task'
-      preLoaderRoute: typeof ApiMobileV1AiTaskRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/mobile/v1/circle/sticker': {
-      id: '/api/mobile/v1/circle/sticker'
-      path: '/api/mobile/v1/circle/sticker'
-      fullPath: '/api/mobile/v1/circle/sticker'
-      preLoaderRoute: typeof ApiMobileV1CircleStickerRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/mobile/v1/circle/stickers': {
-      id: '/api/mobile/v1/circle/stickers'
-      path: '/api/mobile/v1/circle/stickers'
-      fullPath: '/api/mobile/v1/circle/stickers'
-      preLoaderRoute: typeof ApiMobileV1CircleStickersRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/mobile/v1/circle/rooms': {
-      id: '/api/mobile/v1/circle/rooms'
-      path: '/api/mobile/v1/circle/rooms'
-      fullPath: '/api/mobile/v1/circle/rooms'
-      preLoaderRoute: typeof ApiMobileV1CircleRoomsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/mobile/v1/circle/room': {
-      id: '/api/mobile/v1/circle/room'
-      path: '/api/mobile/v1/circle/room'
-      fullPath: '/api/mobile/v1/circle/room'
-      preLoaderRoute: typeof ApiMobileV1CircleRoomRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/mobile/v1/circle/find': {
-      id: '/api/mobile/v1/circle/find'
-      path: '/api/mobile/v1/circle/find'
-      fullPath: '/api/mobile/v1/circle/find'
-      preLoaderRoute: typeof ApiMobileV1CircleFindRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/mobile/v1/circle/shelf': {
-      id: '/api/mobile/v1/circle/shelf'
-      path: '/api/mobile/v1/circle/shelf'
-      fullPath: '/api/mobile/v1/circle/shelf'
-      preLoaderRoute: typeof ApiMobileV1CircleShelfRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/mobile/v1/circle/peek': {
-      id: '/api/mobile/v1/circle/peek'
-      path: '/api/mobile/v1/circle/peek'
-      fullPath: '/api/mobile/v1/circle/peek'
-      preLoaderRoute: typeof ApiMobileV1CirclePeekRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/mobile/v1/circle/link': {
-      id: '/api/mobile/v1/circle/link'
-      path: '/api/mobile/v1/circle/link'
-      fullPath: '/api/mobile/v1/circle/link'
-      preLoaderRoute: typeof ApiMobileV1CircleLinkRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/mobile/v1/circle/stream': {
-      id: '/api/mobile/v1/circle/stream'
-      path: '/api/mobile/v1/circle/stream'
-      fullPath: '/api/mobile/v1/circle/stream'
-      preLoaderRoute: typeof ApiMobileV1CircleStreamRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/mobile/v1/circle/file': {
-      id: '/api/mobile/v1/circle/file'
-      path: '/api/mobile/v1/circle/file'
-      fullPath: '/api/mobile/v1/circle/file'
-      preLoaderRoute: typeof ApiMobileV1CircleFileRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/mobile/v1/circle/act': {
-      id: '/api/mobile/v1/circle/act'
-      path: '/api/mobile/v1/circle/act'
-      fullPath: '/api/mobile/v1/circle/act'
-      preLoaderRoute: typeof ApiMobileV1CircleActRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/mobile/v1/circle/ask': {
-      id: '/api/mobile/v1/circle/ask'
-      path: '/api/mobile/v1/circle/ask'
-      fullPath: '/api/mobile/v1/circle/ask'
-      preLoaderRoute: typeof ApiMobileV1CircleAskRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/mobile/v1/circle/upload': {
-      id: '/api/mobile/v1/circle/upload'
-      path: '/api/mobile/v1/circle/upload'
-      fullPath: '/api/mobile/v1/circle/upload'
-      preLoaderRoute: typeof ApiMobileV1CircleUploadRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/mobile/v1/ai/chats': {
-      id: '/api/mobile/v1/ai/chats'
-      path: '/api/mobile/v1/ai/chats'
-      fullPath: '/api/mobile/v1/ai/chats'
-      preLoaderRoute: typeof ApiMobileV1AiChatsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/mobile/v1/ai/chat': {
-      id: '/api/mobile/v1/ai/chat'
-      path: '/api/mobile/v1/ai/chat'
-      fullPath: '/api/mobile/v1/ai/chat'
-      preLoaderRoute: typeof ApiMobileV1AiChatRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/mobile/v1/ai/act': {
-      id: '/api/mobile/v1/ai/act'
-      path: '/api/mobile/v1/ai/act'
-      fullPath: '/api/mobile/v1/ai/act'
-      preLoaderRoute: typeof ApiMobileV1AiActRouteImport
+    '/api/mobile/v1/search': {
+      id: '/api/mobile/v1/search'
+      path: '/api/mobile/v1/search'
+      fullPath: '/api/mobile/v1/search'
+      preLoaderRoute: typeof ApiMobileV1SearchRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/mobile/v1/services': {
@@ -3371,11 +3162,39 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiMobileV1ShopRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/mobile/v1/storage': {
+      id: '/api/mobile/v1/storage'
+      path: '/api/mobile/v1/storage'
+      fullPath: '/api/mobile/v1/storage'
+      preLoaderRoute: typeof ApiMobileV1StorageRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/mobile/v1/studio': {
+      id: '/api/mobile/v1/studio'
+      path: '/api/mobile/v1/studio'
+      fullPath: '/api/mobile/v1/studio'
+      preLoaderRoute: typeof ApiMobileV1StudioRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/mobile/v1/support': {
+      id: '/api/mobile/v1/support'
+      path: '/api/mobile/v1/support'
+      fullPath: '/api/mobile/v1/support'
+      preLoaderRoute: typeof ApiMobileV1SupportRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/mobile/v1/sync': {
       id: '/api/mobile/v1/sync'
       path: '/api/mobile/v1/sync'
       fullPath: '/api/mobile/v1/sync'
       preLoaderRoute: typeof ApiMobileV1SyncRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/mobile/v1/voice': {
+      id: '/api/mobile/v1/voice'
+      path: '/api/mobile/v1/voice'
+      fullPath: '/api/mobile/v1/voice'
+      preLoaderRoute: typeof ApiMobileV1VoiceRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/post-share/$token/$id': {
@@ -3441,6 +3260,48 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiCircleStoriesIdViewsRouteImport
       parentRoute: typeof ApiCircleStoriesIdRoute
     }
+    '/api/mobile/v1/ai/act': {
+      id: '/api/mobile/v1/ai/act'
+      path: '/api/mobile/v1/ai/act'
+      fullPath: '/api/mobile/v1/ai/act'
+      preLoaderRoute: typeof ApiMobileV1AiActRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/mobile/v1/ai/chat': {
+      id: '/api/mobile/v1/ai/chat'
+      path: '/api/mobile/v1/ai/chat'
+      fullPath: '/api/mobile/v1/ai/chat'
+      preLoaderRoute: typeof ApiMobileV1AiChatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/mobile/v1/ai/chats': {
+      id: '/api/mobile/v1/ai/chats'
+      path: '/api/mobile/v1/ai/chats'
+      fullPath: '/api/mobile/v1/ai/chats'
+      preLoaderRoute: typeof ApiMobileV1AiChatsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/mobile/v1/ai/options': {
+      id: '/api/mobile/v1/ai/options'
+      path: '/api/mobile/v1/ai/options'
+      fullPath: '/api/mobile/v1/ai/options'
+      preLoaderRoute: typeof ApiMobileV1AiOptionsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/mobile/v1/ai/settings': {
+      id: '/api/mobile/v1/ai/settings'
+      path: '/api/mobile/v1/ai/settings'
+      fullPath: '/api/mobile/v1/ai/settings'
+      preLoaderRoute: typeof ApiMobileV1AiSettingsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/mobile/v1/ai/task': {
+      id: '/api/mobile/v1/ai/task'
+      path: '/api/mobile/v1/ai/task'
+      fullPath: '/api/mobile/v1/ai/task'
+      preLoaderRoute: typeof ApiMobileV1AiTaskRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/mobile/v1/apps/widgets': {
       id: '/api/mobile/v1/apps/widgets'
       path: '/api/mobile/v1/apps/widgets'
@@ -3455,11 +3316,130 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiMobileV1ChatStopRouteImport
       parentRoute: typeof ApiMobileV1ChatRoute
     }
+    '/api/mobile/v1/circle/act': {
+      id: '/api/mobile/v1/circle/act'
+      path: '/api/mobile/v1/circle/act'
+      fullPath: '/api/mobile/v1/circle/act'
+      preLoaderRoute: typeof ApiMobileV1CircleActRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/mobile/v1/circle/ask': {
+      id: '/api/mobile/v1/circle/ask'
+      path: '/api/mobile/v1/circle/ask'
+      fullPath: '/api/mobile/v1/circle/ask'
+      preLoaderRoute: typeof ApiMobileV1CircleAskRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/mobile/v1/circle/file': {
+      id: '/api/mobile/v1/circle/file'
+      path: '/api/mobile/v1/circle/file'
+      fullPath: '/api/mobile/v1/circle/file'
+      preLoaderRoute: typeof ApiMobileV1CircleFileRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/mobile/v1/circle/find': {
+      id: '/api/mobile/v1/circle/find'
+      path: '/api/mobile/v1/circle/find'
+      fullPath: '/api/mobile/v1/circle/find'
+      preLoaderRoute: typeof ApiMobileV1CircleFindRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/mobile/v1/circle/link': {
+      id: '/api/mobile/v1/circle/link'
+      path: '/api/mobile/v1/circle/link'
+      fullPath: '/api/mobile/v1/circle/link'
+      preLoaderRoute: typeof ApiMobileV1CircleLinkRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/mobile/v1/circle/peek': {
+      id: '/api/mobile/v1/circle/peek'
+      path: '/api/mobile/v1/circle/peek'
+      fullPath: '/api/mobile/v1/circle/peek'
+      preLoaderRoute: typeof ApiMobileV1CirclePeekRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/mobile/v1/circle/room': {
+      id: '/api/mobile/v1/circle/room'
+      path: '/api/mobile/v1/circle/room'
+      fullPath: '/api/mobile/v1/circle/room'
+      preLoaderRoute: typeof ApiMobileV1CircleRoomRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/mobile/v1/circle/rooms': {
+      id: '/api/mobile/v1/circle/rooms'
+      path: '/api/mobile/v1/circle/rooms'
+      fullPath: '/api/mobile/v1/circle/rooms'
+      preLoaderRoute: typeof ApiMobileV1CircleRoomsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/mobile/v1/circle/shelf': {
+      id: '/api/mobile/v1/circle/shelf'
+      path: '/api/mobile/v1/circle/shelf'
+      fullPath: '/api/mobile/v1/circle/shelf'
+      preLoaderRoute: typeof ApiMobileV1CircleShelfRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/mobile/v1/circle/sticker': {
+      id: '/api/mobile/v1/circle/sticker'
+      path: '/api/mobile/v1/circle/sticker'
+      fullPath: '/api/mobile/v1/circle/sticker'
+      preLoaderRoute: typeof ApiMobileV1CircleStickerRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/mobile/v1/circle/stickers': {
+      id: '/api/mobile/v1/circle/stickers'
+      path: '/api/mobile/v1/circle/stickers'
+      fullPath: '/api/mobile/v1/circle/stickers'
+      preLoaderRoute: typeof ApiMobileV1CircleStickersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/mobile/v1/circle/stories': {
+      id: '/api/mobile/v1/circle/stories'
+      path: '/api/mobile/v1/circle/stories'
+      fullPath: '/api/mobile/v1/circle/stories'
+      preLoaderRoute: typeof ApiMobileV1CircleStoriesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/mobile/v1/circle/story': {
+      id: '/api/mobile/v1/circle/story'
+      path: '/api/mobile/v1/circle/story'
+      fullPath: '/api/mobile/v1/circle/story'
+      preLoaderRoute: typeof ApiMobileV1CircleStoryRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/mobile/v1/circle/stream': {
+      id: '/api/mobile/v1/circle/stream'
+      path: '/api/mobile/v1/circle/stream'
+      fullPath: '/api/mobile/v1/circle/stream'
+      preLoaderRoute: typeof ApiMobileV1CircleStreamRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/mobile/v1/circle/upload': {
+      id: '/api/mobile/v1/circle/upload'
+      path: '/api/mobile/v1/circle/upload'
+      fullPath: '/api/mobile/v1/circle/upload'
+      preLoaderRoute: typeof ApiMobileV1CircleUploadRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/mobile/v1/circle/wall': {
+      id: '/api/mobile/v1/circle/wall'
+      path: '/api/mobile/v1/circle/wall'
+      fullPath: '/api/mobile/v1/circle/wall'
+      preLoaderRoute: typeof ApiMobileV1CircleWallRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/mobile/v1/connect/config': {
       id: '/api/mobile/v1/connect/config'
       path: '/api/mobile/v1/connect/config'
       fullPath: '/api/mobile/v1/connect/config'
       preLoaderRoute: typeof ApiMobileV1ConnectConfigRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/mobile/v1/connect/desk': {
+      id: '/api/mobile/v1/connect/desk'
+      path: '/api/mobile/v1/connect/desk'
+      fullPath: '/api/mobile/v1/connect/desk'
+      preLoaderRoute: typeof ApiMobileV1ConnectDeskRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/mobile/v1/connect/status': {
@@ -3469,12 +3449,33 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiMobileV1ConnectStatusRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/mobile/v1/connect/usage': {
+      id: '/api/mobile/v1/connect/usage'
+      path: '/api/mobile/v1/connect/usage'
+      fullPath: '/api/mobile/v1/connect/usage'
+      preLoaderRoute: typeof ApiMobileV1ConnectUsageRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/mobile/v1/play/books': {
       id: '/api/mobile/v1/play/books'
       path: '/api/mobile/v1/play/books'
       fullPath: '/api/mobile/v1/play/books'
       preLoaderRoute: typeof ApiMobileV1PlayBooksRouteRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/api/mobile/v1/storage/upload': {
+      id: '/api/mobile/v1/storage/upload'
+      path: '/upload'
+      fullPath: '/api/mobile/v1/storage/upload'
+      preLoaderRoute: typeof ApiMobileV1StorageUploadRouteImport
+      parentRoute: typeof ApiMobileV1StorageRoute
+    }
+    '/api/mobile/v1/studio/file': {
+      id: '/api/mobile/v1/studio/file'
+      path: '/file'
+      fullPath: '/api/mobile/v1/studio/file'
+      preLoaderRoute: typeof ApiMobileV1StudioFileRouteImport
+      parentRoute: typeof ApiMobileV1StudioRoute
     }
     '/api/vubli/topup/$id/cancel': {
       id: '/api/vubli/topup/$id/cancel'
@@ -3627,6 +3628,18 @@ const V1ResponsesRouteWithChildren = V1ResponsesRoute._addFileChildren(
   V1ResponsesRouteChildren,
 )
 
+interface V1VideosRouteChildren {
+  V1VideosSplatRoute: typeof V1VideosSplatRoute
+}
+
+const V1VideosRouteChildren: V1VideosRouteChildren = {
+  V1VideosSplatRoute: V1VideosSplatRoute,
+}
+
+const V1VideosRouteWithChildren = V1VideosRoute._addFileChildren(
+  V1VideosRouteChildren,
+)
+
 interface ApiCircleStoriesIdRouteChildren {
   ApiCircleStoriesIdReplyRoute: typeof ApiCircleStoriesIdReplyRoute
   ApiCircleStoriesIdShareRoute: typeof ApiCircleStoriesIdShareRoute
@@ -3718,6 +3731,28 @@ const ApiMobileV1ChatRouteWithChildren = ApiMobileV1ChatRoute._addFileChildren(
   ApiMobileV1ChatRouteChildren,
 )
 
+interface ApiMobileV1StorageRouteChildren {
+  ApiMobileV1StorageUploadRoute: typeof ApiMobileV1StorageUploadRoute
+}
+
+const ApiMobileV1StorageRouteChildren: ApiMobileV1StorageRouteChildren = {
+  ApiMobileV1StorageUploadRoute: ApiMobileV1StorageUploadRoute,
+}
+
+const ApiMobileV1StorageRouteWithChildren =
+  ApiMobileV1StorageRoute._addFileChildren(ApiMobileV1StorageRouteChildren)
+
+interface ApiMobileV1StudioRouteChildren {
+  ApiMobileV1StudioFileRoute: typeof ApiMobileV1StudioFileRoute
+}
+
+const ApiMobileV1StudioRouteChildren: ApiMobileV1StudioRouteChildren = {
+  ApiMobileV1StudioFileRoute: ApiMobileV1StudioFileRoute,
+}
+
+const ApiMobileV1StudioRouteWithChildren =
+  ApiMobileV1StudioRoute._addFileChildren(ApiMobileV1StudioRouteChildren)
+
 interface ApiMobileV1PlayBooksRouteRouteChildren {
   ApiMobileV1PlayBooksIdCoverRoute: typeof ApiMobileV1PlayBooksIdCoverRoute
 }
@@ -3742,12 +3777,12 @@ const rootRouteChildren: RootRouteChildren = {
   LegalRoute: LegalRoute,
   LoginRoute: LoginRoute,
   OutRoute: OutRoute,
-  StudioRoute: StudioRoute,
   ProjectsRoute: ProjectsRoute,
+  StudioRoute: StudioRoute,
   UpdatesRoute: UpdatesRoute,
   ApiCalendarRouteRoute: ApiCalendarRouteRouteWithChildren,
-  ApiAgentTaskRoute: ApiAgentTaskRoute,
   AiTopicRoute: AiTopicRoute,
+  ApiAgentTaskRoute: ApiAgentTaskRoute,
   ApiAiBenchRoute: ApiAiBenchRoute,
   ApiAppReleaseRoute: ApiAppReleaseRoute,
   ApiBooksRoute: ApiBooksRouteWithChildren,
@@ -3779,11 +3814,12 @@ const rootRouteChildren: RootRouteChildren = {
   PTokenRoute: PTokenRoute,
   RCodeRoute: RCodeRoute,
   STokenRoute: STokenRoute,
-  WTokenRoute: WTokenRoute,
   StoryIdRoute: StoryIdRoute,
   V1MessagesRoute: V1MessagesRouteWithChildren,
   V1ModelsRoute: V1ModelsRoute,
   V1ResponsesRoute: V1ResponsesRouteWithChildren,
+  V1VideosRoute: V1VideosRouteWithChildren,
+  WTokenRoute: WTokenRoute,
   ApiAppConnectPlanRoute: ApiAppConnectPlanRoute,
   ApiAppWidgetsRoute: ApiAppWidgetsRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
@@ -3791,92 +3827,88 @@ const rootRouteChildren: RootRouteChildren = {
   ApiBackupReportRoute: ApiBackupReportRoute,
   ApiCircleStoriesRoute: ApiCircleStoriesRouteWithChildren,
   ApiCronCryptopayReconcileRoute: ApiCronCryptopayReconcileRoute,
-  ApiPostFileIdRoute: ApiPostFileIdRoute,
-  ApiPodcastIdRoute: ApiPodcastIdRoute,
-  ApiStickerIdRoute: ApiStickerIdRoute,
-  V1AudioVoicesRoute: V1AudioVoicesRoute,
-  V1AudioSpeechRoute: V1AudioSpeechRoute,
-  V1VideosSplatRoute: V1VideosSplatRoute,
-  V1VideosRoute: V1VideosRoute,
-  ApiMobileV1VoiceRoute: ApiMobileV1VoiceRoute,
-  ApiMobileV1StudioFileRoute: ApiMobileV1StudioFileRoute,
-  ApiMobileV1StudioRoute: ApiMobileV1StudioRoute,
-  ApiMobileV1ConnectUsageRoute: ApiMobileV1ConnectUsageRoute,
-  ApiMobileV1ConnectDeskRoute: ApiMobileV1ConnectDeskRoute,
-  ApiMobileV1SearchRoute: ApiMobileV1SearchRoute,
-  ApiMobileV1ProjectsRoute: ApiMobileV1ProjectsRoute,
-  ApiMobileV1StorageUploadRoute: ApiMobileV1StorageUploadRoute,
-  ApiMobileV1StorageRoute: ApiMobileV1StorageRoute,
-  ApiMusicCoverRoute: ApiMusicCoverRoute,
-  ApiMusicArtistRoute: ApiMusicArtistRoute,
   ApiMusicIdRoute: ApiMusicIdRoute,
+  ApiMusicArtistRoute: ApiMusicArtistRoute,
+  ApiMusicCoverRoute: ApiMusicCoverRoute,
+  ApiPodcastIdRoute: ApiPodcastIdRoute,
+  ApiPostFileIdRoute: ApiPostFileIdRoute,
   ApiPushCronRoute: ApiPushCronRoute,
   ApiPushRegisterRoute: ApiPushRegisterRoute,
   ApiPushSeenRoute: ApiPushSeenRoute,
   ApiPushSettingsRoute: ApiPushSettingsRoute,
-  ApiStudioIdRoute: ApiStudioIdRoute,
   ApiPushUnregisterRoute: ApiPushUnregisterRoute,
   ApiShopCatalogRoute: ApiShopCatalogRoute,
   ApiShopPurchaseRoute: ApiShopPurchaseRoute,
+  ApiStickerIdRoute: ApiStickerIdRoute,
+  ApiStudioIdRoute: ApiStudioIdRoute,
   ApiVpnTokenRoute: ApiVpnTokenRouteWithChildren,
   ApiVubliPackagesRoute: ApiVubliPackagesRoute,
   ApiVubliQuoteRoute: ApiVubliQuoteRoute,
   ApiVubliTopupRoute: ApiVubliTopupRouteWithChildren,
   ApiVubliTopupsRoute: ApiVubliTopupsRoute,
+  V1AudioSpeechRoute: V1AudioSpeechRoute,
+  V1AudioVoicesRoute: V1AudioVoicesRoute,
   V1ChatCompletionsRoute: V1ChatCompletionsRoute,
   V1ImagesGenerationsRoute: V1ImagesGenerationsRoute,
   ApiMobileV1FeedRouteRoute: ApiMobileV1FeedRouteRouteWithChildren,
   ApiDTokenIdRoute: ApiDTokenIdRoute,
-  ApiMobileV1BankRoute: ApiMobileV1BankRoute,
   ApiMobileV1AccountRoute: ApiMobileV1AccountRoute,
-  ApiMobileV1LoginRoute: ApiMobileV1LoginRoute,
+  ApiMobileV1ApikeysRoute: ApiMobileV1ApikeysRoute,
+  ApiMobileV1ArticleRoute: ApiMobileV1ArticleRoute,
   ApiMobileV1AvatarRoute: ApiMobileV1AvatarRoute,
+  ApiMobileV1BankRoute: ApiMobileV1BankRoute,
   ApiMobileV1CallsRoute: ApiMobileV1CallsRoute,
-  ApiMobileV1SupportRoute: ApiMobileV1SupportRoute,
-  ApiMobileV1NoticesRoute: ApiMobileV1NoticesRoute,
-  ApiMobileV1MusicRoute: ApiMobileV1MusicRoute,
   ApiMobileV1ChatRoute: ApiMobileV1ChatRouteWithChildren,
   ApiMobileV1ConfigRoute: ApiMobileV1ConfigRoute,
   ApiMobileV1DiskRoute: ApiMobileV1DiskRoute,
   ApiMobileV1GrabRoute: ApiMobileV1GrabRoute,
-  ApiMobileV1ArticleRoute: ApiMobileV1ArticleRoute,
-  ApiMobileV1ApikeysRoute: ApiMobileV1ApikeysRoute,
   ApiMobileV1LeisureRoute: ApiMobileV1LeisureRoute,
-  ApiMobileV1PetRoute: ApiMobileV1PetRoute,
+  ApiMobileV1LoginRoute: ApiMobileV1LoginRoute,
   ApiMobileV1MeRoute: ApiMobileV1MeRoute,
   ApiMobileV1ModelsRoute: ApiMobileV1ModelsRoute,
+  ApiMobileV1MusicRoute: ApiMobileV1MusicRoute,
+  ApiMobileV1NoticesRoute: ApiMobileV1NoticesRoute,
+  ApiMobileV1PetRoute: ApiMobileV1PetRoute,
+  ApiMobileV1ProjectsRoute: ApiMobileV1ProjectsRoute,
   ApiMobileV1ReplyRoute: ApiMobileV1ReplyRoute,
-  ApiMobileV1CircleStoryRoute: ApiMobileV1CircleStoryRoute,
-  ApiMobileV1CircleWallRoute: ApiMobileV1CircleWallRoute,
-  ApiMobileV1CircleStoriesRoute: ApiMobileV1CircleStoriesRoute,
-  ApiMobileV1AiOptionsRoute: ApiMobileV1AiOptionsRoute,
-  ApiMobileV1AiSettingsRoute: ApiMobileV1AiSettingsRoute,
-  ApiMobileV1AiTaskRoute: ApiMobileV1AiTaskRoute,
-  ApiMobileV1CircleStickerRoute: ApiMobileV1CircleStickerRoute,
-  ApiMobileV1CircleStickersRoute: ApiMobileV1CircleStickersRoute,
-  ApiMobileV1CircleRoomsRoute: ApiMobileV1CircleRoomsRoute,
-  ApiMobileV1CircleRoomRoute: ApiMobileV1CircleRoomRoute,
-  ApiMobileV1CircleFindRoute: ApiMobileV1CircleFindRoute,
-  ApiMobileV1CircleShelfRoute: ApiMobileV1CircleShelfRoute,
-  ApiMobileV1CirclePeekRoute: ApiMobileV1CirclePeekRoute,
-  ApiMobileV1CircleLinkRoute: ApiMobileV1CircleLinkRoute,
-  ApiMobileV1CircleStreamRoute: ApiMobileV1CircleStreamRoute,
-  ApiMobileV1CircleFileRoute: ApiMobileV1CircleFileRoute,
-  ApiMobileV1CircleActRoute: ApiMobileV1CircleActRoute,
-  ApiMobileV1CircleAskRoute: ApiMobileV1CircleAskRoute,
-  ApiMobileV1CircleUploadRoute: ApiMobileV1CircleUploadRoute,
-  ApiMobileV1AiChatsRoute: ApiMobileV1AiChatsRoute,
-  ApiMobileV1AiChatRoute: ApiMobileV1AiChatRoute,
-  ApiMobileV1AiActRoute: ApiMobileV1AiActRoute,
+  ApiMobileV1SearchRoute: ApiMobileV1SearchRoute,
   ApiMobileV1ServicesRoute: ApiMobileV1ServicesRoute,
   ApiMobileV1ShopRoute: ApiMobileV1ShopRoute,
+  ApiMobileV1StorageRoute: ApiMobileV1StorageRouteWithChildren,
+  ApiMobileV1StudioRoute: ApiMobileV1StudioRouteWithChildren,
+  ApiMobileV1SupportRoute: ApiMobileV1SupportRoute,
   ApiMobileV1SyncRoute: ApiMobileV1SyncRoute,
+  ApiMobileV1VoiceRoute: ApiMobileV1VoiceRoute,
   ApiPostShareTokenIdRoute: ApiPostShareTokenIdRoute,
   ApiWebhooksCryptopaySecretRoute: ApiWebhooksCryptopaySecretRoute,
   ApiMobileV1PlayBooksRouteRoute: ApiMobileV1PlayBooksRouteRouteWithChildren,
+  ApiMobileV1AiActRoute: ApiMobileV1AiActRoute,
+  ApiMobileV1AiChatRoute: ApiMobileV1AiChatRoute,
+  ApiMobileV1AiChatsRoute: ApiMobileV1AiChatsRoute,
+  ApiMobileV1AiOptionsRoute: ApiMobileV1AiOptionsRoute,
+  ApiMobileV1AiSettingsRoute: ApiMobileV1AiSettingsRoute,
+  ApiMobileV1AiTaskRoute: ApiMobileV1AiTaskRoute,
   ApiMobileV1AppsWidgetsRoute: ApiMobileV1AppsWidgetsRoute,
+  ApiMobileV1CircleActRoute: ApiMobileV1CircleActRoute,
+  ApiMobileV1CircleAskRoute: ApiMobileV1CircleAskRoute,
+  ApiMobileV1CircleFileRoute: ApiMobileV1CircleFileRoute,
+  ApiMobileV1CircleFindRoute: ApiMobileV1CircleFindRoute,
+  ApiMobileV1CircleLinkRoute: ApiMobileV1CircleLinkRoute,
+  ApiMobileV1CirclePeekRoute: ApiMobileV1CirclePeekRoute,
+  ApiMobileV1CircleRoomRoute: ApiMobileV1CircleRoomRoute,
+  ApiMobileV1CircleRoomsRoute: ApiMobileV1CircleRoomsRoute,
+  ApiMobileV1CircleShelfRoute: ApiMobileV1CircleShelfRoute,
+  ApiMobileV1CircleStickerRoute: ApiMobileV1CircleStickerRoute,
+  ApiMobileV1CircleStickersRoute: ApiMobileV1CircleStickersRoute,
+  ApiMobileV1CircleStoriesRoute: ApiMobileV1CircleStoriesRoute,
+  ApiMobileV1CircleStoryRoute: ApiMobileV1CircleStoryRoute,
+  ApiMobileV1CircleStreamRoute: ApiMobileV1CircleStreamRoute,
+  ApiMobileV1CircleUploadRoute: ApiMobileV1CircleUploadRoute,
+  ApiMobileV1CircleWallRoute: ApiMobileV1CircleWallRoute,
   ApiMobileV1ConnectConfigRoute: ApiMobileV1ConnectConfigRoute,
+  ApiMobileV1ConnectDeskRoute: ApiMobileV1ConnectDeskRoute,
   ApiMobileV1ConnectStatusRoute: ApiMobileV1ConnectStatusRoute,
+  ApiMobileV1ConnectUsageRoute: ApiMobileV1ConnectUsageRoute,
   ApiAppDesktopUpdateTargetArchVersionRoute:
     ApiAppDesktopUpdateTargetArchVersionRoute,
 }

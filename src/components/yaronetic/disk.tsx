@@ -451,14 +451,13 @@ export function Disk() {
       onDrop={(event) => { event.preventDefault(); setDrag(false); sendHere([...event.dataTransfer.files]); }}>
       {way.map((step, index) => <BackStep key={step.id} onBack={() => climb(index)} />)}
       <header className="sd-head">
-        {way.length ? <button type="button" className="press sd-round" aria-label={tx({ ru: "На уровень выше", en: "Up one level", kk: "Бір деңгей жоғары" })} onClick={() => climb(way.length - 1)}><ChevronLeft /></button> : null}
-        <h2>{title}</h2>
+        {way.length ? <><button type="button" className="press sd-round" aria-label={tx({ ru: "На уровень выше", en: "Up one level", kk: "Бір деңгей жоғары" })} onClick={() => climb(way.length - 1)}><ChevronLeft /></button><h2>{title}</h2></>
+          : <div className="sd-lanes" role="tablist" data-at={place}>
+            {(["disk", "mega"] as const).map((id) => <button key={id} type="button" role="tab" aria-selected={place === id} onClick={() => turn(id)}>{id === "disk" ? tx({ ru: "Диск ИИ", en: "AI Disk", kk: "ЖИ дискісі" }) : tx({ ru: "Мегадиск", en: "Megadisk", kk: "Мегадиск" })}</button>)}
+          </div>}
         <button type="button" className="press sd-round" aria-label={tx({ ru: "Порядок и вид", en: "Order and view", kk: "Рет және көрініс" })} onClick={() => setOver({ kind: "look" })}><ArrowDownUp /></button>
         <button type="button" className="press sd-round sd-plus" aria-label={tx({ ru: "Добавить", en: "Add", kk: "Қосу" })} onClick={() => setOver({ kind: "add" })}><Plus /></button>
       </header>
-      <div className="sd-lanes" role="tablist" data-at={place}>
-        {(["disk", "mega"] as const).map((id) => <button key={id} type="button" role="tab" aria-selected={place === id} onClick={() => turn(id)}>{id === "disk" ? tx({ ru: "Диск ИИ", en: "AI Disk", kk: "ЖИ дискісі" }) : tx({ ru: "Мегадиск", en: "Megadisk", kk: "Мегадиск" })}</button>)}
-      </div>
       <label className="sd-search"><Search aria-hidden /><input type="search" value={query} maxLength={80} placeholder={tx({ ru: "Найти на обоих дисках", en: "Search both disks", kk: "Екі дискіден іздеу" })} onChange={(event) => setQuery(event.target.value)} />
         {query ? <button type="button" aria-label={tx({ ru: "Очистить", en: "Clear", kk: "Тазалау" })} onClick={() => setQuery("")}><X /></button> : null}</label>
       <div className="sd-body">

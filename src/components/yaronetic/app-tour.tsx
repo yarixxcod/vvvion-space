@@ -10,25 +10,23 @@ type Step = {
   target: string;
   smallTarget?: string;
   place: CircleTab | null;
-  more: boolean;
   title: UiKey;
   body: UiKey;
 };
 
 const STEPS: Step[] = [
-  { target: "composer", place: null, more: false, title: "tourWriteTitle", body: "tourWriteBody" },
-  { target: "answer-settings", smallTarget: "composer-add", place: null, more: false, title: "tourSettingsTitle", body: "tourSettingsBody" },
-  { target: "history", place: null, more: false, title: "tourHistoryTitle", body: "tourHistoryBody" },
-  { target: "circle", place: null, more: false, title: "tourCircleTitle", body: "tourCircleBody" },
-  { target: "place-chat", place: "chat", more: false, title: "tourMessagesTitle", body: "tourMessagesBody" },
-  { target: "place-feed", place: "feed", more: false, title: "tourFeedTitle", body: "tourFeedBody" },
-  { target: "place-play", place: "play", more: false, title: "tourPlayTitle", body: "tourPlayBody" },
-  { target: "place-services", place: "services", more: false, title: "tourServicesTitle", body: "tourServicesBody" },
-  { target: "place-more", place: "services", more: false, title: "tourMoreTitle", body: "tourMoreBody" },
-  { target: "place-disk", place: "disk", more: true, title: "tourDiskTitle", body: "tourDiskBody" },
-  { target: "place-bank", place: "bank", more: true, title: "tourBankTitle", body: "tourBankBody" },
-  { target: "place-shop", place: "shop", more: true, title: "tourShopTitle", body: "tourShopBody" },
-  { target: "place-apps", place: "apps", more: true, title: "tourAppsTitle", body: "tourAppsBody" },
+  { target: "composer", place: null, title: "tourWriteTitle", body: "tourWriteBody" },
+  { target: "answer-settings", smallTarget: "composer-add", place: null, title: "tourSettingsTitle", body: "tourSettingsBody" },
+  { target: "history", place: null, title: "tourHistoryTitle", body: "tourHistoryBody" },
+  { target: "place-chat", place: "chat", title: "tourMessagesTitle", body: "tourMessagesBody" },
+  { target: "place-feed", place: "feed", title: "tourFeedTitle", body: "tourFeedBody" },
+  { target: "place-services", place: "services", title: "tourServicesTitle", body: "tourServicesBody" },
+  { target: "place-disk", place: "services", title: "tourDiskTitle", body: "tourDiskBody" },
+  { target: "place-play", place: "services", title: "tourPlayTitle", body: "tourPlayBody" },
+  { target: "place-apps", place: "services", title: "tourAppsTitle", body: "tourAppsBody" },
+  { target: "place-profile", place: "profile", title: "tourProfileTitle", body: "tourProfileBody" },
+  { target: "place-bank", place: "profile", title: "tourBankTitle", body: "tourBankBody" },
+  { target: "place-shop", place: "profile", title: "tourShopTitle", body: "tourShopBody" },
 ];
 
 const WRITE_NARROW = {
@@ -131,12 +129,7 @@ export function AppTour({
   useEffect(() => {
     const current = STEPS[index];
     if (!current) return;
-    document.documentElement.dataset.tour = current.more ? "more" : "on";
     placeRef.current(current.place);
-    window.dispatchEvent(new CustomEvent("vv-circle-more", { detail: current.more }));
-    return () => {
-      delete document.documentElement.dataset.tour;
-    };
   }, [index]);
 
   useEffect(() => {
@@ -151,8 +144,7 @@ export function AppTour({
       const targetName = window.matchMedia(NARROW_COMPOSER).matches
         ? current.smallTarget ?? (index === 0 ? "composer-add" : current.target)
         : current.target;
-      const target = visibleTarget(targetName) ?? visibleTarget(current.target) ??
-        (current.target === "place-more" ? visibleTarget("sections-nav") : undefined);
+      const target = visibleTarget(targetName) ?? visibleTarget(current.target);
       if (target && target !== lastTarget && !clippedSpot(target)) {
         target.scrollIntoView({ behavior: "instant", block: "nearest", inline: "nearest" });
       }
@@ -179,7 +171,7 @@ export function AppTour({
     };
   }, [index, open, node]);
 
-  // Re-register after underlying Circle/More layers mount so Android back
+  // Re-register after the layers of the sections mount so Android back
   // dismisses the guide, not the screen that it is highlighting.
   useEffect(() => {
     let off = pushBackLayer(() => closeRef.current());

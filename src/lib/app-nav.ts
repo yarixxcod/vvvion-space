@@ -19,7 +19,7 @@ const STORY_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
 export function storyLinkId(value: unknown): string | undefined {
   return typeof value === "string" && STORY_ID.test(value) ? value.toLowerCase() : undefined;
 }
-const TABS = ["chat", "feed", "play", "services", "disk", "bank", "shop", "apps", "admin"] as const;
+const TABS = ["chat", "feed", "play", "services", "disk", "bank", "shop", "apps", "profile", "admin"] as const;
 type CircleTab = (typeof TABS)[number];
 
 function isTab(value: string): value is CircleTab {

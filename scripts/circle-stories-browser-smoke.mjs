@@ -171,7 +171,7 @@ try {
   const mobileNav = a.page.locator(".circle-nav");
   const chatTab = mobileNav.locator('[data-tour="place-chat"]');
   const feedTab = mobileNav.locator('[data-tour="place-feed"]');
-  const targetRects = () => mobileNav.locator("button").evaluateAll((buttons) =>
+  const targetRects = () => mobileNav.locator(".mm-item").evaluateAll((buttons) =>
     buttons.map((button) => {
       const { x, y, width, height } = button.getBoundingClientRect();
       return [x, y, width, height];

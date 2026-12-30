@@ -1,0 +1,101 @@
+/* The only menu of the site, the same as in the app: an island below on a phone, a rail at the left edge on a wider screen. */
+.mm-bar { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .1rem; }
+.wd { inline-size: 100%; max-inline-size: 29rem; margin: .6rem auto 0; }
+.circle-nav { position: absolute; z-index: 30; inset-inline: .75rem; inset-block-end: max(.75rem, env(safe-area-inset-bottom)); margin-inline: auto; max-inline-size: 29rem; }
+.mm-item { display: grid; min-inline-size: 0; color: var(--muted); font-size: .6875rem; line-height: 1; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+.mm-item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 1.65rem; }
+.mm-tile {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .28rem; inline-size: 100%; min-inline-size: 0; min-block-size: 3.4rem; padding-inline: .15rem;
+  border-radius: 1.65rem; pointer-events: none; transition: background-color .2s, color .2s, transform .18s cubic-bezier(.23, 1, .32, 1);
+}
+.mm-icon { position: relative; display: grid; place-items: center; }
+.mm-icon svg { inline-size: 1.4rem; block-size: 1.4rem; stroke-width: 1.8; }
+.mm-count { position: absolute; inset-block-start: -.4rem; inset-inline-start: calc(50% + .3rem); display: grid; place-items: center; min-inline-size: 1.05rem; block-size: 1.05rem; padding-inline: .2rem; border-radius: 1rem; background: var(--accent); color: var(--accent-fg); font-size: .625rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.mm-name { max-inline-size: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.15; }
+.mm-item[aria-current="page"] { color: var(--fg); font-weight: 600; }
+.mm-item[aria-current="page"] svg { stroke-width: 2.1; }
+.mm-bar .mm-item[aria-current="page"] .mm-tile { background: color-mix(in oklab, var(--accent) 24%, var(--isle)); }
+.mm-item:active .mm-tile { transform: scale(.95); }
+@media (hover: hover) { .mm-item:hover { color: var(--fg); } }
+@media (prefers-reduced-motion: reduce) { .mm-tile { transform: none !important; transition: none; } }
+html.vv-reduce-motion .mm-tile { transform: none !important; transition: none; }
+/* The keyboard needs the room more than navigation does. */
+html.vv-kb-open .mm-bar, .mm-bar[data-off], .mm-rail { display: none; }
+
+@media (min-width: 48rem) {
+  .mm-bar { display: none; }
+  .mm-rail {
+    display: flex; flex: none; flex-direction: column; align-items: center; gap: .5rem; inline-size: calc(5.5rem + env(safe-area-inset-left, 0px)); block-size: 100%; overflow-y: auto; scrollbar-width: none;
+    padding: calc(.75rem + env(safe-area-inset-top, 0px)) 0 calc(.75rem + env(safe-area-inset-bottom, 0px) + var(--player-dock, 0px)) env(safe-area-inset-left, 0px);
+    border-inline-end: 1px solid var(--line); background: color-mix(in oklab, var(--elev) 60%, var(--bg));
+  }
+  .mm-rail > .isle { margin-block-end: .6rem; }
+  .mm-rail--fixed { position: fixed; z-index: 40; inset-block: 0; inset-inline-start: 0; }
+  body:has(.mm-rail--fixed) { padding-inline-start: calc(5.5rem + env(safe-area-inset-left, 0px)); }
+  .mm-rail .mm-item { inline-size: 5rem; font-size: .75rem; }
+  .mm-rail .mm-item:focus-visible { border-radius: 1.1rem; }
+  .mm-rail .mm-tile { min-block-size: 3.6rem; gap: .2rem; border-radius: 1.1rem; }
+  .mm-rail .mm-icon { inline-size: 3.5rem; block-size: 2rem; border-radius: 1rem; transition: background-color .2s; }
+  .mm-rail .mm-count { inset-block-start: -.1rem; }
+  .mm-rail .mm-item[aria-current="page"] .mm-icon { background: color-mix(in oklab, var(--accent) 26%, var(--isle)); }
+}
+@media (min-width: 48rem) and (hover: hover) { .mm-rail .mm-item:not([aria-current]):hover .mm-icon { background: var(--subtle); } }
+/* A low window, such as a phone on its side: icons alone. */
+@media (min-width: 48rem) and (max-height: 26rem) { .mm-rail { gap: .1rem; } .mm-rail .mm-tile { min-block-size: 2.5rem; } .mm-rail .mm-name { display: none; } }
+
+/* The app and the desktop program have this menu of their own. */
+html:is(.vv-native-bars, .vv-desktop-bars) .mm-rail, html:is(.vv-native-bars, .vv-desktop-bars) .mm-back { display: none; }
+html:is(.vv-native-bars, .vv-desktop-bars) body:has(.mm-rail--fixed) { padding-inline-start: 0; }
+
+.wd-page { position: sticky; bottom: 0; z-index: 20; flex: none; padding: 0 .75rem max(.75rem, env(safe-area-inset-bottom)); pointer-events: none; }
+.wd-page > * { pointer-events: auto; }
+@media (min-width: 48rem) { .wd-page:not(.st-dock) { padding: 0; } }
+/* The small player stands above the menu of the work pages, and the page leaves room for it. */
+@media (max-width: 47.99rem) { html:not(.vv-native-bars):has(.wd-page) { --player-bottom: calc(4.6rem + max(.75rem, env(safe-area-inset-bottom, 0px))); } }
+.wp-main { padding-block-end: calc(2rem + var(--player-dock, 0px)); }
+.wp-main.st-main { padding-block-end: var(--player-dock, 0px); }
+.wp-main > header > .mm-back + h1 { flex: 1 1 0; min-inline-size: 0; }
+
+/* Cards of the sections in Services and in Profile. */
+.mm-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10.5rem), 1fr)); gap: .75rem; }
+.mm-card { --hue: var(--accent); display: flex; align-items: center; gap: .75rem; min-inline-size: 0; min-block-size: 4.5rem; padding: .8rem; border: 1px solid var(--line); border-radius: 1.4rem; background: var(--elev); text-align: start; }
+.mm-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.mm-card[data-hue="blue"] { --hue: #7aa7e8; } .mm-card[data-hue="rose"] { --hue: #e07f9b; } .mm-card[data-hue="green"] { --hue: #6fbf97; } .mm-card[data-hue="amber"] { --hue: #e0b060; }
+.mm-mark { display: grid; place-items: center; flex: none; inline-size: 2.75rem; block-size: 2.75rem; border-radius: .95rem; background: color-mix(in oklab, var(--hue, var(--accent)) 16%, transparent); color: color-mix(in oklab, var(--hue, var(--accent)) 82%, var(--fg)); }
+.mm-mark svg { inline-size: 1.3rem; block-size: 1.3rem; stroke-width: 1.8; }
+.mm-card > span:last-child { min-inline-size: 0; }
+.mm-card b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .9375rem; font-weight: 600; }
+.mm-card small { display: block; margin-block-start: .1rem; color: var(--muted); font-size: .8125rem; line-height: 1.3; }
+@media (hover: hover) { .mm-card:hover { border-color: var(--line-strong); } }
+@media (max-width: 39.99rem) {
+  .mm-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; }
+  .mm-card { flex-direction: column; align-items: flex-start; gap: .6rem; padding: .75rem .65rem; }
+  .mm-card > span:last-child { inline-size: 100%; }
+  .mm-card b { font-size: .8125rem; }
+  .mm-card small { display: none; }
+}
+.mm-head { margin-block: 1.5rem .75rem; font-family: var(--font-serif); font-size: 1.375rem; line-height: 1.2; }
+.mm-today { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .6rem; }
+.mm-today button { min-inline-size: 0; min-block-size: 4.25rem; padding: .7rem .8rem; border: 1px solid var(--line); border-radius: 1.25rem; background: var(--elev); text-align: start; }
+.mm-today b { display: flex; align-items: center; gap: .4rem; overflow: hidden; white-space: nowrap; font-size: .9375rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.mm-today svg { flex: none; inline-size: 1rem; block-size: 1rem; color: var(--accent); }
+.mm-today small { display: block; margin-block-start: .2rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: .75rem; }
+.mm-today button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* The empty chat: the tools, then a few ideas. On a wide screen all of it stands in the middle together with the input. */
+.empty-ideas { display: grid; grid-template-columns: minmax(0, 1fr); gap: .15rem; inline-size: 100%; }
+.empty-ideas button { display: flex; align-items: center; gap: .8rem; inline-size: 100%; min-block-size: 3.25rem; padding: .5rem .75rem; border-radius: 1.1rem; text-align: start; }
+.empty-ideas button:disabled { opacity: .4; }
+.empty-ideas svg { flex: none; inline-size: 1.05rem; block-size: 1.05rem; color: var(--accent); }
+.empty-ideas span { min-inline-size: 0; }
+.empty-ideas b, .empty-ideas small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.empty-ideas b { font-size: .9375rem; font-weight: 500; }
+.empty-ideas small { color: var(--muted); font-size: .8125rem; }
+.empty-ideas button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+@media (hover: hover) { .empty-ideas button:hover:enabled { background: var(--subtle); } }
+@media (max-width: 63.99rem) { .empty-ideas li:nth-child(n + 4) { display: none; } }
+@media (min-width: 64rem) {
+  .chat-paper[data-empty] { justify-content: center; }
+  .chat-paper[data-empty] > .empty-chat { flex: 0 1 auto; }
+  .empty-ideas { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

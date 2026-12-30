@@ -26,7 +26,7 @@ import { Spinner } from "./spinner";
 import { FORGE_TASK_KEY } from "./forge-text";
 import { keepsArtifacts, setKeepsArtifacts } from "./use-kept-artifacts";
 import { PageLoader } from "./page-loader";
-import { WorkspaceDock } from "./workspace-dock";
+import { WorkBack, WorkMenu } from "./main-menu";
 import "./artifacts.css";
 
 type Entry = Artifact & { savedId?: string; auto?: boolean };
@@ -214,6 +214,7 @@ export function ProjectsPage() {
     <div className="wp">
       <main className="wp-main">
         <header>
+          <WorkBack />
           <h1>{tx({ ru: "Проекты", en: "Projects", kk: "Жобалар" })}</h1>
           <button type="button" className="press wp-button wp-primary" onClick={() => openProject()}><Plus aria-hidden />{tx({ ru: "Открыть Forge", en: "Open Forge", kk: "Forge ашу" })}</button>
         </header>
@@ -333,7 +334,7 @@ export function ProjectsPage() {
           </label>
         ) : null}
       </main>
-      <div className="wd-page"><WorkspaceDock active="projects" /></div>
+      <div className="wd-page"><WorkMenu section="projects" /></div>
       {menu ? (
         <HoldSheet title={menu.project ? cleanName(menu.project.name) : menu.item!.title} onClose={() => setMenu(null)}>
           <div className="pj-menu">

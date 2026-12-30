@@ -9,7 +9,7 @@ import { PageLoader } from "@/components/yaronetic/page-loader";
 import { refreshFaceMarks } from "@/components/yaronetic/person-face";
 import { PurchaseSheet } from "@/components/yaronetic/purchase-sheet";
 import { TopupSheet } from "@/components/yaronetic/topup-sheet";
-import { PromoEntry } from "@/components/yaronetic/promo-entry";
+
 import { VerifyMailButton } from "@/components/yaronetic/verify-mail";
 import { getBank, type BankSnapshot } from "@/lib/social/bank";
 import { getPersonaShop, setActivePersona, type PersonaShop } from "@/lib/social/personas";
@@ -349,7 +349,7 @@ export function Shop() {
           ))}
         </nav>
 
-        {show("main") ? <PromoEntry className="mt-4" /> : null}
+
         {/* Owned Badges */}
         {show("main") && owned.length ? (
           <section className="mt-4 rounded-3xl border border-line bg-elev/60 px-4 py-3.5">

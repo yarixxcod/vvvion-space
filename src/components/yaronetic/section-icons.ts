@@ -1,4 +1,4 @@
-import { BookOpen, Compass, HardDrive, MessageCircle, MonitorSmartphone, Newspaper, Shield, ShoppingBag, Wallet } from "lucide-react";
+import { BookOpen, Compass, HardDrive, MessageCircle, MonitorSmartphone, Newspaper, Shield, ShoppingBag, UserRound, Wallet } from "lucide-react";
 import type { CircleTab } from "@/lib/places";
 
 export const sectionIcons = {
@@ -10,5 +10,6 @@ export const sectionIcons = {
   bank: Wallet,
   shop: ShoppingBag,
   apps: MonitorSmartphone,
+  profile: UserRound,
   admin: Shield,
 } satisfies Record<CircleTab, typeof MessageCircle>;
