@@ -3,10 +3,11 @@ import { Music2, Pause, Play, SkipBack, SkipForward, X } from "lucide-react";
 import { Spinner } from "@/components/yaronetic/spinner";
 import { appSavedQueue } from "@/lib/app-bridge";
 import { useTx } from "@/lib/lang";
-import { trackInfo, type TrackInfo } from "@/lib/music/info";
+import { trackLook, type TrackInfo } from "@/lib/music/info";
 import { useMusicLists } from "@/lib/music/lists-client";
 import { musicBits } from "@/lib/music/tags";
 import { nativeState } from "@/lib/player/native";
+import { startMusicSync } from "@/lib/player/sync";
 import { bootPlayer, closePlayer, EMPTY_DECK, goNext, goPrev, openAlbum, playerInApp, playerLength, playerPosition, readDeck, resumeNativeQueue, setMode, subscribeDeck, togglePlay, type Deck } from "@/lib/player/store";
 import { isLive } from "@/lib/radio/stations";
 import { cn } from "@/lib/utils";
@@ -19,18 +20,18 @@ const MusicPlayer = lazy(loadPlayer);
 const AddToList = lazy(() => import("./music-lists").then((module) => ({ default: module.AddToList })));
 
 /** Tags of a file once its row is on the screen. */
-export function useTrackInfo(src: string, name: string) {
+export function useTrackInfo(src: string, name: string, art = "", spare = "") {
   const row = useRef<HTMLElement | null>(null);
   const [info, setInfo] = useState<TrackInfo | null>(null);
   useEffect(() => {
     let gone = false;
     setInfo(null);
-    const read = () => { trackInfo(src, name).then((next) => { if (!gone) setInfo(next); }).catch(() => undefined); };
+    const read = () => { trackLook(src, name, art, spare).then((next) => { if (!gone) setInfo(next); }).catch(() => undefined); };
     if (!row.current || typeof IntersectionObserver === "undefined") { read(); return () => { gone = true; }; }
     const seen = new IntersectionObserver((entries) => { if (entries.some((entry) => entry.isIntersecting)) { seen.disconnect(); read(); } }, { rootMargin: "300px" });
     seen.observe(row.current);
     return () => { gone = true; seen.disconnect(); };
-  }, [name, src]);
+  }, [art, name, spare, src]);
   return { row, info };
 }
 
@@ -78,7 +79,7 @@ export function MusicDock() {
   const deck = useSyncExternalStore(subscribeDeck, readDeck, () => EMPTY_DECK);
   const { asking } = useMusicLists();
   const [booted, setBooted] = useState(false);
-  useEffect(() => { bootPlayer(); setBooted(true); }, []);
+  useEffect(() => { bootPlayer(); setBooted(true); startMusicSync(); }, []);
   const track = deck.track;
   const miniOpen = booted && track !== null && deck.mode === "mini";
   const mini = useRef<HTMLDivElement>(null);
@@ -116,7 +117,7 @@ export function MusicDock() {
         <span className="ml-1 min-w-0 flex-1">
           <button type="button" className="press block max-w-full truncate text-left text-sm font-medium leading-snug" onClick={() => setMode("full")}>{track.title}</button>
           <span className="block truncate text-xs leading-snug text-faint">
-            {deck.trouble ? tx({ ru: "Не загрузился", en: "Did not load", kk: "Жүктелмеді" }) : isLive(track.src) ? `${tx({ ru: "Эфир", en: "Live", kk: "Эфир" })} · ${track.artist}` : track.artist ? track.artist : tx({ ru: "Музыка", en: "Music", kk: "Музыка" })}
+            {deck.elsewhere ? tx({ ru: `Сейчас играет: ${deck.elsewhere}`, en: `Playing on ${deck.elsewhere}`, kk: `Қазір ойнап тұр: ${deck.elsewhere}` }) : deck.trouble ? tx({ ru: "Не загрузился", en: "Did not load", kk: "Жүктелмеді" }) : isLive(track.src) ? `${tx({ ru: "Эфир", en: "Live", kk: "Эфир" })} · ${track.artist}` : track.artist ? track.artist : tx({ ru: "Музыка", en: "Music", kk: "Музыка" })}
           </span>
         </span>
         <button type="button" className={`${round} text-muted max-sm:hidden`} aria-label={tx({ ru: "Назад", en: "Previous", kk: "Алдыңғы" })} onClick={goPrev}><SkipBack className="size-4 fill-current" aria-hidden /></button>

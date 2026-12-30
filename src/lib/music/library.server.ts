@@ -1,7 +1,7 @@
 import { getSql } from "@/lib/db";
 import { DISK_ID } from "@/lib/social/disk-path";
 import { splitArtists } from "./artists";
-import { buildLibrary, likedFirst, named, pickSongs, type KnownArtist, type Library, type LibraryPick, type LibraryTrack } from "./library-core";
+import { buildLibrary, dressed, likedFirst, named, pickSongs, type KnownArtist, type Library, type LibraryPick, type LibraryTrack } from "./library-core";
 import type { ListSong } from "./list-core";
 import { audioStart, isMusicFile, readTags, readTailTags, type MusicTags } from "./tags";
 import { artistPhoto, artistPhotoPath } from "./photo.server";
@@ -156,7 +156,7 @@ export async function librarySongs(userId: string, pick: LibraryPick): Promise<L
   const [tracks, liked] = await Promise.all([tracksOf(userId), sql<{ src: string }>`select i.src from music_list_items i join music_lists l on l.id = i.list_id where l.user_id = ${userId} and l.kind = 'liked'`]);
   const day = new Date(Date.now() + 5 * 3_600_000).toISOString().slice(0, 10);
   const loved = "mix" in pick && pick.mix === "day" ? await likedArtists(userId) : undefined;
-  return pickSongs(tracks, await knownOf(tracks), pick, new Set(liked.map((row) => row.src)), day, loved).slice(0, 1_000).map(({ src, file, title, artist }) => ({ src, file, title, artist }));
+  return dressed(pickSongs(tracks, await knownOf(tracks), pick, new Set(liked.map((row) => row.src)), day, loved).slice(0, 1_000), tracks, pick);
 }
 
 type Known = ArtistFacts & { found: boolean; fans: number; albums: number };

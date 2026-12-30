@@ -37,7 +37,7 @@ export function askPlaylist(songs: (ListSong | null)[]) { const asking = songs.f
 export const closeAsk = () => put({ asking: null });
 
 export async function newList(name: string, songs: ListSong[]) { put({ lists: await createMusicList({ data: { name, songs } }) }); }
-export async function editList(id: string, op: "rename" | "delete" | "add" | "remove", extra: { name?: string; songs?: ListSong[] } = {}) {
+export async function editList(id: string, op: "rename" | "delete" | "add" | "remove" | "cover", extra: { name?: string; songs?: ListSong[] } = {}) {
   put({ lists: await changeMusicList({ data: { id, op, ...extra } }) });
   if (state.lists.some((list) => list.id === id && list.kind === "liked")) void loadMusicLists(true);
 }

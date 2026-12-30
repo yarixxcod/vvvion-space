@@ -1,12 +1,14 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { ChevronLeft, Heart, ListMusic, Play, Plus, Trash2, X } from "lucide-react";
+import { ChevronLeft, ImageIcon, Music2, Play, Plus, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { HoldSheet } from "@/components/yaronetic/hold-sheet";
+import { ListFace } from "@/components/yaronetic/listen-home";
+import { useTrackInfo } from "@/components/yaronetic/music-dock";
 import { Spinner } from "@/components/yaronetic/spinner";
 import { txNow, useTx } from "@/lib/lang";
 import { musicListSongs } from "@/lib/music/lists";
 import { closeAsk, editList, loadMusicLists, newList, useMusicLists } from "@/lib/music/lists-client";
-import type { ListSong, MusicList } from "@/lib/music/list-core";
+import { playable, type ListSong, type MusicList } from "@/lib/music/list-core";
 import { openAlbum } from "@/lib/player/store";
 import "./music-player.css";
 
@@ -36,6 +38,11 @@ function NewList({ songs, onDone }: { songs: ListSong[]; onDone?: () => void }) 
   );
 }
 
+function SongFace({ song }: { song: ListSong }) {
+  const { row, info } = useTrackInfo(song.src, song.file, song.art, song.spare);
+  return <span className="vv-list-face" ref={(node) => { row.current = node; }}><Music2 aria-hidden />{info?.cover ? <img src={info.cover} alt="" /> : null}</span>;
+}
+
 function Songs({ list, onBack }: { list: MusicList; onBack: () => void }) {
   const tx = useTx();
   const nameOf = useListName();
@@ -47,7 +54,13 @@ function Songs({ list, onBack }: { list: MusicList; onBack: () => void }) {
     return () => { gone = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- read once per list
   }, [list.id]);
-  const play = (at: number) => { if (songs?.length) openAlbum(songs.map((song) => ({ src: song.src, name: song.file })), at); };
+  const play = (at: number) => { if (songs?.length) openAlbum(playable(songs), at); };
+  /** The whole playlist wears the cover of this song; pressed again, every song has its own back. */
+  function wear(song: ListSong) {
+    const off = song.art === song.src;
+    setSongs((now) => now?.map(({ art: _, ...rest }) => (off ? rest : { ...rest, art: song.src })) ?? now);
+    editList(list.id, "cover", { songs: off ? [] : [song] }).then(() => toast(txNow(off ? { ru: "У каждой песни снова своя обложка", en: "Every song has its own cover again", kk: "Әр әннің өз мұқабасы қайтты" } : { ru: "Обложка плейлиста обновлена", en: "Playlist cover updated", kk: "Плейлист мұқабасы жаңартылды" }))).catch(failed);
+  }
   return (
     <>
       <div className="vv-list-head">
@@ -62,8 +75,10 @@ function Songs({ list, onBack }: { list: MusicList; onBack: () => void }) {
           {songs.map((song, at) => (
             <li key={song.src}>
               <button type="button" className="press vv-list-row" onClick={() => play(at)}>
+                <SongFace song={song} />
                 <span><b>{song.title || song.file.replace(/\.[^.]+$/, "")}</b>{song.artist ? <small>{song.artist}</small> : null}</span>
               </button>
+              {list.kind === "list" ? <button type="button" className="press vv-list-side" aria-pressed={song.art === song.src} aria-label={`${tx({ ru: "Обложка плейлиста", en: "Playlist cover", kk: "Плейлист мұқабасы" })}: ${song.title || song.file}`} onClick={() => wear(song)}><ImageIcon aria-hidden /></button> : null}
               <button type="button" className="press vv-list-side" aria-label={`${tx({ ru: "Убрать", en: "Remove", kk: "Алып тастау" })}: ${song.title || song.file}`}
                 onClick={() => { setSongs(songs.filter((item) => item !== song)); editList(list.id, "remove", { songs: [song] }).catch((error: unknown) => { failed(error); setSongs(songs); }); }}><X aria-hidden /></button>
             </li>
@@ -90,7 +105,7 @@ export function MusicLists() {
         {lists.map((list) => (
           <li key={list.id}>
             <button type="button" className="press vv-list-row" onClick={() => setOpen(list)}>
-              {list.kind === "liked" ? <Heart aria-hidden /> : <ListMusic aria-hidden />}
+              <span className="vv-list-face"><ListFace list={list} /></span>
               <span><b>{nameOf(list)}</b><small>{list.count} {tx({ ru: "тр.", en: list.count === 1 ? "track" : "tracks", kk: "трек" })}</small></span>
             </button>
           </li>
@@ -122,7 +137,7 @@ export function AddToList() {
           <NewList songs={asking} onDone={done} />
           <ul className="vv-list-rows">
             {lists.map((list) => <li key={list.id}><button type="button" className="press vv-list-row" onClick={() => editList(list.id, "add", { songs: asking }).then(done).catch(failed)}>
-              {list.kind === "liked" ? <Heart aria-hidden /> : <ListMusic aria-hidden />}<span><b>{nameOf(list)}</b><small>{list.count}</small></span>
+              <span className="vv-list-face"><ListFace list={list} /></span><span><b>{nameOf(list)}</b><small>{list.count}</small></span>
             </button></li>)}
           </ul>
         </>}

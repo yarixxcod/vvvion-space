@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { useTrackInfo } from "@/components/yaronetic/music-dock";
 import { PageLoader } from "@/components/yaronetic/page-loader";
 import { likeMusicArtist, musicArtist, type ArtistCard } from "@/lib/music/library";
-import type { ListSong } from "@/lib/music/list-core";
+import { playable, type ListSong } from "@/lib/music/list-core";
 import { openAlbum } from "@/lib/player/store";
 import { splitArtists } from "@/lib/music/artists";
 import { useTx } from "@/lib/lang";
@@ -92,7 +92,7 @@ export function ArtistSheet({ name, onClose }: { name: string; onClose: () => vo
 
   const songs = row?.songs ?? [];
   const play = (at: number, mixed = false) => {
-    const list = songs.map((song) => ({ src: song.src, name: song.file }));
+    const list = playable(songs);
     if (mixed) for (let i = list.length - 1; i > 0; i -= 1) { const k = Math.floor(Math.random() * (i + 1)); [list[i], list[k]] = [list[k]!, list[i]!]; }
     openAlbum(list, at);
     onClose();
@@ -159,7 +159,7 @@ export function ArtistSheet({ name, onClose }: { name: string; onClose: () => vo
 
 /** The cover comes from the file itself; without one the face of the musician stands there. */
 function Track({ song, at, artist, photo, onPlay }: { song: ListSong; at: number; artist: string; photo: string; onPlay: () => void }) {
-  const { row, info } = useTrackInfo(song.src, song.file);
+  const { row, info } = useTrackInfo(song.src, song.file, song.art, song.spare);
   const cover = info?.cover || photo;
   return <li><button ref={(node) => { row.current = node; }} type="button" className="press" onClick={onPlay}>
     <span className="mz-at" aria-hidden>{at + 1}</span>

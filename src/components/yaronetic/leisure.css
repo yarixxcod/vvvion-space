@@ -47,6 +47,18 @@
 .ls-card b, .ls-ep b { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: .875rem; font-weight: 600; line-height: 1.3; }
 .ls-card b { margin-block-start: .5rem; -webkit-line-clamp: 1; }
 .ls-card small, .ls-ep small { display: block; overflow: hidden; margin-block-start: .1rem; text-overflow: ellipsis; white-space: nowrap; font-size: .75rem; color: var(--muted); }
+.ls-wavecard { position: relative; isolation: isolate; display: flex; align-items: flex-end; gap: 1rem; min-block-size: 11.5rem; overflow: hidden; padding: 1.25rem; border-radius: 1.75rem; background: #17112b; color: #fff; text-align: start; }
+.ls-wavecard > i { position: absolute; z-index: -1; inline-size: 34rem; aspect-ratio: 1; inset-block-start: -13rem; inset-inline-start: 50%; margin-inline-start: -17rem; border-radius: 42% 58% 55% 45%; opacity: .85; background: radial-gradient(closest-side, #ff7a59 0, rgb(255 122 89 / .5) 45%, transparent); animation: ls-drift 19s linear infinite; }
+.ls-wavecard > i:nth-child(2) { margin-inline-start: -30rem; background: radial-gradient(closest-side, #8b5cf6 0, rgb(139 92 246 / .55) 45%, transparent); animation-duration: 26s; animation-direction: reverse; }
+.ls-wavecard > i:nth-child(3) { inset-block-start: -8rem; margin-inline-start: -4rem; background: radial-gradient(closest-side, #22b8cf 0, rgb(34 184 207 / .5) 45%, transparent); animation-duration: 31s; }
+.ls-wavecard:not([data-on]) > i { animation-play-state: paused; }
+.ls-wavecard-play { display: grid; flex: none; place-items: center; inline-size: 3.75rem; block-size: 3.75rem; border-radius: 50%; background: #fff; color: #17112b; }
+.ls-wavecard-play svg { inline-size: 1.5rem; block-size: 1.5rem; }
+.ls-wavecard-text { min-inline-size: 0; }
+.ls-wavecard b { display: block; font-family: var(--font-display); font-size: clamp(1.6rem, 6vw, 2.25rem); font-weight: 800; line-height: 1.1; letter-spacing: -.02em; }
+.ls-wavecard small { display: block; overflow: hidden; margin-block-start: .3rem; text-overflow: ellipsis; white-space: nowrap; font-size: .9rem; text-shadow: 0 1px 6px rgb(0 0 0 / .45); }
+@keyframes ls-drift { from { transform: rotate(0) translate3d(3rem, 0, 0) rotate(0); } to { transform: rotate(360deg) translate3d(3rem, 0, 0) rotate(-360deg); } }
+@media (prefers-reduced-motion: reduce) { .ls-wavecard > i { animation: none; } }
 .ls-list { display: grid; overflow: hidden; border: 1px solid var(--line); border-radius: 1.4rem; background: var(--elev); }
 .ls-ep { display: flex; align-items: center; gap: .75rem; padding: .7rem; }
 .ls-ep + .ls-ep { border-block-start: 1px solid var(--line); }

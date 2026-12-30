@@ -1,6 +1,6 @@
 import { getSql, withTransaction } from "@/lib/db";
 import { DISK_ID } from "@/lib/social/disk-path";
-import { buildLibrary, named, pickSongs, type Library, type LibraryPick, type LibraryTrack } from "./library-core";
+import { buildLibrary, dressed, named, pickSongs, type Library, type LibraryPick, type LibraryTrack } from "./library-core";
 import { filesOf, knownOf, meetArtists, tagsOf } from "./library.server";
 import { SONG_MAX } from "./song-parts";
 import { dropSong, songBytes } from "./song-store.server";
@@ -32,7 +32,16 @@ export async function catalogRows(): Promise<LibraryTrack[]> {
     from music_catalog c left join mega_entries e on e.id = c.entry_id and e.status = 'ok' where c.stored > 0 or e.id is not null order by c.added_at desc, c.entry_id limit ${MAX_TRACKS}`;
 }
 const trackCover = (id: string, rev: number, has: boolean) => (has ? `/api/music/cover?track=${id}&v=${rev}` : "");
-const songOf = ({ src, file, title, artist }: LibraryTrack): ListSong => ({ src, file, title, artist });
+/** Songs with a chosen cover first: an album takes its face from them. And the covers of playlists for songs without one. */
+async function wardrobe(tracks: readonly LibraryTrack[]) {
+  const sql = await getSql();
+  const [own, worn] = await Promise.all([
+    sql<{ src: string }>`select '/api/music/' || entry_id as src from music_catalog where cover <> ''`,
+    sql<{ src: string; id: string; rev: number }>`select '/api/music/' || i.entry_id as src, l.id::text as id, l.cover_rev as rev from music_catalog_items i join music_catalog_lists l on l.id = i.list_id where l.cover <> '' order by l.updated_at`,
+  ]);
+  const faces = new Set(own.map((row) => row.src));
+  return { ordered: [...tracks.filter((track) => faces.has(track.src)), ...tracks.filter((track) => !faces.has(track.src))], lists: new Map(worn.map((row) => [row.src, listCover(row.id, row.rev, true)])) };
+}
 const today = () => new Date(Date.now() + 5 * 3_600_000).toISOString().slice(0, 10);
 
 async function listsOf(): Promise<CatalogList[]> {
@@ -55,8 +64,8 @@ function meetSoon(tracks: readonly LibraryTrack[]) {
 export async function catalogOf(): Promise<Catalog> {
   const tracks = await catalogRows();
   meetSoon(tracks);
-  const [known, lists] = await Promise.all([knownOf(tracks), listsOf()]);
-  return { ...buildLibrary(tracks, known), lists, fresh: tracks.slice(0, 12).map(songOf) };
+  const [known, lists, clothes] = await Promise.all([knownOf(tracks), listsOf(), wardrobe(tracks)]);
+  return { ...buildLibrary(clothes.ordered, known), lists, fresh: dressed(tracks.slice(0, 12), clothes.ordered, { all: true }, clothes.lists) };
 }
 
 export type CatalogPick = LibraryPick | { list: string };
@@ -69,12 +78,15 @@ export function catalogPick(input: unknown): CatalogPick {
 export async function catalogSongs(pick: CatalogPick): Promise<ListSong[]> {
   if ("list" in pick) {
     const sql = await getSql();
-    return sql<ListSong>`select '/api/music/' || c.entry_id as src, c.file, c.title, c.artist from music_catalog_items i
-      join music_catalog c on c.entry_id = i.entry_id left join mega_entries e on e.id = c.entry_id and e.status = 'ok' where i.list_id = ${pick.list}::uuid and (c.stored > 0 or e.id is not null) order by i.id`;
+    const [songs, [list]] = await Promise.all([sql<ListSong>`select '/api/music/' || c.entry_id as src, c.file, c.title, c.artist from music_catalog_items i
+      join music_catalog c on c.entry_id = i.entry_id left join mega_entries e on e.id = c.entry_id and e.status = 'ok' where i.list_id = ${pick.list}::uuid and (c.stored > 0 or e.id is not null) order by i.id`,
+    sql<{ rev: number }>`select cover_rev as rev from music_catalog_lists where id = ${pick.list}::uuid and cover <> ''`]);
+    return list ? songs.map((song) => ({ ...song, art: listCover(pick.list, list.rev, true) })) : songs;
   }
   const tracks = await catalogRows();
   if (!tracks.length) return [];
-  return pickSongs(tracks, await knownOf(tracks), pick, new Set(), today()).slice(0, 1_000).map(songOf);
+  const [known, clothes] = await Promise.all([knownOf(tracks), wardrobe(tracks)]);
+  return dressed(pickSongs(tracks, known, pick, new Set(), today()).slice(0, 1_000), clothes.ordered, pick, clothes.lists);
 }
 
 /** Where the file lies: in the storage of the site ("stored" is its size) or on somebody's Megadisk. Null: it is not in the catalogue. */

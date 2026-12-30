@@ -1,7 +1,11 @@
 export const MAX_LISTS = 50;
 export const MAX_ITEMS = 1_000;
-export type ListSong = { src: string; file: string; title: string; artist: string };
-export type MusicList = { id: string; kind: "list" | "liked"; name: string; count: number };
+export type ListSong = {
+  src: string; file: string; title: string; artist: string;
+  /** The cover of the album or the playlist it stands in: a picture or a song whose cover is worn. It wins over its own. */ art?: string;
+  /** The same, only for a song without a cover of its own. */ spare?: string;
+};
+export type MusicList = { id: string; kind: "list" | "liked"; name: string; count: number; /** The song whose cover the playlist wears. */ art: string };
 
 /** Only files of the site itself, without tokens or download switches. */
 const SRC = /^\/api\/(?:mega|disk|circle-file|post-file|podcast|music)\/[A-Za-z0-9_-]{1,120}$/;
@@ -16,6 +20,9 @@ export function listSrc(value: unknown): string | null {
   const left = keep.toString();
   return left ? `${path}?${left}` : path;
 }
+
+/** The same songs as the player takes them. */
+export const playable = (songs: readonly ListSong[]) => songs.map(({ src, file, art, spare }) => ({ src, name: file, art, spare }));
 
 const line = (value: unknown, size: number) => (typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, size) : "");
 

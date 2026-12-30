@@ -18,6 +18,9 @@ export function musicFor(userId: string, query: URLSearchParams) {
       case "catalog": return (await import("@/lib/music/catalog.server")).catalogOf();
       case "tracks": { const { catalogPick, catalogSongs } = await import("@/lib/music/catalog.server"); return { songs: await catalogSongs(catalogPick(Object.fromEntries(query))) }; }
       case "library": return (await import("@/lib/music/library.server")).libraryOf(userId);
+      case "now": return { now: await (await import("@/lib/music/now.server")).nowOf(userId) };
+      case "wave": return { songs: await (await import("@/lib/music/now.server")).waveSongs(userId) };
+      case "recent": return { songs: await (await import("@/lib/music/now.server")).recentSongs(userId) };
       case "songs": { const { libraryPick, librarySongs } = await import("@/lib/music/library.server"); return { songs: await librarySongs(userId, libraryPick(Object.fromEntries(query))) }; }
       default: return (await import("@/lib/music/lists")).musicListsOf(userId);
     }
@@ -32,6 +35,8 @@ export function musicAct(userId: string, body: Record<string, unknown>) {
       case "like-artist": return (await import("@/lib/music/library.server")).likeArtist(userId, body.name, body.on === true);
       case "create": return { lists: await lists.createListOf(userId, lists.newListInput(body)) };
       case "change": return { lists: await lists.changeListOf(userId, lists.changeInput(body)) };
+      case "now": return (await import("@/lib/music/now.server")).tellNow(userId, body);
+      case "now-close": return (await import("@/lib/music/now.server")).dropNow(userId, body.device);
       case "scan": return (await import("@/lib/music/library.server")).scanLibrary(userId);
       default: return mobileError(400, "Действие не найдено");
     }

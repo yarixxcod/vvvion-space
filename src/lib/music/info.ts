@@ -159,6 +159,15 @@ export function trackInfo(src: string, name: string): Promise<TrackInfo> {
   return job;
 }
 
+/** The song as it looks where it stands: an album or a playlist gives it the cover (see ListSong). */
+export async function trackLook(src: string, name: string, art = "", spare = ""): Promise<TrackInfo> {
+  const [own, given] = await Promise.all([trackInfo(src, name), art && art !== src ? faceOf(art) : null]);
+  const face = given?.cover ? given : own.cover || !spare || spare === src ? null : await faceOf(spare);
+  return face?.cover ? { ...own, cover: face.cover, tint: face.tint || own.tint } : own;
+}
+const faceOf = (address: string): Promise<{ cover: string | null; tint: string } | null> => /^\/api\/(?:music\/cover|link-preview)\?/.test(address)
+  ? Promise.resolve({ cover: new URL(address, location.origin).href, tint: "" }) : trackInfo(address, "").catch(() => null);
+
 function dropTrackInfo(src: string) {
   const path = src.split("?")[0];
   for (const key of memory.keys()) if (key.split("?")[0] === path) memory.delete(key);

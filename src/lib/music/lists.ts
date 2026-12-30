@@ -14,7 +14,8 @@ export const listIdOf = (input: unknown) => {
 async function all(userId: string): Promise<MusicList[]> {
   const sql = await getSql();
   return sql<MusicList>`
-    select l.id::text as id, l.kind, l.name, count(i.id)::int as count
+    select l.id::text as id, l.kind, l.name, count(i.id)::int as count,
+      case when l.kind = 'liked' then '' when l.cover <> '' then l.cover else coalesce((array_agg(i.src order by i.id) filter (where i.id is not null))[1], '') end as art
     from music_lists l left join music_list_items i on i.list_id = l.id
     where l.user_id = ${userId} group by l.id order by (l.kind = 'liked') desc, l.updated_at desc
   `;
@@ -28,7 +29,7 @@ export const newListInput = (input: unknown) => {
 export const changeInput = (input: unknown) => {
   const raw = row(input);
   const op = raw.op;
-  if (op !== "rename" && op !== "delete" && op !== "add" && op !== "remove") throw new Error("Нечего изменить");
+  if (op !== "rename" && op !== "delete" && op !== "add" && op !== "remove" && op !== "cover") throw new Error("Нечего изменить");
   const name = listName(raw.name);
   if (op === "rename" && !name) throw new Error("Назовите плейлист");
   return { id: listIdOf(input), op, name, songs: listSongs(raw.songs) };
@@ -53,11 +54,15 @@ export const musicLists = createServerFn({ method: "GET" }).middleware([authMidd
 export const listSongsOf = createServerOnlyFn(async (userId: string, data: string): Promise<ListSong[]> => {
   await assertActive(userId);
   const sql = await getSql();
-  return sql<ListSong>`
+  const [songs, [list]] = await Promise.all([sql<ListSong>`
     select i.src, i.file, i.title, i.artist from music_list_items i join music_lists l on l.id = i.list_id
     where l.id = ${data}::uuid and l.user_id = ${userId}
     order by case when l.kind = 'liked' then -i.id else i.id end limit ${MAX_ITEMS}
-  `;
+  `, sql<{ kind: string; cover: string }>`select kind, cover from music_lists where id = ${data}::uuid and user_id = ${userId}`]);
+  // A chosen cover is worn by the whole playlist; the first song only helps those without one.
+  if (list?.cover) return songs.map((song) => ({ ...song, art: list.cover }));
+  const lead = list?.kind === "list" ? songs[0]?.src : undefined;
+  return lead ? songs.map((song) => (song.src === lead ? song : { ...song, spare: lead })) : songs;
 });
 
 export const musicListSongs = createServerFn({ method: "GET" }).middleware([authMiddleware]).validator(listIdOf).handler(({ context, data }) => listSongsOf(context.userId, data));
@@ -85,6 +90,7 @@ export const changeListOf = createServerOnlyFn(async (userId: string, data: Retu
     if (!list) throw new Error("Плейлист не найден");
     if (data.op === "delete") { await sql`delete from music_lists where id = ${data.id}::uuid and kind = 'list'`; return; }
     if (data.op === "rename") { await sql`update music_lists set name = ${data.name}, updated_at = now() where id = ${data.id}::uuid and kind = 'list'`; return; }
+    if (data.op === "cover") { await sql`update music_lists set cover = ${data.songs[0]?.src ?? ""}, updated_at = now() where id = ${data.id}::uuid and kind = 'list'`; return; }
     if (data.op === "remove") for (const song of data.songs) await sql`delete from music_list_items where list_id = ${data.id}::uuid and src = ${song.src}`;
     else {
       const [count] = await sql<{ n: number }>`select count(*)::int as n from music_list_items where list_id = ${data.id}::uuid`;

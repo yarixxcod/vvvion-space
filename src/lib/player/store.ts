@@ -1,7 +1,8 @@
 /** The queue, its order and everything the player screens show. Sound comes from the engine or from the Android service. */
 import { appHas, appRestoreQueue } from "@/lib/app-bridge";
 import { haptic } from "@/lib/haptic";
-import { plainSrc, trackInfo, type TrackInfo } from "@/lib/music/info";
+import { plainSrc, trackLook, type TrackInfo } from "@/lib/music/info";
+import type { ListSong } from "@/lib/music/list-core";
 import {
   engineBuffered, engineBuffering, engineCrossfade, engineLength, enginePause, enginePlay, enginePlaying, engineRate, engineResume, engineSeek, engineSound,
   engineStop, engineTime, engineVolume, engineWanted, onEngine, refreshNext, setNext, type BufferSpan,
@@ -20,8 +21,9 @@ export type { BufferSpan, RepeatMode };
 export type Track = {
   key: string; src: string; file: string; title: string; artist: string; album: string; genre: string;
   cover: string | null; tint: string; bitrate: number; sampleRate: number; bits: number; known: boolean;
+  /** The cover of the album or the playlist around it, see ListSong. */ art: string; spare: string;
 };
-export type Song = { src: string; name: string; bytes?: number; /** Known beforehand, as for a podcast: then the file is not read for its tags. */ title?: string; artist?: string; cover?: string | null };
+export type Song = { src: string; name: string; bytes?: number; /** Known beforehand, as for a podcast: then the file is not read for its tags. */ title?: string; artist?: string; cover?: string | null; art?: string; spare?: string };
 export type PlayerMode = "full" | "mini";
 export type Panel = "cover" | "lyrics" | "queue" | "sound" | "lists";
 export type Sound = { rate: number; volume: number; preset: EqPreset; even: boolean; crossfade: number };
@@ -29,6 +31,7 @@ export type Sleep = { until: number } | { track: true } | null;
 export type Deck = {
   track: Track | null; queue: readonly Track[]; mode: PlayerMode; panel: Panel; shuffle: boolean; repeat: RepeatMode;
   index: number; playing: boolean; waiting: boolean; trouble: boolean; sound: Sound; sleep: Sleep;
+  /** The queue grows by itself. */ wave: boolean; /** The device where it plays now, when that is not this one. */ elsewhere: string;
 };
 
 const SAVE_KEY = "vvvion.player";
@@ -54,6 +57,8 @@ let sound: Sound = { rate: 1, volume: 1, preset: "flat", even: false, crossfade:
 let sleep: Sleep = null;
 let sleepTimer = 0;
 let trouble = false;
+let wave = false;
+let elsewhere = "";
 let failures = 0;
 let restored = 0;
 let counter = 0;
@@ -65,7 +70,7 @@ export const playerInApp = () => nativeUi() && !ownSound;
 
 const baseName = (name: string) => name.replace(/\.[^.]+$/, "") || name;
 const blank = (src: string, name: string, title = "", artist = ""): Track => ({
-  key: `t${(counter += 1)}`, src, file: name, title: title || baseName(name), artist, album: "", genre: "", cover: null, tint: "", bitrate: 0, sampleRate: 0, bits: 0, known: false,
+  key: `t${(counter += 1)}`, src, file: name, title: title || baseName(name), artist, album: "", genre: "", cover: null, tint: "", bitrate: 0, sampleRate: 0, bits: 0, known: false, art: "", spare: "",
 });
 const painted = (track: Track, info: TrackInfo): Track => ({
   ...track, title: info.title || baseName(track.file), artist: info.artist, album: info.album, genre: info.genre, cover: info.cover, tint: info.tint,
@@ -73,7 +78,12 @@ const painted = (track: Track, info: TrackInfo): Track => ({
 });
 /** A station as a track of the queue. */
 const stationTrack = (track: Track): Track => { const station = stationOf(track.src); return station ? { ...track, cover: stationCover(station), tint: station.tint[1], known: true } : track; };
-const songOf = (item: Song): Track => ({ ...blank(item.src, item.name, item.title, item.artist), tint: stationOf(item.src)?.tint[1] ?? "", ...(item.title ? { cover: item.cover ?? null, known: true } : {}) });
+const songOf = (item: Song): Track => ({ ...blank(item.src, item.name, item.title, item.artist), art: item.art ?? "", spare: item.spare ?? "", tint: stationOf(item.src)?.tint[1] ?? "", ...(item.title ? { cover: item.cover ?? null, known: true } : {}) });
+/** From a saved queue or from another device: the names are known, an episode has its picture too. */
+const keptTrack = (item: ListSong): Track => {
+  const track = { ...blank(item.src, item.file, item.title, item.artist), art: item.art ?? "", spare: item.spare ?? "" };
+  return item.src.startsWith("/api/podcast/") ? { ...track, cover: item.art || null, known: true } : stationTrack(track);
+};
 const mayStay = (src: string) => src.startsWith("/api/") || src.startsWith("/sounds/") || isLive(src);
 
 const playingNow = () => (nativeOwns() ? nativePlaying() : enginePlaying() || (engineWanted() && engineBuffering()));
@@ -81,13 +91,13 @@ const waitingNow = () => (nativeOwns() ? nativeState()?.buffering === true : eng
 
 function view(): Deck {
   return {
-    track: queue[index] ?? null, queue, mode, panel, shuffle, repeat, index, playing: Boolean(queue.length) && playingNow(), waiting: Boolean(queue.length) && waitingNow(), trouble, sound, sleep,
+    track: queue[index] ?? null, queue, mode, panel, shuffle, repeat, index, playing: Boolean(queue.length) && playingNow(), waiting: Boolean(queue.length) && waitingNow(), trouble, sound, sleep, wave, elsewhere,
   };
 }
 
 export const EMPTY_DECK: Deck = {
   track: null, queue: [], mode: "full", panel: "cover", shuffle: false, repeat: "off", index: 0, playing: false, waiting: false, trouble: false,
-  sound: { rate: 1, volume: 1, preset: "flat", even: false, crossfade: 0 }, sleep: null,
+  sound: { rate: 1, volume: 1, preset: "flat", even: false, crossfade: 0 }, sleep: null, wave: false, elsewhere: "",
 };
 let snapshot: Deck = EMPTY_DECK;
 export const readDeck = () => snapshot;
@@ -126,7 +136,7 @@ function save() {
     const items = queue.slice(from, from + MAX_SAVED).filter((item) => mayStay(item.src));
     if (!items.length) { localStorage.removeItem(SAVE_KEY); return; }
     localStorage.setItem(SAVE_KEY, JSON.stringify({
-      items: items.map((item) => ({ src: plainSrc(item.src), file: item.file.slice(0, 180), title: item.title.slice(0, 180), artist: item.artist.slice(0, 180) })),
+      items: items.map((item) => ({ src: plainSrc(item.src), file: item.file.slice(0, 180), title: item.title.slice(0, 180), artist: item.artist.slice(0, 180), art: item.art || (item.src.startsWith("/api/podcast/") ? item.cover ?? "" : ""), spare: item.spare })), wave,
       index: Math.max(0, items.indexOf(current)), mode, shuffle, repeat, at: playerPosition(), dur: playerLength(), playing: snapshot.playing, saved: Date.now(),
     }));
     // Lets a reload go on playing while a new visit starts paused.
@@ -152,7 +162,7 @@ function step(to: number) {
 export function describeTrack(key: string) {
   const track = queue.find((item) => item.key === key);
   if (!track || track.known) return;
-  void trackInfo(track.src, track.file).then((info) => {
+  void trackLook(track.src, track.file, track.art, track.spare).then((info) => {
     const at = queue.findIndex((item) => item.key === key);
     if (at < 0) return;
     queue = queue.map((item, i) => (i === at ? painted(item, info) : item));
@@ -185,7 +195,7 @@ function changed() {
 
 // ---------- what the screens call ----------
 
-export function openAlbum(items: Song[], start = 0, at = 0) {
+export function openAlbum(items: Song[], start = 0, at = 0, endless = false) {
   const all = items.filter((item) => item.src);
   // A huge folder is taken around the chosen track.
   const from = all.length > room() ? Math.max(0, Math.min(start - 20, all.length - room())) : 0;
@@ -193,6 +203,8 @@ export function openAlbum(items: Song[], start = 0, at = 0) {
   start -= from;
   if (!songs.length) return;
   bootPlayer();
+  wave = endless;
+  elsewhere = "";
   queue = songs.map(songOf);
   index = Math.min(Math.max(0, start), queue.length - 1);
   mode = "full";
@@ -207,6 +219,24 @@ export function openAlbum(items: Song[], start = 0, at = 0) {
   describeNear();
   emit();
 }
+
+/** The queue of another device: it stands here paused and goes on from that second when the person presses play. */
+export function adoptQueue(songs: ListSong[], place: { index: number; at: number; length: number; wave: boolean; from: string }) {
+  if (!songs.length || playingNow() || nativeOwns() || (queue[index] && !mayStay(queue[index]!.src))) return;
+  if (!queue.length) mode = "mini";
+  queue = songs.map(keptTrack);
+  index = Math.min(Math.max(0, place.index), queue.length - 1);
+  history = [];
+  bag = shuffle ? shuffled(queue.length, index) : [];
+  failures = 0;
+  wave = place.wave;
+  elsewhere = place.from;
+  restored = place.length;
+  begin(place.at, false);
+  describeNear();
+  emit();
+}
+export function setElsewhere(name: string) { if (elsewhere !== name) { elsewhere = name; emit(); } }
 
 export function addSongs(items: Song[], where: "next" | "end") {
   const songs = items.filter((item) => item.src).slice(0, Math.max(0, room() - queue.length)).map(songOf);
@@ -287,6 +317,7 @@ export function renewTrack(id: string) {
 
 export function playTrack() {
   if (!queue[index]) return;
+  elsewhere = "";
   haptic("light");
   if (!nativeOwns() && playerInApp()) nativeOpen(queue, index, { shuffle, repeat, autoplay: true, positionMs: Math.round(restored * 1000) });
   else if (nativeOwns()) nativePlay();
@@ -350,6 +381,8 @@ export function setMode(next: PlayerMode) { if (playerInApp()) { nativeShow(next
 export function setPanel(next: Panel) { panel = panel === next ? "cover" : next; emit(); }
 
 export function closePlayer() {
+  wave = false;
+  elsewhere = "";
   queue = [];
   index = 0;
   history = [];
@@ -464,7 +497,7 @@ function applyNative(state: NativePlayerState) {
   emit();
 }
 
-type Saved = { items?: unknown; index?: unknown; mode?: unknown; shuffle?: unknown; repeat?: unknown; at?: unknown; dur?: unknown; playing?: unknown; saved?: unknown };
+type Saved = { items?: unknown; wave?: unknown; index?: unknown; mode?: unknown; shuffle?: unknown; repeat?: unknown; at?: unknown; dur?: unknown; playing?: unknown; saved?: unknown };
 
 function readSaved(): { state: Saved; tracks: Track[]; sameVisit: boolean } | null {
   try {
@@ -477,7 +510,7 @@ function readSaved(): { state: Saved; tracks: Track[]; sameVisit: boolean } | nu
     const text = (value: unknown) => (typeof value === "string" ? value : "");
     const tracks = (state.items as Record<string, unknown>[])
       .filter((item) => item && typeof item === "object" && mayStay(text(item.src)) && typeof item.file === "string")
-      .slice(0, MAX_SAVED).map((item) => stationTrack(blank(text(item.src), text(item.file), text(item.title), text(item.artist))));
+      .slice(0, MAX_SAVED).map((item) => keptTrack({ src: text(item.src), file: text(item.file), title: text(item.title), artist: text(item.artist), art: text(item.art), spare: text(item.spare) }));
     return tracks.length ? { state, tracks, sameVisit } : null;
   } catch {
     return null;
@@ -498,6 +531,7 @@ function restore() {
     if (live && known < 0) { queue = [lone(live)]; index = 0; }
     else index = known >= 0 ? known : Math.min(Math.max(0, Number(saved.state.index) || 0), queue.length - 1);
     mode = saved.sameVisit && saved.state.mode === "full" ? "full" : "mini";
+    wave = saved.state.wave === true;
     shuffle = live ? live.shuffle : saved.state.shuffle === true;
     const kept = live ? live.repeat : saved.state.repeat;
     repeat = kept === "one" || kept === "all" ? kept : "off";

@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
-import { Heart, Headphones, ListMusic, Pause, Play, Plus, Podcast, Radio, Search, SlidersHorizontal, Sparkles, Trash2 } from "lucide-react";
+import { Headphones, Pause, Play, Plus, Podcast, Radio, Search, SlidersHorizontal, Sparkles, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { HoldSheet } from "@/components/yaronetic/hold-sheet";
 import { MusicDesk } from "@/components/yaronetic/music-desk";
+import { ListFace, RecentSongs, WaveCard } from "@/components/yaronetic/listen-home";
 import { ListenLibrary } from "@/components/yaronetic/listen-library";
 import { LoaderMark, PageLoader } from "@/components/yaronetic/page-loader";
 import { SectionUnavailable } from "@/components/yaronetic/section-unavailable";
@@ -11,7 +12,7 @@ import { useLang, useTx } from "@/lib/lang";
 import { loadMusicLists, useMusicLists } from "@/lib/music/lists-client";
 import type { Catalog, CatalogList } from "@/lib/music/catalog";
 import { musicListSongs } from "@/lib/music/lists";
-import type { MusicList } from "@/lib/music/list-core";
+import { playable, type MusicList } from "@/lib/music/list-core";
 import { EMPTY_DECK, openAlbum, readDeck, seekTo, setMode, subscribeDeck, togglePlay, type Song } from "@/lib/player/store";
 import { addPodcast, digestEpisode, dropPodcast, listEpisodes, myPodcasts, searchPodcasts } from "@/lib/podcasts/podcasts";
 import type { EpisodeRow, FoundPodcast, PodcastRow } from "@/lib/podcasts/podcast-core";
@@ -51,7 +52,7 @@ export function Listen() {
   const day = useMemo(() => new Intl.DateTimeFormat(uiLocale(lang), { day: "numeric", month: "short" }), [lang]);
   const lists = music.lists.filter((list) => list.count > 0);
   async function playList(list: MusicList) {
-    try { openAlbum((await musicListSongs({ data: { id: list.id } })).map((song) => ({ src: song.src, name: song.file }))); }
+    try { openAlbum(playable(await musicListSongs({ data: { id: list.id } }))); }
     catch (error) { said(error, tx({ ru: "Плейлист не открылся", en: "The playlist did not open", kk: "Плейлист ашылмады" })); }
   }
   const nameOf = (list: MusicList) => (list.kind === "liked" ? tx({ ru: "Любимое", en: "Liked", kk: "Таңдаулы" }) : list.name);
@@ -93,6 +94,8 @@ export function Listen() {
           {([["all", tx({ ru: "Всё", en: "All", kk: "Бәрі" })], ["radio", tx({ ru: "Радио", en: "Radio", kk: "Радио" })], ...(catalog?.total || catalog?.admin ? [["music", tx({ ru: "Музыка VVVion", en: "VVVion music", kk: "VVVion музыкасы" })] as const] : []), ["mine", tx({ ru: "Моя музыка", en: "My music", kk: "Менің музыкам" })], ...(shelf?.podcasts.length ? [["podcasts", tx({ ru: "Подкасты", en: "Podcasts", kk: "Подкасттар" })] as const] : [])] as const).map(([id, label]) =>
             <button key={id} type="button" className="press" aria-pressed={part === id} onClick={() => setPart(id)}>{label}</button>)}
         </div>}
+        {part === "all" || part === "mine" ? <WaveCard deck={deck} /> : null}
+        {part === "all" ? <RecentSongs deck={deck} /> : null}
         {part === "all" || part === "radio" ? <section className="ls-radio" aria-label={tx({ ru: "Радио", en: "Radio", kk: "Радио" })}>
           <h4>{tx({ ru: "Прямой эфир", en: "On air", kk: "Тікелей эфир" })}</h4>
           <div className={part === "radio" ? "ls-grid" : "ls-row"} data-no-swipe={part === "radio" ? undefined : ""}>{STATIONS.map((station) => {
@@ -119,7 +122,7 @@ export function Listen() {
         {lists.length && (part === "all" || part === "mine") ? <>
           <h4>{tx({ ru: "Мои плейлисты", en: "My playlists", kk: "Плейлистерім" })}</h4>
           <div className="ls-row" data-no-swipe>{lists.map((list) => <button key={list.id} type="button" className="press ls-card" onClick={() => void playList(list)}>
-            <Art icon={list.kind === "liked" ? Heart : ListMusic} /><b>{nameOf(list)}</b><small>{tx({ ru: `Треков: ${list.count}`, en: `Tracks: ${list.count}`, kk: `Трек: ${list.count}` })}</small></button>)}</div>
+            <span className="ls-art"><ListFace list={list} /></span><b>{nameOf(list)}</b><small>{tx({ ru: `Треков: ${list.count}`, en: `Tracks: ${list.count}`, kk: `Трек: ${list.count}` })}</small></button>)}</div>
         </> : null}
         {shelf?.podcasts.length && (part === "all" || part === "podcasts") ? <>
           <h4>{tx({ ru: "Мои подкасты", en: "My podcasts", kk: "Подкасттарым" })}</h4>

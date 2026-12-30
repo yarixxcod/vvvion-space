@@ -1,5 +1,6 @@
 import { splitArtists } from "./artists.ts";
 import { artistKey } from "./wiki.ts";
+import type { ListSong } from "./list-core.ts";
 
 /** Playlists that make themselves from the tags and from what the open catalogues know. No database here: the arithmetic is tested alone. */
 export type LibraryTrack = { src: string; file: string; title: string; artist: string; album: string; genre: string; seconds: number };
@@ -38,6 +39,19 @@ export function daily<T extends { src: string }>(rows: readonly T[], day: string
 
 /** Musicians with a heart stand first; the order is otherwise kept. */
 export const likedFirst = <T extends { key: string }>(rows: readonly T[], hearts: ReadonlySet<string>): T[] => [...rows.filter((row) => hearts.has(row.key)), ...rows.filter((row) => !hearts.has(row.key))];
+
+/** Songs of an album wear one cover, that of its first track, as the card of the album does. Elsewhere it is a spare for those without their own, and then the cover of a playlist. */
+export function dressed(rows: readonly LibraryTrack[], tracks: readonly LibraryTrack[], pick: LibraryPick, lists: ReadonlyMap<string, string> = new Map()): ListSong[] {
+  const leads = new Map<string, string>();
+  for (const track of tracks) { const album = albumKey(track); if (album && !leads.has(album)) leads.set(album, track.src); }
+  return rows.map((track) => {
+    const { src, file, title, artist } = track;
+    const lead = leads.get(albumKey(track)) ?? "";
+    if ("album" in pick) return { src, file, title, artist, art: lead };
+    const spare = lead && lead !== src ? lead : lists.get(src) ?? "";
+    return { src, file, title, artist, ...(spare ? { spare } : {}) };
+  });
+}
 
 export function buildLibrary(tracks: readonly LibraryTrack[], artists: readonly KnownArtist[], left = 0): Library {
   const known = new Map(artists.map((item) => [item.key, item]));
