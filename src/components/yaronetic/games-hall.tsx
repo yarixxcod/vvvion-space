@@ -32,7 +32,7 @@ function useChime() {
   const [sound, setSound] = useState(false);
   const context = useRef<AudioContext | null>(null);
   useEffect(() => {
-    try { setSound(localStorage.getItem(SOUND_KEY) === "1"); } catch { /* private mode */ }
+    try { setSound(localStorage.getItem(SOUND_KEY) !== "0"); } catch { setSound(true); }
     return () => { void context.current?.close().catch(() => undefined); context.current = null; };
   }, []);
   const ring = useCallback(() => {
@@ -87,7 +87,7 @@ export function Games() {
     return () => { window.dispatchEvent(new CustomEvent("vv-circle-nested", { detail: false })); };
   }, [open]);
 
-  if (open === "career") return <CareerGame onBack={back} chime={chime} sound={sound} onSound={toggle} />;
+  if (open === "career") return <CareerGame onBack={back} sound={sound} onSound={toggle} />;
   if (open === "stall") return <StallGame onBack={back} />;
   if (open === "memory") return <MemoryGame onBack={back} />;
   if (open === "lights") return <LightsGame onBack={back} />;

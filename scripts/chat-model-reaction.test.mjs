@@ -22,6 +22,7 @@ const proxy = load("src/lib/ai/proxy.server.ts", {
   "@/lib/ai/question-like": question,
   "@/lib/ai/research-delivery": researchDelivery,
   "@/lib/ai/model-reaction-stream": reactionStream,
+  "@/lib/ai/turn-evidence": load("src/lib/ai/turn-evidence.ts"),
   "@/lib/ai/reasoning": load("src/lib/ai/reasoning.ts"),
   "@/lib/ai/chat-response-failure": load("src/lib/ai/chat-response-failure.ts"),
   "@/lib/ai/reply-limit": load("src/lib/ai/reply-limit.ts"),

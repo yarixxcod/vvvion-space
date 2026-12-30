@@ -17,7 +17,14 @@
 .cr-bar i { display: block; block-size: 100%; border-radius: inherit; background: linear-gradient(90deg, #f5b63f, #ffe08a); transform-origin: 0 50%; transition: transform .2s; }
 .cr-hero { position: relative; flex: 1; min-block-size: 0; inline-size: 100%; display: flex; justify-content: center; align-items: flex-end; padding-block-end: 2.75rem; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; cursor: pointer; outline-offset: -6px; }
 .cr-idle { display: flex; justify-content: center; align-items: flex-end; block-size: 100%; max-block-size: 48rem; min-block-size: 0; transform-origin: 50% 100%; }
-.cr-vova { block-size: 100%; inline-size: auto; max-inline-size: none; object-fit: contain; object-position: 50% 100%; transform-origin: 50% 98%; pointer-events: none; filter: drop-shadow(0 .4rem .5rem #0006); }
+.cr-way { display: flex; justify-content: center; align-items: flex-end; block-size: 100%; min-block-size: 0; }
+.cr-vova { position: relative; display: block; block-size: 100%; aspect-ratio: 680 / 880; transform-origin: 50% 98%; pointer-events: none; filter: drop-shadow(0 .4rem .5rem #0006); }
+.cr-vova img, .cr-parts, .cr-mood { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; max-inline-size: none; }
+.cr-parts, .cr-mood, .cr-vova[data-walk] .cr-whole { visibility: hidden; }
+.cr-vova[data-walk] .cr-parts, .cr-vova[data-mood] .cr-mood { visibility: visible; }
+.cr-leg { transform-origin: var(--mid) var(--hip); }
+.cr-mood > g { display: none; }
+.cr-vova:is([data-mood="joy"], [data-mood="laugh"]) .cr-glad, .cr-vova[data-mood="joy"] .cr-joy, .cr-vova[data-mood="laugh"] .cr-laugh, .cr-vova[data-mood="cry"] .cr-cry { display: inline; }
 .cr-air { position: absolute; inset: 0; margin-inline: auto; pointer-events: none; }
 .cr-fly { position: absolute; font-weight: 800; font-size: 1.25rem; white-space: nowrap; color: #ffe08a; text-shadow: 0 2px 0 #4a2b08, 0 0 8px #0008; }
 .cr-fly[data-big] { font-size: 1.75rem; color: #fff; text-shadow: 0 2px 0 #a4521c, 0 0 14px #ffb84d; }
@@ -62,11 +69,22 @@
 .cr-task > span { display: grid; place-items: center; inline-size: 1.5rem; block-size: 1.5rem; border: 1px solid var(--line-strong); border-radius: 50%; } .cr-task > span[data-on] { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
 .cr-task p { display: flex; justify-content: space-between; gap: .5rem; } .cr-task small { color: var(--muted); font-size: .8125rem; font-variant-numeric: tabular-nums; }
 .cr-task .cr-bar { grid-column: 2; background: var(--subtle); }
-.cr-share { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; min-block-size: 2.75rem; border: 1px solid var(--line); border-radius: 1rem; font-size: .875rem; }
-.cr-page { border: 1px solid var(--line); border-radius: 1.25rem; background: var(--elev); overflow: hidden; }
-.cr-page > button { display: flex; align-items: center; gap: .75rem; inline-size: 100%; padding: .4rem .75rem .4rem .4rem; text-align: start; font-size: .875rem; }
-.cr-page > p { padding: .25rem 1rem 1rem; font-size: .9375rem; line-height: 1.55; }
-.cr-page[data-closed] .cr-face img { filter: brightness(0); opacity: .35; }
+/* The book is paper in every theme. */
+.cr-book { --ink: #33241a; --soft: #7a6350; grid-column: 1 / -1; justify-self: center; inline-size: 100%; max-inline-size: 34rem; border-radius: .5rem 1.25rem 1.25rem .5rem; background: linear-gradient(90deg, #d9c6a4 0, #efe3c9 .9rem, #f7eedb 2.4rem, #f5ebd6); color: var(--ink); font-family: Georgia, "Noto Serif", "Times New Roman", serif; box-shadow: 0 .4rem 1.4rem #0004, inset .25rem 0 0 #8a3b32; perspective: 60rem; }
+.cr-book > :is(header, footer) { display: flex; align-items: center; justify-content: space-between; padding: .5rem .6rem .5rem 1rem; }
+.cr-book > header { border-block-end: 1px solid #33241a26; } .cr-book > header p { text-align: center; font-size: .9375rem; font-style: italic; line-height: 1.2; }
+.cr-book > header small { display: block; font-size: .75rem; color: var(--soft); }
+.cr-book > :is(header, footer) button { display: grid; place-items: center; inline-size: 2.75rem; block-size: 2.75rem; border-radius: 1rem; } .cr-book button:disabled { opacity: .35; }
+.cr-book > :is(header, footer) svg { inline-size: 1.25rem; block-size: 1.25rem; } .cr-book > footer span { font-size: .875rem; color: var(--soft); font-variant-numeric: oldstyle-nums; }
+.cr-book button:focus-visible { outline: 2px solid #8a3b32; outline-offset: 2px; }
+.cr-leaf { padding: 1.1rem 1.35rem .5rem 1.75rem; transform-origin: 0 50%; }
+.cr-plate { display: flex; justify-content: center; block-size: 8.5rem; overflow: hidden; border: 4px double #33241a66; background: center 55% / cover; filter: sepia(.45) saturate(.85); } .cr-plate img { block-size: 19rem; max-inline-size: none; margin-block-start: .5rem; }
+.cr-number { margin-block-start: 1rem; text-align: center; font-size: .8125rem; letter-spacing: .06em; color: var(--soft); }
+.cr-leaf h3 { margin-block: .15rem .8rem; text-align: center; font-size: 1.375rem; line-height: 1.25; text-wrap: balance; }
+.cr-first { font-size: 1.0625rem; line-height: 1.6; hyphens: auto; } .cr-first::first-letter { float: inline-start; padding-inline-end: .5rem; font-size: 3.2rem; line-height: .82; color: #8a3b32; }
+.cr-stars { margin-block: .6rem .2rem; text-align: center; color: #8a3b32; }
+.cr-jot { display: block; inline-size: 100%; padding: .7rem .2rem; text-align: start; font-size: 1rem; font-style: italic; line-height: 1.55; } .cr-jot + .cr-jot { border-block-start: 1px dashed #33241a40; } .cr-jot[data-closed] { font-size: .875rem; color: var(--soft); }
+.cr-contents { padding: .5rem .75rem 1rem 1.25rem; } .cr-contents button { display: grid; grid-template-columns: 2.4rem 1fr auto; align-items: baseline; gap: .25rem; inline-size: 100%; min-block-size: 2.75rem; padding: .4rem .5rem; text-align: start; border-radius: .75rem; line-height: 1.3; } .cr-contents i { color: #8a3b32; } .cr-contents small { font-size: .8125rem; color: var(--soft); text-align: end; } .cr-contents [aria-current] { background: #33241a14; }
 .cr-face { flex: none; inline-size: 3rem; block-size: 3rem; overflow: hidden; border-radius: 1rem; background: color-mix(in srgb, var(--accent) 14%, var(--subtle)); }
 .cr-face img { inline-size: 220%; max-inline-size: none; margin-inline-start: -60%; margin-block-start: 2%; }
 .cr-row > b:first-child { inline-size: 1.5rem; text-align: center; } .cr-row[data-me] { border-color: var(--accent); }
@@ -96,11 +114,22 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   html:not(.vv-reduce-motion, .vv-lowend) .cr-idle { animation: cr-breathe 2.7s ease-in-out infinite; }
+  html:not(.vv-reduce-motion, .vv-lowend) .cr-vova[data-walk] .cr-parts { animation: cr-bob calc(var(--pace) / 2) ease-in-out infinite; }
+  html:not(.vv-reduce-motion, .vv-lowend) .cr-vova[data-walk] .cr-mood { animation: cr-bob calc(var(--pace) / 2) ease-in-out infinite; }
+  html:not(.vv-reduce-motion, .vv-lowend) .cr-vova[data-walk] .cr-leg { animation: cr-step var(--pace) ease-in-out infinite; }
+  html:not(.vv-reduce-motion, .vv-lowend) .cr-vova[data-walk] .cr-leg--right { animation-name: cr-step-right; }
+  html:not(.vv-reduce-motion, .vv-lowend) .cr-tear { animation: cr-tear .9s ease-in infinite; }
+  html:not(.vv-reduce-motion, .vv-lowend) .cr-leaf { animation: cr-turn .42s cubic-bezier(.2, .7, .2, 1); }
   html:not(.vv-reduce-motion, .vv-lowend) .cr-arrive { animation: cr-arrive 1.05s cubic-bezier(.34, 1.56, .64, 1); }
   html:not(.vv-reduce-motion, .vv-lowend) .cr-order, html:not(.vv-reduce-motion, .vv-lowend) .cr-card { animation: cr-in .32s cubic-bezier(.2, .9, .3, 1.15); }
   html:not(.vv-reduce-motion, .vv-lowend) .cr-up { animation: cr-call 1.6s ease-in-out infinite; }
   html:not(.vv-reduce-motion) .cr-wait { animation: cr-spin .9s linear infinite; }
 }
+@keyframes cr-bob { 50% { transform: translateY(-.9%); } }
+@keyframes cr-step { 0%, 50%, 100% { transform: none; } 25% { transform: translateY(-3.2%) rotate(3deg) scaleY(.97); } }
+@keyframes cr-step-right { 0%, 50%, 100% { transform: none; } 75% { transform: translateY(-3.2%) rotate(-3deg) scaleY(.97); } }
+@keyframes cr-tear { 0% { transform: translateY(-4px) scale(.4); opacity: 0; } 25% { opacity: 1; } 100% { transform: translateY(75px); opacity: 0; } }
+@keyframes cr-turn { from { transform: rotateY(-55deg); opacity: .2; } }
 @keyframes cr-breathe { 50% { transform: scaleY(1.02); } }
 @keyframes cr-arrive { 0% { transform: scale(1.1, .7); filter: brightness(3); } 45% { transform: translateY(-9%) scale(.94, 1.1); filter: brightness(1.6); } }
 @keyframes cr-in { from { opacity: 0; transform: translateY(.75rem) scale(.96); } }

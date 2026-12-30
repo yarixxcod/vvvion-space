@@ -6,8 +6,11 @@ import book from "./career.json" with { type: "json" };
  */
 export type Words = { ru: string; en: string; kk: string };
 export type Gain = "cash" | "heart" | "drive";
+export type Mood = "joy" | "laugh" | "cry";
 type Choice = { gain: Gain; text: Words };
-export type Stage = { name: Words; base: number; goal: number; vub: number; room: string; title: Words; text: Words; a?: Choice; b?: Choice };
+/** Where the figure bends, percent of the picture: the hip, the edges of the legs, the line between them above and below, both eyes and the mouth with half of their widths. */
+export type Rig = { hip: number; l: number; r: number; mid: number; foot: number; eyes: number[]; mouth: number[]; skin: string; lip: string };
+export type Stage = { name: Words; base: number; goal: number; vub: number; room: string; title: Words; text: Words; a?: Choice; b?: Choice; rig: Rig; /** The notes of Vova. */ pages: (Words & { mood: Mood })[] };
 export type Upgrade = { id: string; kind: "tap" | "rate" | "crit" | "rush" | "shift"; stage: number; value: number; cost: number; grow: number; max: number; name: Words };
 export type Gear = { id: string; stage: number; cost: number; name: Words };
 export const STAGES = book.stages as Stage[];
@@ -60,6 +63,11 @@ export const orderPay = (s: Career) => (perTap(s) * 25 + perSecond(s) * 45) * ((
 export const dayPay = (s: Career) => perTap(s) * 150 + perSecond(s) * 300;
 export const dayDone = (s: Career) => DAY_GOALS.every((goal, at) => s.did[at]! >= goal);
 export const ready = (s: Career) => s.xp >= stageOf(s).goal;
+/** The parts of the bar where Vova writes a note. */
+export const PAGE_AT = [.3, .65] as const;
+/** How many notes of the chapter [at] can be read. */
+export const pagesOpen = (s: Career, at: number) => at < s.stage - 1 || s.branches > 0 ? PAGE_AT.length : at === s.stage - 1 ? PAGE_AT.filter((part) => s.xp >= stageOf(s).goal * part).length : 0;
+export const notesOpen = (s: Career) => STAGES.reduce((sum, _, at) => sum + pagesOpen(s, at), 0);
 
 const earn = (s: Career, amount: number): Career => ({ ...s, xp: s.xp + amount, cash: s.cash + amount, total: s.total + amount });
 const utcDay = (now: number) => new Date(now).toISOString().slice(0, 10);

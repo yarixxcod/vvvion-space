@@ -18,7 +18,7 @@ const proxy=load('src/lib/ai/proxy.server.ts',{
  '@/lib/ai/research-delivery':researchDelivery,
  '@/lib/ai/question-like': reactionProtocol,
     '@/lib/stickers':stickers,
- '@/lib/ai/reasoning':reasoning,
+ '@/lib/ai/turn-evidence':load('src/lib/ai/turn-evidence.ts'),'@/lib/ai/reasoning':reasoning,
  '@/lib/ai/reply-limit':replyLimit,
  '@/lib/ai/api-error':{readApiFailure:()=>undefined},
 },'\nexport {normalizeSse,streamFromText,blankSink};');
@@ -54,7 +54,7 @@ test('a public SSE failure excludes upstream diagnostics and persists only the p
     '@/lib/ai/research-delivery':researchDelivery,
     '@/lib/ai/question-like': reactionProtocol,
     '@/lib/stickers': stickers,
-    '@/lib/ai/reasoning': reasoning,
+    '@/lib/ai/turn-evidence':load('src/lib/ai/turn-evidence.ts'),'@/lib/ai/reasoning': reasoning,
     '@/lib/ai/reply-limit': replyLimit,
     '@/lib/ai/api-error': { readApiFailure: data => data.error?.message },
   }, '\nexport {normalizeSse,blankSink};');

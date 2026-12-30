@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { act, awayMs, critEvery, DAY_GOALS, freshCareer, GEAR, money, perSecond, perTap, readActs, readCareer, ready, settle, STAGES, UPGRADES, type Career } from "./career.ts";
+import { act, awayMs, critEvery, DAY_GOALS, freshCareer, GEAR, money, notesOpen, ORDERS, pagesOpen, perSecond, perTap, readActs, readCareer, ready, settle, STAGES, UPGRADES, type Career } from "./career.ts";
 import { careerAsk, playCareer } from "./career.server.ts";
 import type { GameSql } from "../games/payout.ts";
 
@@ -15,6 +15,20 @@ test("the ladder has fifteen places, a choice at every step and texts in three l
     for (const words of [stage.name, stage.title, stage.text]) assert.ok(words.ru && words.en && words.kk);
   });
   assert.equal(new Set([...UPGRADES, ...GEAR].map((one) => one.id)).size, UPGRADES.length + GEAR.length);
+});
+
+test("every figure has a skeleton and every chapter two notes that open one after another", () => {
+  for (const { rig, pages } of STAGES) {
+    assert.ok(rig.l < rig.mid && rig.mid < rig.r && rig.hip > rig.mouth[1]! && rig.eyes[1]! < rig.mouth[1]!);
+    assert.ok(/^#[0-9a-f]{6}$/.test(rig.skin) && /^#[0-9a-f]{6}$/.test(rig.lip));
+    assert.equal(pages.length, 2);
+    for (const page of pages) assert.ok(page.ru && page.en && page.kk && ["joy", "laugh", "cry"].includes(page.mood));
+  }
+  // The last of every seven is the important guest.
+  assert.equal(ORDERS.length % 7, 0);
+  const s = rich({ stage: 2, xp: STAGES[1]!.goal * .4 });
+  assert.deepEqual([pagesOpen(s, 0), pagesOpen(s, 1), pagesOpen(s, 2), notesOpen(s)], [2, 1, 0, 3]);
+  assert.equal(notesOpen(rich({ branches: 1 })), 30);
 });
 
 test("taps faster than a finger are not counted", () => {

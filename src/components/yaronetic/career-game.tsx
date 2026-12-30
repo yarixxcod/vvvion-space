@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { BookOpen, Check, ChevronLeft, ClipboardList, Lock, Share2, Shirt, TrendingUp, Trophy, Volume2, VolumeX } from "lucide-react";
+import { BookOpen, Check, ChevronLeft, ClipboardList, Lock, Shirt, TrendingUp, Trophy, Volume2, VolumeX } from "lucide-react";
 import { toast } from "sonner";
 import { PersonFace } from "@/components/yaronetic/person-face";
 import {
-  awayMs, careerFace, critEvery, DAY_GOALS, DAY_VUB, dayDone, dayPay, ENDS, GEAR, gearCost, money, ORDERS, orderPay, perSecond, perTap, ready, RUSH, rushing, rushPower, STAGES, stageOf, tapPay, UPGRADES, upgradeCost, VIP_EVERY,
+  awayMs, careerFace, critEvery, DAY_GOALS, DAY_VUB, dayDone, dayPay, ENDS, GEAR, gearCost, money, notesOpen, ORDERS, orderPay, perSecond, perTap, ready, RUSH, rushing, rushPower, STAGES, stageOf, tapPay, UPGRADES, upgradeCost, VIP_EVERY,
   type Career, type Upgrade, type Words,
 } from "@/lib/career/career";
 import { careerTop, type CareerLeader } from "@/lib/career/career.fn";
@@ -11,11 +11,13 @@ import { useCareer } from "@/lib/career/use-career";
 import { haptic } from "@/lib/haptic";
 import { useLang, useTx } from "@/lib/lang";
 import { cn } from "@/lib/utils";
+import { CareerBook } from "./career-book";
+import { calm, useVova, VovaFigure } from "./career-vova";
 import { VubleIcon } from "./vuble-coin";
 import "./career.css";
 
 const thing = (id: string) => `/career/i-${id}.webp`;
-const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.classList.contains("vv-reduce-motion") || document.documentElement.classList.contains("vv-lowend");
+const NOTES_KEY = "vv:career-notes";
 
 /** The own gesture of every place: how he moves, what flies out of his hands and from where (percent of the figure). */
 const TRICKS: { move: "tired" | "lift" | "shine" | "swing" | "bow" | "shake" | "raise"; prop: string; x: number; y: number; word?: Words }[] = [
@@ -35,7 +37,7 @@ const MOVES: Record<string, Keyframe[]> = {
 };
 const POP = "cubic-bezier(.34, 1.56, .64, 1)";
 
-export function CareerGame({ onBack, chime, sound, onSound }: { onBack: () => void; chime: () => void; sound: boolean; onSound: () => void }) {
+export function CareerGame({ onBack, sound, onSound }: { onBack: () => void; sound: boolean; onSound: () => void }) {
   const tx = useTx();
   const lang = useLang();
   const cash = (value: number) => money(value, lang);
@@ -44,10 +46,13 @@ export function CareerGame({ onBack, chime, sound, onSound }: { onBack: () => vo
   const [fresh, setFresh] = useState(0);
   const paid = useCallback((vub: number) => { toast.success(tx({ ru: `+${vub} вублей на счёт`, en: `+${vub} Vubli to your balance`, kk: `Шотқа +${vub} вубль` })); }, [tx]);
   const { state, away, trouble, tap, perform, clock, retry, welcome } = useCareer(paid);
-  const figure = useRef<HTMLImageElement>(null);
+  const { figure, way, play, move, feel, walk } = useVova(sound);
   const air = useRef<HTMLDivElement>(null);
   const lastTap = useRef(0);
   const nextTrick = useRef(18);
+  const lastShow = useRef(0);
+  const [read, setRead] = useState(() => { try { return Number(localStorage.getItem(NOTES_KEY)) || 0; } catch { return 0; } });
+  useEffect(() => { lastTap.current = Date.now(); }, []);
 
   // A person who has only come sees the beginning of the story.
   const started = state ? state.taps > 0 || state.branches > 0 : null;
@@ -70,7 +75,7 @@ export function CareerGame({ onBack, chime, sound, onSound }: { onBack: () => vo
     run.onfinish = run.oncancel = () => one.remove();
   }, []);
   const burst = useCallback((props: string[], count: number) => { if (!calm()) for (let i = 0; i < count; i += 1) fly({ prop: props[i % props.length]! }, 30 + Math.random() * 40, 35 + Math.random() * 35, 260); }, [fly]);
-  const move = useCallback((frames: Keyframe[], duration: number, easing = "ease-in-out") => { if (!calm()) figure.current?.animate(frames, { duration, easing }); }, []);
+
   const trick = useCallback((stage: number) => {
     const one = TRICKS[stage - 1]!;
     move(MOVES[one.move]!, 760);
@@ -78,12 +83,34 @@ export function CareerGame({ onBack, chime, sound, onSound }: { onBack: () => vo
     if (one.word) fly({ text: tx(one.word), big: true }, 50, 14);
   }, [fly, move, tx]);
 
-  // Nobody taps for half a minute: he reminds of himself.
+  // Nobody taps: he lives by himself. He walks about, does what his place does, and a tired beginner may even cry.
   const stage = state?.stage ?? 1;
   useEffect(() => {
-    const timer = window.setInterval(() => { if (!document.hidden && Date.now() - lastTap.current > 26_000) { trick(stage); lastTap.current = Date.now() - 8_000; } }, 3_000);
+    const timer = window.setInterval(() => {
+      const now = Date.now();
+      if (document.hidden || now - lastTap.current < 7_000 || now - lastShow.current < 8_000) return;
+      lastShow.current = now;
+      const luck = Math.random();
+      if (luck < .55) { const side = Math.random() < .5 ? -1 : 1, far = 14 + Math.random() * 12; walk([0, side * far, side * -far * .6, 0]); }
+      else if (luck < .8) trick(stage);
+      else feel(stage <= 4 && luck > .9 ? "cry" : "laugh", now - lastTap.current > 60_000);
+    }, 2_000);
     return () => window.clearInterval(timer);
-  }, [stage, trick]);
+  }, [stage, trick, walk, feel]);
+
+  // A new note of Vova: he says so on the scene, and the tab of the book keeps a dot until it is opened.
+  const notes = state ? notesOpen(state) : 0;
+  const seenNotes = useRef<number | null>(null);
+  useEffect(() => {
+    if (!state) return;
+    if (seenNotes.current !== null && notes > seenNotes.current) { fly({ text: tx({ ru: "Новая запись в книге", en: "A new note in the book", kk: "Кітапта жаңа жазба" }), big: true }, 50, 24); play("page"); }
+    seenNotes.current = notes;
+  }, [notes, state, fly, play, tx]);
+  useEffect(() => {
+    if (tab !== "story" || !notes) return;
+    setRead(notes);
+    try { localStorage.setItem(NOTES_KEY, String(notes)); } catch { /* private mode */ }
+  }, [tab, notes]);
 
   function hit(x = 50, y = 36) {
     const before = state;
@@ -92,19 +119,32 @@ export function CareerGame({ onBack, chime, sound, onSound }: { onBack: () => vo
     lastTap.current = Date.now();
     const pay = tapPay(before, next.taps), crit = next.taps % critEvery(before) === 0, rush = rushing(next.taps);
     fly({ text: `+${cash(pay)}`, big: crit }, x, y);
+    play(crit ? "crit" : "tap", crit ? .4 : .16);
+    // A touch of the head tickles.
+    if (!crit && y < 14 && next.taps % 9 === 0) feel("laugh");
+    else if (crit && next.taps % 3 === 0) feel("joy", true);
+    if (rush && next.taps % 12 === 0) walk([0, 9, -9, 0], 1.7);
     if (crit) { haptic("medium"); burst(["bill", "coin"], 3); move([{ transform: "scale(1.12,.88)", filter: "brightness(1.35)" }, { transform: "translateY(-5%) scale(.94,1.1)", filter: "brightness(1.5)" }, { transform: "none", filter: "none" }], 400, POP); }
     else { haptic("light"); move([{ transform: "scale(1.08,.92)" }, { transform: `translateY(-2%) scale(.96,1.05) rotate(${rush ? (next.taps % 2 ? 3 : -3) : 0}deg)` }, { transform: "none" }], 165, POP); }
-    if (next.taps % RUSH.every === RUSH.from) { fly({ text: tx({ ru: "Час пик!", en: "Rush hour!", kk: "Қарбалас шақ!" }), big: true }, 50, 20); haptic("success"); chime(); }
+    if (next.taps % RUSH.every === RUSH.from) { fly({ text: tx({ ru: "Час пик!", en: "Rush hour!", kk: "Қарбалас шақ!" }), big: true }, 50, 20); haptic("success"); play("rush"); }
     else if (next.taps >= nextTrick.current) { nextTrick.current = next.taps + 22 + Math.floor(Math.random() * 14); trick(before.stage); }
   }
   function buy(kind: "buy" | "gear", id: string) {
     if (!perform({ t: kind, id })) return;
-    haptic("selection"); burst([id], 3);
-    move([{ transform: "none", filter: "none" }, { transform: "translateY(-3%) scale(1.03)", filter: "brightness(1.25) drop-shadow(0 0 14px #ffd76a)" }, { transform: "none", filter: "none" }], 380, POP);
+    haptic("selection"); burst([id], 3); play("buy"); feel("joy", kind === "buy");
   }
   function promote(pick: "a" | "b") {
     if (!perform({ t: "up", pick })) return;
-    setStory(null); setFresh(Date.now()); haptic("success"); chime(); burst(["coin", "bill"], 16);
+    setStory(null); setFresh(Date.now()); haptic("success"); play("up"); burst(["coin", "bill"], 16);
+    // In the new clothes he comes in from the door.
+    window.setTimeout(() => { walk([-60, 0]); window.setTimeout(() => feel("joy"), 2_100); }, 80);
+  }
+  function serve(vip: boolean) {
+    if (!perform({ t: "order" })) return;
+    haptic("success"); play("order"); lastShow.current = Date.now();
+    burst(["bill", "coin"], vip ? 12 : 5);
+    walk([0, -30, 0], 1.25);
+    if (vip) window.setTimeout(() => feel("laugh"), 1_750);
   }
 
   if (!state) return (
@@ -122,7 +162,7 @@ export function CareerGame({ onBack, chime, sound, onSound }: { onBack: () => vo
   const wear = GEAR.some((one) => one.stage <= state.stage && !state.gear.includes(one.id) && state.cash >= gearCost(one));
   const tabs = [
     { id: "team", icon: TrendingUp, name: tx({ ru: "Улучшения", en: "Upgrades", kk: "Жақсарту" }), dot: goods }, { id: "wear", icon: Shirt, name: tx({ ru: "Гардероб", en: "Wardrobe", kk: "Гардероб" }), dot: wear },
-    { id: "shift", icon: ClipboardList, name: tx({ ru: "Смена", en: "Shift", kk: "Ауысым" }), dot: dayDone(state) && !state.paid }, { id: "story", icon: BookOpen, name: tx({ ru: "Сюжет", en: "Story", kk: "Оқиға" }), dot: false }, { id: "top", icon: Trophy, name: tx({ ru: "Рейтинг", en: "Top", kk: "Рейтинг" }), dot: false },
+    { id: "shift", icon: ClipboardList, name: tx({ ru: "Смена", en: "Shift", kk: "Ауысым" }), dot: dayDone(state) && !state.paid }, { id: "story", icon: BookOpen, name: tx({ ru: "Книга", en: "Book", kk: "Кітап" }), dot: notes > read }, { id: "top", icon: Trophy, name: tx({ ru: "Рейтинг", en: "Top", kk: "Рейтинг" }), dot: false },
   ] as const;
 
   return (
@@ -141,10 +181,10 @@ export function CareerGame({ onBack, chime, sound, onSound }: { onBack: () => vo
         <button type="button" className="cr-hero" data-career-tap aria-label={tx({ ru: "Работать", en: "Work", kk: "Жұмыс істеу" })}
           onPointerDown={(event) => { if (event.button) return; const box = event.currentTarget.getBoundingClientRect(); hit(((event.clientX - box.left) / box.width) * 100, Math.max(8, ((event.clientY - box.top) / box.height) * 100 - 6)); }}
           onKeyDown={(event) => { if ((event.key === " " || event.key === "Enter") && !event.repeat) { event.preventDefault(); hit(); } }} onContextMenu={(event) => event.preventDefault()}>
-          <span className="cr-idle"><img key={state.stage} ref={figure} src={careerFace(state.stage)} alt="" width="680" height="880" draggable={false} className={cn("cr-vova", fresh && Date.now() - fresh < 1_500 && "cr-arrive")} /></span>
+          <span ref={way} className="cr-way"><span className="cr-idle"><VovaFigure key={state.stage} ref={figure} stage={state.stage} className={cn(fresh && Date.now() - fresh < 1_500 && "cr-arrive")} /></span></span>
           <div ref={air} className="cr-air" aria-hidden />
         </button>
-        {orderIn === 0 ? <button type="button" className="press cr-order" data-vip={vip || undefined} onClick={() => { if (perform({ t: "order" })) { haptic("success"); burst(["bill", "coin"], vip ? 12 : 5); } }}>
+        {orderIn === 0 ? <button type="button" className="press cr-order" data-vip={vip || undefined} onClick={() => serve(vip)}>
           <img src={thing(vip ? "cloche" : "etiquette")} alt="" /><span><b>{tx(ORDERS[state.orders % ORDERS.length]!)}</b><small>+{cash(orderPay(state))}</small></span></button> : null}
         <div className="cr-rush" data-on={rush || undefined}><span>{rush ? tx({ ru: `Час пик ×${rushPower(state)}`, en: `Rush hour ×${rushPower(state)}`, kk: `Қарбалас ×${rushPower(state)}` }) : tx({ ru: "До часа пик", en: "To the rush hour", kk: "Қарбаласқа дейін" })}</span><div><i style={{ transform: `scaleX(${rush ? 1 - (beat - RUSH.from) / (RUSH.every - RUSH.from) : beat / RUSH.from})` }} /></div></div>
         {grown ? <button type="button" className="press cr-up" onClick={() => setStory(next ? "up" : "end")}>{next ? tx({ ru: "Повышение!", en: "Promotion!", kk: "Жоғарылау!" }) : tx({ ru: "Новый город", en: "A new city", kk: "Жаңа қала" })}</button> : null}
@@ -156,18 +196,18 @@ export function CareerGame({ onBack, chime, sound, onSound }: { onBack: () => vo
         <div className="cr-list">
           {tab === "team" ? UPGRADES.map((one) => <Good key={one.id} id={one.id} open={one.stage <= state.stage} name={tx(one.name)} note={effect(one, state, tx, cash)} level={state.up[one.id] ?? 0} full={(state.up[one.id] ?? 0) >= one.max} cost={upgradeCost(state, one)} cash={state.cash} text={cash} from={tx(STAGES[one.stage - 1]!.name)} onBuy={() => buy("buy", one.id)} />)
             : tab === "wear" ? <><p className="cr-note">{tx({ ru: "Каждая вещь навсегда даёт +10% ко всему доходу.", en: "Every thing adds 10% to all income for good.", kk: "Әр зат барлық табысқа мәңгі +10% қосады." })} {state.gear.length}/{GEAR.length}</p>{GEAR.map((one) => <Good key={one.id} id={one.id} open={one.stage <= state.stage} name={tx(one.name)} note={tx({ ru: "+10% к доходу", en: "+10% income", kk: "+10% табыс" })} full={state.gear.includes(one.id)} cost={gearCost(one)} cash={state.cash} text={cash} from={tx(STAGES[one.stage - 1]!.name)} onBuy={() => buy("gear", one.id)} />)}</>
-              : tab === "shift" ? <Shift state={state} cash={cash} onTake={() => { if (perform({ t: "day" })) { haptic("success"); chime(); burst(["coin", "bill"], 12); } }} />
-                : tab === "story" ? <Story state={state} /> : <Top />}
+              : tab === "shift" ? <Shift state={state} cash={cash} onTake={() => { if (perform({ t: "day" })) { haptic("success"); play("up"); feel("joy", true); burst(["coin", "bill"], 12); } }} />
+                : tab === "story" ? <CareerBook state={state} onFeel={feel} onTurn={() => play("page")} /> : <Top />}
         </div>
       </section>
 
       {away && !story ? <Card onClose={welcome} title={tx({ ru: "Команда работала без вас", en: "The team worked without you", kk: "Команда сізсіз жұмыс істеді" })}>
         <img src={thing("bill")} alt="" className="cr-gift" /><p className="cr-sum">+{cash(away.sum)}</p>
         <p className="text-sm text-muted">{tx({ ru: `Смена длится до ${Math.round(awayMs(state) / 3_600_000)} ч. Увеличьте её улучшением «Сменный график».`, en: `A shift lasts up to ${Math.round(awayMs(state) / 3_600_000)} h. “Shift schedule” makes it longer.`, kk: `Ауысым ${Math.round(awayMs(state) / 3_600_000)} сағатқа дейін. Оны «Ауысым кестесі» ұзартады.` })}</p>
-        <button type="button" className="press cr-main" onClick={() => { welcome(); burst(["coin", "bill"], 14); haptic("success"); }}>{tx({ ru: "Забрать", en: "Collect", kk: "Алу" })}</button>
+        <button type="button" className="press cr-main" onClick={() => { welcome(); burst(["coin", "bill"], 14); haptic("success"); play("coin"); feel("laugh"); }}>{tx({ ru: "Забрать", en: "Collect", kk: "Алу" })}</button>
       </Card> : null}
       {story === "meet" ? <Card onClose={() => setStory(null)} title={tx(STAGES[0]!.title)} room={STAGES[0]!.room} stage={1}>
-        <p>{tx(STAGES[0]!.text)}</p><button type="button" className="press cr-main" onClick={() => setStory(null)}>{tx({ ru: "Взяться за дело", en: "Get to work", kk: "Іске кірісу" })}</button>
+        <p>{tx(STAGES[0]!.text)}</p><button type="button" className="press cr-main" onClick={() => { setStory(null); play("page"); walk([-60, 0]); }}>{tx({ ru: "Взяться за дело", en: "Get to work", kk: "Іске кірісу" })}</button>
       </Card> : null}
       {story === "up" && next ? <Card onClose={() => setStory(null)} title={tx(next.title)} room={next.room} stage={state.stage + 1}>
         <p className="cr-badge">{tx(next.name)}<span><VubleIcon className="size-4" />+{next.vub}</span></p><p>{tx(next.text)}</p>
@@ -175,7 +215,7 @@ export function CareerGame({ onBack, chime, sound, onSound }: { onBack: () => vo
       </Card> : null}
       {story === "end" ? <Card onClose={() => setStory(null)} title={tx({ ru: "Мечта сбылась", en: "The dream came true", kk: "Арман орындалды" })} room="palace" stage={15}>
         <p>{tx(state.heart >= state.drive ? ENDS.heart : ENDS.drive)}</p><p>{tx({ ru: "Можно открыть Fusion Catering в новом городе: путь начнётся со столба с объявлением, но весь доход навсегда вырастет на 25%.", en: "You can open Fusion Catering in a new city: the road starts at the lamp post again, but all income grows by 25% for good.", kk: "Fusion Catering-ті жаңа қалада ашуға болады: жол қайта басталады, бірақ табыс мәңгі 25% өседі." })}</p>
-        <button type="button" className="press cr-main" onClick={() => { if (perform({ t: "branch" })) { setStory("meet"); chime(); } }}>{tx({ ru: "Открыть новый город", en: "Open a new city", kk: "Жаңа қала ашу" })}</button>
+        <button type="button" className="press cr-main" onClick={() => { if (perform({ t: "branch" })) { setStory("meet"); play("up"); } }}>{tx({ ru: "Открыть новый город", en: "Open a new city", kk: "Жаңа қала ашу" })}</button>
       </Card> : null}
     </Shell>
   );
@@ -209,21 +249,6 @@ function Shift({ state, cash, onTake }: { state: Career; cash: (n: number) => st
       {DAY_GOALS.map((goal, at) => { const did = Math.min(goal, state.did[at]!); return <div key={goal} className="cr-task"><span data-on={did >= goal || undefined}>{did >= goal ? <Check aria-hidden className="size-3.5" /> : null}</span><p>{names[at]}<small>{did} / {goal}</small></p><div className="cr-bar"><i style={{ transform: `scaleX(${did / goal})` }} /></div></div>; })}
       <button type="button" className="press cr-main" disabled={!dayDone(state) || state.paid} onClick={onTake}>{state.paid ? tx({ ru: "Получено. Новый план завтра", en: "Collected. A new plan tomorrow", kk: "Алынды. Жаңа жоспар ертең" }) : <><img src={thing("coin")} alt="" />{cash(dayPay(state))}<VubleIcon className="size-4" />{DAY_VUB}</>}</button></div>
     <p className="cr-note">{tx({ ru: "Гости оставляют заказы на сцене примерно раз в минуту. Каждый седьмой гость важный и платит вчетверо больше.", en: "Guests leave orders on the scene about once a minute. Every seventh guest is important and pays four times more.", kk: "Қонақтар минут сайын тапсырыс береді. Әр жетінші қонақ маңызды, төрт есе көп төлейді." })}</p>
-  </div>;
-}
-
-function Story({ state }: { state: Career }) {
-  const tx = useTx();
-  const [open, setOpen] = useState(state.stage);
-  const share = async () => {
-    const text = tx({ ru: `Мой Вова дослужился до места «${stageOf(state).name.ru}» во Fusion Catering. А кем станет ваш?`, en: `My Vova is a ${stageOf(state).name.en} at Fusion Catering now. Who will yours become?`, kk: `Менің Вовам Fusion Catering-де «${stageOf(state).name.kk}» болды. Сіздікі кім болады?` }), url = `${location.origin}/?place=play&view=play`;
-    try { if (navigator.share) await navigator.share({ text, url }); else { await navigator.clipboard.writeText(`${text} ${url}`); toast.success(tx({ ru: "Скопировано", en: "Copied", kk: "Көшірілді" })); } } catch { /* the person changed their mind */ }
-  };
-  return <div className="grid gap-2">
-    <button type="button" className="press cr-share" onClick={() => void share()}><Share2 aria-hidden className="size-4" />{tx({ ru: "Рассказать о карьере", en: "Share the career", kk: "Мансаппен бөлісу" })}</button>
-    {STAGES.map((one, at) => { const known = at < state.stage || state.branches > 0; return <div key={one.title.ru} className="cr-page" data-closed={!known || undefined}>
-      <button type="button" disabled={!known} aria-expanded={open === at + 1} onClick={() => setOpen(open === at + 1 ? 0 : at + 1)}><span className="cr-face"><img src={careerFace(at + 1)} alt="" loading="lazy" /></span><span className="min-w-0 flex-1"><b>{known ? tx(one.name) : "???"}</b><small>{known ? tx(one.title) : tx({ ru: `Глава ${at + 1}`, en: `Chapter ${at + 1}`, kk: `${at + 1}-тарау` })}</small></span></button>
-      {known && open === at + 1 ? <p>{tx(one.text)}</p> : null}</div>; })}
   </div>;
 }
 
