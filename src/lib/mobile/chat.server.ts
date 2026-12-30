@@ -30,7 +30,8 @@ const MAX_RUNS = 42;
 const MAX_ACTIVE = 16;
 const MAX_OWNER_ACTIVE = 3;
 const REPLAY_MS = 10 * 60_000;
-const RUN_MS = 250_000;
+/** A little longer than the chat itself allows, so that the reason of the end comes from the chat. */
+const RUN_MS = 16 * 60_000;
 const utf = new TextDecoder("utf-8", { fatal: true });
 
 type ChatInput = {
@@ -318,6 +319,13 @@ async function produce(run: Run, input: ChatInput, request: Request, scope: Scop
       ...(input.agent?.fallback ? { fallback: true } : {}),
     },
   });
+  // The saved answer must never stay "being written" after the run is over.
+  const giveUp = async (reason: { code: string; message: string }) => {
+    if (run.stop.signal.aborted) return;
+    run.replay.write({ event: "error", data: reason });
+    if (turn?.saved && scope.userId) await failTurn(scope.userId, input.chatId!, messageId, reason.message);
+  };
+  const late = { code: "busy", message: "Модель слишком долго думала и не успела ответить. Попробуйте ещё раз или выберите другую модель." };
   try {
     signal.throwIfAborted();
     const child = new Request(request.url, { method: "POST", headers, body, signal });
@@ -328,14 +336,13 @@ async function produce(run: Run, input: ChatInput, request: Request, scope: Scop
         const payload = await answer.json().catch(() => null);
         if (payload?.code === "account_required") denied = { code: "forbidden", message: ACCOUNT_REQUIRED_MESSAGE };
       } else void answer.body?.cancel().catch(() => undefined);
-      if (!run.stop.signal.aborted) run.replay.write({ event: "error", data: denied });
-      if (turn?.saved && scope.userId) await failTurn(scope.userId, input.chatId!, messageId, denied.message);
+      await giveUp(denied);
     } else {
       const complete = await adaptChatStream(answer.body, frame => run.replay.write(frame), signal, Boolean(input.trace && scope.userId));
-      if (!complete && !run.stop.signal.aborted) run.replay.write({ event: "error", data: errorText(503) });
+      if (!complete) await giveUp({ code: "busy", message: "Связь с моделью прервалась. Попробуйте ещё раз." });
     }
   } catch {
-    if (!run.stop.signal.aborted) run.replay.write({ event: "error", data: errorText(503) });
+    await giveUp(signal.aborted ? late : errorText(503));
   } finally {
     run.replay.finish(messageId, run.stop.signal.aborted);
     run.finishedAt = Date.now();

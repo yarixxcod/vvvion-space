@@ -15,41 +15,6 @@ export const getDisk = createServerFn({ method: "GET" })
     return readDisk(context.userId);
   });
 
-export const deleteDiskFile = createServerFn({ method: "POST" })
-  .middleware([authMiddleware])
-  .validator((input: unknown) => {
-    const id = typeof input === "string" ? input : input && typeof input === "object" ? (input as { id?: unknown }).id : "";
-    if (typeof id !== "string" || !DISK_ID.test(id)) throw new Error("Файл не найден");
-    return id;
-  })
-  .handler(async ({ context, data }): Promise<DiskSnapshot> => {
-    await assertActive(context.userId);
-    const sql = await getSql();
-    await sql`delete from disk_files where id = ${data} and user_id = ${context.userId}`;
-    return readDisk(context.userId);
-  });
-
-const manyIds = (value: unknown): string[] =>
-  Array.isArray(value) ? [...new Set(value.filter((id): id is string => typeof id === "string" && DISK_ID.test(id)))].slice(0, 2000) : [];
-
-export const deleteDiskFiles = createServerFn({ method: "POST" })
-  .middleware([authMiddleware])
-  .validator((input: unknown) => {
-    const ids = manyIds(input);
-    if (!ids.length) throw new Error("Файл не найден");
-    return ids;
-  })
-  .handler(async ({ context, data }): Promise<DiskSnapshot> => {
-    await assertActive(context.userId);
-    const sql = await getSql();
-    for (const id of data) await sql`delete from disk_files where id = ${id} and user_id = ${context.userId}`;
-    return readDisk(context.userId);
-  });
-
-export const diskOffer = createServerFn({ method: "GET" })
-  .middleware([authMiddleware])
-  .handler(async (): Promise<{ price: number; bytes: number }> => ({ price: await priceOf("disk", DISK_COST), bytes: DISK_STEP }));
-
 export async function purchaseDiskSpace(userId: string, idem?: string): Promise<{ quota: number }> {
   const price = await priceOf("disk", DISK_COST);
   const sql = await getSql();
@@ -96,45 +61,9 @@ export async function purchaseDiskSpace(userId: string, idem?: string): Promise<
   return { quota };
 }
 
-export const buyDiskSpace = createServerFn({ method: "POST" })
-  .middleware([authMiddleware])
-  .handler(async ({ context }): Promise<{ quota: number }> => {
-    await assertActive(context.userId);
-    return purchaseDiskSpace(context.userId);
-  });
-
-export const shareDisk = createServerFn({ method: "POST" })
-  .middleware([authMiddleware])
-  .handler(async ({ context }): Promise<{ token: string }> => {
-    await assertActive(context.userId);
-    const sql = await getSql();
-    const existing = await sql<{ token: string }>`select token from disk_shares where user_id = ${context.userId}`;
-    if (existing[0]?.token) return { token: existing[0].token };
-    const token = newId();
-    await sql`insert into disk_shares (user_id, token) values (${context.userId}, ${token})`;
-    return { token };
-  });
-
-export const peekDiskShare = createServerFn({ method: "GET" })
-  .middleware([authMiddleware])
-  .handler(async ({ context }): Promise<string | null> => {
-    const sql = await getSql();
-    const rows = await sql<{ token: string }>`select token from disk_shares where user_id = ${context.userId}`;
-    return rows[0]?.token ?? null;
-  });
-
-/** The old address stops working at once; a new link gets a new token. */
-export const dropDiskShare = createServerFn({ method: "POST" })
-  .middleware([authMiddleware])
-  .handler(async ({ context }): Promise<{ ok: true }> => {
-    await assertActive(context.userId);
-    const sql = await getSql();
-    await sql`delete from disk_shares where user_id = ${context.userId}`;
-    return { ok: true };
-  });
-
 const FOLDER_ID = /^[A-Za-z0-9_-]{8,80}$/;
 
+/** What the person sent to the AI is private: a link to the Disk never shows it. */
 export const readPublicDisk = createServerFn({ method: "GET" })
   .validator((input: unknown): { token: string; folder: string | null } => {
     const raw = input && typeof input === "object" ? (input as { token?: unknown; folder?: unknown }) : {};
@@ -157,13 +86,13 @@ export const readPublicDisk = createServerFn({ method: "GET" })
     const files = here
       ? await sql<{ id: string; name: string; mime: string; bytes: number | string; kind: string }>`
           select id, name, mime, bytes, kind from disk_files
-          where user_id = ${owner} and folder_id = ${here}
+          where user_id = ${owner} and folder_id = ${here} and id not like 'in-%'
           order by created_at desc
           limit 200
         `
       : await sql<{ id: string; name: string; mime: string; bytes: number | string; kind: string }>`
           select id, name, mime, bytes, kind from disk_files
-          where user_id = ${owner} and folder_id is null
+          where user_id = ${owner} and folder_id is null and id not like 'in-%'
           order by created_at desc
           limit 200
         `;
@@ -203,104 +132,4 @@ export const readPublicDisk = createServerFn({ method: "GET" })
       entries,
     };
   });
-
-export const renameDiskFile = createServerFn({ method: "POST" })
-  .middleware([authMiddleware])
-  .validator((input: unknown) => {
-    const raw = input && typeof input === "object" ? (input as { id?: unknown; name?: unknown }) : {};
-    const id = typeof raw.id === "string" ? raw.id : "";
-    if (!DISK_ID.test(id)) throw new Error("Файл не найден");
-    return { id, name: diskName(typeof raw.name === "string" ? raw.name : "") };
-  })
-  .handler(async ({ context, data }): Promise<DiskSnapshot> => {
-    await assertActive(context.userId);
-    const sql = await getSql();
-    const rows = await sql<{ id: string }>`
-      update disk_files set name = ${data.name}
-      where id = ${data.id} and user_id = ${context.userId}
-      returning id
-    `;
-    if (!rows[0]) throw new Error("Файл не найден");
-    return readDisk(context.userId);
-  });
-
-export const makeDiskFolder = createServerFn({ method: "POST" })
-  .middleware([authMiddleware])
-  .validator((input: unknown) => diskName(typeof input === "string" ? input : ""))
-  .handler(async ({ context, data }): Promise<DiskSnapshot> => {
-    await assertActive(context.userId);
-    const sql = await getSql();
-    try {
-      await sql`insert into disk_folders (id, user_id, name) values (${newId()}, ${context.userId}, ${data})`;
-    } catch (error) {
-      const text = error instanceof Error ? error.message : "";
-      if (/unique|duplicate|disk_folders_name/i.test(text)) throw new Error("Такая папка уже есть");
-      throw new Error("Папка не создалась");
-    }
-    return readDisk(context.userId);
-  });
-
-export const renameDiskFolder = createServerFn({ method: "POST" })
-  .middleware([authMiddleware])
-  .validator((input: unknown) => {
-    const raw = input && typeof input === "object" ? (input as { id?: unknown; name?: unknown }) : {};
-    if (typeof raw.id !== "string" || !DISK_ID.test(raw.id)) throw new Error("Папка не найдена");
-    return { id: raw.id, name: diskName(typeof raw.name === "string" ? raw.name : "") };
-  })
-  .handler(async ({ context, data }): Promise<DiskSnapshot> => {
-    await assertActive(context.userId);
-    const sql = await getSql();
-    try {
-      const rows = await sql<{ id: string }>`
-        update disk_folders set name = ${data.name} where id = ${data.id} and user_id = ${context.userId} returning id
-      `;
-      if (!rows[0]) throw new Error("Папка не найдена");
-    } catch (error) {
-      if (isUniqueViolation(error)) throw new Error("Такая папка уже есть");
-      throw error;
-    }
-    return readDisk(context.userId);
-  });
-
-export const removeDiskFolder = createServerFn({ method: "POST" })
-  .middleware([authMiddleware])
-  .validator((input: unknown) => {
-    const id = typeof input === "string" ? input : "";
-    if (!DISK_ID.test(id)) throw new Error("Папка не найдена");
-    return id;
-  })
-  .handler(async ({ context, data }): Promise<DiskSnapshot> => {
-    await assertActive(context.userId);
-    const sql = await getSql();
-    await sql`delete from disk_folders where id = ${data} and user_id = ${context.userId}`;
-    return readDisk(context.userId);
-  });
-
-export const moveDiskFiles = createServerFn({ method: "POST" })
-  .middleware([authMiddleware])
-  .validator((input: unknown) => {
-    const raw = input && typeof input === "object" ? (input as { ids?: unknown; folderId?: unknown }) : {};
-    const ids = manyIds(raw.ids);
-    if (!ids.length) throw new Error("Нечего перемещать");
-    let folderId: string | null = null;
-    if (raw.folderId != null && raw.folderId !== "") {
-      if (typeof raw.folderId !== "string" || !DISK_ID.test(raw.folderId)) throw new Error("Папка не найдена");
-      folderId = raw.folderId;
-    }
-    return { ids, folderId };
-  })
-  .handler(async ({ context, data }): Promise<DiskSnapshot> => {
-    await assertActive(context.userId);
-    const sql = await getSql();
-    if (data.folderId) {
-      const folders = await sql<{ id: string }>`select id from disk_folders where id = ${data.folderId} and user_id = ${context.userId}`;
-      if (!folders[0]) throw new Error("Папка не найдена");
-    }
-    for (const id of data.ids) {
-      await sql`
-        update disk_files set folder_id = ${data.folderId}
-        where id = ${id} and user_id = ${context.userId}
-      `;
-    }
-    return readDisk(context.userId);
-  });
+

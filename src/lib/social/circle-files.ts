@@ -147,6 +147,8 @@ async function startUpload(userId: string, body: Record<string, unknown>): Promi
   }
   const size = typeof body.size === "number" ? body.size : Number(body.size);
   if (!Number.isFinite(size) || size < 1 || size > CIRCLE_MAX) throw new Error("Файл больше 200 МБ");
+  // What is sent to the AI lies on the Disk and takes its space.
+  if (chat && size > await (await import("@/lib/social/disk")).diskFree(userId)) throw new Error("На Диске не хватает места для этого файла. Удалите лишнее в Хранилище или добавьте место");
   const name = cleanName(typeof body.name === "string" ? body.name : "файл");
   const mime = claimedMime(typeof body.mime === "string" ? body.mime : "");
   if (!mime || mime === "image/svg+xml" || mime === "text/html" || mime.endsWith("+xml")) throw new Error("Этот тип файла не принимается");

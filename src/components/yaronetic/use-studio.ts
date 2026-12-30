@@ -204,6 +204,8 @@ function wireTurns(items: ChatMessage[]): ChatTurn[] {
   return turns;
 }
 
+/** As long as the server itself writes one answer. */
+const ANSWER_WAIT = 15 * 60_000;
 type LiveRun = {
   controller: AbortController;
   requestStarted: boolean;
@@ -951,7 +953,9 @@ export function useStudio(
       const imageLabel = imageModelsRef.current.find((item) => item.name === imageChoice)?.displayName;
       const modelLabel = (wantImage ? imageLabel : modelLabelsRef.current[provider.model])?.trim();
       const catalogPrompt = provider.kind === "builtin" ? (modelPromptsRef.current[provider.model] || "").trim() : "";
-      const history = opts?.history ?? messagesRef.current;
+      // Nobody writes in this chat now, so an older answer that is still marked as being written is over.
+      const history = (opts?.history ?? messagesRef.current).map((item) => item.role === "assistant" && item.live && !item.taskId
+        ? { ...item, live: undefined, ...(item.content.trim() || item.imageUrl ? { truncated: true } : { stopped: true }) } : item);
       const now = Date.now();
       const shownName = cleanAssistantName(displayNameRef.current) || DEFAULT_NAME;
       const sentAt = Date.now();
@@ -1311,7 +1315,7 @@ export function useStudio(
           watches.current.set(chatId, {
             chatId,
             asstId,
-            until: Date.now() + 240_000,
+            until: Date.now() + ANSWER_WAIT,
             startedAt: have?.updatedAt ?? 0,
             userMessageId: userMsg.id,
           });
@@ -1618,7 +1622,7 @@ export function useStudio(
           watches.current.set(pending.id, {
             chatId: pending.id,
             asstId: last.id,
-            until: Date.now() + 240_000,
+            until: Date.now() + ANSWER_WAIT,
             startedAt: pending.updatedAt,
             userMessageId: last.replyToUserId,
           });

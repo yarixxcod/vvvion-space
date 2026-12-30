@@ -126,7 +126,8 @@ export async function petAct(userId: string, body: Record<string, unknown>, now 
     }
     if (body.action === "stroke") {
       const used = row.stroke_day === today ? row.strokes : 0;
-      if (used >= STROKES) return { gained: 0 };
+      // A full pet gains nothing: the stroke is kept for later.
+      if (used >= STROKES || joy >= FULL_JOY) return { gained: 0 };
       const next = Math.min(100, joy + STROKE_JOY);
       await sql`update pets set joy = ${next}, joy_at = ${at}::timestamptz, stroke_day = ${today}::date, strokes = ${used + 1} where user_id = ${userId}`;
       const { verified } = await facts(sql, userId);

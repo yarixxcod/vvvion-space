@@ -310,6 +310,10 @@ export function Composer({
               );
               read.id = saved.id;
               read.url = `/api/circle-file/${saved.id}`;
+            } else if (read.kind === "text") {
+              // Its words are already in the question; the file itself goes to the Disk. A guest or a full Disk does not stop the question.
+              const saved = await uploadChatFile(file, (tick) => { if (alive.current) setUpload({ name: file.name, file, ...tick }); }, ctrl.signal).catch(() => null);
+              if (saved) read.url = `/api/circle-file/${saved.id}`;
             }
             ctrl.signal.throwIfAborted();
             if (!alive.current || generation !== cancelled.current) break;

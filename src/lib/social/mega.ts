@@ -388,14 +388,6 @@ export const getMegaOffer = createServerFn({ method: "GET" })
     };
   });
 
-export const getMega = createServerFn({ method: "GET" })
-  .middleware([authMiddleware])
-  .validator(folderOf)
-  .handler(async ({ context, data }): Promise<MegaView> => {
-    await assertActive(context.userId);
-    return readView(context.userId, data);
-  });
-
 export async function purchaseMega(userId: string, idem?: string): Promise<MegaOffer> {
   if (!(await verified(userId))) throw new Error("Сначала подтвердите почту в профиле");
   const price = await priceOf("mega", MEGA_PRICE);
@@ -452,13 +444,6 @@ export async function purchaseMega(userId: string, idem?: string): Promise<MegaO
   return offerOf(userId);
 }
 
-export const buyMega = createServerFn({ method: "POST" })
-  .middleware([authMiddleware])
-  .handler(async ({ context }): Promise<MegaOffer> => {
-    await assertActive(context.userId);
-    return purchaseMega(context.userId);
-  });
-
 export async function createMegaFolderForUser(userId: string, name: string, parent: string | null) {
   await assertActive(userId);
   name = entryName(name);
@@ -479,19 +464,6 @@ export async function createMegaFolderForUser(userId: string, name: string, pare
   }
   return { id, name, storage: "mega" as const, created: true };
 }
-
-export const makeMegaFolder = createServerFn({ method: "POST" })
-  .middleware([authMiddleware])
-  .validator((input: unknown) => {
-    const folder = folderOf(input);
-    const raw = input && typeof input === "object" ? (input as { name?: unknown }).name : "";
-    return { folder, name: entryName(typeof raw === "string" ? raw : "") };
-  })
-  .handler(async ({ context, data }): Promise<MegaView> => {
-    await assertActive(context.userId);
-    await createMegaFolderForUser(context.userId, data.name, data.folder);
-    return readView(context.userId, data.folder);
-  });
 
 async function filesUnder(userId: string, id: string): Promise<string[]> {
   const sql = await getSql();
@@ -651,20 +623,6 @@ export async function eraseMegaFilesForMember(sql: Sql, userId: string) {
   }
 }
 
-export const removeMega = createServerFn({ method: "POST" })
-  .middleware([authMiddleware])
-  .validator((input: unknown) => {
-    const folder = folderOf(input);
-    const raw = input && typeof input === "object" ? (input as { id?: unknown }).id : "";
-    if (typeof raw !== "string" || !UUID.test(raw)) throw new Error("Не найдено");
-    return { id: raw, folder };
-  })
-  .handler(async ({ context, data }): Promise<MegaView> => {
-    await assertActive(context.userId);
-    await dropEntry(context.userId, data.id);
-    return readView(context.userId, data.folder);
-  });
-
 /** A file, or a folder with everything in it. */
 async function dropEntry(userId: string, entry: string) {
   const ids = await filesUnder(userId, entry);
@@ -679,20 +637,6 @@ async function dropEntry(userId: string, entry: string) {
   await sql`delete from mega_entries where id = ${entry} and user_id = ${userId}`;
   for (const link of links.values()) await refreshUsed(link);
 }
-
-export const renameMega = createServerFn({ method: "POST" })
-  .middleware([authMiddleware])
-  .validator((input: unknown) => {
-    const folder = folderOf(input);
-    const raw = input && typeof input === "object" ? (input as { id?: unknown; name?: unknown }) : {};
-    if (typeof raw.id !== "string" || !UUID.test(raw.id)) throw new Error("Не найдено");
-    return { id: raw.id, folder, name: entryName(typeof raw.name === "string" ? raw.name : "") };
-  })
-  .handler(async ({ context, data }): Promise<MegaView> => {
-    await assertActive(context.userId);
-    await renameEntry(context.userId, data.id, data.name);
-    return readView(context.userId, data.folder);
-  });
 
 async function renameEntry(userId: string, id: string, name: string) {
   const sql = await getSql();
@@ -710,40 +654,6 @@ async function renameEntry(userId: string, id: string, name: string) {
     throw new Error("Имя не сменилось");
   }
 }
-
-export const listMegaFolders = createServerFn({ method: "GET" })
-  .middleware([authMiddleware])
-  .handler(async ({ context }): Promise<{ id: string; name: string }[]> => {
-    await assertActive(context.userId);
-    const sql = await getSql();
-    const rows = await sql<{ id: string; name: string }>`
-      select id, name from mega_entries
-      where user_id = ${context.userId} and kind = 'folder' and status = 'ok'
-      order by lower(name)
-      limit 200
-    `;
-    return rows;
-  });
-
-export const moveMega = createServerFn({ method: "POST" })
-  .middleware([authMiddleware])
-  .validator((input: unknown) => {
-    const folder = folderOf(input);
-    const raw = input && typeof input === "object" ? (input as { ids?: unknown; dest?: unknown }) : {};
-    const ids = Array.isArray(raw.ids) ? raw.ids.filter((id): id is string => typeof id === "string" && UUID.test(id)).slice(0, 500) : [];
-    if (!ids.length) throw new Error("Нечего перемещать");
-    let dest: string | null = null;
-    if (raw.dest != null && raw.dest !== "") {
-      if (typeof raw.dest !== "string" || !UUID.test(raw.dest)) throw new Error("Папка не найдена");
-      dest = raw.dest;
-    }
-    return { ids, folder, dest };
-  })
-  .handler(async ({ context, data }): Promise<MegaView> => {
-    await assertActive(context.userId);
-    await moveEntries(context.userId, data.ids, data.dest);
-    return readView(context.userId, data.folder);
-  });
 
 /** Files and folders. A folder never goes into itself or into something inside it. */
 async function moveEntries(userId: string, ids: readonly string[], dest: string | null) {
@@ -1256,28 +1166,6 @@ function shareId(input: unknown) {
   return id;
 }
 
-export const peekMegaLink = createServerFn({ method: "POST" })
-  .middleware([authMiddleware])
-  .validator(shareId)
-  .handler(async ({ context, data }): Promise<string | null> => {
-    await assertActive(context.userId);
-    const sql = await getSql();
-    const rows = await sql<{ token: string }>`
-      select token from mega_shares
-      where entry_id = ${data} and user_id = ${context.userId}
-      limit 1
-    `;
-    return rows[0]?.token ?? null;
-  });
-
-export const shareMega = createServerFn({ method: "POST" })
-  .middleware([authMiddleware])
-  .validator(shareId)
-  .handler(async ({ context, data }): Promise<{ token: string }> => {
-    await assertActive(context.userId);
-    return shareEntry(context.userId, data);
-  });
-
 async function shareEntry(userId: string, entry: string): Promise<{ token: string }> {
     const offer = await offerOf(userId);
     if (!offer.active) throw new Error("Подписка на мегадиск не действует");
@@ -1307,16 +1195,6 @@ async function shareEntry(userId: string, entry: string): Promise<{ token: strin
       throw new Error("Ссылка не создалась");
     }
 }
-
-export const dropMegaShare = createServerFn({ method: "POST" })
-  .middleware([authMiddleware])
-  .validator(shareId)
-  .handler(async ({ context, data }): Promise<{ ok: true }> => {
-    await assertActive(context.userId);
-    const sql = await getSql();
-    await sql`delete from mega_shares where entry_id = ${data} and user_id = ${context.userId}`;
-    return { ok: true };
-  });
 
 async function shareRoot(token: string): Promise<{ owner: string; root: string; kind: "file" | "folder"; name: string } | null> {
   if (!SHARE_TOKEN.test(token)) return null;

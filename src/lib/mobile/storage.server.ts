@@ -16,6 +16,7 @@ const said = async <T>(work: () => Promise<T>): Promise<T> => {
   }
 };
 const desk = async () => (await import("@/lib/social/mega")).megaDesk();
+const archives = () => import("@/lib/files/archive.server");
 const text = (value: unknown, size = 200) => (typeof value === "string" ? value.trim().slice(0, size) : "");
 const diskId = (value: unknown) => (typeof value === "string" && DISK_ID.test(value) ? value : mobileError(404, "Файл не найден"));
 const megaId = (value: unknown) => (typeof value === "string" && UUID.test(value) ? value : mobileError(404, "Файл не найден"));
@@ -24,13 +25,14 @@ const idsOf = (value: unknown, shape: RegExp) => {
   return ids.length ? ids : mobileError(400, "Ничего не выбрано");
 };
 
-type Item = { id: string; folder: boolean; name: string; size: number; mime: string; at: string | null; count?: number; link?: string };
+type Item = { id: string; folder: boolean; name: string; size: number; mime: string; at: string | null; count?: number; link?: string; sent?: boolean };
 
 async function diskView(userId: string, folder: string | null) {
   const sql = await getSql();
   const [disk, folders, share, price] = await Promise.all([
     readDisk(userId),
-    sql<{ id: string; name: string; n: number }>`select d.id, d.name, (select count(*)::int from disk_files f where f.folder_id = d.id and f.user_id = d.user_id) as n
+    sql<{ id: string; name: string; n: number }>`select d.id, d.name, ((select count(*) from disk_files f where f.folder_id = d.id and f.user_id = d.user_id)
+        + (select count(*) from file_uploads u where u.folder_id = d.id and u.user_id = d.user_id and u.received = u.size))::int as n
       from disk_folders d where d.user_id = ${userId} order by lower(d.name)`,
     sql<{ token: string }>`select token from disk_shares where user_id = ${userId}`,
     priceOf("disk", DISK_COST),
@@ -39,7 +41,7 @@ async function diskView(userId: string, folder: string | null) {
   if (folder && !here) return mobileError(404, "Папка не найдена");
   const items: Item[] = [
     ...(folder ? [] : folders.map((row) => ({ id: row.id, folder: true, name: row.name, size: 0, mime: "", at: null, count: Number(row.n) }))),
-    ...disk.files.filter((file) => (file.folderId ?? null) === folder).map((file) => ({ id: file.id, folder: false, name: file.name, size: file.bytes, mime: file.mime, at: file.createdAt })),
+    ...disk.files.filter((file) => (file.folderId ?? null) === folder).map((file) => ({ id: file.id, folder: false, name: file.name, size: file.bytes, mime: file.mime, at: file.createdAt, sent: file.sent })),
   ];
   return {
     place: "disk", used: disk.used, quota: disk.quota, price, step: DISK_STEP, active: true, uploadMax: DOCUMENT_MAX, crumbs: here ? [{ id: here.id, name: here.name }] : [],
@@ -71,7 +73,8 @@ export async function findFiles(userId: string, words: string) {
   const sql = await getSql();
   const [disk, mega] = await Promise.all([
     sql<{ id: string; name: string; bytes: number; mime: string; at: string; folder: string | null; room: string | null }>`select f.id, f.name, f.bytes, f.mime, f.created_at::text as at, f.folder_id as folder, d.name as room
-      from disk_files f left join disk_folders d on d.id = f.folder_id and d.user_id = f.user_id where f.user_id = ${userId} and replace(lower(f.name), 'ё', 'е') like all(${like}::text[]) order by f.created_at desc limit 60`,
+      from (select id, user_id, name, bytes, mime, created_at, folder_id from disk_files union all select id, user_id, name, size, mime, created_at, folder_id from file_uploads where room_id = 'chat' and received = size) f
+      left join disk_folders d on d.id = f.folder_id and d.user_id = f.user_id where f.user_id = ${userId} and replace(lower(f.name), 'ё', 'е') like all(${like}::text[]) order by f.created_at desc limit 60`,
     sql<{ id: string; name: string; bytes: number | string; mime: string; at: string; kind: string; folder: string | null; room: string | null }>`select e.id, e.name, e.bytes, e.mime, e.created_at::text as at, e.kind, e.parent_id as folder, p.name as room
       from mega_entries e left join mega_entries p on p.id = e.parent_id and p.user_id = e.user_id
       where e.user_id = ${userId} and e.status = 'ok' and (e.expires_at is null or e.expires_at > now()) and replace(lower(e.name), 'ё', 'е') like all(${like}::text[]) order by e.kind desc, e.created_at desc limit 60`,
@@ -118,7 +121,8 @@ export function storageAct(userId: string, body: Record<string, unknown>) {
         try {
           const done = body.isFolder === true
             ? await sql`update disk_folders set name = ${name} where id = ${id} and user_id = ${userId} returning id`
-            : await sql`update disk_files set name = ${name} where id = ${id} and user_id = ${userId} returning id`;
+            : await sql`with sent as (update file_uploads set name = ${name} where id = ${id} and user_id = ${userId} and room_id = 'chat' returning id),
+                kept as (update disk_files set name = ${name} where id = ${id} and user_id = ${userId} returning id) select id from sent union all select id from kept`;
           return done.length ? { ok: true } : mobileError(404, "Файл не найден");
         } catch (error) { if (isUniqueViolation(error)) return mobileError(400, "Такое имя уже есть"); throw error; }
       }
@@ -126,11 +130,13 @@ export function storageAct(userId: string, body: Record<string, unknown>) {
         const ids = idsOf(body.ids, DISK_ID), to = folder ? diskId(folder) : null;
         if (to && !(await sql`select id from disk_folders where id = ${to} and user_id = ${userId}`).length) return mobileError(404, "Папка не найдена");
         await sql`update disk_files set folder_id = ${to} where user_id = ${userId} and id = any(${ids}::text[])`;
+        await sql`update file_uploads set folder_id = ${to} where user_id = ${userId} and room_id = 'chat' and id = any(${ids}::text[])`;
         return { ok: true };
       }
       case "disk-delete": {
         const ids = idsOf(body.ids, DISK_ID);
         await sql`delete from disk_files where user_id = ${userId} and id = any(${ids}::text[])`;
+        await sql`with gone as (delete from file_uploads where user_id = ${userId} and room_id = 'chat' and id = any(${ids}::text[]) returning id) delete from file_chunks where id in (select id from gone)`;
         await sql`delete from disk_folders where user_id = ${userId} and id = any(${ids}::text[])`;
         return { ok: true };
       }
@@ -139,6 +145,13 @@ export function storageAct(userId: string, body: Record<string, unknown>) {
         const rows = await sql<{ token: string }>`select token from disk_shares where user_id = ${userId}`;
         return { url: `${SITE_URL}/d/${rows[0].token}` };
       }
+      case "disk-pack": return archives().then((work) => work.packFiles(userId, "disk", idsOf(body.ids, DISK_ID), text(body.name, 75), folder ? diskId(folder) : null));
+      case "disk-unpack": return archives().then((work) => work.unpackFile(userId, "disk", diskId(body.id), null));
+      case "disk-to-mega": return archives().then((work) => work.copyToMega(userId, idsOf(body.ids, DISK_ID), folder ? megaId(folder) : null));
+      case "mega-pack": return archives().then((work) => work.packFiles(userId, "mega", idsOf(body.ids, UUID), text(body.name, 75), folder ? megaId(folder) : null));
+      case "mega-unpack": return archives().then((work) => work.unpackFile(userId, "mega", megaId(body.id), folder ? megaId(folder) : null));
+      case "job": return archives().then((work) => work.fileJob(userId, text(body.id)));
+      case "job-stop": return archives().then((work) => { work.stopFileJob(userId, text(body.id)); return { ok: true }; });
       case "disk-unshare": await sql`delete from disk_shares where user_id = ${userId}`; return { ok: true };
       case "mega-buy": { const offer = await (await import("@/lib/social/mega")).purchaseMega(userId, UUID.test(text(body.once)) ? text(body.once) : undefined); return { until: offer.until }; }
       case "mega-folder": await (await import("@/lib/social/mega")).createMegaFolderForUser(userId, text(body.name), folder ? megaId(folder) : null); return { ok: true };
@@ -176,8 +189,9 @@ export async function storageUpload(request: Request): Promise<Response> {
         await (await import("@/lib/social/mega")).writeMegaChunk(actor.id, id, offset, bytes);
         return { ok: true };
       }
+      // Older apps still offer to upload here by hand.
       const name = text(query.get("name"), 75);
-      if (!(documentKind(name) || isSiteAsset(name))) return mobileError(400, "На Диск идут картинки, документы и файлы сайта. Остальное загружайте на Мегадиск");
+      if (!(documentKind(name) || isSiteAsset(name))) return mobileError(400, "Диск хранит файлы для ИИ. Свои файлы загружайте на Мегадиск");
       const bytes = await smallBody(request, DOCUMENT_MAX);
       if (!bytes?.length) return mobileError(413, "Файл пустой или больше 3 МБ. Большие файлы загружайте на Мегадиск");
       const folder = query.get("folder");

@@ -12,13 +12,14 @@ export type UploadView = {
   idle?: boolean;
 };
 
-const UNITS = { ru: ["Б", "КБ", "МБ"], en: ["B", "KB", "MB"], kk: ["Б", "КБ", "МБ"] } as const;
+const UNITS = { ru: ["Б", "КБ", "МБ", "ГБ"], en: ["B", "KB", "MB", "GB"], kk: ["Б", "КБ", "МБ", "ГБ"] } as const;
 
 export function sizeLabel(bytes: number, lang: Lang = "ru") {
-  const [b, kb, mb] = UNITS[lang];
+  const [b, kb, mb, gb] = UNITS[lang];
   if (!Number.isFinite(bytes) || bytes < 0) return `0 ${b}`;
   if (bytes < 1024) return `${Math.round(bytes)} ${b}`;
   if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} ${kb}`;
+  if (bytes >= 1000 * 1024 * 1024) return `${Number((bytes / 1024 ** 3).toFixed(1))} ${gb}`;
   const value = bytes / (1024 * 1024);
   return `${value >= 10 ? Math.round(value) : value.toFixed(1)} ${mb}`;
 }

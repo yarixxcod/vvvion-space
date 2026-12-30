@@ -35,6 +35,8 @@ test("a weak model creates a folder, saves, reads and versions a disk file acros
  insert into disk_files values ('old-image','owner','old.png','image/png',3,'image','YWJj',null);
  create table mega_entries(id text,user_id text,name text,parent_id text,kind text,status text,expires_at timestamptz,mime text,bytes int);`);
     await db.exec(readFileSync("migrations/0051_disk_documents.sql", "utf8"));
+    await db.exec("create table file_uploads(id text primary key,user_id text,room_id text,name text,mime text,size bigint,received bigint,created_at timestamptz default now())");
+    await db.exec(readFileSync("migrations/0135_disk_ai_files.sql", "utf8"));
     assert.equal(
       (await db.query("select kind from disk_files where id='old-image'")).rows[0].kind,
       "image",

@@ -881,7 +881,8 @@ export async function runAgentLoop(options: {
         }
         if (typeof result.error === "string") {
           failed = true;
-          lastToolError = result.error.slice(0, 300);
+          // One closed page or a silent search engine is an ordinary thing: the answer stands on the other sources.
+          if (call.name !== "fetch_url" && call.name !== "web_search") lastToolError = result.error.slice(0, 300);
           if (/достигнут предел|сообщите пользователю|квот|подписк/i.test(result.error))
             releaseAnswer = true;
         } else if (

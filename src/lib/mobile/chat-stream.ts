@@ -44,7 +44,13 @@ export function decodeChatFrame(frame: string, trace = false): MobileEvent | "do
     else if (line.startsWith("data:")) parts.push(line.slice(5).replace(/^ /, ""));
   }
   if (type === "done") return "done";
-  if (type === "error") return { event: "error", data: { code: "busy", message: "Модель не смогла завершить ответ." } };
+  if (type === "error") {
+    // Only words of the site itself: whatever a provider said in its own language stays on the server.
+    let told: unknown;
+    try { told = object(JSON.parse(parts.join("\n"))).message; } catch { /* the usual words */ }
+    const message = typeof told === "string" && /^[А-ЯЁ][^{}<>]*$/.test(told) ? told.replace(/\s+/g, " ").trim().slice(0, 300) : "";
+    return { event: "error", data: { code: "busy", message: message || "Модель не смогла завершить ответ." } };
+  }
   if (!["delta", "usage", "step", "sources", "image", "reason", "task", "meta", "file", "voicing"].includes(type)) return;
   if (type === "voicing") return trace ? { event: "voicing", data: {} } : undefined;
   let json: Record<string, unknown>;

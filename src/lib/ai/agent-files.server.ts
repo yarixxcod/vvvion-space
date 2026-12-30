@@ -76,7 +76,7 @@ export async function saveAgentBytes(
     }
     const used = await sql<{
       total: string;
-    }>`select coalesce(sum(bytes), 0)::text as total from disk_files where user_id = ${userId}`;
+    }>`select disk_used(${userId})::text as total`;
     if (Number(used[0].total) + bytes.length > DISK_BASE + extra + Number(account[0].bonus_bytes))
       throw new Error("На Диске недостаточно места");
     const id = newId();
@@ -90,7 +90,7 @@ export async function saveAgentBytes(
       : name;
     const encoded = Buffer.from(bytes).toString("base64");
     signal?.throwIfAborted();
-    await sql`insert into disk_files (id, user_id, name, mime, bytes, kind, data, folder_id) values (${id}, ${userId}, ${label}, ${mime}, ${bytes.length}, 'file', ${encoded}, ${folder})`;
+    await sql`insert into disk_files (id, user_id, name, mime, bytes, kind, data, folder_id) values (${id}, ${userId}, ${label}, ${mime}, ${bytes.length}, ${/^image\/(?!svg)/.test(mime) ? "image" : mime.startsWith("audio/") ? "audio" : "file"}, ${encoded}, ${folder})`;
     signal?.throwIfAborted();
     return { id, name: label, storage, url: `/api/disk/${id}`, bytes: bytes.length, saved: true };
   });

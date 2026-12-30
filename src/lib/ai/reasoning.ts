@@ -302,10 +302,11 @@ export function applyChatReasoning(
   payload: Record<string, unknown>, model: string, catalog = "",
   settings?: { choice: ReasoningChoice; userText: string; endpoint?: string },
 ): Record<string, unknown> {
-  const { vvReason, vvUser, vvToolTurn, ...rest } = payload;
+  // vvQuick: the thoughts have already arrived without an answer, so the second try does not think again.
+  const { vvReason, vvUser, vvToolTurn, vvQuick, ...rest } = payload;
   const tools = Boolean(rest.tools || vvToolTurn);
   if (!settings && (tools || !("vvReason" in payload || "vvUser" in payload))) return rest;
-  const choice = settings?.choice ?? (vvReason === true ? "auto" : "off");
+  const choice = vvQuick === true ? "off" : settings?.choice ?? (vvReason === true ? "auto" : "off");
   const userText = settings?.userText ?? (typeof vvUser === "string" ? vvUser : "");
   const endpoint = settings?.endpoint ?? "";
   const trace = groqEndpoint(endpoint) && /(?:^|\/)gpt-oss-(?:20b|120b)$/i.test(model)

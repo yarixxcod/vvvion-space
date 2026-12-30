@@ -31,7 +31,18 @@
 @keyframes ph-plus { 0% { opacity: 0; transform: translateY(1.5rem) scale(.6); } 25% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(-3.5rem); } }
 @keyframes ph-in { from { opacity: 0; } }
 @keyframes ph-rise { from { transform: translateY(2.5rem) scale(.88); opacity: 0; } }
-@media (max-height: 34rem) { .ph .fs-actor { width: 34vh; } .ph-foot { display: none; } }
+/* On a wide screen the pet stands at the left, and everything about it at the right. */
+@media (min-width: 40rem) and (orientation: landscape) {
+  .ph { display: grid; grid-template-columns: minmax(0, 1fr) min(50%, 28rem); grid-template-rows: auto minmax(0, 1fr) auto auto; }
+  .ph > .fs-room { grid-area: 1 / 1 / -1 / 2; }
+  .ph > .ph-head { grid-area: 1 / 2; }
+  .ph > .ph-tray { grid-area: 3 / 2; justify-content: flex-start; }
+  .ph > .ph-foot { grid-area: 4 / 2; }
+  .ph > .lp { grid-area: 2 / 2 / -1 / 3; align-self: end; max-height: 100%; overflow-y: auto; }
+  .ph > .grid { grid-area: 2 / 1 / 3 / -1; }
+  .ph .fs-actor, .ph[data-look="true"] .fs-actor { top: 50%; width: min(34vw, 52vh, 26rem); }
+}
+@media (max-height: 34rem) and (orientation: portrait) { .ph .fs-actor { width: 34vh; } }
 .lp { position: relative; z-index: 3; width: min(100%, 34rem); margin-inline: auto; padding: .25rem 1rem max(1rem, env(safe-area-inset-bottom)); display: grid; gap: .625rem; touch-action: auto; animation: ph-rise .4s cubic-bezier(.2,.9,.3,1); }
 .lp-line { display: flex; align-items: center; justify-content: space-between; }
 .lp-line h2 { font-size: 1.25rem; font-weight: 700; }

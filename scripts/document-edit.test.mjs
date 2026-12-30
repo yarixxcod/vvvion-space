@@ -50,7 +50,7 @@ async function setup() {
     if (query.includes("insert into disk_accounts")) return [];
     if (query.includes("select bonus_bytes"))
       return [{ bonus_bytes: state.quota ? -100 * 1024 * 1024 : 0 }];
-    if (query.includes("sum(bytes)"))
+    if (query.includes("disk_used("))
       return [
         {
           size: String(

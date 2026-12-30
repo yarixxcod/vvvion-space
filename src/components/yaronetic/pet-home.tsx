@@ -18,7 +18,7 @@ import { useTx } from "@/lib/lang";
 import { fmtVub } from "@/lib/pay/format";
 import { actPet, getPet, getPetLook } from "@/lib/pet/pet";
 import type { LookCode } from "@/lib/pet/look-core";
-import { foodOf, type FoodId } from "@/lib/pet/pet-core";
+import { foodOf, FULL_JOY, type FoodId } from "@/lib/pet/pet-core";
 import type { PetAnswer, PetGift } from "@/lib/pet/pet.server";
 import "./face-stage.css";
 import "./pet-home.css";
@@ -180,6 +180,8 @@ export function PetHome({ onClose }: { onClose: () => void }) {
 
   const name = pet?.name || tx({ ru: "Вион", en: "Vion", kk: "Вион" });
   const hint = !pet ? "" : pet.caredToday ? tx({ ru: `День ${pet.path.day} засчитан. До завтра!`, en: `Day ${pet.path.day} is counted. See you tomorrow!`, kk: `${pet.path.day}-күн есептелді. Ертеңге дейін!` })
+    // It does not eat while it is full, so the advice is to come later, and when.
+    : pet.full ? ((hours) => tx({ ru: `Он сыт. Угостите через ${hours} ч, и день засчитан`, en: `It is full. Feed it in ${hours} h and the day counts`, kk: `Ол тоқ. ${hours} сағаттан кейін тамақ беріңіз, күн есептеледі` }))(Math.max(1, Math.ceil((pet.joy - FULL_JOY) / pet.fallPerHour)))
     : pet.joy >= pet.good ? tx({ ru: "Угостите его чем-нибудь, и день засчитан", en: "Give it something to eat and the day counts", kk: "Бірдеңе жегізіңіз, күн есептеледі" })
       : tx({ ru: `До хорошего дня ещё ${Math.ceil(pet.good - pet.joy)} радости`, en: `${Math.ceil(pet.good - pet.joy)} more joy makes a good day`, kk: `Жақсы күнге дейін тағы ${Math.ceil(pet.good - pet.joy)} қуаныш` });
   const chosen = pet?.foods.find((food) => food.id === pick && food.price !== null);

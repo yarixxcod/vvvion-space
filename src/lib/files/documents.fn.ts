@@ -125,7 +125,7 @@ export const saveDocument = createServerFn({ method: "POST" })
           throw new Error("Файл уже изменён. Откройте свежую версию.");
         const used = await sql<{
           size: string;
-        }>`select coalesce(sum(bytes),0)::text as size from disk_files where user_id=${userId}`;
+        }>`select disk_used(${userId})::text as size`;
         if (
           Number(used[0].size) - Number(rows[0].bytes) + bytes.length >
           DISK_BASE + extra + Number(accounts[0].bonus_bytes)
@@ -261,7 +261,7 @@ export async function saveDiskDocument(userId: string, data: { name: string; byt
         throw new Error(`Файл «${data.name}» уже есть. Переименуйте его перед загрузкой.`);
       const used = await sql<{
         size: string;
-      }>`select coalesce(sum(bytes),0)::text as size from disk_files where user_id=${userId}`;
+      }>`select disk_used(${userId})::text as size`;
       if (Number(used[0].size) + bytes.length > DISK_BASE + extra + Number(account[0].bonus_bytes))
         throw new Error("На диске недостаточно места");
       const mime = picture ??

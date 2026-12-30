@@ -47,7 +47,7 @@ export async function saveForge(userId: string, input: { id: string; version: st
   const result = await withTransaction<ForgeSaved>(async (tx) => {
     await tx`insert into disk_accounts(user_id,bonus_bytes) values(${userId},0) on conflict do nothing`;
     const [account] = await tx<{ bonus_bytes: number }>`select bonus_bytes from disk_accounts where user_id=${userId} for update`;
-    const [usage] = await tx<{ used: string }>`select coalesce(sum(bytes),0)::text as used from disk_files where user_id=${userId} and id<>${input.id}`;
+    const [usage] = await tx<{ used: string }>`select (disk_used(${userId}) - coalesce((select bytes from disk_files where user_id=${userId} and id=${input.id}),0))::text as used`;
     if (Number(usage.used) + bytes > DISK_BASE + PREMIUM_DISK + Number(account.bonus_bytes)) return { op: "full" };
     const [row] = input.id
       ? await tx<{ id: string; version: string }>`

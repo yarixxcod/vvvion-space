@@ -32,7 +32,7 @@ export async function readStatus(userId: string): Promise<Omit<StatusReport, "ve
       sql<{ at: number | string; requests: number | string; accepted: number | string; elapsed: number | string }>`
         select (extract(epoch from bucket) * 1000)::bigint as at, sum(requests)::bigint as requests, sum(accepted)::bigint as accepted, sum(elapsed_ms)::bigint as elapsed
         from provider_usage_hourly where bucket > now() - interval '24 hours' group by bucket`,
-      sql<{ n: number; bytes: number | string }>`select count(*)::int as n, coalesce(sum(bytes), 0)::bigint as bytes from disk_files where user_id = ${userId}`,
+      sql<{ n: number; bytes: number | string }>`select ((select count(*) from disk_files where user_id = ${userId}) + (select count(*) from file_uploads where user_id = ${userId} and room_id = 'chat' and received = size))::int as n, disk_used(${userId}) as bytes`,
       sql<{ ready: number; total: number }>`select count(*) filter (where status = 'ready')::int as ready, count(*)::int as total from mega_nodes`,
       sql<{ status: string | null }>`select n.status from mega_grants g left join mega_nodes n on n.id = g.node_id where g.user_id = ${userId} and g.until_at > now()`,
       sql<{ up: number; total: number }>`select count(*) filter (where reach = 'up')::int as up, count(*) filter (where reach <> 'unknown')::int as total from vpn_nodes where enabled and not maintenance`,

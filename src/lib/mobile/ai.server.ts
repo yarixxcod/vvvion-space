@@ -10,6 +10,17 @@ import { mobileError } from "./http.server";
 
 const CHAT_ID = /^[A-Za-z0-9-]{8,80}$/;
 const FILE_TEXT = 12_000;
+/** While an answer is written its chat is saved every few seconds. Silence this long means that nobody writes it any more. */
+const QUIET = 5 * 60_000;
+const NO_ANSWER = "Ответ прервался и не дошёл. Спросите ещё раз.";
+/** An answer that was left "being written" is over: with what it has, or with a plain reason. A job of the agent lives on its own. */
+export function closeLive(messages: readonly ChatMessage[], only: (item: ChatMessage) => boolean = () => true): ChatMessage[] {
+  return messages.map((item) => {
+    if (!item.live || item.taskId || !only(item)) return item;
+    const { live: _live, ...rest } = item;
+    return item.content.trim() || item.imageUrl ? { ...rest, truncated: true } : { ...rest, error: item.error || NO_ANSWER };
+  });
+}
 const idOf = (value: unknown) => typeof value === "string" && CHAT_ID.test(value) ? value : mobileError(404, "Диалог не найден");
 
 /** The list of conversations without their texts: a phone opens one at a time. */
@@ -43,6 +54,8 @@ export async function aiChat(userId: string, query: URLSearchParams) {
   if (!chat) return mobileError(404, "Диалог не найден");
   const sql = await getSql();
   await sql`update saved_chats set unread = false where id = ${chat.id} and user_id = ${userId} and unread`;
+  const last = chat.messages.at(-1)?.id;
+  chat.messages = closeLive(chat.messages, (item) => item.id !== last || Date.now() - chat.updatedAt > QUIET);
   const modelReactions = new Map(chat.messages.flatMap((item) => item.role === "assistant" && item.replyToUserId && item.modelReaction ? [[item.replyToUserId, item.modelReaction] as const] : []));
   return {
     id: chat.id, title: chat.title, at: chat.updatedAt,
@@ -126,7 +139,7 @@ export async function aiAct(userId: string, body: Record<string, unknown>) {
     if (!chat || at < 0) return mobileError(404, "Сообщение не найдено");
     const found = chat.messages[at]!;
     const before = chat.messages.map((item) => item.id);
-    if (chat.messages.some((item) => item.live) && Date.now() - chat.updatedAt < 300_000) return mobileError(409, "Дождитесь конца ответа");
+    if (chat.messages.at(-1)?.live && Date.now() - chat.updatedAt < QUIET) return mobileError(409, "Дождитесь конца ответа");
     if (body.action === "delete-message") chat.messages.splice(at, 1);
     // The question is asked in another way: it and everything after it give place to the new one.
     else if (body.action === "trim") chat.messages.splice(at);
@@ -197,7 +210,7 @@ export async function openTurn(userId: string, input: Input, messageId: string):
     ...(files.length + pictures.length ? { files: [...pictures, ...files] } : {}) };
   const reply: ChatMessage = { id: messageId, role: "assistant", content: "", createdAt: now + 1, model: input.model, live: true, ...(input.format === "image" ? { image: true } : {}), ...(label ? { modelLabel: label.label } : {}) };
   // Asking again replaces the last answer instead of repeating the question.
-  const before = stored?.messages ?? [];
+  const before = closeLive(stored?.messages ?? []);
   const again = before.at(-1)?.role === "assistant" && before.at(-2)?.role === "user" && before.at(-2)!.content === question.content &&
     input.messages.length > 0 && !(input.files?.length || input.images?.length) && Boolean(before.at(-1)!.error || before.at(-1)!.stopped);
   const chat: Chat = {
@@ -211,6 +224,10 @@ export async function openTurn(userId: string, input: Input, messageId: string):
   return { saved: kept.ok, messages };
 }
 
+/** Closes an answer that nobody will finish. What has been written of it stays. */
 export async function failTurn(userId: string, chatId: string, messageId: string, error: string) {
-  await finishCloudReply(userId, chatId, messageId, { content: "", error, sync: 2_000_000_000 }).catch(() => undefined);
+  const item = (await readChat(userId, chatId).catch(() => null))?.messages.find((row) => row.id === messageId);
+  if (!item || !item.live) return;
+  await finishCloudReply(userId, chatId, messageId, { content: item.content, reasoning: item.reasoning, imageUrl: item.imageUrl,
+    ...(item.content.trim() ? { truncated: true } : { error }), sync: 2_000_000_000 }).catch(() => undefined);
 }

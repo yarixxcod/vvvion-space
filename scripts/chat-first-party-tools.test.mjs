@@ -304,7 +304,7 @@ test("real chat handler routes contextual photo, generation and web through boun
     "@/lib/social/limits": { enforceDailyLimit: async () => ({ blocked: false }) },
     "@/lib/db": { getSql: async () => sql },
     "@/lib/social/disk": {
-      assertDiskRoom: async () => "",
+      assertDiskRoom: async () => "", keepSentImages: async () => {},
       storeDiskImage: async () => "/api/disk/fixture-" + ++diskIndex,
     },
     "@/lib/security/net-guard": {

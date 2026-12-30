@@ -348,7 +348,8 @@ export async function startCloudReply(userId: string, chatId: string, text: stri
     const label = [...messages].reverse().find((item) => item.role === "assistant" && item.model === model)?.modelLabel;
     const question: ChatMessage = { id: crypto.randomUUID(), role: "user", content: text, createdAt: now };
     const reply: ChatMessage = { id: crypto.randomUUID(), role: "assistant", content: "", createdAt: now + 1, model, live: true, ...(label ? { modelLabel: label } : {}) };
-    const next = [...messages, question, reply];
+    // An older answer that nobody finished does not go on waiting above the new question.
+    const next = [...messages.map((item) => item.live && !item.taskId ? { ...item, live: undefined, ...(item.content.trim() ? { truncated: true } : { stopped: true }) } : item), question, reply];
     const serialized = JSON.stringify(next);
     if (!fitsCloudChat(next, serialized)) return { state: "full" as const };
     await sql`update saved_chats set messages = ${await seal.sealChat(userId, chatId, serialized, sql)}::jsonb, updated_at = greatest(updated_at, now()) where id = ${chatId} and user_id = ${userId}`;

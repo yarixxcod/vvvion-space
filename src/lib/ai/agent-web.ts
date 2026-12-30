@@ -6,6 +6,19 @@ import type { SearchSummary } from "@/lib/ai/search-types";
 
 const MAX_SEARCH = 6;
 const MAX_FETCH = 7;
+/** Without a name many sites refuse a request at once. */
+const READER = "Mozilla/5.0 (compatible; VVVionReader/1.0; +https://vvvion.space)";
+/** What the model reads next to a page that did not open: the answer goes on without it. */
+const GO_ON = "Это не причина отказываться от ответа: открой другой источник или ответь по уже найденному, а чего не удалось проверить, назови одной фразой.";
+
+/** What a page is about, by its address alone: for a search when the page does not open. */
+export function pageTopic(address: string): string {
+  const url = new URL(address);
+  let path = url.pathname;
+  try { path = decodeURIComponent(path); } catch { /* the address stays as it is */ }
+  const words = path.replace(/\.[a-z]{2,5}$/i, "").split(/[^\p{L}\p{N}]+/u).filter((word) => word.length > 2 && !/^(?:index|html?|php|amp|www|\d+)$/i.test(word));
+  return [url.hostname.replace(/^www\./, ""), ...words].join(" ").slice(0, 160);
+}
 
 export function webToolSchemas(fallback = false) {
   const tool = (name: string, description: string, properties: Record<string, unknown>, required: string[]) => ({
@@ -39,9 +52,12 @@ export function readablePage(html: string, contentType: string): string {
     .replace(/<form[\s\S]*?<\/form>/gi, " ")
     .replace(/<[^>]+>/g, " ")
     .replace(/&nbsp;/g, " ")
-    .replace(/&/g, "&")
-    .replace(/</g, "<")
-    .replace(/>/g, ">")
+    .replace(/&#(\d{2,7}|x[\da-f]{2,6});/gi, (whole, code: string) => {
+      const point = /^x/i.test(code) ? Number.parseInt(code.slice(1), 16) : Number(code);
+      return point >= 32 && point <= 0x10ffff && !(point >= 0xd800 && point <= 0xdfff) ? String.fromCodePoint(point) : whole;
+    })
+    .replace(/&(lt|gt|quot|apos|laquo|raquo|mdash|ndash|hellip);/g, (_, name: string) => ({ lt: "<", gt: ">", quot: "\"", apos: "'", laquo: "«", raquo: "»", mdash: "—", ndash: "–", hellip: "…" })[name]!)
+    .replace(/&amp;/g, "&")
     .replace(/\s+/g, " ")
     .trim();
 }
@@ -73,7 +89,7 @@ export function createWebTools(engine: SearchEngine, signal: AbortSignal, onSear
       try {
         signal.throwIfAborted();
         if (name === "web_search") {
-          if (searches >= MAX_SEARCH) return JSON.stringify({ error: "Лимит поиска за запрос исчерпан", sources: [] });
+          if (searches >= MAX_SEARCH) return JSON.stringify({ error: "Лимит поиска за запрос исчерпан", sources: [], note: GO_ON });
           searches += 1;
           const query = typeof args.query === "string" ? args.query.trim().slice(0, 180) : "";
           if (query.length < 2) return JSON.stringify({ error: "Пустой запрос", sources: [] });
@@ -81,7 +97,7 @@ export function createWebTools(engine: SearchEngine, signal: AbortSignal, onSear
           const result = fallback ? await searchWithFallback(searchWeb, query, engine, signal, true) : await searchWeb(query, engine, signal);
           if (result.summary) {
             onSearch?.(result.summary);
-            if (result.summary.status === "unavailable") return JSON.stringify({ error: "Выбранный поисковый движок временно недоступен", engine, status: result.summary.attempts[0]?.status ?? "unavailable", sources: [] });
+            if (result.summary.status === "unavailable") return JSON.stringify({ error: "Выбранный поисковый движок временно недоступен", engine, status: result.summary.attempts[0]?.status ?? "unavailable", sources: [], note: GO_ON });
           }
           const max = typeof args.max_results === "number" ? Math.min(6, Math.max(1, args.max_results)) : 5;
           const sources = result.sources.slice(0, max).map((source, index) => ({
@@ -99,19 +115,19 @@ export function createWebTools(engine: SearchEngine, signal: AbortSignal, onSear
           });
         }
         if (name === "fetch_url") {
-          if (fetches >= MAX_FETCH) return JSON.stringify({ error: "Лимит чтения страниц исчерпан" });
+          if (fetches >= MAX_FETCH) return JSON.stringify({ error: "Лимит чтения страниц исчерпан", note: GO_ON });
           fetches += 1;
           const raw = typeof args.url === "string" ? args.url.trim() : "";
           const offset = typeof args.offset === "number" && args.offset > 0 ? Math.floor(args.offset) : 0;
-          const res = await publicFetch(raw, { method: "GET", signal, redirect: "manual", headers: { accept: "text/html,application/json,text/plain" } }, { hops: 2, timeoutMs: 10_000 });
+          const res = await publicFetch(raw, { method: "GET", signal, redirect: "manual", headers: { accept: "text/html,application/json,text/plain", "accept-language": "ru,en;q=0.8,kk;q=0.6", "user-agent": READER } }, { hops: 5, timeoutMs: 12_000 });
           if (!res.ok) {
             void res.body?.cancel().catch(() => undefined);
-            return JSON.stringify({ error: res.status >= 300 && res.status < 400 ? "Редирект не открываю" : `Страница недоступна (HTTP ${res.status})` });
+            return JSON.stringify({ error: res.status >= 300 && res.status < 400 ? "Страница всё время переадресует и не открывается" : `Страница недоступна (HTTP ${res.status})`, note: GO_ON });
           }
           const type = res.headers.get("content-type") || "";
           if (!/^(?:text\/(?:html|plain)|application\/(?:json|xhtml\+xml))(?:;|$)/i.test(type)) {
             void res.body?.cancel().catch(() => undefined);
-            return JSON.stringify({ error: "Страница не содержит поддерживаемого текста" });
+            return JSON.stringify({ error: "Страница не содержит поддерживаемого текста", note: GO_ON });
           }
           const reader = res.body?.getReader();
           if (!reader) return JSON.stringify({ error: "Страница пуста" });
@@ -130,7 +146,7 @@ export function createWebTools(engine: SearchEngine, signal: AbortSignal, onSear
             void reader.cancel().catch(() => undefined);
           }
           const text = readablePage(rawText, type);
-          if (!text) return JSON.stringify({ error: "В HTML страницы нет доступного текста. Возможно, сайт загружает его через JavaScript." });
+          if (!text) return JSON.stringify({ error: "В HTML страницы нет доступного текста. Возможно, сайт загружает его через JavaScript.", note: GO_ON });
           if (offset >= text.length) return JSON.stringify({ error: "На этой позиции текста больше нет" });
           const slice = text.slice(offset, offset + 12_000);
           return JSON.stringify({
@@ -143,7 +159,8 @@ export function createWebTools(engine: SearchEngine, signal: AbortSignal, onSear
         }
         return JSON.stringify({ error: "Неизвестный инструмент" });
       } catch (error) {
-        return JSON.stringify({ error: error instanceof Error ? error.message : "Сеть недоступна" });
+        const message = error instanceof Error ? error.message : "";
+        return JSON.stringify({ error: /[А-Яа-яЁё]/.test(message) ? message : /timeout|abort/i.test(message) ? "Сайт не ответил вовремя" : "Сайт не открылся", note: GO_ON });
       }
     },
   };

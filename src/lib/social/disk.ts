@@ -22,6 +22,8 @@ export type DiskFile = {
   kind: "image" | "audio" | "file";
   folderId: string | null;
   createdAt: string;
+  /** The person sent it to the AI; the rest was made by the AI. */
+  sent: boolean;
   url: string;
 };
 
@@ -52,6 +54,9 @@ export function newId(): string {
   return btoa(text).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
 }
 
+/** Uploads of the chat have UUIDs, pictures sent with a question have their own mark. */
+export const isSent = (id: string) => id.startsWith("in-") || /^[0-9a-f]{8}-[0-9a-f]{4}-/.test(id);
+
 export function diskName(value: string): string {
   const name = value.replace(/[^\p{L}\p{N}._ ()-]+/gu, "").trim().slice(0, 80);
   if (!name || name === "." || name === "..") throw new Error("Так не назвать");
@@ -74,8 +79,7 @@ export async function quotaOf(userId: string): Promise<{ used: number; quota: nu
     on conflict (user_id) do nothing
   `;
   const rows = await sql<{ used: number | string; bonus: number | string }>`
-    select coalesce((select sum(bytes) from disk_files where user_id = ${userId}), 0) as used,
-           bonus_bytes as bonus
+    select disk_used(${userId}) as used, bonus_bytes as bonus
     from disk_accounts
     where user_id = ${userId}
   `;
@@ -102,6 +106,7 @@ async function putFile(
   mime: string,
   kind: "image" | "audio",
   bytes: Uint8Array,
+  id = newId(),
 ): Promise<string | "full"> {
   if (bytes.length < 32) throw new Error("Файл пустой");
   const sql = await getSql();
@@ -110,20 +115,18 @@ async function putFile(
     values (${userId}, 0)
     on conflict (user_id) do nothing
   `;
-  const id = newId();
   const data = Buffer.from(bytes).toString("base64");
   const extra = (await isPremium(userId)) ? PREMIUM_DISK : 0;
   const rows = await sql<{ id: string }>`
     with room as (
-      select ( ${DISK_BASE}::bigint + ${extra}::bigint + bonus_bytes
-               - coalesce((select sum(bytes) from disk_files where user_id = ${userId}), 0)
-             ) as free
+      select ${DISK_BASE}::bigint + ${extra}::bigint + bonus_bytes - disk_used(${userId}) as free
       from disk_accounts
       where user_id = ${userId}
     )
     insert into disk_files (id, user_id, name, mime, bytes, kind, data)
     select ${id}, ${userId}, ${name}, ${mime}, ${bytes.length}, ${kind}, ${data}
     where exists (select 1 from room where free >= ${bytes.length})
+    on conflict (id) do nothing
     returning id
   `;
   if (!rows[0]?.id) return "full";
@@ -139,7 +142,19 @@ export async function storeDiskVoice(userId: string, bytes: Uint8Array): Promise
   return putFile(userId, `vvvion-voice-${new Date().toISOString().replace(/[:.]/g, "-")}.ogg`, "audio/ogg", "audio", bytes);
 }
 
-export async function storeDiskImage(userId: string, dataUrl: string): Promise<string | "full" | null> {
+const SENT = "in-";
+/** Pictures that the person showed to the AI stay on the Disk. The same picture is kept once; a full Disk does not stop the answer. */
+export async function keepSentImages(userId: string, content: unknown): Promise<void> {
+  if (!Array.isArray(content)) return;
+  const { createHash } = await import("node:crypto");
+  for (const part of content.slice(0, 12) as { type?: unknown; image_url?: { url?: unknown } }[]) {
+    const url = part?.type === "image_url" ? part.image_url?.url : null;
+    if (typeof url !== "string" || !url.startsWith("data:image/")) continue;
+    await storeDiskImage(userId, url, SENT + createHash("sha256").update(`${userId}\0${url}`).digest("base64url").slice(0, 32));
+  }
+}
+
+export async function storeDiskImage(userId: string, dataUrl: string, id?: string): Promise<string | "full" | null> {
   const match = /^data:(image\/[a-z0-9.+-]+);base64,([a-z0-9+/_=\s-]+)$/i.exec(dataUrl.trim());
   if (!match) return null;
   let mime = (match[1] || "").toLowerCase().split(";")[0] || "";
@@ -159,7 +174,7 @@ export async function storeDiskImage(userId: string, dataUrl: string): Promise<s
   const pad2 = (n: number) => String(n).padStart(2, "0");
   const ext = mime === "image/jpeg" ? "jpg" : mime.slice(6);
   const name = `vvvion-${stamp.getFullYear()}${pad2(stamp.getMonth() + 1)}${pad2(stamp.getDate())}-${pad2(stamp.getHours())}${pad2(stamp.getMinutes())}${pad2(stamp.getSeconds())}.${ext}`;
-  return putFile(userId, name, mime, "image", bytes);
+  return putFile(userId, id ? name.replace("vvvion-", "photo-") : name, mime, "image", bytes, id);
 }
 
 const requireUser = createServerOnlyFn(async (request: Request): Promise<string | Response> => {
@@ -223,11 +238,12 @@ export const readDiskFile = createServerOnlyFn(async (request: Request, id: stri
     select user_id from disk_files where id = ${id} limit 1
   `;
   const ownerId = meta[0]?.user_id;
-  if (!ownerId) return json(404, { message: "Файл не найден" });
+  // A file sent to the AI lies in pieces, its own reader checks the owner.
+  if (!ownerId) return (await import("@/lib/social/circle-files")).readCircleFile(request, id);
   const page = new URL(request.url);
   const share = page.searchParams.get("s") || "";
   let allowed = false;
-  if (share && DISK_ID.test(share)) {
+  if (share && DISK_ID.test(share) && !isSent(id)) {
     const open = await sql<{ ok: number }>`
       select 1 as ok from disk_shares where token = ${share} and user_id = ${ownerId} limit 1
     `;
@@ -287,7 +303,7 @@ async function replaceAudio(userId: string, form: FormData): Promise<Response> {
     with room as (
       select (
         ${DISK_BASE}::bigint + ${extra}::bigint + a.bonus_bytes
-        - coalesce((select sum(bytes) from disk_files where user_id = ${userId}), 0)
+        - disk_used(${userId})
         + f.bytes
       ) as free
       from disk_accounts a
@@ -380,7 +396,7 @@ export async function readDisk(userId: string, mobile?: { folderId: string | nul
   const sql = await getSql();
   // Mobile GETs never create account rows. Read the same defaults and Premium quota.
   const snapshot = mobile ? (await sql<{ used: string | number; bonus: string | number }>`
-    select coalesce((select sum(bytes) from disk_files where user_id = ${userId}), 0) as used,
+    select disk_used(${userId}) as used,
            coalesce((select bonus_bytes from disk_accounts where user_id = ${userId}), 0) as bonus
   `)[0] : null;
   const { used, quota } = snapshot ? {
@@ -397,7 +413,12 @@ export async function readDisk(userId: string, mobile?: { folderId: string | nul
     created_at: string;
   }>`
     select id, name, mime, bytes, kind, folder_id, created_at::text as created_at
-    from disk_files
+    from (
+      select id, user_id, name, mime, bytes, kind, folder_id, created_at from disk_files
+      union all
+      select id, user_id, name, mime, size, case when mime like 'image/%' then 'image' when mime like 'audio/%' then 'audio' else 'file' end, folder_id, created_at
+      from file_uploads where room_id = 'chat' and received = size
+    ) all_files
     where user_id = ${userId}
       and (not ${Boolean(mobile)} or folder_id is not distinct from ${mobile?.folderId ?? null}::text)
     order by created_at desc
@@ -422,6 +443,7 @@ export async function readDisk(userId: string, mobile?: { folderId: string | nul
       kind: row.kind === "audio" ? "audio" : row.kind === "file" ? "file" : "image",
       folderId: row.folder_id,
       createdAt: row.created_at,
+      sent: isSent(row.id),
       url: diskPath(row.id),
     })),
   };
