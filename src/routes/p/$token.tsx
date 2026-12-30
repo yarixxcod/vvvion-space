@@ -1,10 +1,10 @@
-import { Link, createFileRoute, notFound } from "@tanstack/react-router";
+import { createFileRoute, notFound } from "@tanstack/react-router";
 import { PersonFace } from "@/components/yaronetic/person-face";
 import { PostAttachments } from "@/components/yaronetic/post-media";
 import { ScreenClip } from "@/components/yaronetic/screen-clip";
 import { splitChat } from "@/lib/screen/mark";
-import { Mark } from "@/components/yaronetic/mark";
-import { Wordmark } from "@/components/yaronetic/wordmark";
+import { SharedGone, SharedTop } from "@/components/yaronetic/shared-top";
+import { useTx } from "@/lib/lang";
 import { PostBody } from "@/components/yaronetic/post-body";
 import { readSharedPost } from "@/lib/social/feed";
 
@@ -31,6 +31,7 @@ export const Route = createFileRoute("/p/$token")({
     };
   },
   component: PostLinkPage,
+  notFoundComponent: () => <SharedGone text="Этой записи нет. Возможно, её уже удалили или адрес неполный." />,
 });
 
 function when(value: string) {
@@ -55,23 +56,10 @@ function SharedBody({ body }: { body: string }) {
 function PostLinkPage() {
   const data = Route.useLoaderData();
   const { token } = Route.useParams();
+  const tx = useTx();
   return (
-    <div className="relative flex min-h-dvh flex-col">
-      <div className="ambient" aria-hidden="true">
-        <div className="orb orb-a" />
-        <div className="orb orb-b" />
-        <div className="grain" />
-      </div>
-      <header className="relative z-10 flex items-center gap-3 border-b border-line px-4 py-3">
-        <Mark size={36} />
-        <div className="min-w-0">
-          <Wordmark large />
-          <p className="mt-1 truncate text-sm text-muted">Запись</p>
-        </div>
-        <Link to="/" className="press ml-auto inline-flex h-11 shrink-0 items-center rounded-2xl border border-line bg-elev px-3 text-sm">
-          К чату
-        </Link>
-      </header>
+    <div className="st-page">
+      <SharedTop title={data?.author ?? "VVVion"} note={tx({ ru: "Запись в ленте", en: "A post in the feed", kk: "Таспадағы жазба" })} />
       {data ? (
         <main className="relative z-10 mx-auto w-full max-w-xl flex-1 px-4 py-6">
           <article className="rounded-3xl border border-line bg-elev p-4 shadow-[var(--shadow)]">

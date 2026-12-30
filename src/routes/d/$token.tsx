@@ -1,4 +1,6 @@
-import { Link, createFileRoute, notFound, useRouter } from "@tanstack/react-router";
+import { createFileRoute, notFound, useRouter } from "@tanstack/react-router";
+import { SharedGone } from "@/components/yaronetic/shared-top";
+import { useTx } from "@/lib/lang";
 import { SharePage, ShareLoading } from "@/components/yaronetic/share-page";
 import { readPublicDisk } from "@/lib/social/disk.fn";
 import { readPublicMega, type PublicMega, type PublicMegaEntry } from "@/lib/social/mega";
@@ -83,18 +85,6 @@ function Page() {
 }
 
 function MissingLink() {
-  return (
-    <div className="grid min-h-dvh place-items-center px-6 text-center">
-      <div>
-        <h1 className="font-serif text-4xl tracking-tight">Ссылка не действует</h1>
-        <p className="mt-3 max-w-sm text-sm text-muted">Этого уже нет, или адрес неполный.</p>
-        <Link
-          to="/"
-          className="press mt-6 inline-flex h-11 items-center rounded-full bg-accent px-5 text-sm font-medium text-accent-fg"
-        >
-          На сайт
-        </Link>
-      </div>
-    </div>
-  );
+  const tx = useTx();
+  return <SharedGone text={tx({ ru: "Этих файлов нет. Возможно, доступ закрыли или адрес неполный.", en: "These files are gone: access was closed or the address is incomplete.", kk: "Бұл файлдар жоқ: қолжетім жабылған немесе мекенжай толық емес." })} />;
 }

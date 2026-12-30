@@ -116,6 +116,7 @@ import { Route as ApiMobileV1ApikeysRouteImport } from './routes/api/mobile/v1/a
 import { Route as ApiMobileV1ArticleRouteImport } from './routes/api/mobile/v1/article'
 import { Route as ApiMobileV1AvatarRouteImport } from './routes/api/mobile/v1/avatar'
 import { Route as ApiMobileV1BankRouteImport } from './routes/api/mobile/v1/bank'
+import { Route as ApiMobileV1CalendarRouteImport } from './routes/api/mobile/v1/calendar'
 import { Route as ApiMobileV1CallsRouteImport } from './routes/api/mobile/v1/calls'
 import { Route as ApiMobileV1ChatRouteImport } from './routes/api/mobile/v1/chat'
 import { Route as ApiMobileV1ConfigRouteImport } from './routes/api/mobile/v1/config'
@@ -721,6 +722,11 @@ const ApiMobileV1BankRoute = ApiMobileV1BankRouteImport.update({
   path: '/api/mobile/v1/bank',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiMobileV1CalendarRoute = ApiMobileV1CalendarRouteImport.update({
+  id: '/api/mobile/v1/calendar',
+  path: '/api/mobile/v1/calendar',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiMobileV1CallsRoute = ApiMobileV1CallsRouteImport.update({
   id: '/api/mobile/v1/calls',
   path: '/api/mobile/v1/calls',
@@ -1183,6 +1189,7 @@ export interface FileRoutesByFullPath {
   '/api/mobile/v1/article': typeof ApiMobileV1ArticleRoute
   '/api/mobile/v1/avatar': typeof ApiMobileV1AvatarRoute
   '/api/mobile/v1/bank': typeof ApiMobileV1BankRoute
+  '/api/mobile/v1/calendar': typeof ApiMobileV1CalendarRoute
   '/api/mobile/v1/calls': typeof ApiMobileV1CallsRoute
   '/api/mobile/v1/chat': typeof ApiMobileV1ChatRouteWithChildren
   '/api/mobile/v1/config': typeof ApiMobileV1ConfigRoute
@@ -1360,6 +1367,7 @@ export interface FileRoutesByTo {
   '/api/mobile/v1/article': typeof ApiMobileV1ArticleRoute
   '/api/mobile/v1/avatar': typeof ApiMobileV1AvatarRoute
   '/api/mobile/v1/bank': typeof ApiMobileV1BankRoute
+  '/api/mobile/v1/calendar': typeof ApiMobileV1CalendarRoute
   '/api/mobile/v1/calls': typeof ApiMobileV1CallsRoute
   '/api/mobile/v1/chat': typeof ApiMobileV1ChatRouteWithChildren
   '/api/mobile/v1/config': typeof ApiMobileV1ConfigRoute
@@ -1538,6 +1546,7 @@ export interface FileRoutesById {
   '/api/mobile/v1/article': typeof ApiMobileV1ArticleRoute
   '/api/mobile/v1/avatar': typeof ApiMobileV1AvatarRoute
   '/api/mobile/v1/bank': typeof ApiMobileV1BankRoute
+  '/api/mobile/v1/calendar': typeof ApiMobileV1CalendarRoute
   '/api/mobile/v1/calls': typeof ApiMobileV1CallsRoute
   '/api/mobile/v1/chat': typeof ApiMobileV1ChatRouteWithChildren
   '/api/mobile/v1/config': typeof ApiMobileV1ConfigRoute
@@ -1717,6 +1726,7 @@ export interface FileRouteTypes {
     | '/api/mobile/v1/article'
     | '/api/mobile/v1/avatar'
     | '/api/mobile/v1/bank'
+    | '/api/mobile/v1/calendar'
     | '/api/mobile/v1/calls'
     | '/api/mobile/v1/chat'
     | '/api/mobile/v1/config'
@@ -1894,6 +1904,7 @@ export interface FileRouteTypes {
     | '/api/mobile/v1/article'
     | '/api/mobile/v1/avatar'
     | '/api/mobile/v1/bank'
+    | '/api/mobile/v1/calendar'
     | '/api/mobile/v1/calls'
     | '/api/mobile/v1/chat'
     | '/api/mobile/v1/config'
@@ -2071,6 +2082,7 @@ export interface FileRouteTypes {
     | '/api/mobile/v1/article'
     | '/api/mobile/v1/avatar'
     | '/api/mobile/v1/bank'
+    | '/api/mobile/v1/calendar'
     | '/api/mobile/v1/calls'
     | '/api/mobile/v1/chat'
     | '/api/mobile/v1/config'
@@ -2230,6 +2242,7 @@ export interface RootRouteChildren {
   ApiMobileV1ArticleRoute: typeof ApiMobileV1ArticleRoute
   ApiMobileV1AvatarRoute: typeof ApiMobileV1AvatarRoute
   ApiMobileV1BankRoute: typeof ApiMobileV1BankRoute
+  ApiMobileV1CalendarRoute: typeof ApiMobileV1CalendarRoute
   ApiMobileV1CallsRoute: typeof ApiMobileV1CallsRoute
   ApiMobileV1ChatRoute: typeof ApiMobileV1ChatRouteWithChildren
   ApiMobileV1ConfigRoute: typeof ApiMobileV1ConfigRoute
@@ -3034,6 +3047,13 @@ declare module '@tanstack/react-router' {
       path: '/api/mobile/v1/bank'
       fullPath: '/api/mobile/v1/bank'
       preLoaderRoute: typeof ApiMobileV1BankRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/mobile/v1/calendar': {
+      id: '/api/mobile/v1/calendar'
+      path: '/api/mobile/v1/calendar'
+      fullPath: '/api/mobile/v1/calendar'
+      preLoaderRoute: typeof ApiMobileV1CalendarRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/mobile/v1/calls': {
@@ -3857,6 +3877,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiMobileV1ArticleRoute: ApiMobileV1ArticleRoute,
   ApiMobileV1AvatarRoute: ApiMobileV1AvatarRoute,
   ApiMobileV1BankRoute: ApiMobileV1BankRoute,
+  ApiMobileV1CalendarRoute: ApiMobileV1CalendarRoute,
   ApiMobileV1CallsRoute: ApiMobileV1CallsRoute,
   ApiMobileV1ChatRoute: ApiMobileV1ChatRouteWithChildren,
   ApiMobileV1ConfigRoute: ApiMobileV1ConfigRoute,

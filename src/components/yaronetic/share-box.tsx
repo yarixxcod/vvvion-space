@@ -13,7 +13,7 @@ function publicLink(token: string, at: string) {
 
 /** One sheet for every public link: see it, share it, close it. */
 export function ShareBox({ name, note, at = "d", peek, create, drop, onClose }: {
-  name: string; note?: string; /** The first part of the address: the Disk, a file of the Megadisk or a project. */ at?: "d" | "s" | "w"; onClose: () => void;
+  name: string; note?: string; /** The first part of the address: files or a project. */ at?: "d" | "w"; onClose: () => void;
   peek: () => Promise<string | null>; create: () => Promise<{ token: string }>; drop: () => Promise<unknown>;
 }) {
   const tx = useTx();

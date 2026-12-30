@@ -162,18 +162,31 @@ let stored;
 const sql = async (strings, ...values) => {
   const q = strings.join("?");
   if (q.includes("insert into shared_chats"))
-    stored = { title: values[2], messages: JSON.parse(values[3]), created_ms: 123 };
+    stored = { user_id: values[1], title: values[2], messages: JSON.parse(values[3]), created_ms: 123 };
   if (q.includes("select title")) return stored ? [stored] : [];
   return [];
 };
-const share = load("src/lib/ai/share.ts", {
+const core = load("src/lib/ai/share-core.ts", {
   "./question-like": load("src/lib/ai/question-like.ts"),
+  "@/lib/ai/search-types": { cleanSearchSummary },
+  "@/lib/social/disk-path": load("src/lib/social/disk-path.ts"),
+});
+const task = { id: "11111111-2222-4333-8444-555555555555", chatId: "secret-chat", messageId: "m", title: "Презентация", status: "done", plan: [{ title: "Собрать факты", status: "done" }], steps: [{ id: "s1", tool: "web_search", detail: "факты", status: "done", at: 1, ms: 2 }], question: null, result: "", error: "", images: [], files: [{ id: "f", name: "deck.html", url: "/api/disk/fileid_fileid_aa" }], sources: [], next: ["ещё"], canResume: true, tokens: 900, rev: 4, createdAt: 1, finishedAt: 5 };
+const copy = load("src/lib/ai/share-copy.server.ts", {
+  "node:crypto": await import("node:crypto"),
+  "@/lib/ai/share-core": core,
+  "@/lib/db": { getSql: async () => sql },
+  "@/lib/ai/tasks/run.server": { readTask: async (user, id) => (user === "owner" && id === task.id ? task : null) },
+  "@/lib/ai/ai-settings.server": { readAiSettings: async () => ({ face: "moon" }), readWornLook: async () => null },
+  "@/lib/ai/assistant-name.server": { readAssistantName: async () => "Вион" },
+  "@/lib/social/personas": { personaShopOf: async () => ({ items: [], activeId: "" }) },
+});
+const share = { ...core, ...load("src/lib/ai/share.ts", {
   "@tanstack/react-start": { createServerFn: builder },
   "@/lib/auth/middleware": { authMiddleware: {} },
-  "@/lib/db": { getSql: async () => sql },
-  "@/lib/ai/search-types": { cleanSearchSummary },
-  "@/lib/social/disk-path": { asDiskPath: () => null, withChatShare: (x) => x },
-});
+  "@/lib/ai/share-core": core,
+  "@/lib/ai/share-copy.server": copy,
+}) };
 test("published dialogue round-trips visual memory, tool and search steps", async () => {
   const steps = [
     { id: "plan", tool: "plan", label: "Продолжаю", status: "done" },
@@ -205,6 +218,20 @@ test("published dialogue round-trips visual memory, tool and search steps", asyn
   assert.deepEqual(read.messages[0].steps, steps);
   assert.equal(read.messages[0].search.query, "test");
   assert.deepEqual(share.asPublicMessage({ ...read.messages[0], role: "user" }).steps, undefined);
+});
+test("a copy keeps the whole work of the agent and opens its files, but not its insides", async () => {
+  const { id } = await share.publishChat({ data: { title: "QA", messages: [{ id: "a", role: "assistant", content: "Готово: [файл](/api/disk/fileid_fileid_aa), чужой /api/disk/other_other_other", createdAt: 1, taskId: task.id }] } });
+  assert.equal(JSON.stringify(stored).includes("secret-chat"), false);
+  const read = await share.readSharedChat({ data: id }), message = read.messages[0];
+  assert.equal(message.taskId, undefined);
+  assert.equal(message.task.steps[0].detail, "факты");
+  assert.equal(message.task.plan[0].status, "done");
+  assert.equal(message.task.tokens, 0);
+  assert.deepEqual(message.task.next, []);
+  assert.equal(message.task.files[0].url, `/api/disk/fileid_fileid_aa?c=${id}`);
+  assert.match(message.content, new RegExp(`fileid_fileid_aa\\?c=${id}\\)`));
+  assert.match(message.content, /other_other_other$/);
+  assert.deepEqual(read.host, { look: null, face: "moon", persona: "", name: "Вион" });
 });
 test("public steps only contain bounded presentation data and do not spin forever", () => {
   const m = share.asPublicMessage({

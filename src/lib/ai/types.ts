@@ -1,5 +1,6 @@
 import type { FreeChatQuota } from "./free-chat-quota";
 import type { ChatReaction } from "./question-like";
+import type { TaskView } from "./tasks/types";
 import type { SearchProvider, SearchSummary } from "./search-types";
 export type ProviderKind = "builtin" | "custom";
 
@@ -95,6 +96,8 @@ export type ChatMessage = {
   steps?: { id: string; tool: string; label: string; detail?: string; status: "running" | "done" | "error" }[];
   /** A long job of the agent: its card loads the live state by this id. */
   taskId?: string;
+  /** Only in a published copy: the record of the job as it was then. */
+  task?: TaskView;
   /** The person asked for a job, not for an ordinary reply. */
   job?: boolean;
 };

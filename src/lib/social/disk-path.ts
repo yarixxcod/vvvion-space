@@ -23,24 +23,27 @@ export function asDiskPath(value: string): string | null {
   }
 }
 
-function mentionedDisk(value: string, path: string): boolean {
-  return asDiskPath(value.split("?")[0] || "") === path;
+/** A file of a conversation: made by the assistant (the Disk) or attached by the person. */
+export function asChatFilePath(value: string): string | null {
+  const disk = asDiskPath(value);
+  if (disk) return disk;
+  const path = value.replace(/^https:\/\/(?:www\.)?vvvion\.space(?=\/)/, "");
+  return /^\/api\/circle-file\/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(path) ? path : null;
+}
+
+/** Both readers may be asked for the same file: the Disk hands an attachment over to the reader of chats. */
+function mentionedDisk(value: unknown, id: string): boolean {
+  return typeof value === "string" && asChatFilePath(value.split("?")[0] || "")?.endsWith(`/${id}`) === true;
 }
 
 /** True when this shared snapshot points at that disk file. */
 export function shareReferencesDisk(messages: unknown, id: string): boolean {
   if (!DISK_ID.test(id) || !Array.isArray(messages)) return false;
-  const path = diskPath(id);
+  const lists = (rows: unknown, key: string) => Array.isArray(rows) && rows.some((row) => row && typeof row === "object" && mentionedDisk((row as Record<string, unknown>)[key], id));
   for (const item of messages) {
     if (!item || typeof item !== "object") continue;
-    const raw = item as { imageUrl?: unknown; files?: unknown };
-    if (typeof raw.imageUrl === "string" && mentionedDisk(raw.imageUrl, path)) return true;
-    if (!Array.isArray(raw.files)) continue;
-    for (const file of raw.files) {
-      if (!file || typeof file !== "object") continue;
-      const url = (file as { url?: unknown }).url;
-      if (typeof url === "string" && mentionedDisk(url, path)) return true;
-    }
+    const raw = item as { imageUrl?: unknown; files?: unknown; task?: { files?: unknown; steps?: unknown } | null };
+    if (mentionedDisk(raw.imageUrl, id) || lists(raw.files, "url") || lists(raw.task?.files, "url") || lists(raw.task?.steps, "image")) return true;
   }
   return false;
 }
@@ -68,7 +71,7 @@ export function chatShareToken(requestUrl: string, referer: string | null): stri
 }
 
 export function withChatShare(url: string, token: string): string {
-  const path = asDiskPath(url);
+  const path = asChatFilePath(url);
   if (!path || !DISK_ID.test(token)) return url;
   return `${path}?c=${token}`;
 }
@@ -78,7 +81,7 @@ export function loadableImageUrl(url?: string): string {
   if (!url) return "";
   const cut = url.indexOf("?");
   const path = cut === -1 ? url : url.slice(0, cut);
-  if (isDiskPath(path)) {
+  if (asChatFilePath(path) === path) {
     if (cut === -1) return path;
     const query = url.slice(cut);
     return /^\?c=[A-Za-z0-9_-]{16,64}$/.test(query) ? `${path}${query}` : "";

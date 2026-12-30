@@ -1,0 +1,16 @@
+.st-page { display: flex; flex-direction: column; min-block-size: 100dvh; background: var(--bg); color: var(--fg); }
+.st-page[data-fixed] { block-size: 100dvh; min-block-size: 0; overflow: hidden; }
+.st-top { position: sticky; inset-block-start: 0; z-index: 30; flex: none; inline-size: 100%; max-inline-size: 72rem; margin-inline: auto; }
+.st-page[data-fixed] > .st-top { position: relative; }
+.st-top .isle--chat { max-inline-size: none; }
+.st-top .isle--chat > * { max-inline-size: 100%; }
+.st-mark { padding: 0; border-radius: 50%; }
+.st-gone { display: grid; flex: 1; place-content: center; justify-items: center; gap: .75rem; padding: 2rem 1.5rem 6rem; text-align: center; }
+.st-gone h1 { font-size: 1.5rem; font-weight: 650; }
+.st-gone p { max-inline-size: 24rem; color: var(--muted); font-size: .9375rem; line-height: 1.5; }
+.st-host { display: flex; align-items: center; gap: .9rem; padding: 1rem; border: 1px solid var(--isle-line); border-radius: 1.6rem; background: var(--isle); }
+.st-host strong { display: block; font-size: 1.0625rem; }
+.st-host span { color: var(--muted); font-size: .875rem; line-height: 1.4; }
+.st-beside { display: flex; flex: 1; min-block-size: 0; }
+.st-beside > :first-child { flex: 1; min-inline-size: 0; }
+@media (max-width: 40rem) { .st-own { display: none; } }

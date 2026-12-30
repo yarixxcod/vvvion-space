@@ -4,7 +4,7 @@ import { getSql } from "@/lib/db";
 import { playbackType } from "@/lib/music/tags";
 import { storedBytesResponse } from "@/lib/http/db-blob";
 import { assertActive } from "@/lib/social/access";
-import { DISK_ID, chatShareToken, diskPath, shareReferencesDisk } from "@/lib/social/disk-path";
+import { DISK_ID, chatShareToken, diskPath } from "@/lib/social/disk-path";
 import { isPremium, PREMIUM_DISK } from "@/lib/social/premium";
 
 export const DISK_BASE = 100 * 1024 * 1024;
@@ -250,21 +250,7 @@ export const readDiskFile = createServerOnlyFn(async (request: Request, id: stri
     allowed = Boolean(open[0]);
   }
   const chat = chatShareToken(request.url, request.headers.get("referer"));
-  if (!allowed && chat) {
-    const shared = await sql<{ user_id: string; messages: unknown }>`
-      select user_id, messages from shared_chats where id = ${chat} limit 1
-    `;
-    const row = shared[0];
-    let messages: unknown = row?.messages;
-    if (typeof messages === "string") {
-      try {
-        messages = JSON.parse(messages) as unknown;
-      } catch {
-        messages = null;
-      }
-    }
-    if (row && row.user_id === ownerId && shareReferencesDisk(messages, id)) allowed = true;
-  }
+  if (!allowed && chat) allowed = await (await import("@/lib/ai/share-copy.server")).copyOpensFile(chat, ownerId, id);
   if (!allowed) {
     const { auth } = await import("@/lib/auth/server");
   const session = await auth.api.getSession({ headers: request.headers });

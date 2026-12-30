@@ -25,7 +25,7 @@ export function parseRrule(raw: string | null | undefined): Rule | null | { erro
       interval = n;
     } else if (key === "BYDAY") {
       const days = value.split(",");
-      if (days.some((day) => !DAY[day])) return { error: "RRULE" };
+      if (days.some((day) => !(day in DAY))) return { error: "RRULE" };
       byday = [...new Set(days.map((day) => DAY[day]!))].sort((a, b) => a - b);
     } else if (key === "UNTIL") {
       const date = parseUntil(value);

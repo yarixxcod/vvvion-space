@@ -56,7 +56,7 @@ async function megaView(userId: string, folder: string | null) {
     sql<{ entry_id: string; token: string }>`select entry_id, token from mega_shares where user_id = ${userId}`,
     sql<{ id: string; n: number }>`select parent_id as id, count(*)::int as n from mega_entries where user_id = ${userId} and status = 'ok' and parent_id is not null group by parent_id`,
   ]);
-  const link = new Map(links.map((row) => [row.entry_id, `${SITE_URL}/s/${row.token}`]));
+  const link = new Map(links.map((row) => [row.entry_id, `${SITE_URL}/d/${row.token}`]));
   const count = new Map(counts.map((row) => [row.id, Number(row.n)]));
   return {
     place: "mega", used: view.used, quota: view.quota, price: view.price, days: view.days, until: view.until, active: view.active, verified: view.verified, ready: view.ready,
@@ -158,7 +158,7 @@ export function storageAct(userId: string, body: Record<string, unknown>) {
       case "mega-rename": await (await desk()).rename(userId, megaId(body.id), text(body.name)); return { ok: true };
       case "mega-move": await (await desk()).move(userId, idsOf(body.ids, UUID), folder ? megaId(folder) : null); return { ok: true };
       case "mega-delete": { const { drop } = await desk(); for (const id of idsOf(body.ids, UUID)) await drop(userId, id); return { ok: true }; }
-      case "mega-share": return { url: `${SITE_URL}/s/${(await (await desk()).share(userId, megaId(body.id))).token}` };
+      case "mega-share": return { url: `${SITE_URL}/d/${(await (await desk()).share(userId, megaId(body.id))).token}` };
       case "mega-unshare": await sql`delete from mega_shares where entry_id = ${megaId(body.id)} and user_id = ${userId}`; return { ok: true };
       // A big file goes in pieces: begin, send the pieces to /storage/upload, finish.
       case "mega-begin": { const id = await (await import("@/lib/social/mega")).beginMegaUpload(userId, text(body.name) || "файл", folder ? megaId(folder) : null, text(body.mime, 120), Number(body.size), megaId(body.id)); return { id, received: await (await import("@/lib/social/mega")).uploadOffset(userId, id) }; }

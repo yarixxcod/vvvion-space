@@ -261,9 +261,14 @@ async function mastersBetween(userId: string, from: Date, to: Date, calendarId?:
       and (${calendarId ?? null}::text is null or calendar_id = ${calendarId ?? null})
       and (rrule is not null or (starts_at < ${to.toISOString()} and ends_at > ${from.toISOString()}))
   `;
-  const out: Master[] = [];
-  for (const row of rows) out.push(masterFrom(row, await remindersOf(row.id)));
-  return out;
+  if (!rows.length) return [];
+  // One question for all of them: a month of repeats used to ask for each one on its own.
+  const all = await sql<{ event_id: string; minutes_before: number; remind_in_quiet: boolean }>`
+    select r.event_id, r.minutes_before, r.remind_in_quiet from calendar_reminders r join calendar_events e on e.id = r.event_id
+    where e.user_id = ${userId}`;
+  const known = new Map<string, Reminder[]>();
+  for (const row of all) known.set(row.event_id, [...(known.get(row.event_id) ?? []), { minutesBefore: row.minutes_before, remindInQuiet: row.remind_in_quiet }]);
+  return rows.map((row) => masterFrom(row, known.get(row.id) ?? []));
 }
 
 export async function listOccurrences(userId: string, from: string, to: string, calendarId?: string) {
@@ -362,8 +367,34 @@ export async function patchEvent(userId: string, id: string, body: Record<string
   }
   if (typeof body.notes === "string") patch.notes = cleanText(body.notes, 4000);
   if (typeof body.location === "string") patch.location = cleanText(body.location, 300);
-  if (typeof body.starts_at === "string") patch.startsAt = new Date(body.starts_at).toISOString();
-  if (typeof body.ends_at === "string") patch.endsAt = new Date(body.ends_at).toISOString();
+  const moment = (value: unknown) => { const at = new Date(String(value)); return Number.isNaN(at.getTime()) ? null : at; };
+  for (const [key, name] of [["starts_at", "startsAt"], ["ends_at", "endsAt"]] as const) {
+    if (typeof body[key] !== "string") continue;
+    const at = moment(body[key]);
+    if (!at) return { error: "Некорректное время" as const };
+    patch[name] = at.toISOString();
+  }
+  if (typeof body.calendar_id === "string" && (await ownedCalendar(userId, body.calendar_id))) patch.calendarId = body.calendar_id;
+  if (typeof body.all_day === "boolean") patch.allDay = body.all_day;
+  if (typeof body.color === "string" && isCalendarColor(body.color)) patch.color = body.color;
+  // One day of a series has no repeats of its own; everything else may change them.
+  if (scope !== "this" && (body.rrule === null || typeof body.rrule === "string")) {
+    const { parseRrule } = await import("./rrule.ts");
+    const rule = parseRrule(body.rrule);
+    if (rule && "error" in rule) return { error: "Повтор не поддерживается" as const };
+    patch.rrule = body.rrule || null;
+  }
+  const occurrence = typeof body.occurrence_at === "string" ? moment(body.occurrence_at) : null;
+  // The whole series moves by as much as the day that was opened moved: the days before it stay in the calendar.
+  if (scope === "all" && master.rrule && occurrence && patch.startsAt) {
+    const start = new Date(new Date(master.startsAt).getTime() + new Date(patch.startsAt).getTime() - occurrence.getTime());
+    const long = patch.endsAt ? new Date(patch.endsAt).getTime() - new Date(patch.startsAt).getTime() : new Date(master.endsAt).getTime() - new Date(master.startsAt).getTime();
+    patch.startsAt = start.toISOString();
+    patch.endsAt = new Date(start.getTime() + long).toISOString();
+  }
+  // Without an end of its own the event keeps its length.
+  if (patch.startsAt && !patch.endsAt) patch.endsAt = new Date(new Date(patch.startsAt).getTime() + new Date(master.endsAt).getTime() - new Date(master.startsAt).getTime()).toISOString();
+  if (patch.endsAt && new Date(patch.endsAt) <= new Date(patch.startsAt ?? (occurrence && scope !== "all" ? occurrence : master.startsAt))) return { error: "Конец должен быть позже начала" as const };
   if (typeof body.tz === "string") {
     if (!validTz(body.tz)) return { error: "Неизвестный часовой пояс" as const };
     patch.tz = body.tz;
@@ -373,10 +404,11 @@ export async function patchEvent(userId: string, id: string, body: Record<string
     if ("error" in reminders) return reminders;
     patch.reminders = reminders;
   }
-  const next = updateMaster(master, scope, patch, typeof body.occurrence_at === "string" ? body.occurrence_at : master.startsAt, newId());
+  const next = updateMaster(master, scope, patch, occurrence ? occurrence.toISOString() : master.startsAt, newId());
   for (const item of next.keep) await saveMaster(item);
   for (const drop of next.drop) await dropEvent(userId, drop);
-  const saved = next.keep[0];
+  // The changed one stands last: a day or a rest taken out of a series is an event of its own.
+  const saved = next.keep.at(-1);
   return saved ? { id: saved.id, title: saved.title, startsAt: saved.startsAt, endsAt: saved.endsAt, tz: saved.tz } : { ok: true as const };
 }
 

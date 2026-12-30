@@ -6,6 +6,8 @@ import type { Chat, ChatFile, ChatMessage, ChatPart } from "@/lib/ai/types";
 import { availableReasoning } from "@/lib/ai/reasoning";
 import { TASK_ID } from "@/lib/ai/tasks/types";
 import { chatReactions, isChatReaction } from "@/lib/ai/question-like";
+import { showChatTitle } from "@/lib/ai/defaults";
+import { MAIN_ORIGIN } from "@/lib/site-hosts";
 import { mobileError } from "./http.server";
 
 const CHAT_ID = /^[A-Za-z0-9-]{8,80}$/;
@@ -125,6 +127,21 @@ export async function aiAct(userId: string, body: Record<string, unknown>) {
     return mobileError(400, "Действие не найдено");
   }
   const id = idOf(body.chatId);
+  // A copy for everyone with the link: the whole conversation, or one answer with its question.
+  if (body.action === "share") {
+    const chat = await readChat(userId, id);
+    if (!chat) return mobileError(404, "Диалог не найден");
+    const at = typeof body.messageId === "string" ? chat.messages.findIndex((item) => item.id === body.messageId) : -1;
+    if (body.messageId && at < 0) return mobileError(404, "Сообщение не найдено");
+    if (chat.messages.at(-1)?.live && Date.now() - chat.updatedAt < QUIET && at < 0) return mobileError(409, "Дождитесь конца ответа");
+    const { asPublicChat } = await import("@/lib/ai/share-core");
+    const { publishCopy } = await import("@/lib/ai/share-copy.server");
+    const picked = at < 0 ? closeLive(chat.messages) : chat.messages.slice(chat.messages[at - 1]?.role === "user" ? at - 1 : at, at + 1);
+    try {
+      const { id: token } = await publishCopy(userId, asPublicChat({ title: showChatTitle(chat.title), messages: picked }));
+      return { url: `${MAIN_ORIGIN}/s/${token}` };
+    } catch (error) { return mobileError(400, error instanceof Error && /^[А-ЯЁ]/.test(error.message) ? error.message : "Ссылка не создалась. Попробуйте ещё раз"); }
+  }
   if (body.action === "delete") {
     await dropCloudChats(userId, id);
     return { ok: true };

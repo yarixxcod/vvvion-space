@@ -13,6 +13,7 @@ import { getSql, withTransaction, type Sql } from "@/lib/db";
 import { lockCirclePair, lockCircleSend } from "./circle-send-policy.server";
 import { isSelfRoom } from "./circle-self.server";
 import { assertActive } from "@/lib/social/access";
+import { chatShareToken } from "@/lib/social/disk-path";
 import { grantAchievement } from "@/lib/social/achievements";
 
 export const CIRCLE_MAX = UPLOAD_MAX_BYTES;
@@ -394,6 +395,15 @@ async function chunkBody(request: Request, id: string, name: string, mime: strin
 
 export async function readCircleFile(request: Request, id: string, known?: string): Promise<Response> {
   if (!isUuid(id)) return json(404, { message: "Файл не найден" });
+  // A published copy of a conversation opens the files that stand in it, without an account.
+  const copy = known ? "" : chatShareToken(request.url, request.headers.get("referer"));
+  if (copy) {
+    const sent = await readMeta(id);
+    if (sent && sent.roomId === "chat" && sent.received === sent.size && await (await import("@/lib/ai/share-copy.server")).copyOpensFile(copy, sent.userId, id)) {
+      const open = await chunkBody(request, id, sent.name, sent.mime, sent.size);
+      if (open) return open;
+    }
+  }
   const userId = await requireUser(request, known);
   if (userId instanceof Response) return userId;
   const sql = await getSql();

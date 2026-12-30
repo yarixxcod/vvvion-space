@@ -135,3 +135,9 @@ test("a reminder tells the time that is really left", () => {
   assert.equal(at(1440), "через 24 ч");
   assert.equal(at(7 * 1440), "через 7 дн");
 });
+
+test("a series may be on Sundays", () => {
+  const rule = parseRrule("FREQ=WEEKLY;BYDAY=SU");
+  assert.deepEqual(rule && "byday" in rule ? rule.byday : null, [0]);
+  assert.ok(parseRrule("FREQ=WEEKLY;BYDAY=XX") && "error" in (parseRrule("FREQ=WEEKLY;BYDAY=XX") as object));
+});

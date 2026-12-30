@@ -549,7 +549,7 @@ export function Disk() {
       })() : null}
       {over?.kind === "share" ? (() => {
         const { item } = over, open = item ? item.link : shelves["disk/"]?.share, token = (url: string) => ({ token: url.slice(url.lastIndexOf("/") + 1) });
-        return <ShareBox name={item?.name ?? tx({ ru: "Весь Диск", en: "Whole Disk", kk: "Бүкіл Диск" })} at={item ? "s" : "d"} peek={async () => (open ? token(open).token : null)} onClose={() => { close(); void load(); }}
+        return <ShareBox name={item?.name ?? tx({ ru: "Весь Диск", en: "Whole Disk", kk: "Бүкіл Диск" })} peek={async () => (open ? token(open).token : null)} onClose={() => { close(); void load(); }}
           create={async () => token((await ask<{ url: string }>(item ? "mega-share" : "disk-share", item ? { id: item.id } : {})).url)} drop={() => ask(item ? "mega-unshare" : "disk-unshare", item ? { id: item.id } : {})}
           note={item ? undefined : tx({ ru: "Откроется всё, что сделал ИИ, в том числе позже. Файлы, которые прислали вы, не видны.", en: "This opens everything the AI made, also later on. Files you sent stay hidden.", kk: "ЖИ жасағанның бәрі, кейінгісі де ашылады. Сіз жіберген файлдар көрінбейді." })} />;
       })() : null}

@@ -1,7 +1,6 @@
-import { Link, createFileRoute, notFound, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, notFound, useNavigate } from "@tanstack/react-router";
 import { Reader } from "@/components/yaronetic/library";
-import { Mark } from "@/components/yaronetic/mark";
-import { Wordmark } from "@/components/yaronetic/wordmark";
+import { SharedGone } from "@/components/yaronetic/shared-top";
 import { readSharedBook } from "@/lib/books/shelf";
 import type { ShelfBook } from "@/lib/books/types";
 
@@ -25,6 +24,7 @@ export const Route = createFileRoute("/b/$token")({
     ],
   }),
   component: BookLinkPage,
+  notFoundComponent: () => <SharedGone text="Этой книги нет. Возможно, её убрали с полки или адрес неполный." />,
 });
 
 function BookLinkPage() {
@@ -32,26 +32,7 @@ function BookLinkPage() {
   const { token } = Route.useParams();
   const navigate = useNavigate();
   if (!data) {
-    return (
-      <div className="relative flex h-dvh flex-col overflow-hidden">
-        <div className="ambient" aria-hidden="true">
-          <div className="orb orb-a" />
-          <div className="orb orb-b" />
-          <div className="grain" />
-        </div>
-        <header className="relative z-10 flex items-center gap-3 border-b border-line px-4 py-3">
-          <Mark size={36} />
-          <Wordmark large />
-          <Link to="/" className="press ml-auto inline-flex h-11 shrink-0 items-center rounded-2xl border border-line bg-elev px-3 text-sm">
-            К чату
-          </Link>
-        </header>
-        <div className="relative z-10 flex flex-1 flex-col items-center justify-center px-6 text-center">
-          <h1 className="font-serif text-3xl">Ссылка не действует</h1>
-          <p className="mt-2 max-w-sm text-sm text-muted">Этой книги нет. Возможно, её убрали с полки или адрес неполный.</p>
-        </div>
-      </div>
-    );
+    return <SharedGone text="Этой книги нет. Возможно, её убрали с полки или адрес неполный." />;
   }
   const book: ShelfBook = {
     id: data.id,

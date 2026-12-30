@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { ArrowUpRight, CalendarPlus, Check, ChevronDown, CircleSlash, FileText, Folder, Play, ShieldQuestion, Square } from "lucide-react";
 import { toast } from "sonner";
 import { ImageModelForm } from "@/components/yaronetic/image-model-form";
@@ -8,6 +8,7 @@ import { useLang, useTx } from "@/lib/lang";
 import type { TaskAnswer, TaskQuestion, TaskView } from "@/lib/ai/tasks/types";
 import "./agent-task.css";
 
+const FilePreview = lazy(() => import("./chat-file-preview"));
 type Tx = ReturnType<typeof useTx>;
 
 const reason = (code: string, tx: Tx) => ({
@@ -94,7 +95,6 @@ function QuestionForm({ question, busy, onAnswer }: { question: TaskQuestion; bu
 export function TaskCard({ id, onDone, onAsk, bare }: { id: string; onDone?: (task: TaskView) => void; onAsk?: (text: string) => void; /** The chat still shows no result of its own. */ bare: boolean }) {
   const tx = useTx();
   const { task, missing, busy, stop, resume, answer } = useAgentTask(id);
-  const [open, setOpen] = useState<boolean | null>(null);
   const deliver = useRef(onDone);
   deliver.current = onDone;
   const finished = task?.status === "done" ? task.rev : -1;
@@ -107,7 +107,18 @@ export function TaskCard({ id, onDone, onAsk, bare }: { id: string; onDone?: (ta
   useEffect(() => { if (finished >= 0) announceTasks(); }, [finished]);
   if (missing) return bare ? <p className="tk-gone">{tx({ ru: "Ход этого задания больше не хранится.", en: "The record of this job is no longer kept.", kk: "Бұл тапсырманың барысы енді сақталмайды." })}</p> : null;
   if (!task) return <div className="tk-card tk-loading" role="status" aria-label={tx({ ru: "Загружаю задание", en: "Loading the job", kk: "Тапсырма жүктелуде" })} />;
+  return <TaskBody task={task} busy={busy} stop={stop} resume={resume} answer={answer} onAsk={onAsk} />;
+}
 
+type Hands = { busy: boolean; stop: () => Promise<string>; resume: () => Promise<string>; answer: (value: TaskAnswer) => Promise<string>; onAsk?: (text: string) => void };
+const NO_HANDS: Hands = { busy: false, stop: async () => "", resume: async () => "", answer: async () => "" };
+/** The record of a finished job in a published copy: everything is seen, nothing can be pressed. */
+export const TaskRecord = ({ task }: { task: TaskView }) => <TaskBody task={task} {...NO_HANDS} record />;
+
+function TaskBody({ task, busy, stop, resume, answer, onAsk, record = false }: Hands & { task: TaskView; record?: boolean }) {
+  const tx = useTx();
+  const [open, setOpen] = useState<boolean | null>(record ? true : null);
+  const [look, setLook] = useState<TaskView["files"][number] | null>(null);
   const live = task.status === "running" || task.status === "queued";
   const rail = railOf(task.steps, tx);
   const top = rail.filter((step) => step.tool !== "think");
@@ -153,9 +164,13 @@ export function TaskCard({ id, onDone, onAsk, bare }: { id: string; onDone?: (ta
       {files.length || folders.length ? (
         <ul className="tk-files">
           {folders.map((file) => <li key={file.id}><span className="tk-file"><Folder aria-hidden="true" /><span>{file.name}</span></span></li>)}
-          {files.map((file) => <li key={file.id}><a className="press tk-file" href={file.url} target="_blank" rel="noopener"><FileText aria-hidden="true" /><span>{file.name}</span></a></li>)}
+          {files.map((file) => <li key={file.id}><a className="press tk-file" href={file.url} target="_blank" rel="noopener" onClick={(event) => {
+            if (!record || event.metaKey || event.ctrlKey || event.shiftKey) return;
+            event.preventDefault(); setLook(file);
+          }}><FileText aria-hidden="true" /><span>{file.name}</span></a></li>)}
         </ul>
       ) : null}
+      {look?.url ? <Suspense fallback={null}><FilePreview file={{ src: look.url, download: `${look.url}${look.url.includes("?") ? "&" : "?"}dl=1` }} label={look.name} onClose={() => setLook(null)} /></Suspense> : null}
       {task.next.length && onAsk ? (
         <div className="tk-next"><p>{tx({ ru: "Что дальше", en: "What next", kk: "Әрі қарай" })}</p>
           {task.next.map((item) => <button key={item} type="button" className="press" onClick={() => onAsk(item)}><span>{item}</span><ArrowUpRight aria-hidden="true" /></button>)}

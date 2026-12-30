@@ -48,3 +48,14 @@ test("the chat link itself is enough when the picture address has no token yet",
   assert.equal(chatShareToken(file, `https://evil.example/s/${token}`), "");
   assert.equal(chatShareToken(file, "https://vvvion.space/"), "");
 });
+
+test("files of a job and attachments of a person are a part of the copy", () => {
+  const sent = "11111111-2222-4333-8444-555555555555";
+  const messages = [{ role: "assistant", task: { files: [{ url: path }], steps: [{ image: "/api/disk/step_image_step_1" }] } }, { role: "user", files: [{ url: `/api/circle-file/${sent}` }] }];
+  assert.equal(shareReferencesDisk(messages, id), true);
+  assert.equal(shareReferencesDisk(messages, "step_image_step_1"), true);
+  assert.equal(shareReferencesDisk(messages, sent), true);
+  assert.equal(shareReferencesDisk(messages, "11111111-2222-4333-8444-555555555556"), false);
+  assert.equal(withChatShare(`/api/circle-file/${sent}`, token), `/api/circle-file/${sent}?c=${token}`);
+  assert.equal(withChatShare(`https://evil.example/api/circle-file/${sent}`, token), `https://evil.example/api/circle-file/${sent}`);
+});

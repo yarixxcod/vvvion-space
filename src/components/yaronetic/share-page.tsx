@@ -1,8 +1,7 @@
 import { Spinner } from "./spinner";
 import { useEffect, useRef, useState } from "react";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { useNavigate } from "@tanstack/react-router";
 import {
-  ArrowUpRight,
   ChevronRight,
   Download,
   FileText,
@@ -16,8 +15,8 @@ import { toast } from "sonner";
 import { DocPreview } from "@/components/yaronetic/doc-preview";
 import { FileVideo } from "@/components/yaronetic/fit-video";
 import { PageLoader, ViewportLoader } from "./page-loader";
-import { Mark } from "@/components/yaronetic/mark";
-import { Wordmark } from "@/components/yaronetic/wordmark";
+import { FileBody } from "@/components/yaronetic/chat-file-preview";
+import { SharedTop } from "@/components/yaronetic/shared-top";
 import {
   downloadShared,
   sizeLabel,
@@ -164,46 +163,11 @@ export function SharePage({ token, data }: { token: string; data: SharePageData 
   }
 
   return (
-    <div className="min-h-dvh bg-bg">
-      <main className="mx-auto w-full max-w-3xl px-4 pt-5 pb-16 sm:px-8">
-        <header className="flex items-center justify-between gap-3">
-          <Link to="/" className="press flex min-w-0 items-center gap-2.5">
-            <Mark size={28} />
-            <Wordmark />
-          </Link>
-          <Link
-            to="/"
-            className="press inline-flex min-h-11 items-center gap-1 rounded-full border border-line px-4 text-xs text-muted"
-          >
-            На сайт
-            <ArrowUpRight className="size-3.5" />
-          </Link>
-        </header>
-        <section className="relative mt-7 overflow-hidden rounded-3xl border border-accent/20 bg-elev p-5 sm:p-7">
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute -top-16 -right-10 size-56 rounded-full bg-accent/10 blur-3xl"
-          />
-          <div className="relative flex items-start gap-4">
-            <div className="grid size-14 shrink-0 place-items-center rounded-2xl border border-accent/20 bg-accent/10 text-accent">
-              {data.file ? <FileText className="size-7" /> : <Folder className="size-7" />}
-            </div>
-            <div className="min-w-0">
-              <p className="text-[10px] font-medium tracking-[0.18em] text-accent uppercase">
-                С вами поделились
-              </p>
-              <h1 className="mt-2 break-words font-serif text-3xl leading-tight sm:text-4xl">
-                {data.title}
-              </h1>
-              <p className="mt-2 text-xs text-muted">
-                {data.file
-                  ? sizeLabel(data.file.bytes)
-                  : `${countLabel(folders.length, ["папка", "папки", "папок"])} · ${countLabel(files.length, ["файл", "файла", "файлов"])}`}{" "}
-                · Общий доступ
-              </p>
-            </div>
-          </div>
-        </section>
+    <div className="st-page">
+      <SharedTop title={data.title} note={data.file
+        ? sizeLabel(data.file.bytes)
+        : [folders.length ? countLabel(folders.length, ["папка", "папки", "папок"]) : "", countLabel(files.length, ["файл", "файла", "файлов"])].filter(Boolean).join(", ")} />
+      <main className="mx-auto w-full max-w-3xl px-4 pt-2 pb-16 sm:px-8">
         {!data.file ? (
           <nav
             aria-label="Путь к папке"
@@ -282,7 +246,7 @@ export function SharePage({ token, data }: { token: string; data: SharePageData 
           ) : null}
           {folders.length > 0 ? (
             <section className="mt-6">
-              <h2 className="mb-3 text-xs font-medium text-faint">ПАПКИ</h2>
+              <h2 className="mb-3 text-xs font-medium text-faint">Папки</h2>
               <ul className="grid grid-cols-2 gap-2.5">
                 {folders.map((entry) => (
                   <li key={entry.id}>
@@ -304,7 +268,7 @@ export function SharePage({ token, data }: { token: string; data: SharePageData 
           ) : null}
           {files.length > 0 ? (
             <section className="mt-6">
-              <h2 className="mb-3 text-xs font-medium text-faint">ФАЙЛЫ</h2>
+              <h2 className="mb-3 text-xs font-medium text-faint">Файлы</h2>
               <ul className="space-y-2">
                 {files.map((entry) => (
                   <li
@@ -485,12 +449,7 @@ function Preview({
           <DocPreview name={entry.name} src={entry.view} className="h-[60dvh]" />
         ) : null}
       </div>
-      {entry.media === "file" ? (
-        <div className="grid place-items-center gap-3 px-5 py-10 text-muted">
-          <FileText className="size-10 text-accent" />
-          <p className="text-xs">Скачайте файл, чтобы открыть его</p>
-        </div>
-      ) : null}
+      {entry.media === "file" ? <FileBody src={entry.view} label={entry.name} published className="h-[70dvh] overflow-auto bg-bg p-4" /> : null}
       <figcaption className="flex flex-wrap items-center gap-3 border-t border-line p-4">
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm">{entry.name}</p>

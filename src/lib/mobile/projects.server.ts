@@ -1,6 +1,6 @@
 import { asCloudChat } from "@/lib/ai/cloud";
 import { showChatTitle } from "@/lib/ai/defaults";
-import { artifactFile, artifactFileName, artifactHeading, documentExcerpt, extractArtifacts, forgeProjectOf, revisePrompt, type Artifact, type ArtifactKind, type ArtifactVersion } from "@/lib/artifacts";
+import { artifactFile, artifactFileName, artifactHeading, documentExcerpt, extractArtifacts, findArtifact, forgeProjectOf, revisePrompt, type Artifact, type ArtifactKind, type ArtifactVersion } from "@/lib/artifacts";
 import { getSql } from "@/lib/db";
 import { MAX_FORGE_FILE } from "@/lib/forge-project";
 import { DISK_ID } from "@/lib/social/disk-path";
@@ -64,6 +64,13 @@ async function entryOf(userId: string, key: string): Promise<Entry> {
   const chatId = /^([\w-]{8,80}):/.exec(key)?.[1];
   const [live, saved] = await Promise.all([chatId && !/^(?:forge|file):/.test(key) ? madeIn(userId, chatId) : [], savedOf(userId, key)]);
   return merge(live.filter((item) => item.key === key), saved)[0] ?? mobileError(404, "Проект не найден");
+}
+
+/** The phone knows a page of a chat by its text only. */
+async function entryIn(userId: string, chatId: string, code: string): Promise<Entry> {
+  if (!/^[\w-]{8,80}$/.test(chatId) || !code.trim() || code.length > 600_000) return mobileError(404, "Проект не найден");
+  const found = findArtifact(await madeIn(userId, chatId), code)?.artifact ?? mobileError(404, "Сначала дождитесь конца ответа");
+  return entryOf(userId, found.key);
 }
 
 function shortOf(item: Entry) {
@@ -167,7 +174,7 @@ export async function projectsAct(userId: string, body: Record<string, unknown>)
         return { ok: true };
       }
       case "share": {
-        const item = await entryOf(userId, word(body.key, KEY_MAX));
+        const item = body.key ? await entryOf(userId, word(body.key, KEY_MAX)) : await entryIn(userId, word(body.chatId, 80), typeof body.code === "string" ? body.code : "");
         if (item.kind === "file") return mobileError(400, "Файлом можно поделиться напрямую");
         const id = item.savedId ?? await keep(userId, item);
         const { randomBytes } = await import("node:crypto");

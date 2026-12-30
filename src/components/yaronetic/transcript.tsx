@@ -26,6 +26,8 @@ import { replaceStickerTokens } from "@/lib/stickers";
 import { chatReactionIds, chatReactions, peelModelReaction, type ChatReaction } from "@/lib/ai/question-like";
 import { usePassingMood, type FaceVariant } from "@/components/yaronetic/model-face";
 import { MyFace } from "@/components/yaronetic/worn-look";
+import { PetFace } from "@/components/yaronetic/look-face";
+import type { SharedHost } from "@/lib/ai/share-core";
 import { ThinkingStatus } from "@/components/yaronetic/live-status";
 import { formatTime } from "@/lib/format-time";
 import { useGestureSurface } from "@/lib/app-back";
@@ -36,7 +38,7 @@ import { useVoiceState, VoiceNoteBar } from "./voice-note";
 import { haptic } from "@/lib/haptic";
 import { FileTile } from "./file-tile";
 import { StepRail } from "./step-rail";
-import { TaskCard } from "./task-card";
+import { TaskCard, TaskRecord } from "./task-card";
 import { isTaskPlaceholder, type TaskView } from "@/lib/ai/tasks/types";
 import { JUMP_DISTANCE, JumpLatest } from "./jump-latest";
 
@@ -85,7 +87,11 @@ export function Transcript({
   onContinue,
   onTaskDone,
   footer,
+  host,
+  intro,
 }: {
+  /** Stands above the first message. */ intro?: ReactNode;
+  /** In a published copy: the assistant of its author, never the one of the reader. */ host?: SharedHost;
   onTaskDone?: (task: TaskView) => void;
   onReact?: (id: string, reaction: ChatReaction) => void;
   messages: ChatMessage[];
@@ -107,7 +113,8 @@ export function Transcript({
 }) {
   const scroller = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
-  const stick = useRef(true);
+  // A copy is read from its beginning.
+  const stick = useRef(!readonly);
   const jumping = useRef(false);
   const seenUser = useRef<string | null>(null);
   const [away, setAway] = useState(false);
@@ -298,6 +305,7 @@ export function Transcript({
     <div className="relative min-h-0 flex-1">
       <div ref={scroller} data-chat-transcript tabIndex={0} className="h-full overflow-y-auto overscroll-y-contain">
         <div ref={content} className="mx-auto flex w-full max-w-xl flex-col gap-6 px-4 py-6 lg:max-w-2xl">
+          {intro}
           <AnimatePresence initial={false}>
             {messages.map((message, index) => {
               const pending = streaming && index === messages.length - 1 && message.role === "assistant";
@@ -348,6 +356,7 @@ export function Transcript({
                     /> : null
                   ) : (
                     <AssistantBubble
+                      host={host}
                       readonly={readonly}
                       diagnostics={diagnostics && !readonly}
                       message={shown}
@@ -538,6 +547,7 @@ function AgentTrace({ steps, pending }: { steps: NonNullable<ChatMessage["steps"
 }
 
 function AssistantBubble({
+  host,
   readonly,
   diagnostics,
   message,
@@ -560,6 +570,7 @@ function AssistantBubble({
   onContinue,
   onReact,
 }: {
+  host?: SharedHost;
   readonly: boolean;
   diagnostics: boolean;
   message: ChatMessage;
@@ -591,6 +602,8 @@ function AssistantBubble({
   const waiting = pending && !message.content.trim() && !message.error && !message.stopped && !message.imageUrl && !stickers.length;
   // A voice reply speaks for itself; its words are one tap away in the player.
   const spoken = !message.error && Boolean(message.files?.some((file) => (file.kind === "audio" || isVoiceAudio(file.name, file.mime)) && (file.url || file.dataUrl)));
+  // The card of a job shows its own files.
+  const handed = (message.files ?? []).filter((file) => !(file.kind === "audio" || isVoiceAudio(file.name, file.mime)) && !message.task?.files.some((made) => made.url && made.url === file.url));
   const showThinking = waiting && !message.web && !message.image && !message.steps?.some((step) => step.tool !== "plan");
   const mood = usePassingMood(
     message.error ? "oops" : waiting && message.image ? "draw" : waiting && message.web ? "seek" : waiting ? "think" : pending ? "talk" : message.content || message.imageUrl ? "happy" : "idle",
@@ -634,7 +647,7 @@ function AssistantBubble({
   return (
     <div className="group/msg flex sm:gap-3" {...swipe}>
       <div className="hidden sm:block">
-        {personaId ? <CatalogArt kind="personas" id={personaId} className="size-11 rounded-full" sizes="44px" /> : <MyFace mood={mood} size={44} variant={face} />}
+        {personaId ? <CatalogArt kind="personas" id={personaId} className="size-11 rounded-full" sizes="44px" /> : host ? <PetFace look={host.look} variant={host.face} mood={mood} size={44} /> : <MyFace mood={mood} size={44} variant={face} />}
       </div>
       <div className="min-w-0 flex-1 pb-3">
         <MessageActionMenu bodyClassName="w-full" disabled={!done || !(message.content || canRegenerate || onDelete)}
@@ -642,7 +655,7 @@ function AssistantBubble({
           body={<div ref={box} className="relative min-w-0">
         <div className="mb-1 flex items-center gap-2 text-xs text-faint">
           <span className="sm:hidden">
-            {personaId ? <CatalogArt kind="personas" id={personaId} className="size-7 rounded-full" sizes="28px" /> : <MyFace mood={mood} size={28} variant={face} />}
+            {personaId ? <CatalogArt kind="personas" id={personaId} className="size-7 rounded-full" sizes="28px" /> : host ? <PetFace look={host.look} variant={host.face} mood={mood} size={28} /> : <MyFace mood={mood} size={28} variant={face} />}
           </span>
           <span>{assistantName.trim() || message.providerName || "vvvion.space"}</span>
           {label ? <span className="max-w-[14rem] truncate">{label}</span> : null}
@@ -664,6 +677,7 @@ function AssistantBubble({
         {usageOpen && tokens ? <p className="mb-1 text-xs text-faint tabular-nums">{tokens}</p> : null}
         {pending && message.voicing && !message.content.trim() ? <VoicingStatus /> : showThinking ? <ThinkingStatus /> : null}
         {message.taskId && !readonly ? <TaskCard key={message.taskId} id={message.taskId} bare={isTaskPlaceholder(message.content)} onDone={onTaskDone} onAsk={askable ? onAsk : undefined} /> : null}
+        {readonly && message.task ? <TaskRecord task={message.task} /> : null}
         {!showThinking && message.steps?.length ? <AgentTrace steps={message.steps} pending={pending} /> : null}
         {message.reasoning ? <Thought text={message.reasoning} /> : null}
         {continuing ? (
@@ -682,7 +696,9 @@ function AssistantBubble({
         {!pending && message.files?.filter(file => (file.kind === "audio" || isVoiceAudio(file.name, file.mime)) && (file.url || file.dataUrl)).map(file =>
           <div key={file.id} className="my-2"><VoicePlayer src={(file.url || file.dataUrl)!} name={file.name} bytes={file.size} synthetic text={copyableContent} /></div>
         )}
-        {message.content && !spoken && !(message.taskId && isTaskPlaceholder(message.content)) ? (
+        {readonly && handed.length ? <div className="ft-wrap my-2">{handed.map((file) =>
+          <FileTile key={file.id} name={file.name} mime={file.mime} size={file.size} view={file.url || file.dataUrl || (file.text ? { text: file.text } : null)} />)}</div> : null}
+        {message.content && !spoken && !((message.taskId || message.task) && isTaskPlaceholder(message.content)) ? (
           <div className={wasStreaming.current ? "vv-stream-answer" : undefined}>
             <Markdown allowCards sources={message.sources} text={message.content} live={pending} askable={askable} askNote={askNote} onAsk={onAsk} />
             {!pending?<LinkPreviews text={copyableContent}/>:null}
