@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { ChevronLeft } from "lucide-react";
 import "./arena.css";
 import { toast } from "sonner";
+import { useTx } from "@/lib/lang";
 import { claimMergePayout, getMergePurse, type MergePurse } from "@/lib/social/merge";
 
 type Chain = "bake" | "garden" | "craft";
@@ -17,38 +18,37 @@ const MAX_E = 24;
 const REGEN = 3 * 60 * 1000;
 const MAX_LV = 5;
 
-const CHAINS: Record<
-  Chain,
-  { name: string; items: { name: string; code: string; emoji: string }[] }
-> = {
+type Words = { ru: string; en: string; kk: string };
+const say = (ru: string, en: string, kk: string): Words => ({ ru, en, kk });
+const CHAINS: Record<Chain, { name: Words; items: { name: Words; code: string; emoji: string }[] }> = {
   bake: {
-    name: "Пекарня",
+    name: say("Пекарня", "Bakery", "Наубайхана"),
     items: [
-      { name: "Колос", code: "1f33e", emoji: "🌾" },
-      { name: "Хлеб", code: "1f35e", emoji: "🍞" },
-      { name: "Круассан", code: "1f950", emoji: "🥐" },
-      { name: "Пончик", code: "1f369", emoji: "🍩" },
-      { name: "Торт", code: "1f370", emoji: "🍰" },
+      { name: say("Колос", "Wheat", "Масақ"), code: "1f33e", emoji: "🌾" },
+      { name: say("Хлеб", "Bread", "Нан"), code: "1f35e", emoji: "🍞" },
+      { name: say("Круассан", "Croissant", "Круассан"), code: "1f950", emoji: "🥐" },
+      { name: say("Пончик", "Doughnut", "Тәтті тоқаш"), code: "1f369", emoji: "🍩" },
+      { name: say("Торт", "Cake", "Торт"), code: "1f370", emoji: "🍰" },
     ],
   },
   garden: {
-    name: "Сад",
+    name: say("Сад", "Garden", "Бақ"),
     items: [
-      { name: "Росток", code: "1f331", emoji: "🌱" },
-      { name: "Цветок", code: "1f33c", emoji: "🌼" },
-      { name: "Тюльпан", code: "1f337", emoji: "🌷" },
-      { name: "Букет", code: "1f490", emoji: "💐" },
-      { name: "Роза", code: "1f339", emoji: "🌹" },
+      { name: say("Росток", "Sprout", "Өскін"), code: "1f331", emoji: "🌱" },
+      { name: say("Цветок", "Flower", "Гүл"), code: "1f33c", emoji: "🌼" },
+      { name: say("Тюльпан", "Tulip", "Қызғалдақ"), code: "1f337", emoji: "🌷" },
+      { name: say("Букет", "Bouquet", "Гүл шоғы"), code: "1f490", emoji: "💐" },
+      { name: say("Роза", "Rose", "Раушан"), code: "1f339", emoji: "🌹" },
     ],
   },
   craft: {
-    name: "Мастерская",
+    name: say("Мастерская", "Workshop", "Шеберхана"),
     items: [
-      { name: "Камень", code: "1faa8", emoji: "🪨" },
-      { name: "Кирпич", code: "1f9f1", emoji: "🧱" },
-      { name: "Амфора", code: "1f3fa", emoji: "🏺" },
-      { name: "Молот", code: "1f528", emoji: "🔨" },
-      { name: "Кубок", code: "1f3c6", emoji: "🏆" },
+      { name: say("Камень", "Stone", "Тас"), code: "1faa8", emoji: "🪨" },
+      { name: say("Кирпич", "Brick", "Кірпіш"), code: "1f9f1", emoji: "🧱" },
+      { name: say("Амфора", "Amphora", "Амфора"), code: "1f3fa", emoji: "🏺" },
+      { name: say("Молот", "Hammer", "Балға"), code: "1f528", emoji: "🔨" },
+      { name: say("Кубок", "Cup", "Кубок"), code: "1f3c6", emoji: "🏆" },
     ],
   },
 };
@@ -209,6 +209,7 @@ function pickChain(orders: Order[]): Chain {
 }
 
 export function StallGame({ onBack }: { onBack: () => void }) {
+  const tx = useTx();
   const [save, setSave] = useState<Save>(fresh);
   const [ready, setReady] = useState(false);
   const [purse, setPurse] = useState<MergePurse | null>(null);
@@ -250,13 +251,13 @@ export function StallGame({ onBack }: { onBack: () => void }) {
     const now = withEnergy(save);
     if (now.energy < 1) {
       const wait = Math.max(1, Math.ceil((REGEN - (Date.now() - now.energyAt)) / 60_000));
-      toast(`Мешок пуст. Новая вещь через ${wait} мин.`);
+      toast(tx({ ru: `Мешок пуст. Новая вещь через ${wait} мин.`, en: `The bag is empty. A new thing in ${wait} min.`, kk: `Қап бос. Жаңа зат ${wait} минуттан кейін.` }));
       commit(now);
       return;
     }
     const hole = now.cells.findIndex((cell) => cell === null);
     if (hole < 0) {
-      toast("На столе нет места");
+      toast(tx({ ru: "На столе нет места", en: "No room on the table", kk: "Үстелде орын жоқ" }));
       return;
     }
     const k = pickChain(now.orders);
@@ -358,14 +359,14 @@ export function StallGame({ onBack }: { onBack: () => void }) {
           ),
           next: current.next + 1,
         }));
-        toast("Заказ готов. Лимит наград исчерпан — играем без начисления.");
+        toast(tx({ ru: "Заказ готов. Награды на сегодня закончились, но играть можно дальше.", en: "The order is done. Today's prizes are over, but you can keep playing.", kk: "Тапсырыс дайын. Бүгінгі сыйақы бітті, бірақ ойнай беруге болады." }));
         return;
       }
       const next = await claimMergePayout({ data: { amount: order.pay, ticket: order.ticket } });
       setPurse(next);
       if (!next.credited && next.receipt !== "duplicate") {
         restore(taken);
-        toast("Этот заказ уже сдан");
+        toast(tx({ ru: "Этот заказ уже сдан", en: "This order is already done", kk: "Бұл тапсырыс берілген" }));
         return;
       }
       setSave((current) => ({
@@ -375,10 +376,10 @@ export function StallGame({ onBack }: { onBack: () => void }) {
         ),
         next: current.next + 1,
       }));
-      toast(next.receipt === "duplicate" ? "Заказ уже учтён" : `+${order.pay} вублей`);
+      toast(next.receipt === "duplicate" ? tx({ ru: "Заказ уже учтён", en: "Already counted", kk: "Тапсырыс есептелген" }) : tx({ ru: `+${order.pay} вублей`, en: `+${order.pay} Vubli`, kk: `+${order.pay} вубль` }));
     } catch (err) {
       restore(taken);
-      toast.error(err instanceof Error ? err.message : "Выплата не прошла");
+      toast.error(err instanceof Error ? err.message : tx({ ru: "Выплата не прошла", en: "The payout did not go through", kk: "Төлем өтпеді" }));
       void getMergePurse()
         .then(setPurse)
         .catch(() => undefined);
@@ -400,18 +401,17 @@ export function StallGame({ onBack }: { onBack: () => void }) {
         <button
           type="button"
           className="press inline-flex size-10 items-center justify-center rounded-2xl text-muted"
-          aria-label="К списку игр"
+          aria-label={tx({ ru: "К списку игр", en: "Back to games", kk: "Ойындар тізіміне" })}
           onClick={onBack}
         >
           <ChevronLeft className="size-4" />
         </button>
         <div className="min-w-0 flex-1">
-          <h2 className="font-serif text-2xl tracking-tight">Прилавок</h2>
+          <h2 className="font-serif text-2xl tracking-tight">{tx({ ru: "Прилавок", en: "Stall", kk: "Сөре" })}</h2>
           <p className="text-xs text-faint">
-            Энергия {save.energy}/{MAX_E}
-            {waitMin ? ` · ещё через ${waitMin} мин` : ""}
-            {purse ? ` · сегодня ${purse.today} из ${purse.cap}` : ""}
-            {purse ? ` · на карте ${purse.balance}` : ""}
+            {tx({ ru: "Энергия", en: "Energy", kk: "Қуат" })} {save.energy}/{MAX_E}
+            {waitMin ? ` · ${tx({ ru: `ещё через ${waitMin} мин`, en: `more in ${waitMin} min`, kk: `${waitMin} минуттан кейін` })}` : ""}
+            {purse ? ` · ${tx({ ru: `сегодня ${purse.today} из ${purse.cap}`, en: `today ${purse.today} of ${purse.cap}`, kk: `бүгін ${purse.today} / ${purse.cap}` })}` : ""}
           </p>
           <div className="mt-1 h-1 overflow-hidden rounded-full bg-subtle">
             <div
@@ -433,22 +433,22 @@ export function StallGame({ onBack }: { onBack: () => void }) {
               className="w-48 shrink-0 rounded-2xl border border-line bg-elev p-2 lg:w-full"
             >
               <div className="flex items-center gap-2">
-                <Piece src={stickerUrl(customer(order.id))} emoji="🙂" label="Покупатель" />
-                <Piece src={apple(item.code)} emoji={item.emoji} label={item.name} />
+                <Piece src={stickerUrl(customer(order.id))} emoji="🙂" label={tx({ ru: "Покупатель", en: "Customer", kk: "Сатып алушы" })} />
+                <Piece src={apple(item.code)} emoji={item.emoji} label={tx(item.name)} />
                 <div className="min-w-0">
-                  <p className="truncate text-sm">{item.name}</p>
+                  <p className="truncate text-sm">{tx(item.name)}</p>
                   <p className="text-xs text-faint">
-                    {readyCount}/{order.n} · {order.pay} вублей
+                    {readyCount}/{order.n} · {tx({ ru: `${order.pay} вублей`, en: `${order.pay} Vubli`, kk: `${order.pay} вубль` })}
                   </p>
                 </div>
               </div>
               <button
                 type="button"
                 disabled={!ok}
-                className="press mt-2 h-9 w-full rounded-xl bg-accent text-sm font-medium text-accent-fg disabled:opacity-40"
+                className="press mt-2 h-11 w-full rounded-xl bg-accent text-sm font-medium text-accent-fg disabled:opacity-40"
                 onClick={() => void deliver(order)}
               >
-                Сдать
+                {tx({ ru: "Сдать", en: "Hand over", kk: "Беру" })}
               </button>
             </div>
           );
@@ -465,10 +465,10 @@ export function StallGame({ onBack }: { onBack: () => void }) {
                 data-cell={index}
                 aria-label={
                   cell && "gen" in cell
-                    ? "Мешок, взять вещь"
+                    ? tx({ ru: "Мешок, взять вещь", en: "Bag, take a thing", kk: "Қап, зат алу" })
                     : item
-                      ? `${item.name}, уровень ${isItem(cell) ? cell.lv : 1}`
-                      : "Пустая клетка"
+                      ? `${tx(item.name)}, ${tx({ ru: "уровень", en: "level", kk: "деңгей" })} ${isItem(cell) ? cell.lv : 1}`
+                      : tx({ ru: "Пустая клетка", en: "Empty cell", kk: "Бос ұяшық" })
                 }
                 className={`relative grid aspect-square place-items-center rounded-2xl border bg-bg ${over === index || picked === index ? "border-accent" : "border-line"} ${burst === index ? "merge-pop" : ""}`}
                 style={{ background: isItem(cell) ? WASH[cell.k] : undefined }}
@@ -480,6 +480,8 @@ export function StallGame({ onBack }: { onBack: () => void }) {
                   tap(index, cell);
                 }}
                 onPointerDown={(event) => {
+                  // A drag that ended without a click must not eat the next one.
+                  skipClick.current = false;
                   if (!isItem(cell)) return;
                   point.current = { x: event.clientX, y: event.clientY, moved: false };
                   drag.current = index;
@@ -516,11 +518,11 @@ export function StallGame({ onBack }: { onBack: () => void }) {
                 }}
               >
                 {cell && "gen" in cell ? (
-                  <Piece src={icon("1f392")} emoji="🎒" label="Мешок" />
+                  <Piece src={icon("1f392")} emoji="🎒" label="" />
                 ) : null}
                 {item && isItem(cell) ? (
                   <>
-                    <Piece src={apple(item.code)} emoji={item.emoji} label={item.name} />
+                    <Piece src={apple(item.code)} emoji={item.emoji} label="" />
                     <span className="absolute right-1 bottom-0.5 text-xs tabular-nums text-faint">
                       {cell.lv}
                     </span>
@@ -532,27 +534,25 @@ export function StallGame({ onBack }: { onBack: () => void }) {
         </div>
         {held ? (
           <div className="mx-auto mt-3 max-w-md rounded-2xl border border-line bg-elev p-2.5" role="status">
-            <p className="text-xs text-muted">{CHAINS[held.k].name}: две одинаковые дают следующую</p>
+            <p className="text-xs text-muted">{tx(CHAINS[held.k].name)}: {tx({ ru: "две одинаковые дают следующую", en: "two of the same make the next one", kk: "екі бірдей зат келесісін береді" })}</p>
             <ol className="mt-1.5 flex items-center justify-between gap-1">
               {CHAINS[held.k].items.map((step, i) => (
                 <li key={step.code} className={`flex min-w-0 flex-1 flex-col items-center gap-1 rounded-xl py-1 text-center text-[11px] leading-tight ${i + 1 === held.lv ? "bg-subtle font-semibold" : "text-muted"}`}>
                   <Piece src={apple(step.code)} emoji={step.emoji} label="" />
-                  <span className="max-w-full truncate px-0.5">{step.name}</span>
+                  <span className="max-w-full truncate px-0.5">{tx(step.name)}</span>
                 </li>
               ))}
             </ol>
           </div>
         ) : null}
         <p className="mx-auto mt-3 max-w-md text-xs leading-relaxed text-faint">
-          Нажмите мешок, чтобы достать вещь. Нажмите две одинаковые по очереди или перетащите одну
-          на другую — получится следующая. Сдайте заказ покупателю. В сутки прилавок платит не
-          больше 60 вублей.
+          {tx({ ru: "Нажмите мешок, чтобы достать вещь. Нажмите две одинаковые по очереди или перетащите одну на другую, и получится следующая. Сдайте заказ покупателю. В сутки прилавок платит не больше 60 вублей.", en: "Tap the bag to take a thing. Tap two of the same or drag one onto the other to make the next one. Hand the order to the customer. The stall pays up to 60 Vubli a day.", kk: "Зат алу үшін қапты басыңыз. Екі бірдейін кезекпен басыңыз не бірін екіншісіне сүйреңіз, келесісі шығады. Тапсырысты беріңіз. Сөре тәулігіне 60 вубльге дейін төлейді." })}
         </p>
         <button
           type="button"
           className="press mx-auto mt-3 block h-10 rounded-xl px-3 text-xs text-muted"
           onClick={() => {
-            if (!window.confirm("Собрать стол заново? Вубли, которые уже пришли, останутся."))
+            if (!window.confirm(tx({ ru: "Собрать стол заново? Вубли, которые уже пришли, останутся.", en: "Lay the table anew? The Vubli you already have stay.", kk: "Үстелді қайта жинау керек пе? Алынған вубль қалады." })))
               return;
             // Only the table is laid anew: the bag and the orders stay, or this button would fill the bag for free.
             const now = withEnergy(save);
@@ -561,7 +561,7 @@ export function StallGame({ onBack }: { onBack: () => void }) {
             localStorage.setItem(KEY, JSON.stringify(next));
           }}
         >
-          Собрать стол заново
+          {tx({ ru: "Собрать стол заново", en: "Lay the table anew", kk: "Үстелді қайта жинау" })}
         </button>
       </div>
       </div>

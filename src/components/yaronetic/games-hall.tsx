@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Flower2, Grid3X3, Layers3, Orbit, Volume2, VolumeX } from "lucide-react";
+import { Volume2, VolumeX } from "lucide-react";
 import { ArenaGame } from "@/components/yaronetic/arena-game";
 import { ArenaHall } from "@/components/yaronetic/arena-hall";
 import { GAME_TEXT } from "@/components/yaronetic/arena-text";
+import { CareerGame } from "@/components/yaronetic/career-game";
 import { StallGame } from "@/components/yaronetic/merge-game";
 import { LightsGame, MemoryGame } from "@/components/yaronetic/puzzle-games";
 import { SpaceQuizGame } from "@/components/yaronetic/space-quiz";
+import { careerFace, STAGES } from "@/lib/career/career";
 import { useCircleNest } from "@/lib/circle-history";
 import { getArena, type ArenaView } from "@/lib/games/arena.fn";
 import { STALL } from "@/lib/games/payout";
@@ -14,15 +16,11 @@ import { isRunGame, type RunGame } from "@/lib/games/run";
 import { useTx } from "@/lib/lang";
 
 const SOUND_KEY = "vvvion.arcade.sound";
+const PART_KEY = "vvvion.arcade.part";
 type Extra = "stall" | "memory" | "lights" | "trivia";
 type CatalogId = RunGame | Extra;
 const CATALOG: CatalogId[] = ["stall", "snake", "tiles", "mine", "garden", "blocks", "slide", "memory", "lights", "trivia"];
-const COVERS = {
-  garden: { icon: Flower2, wash: "radial-gradient(circle at 58% 28%, #487f6a, #173645 67%, #122a35)", ink: "#b9f1c2" },
-  blocks: { icon: Layers3, wash: "radial-gradient(circle at 60% 30%, #7454ab, #352656 64%, #231c44)", ink: "#e0cbff" },
-  trivia: { icon: Orbit, wash: "radial-gradient(circle at 61% 30%, #426fa0, #192e59 67%, #182349)", ink: "#c5e8ff" },
-  slide: { icon: Grid3X3, wash: "radial-gradient(circle at 60% 30%, #a27339, #694838 60%, #452d36)", ink: "#ffe2ab" },
-} as const;
+
 const EXTRA: Record<Extra, { ru: string; en: string; kk: string }> = {
   stall: { ru: "Прилавок", en: "Stall", kk: "Сөре" },
   memory: { ru: "Созвездия", en: "Constellations", kk: "Шоқжұлдыздар" },
@@ -64,7 +62,10 @@ function useChime() {
 
 export function Games() {
   const tx = useTx();
-  const [open, setOpen] = useState<CatalogId | "daily" | null>(null);
+  const [open, setOpen] = useState<CatalogId | "daily" | "career" | null>(null);
+  const [part, setPart] = useState<"big" | "mini">("big");
+  useEffect(() => { try { if (localStorage.getItem(PART_KEY) === "mini") setPart("mini"); } catch { /* private mode */ } }, []);
+  const show = (next: "big" | "mini") => { setPart(next); try { localStorage.setItem(PART_KEY, next); } catch { /* private mode */ } };
   const [view, setView] = useState<ArenaView | null>(null);
   const [failed, setFailed] = useState(false);
   const { sound, toggle, chime } = useChime();
@@ -86,6 +87,7 @@ export function Games() {
     return () => { window.dispatchEvent(new CustomEvent("vv-circle-nested", { detail: false })); };
   }, [open]);
 
+  if (open === "career") return <CareerGame onBack={back} chime={chime} sound={sound} onSound={toggle} />;
   if (open === "stall") return <StallGame onBack={back} />;
   if (open === "memory") return <MemoryGame onBack={back} />;
   if (open === "lights") return <LightsGame onBack={back} />;
@@ -99,7 +101,7 @@ export function Games() {
     return tx({ ru: `Сегодня ${view?.perGame[id] ?? 0} из ${cap} вуб`, en: `${view?.perGame[id] ?? 0} of ${cap} Vubli today`, kk: `Бүгін ${view?.perGame[id] ?? 0} / ${cap} вуб` });
   };
   // Everything the games gave in the last day, not only the rounds: a streak and quests are paid apart.
-  const parts = view ? ([["streak", tx({ ru: "серия", en: "streak", kk: "серия" })], ["quest", tx({ ru: "задания", en: "quests", kk: "тапсырма" })], ["league", tx({ ru: "лига", en: "league", kk: "лига" })]] as const).filter(([id]) => view.perGame[id]) : [];
+  const parts = view ? ([["career", tx({ ru: "карьера", en: "career", kk: "мансап" })], ["streak", tx({ ru: "серия", en: "streak", kk: "серия" })], ["quest", tx({ ru: "задания", en: "quests", kk: "тапсырма" })], ["league", tx({ ru: "лига", en: "league", kk: "лига" })]] as const).filter(([id]) => view.perGame[id]) : [];
   const total = view ? Object.values(view.perGame).reduce<number>((sum, value) => sum + (value ?? 0), 0) : 0;
   const got = view && total ? tx({ ru: "За 24 часа получено", en: "Received in 24 hours", kk: "24 сағатта алынды" }) + ` ${total}` + (parts.length ? ` (${parts.map(([id, name]) => `${name} ${view.perGame[id]}`).join(", ")})` : "") : "";
   return (
@@ -114,21 +116,28 @@ export function Games() {
             {sound ? <Volume2 aria-hidden className="size-5 text-accent" /> : <VolumeX aria-hidden className="size-5 text-muted" />}
           </button>
         </div>
+        <div className="mt-4 grid grid-cols-2 rounded-2xl bg-subtle p-1 text-sm sm:max-w-sm">{(["big", "mini"] as const).map((id) => <button key={id} type="button" data-games-part={id} aria-pressed={part === id} onClick={() => show(id)} className={`press min-h-11 rounded-xl ${part === id ? "bg-elev font-semibold shadow-sm" : "text-muted"}`}>{id === "big" ? tx({ ru: "Игры", en: "Games", kk: "Ойындар" }) : tx({ ru: "Мини-игры", en: "Mini games", kk: "Шағын ойындар" })}</button>)}</div>
+        {part === "big" ? <><button type="button" data-game-id="career" className="press cr-door" onClick={() => setOpen("career")}>
+          <img src={careerFace(15)} alt="" /><img src={careerFace(1)} alt="" />
+          <div><h3>{tx({ ru: "Карьера во Fusion Catering", en: "A Career at Fusion Catering", kk: "Fusion Catering мансабы" })}</h3>
+            <p>{tx({ ru: "Вова приехал в Петербург с одним пиджаком. Доведите его от студента до владельца компании: 15 должностей, магазин, выбор в сюжете и вубли за каждое повышение.", en: "Vova came to Petersburg with one jacket. Take him from a student to the owner of the company: 15 jobs, a shop, choices in the story and Vubli for every promotion.", kk: "Вова Петерборға жалғыз пиджакпен келді. Оны студенттен компания иесіне жеткізіңіз: 15 қызмет, дүкен, оқиғадағы таңдау және әр жоғарылау үшін вубль." })}</p>
+            <em>{tx({ ru: "Играть", en: "Play", kk: "Ойнау" })}</em></div>
+        </button>
+        <h3 className="mt-6 font-serif text-xl tracking-tight">{tx({ ru: "Путь Вовы", en: "Vova's road", kk: "Вованың жолы" })}</h3>
+        <ol className="cr-road">{STAGES.map((one, at) => { const known = at < 3 || at === STAGES.length - 1; return <li key={one.name.ru} data-closed={!known || undefined}><span className="cr-face"><img src={careerFace(at + 1)} alt="" loading="lazy" /></span>{known ? tx(one.name) : "???"}</li>; })}</ol>
+        </> : <>
         {view ? <ArenaHall view={view} onView={setView} onPlay={() => setOpen("daily")} /> : failed
           ? <p className="mt-4 rounded-2xl border border-line bg-elev p-4 text-sm text-muted">{tx({ ru: "Забег дня сейчас не открылся. Остальные игры работают.", en: "The run of the day did not open. The other games work.", kk: "Күн жарысы ашылмады. Басқа ойындар істейді." })}</p>
           : <div className="mt-4 h-52 animate-pulse rounded-[1.75rem] bg-subtle motion-reduce:animate-none" aria-hidden />}
         <div className="mt-6 flex items-baseline justify-between gap-3">
-          <h3 className="font-serif text-xl tracking-tight">{tx({ ru: "Все игры", en: "All games", kk: "Барлық ойын" })}</h3>
+          <h3 className="font-serif text-xl tracking-tight">{tx({ ru: "Все мини-игры", en: "All mini games", kk: "Барлық шағын ойын" })}</h3>
           {view ? <p className="text-end text-xs leading-relaxed text-muted tabular-nums">{got ? <span className="block">{got}</span> : null}{tx({ ru: `За игры: ${view.earned} из ${view.cap} вуб`, en: `For games: ${view.earned} of ${view.cap} Vubli`, kk: `Ойын үшін: ${view.earned} / ${view.cap} вуб` })}</p> : null}
         </div>
         <div className="mt-3 grid grid-cols-2 gap-3 min-[650px]:grid-cols-3 min-[1120px]:grid-cols-5">
           {CATALOG.map((id, i) => {
-            const cover = id in COVERS ? COVERS[id as keyof typeof COVERS] : null;
-            const Icon = cover?.icon;
             return <button key={id} type="button" data-game-id={id} onClick={() => setOpen(id)} className="game-tile press group flex min-w-0 flex-col overflow-hidden rounded-3xl border border-line bg-elev text-start">
-              <span className="relative grid aspect-[5/4] w-full place-items-center overflow-hidden bg-[#21172f]" style={cover ? { background: cover.wash, color: cover.ink } : undefined}>
-                {Icon ? <span className="grid size-[55%] place-items-center rounded-[36%] border border-white/35 bg-white/10 shadow-xl motion-safe:transition-transform motion-safe:group-hover:scale-105"><Icon className="size-[55%]" aria-hidden strokeWidth={1.35} /></span>
-                  : <img src={`/games/${id}-v2.webp`} alt="" width="512" height="512" loading={i < 2 ? "eager" : "lazy"} decoding="async" className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105 motion-reduce:transform-none" />}
+              <span className="relative block aspect-[5/4] w-full overflow-hidden bg-[#21172f]">
+                <img src={`/games/${id}-v2.webp`} alt="" width="512" height="512" loading={i < 2 ? "eager" : "lazy"} decoding="async" className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105 motion-reduce:transform-none" />
               </span>
               <span className="px-3 py-3"><span className="block text-sm font-semibold leading-snug">{tx(isRunGame(id) ? GAME_TEXT[id].name : EXTRA[id])}</span><span className="mt-1 block text-xs text-muted tabular-nums">{note(id)}</span></span>
             </button>;
@@ -138,7 +147,7 @@ export function Games() {
           ru: `Сервер повторяет каждый раунд по ходам и сам считает награду. За игры можно получить до ${DAY_CAP} вублей за 24 часа, отдельно — серия, задания, лига и прилавок. После лимита играть можно дальше.`,
           en: `The server repeats every round move by move and counts the prize itself. Games pay up to ${DAY_CAP} Vubli in 24 hours; the streak, quests, league and stall are separate. You can keep playing after the cap.`,
           kk: `Сервер әр кезеңді жүріс бойынша қайталап, сыйақыны өзі есептейді. Ойындар 24 сағатта ${DAY_CAP} вубльге дейін береді; серия, тапсырма, лига және сөре бөлек. Шектен кейін де ойнай беруге болады.`,
-        })}</p>
+        })}</p></>}
       </div>
     </div>
   );

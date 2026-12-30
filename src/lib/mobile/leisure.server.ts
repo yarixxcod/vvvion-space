@@ -35,6 +35,7 @@ export function leisureFor(userId: string, query: URLSearchParams) {
         const sql = await getSql();
         return { ...(await readArena(sql, userId)), stall: await readPurse(sql, userId, "stall", STALL.cap) };
       }
+      case "career-top": return { leaders: await (await import("@/lib/career/career.server")).careerLeaders(await (await import("@/lib/db")).getSql(), userId) };
       default: return mobileError(400, "Раздел не найден");
     }
   });
@@ -62,6 +63,11 @@ export function leisureAct(userId: string, body: Record<string, unknown>) {
       case "podcast-drop": return (await import("@/lib/podcasts/podcasts.server")).unsubscribe(userId, word(body.id, 64));
       case "digest": return (await import("@/lib/podcasts/podcasts.server")).episodeDigest(userId, word(body.id, 64), body.lang === "en" || body.lang === "kk" ? body.lang : "ru");
       case "run-open": case "run-close": case "league": case "stall": return games(userId, body);
+      case "career-open": case "career": {
+        const [{ withTransaction }, { careerAsk, playCareer }] = await Promise.all([import("@/lib/db"), import("@/lib/career/career.server")]);
+        const ask = body.action === "career" ? careerAsk(body) : null;
+        return withTransaction((sql) => playCareer(sql, userId, ask));
+      }
       default: return mobileError(400, "Действие не найдено");
     }
   });

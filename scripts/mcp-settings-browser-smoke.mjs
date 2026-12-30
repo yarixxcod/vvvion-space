@@ -147,6 +147,7 @@ try {
   await app.goto(base + "/c/play?lang=en");
   await app.getByRole("tab", { name: /Games/ }).click();
   const hall = app.locator("[data-games-catalog]");
+  await hall.locator('[data-games-part="mini"]').click();
   await hall.getByRole("region", { name: "Run of the day" }).getByRole("button", { name: "Play" }).click();
   const game = app.locator('[data-arena-game="tiles"]');
   await game.getByRole("button", { name: "Start", exact: true }).click();

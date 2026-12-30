@@ -56,7 +56,7 @@ export const SEARCH_PLACES: readonly SearchPlace[] = [
   place("read", "book", "/?place=play&view=read", { ru: "Читальня", en: "Reading room", kk: "Оқу залы" }, "книги читать epub fb2"),
   place("watch", "film", "/?place=play&view=watch", { ru: "Смотрельня", en: "Watching room", kk: "Көрермен залы" }, "фильмы видео кино"),
   place("listen", "music", "/?place=play&view=listen", { ru: "Слушальня", en: "Listening room", kk: "Тыңдау залы" }, "музыка радио песни плейлисты плеер"),
-  place("games", "game", "/?place=play&view=play", { ru: "Игры", en: "Games", kk: "Ойындар" }, "змейка сапер 2048 звездный сад блоки пятнашки турнир"),
+  place("games", "game", "/?place=play&view=play", { ru: "Игры", en: "Games", kk: "Ойындар" }, "мини-игры карьера fusion catering тапалка вова змейка сапер 2048 звездный сад блоки пятнашки турнир"),
   place("services", "services", "/?place=services", { ru: "Сервисы", en: "Services", kk: "Қызметтер" }, "инструменты полезное"),
   place("bank", "bank", "/?place=bank", { ru: "Кошелёк", en: "Wallet", kk: "Әмиян" }, "вубли банк перевод баланс кредит пополнить"),
   place("shop", "shop", "/?place=shop", { ru: "Магазин", en: "Shop", kk: "Дүкен" }, "купить premium премиум персонажи место подписка"),
