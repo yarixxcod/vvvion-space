@@ -155,13 +155,13 @@ try {
   };
   await closeEditor.click();
   await assertDraft();
-  await page.locator('[data-tour="place-chat"]:visible').click();
+  await page.locator('[data-tour="place-chat"]:visible:not([inert] *)').click();
   await write.waitFor({ state: "detached" });
-  await page.locator('[data-tour="place-feed"]:visible').click();
+  await page.locator('[data-tour="place-feed"]:visible:not([inert] *)').click();
   await assertDraft();
-  await page.locator('[data-tour="place-ai"]:visible').click();
+  await page.locator('[data-tour="place-ai"]:visible:not([inert] *)').click();
   await write.waitFor({ state: "detached" });
-  await page.locator('[data-tour="place-feed"]:visible').click();
+  await page.locator('[data-tour="place-feed"]:visible:not([inert] *)').click();
   await assertDraft();
 
   await page.getByRole("button", { name: "Replies, 0" }).click();

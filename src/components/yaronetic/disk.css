@@ -110,6 +110,7 @@
 @container sd (min-width: 52rem) {
   .sd-space { grid-template-columns: auto minmax(0, 1fr) auto; }
   .sd-space .sd-buttons { grid-column: 3; }
+  .sd-buttons button { flex: none; padding-inline: 1rem; }
   .sd-items[data-tiles] { grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); }
 }
 @media (hover: hover) {

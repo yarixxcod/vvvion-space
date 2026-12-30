@@ -55,7 +55,7 @@ try {
   await awaitText(newDraft);
   assert.equal(await page.getByText("Готово, тестовый ответ.", {exact: true}).count(), 0);
 
-  await page.locator('[data-tour="place-chat"]:visible').click();
+  await page.locator('[data-tour="place-chat"]:visible:not([inert] *)').click();
   await page.waitForURL(url => url.searchParams.has("place"));
   await page.goBack({waitUntil: "domcontentloaded"});
   await awaitText(newDraft);

@@ -169,11 +169,11 @@ try {
     assert.ok(await anna.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${name}: no sideways scrolling`);
     await anna.page.screenshot({ path: `/tmp/shots/${name}.png` });
   };
-  await look("chat-wide", `/?place=chat&room=${ROOM}&lang=ru`, 1440, 900, (page) => page.locator('.mm-rail [data-tour="place-profile"]:visible').waitFor());
+  await look("chat-wide", `/?place=chat&room=${ROOM}&lang=ru`, 1440, 900, (page) => page.locator('.mm-rail [data-tour="place-profile"]:visible:not([inert] *)').waitFor());
   assert.equal(await anna.page.locator(".mm-item", { hasText: "Админ" }).count(), 0, "the admin panel is not among the sections");
   await look("wallet", "/c/bank?lang=ru", 390, 844);
-  await look("profile-phone", "/?place=profile&lang=ru", 390, 844, (page) => page.getByRole("button", { name: /^Админ/ }).waitFor());
-  await look("profile-wide", "/?place=profile&lang=ru", 1280, 800, (page) => page.getByRole("button", { name: /^Настройки/ }).waitFor());
+  await look("profile-phone", "/?place=profile&lang=ru", 390, 844, (page) => page.locator("[data-circle]").getByRole("button", { name: /^Админ/ }).first().waitFor());
+  await look("profile-wide", "/?place=profile&lang=ru", 1280, 800, (page) => page.locator("[data-circle]").getByRole("button", { name: /^Настройки/ }).first().waitFor());
   await look("services-phone", "/?place=services&lang=ru", 390, 844, (page) => page.getByRole("link", { name: /^Video Studio/ }).last().waitFor());
   await look("games", "/c/play?lang=ru", 390, 844);
   await look("admin-phone", "/?place=admin&lang=ru", 390, 844, (page) => page.waitForFunction(() => document.title.startsWith("Админка — ")));
