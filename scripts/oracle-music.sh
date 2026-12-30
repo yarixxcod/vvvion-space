@@ -167,6 +167,76 @@ pay_seen() {
   (cd "$(dirname "$env_file")" && docker compose --env-file /dev/null -p vvvion-oracle -f compose-oracle.yml config --format json) |
     python3 -c 'import json,sys; e=json.load(sys.stdin)["services"]["web"].get("environment",{}); sys.exit(not (e.get("CRYPTOPAY_TOKEN") and e.get("CRYPTOPAY_WEBHOOK_SECRET") and e.get("CRYPTOPAY_ENABLED") == "true" and e.get("PAY_TOPUP") == "true"))'
 }
+# compose-oracle.yml may hold its own values of the payment settings ("CRYPTOPAY_ENABLED: false"); they win over .env.
+# Only these lines go away, and only if nothing else of the resulting configuration changes. The old file stays beside it.
+pay_unpin() {
+  python3 - "$(dirname "$env_file")/compose-oracle.yml" <<'PAY_UNPIN'
+import json, os, re, shutil, subprocess, sys, tempfile, time
+p = sys.argv[1]
+home = os.path.dirname(p)
+names = ("CRYPTOPAY_TOKEN", "CRYPTOPAY_ENABLED", "CRYPTOPAY_NETWORK", "CRYPTOPAY_WEBHOOK_SECRET", "PAY_TOPUP")
+def config(path):
+    out = subprocess.run(["docker", "compose", "--env-file", "/dev/null", "-p", "vvvion-oracle", "-f", path, "config", "--format", "json"], cwd=home, capture_output=True, text=True)
+    if out.returncode: return None, None
+    c = json.loads(out.stdout)
+    env = c["services"]["web"].get("environment") or {}
+    pay = {n: env.pop(n, None) for n in names}
+    return c, pay
+def good(pay): return bool(pay["CRYPTOPAY_TOKEN"] and pay["CRYPTOPAY_WEBHOOK_SECRET"] and pay["CRYPTOPAY_ENABLED"] == "true" and pay["PAY_TOPUP"] == "true")
+def lacks(pay): return ", ".join(n for n in names if not (pay[n] == "true" if n in ("CRYPTOPAY_ENABLED", "PAY_TOPUP") else pay[n])) or "-"
+before, pay = config(p)
+if before is None: sys.exit("Не разобрал compose-oracle.yml, файл не менял.")
+if good(pay): sys.exit(0)
+row = re.compile(r"""^\s*(?:-\s*)?["']?(?:%s)["']?\s*(?:[:=].*)?$""" % "|".join(names))
+rows = open(p, encoding="utf-8").read().splitlines(keepends=True)
+web = []
+inside = False
+for i, text in enumerate(rows):
+    bare = text.strip()
+    deep = len(text) - len(text.lstrip(" "))
+    if bare and not bare.startswith("#"):
+        if re.match(r"^\s+web:\s*(#.*)?$", text) and not inside: inside, level = True, deep
+        elif inside and deep <= level: inside = False
+    web.append(inside)
+found = [i for i, text in enumerate(rows) if row.match(text.rstrip("\r\n"))]
+def left(rows, drop):
+    kept = [text for i, text in enumerate(rows) if i not in drop]
+    out = []
+    for i, text in enumerate(kept):
+        if re.match(r"^\s+environment:\s*(#.*)?$", text): # a list that lost its last line is not valid
+            deep = len(text) - len(text.lstrip(" "))
+            later = next((t for t in kept[i + 1:] if t.strip() and not t.strip().startswith("#")), "")
+            much = len(later) - len(later.lstrip(" "))
+            if not (much > deep or much == deep and later.lstrip().startswith("-")): continue
+        out.append(text)
+    return out
+for drop in ([i for i in found if web[i]], found):
+    if not drop: continue
+    st = os.stat(p)
+    fd, name = tempfile.mkstemp(prefix=".compose-pay.", suffix=".yml", dir=home)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write("".join(left(rows, set(drop))))
+            f.flush(); os.fsync(f.fileno())
+        after, now = config(name)
+        if after != before or not good(now): continue
+        os.chown(name, st.st_uid, st.st_gid); os.chmod(name, st.st_mode & 0o777)
+        shutil.copy2(p, p + ".before-pay." + time.strftime("%Y%m%d%H%M%S"))
+        os.replace(name, p)
+        print("Старые значения оплаты в compose-oracle.yml мешали ключу из .env, убрал их.")
+        sys.exit(0)
+    finally:
+        if os.path.exists(name): os.unlink(name)
+print("Сервис web не получил:", lacks(pay) + ". Своих строк об оплате в compose-oracle.yml:", str(len(found)) + ".")
+for i, text in enumerate(rows):
+    if "env_file" in text: print("Файлы настроек:", " ".join(t.strip() for t in rows[i:i + 4] if "env" in t))
+sys.exit(1)
+PAY_UNPIN
+}
+# The running site already works with the key.
+pay_live() {
+  (cd "$(dirname "$env_file")" && docker compose --env-file /dev/null -p vvvion-oracle -f compose-oracle.yml exec -T web node -e 'const e=process.env; process.exit(e.CRYPTOPAY_TOKEN && e.CRYPTOPAY_WEBHOOK_SECRET && e.CRYPTOPAY_ENABLED==="true" && e.PAY_TOPUP==="true" ? 0 : 1)') </dev/null >/dev/null 2>&1
+}
 pay_token=""
 pay_on=0
 pay_name=""
@@ -499,15 +569,16 @@ echo 'VVVION_CHAT_KEY_READY'
 if (( pay_on )); then
   pay_save >/dev/null
   pay_token=""
-  pay_seen || { pay_on=0; echo 'Ключ Crypto Pay записан, но сервис web его не видит. Сайт обновится, пришли мне эту строку.'; }
+  { pay_unpin && pay_seen; } || { pay_on=0; echo 'Ключ Crypto Pay записан, но сервис web его не видит. Сайт обновится, пришли мне эту строку.'; }
 fi
 bash "$f" "$sha" "$image"
 [[ $(live_ref) == "$sha" ]]
 elif (( pay_on )); then
   # The site is already new: only its settings change, and they go back if it does not come up.
-  cp -p -- "$env_file" "$w/env.before"
-  if [[ $(pay_save) == changed ]]; then
-    pay_token=""
+  cp -p -- "$env_file" "$w/env.before"; cp -p -- /srv/vvvion/compose-oracle.yml "$w/compose.before"
+  pay_save >/dev/null
+  pay_token=""
+  if ! pay_live; then
     web_up() {
       (cd /srv/vvvion && docker compose --env-file /dev/null -p vvvion-oracle -f compose-oracle.yml up -d --no-deps --no-build --pull never web) || return 1
       local n
@@ -518,9 +589,10 @@ elif (( pay_on )); then
       return 1
     }
     echo 'Перезапускаю сайт с пополнением, это около минуты…'
-    if ! pay_seen || ! web_up; then
+    if ! pay_unpin || ! pay_seen || ! web_up; then
       pay_on=0
       cp -p -- "$w/env.before" "$env_file.pay-back" && mv -f -- "$env_file.pay-back" "$env_file"
+      cp -p -- "$w/compose.before" /srv/vvvion/compose-oracle.yml.pay-back && mv -f -- /srv/vvvion/compose-oracle.yml.pay-back /srv/vvvion/compose-oracle.yml
       web_up || { echo 'Сайт не поднялся после возврата прежних настроек. Пришли вывод выше.'; exit 1; }
       echo 'Пополнение не включилось, прежние настройки возвращены. Пришли вывод выше.'
     fi

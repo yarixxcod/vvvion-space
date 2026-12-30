@@ -34,4 +34,18 @@ done
 PAY_API="file://$t/no" PAY_TEST_API="file://$t/yes"; source "$t/pay.sh" </dev/null > "$t/said"; [[ $pay_on == 0 && -z $pay_token ]]; grep -q 'тестовой сети' "$t/said"; if grep -q "$good" "$t/said"; then exit 1; fi
 printf 'TELEGRAM_BOT_TOKEN=%s\n' "$good" > "$env_file"; source "$t/pay.sh" </dev/null; [[ $pay_on == 0 ]]
 [[ -z $(ls -A "$t" | grep '^\.env\.pay' || true) ]]
-echo 'pay part: ok'
+# The compose file with its own values: they go, everything else stays. With the real docker, which needs no server for this.
+unset -f docker
+if command docker compose version >/dev/null 2>&1; then
+  printf 'KEEP=one\nCRYPTOPAY_TOKEN=%s\nCRYPTOPAY_NETWORK=mainnet\nCRYPTOPAY_WEBHOOK_SECRET=%s\nCRYPTOPAY_ENABLED=true\nPAY_TOPUP=true\n' "$good" "$(printf 'c%.0s' {1..48})" > "$env_file"
+  yml="$t/compose-oracle.yml"
+  for own in '      CRYPTOPAY_ENABLED: "false"\n      PAY_TOPUP: ${PAY_TOPUP:-false}\n      CRYPTOPAY_TOKEN: ${CRYPTOPAY_TOKEN:-}\n      PORT: "8080"\n' '      - CRYPTOPAY_ENABLED=false\n      - PORT=8080\n      - PAY_TOPUP\n' '      PAY_TOPUP: "false" # off\n'; do
+    printf 'services:\n  db:\n    image: d\n    environment:\n      A: b\n  web:\n    image: x\n    env_file: .env\n    environment:\n'"$own"'\n  side:\n    image: y\n' > "$yml"
+    if pay_seen; then exit 1; fi
+    pay_unpin >/dev/null; pay_seen; grep -q 'image: y' "$yml"; if grep -q PAY_TOPUP "$yml"; then exit 1; fi
+    cp "$yml" "$t/again"; pay_unpin; cmp "$yml" "$t/again"
+  done
+  printf 'services:\n  web:\n    image: x\n    env_file: [.env, .env.old]\n' > "$yml"; echo PAY_TOPUP=false > "$t/.env.old"; cp "$yml" "$t/again"
+  if pay_unpin > "$t/said"; then exit 1; fi; cat "$t/said"; cmp "$yml" "$t/again"; if grep -q "$good" "$t/said"; then exit 1; fi
+fi
+echo "pay part: ok"
