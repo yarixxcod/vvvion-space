@@ -3,10 +3,10 @@ import { ImageOff } from "lucide-react";
 import { artSrcSet } from "@/lib/art-srcset";
 
 export function giftRarity(price: number) {
-  if (price >= 5000) return { tier: "legendary", label: "Легендарный" };
-  if (price >= 1000) return { tier: "epic", label: "Эпический" };
-  if (price >= 200) return { tier: "rare", label: "Редкий" };
-  return { tier: "classic", label: "Классика" };
+  if (price >= 5000) return { tier: "legendary", label: { ru: "Легендарный", en: "Legendary", kk: "Аңыздық" } };
+  if (price >= 1000) return { tier: "epic", label: { ru: "Эпический", en: "Epic", kk: "Эпикалық" } };
+  if (price >= 200) return { tier: "rare", label: { ru: "Редкий", en: "Rare", kk: "Сирек" } };
+  return { tier: "classic", label: { ru: "Классика", en: "Classic", kk: "Классика" } };
 }
 
 /** Versioned URLs avoid stale SVGs in WebView and service-worker caches. */

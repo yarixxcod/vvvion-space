@@ -123,7 +123,7 @@ export function GiftDesk({ balance, verified, onDone, onNeed }: { balance: numbe
       <ul className="grid grid-cols-2 gap-3 lg:grid-cols-3">
         {gifts.map((gift) => (
           <li key={gift.sku} className="catalog-card group flex min-w-0 flex-col rounded-3xl border border-line bg-elev p-3 transition-[border-color,box-shadow,transform] duration-200 hover:border-line-strong hover:shadow-[var(--shadow)] motion-reduce:transform-none">
-            <div className="catalog-art-stage"><GiftArt sku={gift.sku} /><span className="catalog-rarity" data-tier={giftRarity(gift.price).tier}>{giftRarity(gift.price).label}</span></div>
+            <div className="catalog-art-stage"><GiftArt sku={gift.sku} /><span className="catalog-rarity" data-tier={giftRarity(gift.price).tier}>{tx(giftRarity(gift.price).label)}</span></div>
             <p className="mt-3 text-base font-semibold leading-tight">{gift.title}</p>
             <p className="mt-1 text-xs text-muted">{gift.note}</p>
             <p className="mt-auto pt-3 text-sm font-semibold tabular-nums">
