@@ -91,7 +91,6 @@ type VvvionApp = {
   /** Since 4.7.0 (feature "toasts"): short notices of the page in the look of the app. */
   toast?: (notice: { id: string; type: string; title: string; text?: string; action?: string; ms?: number; gone?: boolean }) => void;
   setWidgetCity?: (city: string) => void;
-  openAppSettings?: () => void;
   checkForUpdates?: () => void;
   diagnostics?: () => unknown;
   widgetSessionChanged?: () => void;
@@ -339,12 +338,6 @@ function callApp(feature: string, run: () => void): boolean {
   } catch {
     return false;
   }
-}
-
-export function appOpenSettings(): boolean {
-  return callApp("appSettings", () => {
-    window.VvvionApp?.openAppSettings?.();
-  });
 }
 
 export function appCheckUpdates(): boolean {

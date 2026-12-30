@@ -1,0 +1,31 @@
+/* "Приложения": one wide card for the phone and quiet cards for the rest. */
+.ad { display: grid; gap: 1rem; max-inline-size: 40rem; margin-inline: auto; padding: .5rem 1rem 1.5rem; }
+.ad-lead { padding: .5rem .25rem; }
+.ad-lead h2 { font-size: clamp(1.75rem, 7vw, 2.25rem); font-weight: 700; line-height: 1.15; letter-spacing: -.02em; text-wrap: balance; }
+.ad-lead p { margin-block-start: .5rem; color: var(--muted); font-size: 1rem; line-height: 1.45; }
+.ad-card { display: grid; align-content: start; gap: 1rem; min-inline-size: 0; padding: 1.25rem; border: 1px solid var(--line); border-radius: 1.75rem; background: var(--elev); }
+.ad-card--best { border-color: color-mix(in oklab, var(--accent) 60%, transparent); background: linear-gradient(150deg, color-mix(in oklab, var(--accent) 17%, var(--elev)), var(--elev) 62%); }
+.ad-pill { display: inline-flex; align-items: center; justify-self: start; gap: .4rem; padding: .3rem .75rem; border-radius: 2rem; background: var(--accent); color: var(--accent-fg); font-size: .75rem; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; }
+.ad-pill svg { inline-size: .9rem; block-size: .9rem; }
+.ad-head { display: flex; align-items: center; gap: 1rem; min-inline-size: 0; }
+.ad-mark { display: grid; flex: none; place-items: center; inline-size: 3.75rem; block-size: 3.75rem; border: 1px solid var(--line); border-radius: 1.1rem; background: var(--bg); color: var(--accent); }
+.ad-mark svg { inline-size: 1.75rem; block-size: 1.75rem; }
+.ad-card--best .ad-mark { border-color: transparent; background: var(--accent); color: var(--accent-fg); }
+.ad-head h3 { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .6rem; font-size: 1.25rem; font-weight: 700; line-height: 1.25; }
+.ad-head h3 small { padding: .15rem .55rem; border-radius: 1rem; background: var(--subtle); color: var(--muted); font-size: .8125rem; font-weight: 500; font-variant-numeric: tabular-nums; }
+.ad-head p, .ad-note { color: var(--muted); font-size: .9375rem; line-height: 1.4; }
+.ad-head p { margin-block-start: .2rem; }
+.ad-row { display: flex; flex-wrap: wrap; gap: .6rem; }
+.ad-get { display: inline-flex; flex: 1 1 8rem; align-items: center; justify-content: center; gap: .5rem; min-block-size: 3.25rem; padding-inline: 1rem; border: 1px solid var(--line-strong); border-radius: 1.1rem; font-size: 1rem; font-weight: 600; text-align: center; }
+.ad-get svg { flex: none; inline-size: 1.15rem; block-size: 1.15rem; }
+.ad-get--main { border-color: transparent; background: var(--accent); color: var(--accent-fg); }
+.ad-get:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (hover: hover) { .ad-get:not(.ad-get--main):hover { background: var(--subtle); } }
+@media (min-width: 60rem) {
+  .ad { grid-template-columns: repeat(3, minmax(0, 1fr)); max-inline-size: 72rem; padding-block-start: 1.5rem; }
+  .ad-lead, .ad-card--best { grid-column: 1 / -1; }
+  .ad-card--best { grid-template-columns: minmax(0, 1fr) minmax(16rem, 22rem); align-items: center; padding: 1.75rem; }
+  .ad-card--best .ad-pill { grid-column: 1 / -1; }
+  .ad-card:not(.ad-card--best) { grid-template-rows: auto 1fr; }
+  .ad-card:not(.ad-card--best) > :last-child { align-self: end; }
+}

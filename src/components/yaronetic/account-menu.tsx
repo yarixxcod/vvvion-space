@@ -1,7 +1,8 @@
 import { VubleIcon } from "./vuble-coin";
 import "./account-settings.css";
 import { ThemePicker } from "@/components/yaronetic/theme-picker";
-import { AppAbout, AppTools } from "@/components/yaronetic/system-app-tools";
+import { AppAbout } from "@/components/yaronetic/system-app-tools";
+import { Caps, ProfileForm } from "@/components/yaronetic/profile-form";
 import { followsSystem, selectAppearance, type Appearance, type ThemeChoice } from "@/lib/appearance";
 import { isPaper, PREF_PAPER, readStoredPaper, type PaperId } from "@/lib/ai/paper";
 import { localizeKnownUiError } from "@/lib/public-ui-error";
@@ -12,8 +13,7 @@ import { openAccountPanel, type AccountPanel } from "@/lib/account-panel";
 import { pushBackLayer } from "@/lib/app-back";
 import { ServiceStatus } from "@/components/yaronetic/service-status";
 import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
-import { ChevronRight, Globe2, Headphones, SlidersHorizontal, Check, Copy, Eye, EyeOff, Info, LogOut, Send, UserRound, X, type LucideIcon } from "lucide-react";
-import { BackButton } from "@/components/yaronetic/back-button";
+import { Camera, ChevronRight, Globe2, Headphones, SlidersHorizontal, Check, Copy, Eye, EyeOff, Info, LogOut, Send, UserRound, X, type LucideIcon } from "lucide-react";
 import { toast } from "sonner";
 import { authClient, rememberBearer, signOut } from "@/lib/auth/client";
 import { hasGateSessionMarker } from "@/lib/auth/gate-session-marker";
@@ -42,9 +42,7 @@ import { LANGS } from "@/lib/i18n";
 import { uiLocale } from "@/lib/ui-format";
 import { LangSwitch, readUiLang, txNow, useLang, useSetLang, useTx } from "@/lib/lang";
 import { useReleaseFlag } from "@/lib/release";
-import { HandleCard } from "@/components/yaronetic/handle-card";
-import { getProfileFacts, saveProfileFacts } from "@/lib/social/profile-facts";
-import { PlaceFields } from "@/components/yaronetic/places";
+
 import { getTelegramLink, startTelegramLink, stopTelegramLink, type TelegramLinkState } from "@/lib/social/telegram";
 import { localizeAchievement } from "@/lib/social/achievement-copy";
 import { getAchievements, type AchievementItem } from "@/lib/social/achievements";
@@ -98,6 +96,8 @@ export function AccountPanelHost() {
   const [previous, setPrevious] = useState<AccountPanel | null>(null);
   const [signingOut, setSigningOut] = useState(false);
   const [support, setSupport] = useState(false);
+  /** The data of the app that goes along with a question. */
+  const [facts, setFacts] = useState("");
   const [appearance, setAppearance] = useState<Appearance>({ theme: "dark", paper: "plain" });
   const [following, setFollowing] = useState(false);
   const release = useReleaseFlag();
@@ -141,6 +141,7 @@ export function AccountPanelHost() {
   function back() { setView(previous); setPrevious(null); }
   useEffect(() => { if (!view) return; return pushBackLayer(back); }, [view, previous, user?.id]);
   useEffect(() => { if (!view || !support) return; return pushBackLayer(() => setSupport(false)); }, [view, support]);
+  useEffect(() => { if (!support) setFacts(""); }, [support]);
   if (!view || (view === "profile" && !user)) return null;
   const label = user?.displayName || user?.primaryEmail || tx({ ru: "Профиль", en: "Profile", kk: "Профиль" });
   let content: ReactNode;
@@ -149,7 +150,7 @@ export function AccountPanelHost() {
   else content = <AccountSettings
     label={label} image={user?.profileImageUrl ?? null} userId={user?.id} appearance={appearance} following={following}
     signingOut={signingOut} showSignOut={Boolean(user && !hasGateSessionMarker())} showUpdate={release} suspended={support}
-    onClose={() => setView(null)} onProfile={() => go("profile")} onAbout={() => go("about")} onSupport={() => setSupport(true)}
+    onClose={() => setView(null)} onProfile={() => go("profile")} onAbout={() => go("about")} onSupport={(next) => { setFacts(next ?? ""); setSupport(true); }}
     onTheme={(choice, paper) => { setFollowing(choice === "system"); setAppearance(selectAppearance(choice, paper)); }}
     onSignOut={() => {
       setSigningOut(true);
@@ -159,14 +160,14 @@ export function AccountPanelHost() {
       });
     }}
   />;
-  return createPortal(<div className="relative z-[220]">{content}{support ? <SupportCenter onClose={() => setSupport(false)} /> : null}</div>, document.body);
+  return createPortal(<div className="relative z-[220]">{content}{support ? <SupportCenter facts={facts} onClose={() => setSupport(false)} /> : null}</div>, document.body);
 }
 
 function AccountSettings({ label, image, userId, appearance, signingOut, showSignOut, showUpdate, suspended,
   onClose, onProfile, onAbout, onSupport, onTheme, following, onSignOut }: {
   label: string; image: string | null; userId?: string; appearance: Appearance; signingOut: boolean;
   showSignOut: boolean; showUpdate: boolean; suspended: boolean;
-  onClose: () => void; onProfile: () => void; onAbout: () => void; onSupport: () => void;
+  onClose: () => void; onProfile: () => void; onAbout: () => void; onSupport: (facts?: string) => void;
   onTheme: (choice: ThemeChoice, paper: PaperId) => void; following: boolean; onSignOut: () => void;
 }) {
   const tx = useTx();
@@ -219,7 +220,7 @@ function AccountSettings({ label, image, userId, appearance, signingOut, showSig
       </header>
       <div className="vv-account-settings-layout px-3 pt-3 sm:px-5 sm:pt-5">
         <div className="min-w-0 space-y-3">
-          {userId ? <section className="vv-account-settings-group overflow-hidden">
+          {userId ? <><Caps>{tx({ ru: "Аккаунт", en: "Account", kk: "Аккаунт" })}</Caps><section className="vv-account-settings-group overflow-hidden">
             <div className="flex min-w-0 items-center gap-3 px-3 py-4">
               <PersonFace name={label} image={image} size={44} userId={userId} pressable={false} />
               <div className="min-w-0">
@@ -230,23 +231,24 @@ function AccountSettings({ label, image, userId, appearance, signingOut, showSig
             <div className="border-t border-line"><SettingsTile icon={UserRound} onClick={onProfile}>
               {tx({ ru: "Редактировать профиль и аккаунт", en: "Edit profile and account", kk: "Профиль мен аккаунтты өңдеу" })}
             </SettingsTile></div>
-
-          </section> : null}
+          </section></> : null}
+          <Caps>{tx({ ru: "Помощь", en: "Help", kk: "Көмек" })}</Caps>
           <section className="vv-account-settings-group overflow-hidden">
             <SettingsTile icon={Info} onClick={onAbout} trailing={showUpdate ? <span className="rounded-full bg-accent/15 px-2 py-1 text-xs text-accent">{tx({ ru: "Новое", en: "New", kk: "Жаңа" })}</span> : undefined}>
-              {tx({ ru: "О проекте и обновления", en: "About and updates", kk: "Жоба туралы және жаңартулар" })}
+              {tx({ ru: "О сервисе и обновления", en: "About the service and updates", kk: "Қызмет туралы және жаңартулар" })}
             </SettingsTile>
-            {userId ? <SettingsTile icon={Headphones} buttonRef={supportButton} onClick={onSupport}>
+            {userId ? <SettingsTile icon={Headphones} buttonRef={supportButton} onClick={() => onSupport()}>
               {tx({ ru: "Поддержка", en: "Support", kk: "Қолдау" })}
             </SettingsTile> : null}
           </section>
+          <Caps>{tx({ ru: "Звуки и уведомления", en: "Sounds and notifications", kk: "Дыбыс пен хабарландыру" })}</Caps>
           <NotificationSoundCard />
           {userId ? <PushSettingsCard key={userId} userId={userId} /> : null}
-          <AppTools />
-          <AppAbout />
+          <AppAbout onSupport={userId ? onSupport : null} />
           <ServiceStatus compact />
         </div>
         <div className="min-w-0 space-y-3">
+          <Caps>{tx({ ru: "Вид и язык", en: "Look and language", kk: "Көрініс пен тіл" })}</Caps>
           <section className="vv-account-settings-group p-3 sm:p-4">
             <div className="mb-2 flex items-center gap-2 text-sm font-semibold"><Globe2 className="size-[18px] text-accent" aria-hidden="true" />{tx({ ru: "Язык и регион", en: "Language and region", kk: "Тіл және аймақ" })}</div>
             <LangSwitch />
@@ -332,25 +334,6 @@ function ProfileSheet({
     }
   }
 
-  async function saveName(event: FormEvent) {
-    event.preventDefault();
-    const next = name.trim().slice(0, 48);
-    if (next.length < 1) {
-      toast.error(tx({ ru: "Напишите логин", en: "Enter a display name", kk: "Көрсетілетін атты енгізіңіз" }));
-      return;
-    }
-    setBusy(true);
-    try {
-      const { error } = await authClient.updateUser({ name: next });
-      if (error) throw new ProfileUiError(authText(error, tx({ ru: "Не удалось сохранить логин", en: "Could not save the display name", kk: "Көрсетілетін атты сақтау мүмкін болмады" })));
-      setName(next);
-      toast(tx({ ru: "Логин сохранён", en: "Display name saved", kk: "Ат сақталды" }));
-    } catch (err) {
-      toast.error(profileError(err, tx({ ru: "Не удалось сохранить логин", en: "Could not save the display name", kk: "Көрсетілетін атты сақтау мүмкін болмады" })));
-    } finally {
-      setBusy(false);
-    }
-  }
 
   async function savePassword(event: FormEvent) {
     event.preventDefault();
@@ -408,23 +391,21 @@ function ProfileSheet({
     <div className="fixed inset-0 z-50 flex justify-end bg-black/45">
       <button type="button" className="absolute inset-0" aria-label={tx({ ru: "Закрыть профиль", en: "Close profile", kk: "Профильді жабу" })} onClick={onClose} />
       <div className="relative flex h-full w-full max-w-md flex-col overflow-y-auto border-l border-line bg-bg">
-        <div className="sticky top-0 z-10 flex items-center justify-between gap-2 border-b border-line bg-bg/90 px-4 py-3 backdrop-blur">
-          <div className="flex min-w-0 items-center gap-1">
-            <BackButton onClick={onClose} label={tx({ ru: "Назад", en: "Back", kk: "Артқа" })} />
-            <h2 className="truncate font-serif text-2xl tracking-tight">{tx({ ru: "Редактирование", en: "Edit profile", kk: "Профильді өңдеу" })}</h2>
-          </div>
-          <button type="button" className="press hidden h-10 rounded-xl px-3 text-sm text-muted md:inline-flex" onClick={onClose}>
-            {tx({ ru: "Закрыть", en: "Close", kk: "Жабу" })}
-          </button>
+        <div className="sticky top-0 z-10 flex items-center gap-3 bg-bg/90 px-4 pt-[max(.75rem,env(safe-area-inset-top))] pb-3 backdrop-blur">
+          <button type="button" className="press grid size-12 shrink-0 place-items-center rounded-full bg-elev" aria-label={tx({ ru: "Назад", en: "Back", kk: "Артқа" })} onClick={onClose}><X className="size-5" aria-hidden /></button>
+          <h2 className="min-w-0 flex-1 truncate text-xl font-semibold">{tx({ ru: "Редактирование", en: "Edit profile", kk: "Профильді өңдеу" })}</h2>
+          <button type="submit" form="profile-form" disabled={busy} className="press pe-done">{tx({ ru: "Готово", en: "Done", kk: "Дайын" })}</button>
         </div>
-        <div className="px-4 pt-6 pb-10">
+        <div className="px-4 pt-4 pb-10">
           <div className="flex flex-col items-center text-center">
-            <PersonFace name={name || label} image={photo} size={96} userId={userId} pressable={false} />
-            <p className="mt-3 font-serif text-3xl tracking-tight">{name.trim() || label}</p>
+            <button type="button" disabled={busy} className="press pe-face" aria-label={tx({ ru: "Сменить фото", en: "Change photo", kk: "Фотосуретті ауыстыру" })} onClick={() => fileRef.current?.click()}>
+              <PersonFace name={name || label} image={photo} size={120} userId={userId} pressable={false} />
+              <span className="pe-cam"><Camera aria-hidden /></span>
+            </button>
             {shownEmail ? (
               <button
                 type="button"
-                className="press mt-1 inline-flex max-w-full items-center gap-1.5 text-sm text-muted"
+                className="press mt-4 inline-flex min-h-9 max-w-full items-center gap-1.5 text-sm text-muted"
                 onClick={() => {
                   navigator.clipboard.writeText(shownEmail).then(
                     () => toast(tx({ ru: "Почта скопирована", en: "Email copied", kk: "Электрондық пошта көшірілді" })),
@@ -436,21 +417,11 @@ function ProfileSheet({
                 <Copy className="size-3.5 shrink-0" />
               </button>
             ) : null}
-            <div className="mt-4 flex flex-wrap justify-center gap-2">
-              <button
-                type="button"
-                disabled={busy}
-                className="press h-10 rounded-xl bg-accent px-3 text-sm font-medium text-accent-fg disabled:opacity-40"
-                onClick={() => fileRef.current?.click()}
-              >
-                {tx({ ru: "Сменить фото", en: "Change photo", kk: "Фотосуретті ауыстыру" })}
+            {photo ? (
+              <button type="button" disabled={busy} className="press min-h-10 rounded-xl px-3 text-sm text-accent disabled:opacity-40" onClick={() => void removePhoto()}>
+                {tx({ ru: "Убрать фото", en: "Remove photo", kk: "Фотосуретті алып тастау" })}
               </button>
-              {photo ? (
-                <button type="button" disabled={busy} className="press h-10 rounded-xl border border-line px-3 text-sm disabled:opacity-40" onClick={() => void removePhoto()}>
-                  {tx({ ru: "Убрать", en: "Remove", kk: "Алып тастау" })}
-                </button>
-              ) : null}
-            </div>
+            ) : null}
             <input
               ref={fileRef}
               type="file"
@@ -464,22 +435,14 @@ function ProfileSheet({
             />
           </div>
 
-          <form className="mt-6 space-y-2 rounded-3xl border border-line bg-elev p-4" onSubmit={(event) => void saveName(event)}>
-            <p className="text-sm font-medium">{tx({ ru: "Как вас видят", en: "How others see you", kk: "Басқалар сізді қалай көреді" })}</p>
-            <p className="text-xs text-faint">{tx({ ru: "Логин виден в круге, в сообщениях и в заявках. Почта — отдельно, для входа.", en: "Your display name appears in Circle, messages, and requests. Your email is for signing in.", kk: "Атыңыз Шеңберде, хабарламаларда және өтінімдерде көрінеді. Электрондық пошта кіру үшін қажет." })}</p>
-            <label className="block text-xs text-faint">
-              {tx({ ru: "Логин", en: "Display name", kk: "Көрсетілетін ат" })}
-              <input className="field mt-1" value={name} maxLength={48} onChange={(event) => setName(event.target.value)} />
-            </label>
-            <button type="submit" disabled={busy} className="press h-11 w-full rounded-2xl border border-line px-3 text-sm disabled:opacity-40">
-              {tx({ ru: "Сохранить логин", en: "Save display name", kk: "Атты сақтау" })}
-            </button>
-          </form>
-          <HandleCard />
+          <ProfileForm id="profile-form" name={label} onBusy={setBusy} onName={setName} onSaved={onClose} />
 
+          <Caps>{tx({ ru: "Активность и подписка", en: "Activity and subscription", kk: "Белсенділік және жазылым" })}</Caps>
+          <PremiumCard verified={verified} />
           <GiftCollectionCard />
-          <FactsCard />
           <AchievementsCard />
+
+          <Caps>{tx({ ru: "Вход и безопасность", en: "Sign-in and security", kk: "Кіру және қауіпсіздік" })}</Caps>
           <MailAccount
             onStatus={(value) => {
               setVerified(value);
@@ -487,7 +450,6 @@ function ProfileSheet({
             }}
             onEmail={setShownEmail}
           />
-          <PremiumCard verified={verified} />
           <TelegramCard />
 
           <form className="mt-4 space-y-2 rounded-3xl border border-line bg-elev p-4" onSubmit={(event) => void savePassword(event)}>
@@ -717,82 +679,6 @@ function PremiumCard({ verified }: { verified: boolean | null }) {
       />
       <TopupSheet open={fill} needVub={need} returnTo="shop" onClose={() => setFill(false)} onPaid={reload} />
     </section>
-  );
-}
-
-function maskBirth(iso: string): string {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
-  return match ? `${match[3]}.${match[2]}.${match[1]}` : "";
-}
-
-function typeBirth(value: string): string {
-  const digits = value.replace(/\D/g, "").slice(0, 8);
-  if (digits.length <= 2) return digits;
-  if (digits.length <= 4) return `${digits.slice(0, 2)}.${digits.slice(2)}`;
-  return `${digits.slice(0, 2)}.${digits.slice(2, 4)}.${digits.slice(4)}`;
-}
-
-function isoBirth(mask: string): string {
-  const match = /^(\d{2})\.(\d{2})\.(\d{4})$/.exec(mask);
-  return match ? `${match[3]}-${match[2]}-${match[1]}` : "";
-}
-
-function FactsCard() {
-  const tx = useTx();
-  const [country, setCountry] = useState("");
-  const [city, setCity] = useState("");
-  const [birth, setBirth] = useState("");
-  const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    void getProfileFacts()
-      .then((row) => {
-        setCountry(row.country);
-        setCity(row.city);
-        setBirth(maskBirth(row.birthDate));
-      })
-      .catch(() => undefined);
-  }, []);
-
-  return (
-    <form
-      className="mt-4 space-y-2 rounded-3xl border border-line bg-elev p-4"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (busy) return;
-        const stored = birth.trim() ? isoBirth(birth) : "";
-        if (birth.trim() && !stored) {
-          toast.error(tx({ ru: "Дата: ДД.ММ.ГГГГ", en: "Date format: DD.MM.YYYY", kk: "Күн пішімі: КК.АА.ЖЖЖЖ" }));
-          return;
-        }
-        setBusy(true);
-        void saveProfileFacts({ data: { country, city, birthDate: stored } })
-          .then(() => {
-            toast(tx({ ru: "Данные сохранены", en: "Details saved", kk: "Деректер сақталды" }));
-            window.dispatchEvent(new Event("vvvion-achievements"));
-          })
-          .catch((err: unknown) => toast.error(localizeKnownUiError(err, readUiLang()) ?? tx({ ru: "Не удалось сохранить", en: "Could not save", kk: "Сақтау мүмкін болмады" })))
-          .finally(() => setBusy(false));
-      }}
-    >
-      <p className="text-sm font-medium">{tx({ ru: "О себе", en: "About you", kk: "Өзіңіз туралы" })}</p>
-      <p className="text-[13px] text-muted">{tx({ ru: "Страна, город и дата рождения.", en: "Country, city and date of birth.", kk: "Ел, қала және туған күн." })}</p>
-      <PlaceFields country={country} city={city} onCountry={setCountry} onCity={setCity} />
-      <label className="block text-xs text-faint">
-        {tx({ ru: "Дата рождения", en: "Date of birth", kk: "Туған күні" })}
-        <input
-          className="field mt-1"
-          inputMode="numeric"
-          autoComplete="bday"
-          placeholder={tx({ ru: "ДД.ММ.ГГГГ", en: "DD.MM.YYYY", kk: "КК.АА.ЖЖЖЖ" })}
-          value={birth}
-          onChange={(event) => setBirth(typeBirth(event.target.value))}
-        />
-      </label>
-      <button type="submit" disabled={busy} className="press h-11 w-full rounded-2xl border border-line px-3 text-sm disabled:opacity-40">
-        {tx({ ru: "Сохранить", en: "Save", kk: "Сақтау" })}
-      </button>
-    </form>
   );
 }
 

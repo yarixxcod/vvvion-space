@@ -14,7 +14,6 @@ new Function("require", "exports", js)((id) => {
 }, exports);
 
 test("app shell wrappers do nothing without the native bridge", () => {
-  assert.equal(exports.appOpenSettings(), false);
   assert.equal(exports.appCheckUpdates(), false);
   assert.equal(exports.appWidgetSessionChanged(), false);
   assert.equal(exports.appRestoreQueue(), false);

@@ -23,9 +23,9 @@ export function leaguePoints(count: number, lang: Lang): string {
 }
 
 /** Profile dates are calendar dates, not instants shown in the device time zone. */
-export function formatProfileDate(iso: string, lang: Lang): string {
+export function formatProfileDate(iso: string, lang: Lang, style: "medium" | "long" = "medium"): string {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return "";
   const date = new Date(iso + "T00:00:00Z");
   if (Number.isNaN(date.valueOf()) || date.toISOString().slice(0, 10) !== iso) return "";
-  return new Intl.DateTimeFormat(uiLocale(lang), { dateStyle: "medium", timeZone: "UTC" }).format(date);
+  return new Intl.DateTimeFormat(uiLocale(lang), { dateStyle: style, timeZone: "UTC" }).format(date);
 }

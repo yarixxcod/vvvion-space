@@ -1,0 +1,40 @@
+/* The person at the head of a profile: the same on one's own page and on the card of anybody else. */
+.ph { display: grid; gap: .9rem; min-inline-size: 0; }
+.ph-top { display: grid; justify-items: center; gap: .35rem; padding: 1.25rem .5rem .25rem; text-align: center; }
+.ph-top h2 { margin-block-start: .85rem; overflow-wrap: anywhere; font-size: 1.75rem; font-weight: 700; line-height: 1.15; letter-spacing: -.01em; }
+.ph-at { overflow-wrap: anywhere; color: var(--muted); font-size: 1rem; }
+.ph-tags { display: flex; flex-wrap: wrap; justify-content: center; gap: .5rem; margin-block-start: .5rem; }
+.ph-tags > span { --ink: var(--accent); display: inline-flex; align-items: center; gap: .4rem; padding: .35rem .85rem; border: 1px solid color-mix(in oklab, var(--ink) 50%, transparent); border-radius: 2rem; background: color-mix(in oklab, var(--ink) 9%, transparent); color: var(--ink); font-size: .875rem; font-weight: 500; }
+.ph-tags > [data-ink="cool"] { --ink: #a9b8f5; }
+.ph-tags > [data-ink="gold"] { --ink: #e9c46a; }
+html.light .ph-tags > [data-ink="cool"] { --ink: #45599f; }
+html.light .ph-tags > [data-ink="gold"] { --ink: #80590a; }
+.ph-tags svg { inline-size: 1rem; block-size: 1rem; }
+.ph-deeds { display: flex; flex-wrap: wrap; gap: .6rem; }
+.ph-deeds > button { display: inline-flex; flex: 1 1 9rem; align-items: center; justify-content: center; gap: .5rem; min-block-size: 3.1rem; padding-inline: 1rem; border: 1px solid var(--line-strong); border-radius: 2rem; font-size: .9375rem; font-weight: 600; }
+.ph-deeds > button:first-child { border-color: transparent; background: var(--accent); color: var(--accent-fg); }
+.ph-deeds svg { inline-size: 1.05rem; block-size: 1.05rem; }
+.ph-facts, .ph-goal { border: 1px solid var(--line); border-radius: 1.5rem; background: var(--elev); }
+.ph-facts > li { display: flex; align-items: center; gap: 1rem; min-block-size: 3.9rem; padding: .6rem 1.1rem; }
+.ph-facts > li + li { border-block-start: 1px solid var(--line); }
+.ph-facts svg, .ph-goal > svg { flex: none; inline-size: 1.4rem; block-size: 1.4rem; color: var(--accent); }
+.ph-facts b { display: block; overflow-wrap: anywhere; font-size: 1rem; font-weight: 500; line-height: 1.35; }
+.ph-facts small { display: block; color: var(--muted); font-size: .875rem; }
+.ph-gifts-head { display: flex; align-items: center; gap: .6rem; min-block-size: 2.75rem; padding-inline: .25rem; }
+.ph-gifts-head h3 { font-size: 1.125rem; font-weight: 600; }
+.ph-gifts-head > span { flex: 1; color: var(--muted); font-size: 1.125rem; }
+.ph-gifts-head > button { display: inline-flex; align-items: center; gap: .3rem; min-block-size: 2.75rem; padding-inline: .6rem; border-radius: 1rem; color: var(--accent); font-size: .9375rem; }
+.ph-gifts { display: grid; grid-auto-columns: calc((100% - 1.25rem) / 3); grid-auto-flow: column; gap: .625rem; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity; }
+.ph-gifts > li { display: grid; min-inline-size: 0; scroll-snap-align: start; }
+.ph-gift, .ph-place { display: grid; min-inline-size: 0; padding: .45rem; border-radius: 1.35rem; }
+.ph-gift { border: 1px solid color-mix(in oklab, var(--accent) 45%, transparent); background: radial-gradient(circle at 50% 35%, color-mix(in oklab, var(--accent) 22%, var(--elev)), var(--elev) 75%); }
+.ph-gift > span:last-child { overflow: hidden; padding-block: .4rem .15rem; font-size: .8125rem; text-align: center; text-overflow: ellipsis; white-space: nowrap; }
+.ph-place { place-content: center; justify-items: center; gap: .4rem; inline-size: 100%; min-block-size: 7.5rem; border: 2px dashed var(--line-strong); color: var(--muted); font-size: .875rem; }
+.ph-goal { display: flex; align-items: center; gap: 1rem; inline-size: 100%; padding: .9rem 1.1rem; text-align: start; }
+.ph-goal > span { display: grid; flex: 1; gap: .6rem; min-inline-size: 0; }
+.ph-goal > span > span { display: flex; align-items: center; gap: .4rem; }
+.ph-goal b { flex: 1; font-size: 1rem; font-weight: 600; }
+.ph-goal em { color: var(--accent); font-style: normal; font-variant-numeric: tabular-nums; }
+.ph-goal i { display: block; block-size: .4rem; overflow: hidden; border-radius: 1rem; background: var(--subtle); }
+.ph-goal i::after { display: block; block-size: 100%; inline-size: var(--part); border-radius: inherit; background: var(--accent); content: ""; }
+.ph button:focus-visible, .ph-goal:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

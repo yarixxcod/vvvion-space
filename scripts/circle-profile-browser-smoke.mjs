@@ -67,9 +67,9 @@ try {
     await delay(500);
   }
   for (const row of [
-    { lang: "ru", width: 390, profile: "Мой профиль", title: "Настройки системы", settings: "Настройки", edit: "Редактировать профиль и аккаунт", display: "Сохранить логин", gifts: "Мои подарки", sessions: "Входы", more: "Ещё", studio: "Настройки ИИ-чата", light: "Светлые", ocean: "Океан", tone: "Мелодия", calendar: "Календарь", mute: "Звуки в VVVion", previewTone: "Послушать", orbit: "Орбита", assistant: "Имя ассистента", done: "Готово" },
-    { lang: "en", width: 820, profile: "My profile", title: "System settings", settings: "Settings", edit: "Edit profile and account", display: "Save display name", gifts: "My gifts", sessions: "Sessions", more: "More", studio: "AI chat settings", light: "Light", ocean: "Ocean", tone: "Tone", calendar: "Calendar", mute: "Sounds in VVVion", previewTone: "Preview", orbit: "Orbit", assistant: "Assistant name", done: "Done" },
-    { lang: "kk", width: 1440, profile: "Менің профилім", title: "Жүйе баптаулары", settings: "Баптаулар", edit: "Профиль мен аккаунтты өңдеу", display: "Атты сақтау", gifts: "Сыйлықтарым", sessions: "Сеанстар", more: "Тағы", studio: "ЖИ чат баптаулары", light: "Жарық", ocean: "Мұхит", tone: "Әуен", calendar: "Күнтізбе", mute: "VVVion дыбыстары", previewTone: "Тыңдау", orbit: "Орбита", assistant: "Көмекшінің аты", done: "Дайын" },
+    { lang: "ru", width: 390, profile: "Мой профиль", title: "Настройки системы", settings: "Настройки", edit: "Редактировать профиль и аккаунт", display: "Готово", gifts: "Мои подарки", sessions: "Входы", more: "Ещё", studio: "Настройки ИИ-чата", light: "Светлые", ocean: "Океан", tone: "Мелодия", calendar: "Календарь", mute: "Звуки в VVVion", previewTone: "Послушать", orbit: "Орбита", assistant: "Имя ассистента", done: "Готово" },
+    { lang: "en", width: 820, profile: "My profile", title: "System settings", settings: "Settings", edit: "Edit profile and account", display: "Done", gifts: "My gifts", sessions: "Sessions", more: "More", studio: "AI chat settings", light: "Light", ocean: "Ocean", tone: "Tone", calendar: "Calendar", mute: "Sounds in VVVion", previewTone: "Preview", orbit: "Orbit", assistant: "Assistant name", done: "Done" },
+    { lang: "kk", width: 1440, profile: "Менің профилім", title: "Жүйе баптаулары", settings: "Баптаулар", edit: "Профиль мен аккаунтты өңдеу", display: "Дайын", gifts: "Сыйлықтарым", sessions: "Сеанстар", more: "Тағы", studio: "ЖИ чат баптаулары", light: "Жарық", ocean: "Мұхит", tone: "Әуен", calendar: "Күнтізбе", mute: "VVVion дыбыстары", previewTone: "Тыңдау", orbit: "Орбита", assistant: "Көмекшінің аты", done: "Дайын" },
   ]) {
     browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined,
       args: ["--no-sandbox", "--disable-dev-shm-usage", ...(process.env.CHROMIUM_SINGLE_PROCESS === "1" ? ["--no-zygote", "--single-process", "--disable-gpu"] : [])] });
@@ -141,7 +141,7 @@ try {
       await page.getByRole("button", { name: row.display, exact: true }).waitFor();
       await page.getByRole("heading", { name: row.gifts, exact: true }).waitFor();
       await page.getByText(row.sessions, { exact: true }).waitFor();
-      assert.equal(await page.getByRole("button", { name: "Сохранить логин", exact: true }).count(), row.lang === "ru" ? 1 : 0);
+      assert.equal(await page.getByRole("button", { name: "Готово", exact: true }).count(), row.lang === "ru" ? 1 : 0);
       await page.goto(base + "/?lang=" + row.lang);
       const more = page.locator(".app-root header").getByRole("button", { name: row.more, exact: true });
       const studioMenu = page.getByRole("button", { name: row.studio, exact: true });

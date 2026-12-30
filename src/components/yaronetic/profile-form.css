@@ -1,0 +1,25 @@
+/* The editing of a profile: quiet groups, a small name over every value. */
+.pe-caps { margin: 1.6rem .9rem .55rem; color: var(--muted); font-size: .8125rem; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; }
+.pe-group { border: 1px solid var(--line); border-radius: 1.5rem; background: var(--elev); }
+.pe-row { display: block; padding: .7rem 1.1rem .75rem; }
+.pe-row + .pe-row { border-block-start: 1px solid var(--line); }
+.pe-row:first-child { border-start-start-radius: inherit; border-start-end-radius: inherit; }
+.pe-row:last-child { border-end-start-radius: inherit; border-end-end-radius: inherit; }
+.pe-name { display: block; color: var(--muted); font-size: .875rem; }
+.pe-row > small { display: block; color: var(--muted); font-size: .8125rem; line-height: 1.35; }
+.pe-row :is(input, select) { inline-size: 100%; min-block-size: 1.9rem; border: 0; background: transparent; color: var(--fg); font-size: 1.0625rem; outline: none; }
+.pe-row select { margin-inline-start: -.25rem; }
+.pe-row select option { background: var(--elev); color: var(--fg); }
+.pe-row :is(input, select):disabled { color: var(--faint); opacity: 1; }
+.pe-row:focus-within { background: color-mix(in oklab, var(--accent) 9%, transparent); box-shadow: inset 0 0 0 1.5px var(--accent); }
+.pe-at { display: flex; align-items: center; color: var(--muted); font-size: 1.0625rem; }
+.pe-found { margin: .35rem -.4rem 0; }
+.pe-found button { display: block; inline-size: 100%; min-block-size: 2.75rem; padding: .4rem .6rem; border-radius: .9rem; text-align: start; }
+.pe-found button:hover, .pe-found button:focus-visible { background: var(--subtle); }
+.pe-found small { display: block; color: var(--muted); font-size: .8125rem; }
+.pe-done { min-block-size: 2.75rem; padding-inline: 1.35rem; border-radius: 2rem; background: var(--accent); color: var(--accent-fg); font-size: .9375rem; font-weight: 600; }
+.pe-done:disabled { opacity: .5; }
+.pe-face { position: relative; border-radius: 50%; }
+.pe-face .person-admin-check { display: none; }
+.pe-cam { position: absolute; inset-block-end: -.35rem; inset-inline-end: -.35rem; z-index: 3; display: grid; place-items: center; inline-size: 2.75rem; block-size: 2.75rem; border: 3px solid var(--bg); border-radius: 50%; background: var(--subtle); color: var(--accent); }
+.pe-cam svg { inline-size: 1.2rem; block-size: 1.2rem; }

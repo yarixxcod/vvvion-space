@@ -1,15 +1,11 @@
 /* The profile: one column on a phone, the person beside the cards on a wide screen. */
 .pf { display: grid; gap: .75rem; max-inline-size: 36rem; margin-inline: auto; }
 .pf-side { display: grid; align-content: start; gap: .75rem; min-inline-size: 0; }
-.pf-hero, .pf-plate { min-inline-size: 0; border: 1px solid var(--line); border-radius: 1.6rem; background: var(--elev); }
-.pf-hero { display: grid; justify-items: center; align-content: start; gap: .9rem; padding: 1.5rem 1.1rem 1.1rem; background: radial-gradient(circle at 50% -20%, color-mix(in oklab, var(--accent) 34%, transparent), transparent 62%), var(--elev); text-align: center; }
-.pf-hero h2 { overflow-wrap: anywhere; font-family: var(--font-serif); font-size: 1.75rem; line-height: 1.15; }
-.pf-hero p { margin-block-start: .25rem; overflow-wrap: anywhere; color: var(--muted); font-size: .9375rem; }
-.pf-tags { display: flex; flex-wrap: wrap; justify-content: center; gap: .4rem; }
-.pf-tags span { padding: .2rem .65rem; border-radius: 1rem; background: color-mix(in oklab, var(--accent) 18%, transparent); color: var(--fg); font-size: .75rem; font-weight: 600; }
-.pf-deeds { display: flex; flex-wrap: wrap; gap: .5rem; inline-size: 100%; }
-.pf-deeds button, .pf-top { display: inline-flex; flex: 1 1 auto; align-items: center; justify-content: center; gap: .45rem; min-block-size: 2.75rem; padding-inline: .9rem; border-radius: 1.1rem; background: var(--subtle); font-size: .875rem; font-weight: 600; }
-.pf-deeds svg, .pf-top svg { inline-size: 1rem; block-size: 1rem; }
+.pf-plate { min-inline-size: 0; border: 1px solid var(--line); border-radius: 1.6rem; background: var(--elev); }
+.pf-me { position: relative; isolation: isolate; display: grid; align-content: start; gap: .9rem; min-inline-size: 0; }
+.pf-me::before { position: absolute; inset: 0 0 auto; z-index: -1; block-size: 14rem; background: radial-gradient(closest-side, color-mix(in oklab, var(--accent) 34%, transparent), transparent); content: ""; }
+.pf-top { display: inline-flex; flex: 1 1 auto; align-items: center; justify-content: center; gap: .45rem; min-block-size: 2.75rem; padding-inline: .9rem; border-radius: 1.1rem; background: var(--subtle); font-size: .875rem; font-weight: 600; }
+.pf-top svg { inline-size: 1rem; block-size: 1rem; }
 .pf-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
 .pf-open { display: grid; align-content: start; justify-items: start; gap: .2rem; inline-size: 100%; text-align: start; }
 .pf-open .mm-mark { margin-block-end: .5rem; }
@@ -28,11 +24,11 @@
 .pf-list > button[data-hue="amber"] { --hue: #e0b060; } .pf-list > button[data-hue="blue"] { --hue: #7aa7e8; } .pf-list > button[data-hue="rose"] { --hue: #e07f9b; }
 .pf-new { padding: .2rem .6rem; border-radius: 1rem; background: color-mix(in oklab, var(--accent) 20%, transparent); font-size: .75rem; font-weight: 600; }
 .pf button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-@media (hover: hover) { .pf-list > button:hover, .pf-deeds button:hover { background: color-mix(in oklab, var(--fg) 7%, var(--subtle)); } .pf-pet:hover, .pf-shop:hover { border-color: var(--line-strong); } }
+@media (hover: hover) { .pf-list > button:hover { background: color-mix(in oklab, var(--fg) 7%, var(--subtle)); } .pf-pet:hover, .pf-shop:hover { border-color: var(--line-strong); } }
 @media (prefers-reduced-motion: reduce) { .pf-bar i { transition: none; } }
 @media (min-width: 60rem) {
-  .pf { grid-template-columns: minmax(18rem, 22rem) minmax(0, 1fr); align-items: start; gap: 1rem; max-inline-size: 64rem; padding-block-start: .5rem; }
-  .pf-hero { position: sticky; inset-block-start: .5rem; padding-block-start: 2.25rem; }
+  .pf { grid-template-columns: minmax(19rem, 25rem) minmax(0, 1fr); align-items: start; gap: 1rem; max-inline-size: 64rem; padding-block-start: .5rem; }
+
   .pf-side { gap: 1rem; } .pf-pair { gap: 1rem; }
   .pf-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { ChevronRight, Eye, Headphones, Info, PencilLine, Plus, Shield, ShoppingBag, SlidersHorizontal, Wallet, type LucideIcon } from "lucide-react";
+import { useNavigate } from "@tanstack/react-router";
+import { ChevronRight, Headphones, Info, PencilLine, Plus, Share2, Shield, ShoppingBag, SlidersHorizontal, Wallet, type LucideIcon } from "lucide-react";
 import { openAccountPanel } from "@/lib/account-panel";
 import { useCurrentUser } from "@/lib/auth/use-current-user";
 import { useTx } from "@/lib/lang";
@@ -12,8 +13,8 @@ import { useReleaseFlag } from "@/lib/release";
 import { getBank } from "@/lib/social/bank";
 import { readPublicPerson, type PublicPerson } from "@/lib/social/person-card";
 import { isFaceVariant } from "./model-face";
-import { openPersonCard } from "./person-card";
 import { PersonFace } from "./person-face";
+import { GoalCard, PersonHead, sharePerson } from "./person-head";
 import { TopupSheet } from "./topup-sheet";
 import { MyFace } from "./worn-look";
 import "./main-menu.css";
@@ -23,6 +24,7 @@ import "./profile-place.css";
 export function ProfilePlace({ admin, onPlace }: { admin: boolean; onPlace: (tab: CircleTab) => void }) {
   const tx = useTx();
   const user = useCurrentUser();
+  const navigate = useNavigate();
   const release = useReleaseFlag();
   const id = user?.id;
   const [person, setPerson] = useState<PublicPerson | null>(null), [balance, setBalance] = useState<number | null>(null), [pet, setPet] = useState<PetState | null>(null);
@@ -38,25 +40,21 @@ export function ProfilePlace({ admin, onPlace }: { admin: boolean; onPlace: (tab
     load();
     window.addEventListener("vv-wallet-refresh", load);
     window.addEventListener("vv-premium-refresh", load);
-    return () => { window.removeEventListener("vv-wallet-refresh", load); window.removeEventListener("vv-premium-refresh", load); };
+    window.addEventListener("vv-profile-saved", load);
+    return () => { window.removeEventListener("vv-wallet-refresh", load); window.removeEventListener("vv-premium-refresh", load); window.removeEventListener("vv-profile-saved", load); };
   }, [load]);
   if (!user) return null;
   const name = person?.name || user.displayName || user.primaryEmail || tx({ ru: "Профиль", en: "Profile", kk: "Профиль" });
   return (
     <div className="h-full overflow-y-auto px-4 pt-2 pb-6">
       <div className="pf">
-        <section className="pf-hero">
-          <PersonFace name={name} image={person?.image ?? user.profileImageUrl} userId={user.id} size={96} pressable={false} />
-          <div className="min-w-0">
-            <h2>{name}</h2>
-            <p>{person?.handle ? `@${person.handle}` : user.primaryEmail}</p>
-            {person?.premium || person?.admin ? <p className="pf-tags">{person.premium ? <span>Premium</span> : null}{person.admin ? <span>{tx({ ru: "Администратор", en: "Administrator", kk: "Әкімші" })}</span> : null}</p> : null}
-          </div>
-          <div className="pf-deeds">
-            <button type="button" className="press" onClick={() => openAccountPanel("profile")}><PencilLine aria-hidden />{tx({ ru: "Изменить", en: "Edit", kk: "Өзгерту" })}</button>
-            <button type="button" className="press" onClick={() => openPersonCard(user.id)}><Eye aria-hidden />{tx({ ru: "Как видят другие", en: "How others see it", kk: "Басқалар қалай көреді" })}</button>
-          </div>
-        </section>
+        <div className="pf-me">
+          {person ? <PersonHead person={person} onGift={() => void navigate({ to: "/", search: (prev) => ({ lang: prev.lang, place: "shop", s: "gifts" }) })} onGifts={() => openAccountPanel("profile")}>
+            <button type="button" className="press" onClick={() => openAccountPanel("profile")}><PencilLine aria-hidden />{tx({ ru: "Редактировать", en: "Edit", kk: "Өңдеу" })}</button>
+            <button type="button" className="press" onClick={() => void sharePerson(person)}><Share2 aria-hidden />{tx({ ru: "Поделиться", en: "Share", kk: "Бөлісу" })}</button>
+          </PersonHead> : <div className="ph-top"><PersonFace name={name} image={user.profileImageUrl} userId={user.id} size={120} pressable={false} /><h2>{name}</h2></div>}
+          <GoalCard onOpen={() => openAccountPanel("profile")} />
+        </div>
         <div className="pf-side">
           <div className="pf-pair">
             <section className="pf-plate" data-tour="place-bank">
@@ -87,7 +85,7 @@ export function ProfilePlace({ admin, onPlace }: { admin: boolean; onPlace: (tab
           <section className="pf-plate pf-list">
             <Row icon={SlidersHorizontal} note={tx({ ru: "Уведомления, оформление, язык", en: "Notifications, appearance, language", kk: "Хабарландыру, көрініс, тіл" })} onClick={() => openAccountPanel("settings")}>{tx({ ru: "Настройки", en: "Settings", kk: "Баптаулар" })}</Row>
             <Row icon={Headphones} hue="amber" note={tx({ ru: "Помощь и обратная связь", en: "Help and feedback", kk: "Көмек және кері байланыс" })} onClick={() => openAccountPanel("support")}>{tx({ ru: "Поддержка", en: "Support", kk: "Қолдау" })}</Row>
-            <Row icon={Info} hue="blue" fresh={release} note={tx({ ru: "Что нового, условия и конфиденциальность", en: "What is new, terms and privacy", kk: "Не жаңа, шарттар мен құпиялылық" })} onClick={() => openAccountPanel("about")}>{tx({ ru: "О проекте", en: "About", kk: "Жоба туралы" })}</Row>
+            <Row icon={Info} hue="blue" fresh={release} note={tx({ ru: "Что нового, условия и конфиденциальность", en: "What is new, terms and privacy", kk: "Не жаңа, шарттар мен құпиялылық" })} onClick={() => openAccountPanel("about")}>{tx({ ru: "О сервисе", en: "About the service", kk: "Қызмет туралы" })}</Row>
             {admin ? <Row icon={Shield} hue="rose" onClick={() => onPlace("admin")}>{tx({ ru: "Админ-панель", en: "Admin panel", kk: "Әкімші панелі" })}</Row> : null}
           </section>
         </div>

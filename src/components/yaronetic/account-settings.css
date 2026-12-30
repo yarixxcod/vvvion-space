@@ -20,9 +20,10 @@
 .vv-account-settings-group {
   min-inline-size: 0;
   border: 1px solid var(--vv-account-edge);
-  border-radius: 1.25rem;
+  border-radius: 1.5rem;
   background: color-mix(in srgb, var(--bg) 72%, var(--elev));
 }
+.vv-account-settings .pe-caps { margin-block: .5rem .45rem; }
 .vv-account-settings-tile + .vv-account-settings-tile { border-block-start: 1px solid var(--line); }
 .vv-account-settings-tile:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .vv-account-settings-close:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

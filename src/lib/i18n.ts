@@ -60,7 +60,7 @@ const UI = {
   scenario:{ru:"Сценарий",en:"Script",kk:"Сценарий"},
   scenarioHint:{ru:"Сценарии для нейрорилсов",en:"Scripts for AI reels",kk:"Нейрорилстерге сценарий"},
   writeScenario:{ru:"Опишите ролик или тему",en:"Describe the reel or the topic",kk:"Роликті немесе тақырыпты сипаттаңыз"},
-  about: { ru: "О проекте", en: "About", kk: "Жоба туралы" },
+  about: { ru: "О сервисе", en: "About the service", kk: "Қызмет туралы" },
   language: { ru: "Язык", en: "Language", kk: "Тіл" },
   member: { ru: "Участник", en: "Member", kk: "Қатысушы" },
   newChat: { ru: "Новый чат", en: "New chat", kk: "Жаңа чат" },
@@ -361,10 +361,22 @@ const ABOUT: Record<Lang, { title: string; description: string; lead: string; bl
         ],
       },
       {
-        title: "Круг",
+        title: "Люди и сервисы",
         paragraphs: [
           "Сообщения, группы, лента, погода, новости, курсы и Connect живут в одном круге. У раздела свой адрес: его можно отправить, и откроется именно он.",
           "Читальня принимает EPUB, FB2, TXT и PDF до 20 МБ, в том числе с картинками. Смотрельня показывает ролики YouTube, Rutube и VK.",
+        ],
+      },
+      {
+        title: "Проекты и Studio",
+        paragraphs: [
+          "В «Проектах» ИИ собирает сайты и приложения по описанию, показывает их вживую и хранит версии. Studio делает короткие видео по тексту или картинке.",
+        ],
+      },
+      {
+        title: "Приложения",
+        paragraphs: [
+          "Есть программы для Android, Windows и Linux. В них те же чаты и файлы, а ещё уведомления и звонки. Скачать можно в «Сервисах», раздел «Приложения».",
         ],
       },
       {
@@ -438,10 +450,22 @@ const ABOUT: Record<Lang, { title: string; description: string; lead: string; bl
         ],
       },
       {
-        title: "Circle",
+        title: "People and services",
         paragraphs: [
           "Messages, groups, the feed, weather, news, rates and Connect live in one circle. Each section has an address: send it and that section opens.",
           "The shelf takes EPUB, FB2, TXT and PDF up to 20 MB, including books with pictures. The player shows YouTube, Rutube and VK.",
+        ],
+      },
+      {
+        title: "Projects and Studio",
+        paragraphs: [
+          "In Projects the AI builds websites and apps from a description, shows them live and keeps versions. Studio makes short videos from a text or a picture.",
+        ],
+      },
+      {
+        title: "Apps",
+        paragraphs: [
+          "There are programs for Android, Windows and Linux, with the same chats and files plus notifications and calls. Get them in Services, under Apps.",
         ],
       },
       {
@@ -515,10 +539,22 @@ const ABOUT: Record<Lang, { title: string; description: string; lead: string; bl
         ],
       },
       {
-        title: "Шеңбер",
+        title: "Адамдар мен қызметтер",
         paragraphs: [
           "Хабарлама, топ, таспа, ауа райы, жаңалық, бағам және Connect бір шеңберде. Әр бөлімнің мекенжайы бар: жіберсеңіз, сол бөлім ашылады.",
           "Сөре EPUB, FB2, TXT және 20 МБ-қа дейінгі PDF алады, суреттері бар кітаптарды да. Ойнатқыш YouTube, Rutube және VK көрсетеді.",
+        ],
+      },
+      {
+        title: "Жобалар және Studio",
+        paragraphs: [
+          "«Жобаларда» ЖИ сипаттама бойынша сайттар мен қолданбалар құрастырады, оларды бірден көрсетеді және нұсқаларын сақтайды. Studio мәтіннен не суреттен қысқа бейне жасайды.",
+        ],
+      },
+      {
+        title: "Қолданбалар",
+        paragraphs: [
+          "Android, Windows және Linux үшін бағдарламалар бар. Оларда сол чаттар мен файлдар, сондай-ақ хабарландыру мен қоңырау бар. «Қызметтер» ішіндегі «Қолданбалар» бөлімінен жүктеңіз.",
         ],
       },
       {

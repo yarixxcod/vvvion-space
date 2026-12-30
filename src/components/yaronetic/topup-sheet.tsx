@@ -4,7 +4,8 @@ import { pushBackLayer } from "@/lib/app-back";
 import { appHas } from "@/lib/app-bridge";
 import { fmtVub } from "@/lib/pay/format";
 import { VubleIcon } from "@/components/yaronetic/vuble-coin";
-import { useTx } from "@/lib/lang";
+import { useLang, useTx } from "@/lib/lang";
+import { uiLocale } from "@/lib/ui-format";
 import { haptic } from "@/lib/haptic";
 import { PromoWaits, useWaitingPromo } from "@/components/yaronetic/promo-entry";
 import { promoBonus } from "@/lib/pay/promo-core";
@@ -53,12 +54,13 @@ function openPay(url: string) {
   window.location.assign(url);
 }
 
-function hint(rub: number, tiers: Packages["tiers"]): string | null {
+function hint(rub: number, tiers: Packages["tiers"], locale: string, tx: ReturnType<typeof useTx>): string | null {
   const next = tiers.find((tier) => tier.fromRub > rub);
   if (!next) return null;
   const more = next.fromRub - rub;
-  const rate = next.vubPerRub.toLocaleString("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  return `Ещё ${more.toLocaleString("ru-RU")} ₽ до курса ${rate}`;
+  const rate = next.vubPerRub.toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const sum = more.toLocaleString(locale);
+  return tx({ ru: `Ещё ${sum} ₽ до курса ${rate}`, en: `${sum} ₽ more for the rate of ${rate}`, kk: `${rate} бағамына дейін тағы ${sum} ₽` });
 }
 
 export function TopupSheet({
@@ -79,6 +81,8 @@ export function TopupSheet({
   const creating = useRef(false);
   const waiting = useWaitingPromo();
   const tx = useTx();
+  const locale = uiLocale(useLang());
+  const refused = tx({ ru: "CryptoBot отклонил подключение магазина. Администратору нужно проверить настройки Crypto Pay.", en: "CryptoBot refused the connection of the shop. An administrator has to check the Crypto Pay settings.", kk: "CryptoBot дүкен қосылымын қабылдамады. Әкімші Crypto Pay баптауларын тексеруі керек." });
   const attempt = useRef<{ rub: number; key: string } | null>(null);
   const [node, setNode] = useState<HTMLElement | null>(null);
   const [phase, setPhase] = useState<Phase>("choose");
@@ -214,32 +218,37 @@ export function TopupSheet({
       }
       if (body.code === "topup_disabled" || res.status === 503) {
         setPhase("error");
-        setNote("Пополнение ещё не включено на сервере.");
+        setNote(tx({ ru: "Пополнение ещё не включено на сервере.", en: "Top-ups are not switched on yet.", kk: "Толтыру серверде әлі қосылмаған." }));
         return;
       }
       if (body.code === "email_not_verified" || res.status === 403) {
         setPhase("choose");
         setVerify(true);
-        setNote("Сначала подтвердите почту.");
+        setNote(tx({ ru: "Сначала подтвердите почту.", en: "Confirm your email first.", kk: "Алдымен поштаңызды растаңыз." }));
         return;
       }
       if (!res.ok || !body.id) {
         setPhase("error");
-        setNote(body.code === "payment_configuration_error" ? "CryptoBot отклонил подключение магазина. Администратору нужно проверить настройки Crypto Pay." : body.code === "provider_rate_limited" ? "CryptoBot временно ограничил запросы. Попробуйте через минуту." : body.code === "daily_cap" ? "Дневной предел пополнения исчерпан." : body.code === "rate_limited" ? "Слишком много счетов. Подождите немного." : "Счёт не создался. Попробуйте ещё раз.");
+        setNote(body.code === "payment_configuration_error" ? refused
+          : body.code === "provider_rate_limited" ? tx({ ru: "CryptoBot временно ограничил запросы. Попробуйте через минуту.", en: "CryptoBot limits requests for now. Try again in a minute.", kk: "CryptoBot сұрауларды уақытша шектеді. Бір минуттан кейін көріңіз." })
+          : body.code === "daily_cap" ? tx({ ru: "Дневной предел пополнения исчерпан.", en: "The daily top-up limit is reached.", kk: "Күндік толтыру шегі таусылды." })
+          : body.code === "rate_limited" ? tx({ ru: "Слишком много счетов. Подождите немного.", en: "Too many invoices. Wait a little.", kk: "Шот тым көп. Сәл күтіңіз." })
+          : tx({ ru: "Счёт не создался. Попробуйте ещё раз.", en: "The invoice was not created. Try again.", kk: "Шот жасалмады. Қайта көріңіз." }));
         return;
       }
       setInvoice(body);
       setPhase("invoice");
     } catch {
       setPhase("error");
-      setNote("Сеть не ответила. Повторная попытка проверит этот же счёт.");
+      setNote(tx({ ru: "Сеть не ответила. Повторная попытка проверит этот же счёт.", en: "The network did not answer. Another try checks this same invoice.", kk: "Желі жауап бермеді. Қайталау осы шотты тексереді." }));
     } finally {
       creating.current = false;
     }
   }
 
   if (!open || !node) return null;
-  const statusText = phase === "paid" ? "Готово" : phase === "expired" ? "Счёт закрыт" : phase === "invoice" ? "Ждём оплату" : note;
+  const done = tx({ ru: "Готово", en: "Done", kk: "Дайын" });
+  const statusText = phase === "paid" ? done : phase === "expired" ? tx({ ru: "Счёт закрыт", en: "The invoice is closed", kk: "Шот жабылды" }) : phase === "invoice" ? tx({ ru: "Ждём оплату", en: "Waiting for the payment", kk: "Төлемді күтудеміз" }) : note;
   return createPortal(
     <div className="vv-sheet-scrim fixed inset-0 z-[235] flex items-end sm:items-center sm:justify-center" onClick={onClose}>
       <div
@@ -253,9 +262,9 @@ export function TopupSheet({
           <span className="grid size-11 shrink-0 place-items-center rounded-2xl border border-line bg-subtle text-accent" aria-hidden="true">
             <VubleIcon className="size-6" />
           </span>
-          <h2 id="topup-title" className="font-serif text-2xl tracking-tight">Пополнить вубли</h2>
+          <h2 id="topup-title" className="font-serif text-2xl tracking-tight">{tx({ ru: "Пополнить вубли", en: "Top up Vubli", kk: "Вубль толтыру" })}</h2>
         </div>
-        <p className="mt-3 text-sm leading-relaxed text-muted">Вубли — внутренняя единица сервиса. На деньги не меняются и не возвращаются. Оплата в крипте через CryptoBot, счёт в рублях.</p>
+        <p className="mt-3 text-sm leading-relaxed text-muted">{tx({ ru: "Вубли — внутренняя единица сервиса. На деньги не меняются и не возвращаются. Оплата в крипте через CryptoBot, счёт в рублях.", en: "Vubli are an internal unit of the service. They cannot be exchanged for money or refunded. You pay in crypto through CryptoBot, the invoice is in rubles.", kk: "Вубль — қызметтің ішкі бірлігі. Ақшаға айырбасталмайды және қайтарылмайды. Төлем CryptoBot арқылы криптода, шот рубльмен." })}</p>
         <p className="sr-only" aria-live="polite">{statusText}</p>
 
         {phase === "choose" || phase === "creating" || phase === "error" ? (
@@ -273,7 +282,7 @@ export function TopupSheet({
                 </button>
               ))}
             </div>
-            <label className="mt-3 block text-xs text-faint" htmlFor="topup-rub">Своя сумма, ₽</label>
+            <label className="mt-3 block text-xs text-faint" htmlFor="topup-rub">{tx({ ru: "Своя сумма, ₽", en: "Your amount, ₽", kk: "Өз сомаңыз, ₽" })}</label>
             <input
               id="topup-rub"
               inputMode="numeric"
@@ -287,45 +296,45 @@ export function TopupSheet({
             <div className="mt-3 rounded-2xl border border-line bg-subtle px-3 py-3">
               <p className="text-xs font-medium text-muted">{tx({ ru: "К зачислению", en: "You’ll receive", kk: "Есепке түседі" })}</p>
               <p className="mt-1 flex items-center gap-2 font-serif text-3xl tabular-nums"><VubleIcon className="shrink-0 text-accent" />{quote ? fmtVub(quote.vubliTotal + (promo ? promoBonus(quote.vubliTotal, promo.amount) : 0)) : "…"}</p>
-              {packages ? <p className="text-sm text-muted">{tx({ ru: "Курс сейчас", en: "Rate now", kk: "Қазіргі бағам" })}: 1 ₽ = {packages.baseVubPerRub.toLocaleString("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 3 })} {tx({ ru: "вуб", en: "vub", kk: "вуб" })}{until ? ` · ${tx({ ru: "до", en: "until", kk: "дейін" })} ${new Date(until).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })}` : ""}</p> : null}
+              {packages ? <p className="text-sm text-muted">{tx({ ru: "Курс сейчас", en: "Rate now", kk: "Қазіргі бағам" })}: 1 ₽ = {packages.baseVubPerRub.toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 3 })} {tx({ ru: "вуб", en: "vub", kk: "вуб" })}{until ? ` · ${tx({ ru: "до", en: "until", kk: "дейін" })} ${new Date(until).toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" })}` : ""}</p> : null}
               {quote?.label ? <p className="text-sm text-faint">{quote.label}</p> : null}
-              {packages && rub > 0 ? <p className="mt-1 text-xs text-muted">{hint(rub, packages.tiers)}</p> : null}
+              {packages && rub > 0 ? <p className="mt-1 text-xs text-muted">{hint(rub, packages.tiers, locale, tx)}</p> : null}
             </div>
             {waiting ? <PromoWaits promo={waiting} className="mt-3" /> : null}
-            {packages?.payment === "configuration_error" ? <p role="status" className="mt-3 rounded-xl border border-line bg-elev p-3 text-xs text-muted">CryptoBot отклонил подключение магазина. Администратору нужно проверить настройки Crypto Pay.</p> : packages?.payment === "unavailable" ? <p role="status" className="mt-3 text-xs text-muted">CryptoBot сейчас не отвечает. Можно повторить попытку позже.</p> : null}
+            {packages?.payment === "configuration_error" ? <p role="status" className="mt-3 rounded-xl border border-line bg-elev p-3 text-xs text-muted">{refused}</p> : packages?.payment === "unavailable" ? <p role="status" className="mt-3 text-xs text-muted">{tx({ ru: "CryptoBot сейчас не отвечает. Можно повторить попытку позже.", en: "CryptoBot does not answer now. You can try again later.", kk: "CryptoBot қазір жауап бермейді. Кейінірек қайталауға болады." })}</p> : null}
             {note ? <p className="mt-2 text-sm text-danger">{note}</p> : null}
-            {verify ? <p className="mt-1 text-sm text-muted">Кнопка «Подтвердить почту» есть на карточке товара.</p> : null}
+            {verify ? <p className="mt-1 text-sm text-muted">{tx({ ru: "Письмо с кодом можно запросить в профиле: «Редактировать», затем «Вход и безопасность».", en: "Ask for the letter with a code in your profile: Edit, then Sign-in and security.", kk: "Коды бар хатты профильден сұраңыз: «Өңдеу», содан кейін «Кіру және қауіпсіздік»." })}</p> : null}
             <button type="button" disabled={phase === "creating"} className="press mt-4 min-h-11 w-full rounded-2xl bg-accent text-sm font-medium text-accent-fg disabled:opacity-40" onClick={() => void create()}>
-              {phase === "creating" ? "Выставляем счёт…" : "Выставить счёт"}
+              {phase === "creating" ? tx({ ru: "Выставляем счёт…", en: "Creating the invoice…", kk: "Шот жасалуда…" }) : tx({ ru: "Выставить счёт", en: "Create an invoice", kk: "Шот жасау" })}
             </button>
           </div>
         ) : null}
 
         {phase === "invoice" && invoice ? (
           <div className="mt-4">
-            <p className="text-sm text-muted">Счёт {invoice.rub ? `${invoice.rub} ₽` : "создан"}. Вубли появятся после оплаты, не после возврата на сайт.</p>
+            <p className="text-sm text-muted">{invoice.rub ? tx({ ru: `Счёт на ${invoice.rub} ₽.`, en: `An invoice for ${invoice.rub} ₽.`, kk: `${invoice.rub} ₽ шот.` }) : tx({ ru: "Счёт создан.", en: "The invoice is ready.", kk: "Шот жасалды." })} {tx({ ru: "Вубли появятся после оплаты, не после возврата на сайт.", en: "Vubli arrive after the payment, not after you return to the site.", kk: "Вубль сайтқа оралғанда емес, төлемнен кейін түседі." })}</p>
             {invoice.urls?.bot ? (
               <button type="button" className="press mt-4 min-h-11 w-full rounded-2xl bg-accent text-sm font-medium text-accent-fg" onClick={() => openPay(invoice.urls?.bot || "")}>
-                Открыть CryptoBot
+                {tx({ ru: "Открыть CryptoBot", en: "Open CryptoBot", kk: "CryptoBot ашу" })}
               </button>
             ) : (
-              <p className="mt-3 text-sm text-muted">Ждём статус счёта…</p>
+              <p className="mt-3 text-sm text-muted">{tx({ ru: "Ждём статус счёта…", en: "Checking the invoice…", kk: "Шот күйін күтудеміз…" })}</p>
             )}
             {invoice.urls?.web ? (
               <button type="button" className="press mt-2 min-h-11 w-full rounded-2xl border border-line-strong text-sm" onClick={() => openPay(invoice.urls?.web || "")}>
-                Оплатить в браузере
+                {tx({ ru: "Оплатить в браузере", en: "Pay in the browser", kk: "Браузерде төлеу" })}
               </button>
             ) : null}
           </div>
         ) : null}
 
         {phase === "paid" ? (
-          <p className="mt-4 font-serif text-3xl">Готово</p>
+          <p className="mt-4 font-serif text-3xl">{done}</p>
         ) : null}
-        {phase === "expired" ? <p className="mt-4 text-sm text-muted">Счёт закрыт. Баланс не менялся. Можно выставить новый.</p> : null}
+        {phase === "expired" ? <p className="mt-4 text-sm text-muted">{tx({ ru: "Счёт закрыт. Баланс не менялся. Можно выставить новый.", en: "The invoice is closed. The balance has not changed. You can create a new one.", kk: "Шот жабылды. Баланс өзгерген жоқ. Жаңасын жасауға болады." })}</p> : null}
 
         <button type="button" className="press mt-3 min-h-11 w-full rounded-2xl text-sm text-muted" onClick={onClose}>
-          Закрыть
+          {tx({ ru: "Закрыть", en: "Close", kk: "Жабу" })}
         </button>
       </div>
     </div>,

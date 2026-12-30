@@ -8,7 +8,9 @@ import { FileTile } from "@/components/yaronetic/file-tile";
 import { PageLoader } from "@/components/yaronetic/page-loader";
 import { readChatFile } from "@/lib/ai/attach";
 import { PICK_MAX } from "@/lib/pick-files";
-import { TICKET_CATEGORIES, labelOf } from "@/lib/social/support-core";
+import { TICKET_CATEGORIES, ticketCategory } from "@/lib/social/support-core";
+import { withFacts } from "@/lib/support-facts";
+import { useLang } from "@/lib/lang";
 import {
   fileAppeal,
   listMySanctions,
@@ -24,12 +26,12 @@ type Ticket = { id: string; category: string; subject: string; status: string; c
 type Notice = { id: string; title: string; body: string; created_at: string; read_at: string | null };
 type Sanction = { id: string; kind: string; reason: string; until_at: string | null; created_at: string };
 
-const STATUS: Record<string, string> = {
-  new: "Новое",
-  open: "В работе",
-  waiting: "Ожидает вас",
-  solved: "Решено",
-  closed: "Закрыто",
+const STATUS: Record<string, { ru: string; en: string; kk: string }> = {
+  new: { ru: "Новое", en: "New", kk: "Жаңа" },
+  open: { ru: "В работе", en: "In progress", kk: "Жұмыста" },
+  waiting: { ru: "Ожидает вас", en: "Waiting for you", kk: "Сізді күтуде" },
+  solved: { ru: "Решено", en: "Solved", kk: "Шешілді" },
+  closed: { ru: "Закрыто", en: "Closed", kk: "Жабық" },
 };
 
 /** Phone screenshots weigh megabytes, so they are shrunk here instead of being refused. */
@@ -53,8 +55,10 @@ function Shots({ files, onChange }: { files: File[]; onChange: (files: File[]) =
   </div>;
 }
 
-export function SupportCenter({ onClose }: { onClose: () => void }) {
+export function SupportCenter({ facts = "", onClose }: { /** The data of the app that goes along with the question. */ facts?: string; onClose: () => void }) {
   const tx = useTx();
+  const lang = useLang();
+  const [attached, setAttached] = useState(facts);
   const closeButton = useRef<HTMLButtonElement>(null);
   useEffect(() => { closeButton.current?.focus({ preventScroll: true }); }, []);
   const title = tx({ ru: "Поддержка", en: "Support", kk: "Қолдау" });
@@ -80,7 +84,7 @@ export function SupportCenter({ onClose }: { onClose: () => void }) {
       <section className="vv-sheet max-h-[92dvh] w-full max-w-lg overflow-y-auto p-4" role="dialog" aria-modal="true" aria-label={title} onClick={(event) => event.stopPropagation()} onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); onClose(); } }}>
         <div className="flex items-center justify-between">
           <h2 className="font-serif text-2xl">{title}</h2>
-          <button ref={closeButton} type="button" className="press size-11 rounded-xl border border-line" aria-label={tx({ ru: "Закрыть поддержку", en: "Close support", kk: "Қолдауды жабу" })} onClick={onClose}><X aria-hidden="true" /></button>
+          <button ref={closeButton} type="button" className="press grid size-11 place-items-center rounded-full border border-line" aria-label={tx({ ru: "Закрыть поддержку", en: "Close support", kk: "Қолдауды жабу" })} onClick={onClose}><X aria-hidden="true" /></button>
         </div>
         {notices.length ? (
           <ul className="mt-3 space-y-2">
@@ -102,9 +106,10 @@ export function SupportCenter({ onClose }: { onClose: () => void }) {
                 event.preventDefault();
                 setBusy(true);
                 void filesOf(shots)
-                  .then((images) => openTicket({ data: { category, subject, body, images } }))
+                  .then((images) => openTicket({ data: { category, subject, body: withFacts(body.trim(), attached), images } }))
                   .then(() => {
-                    toast("Обращение создано");
+                    toast(tx({ ru: "Обращение отправлено", en: "Your request is sent", kk: "Өтініш жіберілді" }));
+                    setAttached("");
                     setSubject("");
                     setBody("");
                     setShots([]);
@@ -114,22 +119,27 @@ export function SupportCenter({ onClose }: { onClose: () => void }) {
                   .finally(() => setBusy(false));
               }}
             >
-              <p className="text-sm font-medium">Новое обращение</p>
-              <select className="field mt-2" value={category} onChange={(event) => setCategory(event.target.value)}>
-                {TICKET_CATEGORIES.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+              <p className="text-sm font-medium">{tx({ ru: "Новое обращение", en: "New request", kk: "Жаңа өтініш" })}</p>
+              <select className="field mt-2" aria-label={tx({ ru: "О чём", en: "What about", kk: "Не туралы" })} value={category} onChange={(event) => setCategory(event.target.value)}>
+                {TICKET_CATEGORIES.map(([id]) => <option key={id} value={id}>{ticketCategory(id, lang)}</option>)}
               </select>
-              <input className="field mt-2" placeholder="Тема" maxLength={120} value={subject} onChange={(event) => setSubject(event.target.value)} />
-              <textarea className="field mt-2 min-h-24" placeholder="Что случилось" maxLength={4000} value={body} onChange={(event) => setBody(event.target.value)} />
+              <input className="field mt-2" placeholder={tx({ ru: "Тема", en: "Subject", kk: "Тақырып" })} maxLength={120} value={subject} onChange={(event) => setSubject(event.target.value)} />
+              <textarea className="field mt-2 min-h-24" placeholder={tx({ ru: "Что случилось", en: "What happened", kk: "Не болды" })} maxLength={4000} value={body} onChange={(event) => setBody(event.target.value)} />
+              {attached ? <details className="mt-2 rounded-xl border border-accent/40 bg-accent/10 px-3 text-sm">
+                <summary className="min-h-11 cursor-pointer content-center">{tx({ ru: "Данные приложения приложены", en: "The data of the app is attached", kk: "Қолданба деректері тіркелді" })}</summary>
+                <pre className="pb-2 font-sans text-xs leading-relaxed whitespace-pre-wrap text-muted">{attached}</pre>
+                <button type="button" className="press mb-2 min-h-10 text-accent" onClick={() => setAttached("")}>{tx({ ru: "Не прикладывать", en: "Do not attach", kk: "Тіркемеу" })}</button>
+              </details> : null}
               <Shots files={shots} onChange={setShots} />
-              <button type="submit" disabled={busy} className="press mt-3 h-11 w-full rounded-xl bg-accent text-sm font-medium text-accent-fg disabled:opacity-40">Отправить</button>
+              <button type="submit" disabled={busy} className="press mt-3 h-11 w-full rounded-xl bg-accent text-sm font-medium text-accent-fg disabled:opacity-40">{tx({ ru: "Отправить", en: "Send", kk: "Жіберу" })}</button>
             </form>
-            {rows === null ? <PageLoader compact /> : rows.length === 0 ? <p className="mt-4 text-sm text-muted">Обращений пока нет.</p> : (
+            {rows === null ? <PageLoader compact /> : rows.length === 0 ? <p className="mt-4 text-sm text-muted">{tx({ ru: "Обращений пока нет.", en: "No requests yet.", kk: "Әзірге өтініш жоқ." })}</p> : (
               <ul className="mt-4 space-y-2">
                 {rows.map((row) => (
                   <li key={row.id}>
                     <button type="button" className="press w-full rounded-2xl border border-line px-3 py-2 text-left" onClick={() => setOpenId(row.id)}>
                       <span className="block text-sm font-medium">{row.subject}</span>
-                      <span className="mt-0.5 block text-xs text-faint">{labelOf(TICKET_CATEGORIES, row.category)} · {STATUS[row.status] ?? row.status}</span>
+                      <span className="mt-0.5 block text-xs text-faint">{ticketCategory(row.category, lang)} · {STATUS[row.status] ? tx(STATUS[row.status]) : row.status}</span>
                     </button>
                   </li>
                 ))}
@@ -137,7 +147,7 @@ export function SupportCenter({ onClose }: { onClose: () => void }) {
             )}
             {sanctions.length ? (
               <div className="mt-4">
-                <p className="text-sm font-medium">Решения по аккаунту</p>
+                <p className="text-sm font-medium">{tx({ ru: "Решения по аккаунту", en: "Decisions about your account", kk: "Аккаунт бойынша шешімдер" })}</p>
                 <ul className="mt-2 space-y-2">
                   {sanctions.map((item) => (
                     <SanctionRow key={item.id} item={item} onSent={load} />
@@ -154,25 +164,27 @@ export function SupportCenter({ onClose }: { onClose: () => void }) {
 }
 
 function SanctionRow({ item, onSent }: { item: Sanction; onSent: () => void }) {
+  const tx = useTx();
   const [text, setText] = useState("");
   return (
     <li className="rounded-2xl border border-line px-3 py-2 text-sm">
       <p>{item.reason}</p>
-      <p className="text-xs text-faint">{item.kind}{item.until_at ? ` · до ${item.until_at.slice(0, 10)}` : ""}</p>
+      <p className="text-xs text-faint">{item.kind}{item.until_at ? ` · ${tx({ ru: "до", en: "until", kk: "дейін:" })} ${item.until_at.slice(0, 10)}` : ""}</p>
       <form className="mt-2 flex gap-2" onSubmit={(event) => {
         event.preventDefault();
         void fileAppeal({ data: { actionId: item.id, body: text } })
-          .then(() => { toast("Апелляция отправлена"); setText(""); onSent(); })
+          .then(() => { toast(tx({ ru: "Апелляция отправлена", en: "Appeal sent", kk: "Апелляция жіберілді" })); setText(""); onSent(); })
           .catch((error: unknown) => toast.error(localizeKnownUiError(error, readUiLang()) ?? txNow({ ru: "Не отправилось", en: "Could not send", kk: "Жіберу мүмкін болмады" })));
       }}>
-        <input className="field" placeholder="Почему решение стоит пересмотреть" value={text} onChange={(event) => setText(event.target.value)} />
-        <button type="submit" className="press h-11 shrink-0 rounded-xl border border-line px-3 text-xs">Обжаловать</button>
+        <input className="field" placeholder={tx({ ru: "Почему решение стоит пересмотреть", en: "Why the decision should be reviewed", kk: "Шешімді неге қайта қарау керек" })} value={text} onChange={(event) => setText(event.target.value)} />
+        <button type="submit" className="press h-11 shrink-0 rounded-xl border border-line px-3 text-xs">{tx({ ru: "Обжаловать", en: "Appeal", kk: "Шағымдану" })}</button>
       </form>
     </li>
   );
 }
 
 function TicketThread({ id, onBack }: { id: string; onBack: () => void }) {
+  const tx = useTx();
   const [view, setView] = useState<Awaited<ReturnType<typeof readTicket>> | null>(null);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -192,9 +204,9 @@ function TicketThread({ id, onBack }: { id: string; onBack: () => void }) {
   const status = view.ticket.status;
   return (
     <div className="mt-3">
-      <button type="button" className="press text-sm text-muted" onClick={onBack}>Назад к списку</button>
+      <button type="button" className="press text-sm text-muted" onClick={onBack}>{tx({ ru: "Назад к списку", en: "Back to the list", kk: "Тізімге оралу" })}</button>
       <h3 className="mt-2 font-serif text-xl">{view.ticket.subject}</h3>
-      <p className="text-xs text-faint">{STATUS[status] ?? status} · {view.ticket.id.slice(0, 8)}</p>
+      <p className="text-xs text-faint">{STATUS[status] ? tx(STATUS[status]) : status} · {view.ticket.id.slice(0, 8)}</p>
       <ul className="mt-3 space-y-2">
         {view.messages.map((message) => (
           <li key={message.id} className="rounded-2xl border border-line px-3 py-2 text-sm whitespace-pre-wrap">
@@ -216,11 +228,11 @@ function TicketThread({ id, onBack }: { id: string; onBack: () => void }) {
           .catch((error: unknown) => toast.error(localizeKnownUiError(error, readUiLang()) ?? txNow({ ru: "Не отправилось", en: "Could not send", kk: "Жіберу мүмкін болмады" })))
           .finally(() => setBusy(false));
       }}>
-        <textarea className="field min-h-20" value={text} maxLength={4000} onChange={(event) => setText(event.target.value)} placeholder="Ответ" />
+        <textarea className="field min-h-20" value={text} maxLength={4000} onChange={(event) => setText(event.target.value)} placeholder={tx({ ru: "Ответ", en: "Reply", kk: "Жауап" })} />
         <div className="mt-2 flex flex-wrap gap-2">
-          <button type="submit" disabled={busy} className="press h-10 rounded-xl bg-accent px-3 text-sm font-medium text-accent-fg disabled:opacity-40">Ответить</button>
+          <button type="submit" disabled={busy} className="press h-10 rounded-xl bg-accent px-3 text-sm font-medium text-accent-fg disabled:opacity-40">{tx({ ru: "Ответить", en: "Reply", kk: "Жауап беру" })}</button>
           <button type="button" className="press h-10 rounded-xl border border-line px-3 text-sm" onClick={() => void setMyTicket({ data: { id, reopen: status === "solved" || status === "closed" } }).then(() => setRev((n) => n + 1))}>
-            {status === "solved" || status === "closed" ? "Открыть снова" : "Закрыть"}
+            {status === "solved" || status === "closed" ? tx({ ru: "Открыть снова", en: "Open again", kk: "Қайта ашу" }) : tx({ ru: "Закрыть", en: "Close", kk: "Жабу" })}
           </button>
         </div>
       </form>

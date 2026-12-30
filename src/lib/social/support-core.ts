@@ -11,6 +11,23 @@ export const TICKET_CATEGORIES = [
   ["other", "Другое"],
 ] as const;
 
+const CATEGORY_WORDS: Record<string, { en: string; kk: string }> = {
+  tech: { en: "Technical problem", kk: "Техникалық ақау" },
+  model: { en: "AI model error", kk: "ЖИ моделінің қатесі" },
+  account: { en: "Account problem", kk: "Аккаунт мәселесі" },
+  pay: { en: "Purchases and Vubli", kk: "Сатып алу және вубль" },
+  gifts: { en: "Gifts", kk: "Сыйлықтар" },
+  persona: { en: "Characters", kk: "Кейіпкерлер" },
+  feed: { en: "Feed problems", kk: "Таспа мәселелері" },
+  rules: { en: "A question about the rules", kk: "Ережелер туралы сұрақ" },
+  idea: { en: "Suggestion", kk: "Ұсыныс" },
+  other: { en: "Other", kk: "Басқа" },
+};
+/** The name of a category in the language of the person. */
+export function ticketCategory(id: string, lang: "ru" | "en" | "kk"): string {
+  return (lang === "ru" ? undefined : CATEGORY_WORDS[id]?.[lang]) ?? TICKET_CATEGORIES.find(([key]) => key === id)?.[1] ?? id;
+}
+
 export const REPORT_REASONS = [
   ["spam", "Спам"],
   ["abuse", "Оскорбления и травля"],

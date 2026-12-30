@@ -4,7 +4,7 @@ import { SectionBoundary } from "@/components/yaronetic/section-unavailable";
 import { useSectionScroll } from "@/lib/section-scroll";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { ChevronLeft, Search } from "lucide-react";
+import { ChevronLeft, Search, Share2 } from "lucide-react";
 import { useReducedMotion } from "motion/react";
 import { AuthForm } from "@/components/yaronetic/auth-form";
 import { Bank } from "@/components/yaronetic/bank";
@@ -15,7 +15,7 @@ import { Feed } from "@/components/yaronetic/feed";
 import { Library } from "@/components/yaronetic/library";
 import { Messenger } from "@/components/yaronetic/messenger";
 import { Services } from "@/components/yaronetic/services";
-import { AppsDesk } from "@/components/yaronetic/apps-desk";
+import { AppsDesk, shareApps } from "@/components/yaronetic/apps-desk";
 import { Wordmark } from "@/components/yaronetic/wordmark";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { getAccess, type Access } from "@/lib/social/admin";
@@ -337,6 +337,7 @@ function Home({
           ) : null}
           <h1 className="isle isle--title font-serif"><span>{title}</span></h1>
           <span className="isles-gap" />
+          {tab === "apps" ? <button type="button" aria-label={ui(lang, "share")} title={ui(lang, "share")} onClick={() => void shareApps(lang)} className="press isle"><Share2 aria-hidden="true" /></button> : null}
           {onSearch ? <button type="button" aria-label={searchLabel(lang)} title={searchLabel(lang)}
             aria-haspopup="dialog" onClick={onSearch}
             className="press isle isle--narrow">
