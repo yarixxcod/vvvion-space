@@ -32,11 +32,11 @@ for (const width of [320, 390, 768, 1440]) {
     const fits = async (where) => {
       const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       assert.ok(wide <= 0, `${where}: horizontal overflow ${wide}px`);
-      for (const tab of await page.locator(".mm-item:visible").all()) {
+      for (const tab of await page.locator(".mm-item:visible:not([inert] *)").all()) {
         const box = await tab.boundingBox();
         assert.ok(box && box.x >= 0 && box.x + box.width <= width + 1 && box.y + box.height <= 845, `${where}: navigation is off screen`);
       }
-      assert.equal(await page.locator('.mm-item[aria-current="page"]:visible').count(), 1, `${where}: one active tab`);
+      assert.equal(await page.locator('.mm-item[aria-current="page"]:visible:not([inert] *)').count(), 1, `${where}: one active tab`);
     };
     await page.goto(`${base}/?app=1`, { waitUntil: "networkidle" });
     await page.locator("#composer:not([disabled])").waitFor({ timeout: 20_000 });
@@ -100,6 +100,8 @@ for (const width of [320, 390, 768, 1440]) {
     await fits("studio");
     await page.getByRole("link", { name: "Назад в Сервисы", exact: true }).click();
     await page.waitForURL(/place=services/);
+    await page.locator('[data-circle] .mm-item[aria-current="page"]:visible').waitFor({ timeout: 20_000 });
+    await page.waitForTimeout(700);
     await fits("services");
     await page.goto(`${base}/projects`, { waitUntil: "networkidle" });
     await page.getByRole("button", { name: "Открыть Forge" }).click();

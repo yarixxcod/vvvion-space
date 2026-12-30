@@ -1,4 +1,4 @@
-import { getSql, withTransaction } from "@/lib/db";
+import { getSql } from "@/lib/db";
 import { loadAccess } from "@/lib/social/access";
 import { ensureTelegramWorkspace } from "@/lib/social/telegram-schema.server";
 import { tg, say, sendText, removeMessage, pullTelegram, MENU, type Key } from "@/lib/social/telegram.server";

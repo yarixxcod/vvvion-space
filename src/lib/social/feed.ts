@@ -10,7 +10,6 @@ import { getSql } from "@/lib/db";
 import { authMiddleware } from "@/lib/auth/middleware";
 import { grantAchievement } from "@/lib/social/achievements";
 import { assertActive } from "@/lib/social/access";
-import { preparePostSource } from "@/lib/social/post-rich";
 
 export type FeedFile = {
   id: string;

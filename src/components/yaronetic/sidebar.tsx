@@ -275,7 +275,6 @@ export function Sidebar({
                       onClose();
                     }}
                     onPin={() => togglePin(chat.id)}
-                    onDelete={() => onDelete(chat.id)}
                     onAskDelete={() => setPendingDelete(chat)}
                   />
                 ))}
@@ -331,7 +330,6 @@ export function Sidebar({
                         onClose();
                       }}
                       onPin={() => togglePin(chat.id)}
-                      onDelete={() => onDelete(chat.id)}
                       onAskDelete={() => setPendingDelete(chat)}
                     />
                   ))}
@@ -405,7 +403,6 @@ function HistoryItem({
   onFinish,
   onSelect,
   onPin,
-  onDelete,
   onAskDelete,
 }: {
   chat: Chat;
@@ -419,7 +416,6 @@ function HistoryItem({
   onFinish: () => void;
   onSelect: () => void;
   onPin: () => void;
-  onDelete: () => void;
   onAskDelete: () => void;
 }) {
   const lang = useLang();

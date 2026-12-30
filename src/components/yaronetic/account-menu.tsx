@@ -38,7 +38,7 @@ import { TopupSheet } from "@/components/yaronetic/topup-sheet";
 import { VerifyMailButton } from "@/components/yaronetic/verify-mail";
 import { fmtRubApprox, fmtVub } from "@/lib/pay/format";
 import { AboutSheet } from "@/components/yaronetic/about-pages";
-import { LANGS, ui } from "@/lib/i18n";
+import { LANGS } from "@/lib/i18n";
 import { uiLocale } from "@/lib/ui-format";
 import { LangSwitch, readUiLang, txNow, useLang, useSetLang, useTx } from "@/lib/lang";
 import { useReleaseFlag } from "@/lib/release";

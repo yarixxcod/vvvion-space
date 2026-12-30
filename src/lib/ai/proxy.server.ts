@@ -63,7 +63,6 @@ import { TASK_PLACEHOLDER } from "@/lib/ai/tasks/types";
 import { directAgentTask, moreThanLookup, searchQueries, wantsDocument } from "@/lib/ai/tasks/intent";
 import type { ChatFile, ChatPart, Source, Usage } from "@/lib/ai/types";
 
-type HeaderIn = { name?: string; value?: string };
 type MessageIn = { role?: string; content?: unknown };
 type ChatBody = {
   scope?: unknown;
@@ -112,7 +111,6 @@ function readAgent(body: ChatBody): AgentChoice {
     fallback: row.fallback === true,
   };
 }
-type ModelsBody = { kind?: unknown; baseUrl?: unknown; apiKey?: unknown; extraHeaders?: unknown };
 type CatalogProvider = { id?: string; slot?: number; baseUrl: string; apiKey: string; model: string; paused?: boolean };
 // Optional server-side caps for verified exact upstream deployments.
 const CHAT_ROUTE_LIMIT_CONFIG: unknown = (() => {
@@ -345,7 +343,7 @@ async function resolveBuiltinImageModel(value: unknown) {
     requestConfig: row?.request_config || {}
   };
 }
-async function handleStop(request: Request, body: ChatBody) {
+async function handleStop(body: ChatBody) {
 	const user = await getSessionUser();
 	if (!user) return json(401, { message: "Нужно войти" });
 	const chatId = typeof body.chatId === "string" ? body.chatId : "";
@@ -1225,7 +1223,7 @@ async function handleChatRequest(request: Request, verified?: { mobileActorId: s
 			reasoningChoice: "off", agent: { autonomy: "ask", web: false, image: false, files: false } };
 	}
 	const kind = readKind(body.kind);
-	if (body.mode === "stop") return handleStop(request, body);
+	if (body.mode === "stop") return handleStop(body);
 	if (body.mode === "image") return handleImage(request, body, kind, verified);
 	const rate = await checkChatRate(`${kind}:${await chatRateKey(request, verified)}`, kind === "builtin" ? 24 : 60);
 	if (rate !== 200) return chatRateFailure(rate);

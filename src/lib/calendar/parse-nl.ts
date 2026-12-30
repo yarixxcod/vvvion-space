@@ -37,7 +37,6 @@ const WEEKDAYS: Record<string, number> = {
   суббота: 6, субботу: 6, сб: 6, saturday: 6, sat: 6,
 };
 
-const NAMES = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
 
 export function parseEventPhrase(phrase: string, now: Date, tz = DEFAULT_TZ): ParseResult {
   const zone = validTz(tz) ? tz : DEFAULT_TZ;

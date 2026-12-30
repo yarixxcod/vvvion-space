@@ -362,14 +362,6 @@ async function readView(userId: string, folder: string | null): Promise<MegaView
   };
 }
 
-function folderOf(input: unknown): string | null {
-  if (!input || typeof input !== "object") return null;
-  const raw = (input as { folder?: unknown }).folder;
-  if (raw == null || raw === "") return null;
-  if (typeof raw !== "string" || !UUID.test(raw)) throw new Error("Папка не найдена");
-  return raw;
-}
-
 export async function readMegaOffer(userId: string): Promise<{ active: boolean; until: string | null }> { const { active, until } = await offerOf(userId); return { active, until }; }
 
 export const getMegaOffer = createServerFn({ method: "GET" })
@@ -1158,12 +1150,6 @@ function freshShareToken() {
   let text = "";
   for (const byte of bytes) text += String.fromCharCode(byte);
   return btoa(text).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
-}
-
-function shareId(input: unknown) {
-  const id = typeof input === "string" ? input.trim() : "";
-  if (!UUID.test(id)) throw new Error("Файл не найден");
-  return id;
 }
 
 async function shareEntry(userId: string, entry: string): Promise<{ token: string }> {

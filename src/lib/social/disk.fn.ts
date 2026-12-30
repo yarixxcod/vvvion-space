@@ -4,7 +4,7 @@ import { getSql } from "@/lib/db";
 import { assertActive } from "@/lib/social/access";
 import { isUniqueViolation } from "@/lib/social/sql-error";
 import { priceOf } from "@/lib/social/prices";
-import { DISK_COST, DISK_STEP, diskName, newId, quotaOf, readDisk, type DiskFile, type DiskSnapshot } from "@/lib/social/disk";
+import { DISK_COST, DISK_STEP, quotaOf, readDisk, type DiskSnapshot } from "@/lib/social/disk";
 import { DISK_ID } from "@/lib/social/disk-path";
 import { mediaKind, type ShareEntry, type SharePageData } from "@/lib/share-view";
 

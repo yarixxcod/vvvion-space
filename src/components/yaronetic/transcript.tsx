@@ -115,7 +115,6 @@ export function Transcript({
   const [editing, setEditing] = useState<string | null>(null);
   const [editText, setEditText] = useState("");
   const reduce = useReducedMotion();
-  const tx = useTx();
   const modelReactions = new Map<string, ChatReaction>();
   for (const item of messages) {
     if (item.role === "assistant" && item.replyToUserId && item.modelReaction && !item.live && !item.error && !item.stopped) {

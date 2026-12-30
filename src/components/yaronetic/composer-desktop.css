@@ -19,12 +19,11 @@
     padding: .35rem 4.5rem .5rem .15rem;
     line-height: 1.5;
   }
-  .dc-enter, .dc-popover-head kbd {
+  .dc-popover-head kbd {
     border: 1px solid var(--line); border-radius: .4rem;
     padding: .1rem .4rem; color: var(--faint);
     font: .6875rem/1.25rem var(--font-mono);
   }
-  .dc-enter { position: absolute; inset-inline-end: .1rem; inset-block-start: .25rem; pointer-events: none; }
   .dc-toolbar { min-inline-size: 0; align-items: center; gap: .45rem; }
   .dc-icons, .dc-quick { display: flex; align-items: center; min-inline-size: 0; gap: .45rem; }
   .dc-icons { flex: 0 0 auto; padding-inline-end: .5rem; border-inline-end: 1px solid var(--line); }
@@ -109,6 +108,5 @@
   .dc-popover { display: none; }
 }
 @media (min-width: 64rem) and (pointer: coarse) {
-  .dc-enter { display: none; }
   .dc-input-row #composer { padding-inline-end: .5rem; }
 }
