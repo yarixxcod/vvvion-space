@@ -4,10 +4,11 @@ set -Eeuo pipefail
 [[ $EUID == 0 && $(hostname -s) == vvvion-amd-micro && $(uname -m) == x86_64 && $# == 0 ]] ||
   { echo 'Запусти на VPS сайта от root, без аргументов.'; exit 1; }
 umask 077
-expected_release=99404079df45e1ffe36c4f543c6624c0733a44ee
-remote=ghcr.io/yarixxcod/vvvion-web@sha256:fced47f899614f4a7f4d92495a700e2c5c975fd8bcf5d9c4c6942300f85cb664
+expected_release=10d96724c229b436e8e63ba12fc313da0549df70
+remote=ghcr.io/yarixxcod/vvvion-web@sha256:c757b451590de1737ee131dcc57970e687c5cb1748b340ccde7569824d61fd45
 # Releases this one was built on top of. Anything else is newer or unknown and is never overwritten.
 known=(
+  99404079df45e1ffe36c4f543c6624c0733a44ee
   4734780634944ce2efd025a06981c44236948aa7
   f5ea5852b63b779b589ff8e285ee258730782c4e
   7ebd2b96ee6143db140596e1230cb111d86f4ab2
@@ -91,11 +92,39 @@ fi
 
 # --- pay begin
 # Top-ups through Crypto Pay. The key is typed here as well and never printed.
+# 0: the key works, 1: it is refused, 2: nobody answered.
+pay_ask() {
+  local answer
+  answer=$(printf 'header = "Crypto-Pay-API-Token: %s"\n' "$1" | curl -sS --max-time 20 --retry 1 -K - "$2/getMe" 2>/dev/null) || true
+  python3 -c 'import json,sys
+try: d=json.loads(sys.argv[1])
+except ValueError: sys.exit(2)
+sys.exit(0 if d.get("ok") is True else 1 if d.get("ok") is False else 2)' "$answer"
+}
 pay_ok() {
-  printf 'header = "Crypto-Pay-API-Token: %s"\n' "$1" |
-    curl -sS --max-time 20 -K - "${PAY_API:-https://pay.crypt.bot/api}/getMe" |
-    python3 -c 'import json,sys; sys.exit(json.load(sys.stdin).get("ok") is not True)' 2>/dev/null ||
-    { echo 'Crypto Pay этот ключ не принял.'; return 1; }
+  local code=0
+  pay_ask "$1" "${PAY_API:-https://pay.crypt.bot/api}" || code=$?
+  [[ $code == 0 ]] && return 0
+  if [[ $code == 2 ]]; then echo 'Crypto Pay сейчас не ответил серверу.'; return 2; fi
+  if pay_ask "$1" "${PAY_TEST_API:-https://testnet-pay.crypt.bot/api}"; then echo 'Это ключ тестовой сети (@CryptoTestnetBot): настоящих денег по нему не приходит. Нужен ключ из @CryptoBot.'
+  else echo 'Crypto Pay этот ключ не принял.'; fi
+  return 1
+}
+# The key that already stands in .env, under its own name or under one a person would give it. Quotes and spaces around it do not matter.
+pay_find() {
+  python3 - "$env_file" <<'PAY_FIND'
+import re, sys
+rows = {}
+for raw in open(sys.argv[1], encoding="utf-8", errors="replace"):
+    m = re.match(r"\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$", raw)
+    if m: rows[m[1].upper()] = m[2].strip("\"' \t")
+key = re.compile(r"\d{1,20}:[A-Za-z0-9]{20,100}")
+names = ["CRYPTOPAY_TOKEN"] + sorted(n for n in rows if n != "CRYPTOPAY_TOKEN" and re.search("CRYPT|CRIPT", n) and "TEST" not in n)
+for name in names:
+    if key.fullmatch(rows.get(name, "")):
+        print(name, rows[name])
+        break
+PAY_FIND
 }
 # Writes the settings in one step; says "changed" or "same".
 pay_save() {
@@ -108,11 +137,11 @@ data = p.read_bytes()
 def line(name): return rb"(?m)^[ \t]*(?:export[ \t]+)?" + name.encode() + rb"[ \t]*=([^\r\n]*)(?:\r?\n|\Z)"
 def now(name):
     rows = re.findall(line(name), data)
-    return rows[-1].strip().decode("utf-8", "replace") if rows else ""
+    return rows[-1].decode("utf-8", "replace") if rows else ""
 want = {"CRYPTOPAY_ENABLED": "true", "PAY_TOPUP": "true"}
 token = os.environ["PAY_NEW_TOKEN"]
 if token: want.update(CRYPTOPAY_TOKEN=token, CRYPTOPAY_NETWORK="mainnet")
-if not re.fullmatch(r"[A-Za-z0-9_-]{24,128}", now("CRYPTOPAY_WEBHOOK_SECRET")): want["CRYPTOPAY_WEBHOOK_SECRET"] = secrets.token_hex(24)
+if not re.fullmatch(r"[A-Za-z0-9_-]{24,128}", now("CRYPTOPAY_WEBHOOK_SECRET").strip()): want["CRYPTOPAY_WEBHOOK_SECRET"] = secrets.token_hex(24)
 want = {name: value for name, value in want.items() if now(name) != value}
 if not want:
     print("same")
@@ -140,9 +169,15 @@ pay_seen() {
 }
 pay_token=""
 pay_on=0
-if grep -Eq '^[[:space:]]*(export[[:space:]]+)?CRYPTOPAY_TOKEN[[:space:]]*=[[:space:]]*[^[:space:]]' "$env_file"; then
-  pay_on=1
-  echo 'Ключ Crypto Pay уже есть.'
+pay_name=""
+read -r pay_name pay_token < <(pay_find) || true
+if [[ -n "$pay_token" ]]; then
+  echo "Ключ Crypto Pay найден в .env ($pay_name), проверяю…"
+  pay_code=0; pay_ok "$pay_token" || pay_code=$?
+  # Without an answer the settings are written all the same: the site asks Crypto Pay by itself every minute.
+  if [[ $pay_code == 0 ]]; then echo 'Ключ рабочий, включаю пополнение.'; pay_on=1; elif [[ $pay_code == 2 ]]; then echo 'Включаю пополнение с этим ключом, сайт проверит его сам.'; pay_on=1; else pay_token=""; fi
+fi
+if (( pay_on )); then :
 elif [[ -t 0 ]]; then
   echo 'Пополнение вублей: в Telegram открой @CryptoBot, Crypto Pay, Create App и скопируй API Token.'
   for attempt in 1 2 3; do
@@ -533,10 +568,10 @@ if bash "$w/src/scripts/vps-mobile-backend-caddy.sh" "$sha"; then
   account=$(api https://backend.vvvion.space/api/mobile/v1/account)
   calls=$(api https://backend.vvvion.space/api/mobile/v1/calls)
   fresh=""
-  for path in music support notices storage projects bank shop studio voice connect/desk ai/settings apikeys grab pet article leisure search; do fresh+="$(api "https://backend.vvvion.space/api/mobile/v1/$path") "; done
+  for path in music support notices storage projects bank shop studio voice connect/desk ai/settings apikeys grab pet calendar article leisure search; do fresh+="$(api "https://backend.vvvion.space/api/mobile/v1/$path") "; done
   login=$(api https://backend.vvvion.space/api/mobile/v1/login)
-  if [[ "$rooms $chats $options $stories $story $wall $account $calls $fresh$login" == '401 401 401 401 401 401 401 401 401 401 401 401 401 401 401 401 401 401 401 401 401 401 401 401 200 200' ]]; then mobile_ok=1; echo 'VVVION_APP_CHATS_OK'; else
-    echo "Чаты приложения ответили $rooms, $chats, $options, $stories, $story, $wall, $account, $calls, музыка, поддержка, уведомления, хранилище, проекты, кошелёк, магазин, видео, голос, Connect, настройки ИИ, API, загрузчик, вион, новости, Досуг, поиск: $fresh и $login вместо 401 (последние два 200). Пришли эту строку."
+  if [[ "$rooms $chats $options $stories $story $wall $account $calls $fresh$login" == '401 401 401 401 401 401 401 401 401 401 401 401 401 401 401 401 401 401 401 401 401 401 401 401 401 200 200' ]]; then mobile_ok=1; echo 'VVVION_APP_CHATS_OK'; else
+    echo "Чаты приложения ответили $rooms, $chats, $options, $stories, $story, $wall, $account, $calls, музыка, поддержка, уведомления, хранилище, проекты, кошелёк, магазин, видео, голос, Connect, настройки ИИ, API, загрузчик, вион, календарь, новости, Досуг, поиск: $fresh и $login вместо 401 (последние два 200). Пришли эту строку."
   fi
 else
   echo 'Сайт обновлён, но адрес приложения остался прежним. Пришли вывод выше.'
@@ -559,7 +594,8 @@ else
   echo 'Кеш шрифтов не подтвердился.'
 fi
 if (( pay_on )); then
-  echo 'VVVION_TOPUP_READY'
+  topup=$(curl --noproxy '*' -fsS --max-time 30 --resolve vvvion.space:443:127.0.0.1 https://vvvion.space/api/vubli/packages | python3 -c 'import json,sys; print(json.load(sys.stdin).get("payment",""))' 2>/dev/null) || topup=""
+  if [[ "$topup" == ready ]]; then echo 'VVVION_TOPUP_READY'; else echo "Пополнение включено, но сайт отвечает «${topup:-нет ответа}». Пришли эту строку."; fi
   hook=$(sed -nE 's/^[[:space:]]*CRYPTOPAY_WEBHOOK_SECRET=([A-Za-z0-9_-]+)[[:space:]]*$/\1/p' "$env_file" | tail -n 1)
   echo 'Чтобы вубли приходили сразу после оплаты, вставь этот адрес в @CryptoBot: Crypto Pay, My Apps, твоё приложение, Webhooks, Enable. Никому его не показывай:'
   echo "https://vvvion.space/api/webhooks/cryptopay/$hook"
