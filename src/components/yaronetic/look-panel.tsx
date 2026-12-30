@@ -1,7 +1,8 @@
 import { Camera, Loader2, Sparkles, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { ModelFace, type FaceVariant } from "./model-face";
+import { PetFace } from "./look-face";
+import type { FaceVariant } from "./model-face";
 import { pushBackLayer } from "@/lib/app-back";
 import { haptic } from "@/lib/haptic";
 import { useTx } from "@/lib/lang";
@@ -57,9 +58,9 @@ export function LookPanel({ face, drawing, parts, said, onDraw, onWear, onDrop, 
       <p className="lp-note">{empty ? tx({ ru: `На сегодня превращения закончились: их ${shelf.limit} за сутки`, en: `No more transformations today: ${shelf.limit} a day`, kk: `Бүгінгі өзгертулер бітті: тәулігіне ${shelf.limit}` }) : tx({ ru: `Картинка, описание или всё вместе.${shelf ? ` Сегодня осталось ${shelf.left}` : ""}`, en: `A picture, words or both.${shelf ? ` ${shelf.left} left today` : ""}`, kk: `Сурет, сипаттама немесе екеуі де.${shelf ? ` Бүгін қалды: ${shelf.left}` : ""}` })}</p>
     </>}
     <div className="lp-row">
-      <button type="button" className="press lp-look" aria-pressed={!worn} disabled={drawing} onClick={() => (worn ? void wear("", null) : onFaces())}><ModelFace name="" variant={face} size={56} /><span>{worn ? tx({ ru: "Обычный", en: "Usual", kk: "Әдеттегі" }) : tx({ ru: "Другой", en: "Another", kk: "Басқа" })}</span></button>
+      <button type="button" className="press lp-look" aria-pressed={!worn} disabled={drawing} onClick={() => (worn ? void wear("", null) : onFaces())}><PetFace variant={face} size={56} /><span>{worn ? tx({ ru: "Обычный", en: "Usual", kk: "Әдеттегі" }) : tx({ ru: "Другой", en: "Another", kk: "Басқа" })}</span></button>
       {shelf?.looks.map((look) => <div key={look.id} className="lp-look" data-on={worn === look.id}>
-        <button type="button" className="press" aria-pressed={worn === look.id} disabled={drawing} onClick={() => void wear(look.id, look.code)}><ModelFace name="" look={look.code} size={56} /><span>{look.title || tx({ ru: "Без имени", en: "No name", kk: "Атаусыз" })}</span></button>
+        <button type="button" className="press" aria-pressed={worn === look.id} disabled={drawing} onClick={() => void wear(look.id, look.code)}><PetFace look={look.code} variant={face} size={56} /><span>{look.title || tx({ ru: "Без имени", en: "No name", kk: "Атаусыз" })}</span></button>
         {worn === look.id && !drawing ? <button type="button" className="press lp-drop" aria-label={tx({ ru: "Удалить облик", en: "Delete the look", kk: "Келбетті жою" })} onClick={() => void drop(look.id)}><Trash2 size={15} /></button> : null}
       </div>)}
     </div>

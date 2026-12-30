@@ -5,8 +5,8 @@ import { useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { FaceStage } from "./face-stage";
 import { FoodArt, FoodBuy, type FoodRow } from "./food-shop";
-import { FACE_COLORS, isFaceVariant, ModelFace, type FaceMood, type FaceVariant } from "./model-face";
-import { lookColors, lookMouth } from "./look-face";
+import { FACE_COLORS, isFaceVariant, type FaceMood, type FaceVariant } from "./model-face";
+import { lookColors, lookMouth, PetFace } from "./look-face";
 import { LookPanel } from "./look-panel";
 import { PageLoader } from "./page-loader";
 import { TopupSheet } from "./topup-sheet";
@@ -197,9 +197,9 @@ export function PetHome({ onClose }: { onClose: () => void }) {
         <div className="fs-room" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
           <div className="fs-floor" />
           <div ref={actor} className="fs-actor">
-            <div className="fs-mirror"><ModelFace name="" variant={face} look={look} mood={chew ? "talk" : shown} size={300} /></div>
+            <div className="fs-mirror"><PetFace variant={face} look={look} mood={chew ? "talk" : shown} size={300} /></div>
             <div className="fs-shadow" />
-            <div className="fs-body"><div className="fs-move"><ModelFace name={name} variant={face} look={look} fresh={job !== null} mood={chew || want ? "talk" : shown} size={300} /></div><div className="fs-shine" /></div>
+            <div className="fs-body"><div className="fs-move"><PetFace variant={face} look={look} fresh={job !== null} mood={chew || want ? "talk" : shown} size={300} /></div><div className="fs-shine" /></div>
             {shown === "happy" ? Array.from({ length: 10 }, (_, at) => <i key={at} className="fs-bit" style={{ left: "48%", top: "34%", animationDelay: `${(at % 5) * .12}s`, "--fs-bit": at % 2 ? light : "#fff", "--bx": `${Math.cos(at * .63) * 11}rem`, "--by": `${-Math.abs(Math.sin(at * .63 + .4)) * 9 - 2}rem` } as CSSProperties} />) : null}
             {plus ? <span key={plus.at} className="ph-plus" onAnimationEnd={() => setPlus(null)}>+{plus.sum}</span> : null}
           </div>
@@ -221,7 +221,7 @@ export function PetHome({ onClose }: { onClose: () => void }) {
       </>}
       {held ? <div ref={ghost} className="ph-fly"><FoodArt id={held} className="size-24" /></div> : null}
       {gift ? <div className="ph-gift"><div role="alertdialog" aria-label={tx({ ru: "Награда", en: "Reward", kk: "Сыйлық" })}>
-        <div className="mx-auto grid size-24 place-items-center"><ModelFace name="" variant={face} look={look} mood="happy" size={96} /></div>
+        <div className="mx-auto grid size-24 place-items-center"><PetFace variant={face} look={look} mood="happy" size={96} /></div>
         <h2 className="mt-3 text-2xl font-bold">{tx({ ru: `${gift.day} дней заботы`.replace("3 дней", "3 дня").replace("21 дней", "21 день"), en: `${gift.day} days of care`, kk: `${gift.day} күн қамқорлық` })}</h2>
         <p className="mt-2 text-base">{gift.premiumDays ? tx({ ru: `Premium на ${gift.premiumDays} дней уже включён.`, en: `Premium for ${gift.premiumDays} days is on.`, kk: `Premium ${gift.premiumDays} күнге қосылды.` }) : tx({ ru: `В кошелёк пришло ${gift.vubli} вублей.`, en: `${gift.vubli} vubles are in the wallet.`, kk: `Әмиянға ${gift.vubli} вубль түсті.` })}{gift.badge ? tx({ ru: " Бейдж появился в вашем профиле.", en: " The badge is in your profile.", kk: " Белгі профиліңізде пайда болды." }) : ""}</p>
         <button type="button" autoFocus className="press mt-5 min-h-12 w-full rounded-2xl bg-[#14151a] font-semibold text-white" onClick={() => { setGift(null); window.dispatchEvent(new Event("vv-wallet-refresh")); if (gift.premiumDays) window.dispatchEvent(new Event("vv-premium-refresh")); }}>{tx({ ru: "Отлично", en: "Great", kk: "Керемет" })}</button>

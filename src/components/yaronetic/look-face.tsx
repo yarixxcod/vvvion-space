@@ -1,5 +1,6 @@
 import { useId, type CSSProperties, type ReactNode } from "react";
 import { BODIES, roomOf, spanOf, type LookCode, type LookItem, type LookPart } from "@/lib/pet/look-core";
+import { EXPRESSIONS, ModelFace, type FaceMood, type FaceVariant } from "./model-face";
 import "./look-face.css";
 
 type Of<K extends LookItem["k"]> = Extract<LookItem, { k: K }>;
@@ -9,6 +10,11 @@ const PLAIN = { light: "#d9d6e3", middle: "#aca8bd", shade: "#6d687f" };
 export const lookColors = (code: LookCode): [string, string, string] => { const skin = pick(code, "skin") ?? PLAIN; const [light, shade] = roomOf(skin.light, skin.shade); return [light, skin.middle, shade]; };
 /** How high the lips are, as a part of the figure: the food flies there. */
 export const lookMouth = (code: LookCode) => (pick(code, "mouth")?.y ?? 75) / 120;
+
+/** The pet: in the look drawn for its owner, or the usual figure of the assistant. */
+export function PetFace({ look, variant, mood = "idle", size, fresh }: { look?: LookCode | null; variant: FaceVariant; mood?: FaceMood; size: number; fresh?: boolean }) {
+  return look ? <LookFace code={look} fresh={fresh} size={size} mood={mood} expression={EXPRESSIONS[mood]} /> : <ModelFace name="" variant={variant} mood={mood} size={size} />;
+}
 
 /** Draws the code of a look: the same shapes, emotions and movements as the app has (LookArt.kt). */
 export function LookFace({ code, mood, expression, size = 36, fresh = false }: { code: LookCode; mood: string; expression: string; size?: number; fresh?: boolean }) {
