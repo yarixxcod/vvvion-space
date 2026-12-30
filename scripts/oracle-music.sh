@@ -88,6 +88,74 @@ elif (( ! site_ready )) && [[ -t 0 ]]; then
   done
 fi
 
+# --- pay begin
+# Top-ups through Crypto Pay. The key is typed here as well and never printed.
+pay_ok() {
+  printf 'header = "Crypto-Pay-API-Token: %s"\n' "$1" |
+    curl -sS --max-time 20 -K - "${PAY_API:-https://pay.crypt.bot/api}/getMe" |
+    python3 -c 'import json,sys; sys.exit(json.load(sys.stdin).get("ok") is not True)' 2>/dev/null ||
+    { echo 'Crypto Pay этот ключ не принял.'; return 1; }
+}
+# Writes the settings in one step; says "changed" or "same".
+pay_save() {
+  PAY_NEW_TOKEN="$pay_token" python3 - "$env_file" <<'PAY_SAVE'
+import os, re, secrets, sys, tempfile
+from pathlib import Path
+p = Path(sys.argv[1])
+st = p.stat()
+data = p.read_bytes()
+def line(name): return rb"(?m)^[ \t]*(?:export[ \t]+)?" + name.encode() + rb"[ \t]*=([^\r\n]*)(?:\r?\n|\Z)"
+def now(name):
+    rows = re.findall(line(name), data)
+    return rows[-1].strip().decode("utf-8", "replace") if rows else ""
+want = {"CRYPTOPAY_ENABLED": "true", "PAY_TOPUP": "true"}
+token = os.environ["PAY_NEW_TOKEN"]
+if token: want.update(CRYPTOPAY_TOKEN=token, CRYPTOPAY_NETWORK="mainnet")
+if not re.fullmatch(r"[A-Za-z0-9_-]{24,128}", now("CRYPTOPAY_WEBHOOK_SECRET")): want["CRYPTOPAY_WEBHOOK_SECRET"] = secrets.token_hex(24)
+want = {name: value for name, value in want.items() if now(name) != value}
+if not want:
+    print("same")
+    sys.exit()
+for name in want: data = re.sub(line(name), b"", data)
+if data and not data.endswith(b"\n"): data += b"\n"
+data += "".join(f"{name}={value}\n" for name, value in want.items()).encode("ascii")
+fd, name = tempfile.mkstemp(prefix=".env.pay.", dir=str(p.parent))
+try:
+    with os.fdopen(fd, "wb") as f:
+        os.fchown(f.fileno(), st.st_uid, st.st_gid)
+        os.fchmod(f.fileno(), 0o600)
+        f.write(data)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(name, p)
+finally:
+    if os.path.exists(name): os.unlink(name)
+print("changed")
+PAY_SAVE
+}
+pay_seen() {
+  (cd "$(dirname "$env_file")" && docker compose --env-file /dev/null -p vvvion-oracle -f compose-oracle.yml config --format json) |
+    python3 -c 'import json,sys; e=json.load(sys.stdin)["services"]["web"].get("environment",{}); sys.exit(not (e.get("CRYPTOPAY_TOKEN") and e.get("CRYPTOPAY_WEBHOOK_SECRET") and e.get("CRYPTOPAY_ENABLED") == "true" and e.get("PAY_TOPUP") == "true"))'
+}
+pay_token=""
+pay_on=0
+if grep -Eq '^[[:space:]]*(export[[:space:]]+)?CRYPTOPAY_TOKEN[[:space:]]*=[[:space:]]*[^[:space:]]' "$env_file"; then
+  pay_on=1
+  echo 'Ключ Crypto Pay уже есть.'
+elif [[ -t 0 ]]; then
+  echo 'Пополнение вублей: в Telegram открой @CryptoBot, Crypto Pay, Create App и скопируй API Token.'
+  for attempt in 1 2 3; do
+    printf 'Вставь ключ Crypto Pay и нажми Enter (символы не видны). Без ключа просто Enter: '
+    IFS= read -rs pay_token || pay_token=""
+    echo
+    [[ -n "$pay_token" ]] || { echo 'Без ключа: пополнение останется выключенным.'; break; }
+    if [[ "$pay_token" =~ ^[0-9]{1,20}:[A-Za-z0-9]{20,100}$ ]] && pay_ok "$pay_token"; then echo 'Ключ подходит.'; pay_on=1; break; fi
+    echo 'Не подошёл, попробуй ещё раз.'
+    pay_token=""
+  done
+fi
+# --- pay end
+
 sha=$expected_release
 tag="vvvion-local:sha-$sha"
 root=$(docker info --format '{{.DockerRootDir}}')
@@ -207,6 +275,7 @@ probe_id=$(docker run -d --name "$probe" --network none \\
     test -s migrations/0135_disk_ai_files.sql
     test -s migrations/0136_music_sync.sql
     test -s migrations/0137_career.sql
+    test -s migrations/0138_higher_ai_limits.sql
     python3 -I /opt/vvvion/yt-dlp --version >/dev/null
     d=/app/node_modules/@electric-sql/pglite/dist
     out=/app/.output/server/_libs
@@ -391,8 +460,35 @@ SEAL_SAVE
   python3 -c 'import json,re,sys; sys.exit(not re.fullmatch("[0-9a-f]{64}", json.load(sys.stdin)["services"]["web"].get("environment",{}).get("VVVION_CHAT_KEY") or ""))' ||
   { echo 'Ключ шифрования не дошёл из .env до сервиса web. Сайт не переключён, пришли эту строку.'; exit 1; }
 echo 'VVVION_CHAT_KEY_READY'
+if (( pay_on )); then
+  pay_save >/dev/null
+  pay_token=""
+  pay_seen || { pay_on=0; echo 'Ключ Crypto Pay записан, но сервис web его не видит. Сайт обновится, пришли мне эту строку.'; }
+fi
 bash "$f" "$sha" "$image"
 [[ $(live_ref) == "$sha" ]]
+elif (( pay_on )); then
+  # The site is already new: only its settings change, and they go back if it does not come up.
+  cp -p -- "$env_file" "$w/env.before"
+  if [[ $(pay_save) == changed ]]; then
+    pay_token=""
+    web_up() {
+      (cd /srv/vvvion && docker compose --env-file /dev/null -p vvvion-oracle -f compose-oracle.yml up -d --no-deps --no-build --pull never web) || return 1
+      local n
+      for n in {1..40}; do
+        if [[ $(live_ref 2>/dev/null) == "$sha" ]]; then return 0; fi
+        sleep 5
+      done
+      return 1
+    }
+    echo 'Перезапускаю сайт с пополнением, это около минуты…'
+    if ! pay_seen || ! web_up; then
+      pay_on=0
+      cp -p -- "$w/env.before" "$env_file.pay-back" && mv -f -- "$env_file.pay-back" "$env_file"
+      web_up || { echo 'Сайт не поднялся после возврата прежних настроек. Пришли вывод выше.'; exit 1; }
+      echo 'Пополнение не включилось, прежние настройки возвращены. Пришли вывод выше.'
+    fi
+  fi
 fi
 (( site_ready )) || echo "VVVION_WEB_LIVE=$sha"
 if curl -fsS --retry 1 --max-time 15 https://rus.vvvion.space/api/health |
@@ -460,5 +556,13 @@ if curl --noproxy '*' -fsS --max-time 15 --resolve vvvion.space:443:127.0.0.1 -o
   echo 'VVVION_FONT_CACHE_OK'
 else
   echo 'Кеш шрифтов не подтвердился.'
+fi
+if (( pay_on )); then
+  echo 'VVVION_TOPUP_READY'
+  hook=$(sed -nE 's/^[[:space:]]*CRYPTOPAY_WEBHOOK_SECRET=([A-Za-z0-9_-]+)[[:space:]]*$/\1/p' "$env_file" | tail -n 1)
+  echo 'Чтобы вубли приходили сразу после оплаты, вставь этот адрес в @CryptoBot: Crypto Pay, My Apps, твоё приложение, Webhooks, Enable. Никому его не показывай:'
+  echo "https://vvvion.space/api/webhooks/cryptopay/$hook"
+else
+  echo 'Пополнение вублей выключено: нет ключа Crypto Pay. Запусти эту же команду ещё раз, когда он будет.'
 fi
 if (( caddy_ok && timers && mobile_ok )); then echo 'ГОТОВО'; fi
