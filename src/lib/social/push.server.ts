@@ -422,7 +422,7 @@ async function sendAndroidPush(
   kind: PushKind,
   payload: Parameters<typeof sendPush>[2],
   /** Data for one kind of notification only, its life, and the first version of the app that understands it. */
-  extra?: { data: Record<string, string>; ttl?: string; since?: string },
+  extra?: { data: Record<string, string>; ttl?: string; since?: string; /** Nothing appears on the phone: Google slows down an app whose urgent messages show nothing. */ calm?: boolean },
 ) {
   const google = await androidAccount();
   if (!google) return;
@@ -433,7 +433,7 @@ async function sendAndroidPush(
   if (!phones.length) return;
   const data = pushData(kind, payload, extra);
   await Promise.all(phones.map(async ({ token }) => {
-    if (await toPhone(google, token, data, pushPriority(kind), extra?.ttl ?? pushTtl(kind)) === "dead") await deleteToken(token);
+    if (await toPhone(google, token, data, extra?.calm ? "NORMAL" : pushPriority(kind), extra?.ttl ?? pushTtl(kind)) === "dead") await deleteToken(token);
   }));
 }
 
@@ -452,7 +452,7 @@ export async function connectPhone(userId: string, token: unknown, version: stri
 export async function pushRead(userId: string, roomId: string) {
   // The moment of reading: a message that came a second later must not leave the shade together with the read ones.
   const payload = { id: `msg:${roomId}`, kind: "read", title: "VVVion", body: "", ts: Date.now(), url: `/messages/${roomId}` };
-  await Promise.all([sendApp(userId, "messages", payload, { keep: false }), sendAndroidPush(userId, "messages", payload, { data: {}, ttl: "3600s", since: NATIVE_PUSH })]);
+  await Promise.all([sendApp(userId, "messages", payload, { keep: false }), sendAndroidPush(userId, "messages", payload, { data: {}, ttl: "3600s", since: NATIVE_PUSH, calm: true })]);
 }
 
 export async function pushRoomMessage(roomId: string, fromUserId: string, body: string, attached: boolean) {

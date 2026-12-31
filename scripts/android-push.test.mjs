@@ -65,7 +65,9 @@ try {
   await push.savePushSettings("b", { ...(await push.getPushSettings("b")), quietFrom: 0, quietTo: 0 });
 
   await push.pushRead("b", room);
-  assert.deepEqual(take().map(({ to, kind, id }) => [to, kind, id]), [["new", "read", `msg:${room}`]]);
+  const read = take();
+  assert.deepEqual(read.map(({ to, kind, id, priority }) => [to, kind, id, priority]), [["new", "read", `msg:${room}`, "NORMAL"]], "a silent word is not urgent");
+  assert.ok(Number(read[0].ts) > 1.7e12, "it says when the chat was read");
 
   busy = 1;
   await push.sendPush("b", "money", { id: "m1", title: "Пополнение", body: "+1 000", url: "/?place=bank" });
