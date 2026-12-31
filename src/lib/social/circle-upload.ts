@@ -190,6 +190,18 @@ export async function uploadCircleFile(options: {
   }
 }
 
+/** Puts a file on the server without a message: it waits there for its time. */
+export async function uploadLaterFile(roomId: string, file: File, onProgress?: (tick: UploadTick) => void, signal?: AbortSignal): Promise<string> {
+  if (file.size < 1) throw new Error("Файл пустой");
+  if (file.size > CIRCLE_MAX_BYTES) throw new Error("Файл больше 200 МБ");
+  const started = await patiently(() => post({ op: "start", roomId, name: file.name, mime: file.type || "application/octet-stream", size: file.size }, undefined, signal), signal);
+  const id = typeof started.id === "string" ? started.id : "";
+  if (!id) throw new Error("Не удалось начать загрузку");
+  try { await pushBytes(id, file, onProgress, signal); return id; }
+  catch (error) { await dropLaterFile(id); throw error; }
+}
+export const dropLaterFile = (id: string) => post({ op: "cancel", id }).catch(() => undefined);
+
 export async function uploadChatFile(file: File, onProgress?: (tick: UploadTick) => void, signal?: AbortSignal): Promise<{ id: string }> {
   if (file.size < 1) throw new Error("Файл пустой");
   if (file.size > CIRCLE_MAX_BYTES) throw new Error("Файл больше 200 МБ");

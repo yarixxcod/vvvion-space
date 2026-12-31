@@ -1,3 +1,4 @@
+import { cardWords, splitChat } from "@/lib/screen/mark";
 import { sendBrowserPush } from "@/lib/social/browser-push.server";
 import { recordAgentNotice } from "./circle-agent.server";
 import { clientAddress } from "@/lib/mirror-identity.server";
@@ -449,7 +450,8 @@ export async function connectPhone(userId: string, token: unknown, version: stri
 
 /** Read on one device, gone from the shade of the others. */
 export async function pushRead(userId: string, roomId: string) {
-  const payload = { id: `msg:${roomId}`, kind: "read", title: "VVVion", body: "", url: `/messages/${roomId}` };
+  // The moment of reading: a message that came a second later must not leave the shade together with the read ones.
+  const payload = { id: `msg:${roomId}`, kind: "read", title: "VVVion", body: "", ts: Date.now(), url: `/messages/${roomId}` };
   await Promise.all([sendApp(userId, "messages", payload, { keep: false }), sendAndroidPush(userId, "messages", payload, { data: {}, ttl: "3600s", since: NATIVE_PUSH })]);
 }
 
@@ -461,7 +463,8 @@ export async function pushRoomMessage(roomId: string, fromUserId: string, body: 
   `;
   if (!members.length) return;
   const name = clipText(await senderName(fromUserId), 80) || "Участник";
-  const raw = stickerCode(body) ? "Стикер" : body.trim() || (attached ? "Вложение" : "Сообщение");
+  const parts = splitChat(body);
+  const raw = stickerCode(body) ? "Стикер" : [cardWords(parts), parts.text].filter(Boolean).join(". ") || (attached ? "Вложение" : "Сообщение");
   const text = clipText(raw, 120) || "Новое сообщение";
   const room = await sql<{ title: string | null; kind: string }>`select title, kind from rooms where id = ${roomId} limit 1`;
   const face = await sql<{ image: string | null }>`select image from "user" where id = ${fromUserId} limit 1`;

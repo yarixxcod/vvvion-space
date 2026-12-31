@@ -47,6 +47,8 @@ const translations = new Map<string, readonly [en: string, kk: string]>([
   ["В этой папке уже есть такое имя", ["This folder already has an item with that name", "Бұл қапшықта осындай атауы бар элемент бұрыннан бар"]],
   ["Подписка на мегадиск не действует", ["The Megadisk subscription is inactive", "Мегадиск жазылымы белсенді емес"]],
   ["Юзернейм: от 3 до 20 знаков, латиница, цифры и _, с буквы", ["Use 3–20 Latin letters, digits or underscores and start with a letter.", "3–20 латын әрпін, цифрды не астыңғы сызықты қолданыңыз. Әріптен бастаңыз."]],
+  ["Юзернейм можно менять 5 раз в месяц. Попробуйте позже", ["The username can be changed 5 times a month. Try again later", "Пайдаланушы атын айына 5 рет өзгертуге болады. Кейінірек көріңіз"]],
+  ["Это время уже прошло. Выберите позже", ["This time has already passed. Choose a later one", "Бұл уақыт өтіп кетті. Кейінірек уақытты таңдаңыз"]],
   ["Этот юзернейм уже занят", ["This username is already taken", "Бұл пайдаланушы аты бос емес"]],
   ["Подтвердите, что вы не робот.", ["Confirm you are not a robot.", "Робот емес екеніңізді растаңыз."]],
   ["Это не похоже на почту.", ["Enter a valid email address.", "Жарамды пошта мекенжайын енгізіңіз."]],

@@ -1,7 +1,7 @@
 import { getSql, type Sql } from "@/lib/db";
 import { askInput, deskId, filesInput, shelfInput } from "@/lib/social/circle-desk";
 import { splitAiNote } from "@/lib/social/circle-desk-core";
-import { splitChat } from "@/lib/screen/mark";
+import { cardWords, geoMark, geoPoint, payMark, personMark, splitChat } from "@/lib/screen/mark";
 import { reasonOf } from "@/lib/social/support-core";
 import { isSticker, stickerBody, stickerCode, stickerLabel, stickerUrl, STICKER_PACKS } from "@/lib/stickers";
 import { parseCircleReaction } from "@/lib/social/circle-reactions";
@@ -35,15 +35,20 @@ export async function circleHome(actor: MobileActor) {
   });
 }
 
-export type Card = { kind: "book" | "post" | "file" | "video"; id: string; title: string; note: string; path: string };
-export async function cardsFor(sql: Sql, ids: { books: string[]; posts: string[]; mega: string[]; screen: string[] }): Promise<Map<string, Card>> {
+export type Card = { kind: "book" | "post" | "file" | "video" | "pay" | "person" | "geo"; id: string; title: string; note: string; path: string; image?: string | null; from?: string; lat?: number; lon?: number };
+export async function cardsFor(sql: Sql, ids: { books: string[]; posts: string[]; mega: string[]; screen: string[]; pay?: string[]; people?: string[]; geo?: string[] }): Promise<Map<string, Card>> {
   const cards = new Map<string, Card>();
-  const [books, posts, mega, screen] = await Promise.all([
+  const [books, posts, mega, screen, pay, people] = await Promise.all([
     ids.books.length ? sql<{ id: string; title: string; author: string | null }>`select id::text as id, title, author from shelf_books where id::text = any(${ids.books}::text[])` : [],
     ids.posts.length ? sql<{ id: string; body: string; name: string }>`select p.id::text as id, left(p.body, 160) as body, coalesce(u.name, 'Участник') as name from posts p left join "user" u on u.id = p.user_id where p.id::text = any(${ids.posts}::text[]) and p.hidden_at is null` : [],
     ids.mega.length ? sql<{ id: string; name: string }>`select id::text as id, name from mega_entries where id::text = any(${ids.mega}::text[]) and kind = 'file' and status = 'ok'` : [],
     ids.screen.length ? sql<{ id: string; title: string }>`select id::text as id, title from screen_videos where id::text = any(${ids.screen}::text[])` : [],
+    ids.pay?.length ? sql<{ id: string; amount: number; note: string | null; from_id: string }>`select id::text as id, amount, note, from_id from wallet_transfers where id::text = any(${ids.pay}::text[])` : [],
+    ids.people?.length ? sql<{ id: string; name: string | null; image: string | null; handle: string | null }>`select u.id, u.name, u.image, h.handle from "user" u left join user_handles h on h.user_id = u.id where u.id = any(${ids.people}::text[])` : [],
   ]);
+  for (const row of pay) cards.set(row.id, { kind: "pay", id: row.id, title: String(Number(row.amount)), note: row.note ?? "", path: "/c/bank", from: row.from_id });
+  for (const row of people) cards.set(row.id, { kind: "person", id: row.id, title: row.name || "Участник", note: row.handle ? `@${row.handle}` : "", path: "/c/messages", image: row.image });
+  for (const point of ids.geo ?? []) { const at = geoPoint(point); if (at) cards.set(point, { kind: "geo", id: point, title: "Геопозиция", note: `${at.lat.toFixed(5)}, ${at.lon.toFixed(5)}`, path: "/c/messages", ...at }); }
   for (const row of books) cards.set(row.id, { kind: "book", id: row.id, title: row.title, note: row.author ?? "", path: `/c/play?book=${row.id}` });
   for (const row of posts) cards.set(row.id, { kind: "post", id: row.id, title: row.body.replace(/<[^>]*(?:>|$)/g, " ").replace(/\s+/g, " ").trim() || "Запись", note: row.name, path: `/c/feed?post=${row.id}` });
   for (const row of mega) cards.set(row.id, { kind: "file", id: row.id, title: row.name, note: "Мегадиск", path: `/api/mega/${row.id}?dl=1&room=1` });
@@ -54,17 +59,17 @@ export async function cardsFor(sql: Sql, ids: { books: string[]; posts: string[]
 /** A message in the form a native screen draws: no internal marks to understand. */
 async function drawn(rows: RoomMessage[]) {
   const parts = rows.map((row) => splitChat(row.body));
-  const all = (key: "books" | "posts" | "mega" | "screen") => [...new Set(parts.flatMap((part) => part[key]))];
-  const cards = await cardsFor(await getSql(), { books: all("books"), posts: all("posts"), mega: all("mega"), screen: all("screen") });
-  const quote = (body: string) => stickerCode(body) ? "Стикер" : splitChat(splitAiNote(body).text).text;
+  const all = (key: "books" | "posts" | "mega" | "screen" | "pay" | "people" | "geo") => [...new Set(parts.flatMap((part) => part[key]))];
+  const cards = await cardsFor(await getSql(), { books: all("books"), posts: all("posts"), mega: all("mega"), screen: all("screen"), pay: all("pay"), people: all("people"), geo: all("geo") });
+  const quote = (body: string) => { if (stickerCode(body)) return "Стикер"; const parts = splitChat(splitAiNote(body).text); return parts.text || cardWords(parts); };
   return rows.map((row, index) => {
     const code = stickerCode(row.body);
     const sticker = code && isSticker(code) ? { code, url: stickerUrl(code), label: stickerLabel(code) } : null;
     const note = splitAiNote(parts[index]!.text);
-    const { books, posts, mega, screen } = parts[index]!;
+    const { books, posts, mega, screen, pay, people, geo } = parts[index]!;
     return {
       ...row, body: sticker ? "" : note.text, ai: note.ai, sticker,
-      cards: [...books, ...posts, ...mega, ...screen].flatMap((id) => cards.get(id) ?? []),
+      cards: [...books, ...posts, ...mega, ...screen, ...pay, ...people, ...geo].flatMap((id) => { const card = cards.get(id); return card && (card.kind !== "pay" || card.from === row.userId) ? card : []; }),
       ...(row.replyTo ? { replyTo: { ...row.replyTo, body: quote(row.replyTo.body) } } : {}),
     };
   });
@@ -189,6 +194,41 @@ export async function circleAct(userId: string, body: Record<string, unknown>) {
         if (!words) mobileError(400, "Напишите сообщение");
         return chat.deliverRoomMessage(userId, { roomId: room(), body: words, files: [], replyToId: body.replyToId == null ? null : deskId(body.replyToId) });
       }
+      case "later-list": return { rows: (await (await import("@/lib/social/later.server")).laterList(userId, body.roomId)).map(({ body: words, ...row }) => {
+        const code = stickerCode(words), sticker = code && isSticker(code) ? { code, url: stickerUrl(code), label: stickerLabel(code) } : null;
+        return { ...row, text: sticker ? "" : splitAiNote(splitChat(words).text).text, sticker };
+      }) };
+      case "later": {
+        const sticker = typeof body.sticker === "string" && isSticker(body.sticker) ? stickerBody(body.sticker) : "";
+        return (await import("@/lib/social/later.server")).laterPut(userId, { roomId: body.roomId, body: sticker || body.text, uploads: body.uploads, replyToId: body.replyToId, dueAt: body.dueAt });
+      }
+      case "later-change": return (await import("@/lib/social/later.server")).laterChange(userId, { id: body.id, do: body.do, body: body.text, dueAt: body.dueAt });
+      // Vubles to a person of this chat. The card of the message reads the sum from the bank.
+      case "money": {
+        const bank = await import("@/lib/social/bank");
+        // A group sends to one of its members, a private chat to the only other one.
+        await chat.assertRoomWriter(userId, room());
+        const sql = await getSql();
+        const others = await sql<{ user_id: string }>`select user_id from room_members where room_id = ${room()} and user_id <> ${userId}`;
+        const peer = others.length === 1 ? others[0]!.user_id : others.find((one) => one.user_id === body.toId)?.user_id;
+        if (!peer) mobileError(422, others.length ? "Выберите, кому перевести" : "Здесь некому перевести вубли");
+        const input = bank.sendInput({ ...body, toId: peer });
+        const id = crypto.randomUUID();
+        await bank.sendVubli(userId, input, id);
+        // The money has moved already: a refused message must not look like a refused transfer.
+        const sent = await chat.deliverRoomMessage(userId, { roomId: room(), body: payMark(id), files: [], replyToId: null, quiet: true }).catch(() => null);
+        return { ok: true, id: sent?.id ?? null };
+      }
+      case "contact": {
+        const who = person();
+        if (who !== userId && !(await chat.friendsList(userId)).some((friend) => friend.id === who)) mobileError(422, "Поделиться можно контактом друга");
+        return chat.deliverRoomMessage(userId, { roomId: room(), body: personMark(who), files: [], replyToId: null });
+      }
+      case "spot": {
+        const mark = geoMark(Number(body.lat), Number(body.lon));
+        if (!mark) mobileError(400, "Место не определилось");
+        return chat.deliverRoomMessage(userId, { roomId: room(), body: mark, files: [], replyToId: null });
+      }
       case "place": {
         const source = (["book", "video", "disk", "post", "mega"] as const).find((item) => item === body.source);
         if (!source) mobileError(400, "Нечего отправить");
@@ -233,7 +273,7 @@ export async function circleAct(userId: string, body: Record<string, unknown>) {
         return done;
       }
       case "story-view": case "story-views": case "story-delete": case "story-reply": return storyAct(userId, body.action, body.storyId, body.text);
-      case "post-like": case "post-delete": case "post-share": case "post-report": case "post-preview": case "person": return (await import("./wall.server")).wallAct(userId, body);
+      case "post-like": case "post-delete": case "post-share": case "post-report": case "post-preview": case "post-later": case "person": return (await import("./wall.server")).wallAct(userId, body);
       case "pin": case "mute": case "unread": case "drop": await manage.setRoomState(userId, room(), body.action, body.on !== false); return done;
       case "leave": await chat.leaveGroup(userId, room()); return done;
       case "members": {

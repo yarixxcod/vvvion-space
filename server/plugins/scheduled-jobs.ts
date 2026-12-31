@@ -16,6 +16,12 @@ export default definePlugin(() => {
       .then(({ pumpForge }) => pumpForge())
       .catch(() => console.warn("[forge] postponed"));
   };
+  // Messages and posts put off until now. Their own clock: a minute late would be noticed.
+  setInterval(() => {
+    void import("../../src/lib/social/later.server")
+      .then(({ sendDue }) => sendDue())
+      .catch(() => console.warn("[later] postponed"));
+  }, 5_000).unref();
   setTimeout(tick, 20_000).unref();
   setInterval(tick, 60_000).unref();
 });

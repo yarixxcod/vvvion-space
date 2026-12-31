@@ -1,5 +1,5 @@
 import { getSql, withTransaction, type Sql } from "@/lib/db";
-import { splitChat } from "@/lib/screen/mark";
+import { hasCards, splitChat } from "@/lib/screen/mark";
 import { openText, roomScope, sealerFor } from "@/lib/seal/seal.server";
 import type { CircleReaction, CircleReactionCount } from "./circle-reactions";
 import { setMessageLike } from "./message-likes-core";
@@ -111,8 +111,7 @@ export async function changeRoomMessage(
       await sql`delete from room_messages where id = ${data.messageId} and room_id = ${data.roomId}`;
     } else {
       const hasCard = (value: string) => {
-        const { books, posts, mega, screen } = splitChat(value);
-        return Boolean(books.length || posts.length || mega.length || screen.length);
+        return hasCards(splitChat(value));
       };
       // A text edit must not create or discard a resource card.
       if (hasCard(await openText(data.messageId, message.body, sql)) || hasCard(data.body)) throw new Error("Карточки нельзя редактировать");

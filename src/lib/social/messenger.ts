@@ -9,7 +9,7 @@ import { authMiddleware } from "@/lib/auth/middleware";
 import { grantAchievement } from "@/lib/social/achievements";
 import { assertActive } from "@/lib/social/access";
 import { stickerCode } from "@/lib/stickers";
-import { bookMark, megaMark, postMark, screenMark, splitChat } from "@/lib/screen/mark";
+import { cardWords, bookMark, megaMark, postMark, screenMark, splitChat } from "@/lib/screen/mark";
 
 export type Person = { handle?: string | null; id: string; name: string; image: string | null };
 
@@ -95,15 +95,10 @@ function previewLine(body: string | null): string {
   if (!body) return "Нет сообщений";
   if (stickerCode(body)) return "Стикер";
   const parts = splitChat(body);
-  const labels = [
-    parts.books.length ? "Книга" : "",
-    parts.posts.length ? "Запись" : "",
-    parts.mega.length ? "Файл" : "",
-    parts.screen.length ? "Видео" : "",
-  ].filter(Boolean);
+  const labels = cardWords(parts);
   const text = parts.text.replace(/\s+/g, " ").trim();
-  if (text && labels.length) return `${labels.join(", ")}. ${text}`.slice(0, 140);
-  if (labels.length) return labels.join(", ");
+  if (text && labels) return `${labels}. ${text}`.slice(0, 140);
+  if (labels) return labels;
   return text.slice(0, 140) || "Сообщение";
 }
 
@@ -875,8 +870,8 @@ export const roomStamp = createServerFn({ method: "POST" })
 type OutFile = { name: string; mime: string; data: string };
 
 /** Call only after commit. Both normal messages and story replies use the same notification rules. */
-export function notifyCircleMessage(notificationsSql: Sql, roomId: string, from: string, body: string, kind: "dm" | "group", attached: boolean) {
-  void import("@/lib/social/push.server")
+export function notifyCircleMessage(notificationsSql: Sql, roomId: string, from: string, body: string, kind: "dm" | "group", attached: boolean, quiet = false) {
+  if (!quiet) void import("@/lib/social/push.server")
     .then((mod) => mod.pushRoomMessage(roomId, from, body, attached))
     .catch(() => undefined);
   void import("@/lib/social/telegram.server")
@@ -886,7 +881,8 @@ export function notifyCircleMessage(notificationsSql: Sql, roomId: string, from:
       `;
       if (!members.length) return;
       const name = await senderName(from);
-      const preview = stickerCode(body) ? "Стикер" : body.trim() || (attached ? "Вложение" : "Сообщение");
+      const parts = splitChat(body);
+      const preview = stickerCode(body) ? "Стикер" : [cardWords(parts), parts.text].filter(Boolean).join(". ") || (attached ? "Вложение" : "Сообщение");
       const text = kind === "group" ? `${name} в группе:\n${preview}` : `Сообщение от ${name}:\n${preview}`;
       await Promise.all(members.map((member) => notifyUser(member.user_id, text)));
     })
@@ -897,7 +893,12 @@ export function notifyCircleMessage(notificationsSql: Sql, roomId: string, from:
     .catch(() => undefined);
 }
 
-type OutMessage = { roomId: string; body: string; files: OutFile[]; replyToId: string | null };
+/** `later`: a message written before for this moment, with files already on the server. Its row goes away together with the birth of the message. */
+type OutMessage = { roomId: string; body: string; files: OutFile[]; replyToId: string | null; later?: { id: string; uploads: string[] }; /** The person already gets a notification about the same thing. */ quiet?: boolean };
+/** Whether this person may write here now, without writing anything. */
+export const assertRoomWriter = createServerOnlyFn(async (userId: string, roomId: string): Promise<void> => {
+  await withTransaction((sql) => assertWritableRoom(sql, roomId, userId));
+});
 
 /** One way into a room for the site and for a reply typed in a phone notification. The caller has checked who is asking. */
 export const deliverRoomMessage = createServerOnlyFn(async (from: string, data: OutMessage): Promise<{ id: string; createdAt: string }> => {
@@ -914,9 +915,10 @@ export const deliverRoomMessage = createServerOnlyFn(async (from: string, data: 
     const { roomScope, sealerFor } = await import("@/lib/seal/seal.server");
     await assertMember(roomId, from);
     const seal = await sealerFor(roomScope(roomId));
+    const uploads = data.later?.uploads ?? [];
     const sent = await withTransaction(async (sql) => {
       const room = await assertWritableRoom(sql, roomId, from);
-      await lockCircleSend(sql, from, { files: prepared.length });
+      await lockCircleSend(sql, from, { files: prepared.length + uploads.length });
       await lockWritableRoom(sql, roomId, from);
       if (data.replyToId) {
         const quote = await sql<{ id: string }>`
@@ -927,7 +929,8 @@ export const deliverRoomMessage = createServerOnlyFn(async (from: string, data: 
         `;
         if (!quote.length) throw new Error("Сообщение для ответа не найдено");
       }
-      const id = crypto.randomUUID();
+      if (data.later && !(await sql`delete from scheduled_messages where id = ${data.later.id} and user_id = ${from} returning id`).length) throw new Error("Сообщение уже отправлено или удалено");
+      const id = data.later?.id ?? crypto.randomUUID();
       const kept = seal.text(id, body);
       const created = await sql<{ created_at: string }>`
         insert into room_messages (id, room_id, user_id, body, refs, reply_to_id, created_at)
@@ -941,10 +944,11 @@ export const deliverRoomMessage = createServerOnlyFn(async (from: string, data: 
           values (${fileId}, ${roomId}, ${id}, ${from}, ${file.name}, ${file.mime}, ${file.size}, ${seal.piece(fileId, "whole", file.b64)})
         `;
       }
+      if (uploads.length) await (await import("./circle-files")).placeUploads(sql, from, roomId, id, uploads);
       await sql`update rooms set updated_at = greatest(updated_at, ${created[0].created_at}::timestamptz) where id = ${roomId}`;
       return { id, createdAt: created[0].created_at, kind: room.kind };
     });
-    notifyCircleMessage(notificationsSql, roomId, from, body, sent.kind, prepared.length > 0);
+    notifyCircleMessage(notificationsSql, roomId, from, body, sent.kind, prepared.length + uploads.length > 0, data.quiet);
     return { id: sent.id, createdAt: sent.createdAt };
   } catch (err) {
     fail(err);
@@ -1039,7 +1043,7 @@ export const deliverFromPlace = createServerOnlyFn(async (userId: string, data: 
   });
   if (file) void grantAchievement(userId, "file");
   void import("@/lib/social/push.server")
-    .then((mod) => mod.pushRoomMessage(data.roomId, userId, body, Boolean(file)))
+    .then((mod) => mod.pushRoomMessage(data.roomId, userId, file?.mime.startsWith("image/") ? "Фото" : body, Boolean(file)))
     .catch(() => undefined);
   void grantAchievement(userId, "hello");
   return sent;

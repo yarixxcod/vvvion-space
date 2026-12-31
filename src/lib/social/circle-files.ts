@@ -215,6 +215,17 @@ async function signedMime(id: string, claimed: string, sql: Sql): Promise<string
   return mime;
 }
 
+/** Files that came to the server before their message. Only inside the transaction that makes it. */
+export async function placeUploads(sql: Sql, userId: string, roomId: string, messageId: string, ids: string[]): Promise<void> {
+  for (const id of ids) {
+    const meta = await readMeta(id, sql, true);
+    if (!meta || meta.userId !== userId || meta.roomId !== roomId || meta.received !== meta.size) throw new Error("Файл для отложенного сообщения не найден");
+    const mime = await signedMime(id, meta.mime, sql);
+    await sql`update file_uploads set mime = ${mime} where id = ${id}`;
+    await sql`insert into room_files (id, room_id, message_id, user_id, name, mime, size, data, blob_path) values (${id}, ${roomId}, ${messageId}, ${userId}, ${meta.name}, ${mime}, ${meta.size}, '', ${id})`;
+  }
+}
+
 async function finishUpload(userId: string, body: Record<string, unknown>): Promise<Response> {
   const id = typeof body.id === "string" ? body.id : "";
   if (!isUuid(id)) throw new Error("Загрузка не найдена");
@@ -297,11 +308,15 @@ async function finishUpload(userId: string, body: Record<string, unknown>): Prom
       values (${id}, ${meta.roomId}, ${messageId}, ${userId}, ${meta.name}, ${mime}, ${meta.size}, '', ${id})
     `;
     await sql`update rooms set updated_at = now() where id = ${meta.roomId}`;
-    return { type: "committed" as const, messageId, kind, roomId: meta.roomId };
+    return { type: "committed" as const, messageId, kind, roomId: meta.roomId, mime, more: Boolean(attachTo) };
   });
   if (result.type === "existing") return json(200, { messageId: result.messageId });
   void grantAchievement(userId, "file").catch(() => undefined);
   if (result.type === "chat") return json(200, { id });
+  // The next files of the same message say nothing new.
+  if (result.more) return json(200, { messageId: result.messageId });
+  const words = text || (result.mime.startsWith("audio/") ? "Голосовое сообщение" : result.mime.startsWith("image/") ? "Фото" : result.mime.startsWith("video/") ? "Видео" : "Файл");
+  void import("@/lib/social/push.server").then((mod) => mod.pushRoomMessage(result.roomId, userId, words, true)).catch(() => undefined);
   void import("@/lib/social/telegram.server")
     .then(async ({ notifyUser, senderName }) => {
       const sql = await getSql();
@@ -311,7 +326,7 @@ async function finishUpload(userId: string, body: Record<string, unknown>): Prom
       `;
       if (!members.length) return;
       const name = await senderName(userId);
-      const preview = text || "Файл";
+      const preview = words;
       const line = result.kind === "group" ? `${name} в группе:\n${preview}` : `Сообщение от ${name}:\n${preview}`;
       await Promise.all(members.map((member) => notifyUser(member.user_id, line)));
     })

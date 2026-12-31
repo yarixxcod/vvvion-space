@@ -2,6 +2,7 @@ import { auth } from "@/lib/auth/server";
 import { getSql, withTransaction } from "@/lib/db";
 import { storedBytesResponse } from "@/lib/http/db-blob";
 import { assertActive } from "@/lib/social/access";
+import { dueMoment } from "@/lib/social/later-core";
 import { preparePostSource } from "@/lib/social/post-rich";
 
 const IMAGE_MAX = 3_000_000;
@@ -131,6 +132,14 @@ export async function handlePostPublish(request: Request, known?: string): Promi
   const text = preparedSource.text;
   const parentRaw = typeof form.get("parentId") === "string" ? (form.get("parentId") as string).trim() : "";
   if (parentRaw && !UUID.test(parentRaw)) return json(400, { message: "Запись не найдена" });
+  const laterRaw = form.get("dueAt");
+  let dueAt = "";
+  if (typeof laterRaw === "string" && laterRaw && !parentRaw) {
+    const due = dueMoment(laterRaw);
+    if ("error" in due) return json(400, { message: due.error });
+    dueAt = due.at;
+    try { await (await import("./later.server")).laterPostLimit(userId); } catch (error) { return json(400, { message: error instanceof Error ? error.message : "Не удалось отложить" }); }
+  }
   const incoming = form.getAll("file").filter((item): item is File => item instanceof File && item.size > 0);
   if (!text && incoming.length === 0) return json(400, { message: "Напишите текст или приложите файл" });
   if (incoming.length > MAX_FILES) return json(400, { message: "Можно приложить не больше 10 файлов" });
@@ -200,7 +209,8 @@ export async function handlePostPublish(request: Request, known?: string): Promi
   const files: { id: string; name: string; mime: string; size: number; kind: Kind }[] = [];
   try {
     await withTransaction(async tx => {
-      await tx`insert into posts (id, user_id, body, parent_id) values (${id}, ${userId}, ${text}, ${parentRaw || null})`;
+      await tx`insert into posts (id, user_id, body, parent_id, hidden_at) values (${id}, ${userId}, ${text}, ${parentRaw || null}, ${dueAt ? new Date().toISOString() : null}::timestamptz)`;
+      if (dueAt) await tx`insert into scheduled_posts (post_id, user_id, due_at) values (${id}, ${userId}, ${dueAt}::timestamptz)`;
       for (const file of prepared) {
         const fileId = crypto.randomUUID();
         await tx.query(
@@ -216,7 +226,7 @@ export async function handlePostPublish(request: Request, known?: string): Promi
   } catch {
     return json(500, { message: "Запись или вложение не сохранились. Попробуйте ещё раз." });
   }
-  return json(200, { id, files });
+  return json(200, { id, files, ...(dueAt ? { dueAt } : {}) });
 }
 
 export async function handlePostFile(request: Request, id: string): Promise<Response> {

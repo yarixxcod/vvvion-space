@@ -54,6 +54,11 @@ export async function wallRead(userId: string, query: URLSearchParams) {
   return spoken(async () => {
     const id = query.get("id");
     if (id) return { posts: await drawn(await threadOf(userId, deskId(id))) };
+    if (query.get("later") === "1") {
+      const rows = await (await import("@/lib/social/later.server")).laterPosts(userId);
+      const posts = await drawn(rows.map((row) => row.post));
+      return { posts: posts.map((post, index) => ({ ...post, dueAt: rows[index]!.dueAt })) };
+    }
     if (query.has("sources")) return { items: await sources(userId, query.get("sources")!) };
     const page = await queryPosts(userId, parseFeedQuery({
       query: query.get("q") ?? "", after: query.get("after") ?? "", before: query.get("before") ?? "", sort: query.get("sort"),
@@ -104,6 +109,7 @@ export async function wallAct(userId: string, body: Record<string, unknown>) {
     const nodes = text ? postTree(text) : null;
     return nodes ? { nodes } : { text };
   }
+  if (body.action === "post-later") return (await import("@/lib/social/later.server")).laterPostChange(userId, { id: body.postId, do: body.do, dueAt: body.dueAt });
   const id = deskId(body.postId);
   switch (body.action) {
     case "post-like": return likePost(userId, id, body.on === true);

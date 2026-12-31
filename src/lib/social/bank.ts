@@ -421,7 +421,7 @@ export const transferWoobli = createServerFn({ method: "POST" })
     return { toId: personId(raw.toId), amount: amountOf(raw.amount), note: noteOf(raw.note) };
   })
   .handler(({ context, data }) => asked(sendVubli(context.userId, data)));
-export async function sendVubli(userId: string, data: { toId: string; amount: number; note: string }): Promise<BankSnapshot> {
+export async function sendVubli(userId: string, data: { toId: string; amount: number; note: string }, id: string = crypto.randomUUID()): Promise<BankSnapshot> {
   await assertActive(userId);
   if (data.toId === userId) throw new Error("Себе перевести нельзя");
   const sql = await getSql();
@@ -429,7 +429,6 @@ export async function sendVubli(userId: string, data: { toId: string; amount: nu
   if (!known.length) throw new Error("Такого участника нет");
   await ensureWallet(userId);
   await ensureWallet(data.toId);
-  const id = crypto.randomUUID();
   const done = await withTransaction(async (sql) => {
   // The row is taken first, so a debt opened at the same moment is seen too.
   const free = await freeToSend(sql, userId);

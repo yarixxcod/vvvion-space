@@ -1,6 +1,6 @@
 import { createServerFn, createServerOnlyFn } from "@tanstack/react-start";
 import { authMiddleware } from "@/lib/auth/middleware";
-import { getSql } from "@/lib/db";
+import { getSql, withTransaction } from "@/lib/db";
 import { assertActive } from "@/lib/social/access";
 import { isUniqueViolation } from "@/lib/social/sql-error";
 
@@ -51,25 +51,33 @@ export const setMyHandle = createServerFn({ method: "POST" })
   })
   .handler(({ context, data }): Promise<HandleCard> => handleSaved(context.userId, data));
 
+/** So many new usernames in thirty days. Taking one off is always allowed and is not counted. */
+const CHANGES = 5;
 /** An empty handle removes it. */
 export const handleSaved = createServerOnlyFn(async (userId: string, data: string): Promise<HandleCard> => {
     await assertActive(userId);
-    const sql = await getSql();
-    if (!data) {
-      await sql`delete from user_handles where user_id = ${userId}`;
-      return { handle: null };
-    }
     try {
-      await sql`
-        insert into user_handles (user_id, handle, updated_at)
-        values (${userId}, ${data}, now())
-        on conflict (user_id) do update set handle = ${data}, updated_at = now()
-      `;
+      await withTransaction(async (sql) => {
+        await sql`select pg_advisory_xact_lock(57104, hashtext(${userId})) is null`;
+        const [now] = await sql<{ handle: string }>`select handle from user_handles where user_id = ${userId}`;
+        if ((now?.handle ?? "") === data) return;
+        if (data) {
+          const [past] = await sql<{ n: number }>`select count(*)::int as n from handle_changes where user_id = ${userId} and changed_at > now() - interval '30 days'`;
+          if (Number(past?.n) >= CHANGES) throw new Error("Юзернейм можно менять 5 раз в месяц. Попробуйте позже");
+          await sql`insert into handle_changes (user_id) values (${userId})`;
+        }
+        if (!data) { await sql`delete from user_handles where user_id = ${userId}`; return; }
+        await sql`
+          insert into user_handles (user_id, handle, updated_at)
+          values (${userId}, ${data}, now())
+          on conflict (user_id) do update set handle = ${data}, updated_at = now()
+        `;
+      });
     } catch (err) {
       if (isUniqueViolation(err)) throw new Error("Этот юзернейм уже занят");
       throw err;
     }
-    return { handle: data };
+    return { handle: data || null };
 });
 
 export const lookupHandle = createServerFn({ method: "GET" })
