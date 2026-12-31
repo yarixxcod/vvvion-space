@@ -677,7 +677,10 @@ if (( pay_on )); then
   hook=$(pay_row CRYPTOPAY_WEBHOOK_SECRET)
   # A request without a signature: a site that knows the address says 401, one that does not says 404.
   knock() { printf 'url = "https://vvvion.space/api/webhooks/cryptopay/%s"\n' "$hook" | curl --noproxy '*' -sS --max-time 20 "$@" -X POST -d '{}' -o /dev/null -w '%{http_code}' -K - || echo 000; }
-  near=$(knock --resolve vvvion.space:443:127.0.0.1); far=$(knock)
+  near=$(knock --resolve vvvion.space:443:127.0.0.1)
+  # The address is kept open by a block of the Caddyfile (docs/oracle-cryptopay-ru.md). If it is gone, it is put back.
+  if [[ "$near" != 401 && -f "$w/src/scripts/oracle-webhook.sh" ]]; then bash "$w/src/scripts/oracle-webhook.sh" || true; near=$(knock --resolve vvvion.space:443:127.0.0.1); fi
+  far=$(knock)
   if [[ "$near $far" == '401 401' ]]; then echo 'VVVION_WEBHOOK_READY'
   else
     inner=$(printf '%s' "$hook" | (cd /srv/vvvion && docker compose --env-file /dev/null -p vvvion-oracle -f compose-oracle.yml exec -T web node -e 'const s=require("node:fs").readFileSync(0,"utf8"); fetch("http://127.0.0.1:"+(process.env.PORT||8080)+"/api/webhooks/cryptopay/"+s,{method:"POST",body:"{}"}).then(r=>console.log(r.status+(process.env.CRYPTOPAY_WEBHOOK_SECRET===s?", код совпал":", код другой"))).catch(()=>console.log("нет ответа"))') 2>/dev/null) || inner='нет ответа'
