@@ -60,7 +60,7 @@ function Shell({
         </button>
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
-        <div className="mx-auto max-w-md">
+        <div className="vv-board mx-auto">
           <p className="mb-3 text-sm leading-relaxed text-muted">{help}</p>
           <div className="mb-4 flex items-center justify-between rounded-2xl border border-line bg-subtle px-4 py-3 text-sm tabular-nums">
             {score}

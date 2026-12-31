@@ -114,6 +114,13 @@ html:not([data-paper]) .ms-feed, html[data-paper="plain"] .ms-feed, html[data-pa
 .ms-text a { color: color-mix(in oklab, var(--accent) 88%, var(--fg)); }
 .ms-note { display: inline-flex; align-items: center; gap: .3rem; margin-block-end: .4rem; padding: .18rem .6rem; border: 1px solid var(--ms-edge); border-radius: 1rem; background: linear-gradient(90deg, color-mix(in oklab, var(--accent) 20%, transparent), color-mix(in oklab, var(--ok) 20%, transparent)); font-size: .75rem; font-weight: 600; color: color-mix(in oklab, var(--accent) 85%, var(--fg)); }
 .ms-shots + .ms-text { padding-block-start: .4rem; }
+/* The time stands at the end of the last line, and goes below only when it does not fit. */
+.ms-meta { display: flex; align-items: center; justify-content: flex-end; gap: .25rem; margin-block-start: .2rem; font-size: .6875rem; line-height: 1; color: var(--muted); font-variant-numeric: tabular-nums; }
+.ms-meta svg { inline-size: 1rem; block-size: .7rem; }
+.ms-meta [data-read] { color: var(--ok); }
+.ms-bubble { display: flow-root; }
+.ms-text:has(+ .ms-meta) { display: inline; }
+.ms-text + .ms-meta { float: inline-end; margin-block: .5rem -.05rem; margin-inline-start: .75rem; }
 .ms-shots { display: grid; gap: .35rem; overflow: hidden; border-radius: .85rem; }
 .ms-shots[data-many] { grid-template-columns: 1fr 1fr; inline-size: min(100%, 22rem); }
 .ms-shot { position: relative; display: block; overflow: hidden; border-radius: .7rem; background: var(--ms-soft); }

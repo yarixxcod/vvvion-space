@@ -126,7 +126,7 @@ export function AgentAdmin() {
       {state?.agent ? (
         <form className="space-y-2" onSubmit={(event) => {
           event.preventDefault();
-          if (!window.confirm("Отправить объявление всем участникам Круга?")) return;
+          if (!window.confirm("Отправить объявление всем участникам?")) return;
           void run(async () => {
             await publishAgentAnnouncement({ data: { title, body } });
             setTitle("");

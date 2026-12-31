@@ -1,14 +1,12 @@
 import { useEffect } from "react";
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { AuthForm } from "@/components/yaronetic/auth-form";
-import { Mark } from "@/components/yaronetic/mark";
-import { Wordmark } from "@/components/yaronetic/wordmark";
+import { LoginStage } from "@/components/yaronetic/login-stage";
 import { authEnabled } from "@/lib/auth/client";
 import { safeAppPath } from "@/lib/auth/safe-path";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { ui, documentHeadLang, normalizeLang, type Lang } from "@/lib/i18n";
 import { LangSwitch, useLang, useTx } from "@/lib/lang";
-import { ChevronLeft } from "lucide-react";
 
 const COPY = {
   ru: { title: "Вход — vvvion.space", description: "Вход в vvvion.space по почте и паролю. Чат с ИИ и круг." },
@@ -59,18 +57,10 @@ function Login() {
     );
   }
   return (
-    <main className="grid min-h-dvh content-start justify-items-center bg-bg px-3 py-4 text-fg sm:py-10">
-      <div className="w-full max-w-md rounded-3xl border border-line bg-elev p-4 sm:p-6">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-x-2">
-          <Link to="/" search={{ lang, app: true }} className="press -ml-1 inline-flex min-h-11 items-center gap-1 rounded-xl px-1 text-sm font-medium hover:bg-subtle">
-            <ChevronLeft className="size-4 shrink-0" aria-hidden="true" />
-            {tx({ ru: "Вернуться в чат", en: "Back to chat", kk: "Чатқа оралу" })}
-          </Link>
-          <LangSwitch compact />
-        </div>
-        <div className="mb-3 flex items-center gap-2.5"><Mark size={44} /><Wordmark large /></div>
+    <main className="ls-page">
+      <LoginStage next={next} corner={<LangSwitch compact />} backLabel={tx({ ru: "Вернуться в чат", en: "Back to chat", kk: "Чатқа оралу" })} onBack={() => void navigate({ to: "/", search: { lang, app: true } })}>
         <AuthForm key={search.mode ?? "up"} start={search.mode} redirectTo={next} />
-      </div>
+      </LoginStage>
     </main>
   );
 }

@@ -214,7 +214,7 @@ function MessengerSession({ owner, account, openRoom, onThreadOpen }: { owner: s
     } catch (err) {
       if (version < appliedListVersion.current) return;
       appliedListVersion.current = version;
-      setError(threadError(err, txNow({ ru: "Круг недоступен", en: "Circle is unavailable", kk: "Круг қолжетімсіз" })));
+      setError(threadError(err, txNow({ ru: "Чаты недоступны", en: "Circle is unavailable", kk: "Круг қолжетімсіз" })));
     }
   }, []);
 
@@ -382,7 +382,7 @@ function MessengerSession({ owner, account, openRoom, onThreadOpen }: { owner: s
           </div> : <div className="h-2.5" />}
         </header>
         <div className="ms-list">
-          {error && isNetworkError(error) ? <SectionUnavailable retry={() => void refreshLists()} /> : error ? <p className="px-2 py-2 text-sm text-danger">{loadError(error, txNow({ ru: "Круг недоступен", en: "Circle is unavailable", kk: "Круг қолжетімсіз" }))}</p> : null}
+          {error && isNetworkError(error) ? <SectionUnavailable retry={() => void refreshLists()} /> : error ? <p className="px-2 py-2 text-sm text-danger">{loadError(error, txNow({ ru: "Чаты недоступны", en: "Circle is unavailable", kk: "Круг қолжетімсіз" }))}</p> : null}
           {found && (found.length > 0 || (!shown.length && !words.length)) ? (
             <section aria-label={tx({ ru: "Люди", en: "People", kk: "Адамдар" })}>
               <CircleListLabel>{tx({ ru: "Люди", en: "People", kk: "Адамдар" })}</CircleListLabel>

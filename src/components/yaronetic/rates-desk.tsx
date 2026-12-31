@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowDownUp, ChevronLeft, Minus, TrendingDown, TrendingUp } from "lucide-react";
+import { ArrowDownUp, Minus, TrendingDown, TrendingUp } from "lucide-react";
 import { FriendlyErrorText } from "@/components/yaronetic/section-unavailable";
 import { PageLoader } from "@/components/yaronetic/page-loader";
 import { RateChart, Spark } from "@/components/yaronetic/rate-chart";
@@ -89,7 +89,7 @@ function VubliCard({ rate, onTopup }: { rate: VubliRate; onTopup: () => void }) 
   );
 }
 
-export function RatesDesk({ onBack }: { onBack: () => void }) {
+export function RatesDesk() {
   const tx = useTx();
   const locale = uiLocale(useLang());
   const [from, setFrom] = useState<DeskCode>("USD");
@@ -144,12 +144,6 @@ export function RatesDesk({ onBack }: { onBack: () => void }) {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex items-center gap-2 px-3 pt-3">
-        <button type="button" className="press inline-flex min-h-11 items-center gap-1 rounded-xl px-2 text-sm text-muted" onClick={onBack}>
-          <ChevronLeft className="size-4" />{tx({ ru: "Сервисы", en: "Services", kk: "Сервистер" })}
-        </button>
-        <h3 className="font-serif text-xl tracking-tight">{tx({ ru: "Курсы валют", en: "Exchange rates", kk: "Валюта бағамы" })}</h3>
-      </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
         <div className="mx-auto grid max-w-5xl gap-3 lg:grid-cols-2 lg:items-start">
           <div className="grid gap-3">

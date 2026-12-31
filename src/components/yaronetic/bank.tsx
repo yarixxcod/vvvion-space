@@ -1,5 +1,5 @@
 import { SectionUnavailable } from "@/components/yaronetic/section-unavailable";
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowDownLeft, ArrowUpRight, Banknote, Copy, Link2, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { useNavigate, useSearch } from "@tanstack/react-router";
@@ -13,7 +13,7 @@ import { PromoEntry } from "@/components/yaronetic/promo-entry";
 import "./bank.css";
 import { fmtRubApprox } from "@/lib/pay/format";
 import { txNow, useTx } from "@/lib/lang";
-import { searchBankPeople, findCardOwner, getBank, repayLoan, settleLoan, takeLoan, transferWoobli, type BankCard, type BankPerson, type BankSnapshot } from "@/lib/social/bank";
+import { searchBankPeople, findCardOwner, getBank, repayLoan, settleLoan, takeLoan, transferWoobli, type BankPerson, type BankSnapshot } from "@/lib/social/bank";
 import { wholeVubles, repayHint, transferHint } from "@/lib/social/amount";
 import { claimDaily } from "@/lib/social/checkin";
 import { HumanCheck } from "@/components/yaronetic/human-check";
@@ -38,68 +38,6 @@ function when(value: string | number, locale: string) {
 
 function grouped(pan: string) {
   return pan.replace(/(\d{4})(?=\d)/g, "$1 ");
-}
-
-function CardSkin({ id, shift }: { id: string; shift: number }) {
-  return (
-    <svg viewBox="0 0 340 214" className="absolute inset-0 h-full w-full" aria-hidden="true">
-      <defs>
-        <linearGradient id={`${id}-bg`} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#2a2236" />
-          <stop offset="0.48" stopColor="#141218" />
-          <stop offset="1" stopColor="#3a314c" />
-        </linearGradient>
-        <radialGradient id={`${id}-glow`} cx="0.9" cy="0.05" r="0.85">
-          <stop offset="0" stopColor="#c4b5e8" stopOpacity="0.5" />
-          <stop offset="1" stopColor="#c4b5e8" stopOpacity="0" />
-        </radialGradient>
-        <pattern id={`${id}-lines`} width="7" height="7" patternUnits="userSpaceOnUse">
-          <path d="M0 7 L7 0" stroke="#f6f1e8" strokeOpacity="0.045" />
-        </pattern>
-      </defs>
-      <rect width="340" height="214" rx="22" fill={`url(#${id}-bg)`} />
-      <rect width="340" height="214" rx="22" fill={`url(#${id}-glow)`} />
-      <rect width="340" height="214" rx="22" fill={`url(#${id}-lines)`} />
-      <circle cx={268 + (shift % 18)} cy="28" r="78" fill="#c4b5e8" opacity="0.13" />
-      <circle cx="18" cy="200" r="54" fill="#e6d3b0" opacity="0.08" />
-      <path
-        d={`M-8 ${148 + (shift % 12)}c70-46 130-8 190-28s80-6 160 18`}
-        fill="none"
-        stroke="#f6f1e8"
-        strokeOpacity="0.18"
-        strokeWidth="1.2"
-      />
-      <path
-        d={`M-8 ${162 + (shift % 8)}c80-30 140 8 200-8s90 4 160 22`}
-        fill="none"
-        stroke="#c4b5e8"
-        strokeOpacity="0.28"
-        strokeWidth="1"
-      />
-    </svg>
-  );
-}
-
-function WoobliCard({ card }: { card: BankCard }) {
-  const tx = useTx();
-  const id = useId().replace(/:/g, "");
-  const shift = Number(card.pan.slice(-2)) || 8;
-  return (
-    <div className="relative mx-auto aspect-[1.586/1] w-full max-w-[26rem] overflow-hidden rounded-[1.35rem] shadow-[0_22px_40px_-28px_rgba(0,0,0,0.85)]">
-      <CardSkin id={id} shift={shift} />
-      <div className="absolute inset-0 flex flex-col justify-between p-5 text-[#f6f1e8]">
-        <div className="flex items-baseline gap-2">
-          <span className="font-serif text-3xl leading-none italic">В</span>
-          <span className="text-xs tracking-[0.32em] text-[#f6f1e8]/70">VVVION</span>
-        </div>
-        <div>
-          <p className="font-mono text-xl tracking-[0.14em]">VUB {grouped(card.pan)}</p>
-          <p className="mt-3 truncate text-sm">{card.holder}</p>
-          <p className="mt-1 text-xs text-[#f6f1e8]/70">{tx({ ru: "Игровая валюта, не деньги", en: "Game currency, not money", kk: "Ойын валютасы, ақша емес" })}</p>
-        </div>
-      </div>
-    </div>
-  );
 }
 
 export function Bank() {
@@ -336,25 +274,32 @@ export function Bank() {
   return (
     <div className="vv-bank-page h-full overflow-y-auto px-3 py-4 lg:px-6 lg:py-6">
       <div className="mx-auto grid w-full max-w-6xl gap-4">
-      <div className="flex min-w-0 flex-col gap-4 lg:grid lg:grid-cols-[minmax(16.5rem,22rem)_minmax(0,1fr)] lg:items-start lg:gap-x-6">
-      <section className="vv-bank-hero order-1 lg:order-none lg:col-span-2">
+      <div className="flex min-w-0 flex-col gap-4 lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-6">
+      <section className="vv-bank-hero lg:col-span-2">
         <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
           <div className="min-w-0">
-            <p className="mb-2 text-[11px] font-semibold tracking-[0.24em] text-accent">VVVION</p>
-            <h2 className="text-xs font-semibold tracking-[0.14em] text-muted uppercase">
-              {tx({ ru: "Баланс вублей", en: "Vubli balance", kk: "Вубль балансы" })}
+            <h2 className="text-sm text-muted">
+              {tx({ ru: "Баланс", en: "Balance", kk: "Баланс" })}
             </h2>
             <p className="vv-bank-balance mt-2 font-serif leading-none tracking-tight tabular-nums">{bank.balance.toLocaleString(locale)}</p>
-            <p className="mt-2 text-xs text-muted">{fmtRubApprox(bank.balance)}</p>
+            <p className="mt-2 text-sm text-muted">{fmtRubApprox(bank.balance)}</p>
           </div>
           <BankCoin paused={topupOpen || (search.place === "bank" && Boolean(search.topup))} />
         </div>
-        <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+        <div className="mt-4 flex flex-wrap items-center gap-2">
           <button type="button" className="press inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-accent px-4 text-sm font-semibold text-accent-fg" onClick={() => setTopupOpen(true)}>
             <Plus className="size-4 shrink-0" aria-hidden="true" />
-            {tx({ ru: "Пополнить вубли", en: "Top up Vubli", kk: "Вубль қорын толықтыру" })}
+            {tx({ ru: "Пополнить", en: "Top up", kk: "Толтыру" })}
           </button>
-          <span className="text-xs text-muted">{tx({ ru: "Номер", en: "Number", kk: "Нөмірі" })} VUB {grouped(bank.card.pan)}</span>
+          <button type="button" aria-pressed={desk === "pay"} className="press inline-flex min-h-11 items-center gap-2 rounded-xl border border-line-strong px-4 text-sm font-medium aria-pressed:border-accent aria-pressed:bg-accent/12" onClick={() => setDesk((value) => (value === "pay" ? null : "pay"))}>
+            <ArrowUpRight className="size-4 shrink-0" aria-hidden="true" />{tx({ ru: "Перевести", en: "Send", kk: "Аудару" })}
+          </button>
+          <button type="button" aria-pressed={desk === "loan"} className="press inline-flex min-h-11 items-center gap-2 rounded-xl border border-line-strong px-4 text-sm font-medium aria-pressed:border-accent aria-pressed:bg-accent/12" onClick={() => setDesk((value) => (value === "loan" ? null : "loan"))}>
+            <Banknote className="size-4 shrink-0" aria-hidden="true" />{tx({ ru: "В долг", en: "Borrow", kk: "Қарызға" })}
+          </button>
+          <button type="button" className="press inline-flex min-h-11 items-center gap-2 rounded-xl px-2 text-sm text-muted tabular-nums" aria-label={`${tx({ ru: "Скопировать номер кошелька", en: "Copy the wallet number", kk: "Әмиян нөмірін көшіру" })} ${grouped(bank.card.pan)}`} onClick={() => void copyPan()}>
+            № {grouped(bank.card.pan)}<Copy className="size-4 shrink-0" aria-hidden="true" />
+          </button>
         </div>
         {bank.balance < 0 ? (
           <p className="mt-3 text-xs text-danger">{tx({ ru: "Баланс ниже нуля, траты закрыты", en: "Balance is below zero; spending is disabled", kk: "Баланс теріс, жұмсау мүмкін емес" })}</p>
@@ -401,37 +346,8 @@ export function Bank() {
         ) : null}
       </section>
 
-      <div className="order-2 min-w-0 space-y-3 lg:sticky lg:top-4 lg:order-none lg:col-start-1 lg:row-start-2">
-        <WoobliCard card={bank.card} />
-        <p className="text-center text-xs leading-relaxed text-muted">{tx({ ru: "Вубли — игровая валюта сервиса. Это не деньги, их нельзя вывести или обменять.", en: "Vubli are the game currency of the service. They are not money and cannot be withdrawn or exchanged.", kk: "Вубль — қызметтің ойын валютасы. Бұл ақша емес, оны шығаруға немесе айырбастауға болмайды." })}</p>
-        <div className="vv-bank-panel flex flex-wrap justify-evenly gap-2">
-          <RoundButton label={tx({ ru: "Перевести", en: "Transfer", kk: "Аудару" })} pressed={desk === "pay"} onClick={() => setDesk((value) => (value === "pay" ? null : "pay"))}>
-            <ArrowUpRight className="size-5" />
-          </RoundButton>
-          <RoundButton label={tx({ ru: "Взять в долг", en: "Borrow", kk: "Қарызға алу" })} pressed={desk === "loan"} onClick={() => setDesk((value) => (value === "loan" ? null : "loan"))}>
-            <Banknote className="size-4" />
-          </RoundButton>
-          <RoundButton label={tx({ ru: "Номер", en: "Number", kk: "Нөмір" })} onClick={() => void copyPan()}>
-            <Copy className="size-4" />
-          </RoundButton>
-        </div>
-      </div>
 
-      <div className="order-3 flex min-w-0 flex-col gap-4 lg:order-none lg:col-start-2 lg:row-start-2">
-
-      {history.length ? (
-        <section className="vv-bank-panel">
-          <p className="text-xs tracking-[0.22em] text-faint">{tx({ ru: "История пополнений", en: "Top-up history", kk: "Толықтыру тарихы" })}</p>
-          <ul className="mt-2 space-y-2 text-sm">
-            {history.map((item) => (
-              <li key={item.id} className="flex items-baseline justify-between gap-3">
-                <span>{item.rub.toLocaleString(locale)} ₽ · {item.status === "paid" ? tx({ ru: "оплачен", en: "paid", kk: "төленген" }) : item.status === "pending" ? tx({ ru: "ждёт", en: "pending", kk: "күтілуде" }) : item.status}</span>
-                <span className="tabular-nums text-faint">{item.status === "paid" ? `+${item.vubliTotal}` : ""}</span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
+      <div className="flex min-w-0 flex-col gap-4">
 
       <TopupSheet
         open={topupOpen || (search.place === "bank" && Boolean(search.topup))}
@@ -582,15 +498,6 @@ export function Bank() {
         </section>
       ) : null}
 
-      <CryptoDesk />
-
-      <PromoEntry />
-
-      <button type="button" className="press vv-bank-panel flex w-full items-center gap-3 text-left" onClick={() => void navigate({ to: "/", search: (prev) => ({ ...prev, place: "chat" }) })}>
-        <Link2 className="size-5 shrink-0 text-accent" aria-hidden="true" />
-        <span className="min-w-0 flex-1"><span className="block text-sm font-medium">{tx({ ru: "Пригласить друзей", en: "Invite friends", kk: "Достарды шақыру" })}</span><span className="block text-xs text-muted">{tx({ ru: `Ваш код ${bank.referralCode}, ссылка и список теперь в Чатах`, en: `Your code ${bank.referralCode}, the link and the list are now in Chats`, kk: `Кодыңыз ${bank.referralCode}, сілтеме мен тізім енді Чаттарда` })}</span></span>
-      </button>
-
       <section className="vv-bank-panel">
         <div className="flex items-center justify-between gap-2 px-1">
           <h3 className="text-sm font-medium">{tx({ ru: "Операции", en: "Activity", kk: "Операциялар" })}</h3>
@@ -649,30 +556,35 @@ export function Bank() {
           </ul>
         )}
       </section>
+
+      {history.length ? (
+        <section className="vv-bank-panel">
+          <p className="text-sm font-medium">{tx({ ru: "История пополнений", en: "Top-up history", kk: "Толықтыру тарихы" })}</p>
+          <ul className="mt-2 space-y-2 text-sm">
+            {history.map((item) => (
+              <li key={item.id} className="flex items-baseline justify-between gap-3">
+                <span>{item.rub.toLocaleString(locale)} ₽ · {item.status === "paid" ? tx({ ru: "оплачен", en: "paid", kk: "төленген" }) : item.status === "pending" ? tx({ ru: "ждёт", en: "pending", kk: "күтілуде" }) : item.status}</span>
+                <span className="tabular-nums text-faint">{item.status === "paid" ? `+${item.vubliTotal}` : ""}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      </div>
+      <div className="flex min-w-0 flex-col gap-4">
+      <CryptoDesk />
+
+      <PromoEntry />
+
+      <button type="button" className="press vv-bank-panel flex w-full items-center gap-3 text-left" onClick={() => void navigate({ to: "/", search: (prev) => ({ ...prev, place: "chat" }) })}>
+        <Link2 className="size-5 shrink-0 text-accent" aria-hidden="true" />
+        <span className="min-w-0 flex-1"><span className="block text-sm font-medium">{tx({ ru: "Пригласить друзей", en: "Invite friends", kk: "Достарды шақыру" })}</span><span className="block text-xs text-muted">{tx({ ru: `Ваш код ${bank.referralCode}, ссылка и список в Чатах`, en: `Your code ${bank.referralCode}, the link and the list are in Chats`, kk: `Кодыңыз ${bank.referralCode}, сілтеме мен тізім енді Чаттарда` })}</span></span>
+      </button>
+
       </div>
       </div>
       </div>
     </div>
-  );
-}
-
-function RoundButton({
-  label,
-  pressed,
-  onClick,
-  children,
-}: {
-  label: string;
-  pressed?: boolean;
-  onClick: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <button type="button" className="press flex w-16 flex-col items-center gap-2 text-xs text-muted" aria-pressed={pressed} onClick={onClick}>
-      <span className={pressed ? "grid size-12 place-items-center rounded-full bg-accent text-accent-fg" : "grid size-12 place-items-center rounded-full border border-line bg-elev text-fg"}>
-        {children}
-      </span>
-      {label}
-    </button>
   );
 }

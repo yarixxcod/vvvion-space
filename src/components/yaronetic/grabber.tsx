@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { AudioLines, ChevronLeft, ClipboardPaste, Download, Film, Image as ImageIcon, Link, RotateCw, Share2, X } from "lucide-react";
+import { AudioLines, ClipboardPaste, Download, Film, Image as ImageIcon, Link, RotateCw, Share2, X } from "lucide-react";
 import { toast } from "sonner";
 import { FileVideo } from "@/components/yaronetic/fit-video";
 import { FriendlyErrorText } from "@/components/yaronetic/section-unavailable";
@@ -27,7 +27,7 @@ async function ask<T>(path: string, body?: unknown, signal?: AbortSignal): Promi
   return data;
 }
 
-export function Grabber({ onBack }: { onBack: () => void }) {
+export function Grabber() {
   const tx = useTx();
   const locale = tx({ ru: "ru-RU", en: "en-GB", kk: "kk-KZ" });
   const [url, setUrl] = useState("");
@@ -101,12 +101,6 @@ export function Grabber({ onBack }: { onBack: () => void }) {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex items-center gap-2 px-3 pt-3">
-        <button type="button" className="press inline-flex h-11 items-center gap-1 rounded-xl px-2 text-sm text-muted" onClick={onBack}>
-          <ChevronLeft className="size-4" />{tx({ ru: "Сервисы", en: "Services", kk: "Сервистер" })}
-        </button>
-        <h3 className="font-serif text-xl">{tx({ ru: "Загрузчик", en: "Downloader", kk: "Жүктеуіш" })}</h3>
-      </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-6">
         <div className="mx-auto max-w-2xl">
           <form className="mt-3 flex items-center gap-1 rounded-full border border-line bg-elev py-1.5 pl-4 pr-1.5" onSubmit={(event: FormEvent) => { event.preventDefault(); if (url.trim()) void open(url); else paste(); }}>

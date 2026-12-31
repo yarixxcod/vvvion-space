@@ -1,26 +1,26 @@
 import { payFlags } from "./flags.ts";
 
-export const RATE_VERSION = "2026-11-v1";
+export const RATE_VERSION = "2026-12-v2";
 /** Vubli per ruble ×1000 with ordinary spending; the live value comes from vubli-float. */
 export const BASE_X1000 = 10_000;
 export const BASE_VUB_PER_RUB = 10;
 
 export type Tier = {
-  id: "xs" | "s" | "m" | "l" | "xl";
+  id: "m" | "l" | "xl" | "xxl";
   fromRub: number;
   perRubX1000: number;
   label: string | null;
 };
 
 export const TIERS: readonly Tier[] = [
-  { id: "xs", fromRub: 0, perRubX1000: 9600, label: "малый платёж −4 %" },
-  { id: "s", fromRub: 100, perRubX1000: 9800, label: "малый платёж −2 %" },
-  { id: "m", fromRub: 500, perRubX1000: 10000, label: null },
+  { id: "m", fromRub: 0, perRubX1000: 10000, label: null },
   { id: "l", fromRub: 2000, perRubX1000: 10200, label: "+2 % бонус" },
   { id: "xl", fromRub: 5000, perRubX1000: 10400, label: "+4 % бонус" },
+  // Better than two top-ups of 5 000.
+  { id: "xxl", fromRub: 10000, perRubX1000: 10600, label: "+6 % бонус" },
 ];
 
-export const PRESETS_RUB = [50, 100, 300, 500, 1000, 2500, 5000, 10000] as const;
+export const PRESETS_RUB = [100, 300, 500, 1000, 2500, 5000] as const;
 
 export class TopupError extends Error {
   readonly code: string;
@@ -49,14 +49,19 @@ export type Quote = {
   label: string | null;
 };
 
-export const tierBonusPct = (id: string) => Math.round(((TIERS.find((tier) => tier.id === id)?.perRubX1000 ?? 10_000) / 10_000 - 1) * 1000) / 10;
+/** Payments made before 2026-12-v2: small ones gave a little less. */
+const OLD_PCT: Record<string, number> = { xs: -4, s: -2 };
+export const tierBonusPct = (id: string) => OLD_PCT[id] ?? Math.round(((TIERS.find((tier) => tier.id === id)?.perRubX1000 ?? 10_000) / 10_000 - 1) * 1000) / 10;
+
+/** People see round sums: a total ends with a zero, always in favour of the one who pays. */
+const round = (rub: number, x1000: number) => Math.ceil((rub * x1000) / 10_000) * 10;
 
 export function quote(rub: number, baseX1000 = BASE_X1000, version = RATE_VERSION): Quote {
   const { minRub, maxRub } = payFlags();
   if (!Number.isInteger(rub) || rub < minRub || rub > maxRub) throw new TopupError("amount_out_of_range");
   const tier = tierFor(rub);
-  const total = Math.floor((rub * tier.perRubX1000 * baseX1000) / 10_000_000);
-  const base = Math.floor((rub * baseX1000) / 1000);
+  const total = round(rub, (tier.perRubX1000 * baseX1000) / 10_000);
+  const base = round(rub, baseX1000);
   const purchased = Math.min(total, base);
   return {
     rub,

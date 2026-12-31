@@ -415,9 +415,9 @@ export function AuthForm({
         <h2 className="font-serif text-3xl tracking-tight">
           {locked ? ui(lang, "needAccount") : mode === "up" ? ui(lang, "signUp") : ui(lang, "signIn")}
         </h2>
-        <p className="mt-2 text-sm text-muted">
+        {locked || mode === "up" ? <p className="mt-2 text-sm text-muted">
           {locked ? ui(lang, "lockedLead") : ui(lang, "authLead")}
-        </p>
+        </p> : null}
       </div>
       <form className="flex flex-col gap-2" onSubmit={(event) => void submit(event)}>
         {mode === "up" ? (

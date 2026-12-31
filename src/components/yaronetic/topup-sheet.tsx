@@ -2,12 +2,12 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { pushBackLayer } from "@/lib/app-back";
 import { appHas } from "@/lib/app-bridge";
-import { fmtVub } from "@/lib/pay/format";
-import { VubleIcon } from "@/components/yaronetic/vuble-coin";
+import { ChevronRight, LockKeyhole, TicketPercent, X } from "lucide-react";
+import { VubleCoin } from "@/components/yaronetic/vuble-coin";
 import { useLang, useTx } from "@/lib/lang";
 import { uiLocale } from "@/lib/ui-format";
 import { haptic } from "@/lib/haptic";
-import { PromoWaits, useWaitingPromo } from "@/components/yaronetic/promo-entry";
+import { PromoForm, PromoWaits, useWaitingPromo } from "@/components/yaronetic/promo-entry";
 import { promoBonus } from "@/lib/pay/promo-core";
 
 type Packages = {
@@ -15,19 +15,10 @@ type Packages = {
   minRub: number;
   baseVubPerRub: number;
   rateUntil?: string;
+  rateVersion: string;
   maxRub: number;
   tiers: { id: string; fromRub: number; vubPerRub: number; label: string | null; bonusPct: number }[];
   presets: { rub: number; vubli: number; bonusPct: number; label: string | null; popular?: boolean }[];
-};
-
-type Quote = {
-  rub: number;
-  rateVersion: string;
-  vubliTotal: number;
-  vubliPurchased: number;
-  vubliBonus: number;
-  bonusPct: number;
-  label: string | null;
 };
 
 type Phase = "choose" | "creating" | "invoice" | "paid" | "expired" | "error";
@@ -54,13 +45,12 @@ function openPay(url: string) {
   window.location.assign(url);
 }
 
-function hint(rub: number, tiers: Packages["tiers"], locale: string, tx: ReturnType<typeof useTx>): string | null {
-  const next = tiers.find((tier) => tier.fromRub > rub);
-  if (!next) return null;
-  const more = next.fromRub - rub;
-  const rate = next.vubPerRub.toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const sum = more.toLocaleString(locale);
-  return tx({ ru: `Ещё ${sum} ₽ до курса ${rate}`, en: `${sum} ₽ more for the rate of ${rate}`, kk: `${rate} бағамына дейін тағы ${sum} ₽` });
+/** Counted here exactly as on the server, in whole numbers: a total ends with a zero, in favour of the one who pays. */
+function topupGives(rub: number, packages: Pick<Packages, "tiers" | "baseVubPerRub">) {
+  const tier = packages.tiers.reduce<Packages["tiers"][number] | null>((best, item) => (rub >= item.fromRub && (!best || item.fromRub >= best.fromRub) ? item : best), null);
+  const sum = (rate: number) => Math.ceil((rub * Math.round(rate * 1000)) / 10_000) * 10;
+  const total = sum(tier?.vubPerRub ?? packages.baseVubPerRub);
+  return { total, bonus: Math.max(0, total - sum(packages.baseVubPerRub)), pct: tier?.bonusPct ?? 0 };
 }
 
 export function TopupSheet({
@@ -87,12 +77,14 @@ export function TopupSheet({
   const [node, setNode] = useState<HTMLElement | null>(null);
   const [phase, setPhase] = useState<Phase>("choose");
   const [packages, setPackages] = useState<Packages | null>(null);
-  const [rub, setRub] = useState(300);
-  const [quote, setQuote] = useState<Quote | null>(null);
+  const [picked, setPicked] = useState(0);
+  const [own, setOwn] = useState("");
+  const [coded, setCoded] = useState(false);
   const [invoice, setInvoice] = useState<Invoice | null>(null);
   const [note, setNote] = useState("");
   const [verify, setVerify] = useState(false);
   const [stamp, setStamp] = useState(0);
+  const rub = own ? Number(own) : picked;
   const promo = waiting && rub >= waiting.minRub ? waiting : null;
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
@@ -134,22 +126,19 @@ export function TopupSheet({
     return () => window.clearTimeout(timer);
   }, [open, until, phase]);
 
+  // A purchase that lacks some Vubli asks for just enough; any other sum can still be chosen.
   useEffect(() => {
-    if (!open) return;
-    if (existingId) return;
-    const query = needVub && needVub > 0 ? `needVub=${Math.ceil(needVub)}` : `rub=${rub}`;
-    const timer = window.setTimeout(() => {
-      void fetch(`/api/vubli/quote?${query}`)
-        .then((res) => (res.ok ? res.json() : null))
-        .then((body: Quote | null) => {
-          if (!body) return;
-          setQuote(body);
-          if (needVub && needVub > 0) setRub(body.rub);
-        })
-        .catch(() => undefined);
-    }, 250);
-    return () => window.clearTimeout(timer);
-  }, [open, rub, needVub, existingId, stamp]);
+    if (!open || existingId || !needVub || needVub <= 0) return;
+    let dead = false;
+    void fetch(`/api/vubli/quote?needVub=${Math.ceil(needVub)}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((body: { rub?: number } | null) => { if (!dead && body?.rub) setOwn(String(body.rub)); })
+      .catch(() => undefined);
+    return () => { dead = true; };
+  }, [open, needVub, existingId]);
+  useEffect(() => {
+    if (packages) setPicked((now) => now || (packages.presets.find((item) => item.popular) ?? packages.presets[0])?.rub || 0);
+  }, [packages]);
 
   useEffect(() => {
     if (!open || !existingId) return;
@@ -206,7 +195,7 @@ export function TopupSheet({
       const res = await fetch("/api/vubli/topup", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ rub, returnTo, idempotencyKey: attempt.current.key, rateVersion: quote?.rub === rub ? quote.rateVersion : undefined }),
+        body: JSON.stringify({ rub, returnTo, idempotencyKey: attempt.current.key, rateVersion: packages?.rateVersion }),
       });
       const body = (await res.json().catch(() => ({}))) as Invoice & { code?: string };
       if (!res.ok) attempt.current = null;
@@ -247,6 +236,11 @@ export function TopupSheet({
   }
 
   if (!open || !node) return null;
+  const gives = packages && rub > 0 ? topupGives(rub, packages) : null;
+  const gift = gives && promo ? promoBonus(gives.total, promo.amount) : 0;
+  const allowed = Boolean(packages) && rub >= (packages?.minRub ?? 0) && rub <= (packages?.maxRub ?? 0);
+  const sum = (value: number) => value.toLocaleString(locale);
+  const better = packages && own && allowed ? packages.tiers.find((tier) => tier.fromRub > rub && tier.bonusPct > 0) : null;
   const done = tx({ ru: "Готово", en: "Done", kk: "Дайын" });
   const statusText = phase === "paid" ? done : phase === "expired" ? tx({ ru: "Счёт закрыт", en: "The invoice is closed", kk: "Шот жабылды" }) : phase === "invoice" ? tx({ ru: "Ждём оплату", en: "Waiting for the payment", kk: "Төлемді күтудеміз" }) : note;
   return createPortal(
@@ -258,55 +252,56 @@ export function TopupSheet({
         className="vv-sheet max-h-[92dvh] w-full overflow-y-auto px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:max-w-md"
         onClick={(event) => event.stopPropagation()}
       >
-        <div className="flex items-center gap-3">
-          <span className="grid size-11 shrink-0 place-items-center rounded-2xl border border-line bg-subtle text-accent" aria-hidden="true">
-            <VubleIcon className="size-6" />
-          </span>
-          <h2 id="topup-title" className="font-serif text-2xl tracking-tight">{tx({ ru: "Пополнить вубли", en: "Top up Vubli", kk: "Вубль толтыру" })}</h2>
+        <div className="flex min-h-11 items-center gap-3">
+          <h2 id="topup-title" className="min-w-0 flex-1 text-xl font-semibold tracking-tight">{tx({ ru: "Пополнить кошелёк", en: "Top up the wallet", kk: "Әмиянды толтыру" })}</h2>
+          <button type="button" className="press grid size-11 shrink-0 place-items-center rounded-full bg-subtle text-muted" aria-label={tx({ ru: "Закрыть", en: "Close", kk: "Жабу" })} onClick={onClose}><X /></button>
         </div>
-        <p className="mt-3 text-sm leading-relaxed text-muted">{tx({ ru: "Вубли — внутренняя единица сервиса. На деньги не меняются и не возвращаются. Оплата в крипте через CryptoBot, счёт в рублях.", en: "Vubli are an internal unit of the service. They cannot be exchanged for money or refunded. You pay in crypto through CryptoBot, the invoice is in rubles.", kk: "Вубль — қызметтің ішкі бірлігі. Ақшаға айырбасталмайды және қайтарылмайды. Төлем CryptoBot арқылы криптода, шот рубльмен." })}</p>
         <p className="sr-only" aria-live="polite">{statusText}</p>
 
         {phase === "choose" || phase === "creating" || phase === "error" ? (
-          <div className="mt-4">
-            <div className="grid grid-cols-2 gap-2 min-[360px]:grid-cols-4">
-              {(packages?.presets ?? []).map((preset) => (
-                <button
-                  key={preset.rub}
-                  type="button"
-                  className={`press min-h-11 rounded-2xl border px-1 text-sm tabular-nums ${rub === preset.rub ? "border-line-strong bg-subtle" : "border-line bg-bg"}`}
-                  aria-pressed={rub === preset.rub}
-                  onClick={() => setRub(preset.rub)}
-                >
-                  {preset.rub} ₽
+          <div className="mt-3">
+            <div className="grid grid-cols-2 gap-2.5">
+              {packages ? packages.presets.map((preset) => {
+                const on = !own && picked === preset.rub;
+                return (
+                  <button key={preset.rub} type="button" aria-pressed={on} onClick={() => { setPicked(preset.rub); setOwn(""); }}
+                    className={`press min-h-[4.75rem] rounded-2xl border px-4 py-3 text-left tabular-nums ${on ? "border-accent bg-accent/12" : "border-transparent bg-subtle"}`}>
+                    <span className="flex items-center justify-between gap-2"><span className="text-lg leading-6 font-semibold">{sum(preset.rub)} ₽</span>
+                      {preset.bonusPct > 0 ? <span className="vv-topup-plus">+{preset.bonusPct}%</span> : null}</span>
+                    <span className={`mt-0.5 flex items-center gap-1.5 text-sm ${on ? "text-fg" : "text-muted"}`}>{sum(preset.vubli)}<VubleCoin /></span>
+                  </button>
+                );
+              }) : Array.from({ length: 6 }, (_, index) => <span key={index} className="h-[4.75rem] animate-pulse rounded-2xl bg-subtle" />)}
+            </div>
+            <label className={`vv-field mt-2.5 flex min-h-13 items-center gap-3 rounded-2xl border px-4 ${own ? "border-accent" : "border-line"}`}>
+              <input inputMode="numeric" value={own} aria-label={tx({ ru: "Своя сумма в рублях", en: "Your own sum in rubles", kk: "Рубльмен өз сомаңыз" })} placeholder={tx({ ru: "Своя сумма", en: "Your own sum", kk: "Өз сомаңыз" })}
+                onChange={(event) => setOwn(event.target.value.replace(/\D/g, "").replace(/^0+/, "").slice(0, 6))}
+                className="min-w-0 flex-1 bg-transparent py-3 text-base tabular-nums outline-none placeholder:text-muted" />
+              {packages ? <span className={`shrink-0 text-sm tabular-nums ${own && !allowed ? "text-danger" : "text-muted"}`}>{own && allowed ? "₽" : `${sum(packages.minRub)} – ${sum(packages.maxRub)} ₽`}</span> : null}
+            </label>
+            {better ? <p className="mt-1.5 px-1 text-xs text-muted">{tx({ ru: `От ${sum(better.fromRub)} ₽ бонус +${better.bonusPct}%`, en: `+${better.bonusPct}% bonus from ${sum(better.fromRub)} ₽`, kk: `${sum(better.fromRub)} ₽ бастап бонус +${better.bonusPct}%` })}</p> : null}
+            {waiting ? <PromoWaits promo={waiting} className="mt-2.5" /> : (
+              <>
+                <button type="button" aria-expanded={coded} onClick={() => setCoded((value) => !value)} className="press mt-1 flex min-h-12 w-full items-center gap-3 px-1 text-left text-[.95rem]">
+                  <TicketPercent className="text-accent" aria-hidden /><span className="flex-1">{tx({ ru: "Есть промокод или код друга?", en: "Have a promo code or a friend’s code?", kk: "Промокод не дос коды бар ма?" })}</span>
+                  <ChevronRight className={`text-muted transition-transform ${coded ? "rotate-90" : ""}`} aria-hidden />
                 </button>
-              ))}
+                {coded ? <PromoForm autoFocus onDone={() => setCoded(false)} className="mb-3" /> : null}
+              </>
+            )}
+            <div className="mt-1 flex min-h-12 items-center justify-between gap-3 border-t border-line pt-3">
+              <span className="text-[.95rem] text-muted">{tx({ ru: "К зачислению", en: "You’ll receive", kk: "Есепке түседі" })}</span>
+              <span className="flex items-center gap-1.5 text-lg font-semibold tabular-nums">{gives && allowed ? sum(gives.total + gift) : "—"}<VubleCoin />
+                {gives && allowed && gives.bonus + gift > 0 ? <span className="vv-topup-plus ml-1 font-medium">+{sum(gives.bonus + gift)}</span> : null}</span>
             </div>
-            <label className="mt-3 block text-xs text-faint" htmlFor="topup-rub">{tx({ ru: "Своя сумма, ₽", en: "Your amount, ₽", kk: "Өз сомаңыз, ₽" })}</label>
-            <input
-              id="topup-rub"
-              inputMode="numeric"
-              value={String(rub)}
-              onChange={(event) => {
-                const next = Number(event.target.value.replace(/\D/g, "").slice(0, 6));
-                if (Number.isInteger(next)) setRub(next);
-              }}
-              className="field mt-1 tabular-nums"
-            />
-            <div className="mt-3 rounded-2xl border border-line bg-subtle px-3 py-3">
-              <p className="text-xs font-medium text-muted">{tx({ ru: "К зачислению", en: "You’ll receive", kk: "Есепке түседі" })}</p>
-              <p className="mt-1 flex items-center gap-2 font-serif text-3xl tabular-nums"><VubleIcon className="shrink-0 text-accent" />{quote ? fmtVub(quote.vubliTotal + (promo ? promoBonus(quote.vubliTotal, promo.amount) : 0)) : "…"}</p>
-              {packages ? <p className="text-sm text-muted">{tx({ ru: "Курс сейчас", en: "Rate now", kk: "Қазіргі бағам" })}: 1 ₽ = {packages.baseVubPerRub.toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 3 })} {tx({ ru: "вуб", en: "vub", kk: "вуб" })}{until ? ` · ${tx({ ru: "до", en: "until", kk: "дейін" })} ${new Date(until).toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" })}` : ""}</p> : null}
-              {quote?.label ? <p className="text-sm text-faint">{quote.label}</p> : null}
-              {packages && rub > 0 ? <p className="mt-1 text-xs text-muted">{hint(rub, packages.tiers, locale, tx)}</p> : null}
-            </div>
-            {waiting ? <PromoWaits promo={waiting} className="mt-3" /> : null}
-            {packages?.payment === "configuration_error" ? <p role="status" className="mt-3 rounded-xl border border-line bg-elev p-3 text-xs text-muted">{refused}</p> : packages?.payment === "unavailable" ? <p role="status" className="mt-3 text-xs text-muted">{tx({ ru: "CryptoBot сейчас не отвечает. Можно повторить попытку позже.", en: "CryptoBot does not answer now. You can try again later.", kk: "CryptoBot қазір жауап бермейді. Кейінірек қайталауға болады." })}</p> : null}
+            {packages?.payment === "configuration_error" ? <p role="status" className="mt-2 rounded-xl border border-line bg-elev p-3 text-xs text-muted">{refused}</p> : packages?.payment === "unavailable" ? <p role="status" className="mt-2 text-xs text-muted">{tx({ ru: "CryptoBot сейчас не отвечает. Можно повторить попытку позже.", en: "CryptoBot does not answer now. You can try again later.", kk: "CryptoBot қазір жауап бермейді. Кейінірек қайталауға болады." })}</p> : null}
             {note ? <p className="mt-2 text-sm text-danger">{note}</p> : null}
             {verify ? <p className="mt-1 text-sm text-muted">{tx({ ru: "Письмо с кодом можно запросить в профиле: «Редактировать», затем «Вход и безопасность».", en: "Ask for the letter with a code in your profile: Edit, then Sign-in and security.", kk: "Коды бар хатты профильден сұраңыз: «Өңдеу», содан кейін «Кіру және қауіпсіздік»." })}</p> : null}
-            <button type="button" disabled={phase === "creating"} className="press mt-4 min-h-11 w-full rounded-2xl bg-accent text-sm font-medium text-accent-fg disabled:opacity-40" onClick={() => void create()}>
-              {phase === "creating" ? tx({ ru: "Выставляем счёт…", en: "Creating the invoice…", kk: "Шот жасалуда…" }) : tx({ ru: "Выставить счёт", en: "Create an invoice", kk: "Шот жасау" })}
+            <button type="button" disabled={phase === "creating" || !allowed} className="press mt-3 min-h-13 w-full rounded-2xl bg-accent text-base font-semibold text-accent-fg tabular-nums disabled:opacity-40" onClick={() => void create()}>
+              {phase === "creating" ? tx({ ru: "Готовлю счёт…", en: "Preparing the bill…", kk: "Шот дайындалуда…" }) : allowed ? tx({ ru: `Оплатить ${sum(rub)} ₽`, en: `Pay ${sum(rub)} ₽`, kk: `${sum(rub)} ₽ төлеу` }) : tx({ ru: "Выберите сумму", en: "Choose a sum", kk: "Соманы таңдаңыз" })}
             </button>
+            <p className="mt-3 flex items-center justify-center gap-2 text-center text-sm text-muted"><LockKeyhole className="size-4 shrink-0" aria-hidden />{tx({ ru: "Оплата через CryptoBot, баланс обновится сам", en: "Paid through CryptoBot, the balance updates by itself", kk: "Төлем CryptoBot арқылы, баланс өзі жаңарады" })}</p>
+            <p className="mt-1.5 text-center text-xs leading-relaxed text-faint">{tx({ ru: "Вубли — игровая валюта сервиса, обратно на деньги не меняются.", en: "Vubli are the play currency of the service and are not exchanged back for money.", kk: "Вубль — сервистің ойын валютасы, ақшаға қайта айырбасталмайды." })}</p>
           </div>
         ) : null}
 
@@ -333,9 +328,11 @@ export function TopupSheet({
         ) : null}
         {phase === "expired" ? <p className="mt-4 text-sm text-muted">{tx({ ru: "Счёт закрыт. Баланс не менялся. Можно выставить новый.", en: "The invoice is closed. The balance has not changed. You can create a new one.", kk: "Шот жабылды. Баланс өзгерген жоқ. Жаңасын жасауға болады." })}</p> : null}
 
-        <button type="button" className="press mt-3 min-h-11 w-full rounded-2xl text-sm text-muted" onClick={onClose}>
-          {tx({ ru: "Закрыть", en: "Close", kk: "Жабу" })}
-        </button>
+        {phase === "paid" || phase === "expired" ? (
+          <button type="button" className="press mt-4 min-h-12 w-full rounded-2xl bg-subtle text-sm font-medium" onClick={() => { if (phase === "paid") { onClose(); return; } attempt.current = null; setInvoice(null); setPhase("choose"); }}>
+            {phase === "paid" ? tx({ ru: "Закрыть", en: "Close", kk: "Жабу" }) : tx({ ru: "Выбрать сумму", en: "Choose a sum", kk: "Соманы таңдау" })}
+          </button>
+        ) : null}
       </div>
     </div>,
     node,

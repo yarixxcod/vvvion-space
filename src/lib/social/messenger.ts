@@ -81,7 +81,7 @@ function fail(err: unknown): never {
     throw err;
   }
   console.error("[circle]", err);
-  throw new Error("Круг сейчас недоступен");
+  throw new Error("Чаты сейчас недоступны");
 }
 
 function asId(value: unknown, label = "Участник не найден"): string {
@@ -408,6 +408,8 @@ export const answerFriend = createServerOnlyFn(async (userId: string, data: { id
       .then(async ({ notifyUser, senderName }) => {
         const name = await senderName(from);
         await notifyUser(requester, `Вас добавили в друзья: ${name}.`);
+        const { pushNotice } = await import("@/lib/social/push.server");
+        await pushNotice(requester, "messages", { id: `friend:${from}`, title: name || "VVVion", body: "Теперь вы друзья. Напишите первым!", url: "/c/messages" });
       })
       .catch(() => undefined);
     return { ok: true as const };
@@ -762,11 +764,14 @@ async function loadRoomPage(roomId: string, userId: string, before?: RoomHistory
   // Mark only what was included in the latest page. A concurrent incoming
   // message beyond that snapshot remains unread, and older pages never advance it.
   if (!before && newest) {
-    await sql`
+    const [read] = await sql`
       update room_members set last_read_at = greatest(last_read_at, ${newest.created_at}::timestamptz), unread_mark = false
       where room_id = ${roomId} and user_id = ${userId}
         and (last_read_at < ${newest.created_at}::timestamptz or unread_mark)
+      returning room_id
     `;
+    // Only words of others leave a notification behind.
+    if (read && newest.user_id !== userId) void import("@/lib/social/push.server").then((mod) => mod.pushRead(userId, roomId)).catch(() => undefined);
   }
   const messages: RoomMessage[] = page.reverse().map((row) => {
     const mine = row.user_id === userId;

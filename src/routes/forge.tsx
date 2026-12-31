@@ -1,6 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { lazy, Suspense, useEffect, useState } from "react";
-import { CodeXml } from "lucide-react";
+import { ChevronLeft, CodeXml } from "lucide-react";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { useLang } from "@/lib/lang";
 import { WorkMenu } from "@/components/yaronetic/main-menu";
@@ -65,10 +65,14 @@ function ForgePage() {
   const button = "inline-flex min-h-11 items-center justify-center rounded-xl border border-line bg-elev px-4 text-sm font-semibold hover:bg-subtle";
   return (
     <div className="flex min-h-dvh flex-col bg-bg text-fg">
+    <header className="isles">
+      <Link className="press isle" to="/projects" search={{ lang } as never} aria-label={words.back}><ChevronLeft strokeWidth={2.25} aria-hidden="true" /></Link>
+      <h1 className="isle isle--title font-serif"><span>Forge</span></h1>
+    </header>
     <main className="grid flex-1 place-items-center p-4">
       <section className="w-full max-w-md rounded-3xl border border-line bg-elev p-5 sm:p-8">
         <CodeXml className="mb-4 size-8 text-accent" aria-hidden="true" />
-        <h1 className="mb-2 text-2xl font-semibold">VVVion Forge</h1>
+        <h2 className="mb-2 text-2xl font-semibold">VVVion Forge</h2>
         <p className="text-muted">{access === "allowed" ? words.error : words[access]}</p>
         <div className="mt-6 flex flex-wrap gap-2">
           {access === "guest" && <Link className={button} to="/login" search={{ lang, redirect: "/forge" }}>{words.login}</Link>}

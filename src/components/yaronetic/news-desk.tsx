@@ -1,5 +1,6 @@
+import { HeadSlot } from "./head-slot";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { AArrowDown, AArrowUp, Bookmark, BookmarkCheck, ChevronLeft, Copy, ExternalLink, RefreshCw, Search, X } from "lucide-react";
+import { AArrowDown, AArrowUp, Bookmark, BookmarkCheck, Copy, ExternalLink, RefreshCw, Search, X } from "lucide-react";
 import { toast } from "sonner";
 import { PageLoader } from "@/components/yaronetic/page-loader";
 import { FriendlyErrorText } from "@/components/yaronetic/section-unavailable";
@@ -28,7 +29,7 @@ function readKept(): NewsItem[] {
 }
 const save = (key: string, value: string) => { try { localStorage.setItem(key, value); } catch { /* private mode */ } };
 
-export function News({ onBack }: { onBack: () => void }) {
+export function News() {
   const tx = useTx();
   const locale = tx({ ru: "ru-RU", en: "en-GB", kk: "kk-KZ" });
   const [countries, setCountries] = useState<NewsCode[] | null>(null);
@@ -70,11 +71,7 @@ export function News({ onBack }: { onBack: () => void }) {
   if (open) return <Reader item={open} kept={kept.some((row) => row.url === open.url)} onKeep={() => keep(open)} onClose={() => setOpen(null)} />;
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex items-center gap-2 px-3 pt-3">
-        <button type="button" className="press inline-flex h-11 items-center gap-1 rounded-xl px-2 text-sm text-muted" onClick={onBack}><ChevronLeft className="size-4" />{tx({ ru: "Сервисы", en: "Services", kk: "Сервистер" })}</button>
-        <h3 className="flex-1 text-xl font-semibold">{tx({ ru: "Новости", en: "News", kk: "Жаңалықтар" })}</h3>
-        <button type="button" aria-label={tx({ ru: "Обновить новости", en: "Refresh news", kk: "Жаңалықтарды жаңарту" })} className="press grid size-11 place-items-center rounded-xl text-muted" disabled={items === null || topic === "kept"} onClick={() => setRefresh((n) => n + 1)}><RefreshCw className={`size-4 ${items === null ? "animate-spin" : ""}`} /></button>
-      </div>
+      <HeadSlot><button type="button" aria-label={tx({ ru: "Обновить новости", en: "Refresh news", kk: "Жаңалықтарды жаңарту" })} className="press isle" disabled={items === null || topic === "kept"} onClick={() => setRefresh((n) => n + 1)}><RefreshCw className={`size-4 ${items === null ? "animate-spin" : ""}`} /></button></HeadSlot>
       <div className="grid gap-2 px-4 pt-2">
         <form role="search" className="relative" onSubmit={(event: FormEvent) => { event.preventDefault(); if (topic === "kept") setTopic("main"); setQuery(draft.trim()); }}>
           <Search className="pointer-events-none absolute start-4 top-1/2 size-4 -translate-y-1/2 text-faint" aria-hidden />
@@ -125,6 +122,12 @@ function Reader({ item, kept, onKeep, onClose }: { item: NewsItem; kept: boolean
   const close = useRef(onClose);
   close.current = onClose;
   useEffect(() => pushBackLayer(() => close.current()), []);
+  // The back button of the page returns to the list first.
+  useEffect(() => {
+    const back = (event: Event) => { event.stopImmediatePropagation(); close.current(); };
+    window.addEventListener("vv-service-back", back, true);
+    return () => window.removeEventListener("vv-service-back", back, true);
+  }, []);
   useEffect(() => { try { const own = Number(localStorage.getItem(SIZE_KEY)); if (own >= 15 && own <= 26) setSize(own); } catch { /* the usual size */ } }, []);
   useEffect(() => {
     let live = true;
@@ -135,16 +138,14 @@ function Reader({ item, kept, onKeep, onClose }: { item: NewsItem; kept: boolean
   const grow = (step: number) => { const next = Math.max(15, Math.min(26, size + step)); setSize(next); save(SIZE_KEY, String(next)); };
   const at = new Date(item.publishedAt), image = story?.image || item.image;
   const minutes = story ? Math.max(1, Math.round(story.blocks.reduce((sum, one) => sum + (one.kind === "img" ? 0 : one.text.length), 0) / 1_100)) : 0;
-  const button = "press grid size-11 place-items-center rounded-xl text-muted";
+  const button = "press isle";
   return <div className="flex h-full min-h-0 flex-col">
-    <div className="flex items-center gap-1 px-3 pt-3">
-      <button type="button" className="press inline-flex h-11 items-center gap-1 rounded-xl px-2 text-sm text-muted" onClick={onClose}><ChevronLeft className="size-4" />{tx({ ru: "Новости", en: "News", kk: "Жаңалықтар" })}</button>
-      <span className="flex-1" />
-      <button type="button" className={button} aria-label={tx({ ru: "Мельче", en: "Smaller", kk: "Кішірек" })} onClick={() => grow(-1)}><AArrowDown className="size-5" /></button>
-      <button type="button" className={button} aria-label={tx({ ru: "Крупнее", en: "Larger", kk: "Үлкенірек" })} onClick={() => grow(1)}><AArrowUp className="size-5" /></button>
-      <button type="button" className={button} aria-label={tx({ ru: "Скопировать ссылку", en: "Copy the link", kk: "Сілтемені көшіру" })} onClick={() => void navigator.clipboard.writeText(url).then(() => toast(tx({ ru: "Ссылка скопирована", en: "Link copied", kk: "Сілтеме көшірілді" })), () => undefined)}><Copy className="size-5" /></button>
-      <button type="button" className={`${button} ${kept ? "!text-accent" : ""}`} aria-pressed={kept} aria-label={tx({ ru: "Сохранить новость", en: "Save the story", kk: "Жаңалықты сақтау" })} onClick={onKeep}>{kept ? <BookmarkCheck className="size-5" /> : <Bookmark className="size-5" />}</button>
-    </div>
+    <HeadSlot>
+      <button type="button" className={button} aria-label={tx({ ru: "Мельче", en: "Smaller", kk: "Кішірек" })} onClick={() => grow(-1)}><AArrowDown /></button>
+      <button type="button" className={button} aria-label={tx({ ru: "Крупнее", en: "Larger", kk: "Үлкенірек" })} onClick={() => grow(1)}><AArrowUp /></button>
+      <button type="button" className={button} aria-label={tx({ ru: "Скопировать ссылку", en: "Copy the link", kk: "Сілтемені көшіру" })} onClick={() => void navigator.clipboard.writeText(url).then(() => toast(tx({ ru: "Ссылка скопирована", en: "Link copied", kk: "Сілтеме көшірілді" })), () => undefined)}><Copy /></button>
+      <button type="button" className={`${button} ${kept ? "!text-accent" : ""}`} aria-pressed={kept} aria-label={tx({ ru: "Сохранить новость", en: "Save the story", kk: "Жаңалықты сақтау" })} onClick={onKeep}>{kept ? <BookmarkCheck /> : <Bookmark />}</button>
+    </HeadSlot>
     <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-10">
       <article className="mx-auto max-w-[42rem]">
         <h3 className="mt-3 text-[1.75rem] font-semibold leading-tight text-balance">{story?.title || item.title}</h3>

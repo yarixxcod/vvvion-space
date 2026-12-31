@@ -1,4 +1,5 @@
 /* The tapper: the scene above the desk on a phone, beside it on a wide screen. Only transform and opacity move. */
+.vv-game-window { position: fixed; inset: 0; z-index: 150; background: var(--bg); color: var(--fg); padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px); overscroll-behavior: none; }
 .cr-game { container: career / size; position: relative; display: flex; flex-direction: column; block-size: 100%; min-block-size: 0; background: var(--bg); overflow: hidden; }
 .cr-scene { position: relative; flex: 1 1 58%; min-block-size: 0; display: flex; flex-direction: column; overflow: hidden; isolation: isolate; color: #fff; background: #2b2140; }
 .cr-scene::before { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(#0d0818a6, transparent 34%, transparent 70%, #0d081880), var(--room) center 78% / cover; }
@@ -148,3 +149,7 @@
 .cr-road li { flex: none; inline-size: 5.25rem; display: grid; justify-items: center; gap: .35rem; font-size: .75rem; line-height: 1.25; text-align: center; color: var(--muted); }
 .cr-road .cr-face { inline-size: 4.25rem; block-size: 4.25rem; border-radius: 1.35rem; } .cr-road li[data-closed] img { filter: brightness(0); opacity: .35; }
 @media (min-width: 900px) { .cr-door img:nth-of-type(2) { opacity: 1; inset-inline-end: 11rem; inset-block-start: 14%; z-index: -0; } }
+
+/* The board of a small game: on a low wide window it shrinks, so the buttons under it stay on the screen. */
+.vv-board { max-inline-size: 28rem; }
+@media (min-width: 48rem) { .vv-board { max-inline-size: clamp(17rem, calc(100dvh - 16.5rem), 30rem); } }

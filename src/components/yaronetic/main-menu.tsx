@@ -1,11 +1,12 @@
 import type { MouseEvent, Ref } from "react";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
+import { askSearch } from "@/lib/ask-search";
 import { ChevronLeft, Compass, MessageCircle, MessagesSquare, Newspaper, Search, UserRound } from "lucide-react";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { haptic } from "@/lib/haptic";
 import { useLang, useTx } from "@/lib/lang";
 import { useNativeBars } from "@/lib/native-bars";
-import type { MenuPlace } from "@/lib/places";
+import { menuOf, type CircleTab, type MenuPlace } from "@/lib/places";
 import { cn } from "@/lib/utils";
 import { searchLabel } from "./global-search";
 import { useCircleUnread } from "./use-circle-unread";
@@ -71,7 +72,18 @@ export function WorkMenu({ section, inside }: { section: keyof typeof WORK; /** 
   const { user, isPending } = useCurrentUserState();
   const unread = useCircleUnread(!isPending && user && !user.isDevFallback ? user.id : null, false);
   useNativeBars({ tabs: "work", tab: section, title: inside || WORK[section][lang], head: false, back: "", unread: 0 });
-  return <><MainRail fixed active="services" unread={unread} /><MainBar className="wd" active="services" unread={unread} /></>;
+  const navigate = useNavigate();
+  const search = () => { askSearch(); void navigate({ to: "/", search: { ...(lang === "ru" ? {} : { lang }), app: true } }); };
+  return <><MainRail fixed active="services" unread={unread} onSearch={search} /><MainBar className="wd" active="services" unread={unread} /></>;
+}
+
+/** The same menu beside a section opened by its own address, such as /c/feed. */
+export function PlaceRail({ place }: { place: CircleTab }) {
+  const lang = useLang();
+  const { user, isPending } = useCurrentUserState();
+  const unread = useCircleUnread(!isPending && user && !user.isDevFallback ? user.id : null, true);
+  const navigate = useNavigate();
+  return <MainRail active={menuOf(place)} unread={unread} onSearch={() => { askSearch(); void navigate({ to: "/", search: { ...(lang === "ru" ? {} : { lang }), app: true } }); }} />;
 }
 
 /** One step up from such a page: they all live in Services. */

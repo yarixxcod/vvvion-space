@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { ChevronLeft, Copy, KeyRound } from "lucide-react";
+import { Copy, KeyRound } from "lucide-react";
 import { toast } from "sonner";
 import { PageLoader } from "@/components/yaronetic/page-loader";
 import { getApiDesk, createApiKey, revokeApiKey, type ApiDesk } from "@/lib/api/desk";
@@ -15,7 +15,7 @@ function bar(used: number, cap: number | null) {
   return Math.max(0, Math.min(100, Math.round((used / cap) * 100)));
 }
 
-export function ApiService({ onBack }: { onBack: () => void }) {
+export function ApiService() {
   const tx = useTx();
   const navigate = useNavigate();
   const [desk, setDesk] = useState<ApiDesk | null>(null);
@@ -86,12 +86,6 @@ export function ApiService({ onBack }: { onBack: () => void }) {
 
   return (
     <div className="h-full overflow-x-hidden overflow-y-auto px-4 py-4">
-      <button type="button" className="press inline-flex min-h-11 items-center gap-1 text-sm text-muted" onClick={onBack}>
-        <ChevronLeft className="size-4" />
-        {tx({ ru: "Сервисы", en: "Services", kk: "Сервистер" })}
-      </button>
-      <p className="mt-4 text-xs tracking-[0.22em] text-faint uppercase">VVVION</p>
-      <h3 className="font-serif text-4xl tracking-tight">API</h3>
       <p className="mt-1 max-w-md text-sm text-muted">
         {tx({
           ru: "Ключи и подключение к своим инструментам. Запросы не тратят дневной лимит чата.",

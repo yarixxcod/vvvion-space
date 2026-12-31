@@ -53,7 +53,7 @@ export function ProfilePlace({ admin, onPlace }: { admin: boolean; onPlace: (tab
             <button type="button" className="press" onClick={() => openAccountPanel("profile")}><PencilLine aria-hidden />{tx({ ru: "Редактировать", en: "Edit", kk: "Өңдеу" })}</button>
             <button type="button" className="press" onClick={() => void sharePerson(person)}><Share2 aria-hidden />{tx({ ru: "Поделиться", en: "Share", kk: "Бөлісу" })}</button>
           </PersonHead> : <div className="ph-top"><PersonFace name={name} image={user.profileImageUrl} userId={user.id} size={120} pressable={false} /><h2>{name}</h2></div>}
-          <GoalCard onOpen={() => openAccountPanel("profile")} />
+          <GoalCard onOpen={() => openAccountPanel("achievements")} />
         </div>
         <div className="pf-side">
           <div className="pf-pair">

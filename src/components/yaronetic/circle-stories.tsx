@@ -615,7 +615,7 @@ function LinkedStory({
         })
       : state.state === "session"
         ? tx({
-            ru: "Войди в Круг, чтобы смотреть сторис.",
+            ru: "Войдите, чтобы смотреть истории.",
             en: "Sign in to Circle to view stories.",
             kk: "Стористі көру үшін Кругке кіріңіз.",
           })
@@ -931,7 +931,7 @@ function StoryComposer({
           </div>
           <Dialog.Description className="vv-story-note">
             {tx({
-              ru: "Сторис видна в Круге и удаляется через 24 часа. Публичную ссылку можно создать отдельно.",
+              ru: "История видна друзьям и удаляется через 24 часа. Публичную ссылку можно создать отдельно.",
               en: "Your Circle story is deleted after 24 hours. You can create a public link separately.",
               kk: "Сторис Кругте көрінеді және 24 сағаттан кейін жойылады. Жария сілтемені бөлек жасауға болады.",
             })}
@@ -1777,7 +1777,7 @@ function StoryClip({
             aria-label={owner ? tx({
               ru: "Скопировать публичную ссылку", en: "Copy public story link", kk: "Жария сілтемені көшіру",
             }) : tx({
-              ru: "Скопировать ссылку для Круга", en: "Copy Circle story link", kk: "Круг сілтемесін көшіру",
+              ru: "Скопировать ссылку для друзей", en: "Copy Circle story link", kk: "Круг сілтемесін көшіру",
             })}
             onClick={() => void shareStory()}
           >

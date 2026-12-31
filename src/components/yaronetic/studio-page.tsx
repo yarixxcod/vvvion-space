@@ -329,7 +329,7 @@ export function StudioPage() {
           {menu.status === "done" || menu.status === "failed" || menu.waits ? <button type="button" className="press pj-option text-danger" onClick={() => { if (menu.status === "done" && !sure) { setSure(true); return; } setMenu(null); void remove(menu); }}><Trash2 aria-hidden />{sure ? tx({ ru: "Точно удалить? Нажмите ещё раз", en: "Really delete? Tap again", kk: "Шынымен жою керек пе? Тағы басыңыз" }) : tx({ ru: "Удалить", en: "Delete", kk: "Жою" })}</button> : null}
         </div>
       </HoldSheet> : null}
-      <main className="wp-main"><header><WorkBack /><h1>Video Studio</h1></header>{body}</main>
+      <main className="wp-main"><header><WorkBack /><h1 className="isle isle--title"><span>Video Studio</span></h1></header>{body}</main>
       <div className="wd-page st-dock">
         {state && model ? (
           <form className="st-form" data-over={over || undefined} onSubmit={(event) => void send(event)}

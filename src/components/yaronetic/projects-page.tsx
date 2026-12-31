@@ -205,7 +205,7 @@ export function ProjectsPage() {
       <main className="wp-main">
         <header>
           <WorkBack />
-          <h1>{tx({ ru: "Проекты", en: "Projects", kk: "Жобалар" })}</h1>
+          <h1 className="isle isle--title"><span>{tx({ ru: "Проекты", en: "Projects", kk: "Жобалар" })}</span></h1>
           <button type="button" className="press wp-button" onClick={() => openProject()}><CodeXml aria-hidden />Forge</button>
         </header>
         {userId ? <form className="pj-new" onSubmit={(event) => { event.preventDefault(); if (wish.trim()) begin(wish); }}>

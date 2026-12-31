@@ -5,10 +5,8 @@ import { markReleaseRead } from "@/lib/release";
 import { RELEASE_HISTORY_URL, releaseCommitUrl, type ReleaseCommit, type ReleaseFeed } from "@/lib/release-commits";
 import { fetchReleaseCommits } from "@/lib/release-remote";
 import { PageLoader } from "@/components/yaronetic/page-loader";
-import { PLACES, absoluteUrl, placePath } from "@/lib/places";
 import { ShareLink } from "@/components/yaronetic/public-page";
-import { aboutCopy, fill, placeCopy, ui, type Lang } from "@/lib/i18n";
-import { desktopSystem, isApp, isDesktop } from "@/lib/app-bridge";
+import { aboutCopy, ui, type Lang } from "@/lib/i18n";
 import { useLang } from "@/lib/lang";
 import { faqJsonLd } from "@/lib/seo";
 
@@ -31,26 +29,6 @@ export function AboutBody() {
         </Block>
       ))}
       <Journal lang={lang} />
-      <Block title={ui(lang, "addresses")}>
-        <p>{ui(lang, "addressLead")}</p>
-        <ul className="space-y-2">
-          {PLACES.map((place) => {
-            const item = placeCopy(place.slug, lang);
-            return (
-              <li key={place.slug} className="rounded-2xl border border-line px-3 py-2">
-                <a href={placePath(place.slug)} className="text-sm text-fg underline-offset-2 hover:underline">
-                  {item?.name ?? place.name}
-                </a>
-                <p className="mt-1 text-base leading-relaxed text-muted">{item?.description ?? place.description}</p>
-                <p className="mt-1 break-all font-mono text-xs text-muted">{absoluteUrl(placePath(place.slug))}</p>
-              </li>
-            );
-          })}
-        </ul>
-      </Block>
-      <Block title={ui(lang, "install")}>
-        <InstallHint />
-      </Block>
       {copy.legal.map((block) => (
         <Block key={block.title} title={block.title}>
           {block.paragraphs.map((paragraph) => (
@@ -166,86 +144,6 @@ function Journal({ lang }: { lang: Lang }) {
     </section>
   );
 }
-
-function InstallHint() {
-  const lang = useLang();
-  const [prompt, setPrompt] = useState<BeforeInstallPromptEvent | null>(null);
-  const [ios, setIos] = useState(false);
-  const [standalone, setStandalone] = useState(false);
-  const [windows, setWindows] = useState(false);
-
-  useEffect(() => {
-    const nav = navigator as Navigator & { standalone?: boolean };
-    setStandalone(window.matchMedia("(display-mode: standalone)").matches || nav.standalone === true);
-    setIos(/iphone|ipad|ipod/i.test(navigator.userAgent));
-    const onPrompt = (event: Event) => {
-      event.preventDefault();
-      setPrompt(event as BeforeInstallPromptEvent);
-    };
-    window.addEventListener("beforeinstallprompt", onPrompt);
-    return () => window.removeEventListener("beforeinstallprompt", onPrompt);
-  }, []);
-
-  useEffect(() => {
-    if (isDesktop() || isApp()) return;
-    let dead = false;
-    void fetch("/api/app/desktop/update/windows/x86_64/0.0.0", { method: "GET" })
-      .then((res) => {
-        if (!dead && res.status === 200) setWindows(true);
-      })
-      .catch(() => undefined);
-    return () => {
-      dead = true;
-    };
-  }, []);
-
-  if (isDesktop()) {
-    return <p>{fill(ui(lang, "desktopOpen"), { system: desktopSystem() === "linux" ? "Linux" : "Windows", version: window.VvvionDesktop?.version || "—" })}</p>;
-  }
-
-  if (standalone) {
-    return <p>{ui(lang, "installed")}</p>;
-  }
-
-  return (
-    <>
-      <p>{ui(lang, "installLead")}</p>
-      <p>{ui(lang, "installOffline")}</p>
-      {prompt ? (
-        <button
-          type="button"
-          className="press mt-2 h-10 rounded-xl bg-accent px-3 text-sm font-medium text-accent-fg"
-          onClick={() => {
-            void prompt.prompt();
-            void prompt.userChoice.finally(() => setPrompt(null));
-          }}
-        >
-          {ui(lang, "installButton")}
-        </button>
-      ) : ios ? (
-        <p>
-          {ui(lang, "installIos")}{" "}
-          <a href="/?install=1&platform=ios" className="text-fg underline-offset-2 hover:underline">
-            {ui(lang, "installLook")}
-          </a>
-          .
-        </p>
-      ) : (
-        <p>{ui(lang, "installBrowser")}</p>
-      )}
-      {windows && !isApp() ? (
-        <a className="press mt-3 inline-flex h-11 items-center rounded-2xl bg-accent px-4 text-sm font-medium text-accent-fg" href="/app/desktop/latest" download>
-          {ui(lang, "windowsDownload")}
-        </a>
-      ) : null}
-    </>
-  );
-}
-
-type BeforeInstallPromptEvent = Event & {
-  prompt: () => Promise<void>;
-  userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
-};
 
 function Block({ title, children }: { title: string; children: ReactNode }) {
   return (

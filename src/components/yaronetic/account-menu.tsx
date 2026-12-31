@@ -96,6 +96,8 @@ export function AccountPanelHost() {
   const [previous, setPrevious] = useState<AccountPanel | null>(null);
   const [signingOut, setSigningOut] = useState(false);
   const [support, setSupport] = useState(false);
+  /** The profile opens at the achievements. */
+  const [awards, setAwards] = useState(false);
   /** The data of the app that goes along with a question. */
   const [facts, setFacts] = useState("");
   const [appearance, setAppearance] = useState<Appearance>({ theme: "dark", paper: "plain" });
@@ -103,8 +105,12 @@ export function AccountPanelHost() {
   const release = useReleaseFlag();
   useEffect(() => {
     const open = (event: Event) => {
-      const asked = (event as CustomEvent<AccountPanel | "support">).detail, next = asked === "support" ? "settings" : asked;
+      const asked = (event as CustomEvent<AccountPanel | "support" | "achievements">).detail;
+      // The support opens by itself, over the place it was asked from.
+      if (asked === "support") { setPrevious(null); setView(null); setSupport(true); return; }
+      const next = asked === "achievements" ? "profile" : asked;
       if (!["profile", "settings", "about"].includes(next)) return;
+      setAwards(asked === "achievements");
       const root = document.documentElement;
       let paper = readStoredPaper(root.dataset.paper ?? null);
       try { paper = readStoredPaper(localStorage.getItem(PREF_PAPER) ?? root.dataset.paper ?? null); } catch { /* unavailable */ }
@@ -112,7 +118,7 @@ export function AccountPanelHost() {
       setFollowing(followsSystem());
       setPrevious(null);
       setView(next);
-      setSupport(asked === "support");
+      setSupport(false);
     };
     window.addEventListener("vv-account-panel", open);
     return () => window.removeEventListener("vv-account-panel", open);
@@ -135,17 +141,18 @@ export function AccountPanelHost() {
       void forgetLocalChats().catch(() => undefined).then(() => signOut("/login")).catch(() => { window.location.href = "/login"; });
     }
     else if (name === "settings" || name === "profile") openAccountPanel(name);
-    else if (name === "support") { openAccountPanel("settings"); setSupport(true); }
+    else if (name === "support") openAccountPanel("support");
   }, [user, setLang]));
   function go(next: AccountPanel) { setPrevious(view); setView(next); }
   function back() { setView(previous); setPrevious(null); }
   useEffect(() => { if (!view) return; return pushBackLayer(back); }, [view, previous, user?.id]);
-  useEffect(() => { if (!view || !support) return; return pushBackLayer(() => setSupport(false)); }, [view, support]);
+  useEffect(() => { if (!support) return; return pushBackLayer(() => setSupport(false)); }, [support]);
   useEffect(() => { if (!support) setFacts(""); }, [support]);
+  if (!view && support && user) return createPortal(<div className="relative z-[220]"><SupportCenter facts={facts} onClose={() => setSupport(false)} /></div>, document.body);
   if (!view || (view === "profile" && !user)) return null;
   const label = user?.displayName || user?.primaryEmail || tx({ ru: "Профиль", en: "Profile", kk: "Профиль" });
   let content: ReactNode;
-  if (view === "profile" && user) content = <ProfileSheet label={label} email={user.primaryEmail} image={user.profileImageUrl} userId={user.id} onClose={back} />;
+  if (view === "profile" && user) content = <ProfileSheet label={label} email={user.primaryEmail} image={user.profileImageUrl} userId={user.id} awards={awards} onClose={back} />;
   else if (view === "about") content = <AboutSheet onClose={back} />;
   else content = <AccountSettings
     label={label} image={user?.profileImageUrl ?? null} userId={user?.id} appearance={appearance} following={following}
@@ -282,15 +289,26 @@ function ProfileSheet({
   email,
   image,
   userId,
+  awards = false,
   onClose,
 }: {
   label: string;
   email: string | null;
   image: string | null;
   userId: string;
+  /** Opened for the achievements: they come to the top at once. */
+  awards?: boolean;
   onClose: () => void;
 }) {
   const tx = useTx();
+  useEffect(() => {
+    if (!awards) return;
+    const show = () => document.getElementById("achievements")?.scrollIntoView({ block: "start" });
+    show();
+    // The parts above it load a little later and push it down.
+    const timers = [300, 900].map((ms) => window.setTimeout(show, ms));
+    return () => timers.forEach(clearTimeout);
+  }, [awards]);
   const fileRef = useRef<HTMLInputElement>(null);
   const [name, setName] = useState(label);
   const [photo, setPhoto] = useState(image);
@@ -709,7 +727,7 @@ function AchievementsCard() {
   const list = (items ?? []).map(item => ({ ...item, ...localizeAchievement(item, lang) }));
   const width = total ? Math.round((done / total) * 100) : 0;
   return (
-    <section className="mt-4 rounded-3xl border border-line bg-elev p-4">
+    <section id="achievements" className="mt-4 scroll-mt-20 rounded-3xl border border-line bg-elev p-4">
       <div className="flex items-baseline justify-between gap-3">
         <p className="text-sm font-medium">{tx({ ru: "Достижения", en: "Achievements", kk: "Жетістіктер" })}</p>
         <p className="text-xs tabular-nums text-faint">{items ? tx({ ru: `${done} из ${total}`, en: `${done} of ${total}`, kk: `${done} / ${total}` }) : tx({ ru: "Считаем…", en: "Counting…", kk: "Есептелуде…" })}</p>

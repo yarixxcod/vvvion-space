@@ -107,7 +107,7 @@ export function ArenaGame({ game, daily = false, triesLeft = DAILY_TRIES, onBack
         {live ? <button type="button" onClick={() => void finish()} className="press inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-line px-3 text-sm"><Flag className="size-4" aria-hidden />{tx({ ru: "Завершить", en: "Finish", kk: "Аяқтау" })}</button> : null}
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-6 pt-2">
-        <div className="mx-auto max-w-md">
+        <div className="vv-board mx-auto">
           <div className="mb-3 flex items-end justify-between gap-3">
             <p className="text-sm text-muted">{tx(text.unit)}<b className="block font-serif text-3xl leading-none font-normal tracking-tight text-fg tabular-nums" data-arena-score>{n(score)}</b></p>
             {live && id.current && aim ? <p className="text-right text-xs text-muted">{game === "mine" || game === "slide" ? tx({ ru: "За победу", en: "For a win", kk: "Жеңіс үшін" }) : <>{tx({ ru: "До награды", en: "To the prize", kk: "Сыйақыға дейін" })}: {n(aim.score - score)}</>}<span className="mt-0.5 flex items-center justify-end gap-1 font-semibold text-fg"><VubleIcon className="size-3.5 text-accent" />+{aim.pay}</span></p> : null}

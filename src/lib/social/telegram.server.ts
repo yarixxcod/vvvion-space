@@ -268,7 +268,7 @@ const NOTES = [
   "Заявку в друзья можно принять кнопкой, не заходя на сайт.",
   "Другу пишут так: /say Имя и дальше текст.",
   "Непрочитанное считается только по диалогам, которые вы ещё не открывали.",
-  "Золотая рамка на аватарке — это администратор круга.",
+  "Золотая рамка на аватарке — это администратор VVVion.",
 ];
 
 export const MENU: Key = [
@@ -282,7 +282,7 @@ export const MENU: Key = [
 const CIRCLE: Key = [
   [{ text: "Непрочитанные", data: "go:unread" }, { text: "Лента", data: "go:feed" }],
   [{ text: "Друзья", data: "go:friends" }, { text: "Заявки", data: "go:requests" }],
-  [{ text: "Написать другу", data: "go:say" }, { text: "Открыть Круг", url: "https://vvvion.space/c/messages" }],
+  [{ text: "Написать другу", data: "go:say" }, { text: "Открыть чаты", url: "https://vvvion.space/c/messages" }],
   [{ text: "‹ Меню", data: "go:menu" }],
 ];
 const MEDIA: Key = [
@@ -674,7 +674,7 @@ async function runAction(token: string, chatId: string, userId: string, action: 
   const { workspaceAction } = await import("@/lib/social/telegram-workspace.server");
   if (await workspaceAction(token, chatId, userId, action)) return;
   if (action === "circle") {
-    await say(token, chatId, "Круг: сообщения, друзья и лента.", CIRCLE);
+    await say(token, chatId, "Сообщения, друзья и лента.", CIRCLE);
     return;
   }
   if (action === "media") {

@@ -3,7 +3,7 @@ import type { Lang } from "./i18n.ts";
 // Keep this boundary narrow: some RPCs still serialize legacy message strings;
 // translate only explicitly known user-visible messages, not arbitrary diagnostics.
 const translations = new Map<string, readonly [en: string, kk: string]>([
-  ["Круг сейчас недоступен", ["Circle is unavailable right now", "Шеңбер қазір қолжетімсіз"]],
+  ["Чаты сейчас недоступны", ["Circle is unavailable right now", "Шеңбер қазір қолжетімсіз"]],
   ["Публикации временно ограничены", ["Posting is temporarily restricted", "Жариялауға уақытша шектеу қойылған"]],
   ["Участник не найден", ["Member not found", "Қатысушы табылмады"]],
   ["Не больше трёх скриншотов", ["Attach up to three screenshots", "Үш скриншотқа дейін тіркеңіз"]],

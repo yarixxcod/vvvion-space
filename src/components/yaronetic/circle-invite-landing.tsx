@@ -54,7 +54,7 @@ export function CircleInviteLanding({ canJoin, onJoined }: {
           </Dialog.Title>
           <Dialog.Description className="text-sm text-muted">
             {canJoin ? tx({
-              ru: "Ссылка персональная. Присоединиться к группе Круга?",
+              ru: "Ссылка персональная. Присоединиться к группе?",
               en: "This link is personal. Join the Circle group?",
               kk: "Бұл жеке сілтеме. Шеңбер тобына қосыласыз ба?",
             }) : tx({

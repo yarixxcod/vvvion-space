@@ -200,6 +200,8 @@ export async function createFeedPost(userId: string, data: { body: string; paren
           const name = await senderName(from);
           const preview = body.replace(/\s+/g, " ").trim().slice(0, 400);
           await notifyUser(to, `Ответ в ленте от ${name}:\n${preview}`);
+          const { pushNotice } = await import("@/lib/social/push.server");
+          await pushNotice(to, "messages", { id: `reply:${id}`, title: name || "Лента", body: `Ответ на вашу запись: ${preview.slice(0, 140)}`, url: `/c/feed?post=${data.parentId}` });
         })
         .catch(() => undefined);
     }

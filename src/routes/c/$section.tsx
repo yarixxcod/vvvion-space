@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { Link, createFileRoute, notFound } from "@tanstack/react-router";
 import { PageLoader } from "@/components/yaronetic/page-loader";
+import { PlaceRail } from "@/components/yaronetic/main-menu";
 import { PublicPage, ShareLink } from "@/components/yaronetic/public-page";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { documentHeadLang, normalizeLang, placeCopy, ui, type Lang } from "@/lib/i18n";
@@ -53,10 +54,13 @@ function SectionPage() {
   useEffect(() => setReady(true), []);
   if (place.slug === "apps" || (ready && !isPending && user)) {
     return (
-      <div className="h-dvh">
-        <Suspense fallback={<PageLoader fill />}>
-          <Circle tab={place.tab} svc={svc} eventId={event} />
-        </Suspense>
+      <div className="flex h-dvh">
+        {user ? <PlaceRail place={place.tab} /> : null}
+        <div className="flex min-w-0 flex-1 flex-col">
+          <Suspense fallback={<PageLoader fill />}>
+            <Circle tab={place.tab} svc={svc} eventId={event} />
+          </Suspense>
+        </div>
       </div>
     );
   }

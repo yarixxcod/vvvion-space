@@ -31,4 +31,5 @@
 
   .pf-side { gap: 1rem; } .pf-pair { gap: 1rem; }
   .pf-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pf-list > button:last-child:nth-child(odd) { grid-column: 1 / -1; }
 }

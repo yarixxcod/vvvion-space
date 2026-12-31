@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { AudioLines, ChevronLeft, Eraser, MessagesSquare, Mic2, Plus, Repeat2, Save, Sparkles, Volume2, WandSparkles, X } from "lucide-react";
+import { AudioLines, Eraser, MessagesSquare, Mic2, Plus, Repeat2, Save, Sparkles, Volume2, WandSparkles, X } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { useTx } from "@/lib/lang";
@@ -14,12 +14,12 @@ type Tab = "speak" | "clone" | "talk" | "change" | "sound" | "clean" | "design";
 const EMPTY: StudioState = { cloners: [], tools: [], voices: [], samples: [] };
 const USUAL: VoiceTone = { stability: 0.5, similarity: 0.75, style: 0 };
 
-export function VoiceStudio({ onBack }: { onBack: () => void }) {
+export function VoiceStudio() {
   const { user, isPending } = useCurrentUserState();
-  return <Studio key={user?.id ?? "guest"} onBack={onBack} pending={isPending} />;
+  return <Studio key={user?.id ?? "guest"} pending={isPending} />;
 }
 
-function Studio({ onBack, pending }: { onBack: () => void; pending: boolean }) {
+function Studio({ pending }: { pending: boolean }) {
   const tx = useTx(), explain = useExplain();
   const [state, setState] = useState<StudioState>(EMPTY);
   const [door, setDoor] = useState<"loading" | "open" | "guest" | "blocked" | "failed">("loading");
@@ -56,8 +56,7 @@ function Studio({ onBack, pending }: { onBack: () => void; pending: boolean }) {
   return (
     <div className="h-full overflow-y-auto px-4 pt-4 pb-8 text-fg">
       <div className="mx-auto max-w-3xl space-y-4">
-        <button type="button" onClick={onBack} className="press flex min-h-11 items-center gap-2 text-sm text-muted"><ChevronLeft size={20} aria-hidden />{tx({ ru: "Сервисы", en: "Services", kk: "Сервистер" })}</button>
-        <header><h1 className="text-3xl font-semibold tracking-tight">Voice Studio</h1><p className="mt-1 max-w-xl text-sm leading-relaxed text-muted">{tx({ ru: "Озвучка текста, копия голоса по записи, диалоги на разные голоса и работа со звуком.", en: "Speech from text, a copy of a voice from a recording, dialogues and work with sound.", kk: "Мәтінді дыбыстау, жазба бойынша дауыс көшірмесі, диалогтар және дыбыспен жұмыс." })}</p></header>
+        <header><p className="max-w-xl text-sm leading-relaxed text-muted">{tx({ ru: "Озвучка текста, копия голоса по записи, диалоги на разные голоса и работа со звуком.", en: "Speech from text, a copy of a voice from a recording, dialogues and work with sound.", kk: "Мәтінді дыбыстау, жазба бойынша дауыс көшірмесі, диалогтар және дыбыспен жұмыс." })}</p></header>
         {door === "loading" ? <section className={`${card} grid place-items-center`}><Spinner /></section> : door !== "open" ? <section className={card}><p className="text-sm text-muted">{door === "guest" ? tx({ ru: "Войдите, чтобы открыть студию.", en: "Sign in to open the studio.", kk: "Студияны ашу үшін кіріңіз." }) : door === "blocked" ? tx({ ru: "Доступ ограничен.", en: "Access is restricted.", kk: "Қолжетімділік шектеулі." }) : explain("")}</p>{door === "guest" ? <Link to="/login" className="press mt-4 inline-flex min-h-11 items-center rounded-xl bg-accent px-4 text-sm font-semibold text-accent-fg">{tx({ ru: "Войти", en: "Sign in", kk: "Кіру" })}</Link> : <button type="button" className="press mt-4 min-h-11 rounded-xl border border-line px-4 text-sm" onClick={() => { setDoor("loading"); setRound((n) => n + 1); }}>{tx({ ru: "Проверить снова", en: "Check again", kk: "Қайта тексеру" })}</button>}</section> : <>
           <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1" role="group" aria-label={tx({ ru: "Что сделать", en: "What to do", kk: "Не істеу керек" })}>{tabs.map(({ id, icon: Mark, name }) => <button key={id} type="button" aria-pressed={tab === id} className={`press flex min-h-11 shrink-0 items-center gap-2 rounded-2xl px-4 text-sm font-medium ${tab === id ? "bg-accent text-accent-fg" : "bg-elev text-muted"}`} onClick={() => setTab(id)}><Mark className="size-4" aria-hidden />{name}</button>)}</div>
           {tab === "speak" ? <Speak state={{ ...state, samples }} onDrop={(id) => void drop(id)} /> : null}

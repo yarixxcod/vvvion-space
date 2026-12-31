@@ -86,7 +86,7 @@ function Frame({
         </button>
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto p-4">
-        <div className="mx-auto max-w-md">
+        <div className="vv-board mx-auto">
           <p className="mb-3 text-sm leading-relaxed text-muted">{instructions}</p>
           {children}
           <p className="mt-4 text-center text-xs text-muted">{s.free}</p>

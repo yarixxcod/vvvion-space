@@ -4,7 +4,7 @@ import { APIError, createAuthEndpoint, createAuthMiddleware, getAuthoritativeSes
 import { setSessionCookie } from "better-auth/cookies";
 import { z } from "zod";
 import { getSql } from "@/lib/db";
-import { desktopUserAgent } from "@/lib/desktop-shell";
+import { deviceName } from "./device-name";
 
 const codeField = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 const desktop = { method: "POST", requireRequest: true } as const;
@@ -14,12 +14,9 @@ const digest = (value: string) => createHash("sha256").update(value).digest("hex
 const secret = () => randomBytes(32).toString("base64url");
 type DesktopRequest = { request?: Request; context: { baseURL: string } };
 
-function windowsOrigin(ctx: DesktopRequest) {
-  const headers = ctx.request?.headers;
-  if (headers?.get("origin") !== new URL(ctx.context.baseURL).origin ||
-      !desktopUserAgent(headers?.get("user-agent") || "")) {
-    throw new APIError("FORBIDDEN");
-  }
+/** The page of the site itself, in the desktop program or in any browser: another site cannot ask for a code. */
+function ownPage(ctx: DesktopRequest) {
+  if (ctx.request?.headers.get("origin") !== new URL(ctx.context.baseURL).origin) throw new APIError("FORBIDDEN");
 }
 
 function requireMobileBearer(request?: Request) {
@@ -34,7 +31,7 @@ export function desktopQrLogin() {
     hooks: {
       after: [{
         matcher: (ctx) => ctx.path === "/desktop-qr/poll",
-        // The desktop uses the HttpOnly cookie. The mobile bearer is used
+        // The computer uses the HttpOnly cookie. The mobile bearer is used
         // only to approve the challenge.
         handler: createAuthMiddleware(async (ctx) => {
           ctx.context.responseHeaders?.delete("set-auth-token");
@@ -48,7 +45,7 @@ export function desktopQrLogin() {
     ],
     endpoints: {
       desktopQrStart: createAuthEndpoint("/desktop-qr/start", { ...desktop, body: z.object({}) }, async (ctx) => {
-        windowsOrigin(ctx);
+        ownPage(ctx);
         if (await getAuthoritativeSessionFromCtx(ctx)) throw new APIError("CONFLICT");
         const code = secret();
         const proof = secret();
@@ -56,8 +53,8 @@ export function desktopQrLogin() {
         const sql = await getSql();
         await sql`delete from desktop_qr_challenges where expires_at <= now()`;
         await sql`
-          insert into desktop_qr_challenges (code_hash, proof_hash, display_code, expires_at)
-          values (${digest(code)}, ${digest(proof)}, ${displayCode}, now() + interval '120 seconds')
+          insert into desktop_qr_challenges (code_hash, proof_hash, display_code, device, expires_at)
+          values (${digest(code)}, ${digest(proof)}, ${displayCode}, ${deviceName(ctx.request?.headers.get("user-agent") || "")}, now() + interval '120 seconds')
         `;
         ctx.setHeader("Cache-Control", "no-store");
         return ctx.json({ code, proof, displayCode, ttlSeconds });
@@ -67,13 +64,13 @@ export function desktopQrLogin() {
         const current = await getAuthoritativeSessionFromCtx(ctx);
         if (!current) throw new APIError("UNAUTHORIZED");
         const sql = await getSql();
-        const [row] = await sql<{ display_code: string }>`
-          select display_code from desktop_qr_challenges
+        const [row] = await sql<{ display_code: string; device: string }>`
+          select display_code, device from desktop_qr_challenges
           where code_hash = ${digest(ctx.body.code)} and expires_at > now() and approved_session_id is null
         `;
         if (!row) throw new APIError("NOT_FOUND");
         ctx.setHeader("Cache-Control", "no-store");
-        return ctx.json({ displayCode: row.display_code, accountName: current.user.name });
+        return ctx.json({ displayCode: row.display_code, accountName: current.user.name, device: row.device });
       }),
       desktopQrApprove: createAuthEndpoint("/desktop-qr/approve", { ...desktop, body: codeBody.extend({
         displayCode: z.string().regex(/^\d{6}$/),
@@ -97,7 +94,7 @@ export function desktopQrLogin() {
         /** Hold the answer for a few seconds, so the computer signs in the moment the phone agrees. */
         wait: z.boolean().optional(),
       }) }, async (ctx) => {
-        windowsOrigin(ctx);
+        ownPage(ctx);
         if (await getAuthoritativeSessionFromCtx(ctx)) throw new APIError("CONFLICT");
         const sql = await getSql();
         const codeHash = digest(ctx.body.code);
@@ -105,7 +102,7 @@ export function desktopQrLogin() {
         const until = Date.now() + (ctx.body.wait ? 8_000 : 0);
         ctx.setHeader("Cache-Control", "no-store");
         // Deletion and the source session check happen in one statement. Only
-        // one Windows request may exchange this approval for a session.
+        // one request may exchange this approval for a session.
         let approval: { user_id: string } | undefined;
         for (;;) {
           [approval] = await sql<{ user_id: string }>`

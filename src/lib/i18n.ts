@@ -120,7 +120,7 @@ const UI = {
   },
   tourFeedTitle: { ru: "Лента", en: "Feed", kk: "Таспа" },
   tourFeedBody: {
-    ru: "Короткие записи и ответы тех, с кем вы в круге.",
+    ru: "Короткие записи и ответы людей VVVion.",
     en: "Short posts and replies from people in your circle.",
     kk: "Шеңбердегі адамдардың қысқа жазбалары мен жауаптары.",
   },
@@ -202,9 +202,9 @@ const UI = {
     kk: "Тіркелмей үш сұрақ қоюға болады, суретпен қоса. Аккаунт ашыңыз немесе кіріңіз — диалог тарихы сізде қалады.",
   },
   authLead: {
-    ru: "Логин — имя, которое видят в круге. Почта нужна, чтобы войти и восстановить пароль. Оба остаются в аккаунте.",
-    en: "Login is the name people see in the circle. Email is how you sign in and recover the password. Both stay in the account.",
-    kk: "Логин — шеңберде көрінетін есім. Пошта кіру және құпия сөзді қалпына келтіру үшін. Екеуі де аккаунтта қалады.",
+    ru: "Логин увидят друзья. Почта нужна, чтобы входить и восстановить пароль.",
+    en: "Friends will see your login. Email is for signing in and recovering the password.",
+    kk: "Логинді достарыңыз көреді. Пошта кіру және құпия сөзді қалпына келтіру үшін керек.",
   },
   nameInCircle: { ru: "Логин", en: "Login", kk: "Логин" },
   login: { ru: "Почта", en: "Email", kk: "Пошта" },
@@ -644,12 +644,12 @@ type PlaceCopy = { name: string; title: string; description: string; lead: strin
 
 const PLACES: Record<string, Record<Lang, PlaceCopy>> = {
   messages: {
-    ru: { name: "Сообщения", title: "Сообщения — круг vvvion.space", description: "Личные диалоги, группы, голосовые, стикеры и файлы до 200 МБ в круге vvvion.space.", lead: "Друзья, группы и файлы в одной переписке. Голосовые можно расшифровать, картинку открыть крупно." },
+    ru: { name: "Сообщения", title: "Сообщения — vvvion.space", description: "Личные диалоги, группы, голосовые, стикеры и файлы до 200 МБ.", lead: "Друзья, группы и файлы в одной переписке. Голосовые можно расшифровать, картинку открыть крупно." },
     en: { name: "Messages", title: "Messages — vvvion.space circle", description: "Direct chats, groups, voice notes, stickers and files up to 200 MB in the vvvion.space circle.", lead: "Friends, groups and files in one conversation. Voice can be transcribed, a picture opened large." },
     kk: { name: "Хабарламалар", title: "Хабарламалар — vvvion.space шеңбері", description: "Жеке диалог, топ, дауыс, стикер және 200 МБ-қа дейінгі файл vvvion.space шеңберінде.", lead: "Достар, топ және файл бір хатта. Дауысты мәтінге айналдыруға, суретті үлкен ашуға болады." },
   },
   feed: {
-    ru: { name: "Лента", title: "Лента — круг vvvion.space", description: "Записи и ответы круга vvvion.space: текст, картинки и обсуждение.", lead: "Короткие записи тех, с кем вы в круге. Ответ виден под записью, а не в отдельном чате." },
+    ru: { name: "Лента", title: "Лента — vvvion.space", description: "Записи и ответы на vvvion.space: текст, картинки и обсуждение.", lead: "Короткие записи людей VVVion. Ответ виден под записью, а не в отдельном чате." },
     en: { name: "Feed", title: "Feed — vvvion.space circle", description: "Posts and replies in the vvvion.space circle: text, pictures and discussion.", lead: "Short posts from people in your circle. A reply sits under the post, not in a separate chat." },
     kk: { name: "Таспа", title: "Таспа — vvvion.space шеңбері", description: "vvvion.space шеңберінің жазбасы мен жауабы: мәтін, сурет және талқы.", lead: "Шеңбердегі адамдардың қысқа жазбасы. Жауап бөлек чатта емес, жазбаның астында." },
   },

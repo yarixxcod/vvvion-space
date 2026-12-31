@@ -96,7 +96,7 @@ export function PublicPage({
       <header className="relative z-10 flex items-center gap-3 border-b border-line px-4 py-3">
         <button
           type="button"
-          className="press -ml-1 inline-flex size-11 shrink-0 items-center justify-center rounded-2xl text-fg md:hidden"
+          className="press -ml-1 inline-flex size-11 shrink-0 items-center justify-center rounded-2xl text-fg"
           aria-label={ui(lang, "toChat")}
           onClick={() => {
             if (window.history.length > 1) router.history.back();
@@ -106,7 +106,7 @@ export function PublicPage({
           <ChevronLeft className="size-6" strokeWidth={1.75} />
         </button>
         <Mark size={36} />
-        <Wordmark large />
+        <span className="max-[30rem]:hidden"><Wordmark large /></span>
         <div className="ml-auto flex items-center gap-2">
           <LangSwitch compact />
           <Link to="/" search={lang === "ru" ? { app: true } : { lang, app: true }} className="press inline-flex h-11 shrink-0 items-center rounded-2xl border border-line bg-elev px-3 text-sm">

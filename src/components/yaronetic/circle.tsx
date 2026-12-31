@@ -7,6 +7,7 @@ import { createPortal } from "react-dom";
 import { ChevronLeft, Search, Share2 } from "lucide-react";
 import { useReducedMotion } from "motion/react";
 import { AuthForm } from "@/components/yaronetic/auth-form";
+import { LoginStage } from "@/components/yaronetic/login-stage";
 import { Bank } from "@/components/yaronetic/bank";
 import { Shop } from "@/components/yaronetic/shop";
 import { AdminPanel } from "@/components/yaronetic/admin-panel";
@@ -16,7 +17,6 @@ import { Library } from "@/components/yaronetic/library";
 import { Messenger } from "@/components/yaronetic/messenger";
 import { Services } from "@/components/yaronetic/services";
 import { AppsDesk, shareApps } from "@/components/yaronetic/apps-desk";
-import { Wordmark } from "@/components/yaronetic/wordmark";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { getAccess, type Access } from "@/lib/social/admin";
 import { menuOf, upOf, type CircleTab, type MenuPlace } from "@/lib/places";
@@ -30,7 +30,7 @@ import { cn } from "@/lib/utils";
 import { haptic } from "@/lib/haptic";
 import { useNativeAct, useNativeBars, type NativeAct } from "@/lib/native-bars";
 import "./bars.css";
-import { useGestureSurface, pushBackLayer } from "@/lib/app-back";
+import { closeTopLayer, useGestureSurface, pushBackLayer } from "@/lib/app-back";
 import { useSwipe } from "@/lib/gestures/use-swipe";
 
 /** The sections of this window in the order of the menu. */
@@ -46,28 +46,14 @@ function CircleGate({
   backToApps?: boolean;
 }) {
   const tx = useTx();
-  const lead = useRef<HTMLParagraphElement>(null);
-  useEffect(() => { lead.current?.focus(); }, []);
   const backLabel = backToApps
     ? tx({ ru: "Назад к приложениям", en: "Back to apps", kk: "Қолданбаларға оралу" })
     : tx({ ru: "Вернуться в чат", en: "Back to chat", kk: "Чатқа оралу" });
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-      <header className="flex min-h-14 shrink-0 flex-wrap items-center justify-between gap-x-3 border-b border-line px-3 pt-[env(safe-area-inset-top)] sm:px-5">
-        {onClose ? (
-          <button type="button" className="press inline-flex min-h-11 items-center gap-1.5 rounded-xl px-2 text-sm font-medium hover:bg-subtle" data-site-nav="home" onClick={onClose}>
-            <ChevronLeft className="size-4 shrink-0" aria-hidden="true" />
-            {backLabel}
-          </button>
-        ) : null}
-        <Wordmark />
-      </header>
-      <section className="mx-auto w-full max-w-md px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-6 sm:pt-6">
-        <p ref={lead} tabIndex={-1} className="mb-3 text-sm text-muted">
-          {tx({ ru: "Войдите или создайте аккаунт, чтобы открыть этот раздел.", en: "Sign in or create an account to open this section.", kk: "Бұл бөлімді ашу үшін кіріңіз немесе аккаунт тіркеңіз." })}
-        </p>
+    <div className="flex h-full min-h-0 flex-1">
+      <LoginStage onBack={onClose} backLabel={backLabel} lead={tx({ ru: "Войдите или создайте аккаунт, чтобы открыть этот раздел.", en: "Sign in or create an account to open this section.", kk: "Бұл бөлімді ашу үшін кіріңіз немесе аккаунт тіркеңіз." })}>
         <AuthForm onComplete={onComplete} />
-      </section>
+      </LoginStage>
     </div>
   );
 }
@@ -140,6 +126,7 @@ function Home({
   const [threadOpen, setThreadOpen] = useState(Boolean(roomId));
   const inThread = tab === "chat" && threadOpen;
   const [calendarWide, setCalendarWide] = useState(false);
+  const [service, setService] = useState("");
   const armed = useRef(0);
   const mobileNavRef = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -300,11 +287,12 @@ function Home({
   const column =
     tab === "feed" ? "max-w-3xl" : tab === "bank" || tab === "apps" || tab === "profile" ? "max-w-6xl" : tab === "shop" ? "max-w-[64rem]" : tab === "disk" ? "max-w-[64rem]" : tab === "services" ? (calendarWide ? "max-w-[80rem]" : "max-w-[72rem]") : tab === "play" ? "max-w-[60rem]" : "max-w-none";
   const inService = tab === "services" && (nested || Boolean(serviceView(svc)));
+  const heading = inService && service ? service : title;
 
-  useNativeBars({ tabs: inService || inThread ? "" : "circle", tab, title, head: !inThread, back: inService ? "service" : onClose ? "home" : "", unread, admin, over: true });
+  useNativeBars({ tabs: inService || inThread ? "" : "circle", tab, title: heading, head: !inThread, back: inService ? "service" : onClose ? "home" : "", unread, admin, over: true });
   useNativeAct(useCallback((name: NativeAct, value: string) => {
     if (name === "tab") { if (value === tab) scrollTop(); else pick(value as CircleTab, true); }
-    else if (name === "back") { if (inService) window.dispatchEvent(new Event("vv-service-back")); else if (up) stepUp.current(); else onClose?.(); }
+    else if (name === "back") { if (inService) window.dispatchEvent(new Event("vv-service-back")); else if (up) { if (!closeTopLayer()) stepUp.current(); } else onClose?.(); }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- "pick" only reads the values listed here
   }, [inService, onClose, tab, up]));
 
@@ -328,15 +316,16 @@ function Home({
       <div className="circle-column relative flex min-w-0 flex-1 flex-col" data-nav={inService || inThread ? undefined : ""}>
         <header data-site-bar data-place={tab} data-off={inThread ? "" : undefined} className="isles shrink-0">
           {inService || up ? (
-            <button type="button" className={cn("press isle", inService && "isle--narrow")} data-site-nav="home" aria-label={inService || up === "services" ? tx({ ru: "Назад в Сервисы", en: "Back to Services", kk: "Қызметтерге оралу" }) : tx({ ru: "Назад в Профиль", en: "Back to Profile", kk: "Профильге оралу" })} onClick={() => {
+            <button type="button" className="press isle" data-site-nav="home" aria-label={inService || up === "services" ? tx({ ru: "Назад в Сервисы", en: "Back to Services", kk: "Қызметтерге оралу" }) : tx({ ru: "Назад в Профиль", en: "Back to Profile", kk: "Профильге оралу" })} onClick={() => {
               if (inService) window.dispatchEvent(new Event("vv-service-back"));
-              else stepUp.current();
+              else if (!closeTopLayer()) stepUp.current();
             }}>
               <ChevronLeft strokeWidth={2.25} aria-hidden="true" />
             </button>
           ) : null}
-          <h1 className="isle isle--title font-serif"><span>{title}</span></h1>
+          <h1 className="isle isle--title font-serif"><span>{heading}</span></h1>
           <span className="isles-gap" />
+          <span id="vv-head-slot" className="contents" />
           {tab === "apps" ? <button type="button" aria-label={ui(lang, "share")} title={ui(lang, "share")} onClick={() => void shareApps(lang)} className="press isle"><Share2 aria-hidden="true" /></button> : null}
           {onSearch ? <button type="button" aria-label={searchLabel(lang)} title={searchLabel(lang)}
             aria-haspopup="dialog" onClick={onSearch}
@@ -356,7 +345,7 @@ function Home({
             ) : tab === "play" ? (
               <Library />
             ) : tab === "services" ? (
-              <Services onPlace={(id) => pick(id, true)} initial={serviceView(svc) ?? null} eventId={eventId || undefined} onWide={setCalendarWide} onNested={setNested} />
+              <Services onPlace={(id) => pick(id, true)} initial={serviceView(svc) ?? null} eventId={eventId || undefined} onWide={setCalendarWide} onNested={setNested} onTitle={setService} />
             ) : tab === "disk" ? (
               <Disk />
             ) : tab === "bank" ? (

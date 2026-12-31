@@ -1,6 +1,7 @@
+import { HeadSlot } from "./head-slot";
 import { lazy, Suspense, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { ArrowUpRight, ChevronLeft, Plus, RefreshCw, X } from "lucide-react";
+import { ArrowUpRight, Plus, RefreshCw, X } from "lucide-react";
 import { toast } from "sonner";
 import { forgetCity, loadCityMap, loadWeather, watchCity } from "@/lib/weather/service";
 import { setWidgetCity } from "@/lib/app-bridge";
@@ -37,12 +38,15 @@ export function Services({
   eventId,
   onWide,
   onNested,
+  onTitle,
   onPlace,
 }: {
   initial?: ServiceView | null;
   eventId?: string;
   onWide?: (wide: boolean) => void;
   onNested?: (nested: boolean) => void;
+  /** The name of the open service for the header of the page. */
+  onTitle?: (name: string) => void;
   onPlace: (tab: CircleTab) => void;
 }) {
   const tx = useTx();
@@ -93,16 +97,18 @@ export function Services({
       window.dispatchEvent(new CustomEvent("vv-circle-nested", { detail: false }));
     };
   }, [view]);
-  if (view === "voice") return <Suspense fallback={<PageLoader />}><VoiceStudio onBack={back} /></Suspense>;
-  if (view === "weather") return <Weather onBack={back} />;
-  if (view === "news") return <News onBack={back} />;
-  if (view === "fx") return <RatesDesk onBack={back} />;
-  if (view === "vpn") return <VpnService onBack={back} />;
-  if (view === "speed") return <SpeedTest onBack={back} />;
-  if (view === "grab") return <Grabber onBack={back} />;
-  if (view === "api") return <ApiService onBack={back} />;
+  const name = view === null ? "" : view === "voice" ? "Voice Studio" : tx(SERVICES.find((row) => row.id === view)?.title ?? { ru: "Сервисы", en: "Services", kk: "Қызметтер" });
+  useEffect(() => { onTitle?.(name); return () => onTitle?.(""); }, [name, onTitle]);
+  if (view === "voice") return <Suspense fallback={<PageLoader />}><VoiceStudio /></Suspense>;
+  if (view === "weather") return <Weather />;
+  if (view === "news") return <News />;
+  if (view === "fx") return <RatesDesk />;
+  if (view === "vpn") return <VpnService />;
+  if (view === "speed") return <SpeedTest />;
+  if (view === "grab") return <Grabber />;
+  if (view === "api") return <ApiService />;
   if (view === "bench") return <Suspense fallback={<PageLoader />}><BenchService onBack={back} /></Suspense>;
-  if (view === "calendar") return <CalendarDesk eventId={eventId} onBack={back} />;
+  if (view === "calendar") return <CalendarDesk eventId={eventId} />;
   const tiles = SERVICES.filter((row) => row.id !== "voice" && (row.id !== "api" || apiOn));
   return (
     <div className="h-full overflow-y-auto px-4 py-4" data-services-grid>
@@ -173,7 +179,7 @@ function ServiceBanner({ kind }: { kind: "weather" | "news" }) {
 function SkyArt() {
   return <ServiceBanner kind="weather" />;
 }
-function Weather({ onBack }: { onBack: () => void }) {
+function Weather() {
   const tx = useTx();
   const [cards, setCards] = useState<WeatherCard[] | null>(null);
   const [draft, setDraft] = useState("");
@@ -256,28 +262,7 @@ function Weather({ onBack }: { onBack: () => void }) {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex items-center gap-2 px-3 pt-3">
-        <button
-          type="button"
-          className="press inline-flex h-10 items-center gap-1 rounded-xl px-2 text-sm text-muted"
-          onClick={onBack}
-        >
-          <ChevronLeft className="size-4" />
-          {tx({ ru: "Сервисы", en: "Services", kk: "Сервистер" })}
-        </button>
-        <h3 className="flex-1 font-serif text-xl tracking-tight">
-          {tx({ ru: "Погода", en: "Weather", kk: "Ауа райы" })}
-        </h3>
-        <button
-          type="button"
-          className="press grid size-11 place-items-center rounded-xl text-muted"
-          disabled={cards === null || busy}
-          onClick={() => setRefresh((n) => n + 1)}
-          aria-label={tx({ ru: "Обновить погоду", en: "Refresh weather", kk: "Ауа райын жаңарту" })}
-        >
-          <RefreshCw className={cards === null ? "size-4 animate-spin" : "size-4"} />
-        </button>
-      </div>
+      <HeadSlot><button type="button" className="press isle" disabled={cards === null || busy} onClick={() => setRefresh((n) => n + 1)} aria-label={tx({ ru: "Обновить погоду", en: "Refresh weather", kk: "Ауа райын жаңарту" })}><RefreshCw className={cards === null ? "animate-spin" : ""} /></button></HeadSlot>
       <form className="flex gap-2 px-4 pt-3" onSubmit={(event) => void add(event)}>
         <input
           value={draft}

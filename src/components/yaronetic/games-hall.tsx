@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { Volume2, VolumeX } from "lucide-react";
 import { ArenaGame } from "@/components/yaronetic/arena-game";
 import { ArenaHall } from "@/components/yaronetic/arena-hall";
@@ -60,6 +61,11 @@ function useChime() {
   return { sound, toggle, chime: useCallback(() => { if (sound) ring(); }, [sound, ring]) };
 }
 
+/** A game takes the whole window: no menu, no tabs and no small player over the field. Its own back button leads to the list. */
+function GameWindow({ children }: { children: ReactNode }) {
+  return createPortal(<div data-vv-cover className="vv-game-window">{children}</div>, document.body);
+}
+
 export function Games() {
   const tx = useTx();
   const [open, setOpen] = useState<CatalogId | "daily" | "career" | null>(null);
@@ -87,13 +93,13 @@ export function Games() {
     return () => { window.dispatchEvent(new CustomEvent("vv-circle-nested", { detail: false })); };
   }, [open]);
 
-  if (open === "career") return <CareerGame onBack={back} sound={sound} onSound={toggle} />;
-  if (open === "stall") return <StallGame onBack={back} />;
-  if (open === "memory") return <MemoryGame onBack={back} />;
-  if (open === "lights") return <LightsGame onBack={back} />;
-  if (open === "trivia") return <SpaceQuizGame onBack={back} onComplete={chime} />;
-  if (open === "daily" && view) return <ArenaGame key={view.day} game={view.game} daily triesLeft={view.triesLeft} onBack={back} onDone={(result) => setView(result.view)} chime={chime} />;
-  if (isRunGame(open)) return <ArenaGame key={open} game={open} onBack={back} onDone={(result) => setView(result.view)} chime={chime} />;
+  if (open === "career") return <GameWindow><CareerGame onBack={back} sound={sound} onSound={toggle} /></GameWindow>;
+  if (open === "stall") return <GameWindow><StallGame onBack={back} /></GameWindow>;
+  if (open === "memory") return <GameWindow><MemoryGame onBack={back} /></GameWindow>;
+  if (open === "lights") return <GameWindow><LightsGame onBack={back} /></GameWindow>;
+  if (open === "trivia") return <GameWindow><SpaceQuizGame onBack={back} onComplete={chime} /></GameWindow>;
+  if (open === "daily" && view) return <GameWindow><ArenaGame key={view.day} game={view.game} daily triesLeft={view.triesLeft} onBack={back} onDone={(result) => setView(result.view)} chime={chime} /></GameWindow>;
+  if (isRunGame(open)) return <GameWindow><ArenaGame key={open} game={open} onBack={back} onDone={(result) => setView(result.view)} chime={chime} /></GameWindow>;
 
   const note = (id: CatalogId) => {
     const cap = isRunGame(id) ? PRIZES[id].cap : id === "stall" ? STALL.cap : 0;

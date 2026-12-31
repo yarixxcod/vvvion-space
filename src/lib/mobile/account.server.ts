@@ -72,6 +72,12 @@ export async function accountAct(actor: MobileActor, body: Record<string, unknow
       case "telegram-link": { const { issueLink } = await import("@/lib/social/telegram.server"); return issueLink(id); }
       case "telegram-unlink": { const { forgetLink } = await import("@/lib/social/telegram.server"); await forgetLink(id); return done; }
       case "push-test": { const { pushTest } = await import("@/lib/social/push.server"); return pushTest(id) ? done : mobileError(429, "Слишком часто. Подождите минуту"); }
+      case "push-token": {
+        const { allowPush, connectPhone, unregisterPushToken } = await import("@/lib/social/push.server");
+        if (!allowPush(`push-token:${id}`, 20)) return mobileError(429, "Слишком часто. Подождите минуту");
+        if (body.off === true) { await unregisterPushToken(id, typeof body.token === "string" ? body.token : ""); return done; }
+        return connectPhone(id, body.token, typeof body.version === "string" ? body.version : "");
+      }
       case "push": {
         const { getPushSettings, savePushSettings } = await import("@/lib/social/push.server");
         const now = await getPushSettings(id);

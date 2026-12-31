@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
-import { Activity, ArrowUpRight, ChartNoAxesColumnIncreasing, Check, ChevronLeft, FlaskConical, Layers3, Search, X } from "lucide-react";
+import { Activity, ArrowUpRight, ChartNoAxesColumnIncreasing, Check, FlaskConical, Layers3, Search, X } from "lucide-react";
 import { useLang } from "@/lib/lang";
 import { benchContext, benchRating, benchRelease, compareBenchRating, ratingSourceLabel, type RatingMode } from "@/lib/ai/bench-rating";
 import type { AiBenchModel, AiBenchScore } from "@/lib/ai/bench-types";
@@ -106,10 +106,7 @@ export function BenchService({ onBack }: { onBack?: () => void }) {
   const toggle = (id: string) => setSelected(current => current.includes(id) ? current.filter(x => x !== id) : current.length < 3 ? [...current, id] : current);
   return <div className={onBack ? "h-full min-w-0 overflow-y-auto overscroll-contain text-fg" : "min-w-0 text-fg"} data-ai-bench>
     <div className={onBack ? "mx-auto max-w-6xl space-y-5 px-3 pb-8 pt-3 sm:px-6 sm:pt-5" : "mx-auto max-w-6xl space-y-5 pb-8"}>
-      {onBack ? <div className="flex flex-wrap items-center justify-between gap-x-2">
-        <button type="button" className="press inline-flex min-h-11 items-center gap-2 rounded-xl px-2.5 text-sm font-medium text-muted hover:bg-subtle hover:text-fg" onClick={onBack}>
-          <ChevronLeft className="size-4 rtl:rotate-180" aria-hidden="true" />{s.back}
-        </button>
+      {onBack ? <div className="flex justify-end">
         <Link to="/ai-bench" search={{ lang }} className="press inline-flex min-h-11 items-center gap-1.5 rounded-xl px-2.5 text-sm text-accent hover:bg-subtle">
           {publicLink}<ArrowUpRight aria-hidden="true" className="size-4" />
         </Link>

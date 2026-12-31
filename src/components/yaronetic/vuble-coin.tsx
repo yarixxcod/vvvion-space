@@ -1,10 +1,11 @@
-/** Static Vuble monogram from the branded coin pack. The amount supplies the accessible label. */
-export function VubleIcon({ className }: { className?: string }) {
+/** The coin beside every price: the same one as in the app. The amount supplies the accessible label. */
+export function VubleCoin({ className }: { className?: string }) {
   return (
-    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true" focusable="false" className={className}>
-      <circle cx="8" cy="8" r="6.75" stroke="currentColor" strokeWidth="1.35" />
-      <path d="M4.6 5.1L8 11.4L11.4 5.1" stroke="currentColor" strokeWidth="1.45" strokeLinecap="round" strokeLinejoin="round" />
-      <path d="M5.7 7.6H8.4" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+    <svg width="1.05em" height="1.05em" viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false" className={`inline-block shrink-0 align-[-.16em] ${className ?? ""}`}>
+      <circle cx="12" cy="12" r="11.5" fill="#8b6fd8" />
+      <circle cx="12" cy="12" r="10" fill="#9d84e4" stroke="#c9b9f5" strokeWidth="1" />
+      <path d="M7.4 7.8 12 16.6l4.6-8.8" stroke="#fff" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }
+export const VubleIcon = VubleCoin;

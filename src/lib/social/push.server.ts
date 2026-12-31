@@ -275,10 +275,13 @@ export async function sendPush(
     actions?: { title: string; url: string }[];
     /** The app may show an answer field right in the notification. */
     reply?: boolean;
+    /** One notification keeps one mark on every way to the phone, so the app shows it once. */
+    n?: string;
   },
   options?: { ignoreQuiet?: boolean },
 ) {
   if (!validPushPath(payload.url)) return;
+  payload = marked(payload);
   if (kind === "security" || kind === "money" || kind === "subs" || kind === "system") {
     await recordAgentNotice(userId, kind, payload).catch(() => {
       console.warn("[circle-agent] could not store service notice");
@@ -287,13 +290,20 @@ export async function sendPush(
   const settings = await getPushSettings(userId);
   if (kind !== "security" && !settings[kind]) return;
   // At night nothing rings, but nothing is lost either: the app puts it into the shade without a sound.
-  if (kind !== "security" && !options?.ignoreQuiet && inQuietHours(settings)) return sendApp(userId, kind, payload, { data: { quiet: "1" } });
+  if (kind !== "security" && !options?.ignoreQuiet && inQuietHours(settings)) {
+    await Promise.all([sendApp(userId, kind, payload, { data: { quiet: "1" } }), sendAndroidPush(userId, kind, payload, { data: { quiet: "1" }, since: NATIVE_PUSH })]);
+    return;
+  }
   await Promise.all([
     sendBrowserPush(userId, kind, payload).catch(() => console.warn("browser push unavailable")),
     sendAndroidPush(userId, kind, payload),
     sendApp(userId, kind, payload),
   ]);
 }
+
+/** From this version on the app itself takes its address at Google, understands quiet and seen marks and drops doubles. */
+const NATIVE_PUSH = "4.23.0";
+const marked = <T extends object>(payload: T & { n?: string }): T & { n: string } => ({ ...payload, n: payload.n || crypto.randomUUID() });
 
 /** Everything the app needs to draw the notification itself. */
 function pushData(kind: PushKind, payload: Parameters<typeof sendPush>[2], extra?: { data: Record<string, string> }): Record<string, string> {
@@ -318,6 +328,7 @@ function pushData(kind: PushKind, payload: Parameters<typeof sendPush>[2], extra
   if (note) data.kind = note;
   if (group) data.group = group;
   if (payload.reply) data.reply = "1";
+  if (payload.n) data.n = payload.n;
   if (extra) Object.assign(data, extra.data);
   const actions = payload.actions
     ?.slice(0, 2)
@@ -345,12 +356,19 @@ async function sendApp(userId: string, kind: PushKind, payload: Parameters<typeo
 async function sendSeen(userId: string, kind: PushKind, payload: Parameters<typeof sendPush>[2]) {
   if (!validPushPath(payload.url)) return;
   const settings = await getPushSettings(userId);
-  if (kind === "security" || settings[kind]) await sendApp(userId, kind, payload, { seen: true, ...(kind !== "security" && inQuietHours(settings) ? { data: { quiet: "1" } } : {}) });
+  if (kind !== "security" && !settings[kind]) return;
+  payload = marked(payload);
+  const quiet: Record<string, string> = kind !== "security" && inQuietHours(settings) ? { quiet: "1" } : {};
+  await Promise.all([sendApp(userId, kind, payload, { seen: true, data: quiet }), sendAndroidPush(userId, kind, payload, { data: { ...quiet, seen: "1" }, since: NATIVE_PUSH })]);
 }
 /** From the settings of the app: goes the whole way a real message goes. It waits a little, so that the person can leave the app. */
 export function pushTest(userId: string) {
   if (!allowPush(`push-test:${userId}`, 6, 60_000)) return false;
-  setTimeout(() => void sendApp(userId, "messages", { id: `test:${Date.now()}`, kind: "info", title: "VVVion", body: "Уведомления работают", ts: Date.now(), url: "/?place=chat" }, { data: { test: "1", fg: "1" } }), 5_000);
+  setTimeout(() => {
+    const payload = marked({ id: `test:${Date.now()}`, kind: "info", title: "VVVion", body: "Уведомления работают", ts: Date.now(), url: "/?place=chat" });
+    void sendApp(userId, "messages", payload, { data: { test: "1", fg: "1" } });
+    void sendAndroidPush(userId, "messages", payload, { data: { test: "1", fg: "1" }, since: NATIVE_PUSH }).catch(() => undefined);
+  }, 5_000);
   return true;
 }
 /** The phone knows the clock of the person. */
@@ -361,59 +379,78 @@ export async function noteTimeZone(userId: string, zone: string | null) {
 }
 export const firebaseReady = async () => Boolean(await serviceAccount());
 
+type Android = { account: ServiceAccount; project: string };
+async function androidAccount(): Promise<Android | null> {
+  const account = await serviceAccount();
+  const project = process.env.FIREBASE_PROJECT_ID?.trim() || account?.project_id || "";
+  if (account && project) return { account, project };
+  noteUnconfigured();
+  return null;
+}
+/** One phone. "dead": Google does not know this address any more. A busy or a changed key is tried once more. */
+async function toPhone({ account, project }: Android, phone: string, data: Record<string, string>, priority: "HIGH" | "NORMAL", ttl: string): Promise<"ok" | "dead" | "failed"> {
+  for (let attempt = 0; ; attempt += 1) {
+    const token = await fcmToken(account);
+    if (!token) return "failed";
+    let res: Response;
+    try {
+      res = await fetch(`https://fcm.googleapis.com/v1/projects/${encodeURIComponent(project)}/messages:send`, {
+        method: "POST",
+        signal: AbortSignal.timeout(12_000),
+        headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+        body: JSON.stringify({ message: { token: phone, data, android: { priority, ttl } } }),
+      });
+    } catch {
+      if (attempt) { console.error("push failed", "network"); return "failed"; }
+      continue;
+    }
+    if (res.ok) return "ok";
+    const err = (await res.json().catch(() => null)) as { error?: { status?: string; message?: string; details?: { errorCode?: string }[] } } | null;
+    const status = err?.error?.status || String(res.status);
+    const code = err?.error?.details?.find((item) => item?.errorCode)?.errorCode || "";
+    if (code === "UNREGISTERED" || code === "SENDER_ID_MISMATCH" || status === "NOT_FOUND" || (status === "INVALID_ARGUMENT" && /registration token/i.test(err?.error?.message || ""))) return "dead";
+    if (!attempt && res.status === 401) { accessToken = ""; continue; }
+    if (!attempt && (res.status === 429 || res.status >= 500)) { await new Promise((resolve) => setTimeout(resolve, 1_200)); continue; }
+    console.error("push failed", code || status);
+    return "failed";
+  }
+}
+
 async function sendAndroidPush(
   userId: string,
   kind: PushKind,
   payload: Parameters<typeof sendPush>[2],
   /** Data for one kind of notification only, its life, and the first version of the app that understands it. */
-  extra?: { data: Record<string, string>; ttl: string; since?: string },
+  extra?: { data: Record<string, string>; ttl?: string; since?: string },
 ) {
-  const account = await serviceAccount();
-  const project = process.env.FIREBASE_PROJECT_ID?.trim() || account?.project_id || "";
-  if (!account || !project) {
-    noteUnconfigured();
-    return;
-  }
-  const token = await fcmToken(account);
-  if (!token) return;
+  const google = await androidAccount();
+  if (!google) return;
   const sql = await getSql();
-  const tokens = (await sql<{ token: string; version: string | null }>`
+  const phones = (await sql<{ token: string; version: string | null }>`
     select token, app_version as version from push_tokens where user_id = ${userId} order by last_seen_at desc limit 10
   `).filter((row) => !extra?.since || appAtLeast(row.version, extra.since));
+  if (!phones.length) return;
   const data = pushData(kind, payload, extra);
-  for (const row of tokens) {
-    try {
-      const res = await fetch(`https://fcm.googleapis.com/v1/projects/${encodeURIComponent(project)}/messages:send`, {
-        method: "POST",
-        headers: {
-          authorization: `Bearer ${token}`,
-          "content-type": "application/json",
-        },
-        body: JSON.stringify({
-          message: {
-            token: row.token,
-            data,
-            android: { priority: pushPriority(kind), ttl: extra?.ttl ?? pushTtl(kind) },
-          },
-        }),
-      });
-      if (res.ok) continue;
-      const err = (await res.json().catch(() => null)) as {
-        error?: { status?: string; message?: string; details?: { errorCode?: string }[] };
-      } | null;
-      const status = err?.error?.status || String(res.status);
-      const code = err?.error?.details?.find((item) => item?.errorCode)?.errorCode || "";
-      const message = err?.error?.message || "";
-      const dead =
-        code === "UNREGISTERED" ||
-        status === "NOT_FOUND" ||
-        (status === "INVALID_ARGUMENT" && /registration token/i.test(message));
-      if (dead) await deleteToken(row.token);
-      else console.error("push failed", code || status);
-    } catch {
-      console.error("push failed", "network");
-    }
-  }
+  await Promise.all(phones.map(async ({ token }) => {
+    if (await toPhone(google, token, data, pushPriority(kind), extra?.ttl ?? pushTtl(kind)) === "dead") await deleteToken(token);
+  }));
+}
+
+/** The app gives its address at Google and gets a silent word back the same way: only a word that really came turns its own line off. */
+export async function connectPhone(userId: string, token: unknown, version: string): Promise<{ ready: boolean }> {
+  if (!validPushToken(token)) return { ready: false };
+  const google = await androidAccount();
+  if (!google) return { ready: false };
+  await registerPushToken(userId, token, version);
+  const answer = await toPhone(google, token, { kind: "ping", n: crypto.randomUUID() }, "HIGH", "600s");
+  if (answer === "dead") await deleteToken(token);
+  return { ready: answer === "ok" };
+}
+
+/** Read on one device, gone from the shade of the others. */
+export async function pushRead(userId: string, roomId: string) {
+  const payload = { id: `msg:${roomId}`, kind: "read", title: "VVVion", body: "", url: `/messages/${roomId}` };
+  await Promise.all([sendApp(userId, "messages", payload, { keep: false }), sendAndroidPush(userId, "messages", payload, { data: {}, ttl: "3600s", since: NATIVE_PUSH })]);
 }
 
 export async function pushRoomMessage(roomId: string, fromUserId: string, body: string, attached: boolean) {
@@ -435,8 +472,7 @@ export async function pushRoomMessage(roomId: string, fromUserId: string, body: 
       const settings = await getPushSettings(member.user_id);
       if (!settings.messages) return;
       const seen = await seenRecently(member.user_id);
-      // The browser and Google get one of several messages in a row; the app itself joins them into one notification.
-      await (seen || !(await claimDialog(member.user_id, roomId)) ? sendSeen : sendPush)(member.user_id, "messages", {
+      const payload = marked({
         id: `msg:${roomId}`,
         kind: "message",
         title: name,
@@ -448,6 +484,15 @@ export async function pushRoomMessage(roomId: string, fromUserId: string, body: 
         reply: true,
         url: `/messages/${roomId}`,
       });
+      const quiet = inQuietHours(settings);
+      // A browser gets one of several messages in a row; the app joins them into one notification itself, so it gets every one.
+      const browser = !seen && !quiet && (await claimDialog(member.user_id, roomId));
+      const data: Record<string, string> = { ...(quiet ? { quiet: "1" } : {}), ...(seen ? { seen: "1" } : {}) };
+      await Promise.all([
+        browser ? sendBrowserPush(member.user_id, "messages", payload).catch(() => console.warn("browser push unavailable")) : undefined,
+        sendAndroidPush(member.user_id, "messages", payload, { data, ...(browser ? {} : { since: NATIVE_PUSH }) }),
+        sendApp(member.user_id, "messages", payload, { seen, data: quiet ? { quiet: "1" } : {} }),
+      ]);
     }),
   );
 }

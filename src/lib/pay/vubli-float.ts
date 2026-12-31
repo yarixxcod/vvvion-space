@@ -20,7 +20,8 @@ export function floatRate(spend: HourlySpend, hour: number): { perRubX1000: numb
   const spent24h = sum(spend, hour - 24, hour);
   const usual24h = sum(spend, hour - FLOAT_HOURS, hour - 24) / NORM_DAYS;
   const swing = FLOAT_MAX * Math.tanh(Math.log((spent24h + CALM) / (usual24h + CALM)));
-  return { perRubX1000: Math.round(10_000 * (1 - swing)), spent24h, usual24h: Math.round(usual24h) };
+  // Steps of a tenth of a Vubli: the packages stay round and a purchase or two does not move the price.
+  return { perRubX1000: Math.round(100 * (1 - swing)) * 100, spent24h, usual24h: Math.round(usual24h) };
 }
 
-export const floatVersion = (hour: number) => `f1-${hour}`;
+export const floatVersion = (hour: number) => `f2-${hour}`;

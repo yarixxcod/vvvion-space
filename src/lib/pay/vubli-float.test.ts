@@ -17,7 +17,8 @@ test("busy days make a Vubli dearer, quiet ones cheaper, never beyond the corrid
   assert.ok(busy < 10_000 && quiet > 10_000);
   for (const last of [0, 1, 1e3, 1e7, 1e9]) {
     const rate = floatRate(steady(1_000, last), HOUR).perRubX1000;
-    assert.ok(Math.abs(rate / 10_000 - 1) <= FLOAT_MAX + 1e-9, String(rate));
+    assert.ok(Math.abs(rate / 10_000 - 1) <= FLOAT_MAX + 0.005, String(rate));
+    assert.equal(rate % 100, 0);
   }
 });
 

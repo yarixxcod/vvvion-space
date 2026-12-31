@@ -1,3 +1,4 @@
+import { searchAsked } from "@/lib/ask-search";
 import { shownAssistantName } from "@/lib/ai/assistant-name";
 import { PageLoader } from "./page-loader";
 import { PushPrompt } from "./push-prompt";
@@ -18,7 +19,7 @@ import { BackButton } from "@/components/yaronetic/back-button";
 import { toast } from "sonner";
 import { DesktopQrSignIn } from "@/components/yaronetic/desktop-qr-sign-in";
 import { openAccountPanel } from "@/lib/account-panel";
-import { windowsShellFrom } from "@/lib/desktop-shell";
+import { androidUserAgent, windowsShellFrom } from "@/lib/desktop-shell";
 import { AuthForm } from "@/components/yaronetic/auth-form";
 import { Composer } from "@/components/yaronetic/composer";
 import { keepApp } from "@/lib/home-view";
@@ -476,6 +477,7 @@ export function App({
 
   const [searchOpen, setSearchOpen] = useState(false);
   const closeSearch = useCallback(() => setSearchOpen(false), []);
+  useEffect(() => { if (searchAsked()) setSearchOpen(true); }, []);
   const focusSearch = useCallback(() => setSearchOpen(true), []);
 
   const [singer, setSinger] = useState("");
@@ -1407,12 +1409,12 @@ function KeysSheet({ onClose }: { onClose: () => void }) {
 function SignInSheet({ onClose }: { onClose: () => void }) {
   const lang = useLang();
   const [qr, setQr] = useState(false);
-  const windows = windowsShellFrom(navigator.userAgent, window.VvvionDesktop);
+  const inApp = androidUserAgent(navigator.userAgent);
   return (
     <SheetFrame label={ui(lang, "signIn")} onClose={onClose}>
       {qr ? <DesktopQrSignIn onBack={() => setQr(false)} /> : <>
         <AuthForm onComplete={onClose} />
-        {windows && <button type="button" className="press mt-2 min-h-11 w-full rounded-xl border border-line text-sm" onClick={() => setQr(true)}>
+        {!inApp && <button type="button" className="press mt-2 min-h-11 w-full rounded-xl border border-line text-sm" onClick={() => setQr(true)}>
           {txNow({ ru: "Войти по QR-коду", en: "Sign in with a QR code", kk: "QR-кодпен кіру" })}
         </button>}
       </>}

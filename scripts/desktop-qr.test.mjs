@@ -28,7 +28,11 @@ try {
   assert.equal((await call("approve", { code, displayCode }, {})).status, 401);
   assert.equal((await call("approve", { code, displayCode }, { ...mobile, cookie: "test=1", origin })).status, 401);
   const inspect = await call("inspect", { code }, mobile);
-  assert.deepEqual(await inspect.json(), { displayCode, accountName: "Тест QR" });
+  assert.deepEqual(await inspect.json(), { displayCode, accountName: "Тест QR", device: "VVVion" });
+  const chrome = { origin, "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36" };
+  const web = await (await call("start", {}, chrome)).json();
+  assert.equal((await (await call("inspect", { code: web.code }, mobile)).json()).device, "Chrome, Windows");
+  assert.equal((await call("start", {}, { "user-agent": chrome["user-agent"] })).status, 403);
   assert.equal((await call("approve", { code, displayCode: displayCode === "111111" ? "222222" : "111111" }, mobile)).status, 404);
   const approvals = await Promise.all([call("approve", { code, displayCode }, mobile), call("approve", { code, displayCode }, mobile)]);
   assert.deepEqual(approvals.map((r) => r.status).sort(), [200, 404]);

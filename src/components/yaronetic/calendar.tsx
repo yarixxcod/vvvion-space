@@ -125,7 +125,7 @@ function asItem(row: Record<string, unknown>): Item | null {
 /** Survives remounts. The agent link otherwise reopens this card every time events reload. */
 let dismissedEventLink = "";
 
-export function CalendarDesk({ eventId, onBack }: { eventId?: string; onBack?: () => void }) {
+export function CalendarDesk({ eventId }: { eventId?: string }) {
   const tx = useTx();
   const { user, isPending } = useCurrentUserState();
   const [view, setView] = useState<View>("week");
@@ -411,7 +411,6 @@ export function CalendarDesk({ eventId, onBack }: { eventId?: string; onBack?: (
   if (!user) {
     return (
       <div className="mx-auto max-w-md px-5 py-16 text-center">
-        {onBack ? <button type="button" className="press mb-6 inline-flex min-h-11 items-center gap-1 text-sm text-muted" onClick={onBack}><ChevronLeft className="size-4" />{tx({ ru: "Сервисы", en: "Services", kk: "Сервистер" })}</button> : null}
         <h2 className="font-serif text-3xl">{tx({ ru: "Календарь", en: "Calendar", kk: "Күнтізбе" })}</h2>
         <p className="mt-3 text-sm text-muted">{tx({ ru: "Войдите, чтобы встречи были только ваши.", en: "Sign in so the events stay yours.", kk: "Кездесулер тек сіздікі болуы үшін кіріңіз." })}</p>
       </div>
@@ -425,22 +424,21 @@ export function CalendarDesk({ eventId, onBack }: { eventId?: string; onBack?: (
 
   return (
     <div className="flex h-full min-h-0 flex-col outline-none" {...swipe}>
-      <div className="px-3 pt-2">
-        {onBack ? <button type="button" className="press mb-2 inline-flex min-h-11 items-center gap-1 text-sm text-muted" onClick={onBack}><ChevronLeft className="size-4" />{tx({ ru: "Сервисы", en: "Services", kk: "Сервистер" })}</button> : null}
-        <h2 className="truncate font-serif text-[1.65rem] leading-none tracking-tight sm:text-3xl">{title}</h2>
-        <div className="mt-2 flex items-center gap-1.5">
-          <button type="button" className="press h-11 min-w-0 flex-1 rounded-2xl border border-line px-3 text-sm" onClick={() => setCursor(new Date())}>{tx({ ru: "Сегодня", en: "Today", kk: "Бүгін" })}</button>
+      <div className="flex flex-col gap-2 px-3 pt-2 lg:flex-row lg:items-center">
+        <h2 className="truncate font-serif text-[1.65rem] leading-tight tracking-tight sm:text-3xl lg:mr-auto">{title}</h2>
+        <div className="flex items-center gap-1.5 lg:order-last">
+          <button type="button" className="press h-11 min-w-0 flex-1 rounded-2xl border border-line px-4 text-sm lg:flex-none" onClick={() => setCursor(new Date())}>{tx({ ru: "Сегодня", en: "Today", kk: "Бүгін" })}</button>
           <button type="button" className="press grid size-11 shrink-0 place-items-center rounded-2xl border border-line" aria-label={tx({ ru: "Предыдущий", en: "Previous", kk: "Алдыңғы" })} onClick={() => shift(-1)}><ChevronLeft className="size-5" /></button>
           <button type="button" className="press grid size-11 shrink-0 place-items-center rounded-2xl border border-line" aria-label={tx({ ru: "Дальше", en: "Forward", kk: "Алға" })} onClick={() => shift(1)}><ChevronRight className="size-5" /></button>
           <button type="button" className="press grid size-11 shrink-0 place-items-center rounded-2xl border border-line" aria-label={tx({ ru: "Настройки", en: "Settings", kk: "Баптау" })} onClick={() => setSettings(true)}><Settings className="size-5" /></button>
         </div>
-      </div>
-      <div className="mt-2 grid grid-cols-4 gap-1.5 px-3">
+      <div className="grid grid-cols-4 gap-1.5 lg:w-96">
         {(["month", "week", "day", "agenda"] as View[]).map((id) => (
           <button key={id} type="button" className={`press h-11 rounded-full px-1 text-sm ${view === id ? "bg-fg text-bg" : "border border-line"}`} onClick={() => setView(id)}>
             {tx(id === "month" ? { ru: "Месяц", en: "Month", kk: "Ай" } : id === "week" ? { ru: "Неделя", en: "Week", kk: "Апта" } : id === "day" ? { ru: "День", en: "Day", kk: "Күн" } : { ru: "Список", en: "List", kk: "Тізім" })}
           </button>
         ))}
+      </div>
       </div>
       <label className="relative mx-3 mt-2 block">
         <Search className="pointer-events-none absolute top-3 left-3 size-4 text-faint" />

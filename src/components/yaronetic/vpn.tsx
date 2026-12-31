@@ -2,7 +2,7 @@ import { VubleIcon } from "./vuble-coin";
 import { PageLoader } from "./page-loader";
 import "./connect.css";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ChevronLeft, Copy, ShieldCheck, RefreshCw, Smartphone } from "lucide-react";
+import { Copy, ShieldCheck, RefreshCw, Smartphone } from "lucide-react";
 import * as AlertDialog from "@radix-ui/react-alert-dialog";
 import { encode } from "uqr";
 import { toast } from "sonner";
@@ -79,7 +79,7 @@ function UsageDays({ days, label, show, locale }: { days: VpnShowcase["usageDays
 
 const button =
   "press inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-line px-3 text-sm disabled:opacity-40";
-export function VpnService({ onBack }: { onBack: () => void }) {
+export function VpnService() {
   const tx = useTx(),
     lang = useLang();
   const t = (ru: string, en: string, kk: string) => tx({ ru, en, kk });
@@ -234,17 +234,8 @@ export function VpnService({ onBack }: { onBack: () => void }) {
   return (
     <div className="h-full overflow-x-hidden overflow-y-auto px-4 py-4">
       <div className="mx-auto max-w-5xl pb-6">
-        <button
-          type="button"
-          className={`${button} border-transparent px-0 text-muted`}
-          onClick={onBack}
-        >
-          <ChevronLeft className="size-4" />
-          {t("Сервисы", "Services", "Сервистер")}
-        </button>
-        <header className="mt-2">
-          <h2 className="text-3xl font-semibold tracking-tight">Connect</h2>
-          <p className="mt-1 text-sm text-muted">
+        <header>
+          <p className="text-sm text-muted">
             {t(
               "Здесь подписка, устройства и трафик. Само подключение включается в приложении.",
               "Your subscription, devices and traffic. The connection itself is switched on in the app.",

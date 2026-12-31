@@ -16,7 +16,7 @@ import { getPersonaShop, setActivePersona, type PersonaShop } from "@/lib/social
 import { getPremium, type PremiumState } from "@/lib/social/premium";
 import { getMegaOffer, type MegaOffer } from "@/lib/social/mega";
 import { getVpnShowcase, type VpnShowcase } from "@/lib/social/vpn";
-import { fmtRubApprox, fmtVub } from "@/lib/pay/format";
+import { fmtRubApprox } from "@/lib/pay/format";
 import { CatalogArt } from "@/components/yaronetic/catalog-art";
 import { artSrcSet } from "@/lib/art-srcset";
 import { writeLivePersona } from "@/lib/social/persona-live";
@@ -215,9 +215,6 @@ export function Shop() {
     return (
       <div className="flex h-full min-h-0 flex-col">
         <div className="mx-auto w-full max-w-[980px] px-4 pt-3">
-          <button type="button" className="press mb-2 min-h-11 rounded-xl border border-line bg-elev px-3.5 text-sm" onClick={() => setPeople(false)}>
-            {tx({ ru: "← В магазин", en: "← Back to shop", kk: "← Дүкенге қайту" })}
-          </button>
           <h2 className="font-serif text-2xl tracking-tight md:text-3xl">{tx({ ru: "Роли и персонажи", en: "Roles and characters", kk: "Рөлдер мен кейіпкерлер" })}</h2>
           <p className="mt-1 text-xs text-faint md:text-sm">
             {tx({ ru: "Психолог, маркетолог, повар и программист бесплатны. Остальные покупаются. Premium по-прежнему открывает всех.", en: "The psychologist, marketer, chef and programmer are free. Premium includes every character.", kk: "Психолог, маркетолог, аспаз және бағдарламашы тегін. Premium барлық кейіпкерді ашады." })}
@@ -564,5 +561,5 @@ function Goods({ kicker, title, body, price, usage, action }: {
 }
 
 function VublePrice({ amount }: { amount: number }) {
-  return <span className="inline-flex max-w-full items-center gap-1.5"><VubleIcon /><span>{fmtVub(amount)}</span></span>;
+  return <span className="inline-flex max-w-full items-center gap-1.5"><span>{amount.toLocaleString("ru-RU")}</span><VubleIcon /></span>;
 }

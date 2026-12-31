@@ -858,3 +858,4 @@ html.light[data-paper="graphite"], .paper-swatch[data-preview-mode="light"][data
 html[data-paper] { --orb-a: color-mix(in srgb, var(--accent) 20%, transparent); }
 :is(html[data-paper="warm"] .chat-paper, .paper-swatch[data-paper="warm"]),
 :is(html[data-paper="edge"] .chat-paper, .paper-swatch[data-paper="edge"]) { background-color: var(--bg); }
+.vv-topup-plus { flex-shrink: 0; padding: .125rem .5rem; border-radius: 999px; background: color-mix(in oklab, var(--ok) 18%, transparent); color: var(--ok); font-size: .8125rem; font-weight: 600; line-height: 1.25rem; }

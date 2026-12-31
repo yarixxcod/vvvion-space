@@ -54,7 +54,8 @@ html:is(.vv-native-bars, .vv-desktop-bars) body:has(.mm-rail--fixed) { padding-i
 @media (max-width: 47.99rem) { html:not(.vv-native-bars):has(.wd-page) { --player-bottom: calc(4.6rem + max(.75rem, env(safe-area-inset-bottom, 0px))); } }
 .wp-main { padding-block-end: calc(2rem + var(--player-dock, 0px)); }
 .wp-main.st-main { padding-block-end: var(--player-dock, 0px); }
-.wp-main > header > .mm-back + h1 { flex: 1 1 0; min-inline-size: 0; }
+.wp-main > header { gap: .5rem; }
+.wp-main > header > .mm-back + h1 { margin-inline-end: auto; font-size: 1.0625rem; letter-spacing: 0; }
 
 /* Cards of the sections in Services and in Profile. */
 .mm-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10.5rem), 1fr)); gap: .75rem; }

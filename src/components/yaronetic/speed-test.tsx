@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowDown, ArrowUp, Briefcase, ChevronLeft, Copy, Gamepad2, Gauge, Phone, Play, Radio, RotateCw, Square, Trash2, Tv, Video } from "lucide-react";
+import { ArrowDown, ArrowUp, Briefcase, Copy, Gamepad2, Gauge, Phone, Play, Radio, RotateCw, Square, Trash2, Tv, Video } from "lucide-react";
 import { toast } from "sonner";
 import { FriendlyErrorText } from "@/components/yaronetic/section-unavailable";
 import { goodFor, measureSpeed, type SpeedMode, type SpeedPhase, type SpeedResult, type SpeedUse } from "@/lib/speed/measure";
@@ -16,7 +16,7 @@ function savePast(rows: Past[]) { try { localStorage.setItem(KEY, JSON.stringify
 const onDial = (value: number) => Math.min(1, Math.log10(Math.max(0, value) + 1) / 3);
 const ARC = 415;
 
-export function SpeedTest({ onBack }: { onBack: () => void }) {
+export function SpeedTest() {
   const tx = useTx();
   const locale = tx({ ru: "ru-RU", en: "en-GB", kk: "kk-KZ" });
   const show = (n: number | null, digits = 1) => (n === null ? "–" : n.toLocaleString(locale, { maximumFractionDigits: n >= 100 ? 0 : digits }));
@@ -83,10 +83,6 @@ export function SpeedTest({ onBack }: { onBack: () => void }) {
   }
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex items-center gap-2 px-3 pt-3">
-        <button type="button" onClick={onBack} className="press inline-flex h-11 items-center gap-1 rounded-xl px-2 text-sm text-muted"><ChevronLeft className="size-4" />{tx({ ru: "Сервисы", en: "Services", kk: "Сервистер" })}</button>
-        <h3 className="text-xl font-semibold">{tx({ ru: "Скорость интернета", en: "Internet speed", kk: "Интернет жылдамдығы" })}</h3>
-      </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-5">
         <div className="mx-auto grid max-w-4xl gap-4 lg:grid-cols-2">
           <section className="speed-panel rounded-3xl border border-line p-5 text-center">

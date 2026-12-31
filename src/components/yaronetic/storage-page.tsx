@@ -16,7 +16,7 @@ export function StoragePage() {
   return (
     <div className="wp st-page">
       <main className="wp-main st-main">
-        <header><WorkBack /><h1>{tx({ ru: "Хранилище", en: "Storage", kk: "Қойма" })}</h1></header>
+        <header><WorkBack /><h1 className="isle isle--title"><span>{tx({ ru: "Хранилище", en: "Storage", kk: "Қойма" })}</span></h1></header>
         {isPending ? <PageLoader /> : inside ? <div className="st-body"><SectionBoundary><Disk /></SectionBoundary></div> : (
           <div className="wp-empty">
             <strong>{tx({ ru: "Файлы, которые всегда под рукой", en: "Files always at hand", kk: "Әрқашан қол астындағы файлдар" })}</strong>
