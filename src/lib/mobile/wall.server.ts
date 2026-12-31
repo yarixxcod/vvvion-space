@@ -57,7 +57,7 @@ export async function wallRead(userId: string, query: URLSearchParams) {
     if (query.get("later") === "1") {
       const rows = await (await import("@/lib/social/later.server")).laterPosts(userId);
       const posts = await drawn(rows.map((row) => row.post));
-      return { posts: posts.map((post, index) => ({ ...post, dueAt: rows[index]!.dueAt })) };
+      return { posts: posts.map((post, index) => ({ ...post, dueAt: rows[index]!.dueAt, plain: splitChat(rows[index]!.post.body).text.replace(/<[^>]*(?:>|$)/g, " ").replace(/\s+/g, " ").trim().slice(0, 400) })) };
     }
     if (query.has("sources")) return { items: await sources(userId, query.get("sources")!) };
     const page = await queryPosts(userId, parseFeedQuery({
@@ -71,6 +71,11 @@ export async function wallRead(userId: string, query: URLSearchParams) {
 type Source = { id: string; title: string; note: string; mime?: string; bytes?: number; url?: string };
 async function sources(userId: string, tab: string): Promise<Source[]> {
   const sql = await getSql();
+  // The person's own posts: to send one to a chat.
+  if (tab === "mine") {
+    const rows = await sql<{ id: string; body: string; at: string }>`select id, body, created_at::text as at from posts where user_id = ${userId} and parent_id is null and hidden_at is null order by created_at desc, id desc limit 60`;
+    return rows.map((row) => ({ id: row.id, title: splitChat(row.body).text.replace(/<[^>]*(?:>|$)/g, " ").replace(/[#*_`>]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 200) || "Запись", note: row.at }));
+  }
   if (tab === "book") {
     const { listShelfForActor } = await import("@/lib/books/shelf");
     return (await listShelfForActor(userId, "", false)).map((row) => ({ id: row.id, title: row.title, note: row.author }));

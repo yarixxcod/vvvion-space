@@ -49,7 +49,7 @@ test("Circle pages preserve recent files, safely acknowledge writes, and keep pe
     if (id === "@/lib/seal/seal.server") return { openRows: async (rows) => rows, openPiece: async (_id, _index, data) => Buffer.from(data, "base64"), roomScope: (id) => id, sealerFor: async () => ({ on: false, text: (_id, body) => ({ body, refs: null }), piece: (_id, _index, data) => data }) };
     if (id === "@/lib/social/round-note") return load("src/lib/social/round-note.ts", require);
     if (id === "@/lib/stickers") return { stickerCode: () => null };
-    if (id === "@/lib/screen/mark") return { postMark: (id) => "post:" + id, splitChat: (text) => ({ text, books: [], posts: [], mega: [], screen: [] }) };
+    if (id === "@/lib/screen/mark") return { postMark: (id) => "post:" + id, cardWords: () => "", hasCards: () => false, splitChat: (text) => ({ text, books: [], posts: [], mega: [], screen: [], pay: [], people: [], geo: [] }) };
     if (id === "@tanstack/react-start") return {
       createServerOnlyFn: (fn) => fn, createServerFn: () => {
         let validate = (data) => data;

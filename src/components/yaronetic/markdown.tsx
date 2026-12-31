@@ -364,6 +364,8 @@ function walkMath(node: unknown) {
   for (let i = 0; i < children.length; i += 1) {
     const child = children[i];
     if (!child) continue;
+    // Models break lines inside table cells with a tag; everything else of HTML stays text.
+    if (child.type === "html" && /^<br\s*\/?>$/i.test(child.value ?? "")) { children[i] = { type: "break" }; continue; }
     if (child.type === "text" && typeof child.value === "string" && child.value.includes("@@MATH")) {
       const pieces: MdNode[] = [];
       let last = 0;

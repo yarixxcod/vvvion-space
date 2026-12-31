@@ -101,6 +101,7 @@ test("real feed publish guards both decision and provider failures, queues one c
     "@/lib/db": database,
     "@/lib/http/db-blob": {},
     "@/lib/social/access": { assertActive: async () => {} },
+    "@/lib/social/later-core": { dueMoment: () => ({ error: "" }) },
     "@/lib/social/post-rich": { preparePostSource: (text) => ({ text: text.trim() }) },
     "./feed-moderation.server": moderation,
   });

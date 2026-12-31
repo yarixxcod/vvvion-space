@@ -39,7 +39,7 @@ import { directPublicPage, directResearchSave, explicitlyNoPublicSearch, guardPu
 import { directDiskSave, plainSmallTalk, plannerMessages, runSemanticPlanner, safeResearchText, selectPlannedConnections, type SemanticPlan } from "@/lib/ai/semantic-plan";
 import { fitChatContext, rejectsContextLength, resolveChatTokenBudget, verifiedRouteCaps } from "@/lib/ai/chat-context";
 import { peekBenchContext } from "@/lib/ai/bench.server";
-import { CHAT_ARTIFACT_GUIDE, CHAT_CARD_GUIDE, CHAT_MATH_GUIDE } from "@/lib/ai/chat-format-guide";
+import { CHAT_ARTIFACT_GUIDE, CHAT_CARD_GUIDE, CHAT_LAYOUT_GUIDE, CHAT_MATH_GUIDE } from "@/lib/ai/chat-format-guide";
 import { STUDY_PROMPT } from "@/lib/ai/study";
 import { productHelpNote } from "@/lib/ai/product-help";
 import { checkChatRate } from "@/lib/ai/chat-rate.server";
@@ -1654,7 +1654,7 @@ async function handleChatRequest(request: Request, verified?: { mobileActorId: s
         const voiceReplies = Boolean(actorUser && track && kind === "builtin" && !forge && !scenario &&
           !privateInput && enabledTools === "нет" && body.voiceReplies === "auto" &&
           await import("@/lib/ai/voice-reply.server").then(mod => mod.voiceReplyReady()).catch(() => false));
-        const outputProtocol = [CHAT_REACTION_PROMPT, ...(scenario ? [] : [CHAT_MATH_GUIDE, CHAT_CARD_GUIDE, CHAT_ARTIFACT_GUIDE]), voiceReplies ? VOICE_REPLY_PROMPT : "", structuredProtocol].filter(Boolean).join("\n\n");
+        const outputProtocol = [CHAT_REACTION_PROMPT, ...(scenario ? [] : [CHAT_LAYOUT_GUIDE, CHAT_MATH_GUIDE, CHAT_CARD_GUIDE, CHAT_ARTIFACT_GUIDE]), voiceReplies ? VOICE_REPLY_PROMPT : "", structuredProtocol].filter(Boolean).join("\n\n");
         const modelStyle = {
           catalogPrompt,
           userPrompt: catalogPrompt ? "" : userPrompt,
