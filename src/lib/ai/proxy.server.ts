@@ -23,6 +23,7 @@ import { collectResearchReport, needsPublicEvidence, PRICE_INTENT, searchWithFal
 import { resolveResearchFollowup } from "@/lib/ai/research-followup";
 import { formatPublicResearch, makeResearchCache } from "@/lib/ai/research-delivery";
 import { createWebImageAttachment, webImageTool } from "@/lib/ai/web-image";
+import { everydayTools } from "@/lib/ai/everyday-tools.server";
 import { ANSWER_TOKENS, modelProfile } from "@/lib/ai/model-profile";
 import { createTurnEvidence } from "@/lib/ai/turn-evidence";
 import type { SearchSummary } from "@/lib/ai/search-types";
@@ -36,7 +37,7 @@ import { loadAccountMcp } from "@/lib/ai/mcp-settings.server";
 import { defaultRequestedImageModel, requestedImageModel } from "@/lib/ai/chat-intent";
 import { makeImageQuestion, privateImageBrief, quickImageIntent, readImageQuestion } from "@/lib/ai/image-choice.server";
 import { directPublicPage, directResearchSave, explicitlyNoPublicSearch, guardPublicSearchIntent, searchBrief, wantsFreshFacts } from "@/lib/ai/search-intent-guard";
-import { directDiskSave, plainSmallTalk, plannerMessages, runSemanticPlanner, safeResearchText, selectPlannedConnections, type SemanticPlan } from "@/lib/ai/semantic-plan";
+import { directDiskSave, plainSmallTalk, plannerMessages, runSemanticPlanner, safeResearchText, selectPlannedConnections, type SemanticPlan, type TogetherLane } from "@/lib/ai/semantic-plan";
 import { fitChatContext, rejectsContextLength, resolveChatTokenBudget, verifiedRouteCaps } from "@/lib/ai/chat-context";
 import { peekBenchContext } from "@/lib/ai/bench.server";
 import { CHAT_ARTIFACT_GUIDE, CHAT_CARD_GUIDE, CHAT_LAYOUT_GUIDE, CHAT_MATH_GUIDE } from "@/lib/ai/chat-format-guide";
@@ -61,7 +62,7 @@ import { applyChatReasoning, extractPieces, parseReasoningChoice, reasoningCapab
 import { formatSearch, searchWeb } from "@/lib/ai/search.server";
 import { isSearchEngine } from "@/lib/ai/search-engine";
 import { TASK_PLACEHOLDER } from "@/lib/ai/tasks/types";
-import { directAgentTask, moreThanLookup, searchQueries, wantsDocument } from "@/lib/ai/tasks/intent";
+import { directAct, directAgentTask, moreThanLookup, searchQueries, wantsDocument } from "@/lib/ai/tasks/intent";
 import type { ChatFile, ChatPart, Source, Usage } from "@/lib/ai/types";
 
 type MessageIn = { role?: string; content?: unknown };
@@ -1415,7 +1416,7 @@ async function handleChatRequest(request: Request, verified?: { mobileActorId: s
         // A finished file is made only by the agent, so asking for one starts it in the careful mode too: there it asks before saving.
         const fileJob = wantsDocument(userAsk);
         const directJob = Boolean(actorUser && track && !verified && !forge && !scenario && !selection &&
-          body.agentTask !== false && (fileJob || (agent.autonomy === "auto" && directAgentTask(userAsk))));
+          body.agentTask !== false && (fileJob || directAct(userAsk) || (agent.autonomy === "auto" && directAgentTask(userAsk))));
         // The template can be read while the optional semantic planner runs;
         // it is fresh per turn and no tool authorization is changed.
         const engineeringPending = kind === "builtin" && !forge ? readEngineeringOverride().catch(() => {
@@ -1471,8 +1472,11 @@ async function handleChatRequest(request: Request, verified?: { mobileActorId: s
           plannerUnavailable = false;
         }
         // A long job leaves this request: it runs in the background and survives a restart of the site.
-        const wantTask = body.agentTask === true || directJob || (plan.lane === "agent" && agent.autonomy === "auto" && body.agentTask !== false);
-        if (plan.lane === "agent") plan = { lane: "reply", brief: "", target: "" };
+        const wantTask = body.agentTask === true || directJob ||
+          (body.agentTask !== false && (plan.lane === "act" || (plan.lane === "agent" && agent.autonomy === "auto")));
+        // Changes are made only by a job: it shows each one and waits for a yes.
+        const actAsked = plan.lane === "act" || directAct(userAsk);
+        if (plan.lane === "agent" || plan.lane === "act") plan = { lane: "reply", brief: "", target: "" };
         if (wantTask && !verified && !forge && !scenario && typeof lastUser?.content === "string") {
           if (!actorUser || !track) {
             if (body.agentTask === true) return replyImmediately(tx("Войдите в VVVion, чтобы дать агенту задание.", "Sign in to VVVion to give the agent a job.", "Агентке тапсырма беру үшін VVVion аккаунтына кіріңіз."));
@@ -1486,7 +1490,7 @@ async function handleChatRequest(request: Request, verified?: { mobileActorId: s
               options: {
                 autonomy: agent.autonomy, web: (agent.web || body.webSearch === true) && !explicitlyNoPublicSearch(userAsk), image: agent.image, files: agent.files || fileJob,
                 engine: typeof body.searchEngine === "string" ? body.searchEngine : "duck", imageModel: typeof body.imageModel === "string" ? body.imageModel : "",
-                timeZone: stickerZone, memory: memoryOn ? memoryText : "", style: [catalogPrompt || userPrompt, personaText].filter(Boolean).join("\n\n"),
+                timeZone: stickerZone, memory: memoryOn ? memoryText : "", remember: memoryOn, style: [catalogPrompt || userPrompt, personaText].filter(Boolean).join("\n\n"),
               },
             });
             if ("error" in task) return replyImmediately(tx("Уже идут три задания. Дождись одного из них или останови лишнее.", "Three jobs are already open. Wait for one of them or stop one.", "Үш тапсырма ашық тұр. Біреуін күтіңіз немесе тоқтатыңыз."));
@@ -1506,6 +1510,8 @@ async function handleChatRequest(request: Request, verified?: { mobileActorId: s
           }
         }
         const noSearch = explicitlyNoPublicSearch(userAsk);
+        // The services of the site open after signing in; a guest gets the same answer from the web.
+        if (plan.lane === "account" && !actorUser) plan = !privateInput && safeResearchText(userAsk) ? { lane: "web", brief: searchBrief(userAsk), target: "" } : { lane: "reply", brief: "", target: "" };
         if (noSearch && (plan.lane === "web" || plan.lane === "photo")) plan = { lane: "reply", brief: "", target: "" };
         // A missed or failed routing must not leave a question about the outside world without search.
         const freshAsk = plan.lane === "reply" && !firstParty && !forge && !scenario && !privateInput && !noSearch && body.agentTask !== false &&
@@ -1595,7 +1601,8 @@ async function handleChatRequest(request: Request, verified?: { mobileActorId: s
         const providerRouter = createProviderRouter(targets, (url, headers, body, signal, secret) => callChat(url, headers, applyChatReasoning(body, typeof body.model === "string" ? body.model : "", model, { choice: reasoningChoice, userText: userAsk, endpoint: url }), signal, secret), signal, undefined, { reasoning: reasoningOn && targets.some(target => reasoningCapability(target.model || model, model, target.url).kind !== "never"), nativeTools: kind === "custom" && typeof body.nativeTools === "boolean" ? body.nativeTools : undefined });
         const diskMutation = plan.lane === "disk_write" || scenario && scenarioSaves(userAsk);
         const diskNeedsFile = plan.lane === "disk_write" && plan.target !== "folder";
-        const wantDisk = Boolean(actorUser && agent.files && (plan.lane === "disk_read" || diskMutation));
+        const wants = (lane: TogetherLane) => plan.lane === lane || plan.also?.includes(lane) === true;
+        const wantDisk = Boolean(actorUser && agent.files && (wants("disk_read") || diskMutation));
         if (quickDisk && !researchTask && !wantDisk) return replyImmediately(actorUser
           ? tx("Доступ к Диску выключен. Включите его в настройках ИИ-агента.", "Disk access is off. Enable it in AI agent settings.", "Дискіге қолжетім өшірулі. Оны ЖИ агент баптауларынан қосыңыз.")
           : tx("Войдите в VVVion, чтобы сохранить файл на Диск.", "Sign in to VVVion to save a file to Disk.", "Файлды Дискіге сақтау үшін VVVion аккаунтына кіріңіз."));
@@ -1603,9 +1610,10 @@ async function handleChatRequest(request: Request, verified?: { mobileActorId: s
           (plan.lane === "web" || plan.lane === "photo" || Boolean(webAuto || toolbarQuery || researchTask));
         const wantWebImages = Boolean(actorUser && wantWebTools && plan.lane === "photo");
         const imageCandidate = Boolean(actorUser && agent.image && isImage);
-        const wantCalendar = Boolean(actorUser && plan.lane === "calendar");
-        const wantMemory = memoryOn && plan.lane === "memory";
-        // Exactly one private or public lane. Only one preauthorized and read-only
+        const wantCalendar = Boolean(actorUser && wants("calendar"));
+        const wantEveryday = Boolean(actorUser && wants("account"));
+        const wantMemory = memoryOn && wants("memory");
+        // Private things may be read together; a public lane or an outside service always goes alone. Only one preauthorized and read-only
         // remote connection can receive current-task arguments; never history.
         const mcpEndpoints = actorUser && !privateInput && !scenario
           ? selectPlannedConnections(registeredMcp, plan, userAsk) : [];
@@ -1639,9 +1647,10 @@ async function handleChatRequest(request: Request, verified?: { mobileActorId: s
           wantWebTools ? "web_search, fetch_url" : "",
           wantWebImages ? "send_web_image" : "",
           wantImageTool ? "list_image_models, generate_image" : "",
-          wantDisk ? "my_files, read_my_file, save_files, make_documents, create_my_folder, write_my_file" : "",
+          wantDisk ? "my_files, read_my_file, save_files, make_documents, create_my_folder, write_my_file, edit_my_file" : "",
           wantMemory ? "memory_list, memory_save, memory_forget" : "",
           wantCalendar ? "calendar_list, calendar_search, calendar_free" : "",
+          wantEveryday ? "weather, exchange_rates, calculate, search_vvvion" : "",
           mcpEndpoints.length ? "MCP tools defined in the tool schema" : "",
         ].filter(Boolean).join("; ") || "нет";
         const engineeringOverride = await engineeringPending;
@@ -1668,6 +1677,7 @@ async function handleChatRequest(request: Request, verified?: { mobileActorId: s
             productHelpNote(userAsk, contentToText(messages.filter(message => message.role === "user").at(-2)?.content).slice(0, 2_000)),
             plannerUnavailable && !rawQuery ? "В этом запросе не удалось автоматически выбрать инструмент. Поиск и другие инструменты не запускались. Дай полезный ответ в пределах доступных данных; не выдумывай свежие цены, наличие, источник или выполненное действие. Если без проверки ответить нельзя, ясно скажи, что не смог подтвердить сведения именно в этом запросе. Не утверждай, что в чате вообще нет инструментов." : "",
             plan.lane === "study" ? STUDY_PROMPT : "",
+            actAsked ? `Человек просит действие: событие, напоминание, сообщение другу или связку нескольких инструментов. В этом ответе оно не выполнено. ${actorUser ? "Скажи об этом одной фразой и предложи повторить просьбу обычным текстовым сообщением: тогда появится форма, где действие подтверждают." : "Скажи одной фразой, что для этого нужно бесплатно войти в VVVion."}` : "",
             fileJob && !actorUser ? "Пользователь просит готовый файл. Файлы собирает агент, он доступен после бесплатного входа. Скажи об этом одной фразой и сразу дай полное содержание будущего файла текстом." : "",
             plan.lane === "mcp" && !mcpEndpoints.length ? "Внешнее подключение MCP не доступно для этого запроса. Предложи открыть настройки MCP, включить нужное подключение или назвать его. Не заявляй, что вызвал MCP." : "",
             diskNeedsFile && wantDisk ? "Пользователь просит сохранение. Используй содержание текущего запроса и недавних реплик. Для обычной заметки вызови save_my_text с осмысленным именем .md; для нескольких файлов вызови save_files. Подтверди только то, что инструмент действительно сохранил." : "",
@@ -1693,7 +1703,7 @@ async function handleChatRequest(request: Request, verified?: { mobileActorId: s
           disarmRun(actorUser, track);
           return seal(json(413, { message: "Запрос не помещается в контекст модели. Сократите текст или вложения либо выберите другую модель." }));
         };
-        if (mcpEndpoints.length || wantDisk || wantWebTools || wantImageTool || wantMemory || wantCalendar) {
+        if (mcpEndpoints.length || wantDisk || wantWebTools || wantImageTool || wantMemory || wantCalendar || wantEveryday) {
             try {
                 const pendingImages: ChatPart[] = [];
                 const userText = userAsk;
@@ -1819,11 +1829,11 @@ async function handleChatRequest(request: Request, verified?: { mobileActorId: s
                   const readOnly = new Set(["calendar_list", "calendar_search", "calendar_free"]);
                   return {
                     tools: calendarToolSchemas().filter(tool => readOnly.has(tool.function.name)),
-                    invoke: (name: string, args: unknown) => readOnly.has(name) ? invokeCalendarTool(userId, name, args)
-                      : Promise.resolve(JSON.stringify({ error: "Измените событие в Календаре после проверки деталей." })),
+                    invoke: (name: string, args: unknown) => readOnly.has(name) ? invokeCalendarTool(userId, name, args, stickerZone === "UTC" ? undefined : stickerZone)
+                      : Promise.resolve(JSON.stringify({ error: "Здесь календарь только для чтения." })),
                   };
                 })();
-                const packs = [remote, local, web, webImagePack, imageTool, memoryTool, calendarPack].filter(Boolean) as Array<{ tools: Array<{ function: { name: string } }>; invoke: (name: string, args: unknown) => Promise<string> }>;
+                const packs = [remote, local, web, webImagePack, imageTool, memoryTool, calendarPack, wantEveryday && actorUser ? everydayTools(actorUser) : null].filter(Boolean) as Array<{ tools: Array<{ function: { name: string } }>; invoke: (name: string, args: unknown) => Promise<string> }>;
                 const pack = packs.length ? {
                   tools: packs.flatMap(item => item.tools),
                   invoke: (name: string, args: unknown) => {

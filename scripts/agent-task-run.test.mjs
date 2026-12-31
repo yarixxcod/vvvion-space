@@ -15,6 +15,8 @@ import * as engines from "../src/lib/ai/search-engine.ts";
 import * as intent from "../src/lib/ai/chat-intent.ts";
 import * as plan from "../src/lib/ai/semantic-plan.ts";
 import * as calendar from "../src/lib/calendar/tools.ts";
+import * as calendarTime from "../src/lib/calendar/time.ts";
+import * as laterCore from "../src/lib/social/later-core.ts";
 import * as core from "../src/lib/ai/tasks/core.ts";
 import * as loop from "../src/lib/ai/tasks/loop.ts";
 import * as health from "../src/lib/ai/provider-health.ts";
@@ -34,14 +36,14 @@ async function setup() {
     insert into catalog_models(name, display_name) values ('model','Main'),('service:x','Hidden'),('spare','Spare');`);
   await db.exec(readFileSync("migrations/0106_agent_tasks.sql", "utf8"));
   const makeSql = (session) => async (strings, ...values) => (await session.query(strings.reduce((text, part, i) => text + part + (i < values.length ? `$${i + 1}` : ""), ""), values)).rows;
-  const log = { replies: [], delivered: [], pushed: [], tokens: [], events: [], drawn: [], requests: [], calls: [], busy: new Set(), told: [], seen: true };
+  const log = { replies: [], delivered: [], pushed: [], tokens: [], events: [], drawn: [], requests: [], calls: [], busy: new Set(), told: [], seen: true, looked: [], remembered: [], sent: [], later: [], friends: [{ id: "aigerim", name: "Айгерим", handle: "aiga" }, { id: "ivan-1", name: "Иван Петров", handle: null }, { id: "ivan-2", name: "Иван Ким", handle: null }] };
   let hold = null;
   const deps = {
     "@/lib/db": { getSql: async () => makeSql(db), withTransaction: (fn) => db.transaction((tx) => fn(makeSql(tx))) },
     "@/lib/ai/agent-web": { createWebTools: () => ({ invoke: async () => JSON.stringify({ sources: [{ title: "Источник", url: "https://a.kz/x", excerpt: "цена" }] }) }) },
     "@/lib/ai/agent-context": agentContext, "@/lib/ai/chat-context": chatContext, "@/lib/ai/calc": calc, "@/lib/ai/provider-router": router, "@/lib/ai/provider-health": health, "./own-key.server.ts": ownKey,
     "@/lib/ai/provider-usage": usage, "@/lib/ai/reasoning": reasoning, "@/lib/ai/reply-limit": replyLimit, "@/lib/ai/search-engine": engines,
-    "@/lib/ai/chat-intent": intent, "@/lib/ai/semantic-plan": plan, "@/lib/calendar/tools": calendar,
+    "@/lib/ai/chat-intent": intent, "@/lib/ai/semantic-plan": plan, "@/lib/calendar/tools": calendar, "@/lib/calendar/time": calendarTime, "@/lib/social/later-core": laterCore,
     "@/lib/ai/cloud": { finishCloudReply: async (...args) => { log.delivered.push(args); } },
     "@/lib/ai/disk-tools.server": { prepareDiskTools: async () => ({ tools: [], changes: () => [], invoke: async () => "{}" }) },
     "@/lib/ai/mcp-settings.server": { loadAccountMcp: async () => [] }, "@/lib/ai/mcp.server": { prepareMcp: async () => null },
@@ -64,7 +66,21 @@ async function setup() {
       recordAttempt: async () => "attempt", storeTokens: async (_id, n) => { log.tokens.push(n); },
       splitAnswer: (body) => ({ text: body.choices[0].message.content ?? "", reason: "" }), toolCallsOf: (body) => toolCallsFromMessage(body.choices[0].message),
     },
-    "@/lib/calendar/http.server": { invokeCalendarTool: async (...args) => { log.events.push(args); return JSON.stringify({ ok: true }); } },
+    "@/lib/calendar/http.server": { invokeCalendarTool: async (...args) => { log.events.push(args); return JSON.stringify(args[1] === "calendar_search" ? { ok: true, events: [{ id: "event-1", title: "Стоматолог", starts_at: "2027-01-05T04:00:00.000Z" }, { id: "event-2", title: "Йога", starts_at: "2027-01-06T04:00:00.000Z", repeats: "FREQ=WEEKLY" }] } : { ok: true }); } },
+    "@/lib/ai/everyday-tools.server": { OPEN_PLACES: ["ai", "feed"], everydayTools: (_user, places) => ({
+      tools: [["calculate", {}], ["search_vvvion", { where: { type: "string", enum: places } }]].map(([name, properties]) => ({ type: "function", function: { name, description: name, parameters: { type: "object", properties } } })),
+      invoke: async (name, args) => { log.looked.push([name, args]); return JSON.stringify(name === "calculate" ? { value: 4 } : { found: [] }); },
+    }) },
+    "@/lib/ai/search.server": { searchWeb: async () => ({ sources: [], summary: { status: "empty" } }) },
+    "@/lib/ai/web-image": { webImageTool: { type: "function", function: { name: "send_web_image", parameters: {} } }, createWebImageAttachment: () => async () => "{}" },
+    "@/lib/social/disk": { storeDiskImage: async () => null },
+    "@/lib/ai/memory-store.server": { applyAgentMemory: async (_user, name, args) => { log.remembered.push([name, args.text]); return { ok: true, text: JSON.stringify({ ok: true, saved: true }) }; } },
+    "@/lib/social/messenger": {
+      friendsList: async () => log.friends,
+      dmWith: async (_user, friend) => ({ id: `room-${friend}` }),
+      deliverRoomMessage: async (...args) => { log.sent.push(args); return { id: "m" }; },
+    },
+    "@/lib/social/later.server": { laterPut: async (...args) => { log.later.push(args); return { id: "l" }; } },
     "@/lib/social/access": { loadAccess: async () => ({ banned: false, role: "member" }), assertModelEntitlement: async () => {} },
     "@/lib/social/limits": { enforceDailyLimit: async () => ({ blocked: false }), readEffectiveChatQuota: async () => ({ premium: true, requests: { limit: null, used: 0 }, tokens: { limit: null, used: 0 } }) },
     "@/lib/social/push.server": { pushAgentTask: async (...args) => { log.pushed.push(args[4]); }, seenRecently: async () => log.seen },
@@ -253,5 +269,69 @@ test("a person's own API runs the job, its key is never stored in the open and i
     assert.equal(after.options.own, undefined);
     assert.throws(() => ownKey.openOwnApi(ownKey.sealOwnApi({ url: "u", secret: "s", headers: [] }, "owner", "a"), "other", "a"));
     assert.equal(await server.readTask("other", id), null);
+  } finally { await db.close(); }
+});
+
+test("the calendar is changed only after the person has seen the very event, in the time of the person", async () => {
+  const { db, server, log, create, until } = await setup();
+  try {
+    log.replies.push([["calendar_delete", { id: "event-1" }]], [["calendar_search", { query: "врач" }]], [["calendar_delete", { id: "event-2" }]], [["calendar_update", { id: "event-1", starts_at: "2027-01-05T11:00" }]]);
+    const { id } = await create("Перенеси стоматолога на 11");
+    const waiting = await until(id, "waiting", "failed");
+    // An unseen event and a repeated one without its days never reach the form.
+    assert.deepEqual(log.events.map((item) => item[1]), ["calendar_search"]);
+    assert.equal(waiting.question.tool, "calendar_update");
+    assert.match(waiting.question.lines[0], /Изменить: Стоматолог, .*09:00/);
+    assert.match(waiting.question.lines.join(" "), /Время: .*11:00/);
+    log.replies.push("Перенёс.");
+    assert.equal(await server.answerTask("owner", id, { questionId: waiting.question.id, choice: "yes" }), true);
+    await until(id, "done", "failed");
+    const [user, name, args, zone] = log.events.at(-1);
+    assert.deepEqual([user, name, args.id, args.confirm, zone], ["owner", "calendar_update", "event-1", true, "Asia/Almaty"]);
+  } finally { await db.close(); }
+});
+
+test("a message goes to the friend on the form and only after a yes", async () => {
+  const { db, server, log, create, until } = await setup();
+  try {
+    const at = new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10);
+    log.replies.push([["message_friend", { friend: "Иван", text: "Привет" }]], [["message_friend", { friend: "Айгерим", text: "Доброе утро!", at: `${at}T09:00` }]]);
+    const { id } = await create("Напиши Айгерим послезавтра в 9 доброе утро");
+    const first = await until(id, "waiting", "failed");
+    assert.deepEqual(first.question.lines.slice(0, 1), ["Кому: Айгерим (@aiga)"]);
+    assert.match(first.question.lines[1], /Отправить: .*09:00/);
+    assert.equal(first.question.lines[2], "Доброе утро!");
+    assert.equal(log.later.length + log.sent.length, 0);
+    log.friends.push({ id: "other-aigerim", name: "Айгерим", handle: null });
+    log.replies.push([["message_friend", { friend: "@aiga", text: "И ещё" }]]);
+    await server.answerTask("owner", id, { questionId: first.question.id, choice: "yes" });
+    const second = await until(id, "waiting", "failed");
+    assert.deepEqual(log.later, [["owner", { roomId: "room-aigerim", body: "Доброе утро!", dueAt: `${at}T04:00:00.000Z` }]]);
+    assert.equal(second.question.lines[1], "Отправить сразу");
+    log.replies.push("Готово.");
+    await server.answerTask("owner", id, { questionId: second.question.id, choice: "no" });
+    await until(id, "done", "failed");
+    assert.equal(log.sent.length, 0);
+  } finally { await db.close(); }
+});
+
+test("conversations are opened to the model once for a job, memory is asked about each time", async () => {
+  const { db, server, log, create, until } = await setup();
+  try {
+    log.replies.push([["search_vvvion", { query: "билеты", where: "chats" }]]);
+    const { id } = await create("Что мне писали про билеты? Запомни дату", { options: { autonomy: "auto", web: true, image: false, files: false, engine: "duck", imageModel: "", timeZone: "UTC", memory: "", remember: true, style: "" } });
+    const look = await until(id, "waiting", "failed");
+    assert.equal(look.question.tool, "search_vvvion");
+    assert.equal(log.looked.length, 0);
+    log.replies.push([["search_vvvion", { query: "билет", where: "chats" }]], [["memory_save", { text: "Вылет 5 января" }]]);
+    await server.answerTask("owner", id, { questionId: look.question.id, choice: "yes" });
+    const memory = await until(id, "waiting", "failed");
+    assert.equal(log.looked.length, 2);
+    assert.deepEqual(memory.question.lines, ["Запомнить: Вылет 5 января"]);
+    assert.equal(log.remembered.length, 0);
+    log.replies.push("Готово.");
+    await server.answerTask("owner", id, { questionId: memory.question.id, choice: "yes" });
+    await until(id, "done", "failed");
+    assert.deepEqual(log.remembered, [["memory_save", "Вылет 5 января"]]);
   } finally { await db.close(); }
 });

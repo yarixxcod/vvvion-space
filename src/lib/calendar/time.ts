@@ -57,6 +57,16 @@ export function utcFromWall(year: number, month: number, day: number, hour: numb
   return new Date(guess);
 }
 
+/** A moment written without a zone is the wall clock of `tz`. Anything with a zone, or not a moment at all, stays as it is. */
+export function zoned(value: unknown, tz: string): unknown {
+  if (typeof value !== "string") return value;
+  const found = /^\s*(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{1,2}):(\d{2})(?::\d{2}(?:\.\d+)?)?)?\s*$/.exec(value);
+  if (!found) return value;
+  const [year, month, day, hour, minute] = found.slice(1).map((part) => Number(part ?? 0));
+  if (month! < 1 || month! > 12 || day! < 1 || day! > 31 || hour! > 23 || minute! > 59) return value;
+  return utcFromWall(year!, month!, day!, hour!, minute!, tz).toISOString();
+}
+
 export function allDaySpan(startDay: { year: number; month: number; day: number }, days: number, tz: string) {
   const end = shiftCivil(startDay.year, startDay.month, startDay.day, Math.max(1, days));
   return {

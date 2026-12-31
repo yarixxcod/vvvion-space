@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { BrainCircuit, CalendarDays, CalendarPlus, Calculator, Check, ChevronDown, Clock, FileSearch, FileText, FolderPlus, Globe, HelpCircle, Image as ImageIcon, PenLine, Plug, Presentation, Search, ShieldCheck, Shuffle, UserRound, Users, X } from "lucide-react";
+import { BrainCircuit, CloudSun, Coins, Send, CalendarDays, CalendarPlus, Calculator, Check, ChevronDown, Clock, FileSearch, FileText, FolderPlus, Globe, HelpCircle, Image as ImageIcon, PenLine, Plug, Presentation, Search, ShieldCheck, Shuffle, UserRound, Users, X } from "lucide-react";
 import { Spinner } from "@/components/yaronetic/spinner";
 import { useTx } from "@/lib/lang";
 import type { TaskStep } from "@/lib/ai/tasks/types";
@@ -20,11 +20,20 @@ export function stepTitle(tool: string, tx: Tx): string {
     case "my_files": case "my_folders": return tx({ ru: "Поиск на Диске", en: "Looking on Disk", kk: "Дискіден іздеу" });
     case "read_my_file": return tx({ ru: "Чтение файла", en: "Reading a file", kk: "Файлды оқу" });
     case "save_files": return tx({ ru: "Сохранение проекта", en: "Saving the project", kk: "Жобаны сақтау" });
-    case "save_my_text": case "write_my_file": return tx({ ru: "Сохранение файла", en: "Saving a file", kk: "Файлды сақтау" });
+    case "save_my_text": case "write_my_file": case "edit_my_file": return tx({ ru: "Сохранение файла", en: "Saving a file", kk: "Файлды сақтау" });
     case "make_documents": return tx({ ru: "Сборка документов", en: "Building documents", kk: "Құжаттарды құрастыру" });
     case "create_my_folder": return tx({ ru: "Новая папка", en: "New folder", kk: "Жаңа қалта" });
     case "calendar_create": return tx({ ru: "Событие в календаре", en: "Calendar event", kk: "Күнтізбедегі оқиға" });
     case "calendar_list": case "calendar_search": case "calendar_free": return tx({ ru: "Просмотр календаря", en: "Checking the calendar", kk: "Күнтізбені қарау" });
+    case "calendar_update": return tx({ ru: "Изменение события", en: "Changing an event", kk: "Оқиғаны өзгерту" });
+    case "calendar_delete": return tx({ ru: "Удаление события", en: "Deleting an event", kk: "Оқиғаны жою" });
+    case "message_friend": return tx({ ru: "Сообщение другу", en: "Message to a friend", kk: "Досқа хабарлама" });
+    case "weather": return tx({ ru: "Погода", en: "Weather", kk: "Ауа райы" });
+    case "exchange_rates": return tx({ ru: "Курс валют", en: "Exchange rate", kk: "Валюта бағамы" });
+    case "search_vvvion": return tx({ ru: "Поиск в VVVion", en: "Search in VVVion", kk: "VVVion ішінен іздеу" });
+    case "memory_save": return tx({ ru: "Запоминает", en: "Remembering", kk: "Есте сақтау" });
+    case "memory_forget": return tx({ ru: "Забывает", en: "Forgetting", kk: "Ұмыту" });
+    case "send_web_image": return tx({ ru: "Картинка из интернета", en: "Picture from the web", kk: "Интернеттегі сурет" });
     case "switch_model": return tx({ ru: "Модель занята, продолжает другая", en: "The model is busy, another one goes on", kk: "Модель бос емес, басқасы жалғастырады" });
     case "wait_provider": return tx({ ru: "Ждёт очереди у провайдера", en: "Waiting for the provider", kk: "Провайдердің кезегін күтуде" });
     case "ask_user": return tx({ ru: "Вопрос тебе", en: "A question for you", kk: "Саған сұрақ" });
@@ -35,7 +44,10 @@ export function stepTitle(tool: string, tx: Tx): string {
 }
 
 function icon(tool: string) {
-  if (tool === "web_search") return Search;
+  if (tool === "web_search" || tool === "search_vvvion") return Search;
+  if (tool === "weather") return CloudSun;
+  if (tool === "exchange_rates") return Coins;
+  if (tool === "message_friend") return Send;
   if (tool === "fetch_url") return Globe;
   if (tool === "run_helpers") return Users;
   if (tool === "helper") return UserRound;

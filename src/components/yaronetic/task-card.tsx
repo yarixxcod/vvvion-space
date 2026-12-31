@@ -64,9 +64,9 @@ function QuestionForm({ question, busy, onAnswer }: { question: TaskQuestion; bu
   if (question.kind === "approve") return (
     <div className="tk-form">
       <div className="tk-form-head">
-        <span className="tk-form-icon" aria-hidden="true">{question.tool === "calendar_create" ? <CalendarPlus /> : <ShieldQuestion />}</span>
+        <span className="tk-form-icon" aria-hidden="true">{question.tool.startsWith("calendar_") ? <CalendarPlus /> : <ShieldQuestion />}</span>
         <div className="min-w-0">
-          <p className="tk-form-title">{question.tool === "calendar_create" ? tx({ ru: "Добавить событие в календарь?", en: "Add this event to the calendar?", kk: "Оқиғаны күнтізбеге қосайын ба?" })
+          <p className="tk-form-title">{/^(?:calendar_|memory_|message_friend|search_vvvion)/.test(question.tool) ? tx({ ru: "Разрешить это действие?", en: "Allow this action?", kk: "Бұл әрекетке рұқсат бересіз бе?" })
             : question.tool === "mcp" ? tx({ ru: "Отправить это в подключённый сервис?", en: "Send this to the connected service?", kk: "Мұны қосылған қызметке жіберейін бе?" })
             : question.tool === "generate_image" ? tx({ ru: "Нарисовать картинку?", en: "Draw a picture?", kk: "Сурет салайын ба?" })
             : tx({ ru: "Записать на Диск?", en: "Save to Disk?", kk: "Дискіге жазайын ба?" })}</p>

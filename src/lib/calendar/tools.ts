@@ -1,5 +1,5 @@
-import { calendarEventUrl, cleanText, needsConfirm, validReminder, validTitle } from "./policy.ts";
-import { validTz, DEFAULT_TZ } from "./time.ts";
+import { calendarEventUrl, cleanText, needsConfirm, REMINDER_MINUTES, validReminder, validTitle } from "./policy.ts";
+import { allDaySpan, validTz, wallOf, zoned, DEFAULT_TZ } from "./time.ts";
 
 export type ToolEvent = {
   id: string;
@@ -33,6 +33,8 @@ function tool(name: string, description: string, properties: Record<string, unkn
   };
 }
 
+const REMINDERS = { type: "array", items: { type: "integer", enum: [...REMINDER_MINUTES] }, description: "За сколько минут напомнить. 0 — в момент начала." };
+
 export function calendarToolSchemas() {
   const span = { from: { type: "string" }, to: { type: "string" } };
   return [
@@ -46,7 +48,7 @@ export function calendarToolSchemas() {
       tz: { type: "string" },
       calendar_id: { type: "string" },
       rrule: { type: "string" },
-      reminders: { type: "array", items: { type: "integer" } },
+      reminders: REMINDERS,
       location: { type: "string" },
       notes: { type: "string" },
     }, ["title", "starts_at"]),
@@ -58,6 +60,9 @@ export function calendarToolSchemas() {
       title: { type: "string" },
       starts_at: { type: "string" },
       ends_at: { type: "string" },
+      location: { type: "string" },
+      notes: { type: "string" },
+      reminders: REMINDERS,
     }, ["id"]),
     tool("calendar_delete", "Удалить событие. Всегда сначала без confirm, покажи preview и повтори с confirm:true только после явного согласия.", {
       id: { type: "string" },
@@ -74,12 +79,16 @@ export function calendarToolNames() {
 }
 
 function brief(event: ToolEvent) {
-  return { id: event.id, title: event.title, starts_at: event.startsAt, ends_at: event.endsAt, tz: event.tz, url: calendarEventUrl(event.id) };
+  return { id: event.id, title: event.title, starts_at: event.startsAt, ends_at: event.endsAt, tz: event.tz, url: calendarEventUrl(event.id),
+    ...(event.location ? { location: event.location } : {}), ...(event.rrule ? { repeats: event.rrule } : {}) };
 }
 
-export async function runCalendarTool(userId: string, name: string, raw: unknown, api: ToolApi): Promise<string> {
+export async function runCalendarTool(userId: string, name: string, raw: unknown, api: ToolApi, zone?: string): Promise<string> {
   const input = raw && typeof raw === "object" ? { ...(raw as Record<string, unknown>) } : {};
   delete input.user_id;
+  // The server lives in UTC: "at nine" without a zone means nine where the person is.
+  const wall = typeof input.tz === "string" && validTz(input.tz) ? input.tz : zone && validTz(zone) ? zone : DEFAULT_TZ;
+  for (const key of ["starts_at", "ends_at", "from", "to", "occurrence_at"]) if (key in input) input[key] = zoned(input[key], wall);
   try {
     if (name === "calendar_list") {
       const from = String(input.from || "");
@@ -97,7 +106,11 @@ export async function runCalendarTool(userId: string, name: string, raw: unknown
     if (name === "calendar_create") {
       if (!validTitle(input.title)) return JSON.stringify({ error: "Нужно название" });
       if (typeof input.tz === "string" && !validTz(input.tz)) return JSON.stringify({ error: "Неизвестный часовой пояс" });
-      if (!input.tz) input.tz = DEFAULT_TZ;
+      if (!input.tz) input.tz = wall;
+      if (input.all_day === true && !input.ends_at) {
+        const start = new Date(String(input.starts_at));
+        if (!Number.isNaN(start.getTime())) input.ends_at = allDaySpan(wallOf(start, wall), 1, wall).endsAt.toISOString();
+      }
       const reminders = Array.isArray(input.reminders) ? input.reminders : [];
       if (reminders.some((item) => !validReminder(Number(item)))) return JSON.stringify({ error: "Такое напоминание не поддерживается" });
       const made = await api.create(userId, input);

@@ -434,3 +434,21 @@ test("documents are read as words and made as real files", async () => {
   await tools.invoke("make_documents", { documents: [{ name: "План" }] });
   assert.equal(tools.changes().length, 1);
 });
+test("a pointwise change lands in one place, keeps the original and goes on from the new version", async () => {
+  reset();
+  const id = "abcdefghijklmnop";
+  deps.rows = [{ name: "note.md", mime: "text/markdown", bytes: 30, data: Buffer.from("цена 10\nсрок 5\nцена 20\n").toString("base64"), folder_id: null }];
+  const tools = await pack("Исправь файл", { plannedWrite: true });
+  const edit = async (more) => JSON.parse(await tools.invoke("edit_my_file", { id, storage: "disk", ...more }));
+  assert.match((await edit({ version: "x", edits: [{ find: "срок 5", replace: "срок 7" }] })).error, /прочитайте/);
+  const { version } = JSON.parse(await tools.invoke("read_my_file", { id, storage: "disk", max_chars: 5 }));
+  assert.match((await edit({ version, edits: [{ find: "цена", replace: "стоимость" }] })).error, /несколько раз/);
+  assert.match((await edit({ version, edits: [{ find: "нет такого", replace: "" }] })).error, /нет/);
+  assert.equal(deps.saved, undefined);
+  const saved = await edit({ version, edits: [{ find: "срок 5", replace: "срок 7" }, { find: "цена 20\n", replace: "" }] });
+  assert.equal(new TextDecoder().decode(deps.saved[3]), "цена 10\nсрок 7\n");
+  assert.deepEqual([saved.saved, saved.previousId, saved.originalPreserved], [true, id, true]);
+  const next = JSON.parse(await tools.invoke("edit_my_file", { id: "new-file", storage: "disk", version: saved.version, edits: [{ find: "цена 10", replace: "цена 11" }] }));
+  assert.equal(next.saved, true);
+  assert.equal(new TextDecoder().decode(deps.saved[3]), "цена 11\nсрок 7\n");
+});

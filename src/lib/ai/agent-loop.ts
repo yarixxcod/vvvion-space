@@ -936,7 +936,7 @@ export async function runAgentLoop(options: {
       return text;
     };
     const writes = (name: string) =>
-      /^(save_my_text|save_files|create_my_folder|write_my_file|make_documents|generate_image|calendar_(create|update|delete))$/.test(name) ||
+      /^(save_my_text|save_files|create_my_folder|write_my_file|edit_my_file|make_documents|generate_image|calendar_(create|update|delete))$/.test(name) ||
       options.deduplicateTool?.(name) === true;
     const texts: string[] = [];
     for (let index = 0; index < batch.length;) {
@@ -1075,7 +1075,13 @@ function stepInfo(
     const query = text(args?.query || args?.name, 60);
     return { label: query ? `Читаю «${query}»` : "Читаю файлы" };
   }
+  if (name === "edit_my_file") return { label: "Правлю файл" };
   if (name === "my_folders") return { label: "Смотрю папки" };
+  if (name === "weather") return { label: "Смотрю погоду", detail: text(args?.city, 60) || undefined };
+  if (name === "exchange_rates") return { label: "Смотрю курс", detail: [text(args?.from, 5), text(args?.to, 5)].filter(Boolean).join(" → ") || undefined };
+  if (name === "calculate") return { label: "Считаю", detail: text(args?.expression) || undefined };
+  if (name === "search_vvvion") return { label: "Ищу в VVVion", detail: text(args?.query, 60) || undefined };
+  if (name === "calendar_list" || name === "calendar_search" || name === "calendar_free") return { label: "Смотрю календарь", detail: text(args?.query, 60) || undefined };
   if (name === "memory_list") return { label: "Смотрю память" };
   if (name === "memory_save") return { label: "Запоминаю", detail: text(args?.text) || undefined };
   if (name === "memory_forget") return { label: "Забываю", detail: text(args?.text) || undefined };

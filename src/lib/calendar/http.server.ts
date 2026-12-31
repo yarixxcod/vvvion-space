@@ -293,6 +293,6 @@ export function calendarApi(): ToolApi {
   };
 }
 
-export function invokeCalendarTool(userId: string, name: string, input: unknown) {
-  return runCalendarTool(userId, name, input, calendarApi());
+export function invokeCalendarTool(userId: string, name: string, input: unknown, zone?: string) {
+  return runCalendarTool(userId, name, input, calendarApi(), zone);
 }

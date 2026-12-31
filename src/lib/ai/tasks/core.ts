@@ -23,6 +23,12 @@ export type TaskState = {
   plain: boolean;
   failures: number;
   seen: Record<string, number>;
+  /** Events the job has seen: the form names what will be changed, and an unseen event is not touched. */
+  events?: Record<string, string>;
+  /** Who exactly was on the form: a namesake added a minute later does not get the message. */
+  people?: Record<string, string>;
+  /** The person has let this job look into the conversations. */
+  chats?: true;
 };
 
 export const LIMITS = { rounds: 40, images: 4, searches: 24, reads: 30, helpers: 6, perCall: 3, helperRounds: 7, steps: 240, plan: 12, known: 400 } as const;

@@ -117,7 +117,7 @@ function questionOf(task: TaskView): { text: string; keyboard: Key } | null {
     keyboard: [...question.options.map((item, index) => [{ text: item.label, data: data(index) }]), [{ text: "Не рисовать", data: data("n") }]],
   };
   if (question.kind === "approve") {
-    const ask = question.tool === "calendar_create" ? "Добавить событие в календарь?" : question.tool === "mcp" ? "Отправить это в подключённый сервис?" : question.tool === "generate_image" ? "Нарисовать картинку?" : "Записать на Диск?";
+    const ask = /^(?:calendar_|memory_|message_friend|search_vvvion)/.test(question.tool) ? "Разрешить это действие?" : question.tool === "mcp" ? "Отправить это в подключённый сервис?" : question.tool === "generate_image" ? "Нарисовать картинку?" : "Записать на Диск?";
     return { text: `${head}${ask}\n${question.lines.map((line) => escapeHtml(line.replace(/(\d{4})-(\d{2})-(\d{2})T(\d{2}:\d{2})(?::\d{2}(?:\.\d+)?)?/g, "$3.$2.$1 $4"))).join("\n")}`, keyboard: [[{ text: "Разрешить", data: data("y") }, { text: "Не надо", data: data("n") }]] };
   }
   return { text: `${head}${escapeHtml(question.title)}\n\n<i>${question.options.length ? "Выберите вариант или ответьте" : "Ответьте"} на это сообщение своими словами.</i>`, keyboard: question.options.map((option, index) => [{ text: option, data: data(index) }]) };

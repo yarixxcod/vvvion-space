@@ -5,7 +5,7 @@ import { tg, say, sendText, removeMessage, pullTelegram, MENU, type Key } from "
 import { safeBotError } from "@/lib/social/telegram-core";
 import { splitMarkdown, telegramHtml } from "@/lib/social/telegram-format";
 import { stepLine } from "@/lib/social/telegram-task-text";
-import { directAgentTask } from "@/lib/ai/tasks/intent";
+import { directAct, directAgentTask } from "@/lib/ai/tasks/intent";
 const SITE = "https://vvvion.space";
 const BACK = [{ text: "‹ Меню", data: "go:menu" }];
 const AI: Key = [
@@ -362,7 +362,7 @@ export async function aiMessage(
     await say(token, chatId, "Сообщение слишком длинное. До 12 000 символов за один вопрос.", AI);
     return true;
   }
-  if (!image && directAgentTask(text)) {
+  if (!image && (directAct(text) || directAgentTask(text))) {
     await startJob(token, chatId, userId, text);
     return true;
   }

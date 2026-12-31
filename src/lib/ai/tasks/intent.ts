@@ -45,6 +45,16 @@ export function wantsDocument(text: string): boolean {
   return HAS_FILE.test(rest) && (MAKE.test(rest) || ALSO.test(rest) || AS_FILE.test(rest));
 }
 
+const MOMENT = String.raw`(?:завтра|послезавтра|сегодня|утром|дн[её]м|вечером|ночью|через\s+\S+|в\s+(?:\d{1,2}(?:[:.]\d{2})?|понедельник|вторник|среду|четверг|пятницу|субботу|воскресенье|полдень|час|обед)|\d{1,2}\s+(?:январ|феврал|март|апрел|ма[яй]|июн|июл|август|сентябр|октябр|ноябр|декабр)\p{L}*|\d{1,2}[.:]\d{2}|tomorrow|tonight|today|at\s+\d|in\s+\d+\s+(?:min|hour|day)\p{L}*|on\s+(?:mon|tues|wednes|thurs|fri|satur|sun)day|ертең|бүгін)`;
+const POLITE = String.raw`^(?:(?:привет|пожалуйста|а|и|слушай|давай|можешь|please|can\s+you|could\s+you|өтінемін)[\s,]+)*`;
+const REMIND = re(POLITE + String.raw`(?:напомни(?:те|ть)?|поставь(?:те)?\s+(?:мне\s+)?напоминани\p{L}*|remind\s+me|set\s+(?:a\s+|me\s+a\s+)?reminder|еске\s+сал\p{L}*)${edge}[\s\S]{0,300}?(?<![\p{L}\p{N}])${MOMENT}${edge}`);
+const TO_CALENDAR = re(POLITE + String.raw`(?:добавь|запиши|поставь|внеси|занеси|создай|удали|убери|перенеси|add|put|delete|remove)(?:те)?\s[^\n]{0,160}?(?:(?:в|из)\s+(?:мо[йё]\s+|моего\s+)?календар\p{L}*|(?:to|in|from)\s+(?:my\s+|the\s+)?calendar|күнтізбе\p{L}*)${edge}`);
+/** A plain order about the calendar. It needs no router model: a form asks the person before anything changes. */
+export function directAct(text: string): boolean {
+  const ask = text.trim();
+  return ask.length >= 8 && ask.length <= 2_000 && !QUOTED.test(ask) && !ABOUT.test(ask) && !DECLINED.test(ask) && (REMIND.test(ask) || TO_CALENDAR.test(ask));
+}
+
 /** A request that plainly needs several different kinds of work, or names the agent itself. Doubtful ones go to the planner. */
 export function directAgentTask(text: string): boolean {
   const ask = text.trim();
