@@ -4,10 +4,11 @@ set -Eeuo pipefail
 [[ $EUID == 0 && $(hostname -s) == vvvion-amd-micro && $(uname -m) == x86_64 && $# == 0 ]] ||
   { echo 'Запусти на VPS сайта от root, без аргументов.'; exit 1; }
 umask 077
-expected_release=10d96724c229b436e8e63ba12fc313da0549df70
-remote=ghcr.io/yarixxcod/vvvion-web@sha256:c757b451590de1737ee131dcc57970e687c5cb1748b340ccde7569824d61fd45
+expected_release=758b42e3942831a0d18610e5b07ddfcaa6f047fb
+remote=ghcr.io/yarixxcod/vvvion-web@sha256:f73432df3700e338b30ba5b2e8910cd92f29d1dca3cb31fa001b5cefb0969760
 # Releases this one was built on top of. Anything else is newer or unknown and is never overwritten.
 known=(
+  10d96724c229b436e8e63ba12fc313da0549df70
   99404079df45e1ffe36c4f543c6624c0733a44ee
   4734780634944ce2efd025a06981c44236948aa7
   f5ea5852b63b779b589ff8e285ee258730782c4e
@@ -388,6 +389,7 @@ probe_id=$(docker run -d --name "$probe" --network none \\
     test -s migrations/0136_music_sync.sql
     test -s migrations/0137_career.sql
     test -s migrations/0138_higher_ai_limits.sql
+    test -s migrations/0139_browser_qr.sql
     python3 -I /opt/vvvion/yt-dlp --version >/dev/null
     d=/app/node_modules/@electric-sql/pglite/dist
     out=/app/.output/server/_libs
@@ -691,4 +693,35 @@ if (( pay_on )); then
 else
   echo 'Пополнение вублей выключено: нет ключа Crypto Pay. Запусти эту же команду ещё раз, когда он будет.'
 fi
+# --- push begin
+# Notifications of Google for the app: the key is tried with a message that Google only checks and sends to nobody. The key itself is never printed.
+push_says() {
+  docker exec -i "${1:-vvvion-oracle-web-1}" node - <<'PUSH_CHECK'
+const { createSign } = require("node:crypto"), { readFileSync } = require("node:fs");
+const FOR = "space-vvvion-app"; // the project the Android app belongs to
+const say = (text) => { console.log(text); process.exit(0); };
+const parse = (raw) => { try { const key = JSON.parse(raw.trim().startsWith("{") ? raw : Buffer.from(raw, "base64").toString("utf8")); return key && key.client_email && key.private_key ? key : null; } catch { return null; } };
+(async () => {
+  const raw = (process.env.FIREBASE_SERVICE_ACCOUNT_JSON || "").trim();
+  let key = raw ? parse(raw) : null;
+  for (const path of [".data/firebase-admin.json", "firebase-admin.json", ".output/firebase-admin.json", ".output/server/firebase-admin.json"]) if (!key) try { key = parse(readFileSync(path, "utf8")); } catch { /* not here */ }
+  if (!key) say(raw ? "Ключ Google в .env не читается: он вставлен не целиком. Уведомления идут по своей линии приложения." : "Ключа Google в .env сайт не видит. Уведомления идут по своей линии приложения.");
+  const project = (process.env.FIREBASE_PROJECT_ID || "").trim() || key.project_id;
+  if (project !== FOR || (key.project_id && key.project_id !== FOR)) say("Ключ Google от другого проекта (" + project + "), а приложение живёт в " + FOR + ". Уведомления идут по своей линии приложения.");
+  const part = (value) => Buffer.from(JSON.stringify(value)).toString("base64url"), now = Math.floor(Date.now() / 1000);
+  const head = part({ alg: "RS256", typ: "JWT" }) + "." + part({ iss: key.client_email, scope: "https://www.googleapis.com/auth/firebase.messaging", aud: "https://oauth2.googleapis.com/token", iat: now, exp: now + 3600 });
+  let sign; try { sign = createSign("RSA-SHA256").update(head).sign(key.private_key, "base64url"); } catch { say("Ключ Google в .env повреждён. Скачай новый в Firebase, Service accounts."); }
+  const wait = () => AbortSignal.timeout(20000);
+  const got = await fetch("https://oauth2.googleapis.com/token", { method: "POST", signal: wait(), body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion: head + "." + sign }) });
+  const token = (await got.json().catch(() => ({}))).access_token;
+  if (!token) say("Google не принял ключ (код " + got.status + "). Скачай новый в Firebase, Service accounts.");
+  const sent = await fetch("https://fcm.googleapis.com/v1/projects/" + project + "/messages:send", { method: "POST", signal: wait(), headers: { authorization: "Bearer " + token, "content-type": "application/json" }, body: JSON.stringify({ validate_only: true, message: { topic: "vvvion-check", data: { a: "b" } } }) });
+  if (sent.ok) say("VVVION_FIREBASE_OK");
+  const why = (await sent.json().catch(() => ({}))).error || {};
+  say("Google принял ключ, но отправку не разрешил: " + sent.status + " " + String(why.status || "") + ". Включи в проекте Firebase Cloud Messaging API (V1).");
+})().catch(() => say("Сервер не достучался до Google, уведомления идут по своей линии приложения."));
+PUSH_CHECK
+}
+# --- push end
+push_says || echo 'Проверка ключа Google не запустилась. На сайт это не влияет.'
 if (( caddy_ok && timers && mobile_ok )); then echo 'ГОТОВО'; fi
