@@ -182,8 +182,13 @@ def config(path):
     env = c["services"]["web"].get("environment") or {}
     pay = {n: env.pop(n, None) for n in names}
     return c, pay
-def good(pay): return bool(pay["CRYPTOPAY_TOKEN"] and pay["CRYPTOPAY_WEBHOOK_SECRET"] and pay["CRYPTOPAY_ENABLED"] == "true" and pay["PAY_TOPUP"] == "true")
-def lacks(pay): return ", ".join(n for n in names if not (pay[n] == "true" if n in ("CRYPTOPAY_ENABLED", "PAY_TOPUP") else pay[n])) or "-"
+want = {}
+for raw in open(os.path.join(home, ".env"), encoding="utf-8", errors="replace"):
+    m = re.match(r"\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$", raw)
+    if m and m[1] in names: want[m[1]] = m[2].strip("\"'")
+# The service gets exactly what .env says: a value of its own, even a sound one, is not the one the address and the key are made of.
+def lacks(pay): return ", ".join(n for n in names if (pay[n] or "").strip() != want.get(n, "") or n != "CRYPTOPAY_NETWORK" and not want.get(n)) or "-"
+def good(pay): return lacks(pay) == "-"
 before, pay = config(p)
 if before is None: sys.exit("Не разобрал compose-oracle.yml, файл не менял.")
 if good(pay): sys.exit(0)
@@ -233,9 +238,10 @@ for i, text in enumerate(rows):
 sys.exit(1)
 PAY_UNPIN
 }
-# The running site already works with the key.
+pay_row() { sed -nE "s/^[[:space:]]*(export[[:space:]]+)?$1[[:space:]]*=[[:space:]]*([^[:space:]]*)[[:space:]]*\$/\2/p" "$env_file" | tail -n 1; }
+# The running site already works with the key and the address of .env.
 pay_live() {
-  (cd "$(dirname "$env_file")" && docker compose --env-file /dev/null -p vvvion-oracle -f compose-oracle.yml exec -T web node -e 'const e=process.env; process.exit(e.CRYPTOPAY_TOKEN && e.CRYPTOPAY_WEBHOOK_SECRET && e.CRYPTOPAY_ENABLED==="true" && e.PAY_TOPUP==="true" ? 0 : 1)') </dev/null >/dev/null 2>&1
+  (cd "$(dirname "$env_file")" && docker compose --env-file /dev/null -p vvvion-oracle -f compose-oracle.yml exec -T web node -e 'const e=process.env, [key,hook]=require("node:fs").readFileSync(0,"utf8").split("\n"); process.exit(key && hook && e.CRYPTOPAY_TOKEN===key && e.CRYPTOPAY_WEBHOOK_SECRET===hook && e.CRYPTOPAY_ENABLED==="true" && e.PAY_TOPUP==="true" ? 0 : 1)') < <(pay_row CRYPTOPAY_TOKEN; pay_row CRYPTOPAY_WEBHOOK_SECRET) >/dev/null 2>&1
 }
 pay_token=""
 pay_on=0
@@ -580,7 +586,7 @@ elif (( pay_on )); then
   pay_token=""
   if ! pay_live; then
     web_up() {
-      (cd /srv/vvvion && docker compose --env-file /dev/null -p vvvion-oracle -f compose-oracle.yml up -d --no-deps --no-build --pull never web) || return 1
+      (cd /srv/vvvion && docker compose --env-file /dev/null -p vvvion-oracle -f compose-oracle.yml up -d --no-deps --no-build --pull never --force-recreate web) || return 1
       local n
       for n in {1..40}; do
         if [[ $(live_ref 2>/dev/null) == "$sha" ]]; then return 0; fi
@@ -668,9 +674,17 @@ fi
 if (( pay_on )); then
   topup=$(curl --noproxy '*' -fsS --max-time 30 --resolve vvvion.space:443:127.0.0.1 https://vvvion.space/api/vubli/packages | python3 -c 'import json,sys; print(json.load(sys.stdin).get("payment",""))' 2>/dev/null) || topup=""
   if [[ "$topup" == ready ]]; then echo 'VVVION_TOPUP_READY'; else echo "Пополнение включено, но сайт отвечает «${topup:-нет ответа}». Пришли эту строку."; fi
-  hook=$(sed -nE 's/^[[:space:]]*CRYPTOPAY_WEBHOOK_SECRET=([A-Za-z0-9_-]+)[[:space:]]*$/\1/p' "$env_file" | tail -n 1)
-  echo 'Чтобы вубли приходили сразу после оплаты, вставь этот адрес в @CryptoBot: Crypto Pay, My Apps, твоё приложение, Webhooks, Enable. Никому его не показывай:'
-  echo "https://vvvion.space/api/webhooks/cryptopay/$hook"
+  hook=$(pay_row CRYPTOPAY_WEBHOOK_SECRET)
+  # A request without a signature: a site that knows the address says 401, one that does not says 404.
+  knock() { printf 'url = "https://vvvion.space/api/webhooks/cryptopay/%s"\n' "$hook" | curl --noproxy '*' -sS --max-time 20 "$@" -X POST -d '{}' -o /dev/null -w '%{http_code}' -K - || echo 000; }
+  near=$(knock --resolve vvvion.space:443:127.0.0.1); far=$(knock)
+  if [[ "$near $far" == '401 401' ]]; then echo 'VVVION_WEBHOOK_READY'
+  else
+    inner=$(printf '%s' "$hook" | (cd /srv/vvvion && docker compose --env-file /dev/null -p vvvion-oracle -f compose-oracle.yml exec -T web node -e 'const s=require("node:fs").readFileSync(0,"utf8"); fetch("http://127.0.0.1:"+(process.env.PORT||8080)+"/api/webhooks/cryptopay/"+s,{method:"POST",body:"{}"}).then(r=>console.log(r.status+(process.env.CRYPTOPAY_WEBHOOK_SECRET===s?", код совпал":", код другой"))).catch(()=>console.log("нет ответа"))') 2>/dev/null) || inner='нет ответа'
+    echo "Адрес для CryptoBot ответил: сервер $near, снаружи $far, внутри $inner. Пришли эту строку."
+  fi
+  echo 'Чтобы вубли приходили сразу после оплаты, вставь этот адрес в @CryptoBot: Crypto Pay, My Apps, твоё приложение, Webhooks, Enable. Никому его не показывай. Строки ниже склей в одну:'
+  echo "https://vvvion.space/api/webhooks/cryptopay/$hook" | fold -w 30
 else
   echo 'Пополнение вублей выключено: нет ключа Crypto Pay. Запусти эту же команду ещё раз, когда он будет.'
 fi

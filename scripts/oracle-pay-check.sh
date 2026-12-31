@@ -39,13 +39,13 @@ unset -f docker
 if command docker compose version >/dev/null 2>&1; then
   printf 'KEEP=one\nCRYPTOPAY_TOKEN=%s\nCRYPTOPAY_NETWORK=mainnet\nCRYPTOPAY_WEBHOOK_SECRET=%s\nCRYPTOPAY_ENABLED=true\nPAY_TOPUP=true\n' "$good" "$(printf 'c%.0s' {1..48})" > "$env_file"
   yml="$t/compose-oracle.yml"
-  for own in '      CRYPTOPAY_ENABLED: "false"\n      PAY_TOPUP: ${PAY_TOPUP:-false}\n      CRYPTOPAY_TOKEN: ${CRYPTOPAY_TOKEN:-}\n      PORT: "8080"\n' '      - CRYPTOPAY_ENABLED=false\n      - PORT=8080\n      - PAY_TOPUP\n' '      PAY_TOPUP: "false" # off\n'; do
+  for own in '      CRYPTOPAY_ENABLED: "false"\n      PAY_TOPUP: ${PAY_TOPUP:-false}\n      CRYPTOPAY_TOKEN: ${CRYPTOPAY_TOKEN:-}\n      PORT: "8080"\n' '      - CRYPTOPAY_ENABLED=false\n      - PORT=8080\n      - PAY_TOPUP\n' '      PAY_TOPUP: "false" # off\n' '      CRYPTOPAY_WEBHOOK_SECRET: another-secret-of-a-good-length\n      CRYPTOPAY_TOKEN: "1:x"\n      CRYPTOPAY_ENABLED: "true"\n      PAY_TOPUP: "true"\n'; do
     printf 'services:\n  db:\n    image: d\n    environment:\n      A: b\n  web:\n    image: x\n    env_file: .env\n    environment:\n'"$own"'\n  side:\n    image: y\n' > "$yml"
-    if pay_seen; then exit 1; fi
-    pay_unpin >/dev/null; pay_seen; grep -q 'image: y' "$yml"; if grep -q PAY_TOPUP "$yml"; then exit 1; fi
+    cp "$yml" "$t/again"; pay_unpin >/dev/null; if cmp -s "$yml" "$t/again"; then exit 1; fi; pay_seen; grep -q 'image: y' "$yml"; if grep -q PAY_TOPUP "$yml"; then exit 1; fi
     cp "$yml" "$t/again"; pay_unpin; cmp "$yml" "$t/again"
   done
   printf 'services:\n  web:\n    image: x\n    env_file: [.env, .env.old]\n' > "$yml"; echo PAY_TOPUP=false > "$t/.env.old"; cp "$yml" "$t/again"
   if pay_unpin > "$t/said"; then exit 1; fi; cat "$t/said"; cmp "$yml" "$t/again"; if grep -q "$good" "$t/said"; then exit 1; fi
 fi
+[[ $(pay_row CRYPTOPAY_TOKEN) == "$good" ]]
 echo "pay part: ok"
