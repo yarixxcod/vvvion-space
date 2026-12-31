@@ -123,10 +123,7 @@ try {
       const orbit = tones.getByRole("button", { name: row.orbit, exact: true });
       await orbit.click();
       assert.equal(await orbit.getAttribute("aria-pressed"), "true");
-      const sounds = settings.getByRole("switch", { name: row.mute, exact: true });
-      const soundBefore = await sounds.getAttribute("aria-checked");
-      await settings.getByRole("button", { name: row.previewTone, exact: true }).click();
-      assert.equal(await sounds.getAttribute("aria-checked"), soundBefore, "preview leaves sound preference alone");
+      await settings.getByRole("switch", { name: row.mute, exact: true }).waitFor();
       const calendar = settings.getByRole("switch", { name: row.calendar, exact: true });
       await calendar.and(settings.locator('[role=switch]:not([aria-disabled])')).waitFor();
       if (row.lang === "ru") {

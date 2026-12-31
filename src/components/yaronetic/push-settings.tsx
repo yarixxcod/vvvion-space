@@ -133,11 +133,11 @@ export function NotificationSoundCard() {
         onToggle={() => { haptic("light"); setSoundsEnabled(!on); }}
       />
     </Group>
-    {on ? <div className="vv-notify-tones" role="group" aria-label={tx({ ru: "Мелодия", en: "Tone", kk: "Әуен" })}>
+    <div className="vv-notify-tones" role="group" aria-label={tx({ ru: "Мелодия", en: "Tone", kk: "Әуен" })}>
       {SOUND_PACKS.map((id) => <button key={id} type="button" aria-pressed={pack === id} className="vv-notify-tone"
         onClick={() => { haptic("selection"); setSoundPack(id); previewNotificationTone(id); }}
       ><Play size={12} aria-hidden="true" />{tx(toneLabels[id])}</button>)}
-    </div> : null}
+    </div>
   </section>;
 }
 
