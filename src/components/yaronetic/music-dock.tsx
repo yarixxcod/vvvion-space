@@ -110,7 +110,7 @@ export function MusicDock() {
   const round = "press grid size-11 shrink-0 place-items-center rounded-full";
   return (
     <>
-      <div ref={mini} role="region" aria-label={tx({ ru: "Мини-плеер", en: "Mini player", kk: "Шағын ойнатқыш" })} data-player-mini className="player-mini-position vv-mini fixed inset-x-2 z-[60] mx-auto flex h-16 max-w-2xl items-center gap-1 rounded-2xl border border-line bg-elev px-2 shadow-[var(--shadow)] sm:inset-x-3">
+      <div ref={mini} role="region" aria-label={tx({ ru: "Мини-плеер", en: "Mini player", kk: "Шағын ойнатқыш" })} data-player-mini className="player-mini-position vv-mini fixed inset-x-3 z-[60] mx-auto flex h-16 max-w-2xl items-center gap-1 rounded-2xl border border-line bg-elev px-2 shadow-[var(--shadow)] sm:inset-x-3">
         <button type="button" className="press shrink-0" onClick={() => setMode("full")} aria-label={tx({ ru: "Открыть плеер", en: "Open the player", kk: "Ойнатқышты ашу" })}>
           {track.cover ? <img src={track.cover} alt="" className="size-11 rounded-xl object-cover" /> : <span className="grid size-11 place-items-center rounded-xl bg-subtle"><Music2 className="size-4" aria-hidden /></span>}
         </button>

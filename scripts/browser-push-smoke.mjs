@@ -117,14 +117,14 @@ try {
   };
   const chrome = await open();
   const browserCard = chrome.page.locator("section").filter({ has:chrome.page.getByRole("heading",{name:"Browser notifications",exact:true}) }).last();
-  await browserCard.getByRole("button",{name:"Turn on",exact:true}).waitFor({timeout:18000});
+  await browserCard.getByRole("switch",{name:"Browser notifications",exact:true,checked:false}).waitFor({timeout:18000});
   assert.equal(await chrome.page.evaluate(() => window.permissionCalls),0,"no permission request on page/settings load");
   assert.equal(await chrome.page.getByText("Android permission",{exact:true}).count(),0);
-  await browserCard.getByRole("button",{name:"Turn on",exact:true}).click();
-  await browserCard.getByRole("button",{name:"Turn off",exact:true}).waitFor();
+  await browserCard.getByRole("switch",{name:"Browser notifications",exact:true,checked:false}).click();
+  await browserCard.getByRole("switch",{name:"Browser notifications",exact:true,checked:true}).waitFor();
   assert.equal(await chrome.page.evaluate(() => window.permissionCalls),1);
-  await browserCard.getByRole("button",{name:"Turn off",exact:true}).click();
-  await browserCard.getByRole("button",{name:"Turn on",exact:true}).waitFor();
+  await browserCard.getByRole("switch",{name:"Browser notifications",exact:true,checked:true}).click();
+  await browserCard.getByRole("switch",{name:"Browser notifications",exact:true,checked:false}).waitFor();
 
   const android = await open(true);
   await android.page.getByText("Android permission",{exact:true}).waitFor();

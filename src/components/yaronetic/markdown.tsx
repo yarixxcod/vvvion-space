@@ -342,7 +342,7 @@ function markdownComponents(live: boolean | undefined, slots: MathSlot[], source
     table({ children }) {
       return (
         <div className="scroll-x my-3 rounded-xl border border-line">
-          <table className="w-max min-w-full border-collapse text-left text-sm">{children}</table>
+          <table className="!my-0 w-max min-w-full border-collapse text-left text-sm">{children}</table>
         </div>
       );
     },

@@ -52,6 +52,12 @@ html:is(.vv-native-bars, .vv-desktop-bars) body:has(.mm-rail--fixed) { padding-i
 @media (min-width: 48rem) { .wd-page:not(.st-dock) { padding: 0; } }
 /* The small player stands above the menu of the work pages, and the page leaves room for it. */
 @media (max-width: 47.99rem) { html:not(.vv-native-bars):has(.wd-page) { --player-bottom: calc(4.6rem + max(.75rem, env(safe-area-inset-bottom, 0px))); } }
+/* In a talk with the AI the small player stands between the field and the menu, so the menu keeps its place at the edge. */
+@media (max-width: 47.99rem) { html:not(.vv-native-bars):not(.vv-kb-open):has(.composer-dock .mm-bar:not([data-off])):has([data-player-mini]) {
+  --player-bottom: calc(4.55rem + max(.75rem, env(safe-area-inset-bottom, 0px)));
+  .composer-dock { padding-bottom: max(.75rem, env(safe-area-inset-bottom, 0px)); }
+  .composer-dock .mm-bar { margin-block-start: 5.1rem; }
+} }
 .wp-main { padding-block-end: calc(2rem + var(--player-dock, 0px)); }
 .wp-main.st-main { padding-block-end: var(--player-dock, 0px); }
 .wp-main > header { gap: .5rem; }
