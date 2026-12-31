@@ -62,6 +62,15 @@ export function formatRrule(rule: Rule): string {
   return parts.join(";");
 }
 
+const FREQ_WORDS: Record<Freq, [string, string]> = { DAILY: ["каждый день", "дн."], WEEKLY: ["каждую неделю", "нед."], MONTHLY: ["каждый месяц", "мес."], YEARLY: ["каждый год", "г."] };
+/** The same rule in the words of a person, for a form that asks before writing. */
+export function ruleWords(raw: string): string {
+  const rule = parseRrule(raw);
+  if (!rule || "error" in rule) return raw;
+  const days = ["вс", "пн", "вт", "ср", "чт", "пт", "сб"], [one, many] = FREQ_WORDS[rule.freq];
+  return [rule.interval > 1 ? `раз в ${rule.interval} ${many}` : one, rule.byday.length ? rule.byday.map((day) => days[day]).join(", ") : "", rule.count ? `всего раз: ${rule.count}` : "", rule.until ? `до ${rule.until.toISOString().slice(0, 10).split("-").reverse().join(".")}` : ""].filter(Boolean).join(", ");
+}
+
 export type Span = { startsAt: Date; endsAt: Date };
 
 function sameMinute(a: Date, b: Date) {

@@ -209,6 +209,14 @@ test("a saved question reaches the model once with its own chat, and pictures ne
     assert.equal((await chat.mobileChat(req("bad-turn-00001", { body: { ...sample, ...bad } }))).status, 400);
   }
 });
+test("a saved turn of an app that shows steps may start a job, a voice turn and an old app may not", async () => {
+  const chat = chatFixture();
+  const jobs = async (key, more) => { await (await chat.mobileChat(req(key, { body: { ...sample, ...more } }))).text(); const { body } = chat.actual(); return [body.nativeJobs, body.agentTask]; };
+  assert.deepEqual(await jobs("jobs-turn-00001", { save: true, trace: true, messageId: "answer-0001" }), [true, undefined]);
+  assert.deepEqual(await jobs("jobs-turn-00002", { save: true, trace: true, voice: true, messageId: "answer-0002" }), [undefined, false]);
+  assert.deepEqual(await jobs("jobs-turn-00003", { save: true, messageId: "answer-0003" }), [undefined, undefined]);
+  assert.deepEqual(await jobs("jobs-turn-00004", { trace: true }), [undefined, undefined]);
+});
 test("the settings of the native chat reach the model, and only an account gets pictures and jobs", async () => {
   const chat = chatFixture();
   await (await chat.mobileChat(req("modes-turn-0001", { body: { ...sample, format: "job", reasoning: "high", persona: "lawyer", ask: true, webSearch: true } }))).text();

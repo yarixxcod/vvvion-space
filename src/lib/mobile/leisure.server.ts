@@ -36,6 +36,11 @@ export function leisureFor(userId: string, query: URLSearchParams) {
         return { ...(await readArena(sql, userId)), stall: await readPurse(sql, userId, "stall", STALL.cap) };
       }
       case "career-top": return { leaders: await (await import("@/lib/career/career.server")).careerLeaders(await (await import("@/lib/db")).getSql(), userId) };
+      case "novella": {
+        // The words, the faces and the prices come from here, so a new chapter needs no new version of the app.
+        const [story, faces, sound, rules] = await Promise.all([import("@/lib/novella/story-1.json"), import("@/lib/novella/faces.json"), import("@/lib/novella/sound.json"), import("@/lib/novella/novella")]);
+        return { story: story.default, faces: faces.default, loops: sound.default.loops, dresses: rules.DRESSES, pays: rules.PAYS };
+      }
       default: return mobileError(400, "Раздел не найден");
     }
   });
@@ -67,6 +72,11 @@ export function leisureAct(userId: string, body: Record<string, unknown>) {
         const [{ withTransaction }, { careerAsk, playCareer }] = await Promise.all([import("@/lib/db"), import("@/lib/career/career.server")]);
         const ask = body.action === "career" ? careerAsk(body) : null;
         return withTransaction((sql) => playCareer(sql, userId, ask));
+      }
+      case "novella-open": case "novella-keep": case "novella-buy": {
+        const [{ withTransaction }, novella, text] = await Promise.all([import("@/lib/db"), import("@/lib/novella/novella.server"), import("@/lib/novella/story-1.json")]);
+        const story = text.default as unknown as import("@/lib/novella/novella").Story;
+        return withTransaction((sql) => body.action === "novella-open" ? novella.openNovella(sql, userId) : body.action === "novella-buy" ? novella.buyNovella(sql, userId, story, body.id) : novella.keepNovella(sql, userId, story, body));
       }
       default: return mobileError(400, "Действие не найдено");
     }

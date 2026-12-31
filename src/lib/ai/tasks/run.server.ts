@@ -14,6 +14,7 @@ import { searchWeb } from "@/lib/ai/search.server";
 import { createWebImageAttachment, webImageTool } from "@/lib/ai/web-image";
 import { invokeCalendarTool } from "@/lib/calendar/http.server";
 import { calendarToolSchemas } from "@/lib/calendar/tools";
+import { ruleWords } from "@/lib/calendar/rrule";
 import { DEFAULT_TZ, formatWhen, validTz, zoned } from "@/lib/calendar/time";
 import { storeDiskImage } from "@/lib/social/disk";
 import { dueMoment } from "@/lib/social/later-core";
@@ -643,7 +644,7 @@ async function prepare(
       schema: item, kind: write ? "write" : "read", detail: (args) => clip(name === "calendar_update" || name === "calendar_delete" ? title(args) : args.title ?? args.query, 100),
       // The calendar is changed only after the person has seen exactly what will happen.
       ...(write ? { gate: (args: Record<string, unknown>, call: TaskCall) => {
-        if (name === "calendar_create") return approve(call, name, ["Добавить в календарь", clip(args.title, 120), args.all_day === true ? `${span(args)}, весь день` : span(args), clip(args.location, 120), args.rrule ? `Повтор: ${clip(args.rrule, 100)}` : "", remind(args)]);
+        if (name === "calendar_create") return approve(call, name, ["Добавить в календарь", clip(args.title, 120), args.all_day === true ? `${span(args)}, весь день` : span(args), clip(args.location, 120), args.rrule ? `Повтор: ${ruleWords(clip(args.rrule, 100).replace(/^RRULE:/i, ""))}` : "", remind(args)]);
         if (!title(args) || vague(args)) return null;
         if (name === "calendar_delete") return approve(call, name, ["Удалить из календаря", title(args), reach(args)]);
         return approve(call, name, [`Изменить: ${title(args)}`, reach(args), args.title ? `Название: ${clip(args.title, 120)}` : "", span(args) ? `Время: ${span(args)}` : "", args.location ? `Место: ${clip(args.location, 120)}` : "", [args.notes ? `Заметка: ${clip(args.notes, 120)}` : "", remind(args)].filter(Boolean).join(". ")]);

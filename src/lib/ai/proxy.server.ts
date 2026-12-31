@@ -99,6 +99,8 @@ type ChatBody = {
   memoryOn?: unknown;
   agent?: unknown;
   agentTask?: unknown;
+  /** The app of the phone shows jobs and their forms, too. */
+  nativeJobs?: unknown;
 };
 type AgentChoice = { autonomy: "auto" | "ask"; web: boolean; image: boolean; files: boolean; fallback: boolean };
 
@@ -1415,7 +1417,8 @@ async function handleChatRequest(request: Request, verified?: { mobileActorId: s
         // Several kinds of work in one request, or the agent named outright: no need to ask a router model.
         // A finished file is made only by the agent, so asking for one starts it in the careful mode too: there it asks before saving.
         const fileJob = wantsDocument(userAsk);
-        const directJob = Boolean(actorUser && track && !verified && !forge && !scenario && !selection &&
+        const jobsHere = !verified || (Boolean(verified.mobileActorId) && body.nativeJobs === true);
+        const directJob = Boolean(actorUser && track && jobsHere && !forge && !scenario && !selection &&
           body.agentTask !== false && (fileJob || directAct(userAsk) || (agent.autonomy === "auto" && directAgentTask(userAsk))));
         // The template can be read while the optional semantic planner runs;
         // it is fresh per turn and no tool authorization is changed.
@@ -1477,7 +1480,7 @@ async function handleChatRequest(request: Request, verified?: { mobileActorId: s
         // Changes are made only by a job: it shows each one and waits for a yes.
         const actAsked = plan.lane === "act" || directAct(userAsk);
         if (plan.lane === "agent" || plan.lane === "act") plan = { lane: "reply", brief: "", target: "" };
-        if (wantTask && !verified && !forge && !scenario && typeof lastUser?.content === "string") {
+        if (wantTask && jobsHere && !forge && !scenario && typeof lastUser?.content === "string") {
           if (!actorUser || !track) {
             if (body.agentTask === true) return replyImmediately(tx("Войдите в VVVion, чтобы дать агенту задание.", "Sign in to VVVion to give the agent a job.", "Агентке тапсырма беру үшін VVVion аккаунтына кіріңіз."));
           } else {

@@ -47,7 +47,7 @@ export function calendarToolSchemas() {
       all_day: { type: "boolean" },
       tz: { type: "string" },
       calendar_id: { type: "string" },
-      rrule: { type: "string" },
+      rrule: { type: "string", description: "Повтор: FREQ=DAILY, WEEKLY, MONTHLY или YEARLY, при нужде INTERVAL, BYDAY=MO,WE (только для WEEKLY) и одно из двух: COUNT=28 или UNTIL=20270228. Для ежедневного напоминания на месяц создай одно событие с повтором, а не много событий." },
       reminders: REMINDERS,
       location: { type: "string" },
       notes: { type: "string" },
@@ -105,6 +105,7 @@ export async function runCalendarTool(userId: string, name: string, raw: unknown
     }
     if (name === "calendar_create") {
       if (!validTitle(input.title)) return JSON.stringify({ error: "Нужно название" });
+      if (typeof input.rrule === "string") input.rrule = input.rrule.trim().replace(/^RRULE:/i, "");
       if (typeof input.tz === "string" && !validTz(input.tz)) return JSON.stringify({ error: "Неизвестный часовой пояс" });
       if (!input.tz) input.tz = wall;
       if (input.all_day === true && !input.ends_at) {

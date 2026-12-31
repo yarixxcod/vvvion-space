@@ -15,6 +15,7 @@ import * as engines from "../src/lib/ai/search-engine.ts";
 import * as intent from "../src/lib/ai/chat-intent.ts";
 import * as plan from "../src/lib/ai/semantic-plan.ts";
 import * as calendar from "../src/lib/calendar/tools.ts";
+import * as calendarRule from "../src/lib/calendar/rrule.ts";
 import * as calendarTime from "../src/lib/calendar/time.ts";
 import * as laterCore from "../src/lib/social/later-core.ts";
 import * as core from "../src/lib/ai/tasks/core.ts";
@@ -43,7 +44,7 @@ async function setup() {
     "@/lib/ai/agent-web": { createWebTools: () => ({ invoke: async () => JSON.stringify({ sources: [{ title: "Источник", url: "https://a.kz/x", excerpt: "цена" }] }) }) },
     "@/lib/ai/agent-context": agentContext, "@/lib/ai/chat-context": chatContext, "@/lib/ai/calc": calc, "@/lib/ai/provider-router": router, "@/lib/ai/provider-health": health, "./own-key.server.ts": ownKey,
     "@/lib/ai/provider-usage": usage, "@/lib/ai/reasoning": reasoning, "@/lib/ai/reply-limit": replyLimit, "@/lib/ai/search-engine": engines,
-    "@/lib/ai/chat-intent": intent, "@/lib/ai/semantic-plan": plan, "@/lib/calendar/tools": calendar, "@/lib/calendar/time": calendarTime, "@/lib/social/later-core": laterCore,
+    "@/lib/ai/chat-intent": intent, "@/lib/ai/semantic-plan": plan, "@/lib/calendar/tools": calendar, "@/lib/calendar/time": calendarTime, "@/lib/calendar/rrule": calendarRule, "@/lib/social/later-core": laterCore,
     "@/lib/ai/cloud": { finishCloudReply: async (...args) => { log.delivered.push(args); } },
     "@/lib/ai/disk-tools.server": { prepareDiskTools: async () => ({ tools: [], changes: () => [], invoke: async () => "{}" }) },
     "@/lib/ai/mcp-settings.server": { loadAccountMcp: async () => [] }, "@/lib/ai/mcp.server": { prepareMcp: async () => null },

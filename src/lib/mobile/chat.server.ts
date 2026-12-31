@@ -305,7 +305,9 @@ async function produce(run: Run, input: ChatInput, request: Request, scope: Scop
     ...(input.imageModel ? { imageModel: input.imageModel } : {}),
     ...(input.reasoning ? { reasoningChoice: input.reasoning } : {}),
     ...(input.format === "scenario" ? { scenario: true } : {}),
-    ...(input.format === "job" && scope.userId ? { agentTask: true } : {}),
+    // An app that asks for the trace knows the card of a job with its forms.
+    ...(turn?.saved && input.trace && !input.voice ? { nativeJobs: true } : {}),
+    ...(input.voice ? { agentTask: false } : input.format === "job" && scope.userId ? { agentTask: true } : {}),
     ...(input.persona && scope.userId ? { personaId: input.persona } : {}),
     ...(note ? { toolNote: note } : {}),
     ...(own?.prompt ? { systemPrompt: own.prompt } : {}),

@@ -6,6 +6,7 @@ import { ArenaHall } from "@/components/yaronetic/arena-hall";
 import { GAME_TEXT } from "@/components/yaronetic/arena-text";
 import { CareerGame } from "@/components/yaronetic/career-game";
 import { StallGame } from "@/components/yaronetic/merge-game";
+import { NovellaGame } from "@/components/yaronetic/novella-game";
 import { LightsGame, MemoryGame } from "@/components/yaronetic/puzzle-games";
 import { SpaceQuizGame } from "@/components/yaronetic/space-quiz";
 import { careerFace, STAGES } from "@/lib/career/career";
@@ -68,7 +69,7 @@ function GameWindow({ children }: { children: ReactNode }) {
 
 export function Games() {
   const tx = useTx();
-  const [open, setOpen] = useState<CatalogId | "daily" | "career" | null>(null);
+  const [open, setOpen] = useState<CatalogId | "daily" | "career" | "novella" | null>(null);
   const [part, setPart] = useState<"big" | "mini">("big");
   useEffect(() => { try { if (localStorage.getItem(PART_KEY) === "mini") setPart("mini"); } catch { /* private mode */ } }, []);
   const show = (next: "big" | "mini") => { setPart(next); try { localStorage.setItem(PART_KEY, next); } catch { /* private mode */ } };
@@ -94,6 +95,7 @@ export function Games() {
   }, [open]);
 
   if (open === "career") return <GameWindow><CareerGame onBack={back} sound={sound} onSound={toggle} /></GameWindow>;
+  if (open === "novella") return <GameWindow><NovellaGame onBack={back} /></GameWindow>;
   if (open === "stall") return <GameWindow><StallGame onBack={back} /></GameWindow>;
   if (open === "memory") return <GameWindow><MemoryGame onBack={back} /></GameWindow>;
   if (open === "lights") return <GameWindow><LightsGame onBack={back} /></GameWindow>;
@@ -107,7 +109,7 @@ export function Games() {
     return tx({ ru: `Сегодня ${view?.perGame[id] ?? 0} из ${cap} вуб`, en: `${view?.perGame[id] ?? 0} of ${cap} Vubli today`, kk: `Бүгін ${view?.perGame[id] ?? 0} / ${cap} вуб` });
   };
   // Everything the games gave in the last day, not only the rounds: a streak and quests are paid apart.
-  const parts = view ? ([["career", tx({ ru: "карьера", en: "career", kk: "мансап" })], ["streak", tx({ ru: "серия", en: "streak", kk: "серия" })], ["quest", tx({ ru: "задания", en: "quests", kk: "тапсырма" })], ["league", tx({ ru: "лига", en: "league", kk: "лига" })]] as const).filter(([id]) => view.perGame[id]) : [];
+  const parts = view ? ([["career", tx({ ru: "карьера", en: "career", kk: "мансап" })], ["novella", tx({ ru: "Белая ночь", en: "White Night", kk: "Ақ түн" })], ["streak", tx({ ru: "серия", en: "streak", kk: "серия" })], ["quest", tx({ ru: "задания", en: "quests", kk: "тапсырма" })], ["league", tx({ ru: "лига", en: "league", kk: "лига" })]] as const).filter(([id]) => view.perGame[id]) : [];
   const total = view ? Object.values(view.perGame).reduce<number>((sum, value) => sum + (value ?? 0), 0) : 0;
   const got = view && total ? tx({ ru: "За 24 часа получено", en: "Received in 24 hours", kk: "24 сағатта алынды" }) + ` ${total}` + (parts.length ? ` (${parts.map(([id, name]) => `${name} ${view.perGame[id]}`).join(", ")})` : "") : "";
   return (
@@ -116,14 +118,18 @@ export function Games() {
         <div className="flex items-end justify-between gap-3">
           <div>
             <h2 className="font-serif text-3xl tracking-tight">{tx({ ru: "Игры", en: "Games", kk: "Ойындар" })}</h2>
-            <p className="mt-1 text-sm text-muted">{tx({ ru: "Без ставок и платных ходов. Награды — за результат.", en: "No stakes, no paid moves. Prizes are for the result.", kk: "Бәс те, ақылы жүріс те жоқ. Сыйақы нәтиже үшін." })}</p>
+            <p className="mt-1 text-sm text-muted">{tx({ ru: "Без ставок. Награды — за результат.", en: "No stakes. Prizes are for the result.", kk: "Бәс те, ақылы жүріс те жоқ. Сыйақы нәтиже үшін." })}</p>
           </div>
           <button type="button" aria-pressed={sound} aria-label={tx({ ru: "Звуки игр", en: "Game sounds", kk: "Ойын дыбыстары" })} onClick={toggle} className="press grid size-11 shrink-0 place-items-center rounded-2xl border border-line bg-elev">
             {sound ? <Volume2 aria-hidden className="size-5 text-accent" /> : <VolumeX aria-hidden className="size-5 text-muted" />}
           </button>
         </div>
         <div className="mt-4 grid grid-cols-2 rounded-2xl bg-subtle p-1 text-sm sm:max-w-sm">{(["big", "mini"] as const).map((id) => <button key={id} type="button" data-games-part={id} aria-pressed={part === id} onClick={() => show(id)} className={`press min-h-11 rounded-xl ${part === id ? "bg-elev font-semibold shadow-sm" : "text-muted"}`}>{id === "big" ? tx({ ru: "Игры", en: "Games", kk: "Ойындар" }) : tx({ ru: "Мини-игры", en: "Mini games", kk: "Шағын ойындар" })}</button>)}</div>
-        {part === "big" ? <><button type="button" data-game-id="career" className="press cr-door" onClick={() => setOpen("career")}>
+        {part === "big" ? <><button type="button" data-game-id="novella" className="press nv-door" onClick={() => setOpen("novella")}>
+          <img src="/novella/dmitry-shirt.webp" alt="" /><img src="/novella/alisa-velvet-chestnut.webp" alt="" />
+          <div><h3>{tx({ ru: "Белая ночь", en: "White Night", kk: "Ақ түн" })}</h3><p>{tx({ ru: "Новелла для взрослых. Дом на Мойке, украденная картина и выборы, от которых зависит всё. 18+", en: "A visual novel for adults: a stolen painting and choices that decide everything. 18+, in Russian", kk: "Ересектерге арналған новелла: ұрланған сурет және бәрін шешетін таңдаулар. 18+, орыс тілінде" })}</p><em>{tx({ ru: "Открыть", en: "Open", kk: "Ашу" })}</em></div>
+        </button>
+        <button type="button" data-game-id="career" className="press cr-door" onClick={() => setOpen("career")}>
           <img src={careerFace(15)} alt="" /><img src={careerFace(1)} alt="" />
           <div><h3>{tx({ ru: "Карьера во Fusion Catering", en: "A Career at Fusion Catering", kk: "Fusion Catering мансабы" })}</h3>
             <p>{tx({ ru: "Вова приехал в Петербург с одним пиджаком. Доведите его от студента до владельца компании: 15 должностей, магазин, выбор в сюжете и вубли за каждое повышение.", en: "Vova came to Petersburg with one jacket. Take him from a student to the owner of the company: 15 jobs, a shop, choices in the story and Vubli for every promotion.", kk: "Вова Петерборға жалғыз пиджакпен келді. Оны студенттен компания иесіне жеткізіңіз: 15 қызмет, дүкен, оқиғадағы таңдау және әр жоғарылау үшін вубль." })}</p>

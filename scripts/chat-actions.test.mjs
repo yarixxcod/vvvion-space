@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import ts from "typescript";
 import { directAct } from "../src/lib/ai/tasks/intent.ts";
 import { readSemanticPlan } from "../src/lib/ai/semantic-plan.ts";
+import { ruleWords } from "../src/lib/calendar/rrule.ts";
 import { zoned } from "../src/lib/calendar/time.ts";
 import { runCalendarTool } from "../src/lib/calendar/tools.ts";
 import * as calc from "../src/lib/ai/calc.ts";
@@ -11,10 +12,15 @@ import * as fx from "../src/lib/fx/parse.ts";
 import * as weather from "../src/lib/weather/parse.ts";
 
 test("a plain order about the calendar starts a job, a talk about it does not", () => {
-  for (const ask of ["Добавь в календарь встречу завтра в 15:00", "Напомни мне завтра в 9 позвонить маме", "Пожалуйста, напомни через 2 часа выключить духовку", "Удали из календаря стоматолога", "Перенеси йогу в календаре на пятницу".replace("в календаре", "в календарь"), "Remind me tomorrow to call Ann"])
+  for (const ask of ["Добавь в календарь встречу завтра в 15:00", "Напомни мне завтра в 9 позвонить маме", "Пожалуйста, напомни через 2 часа выключить духовку", "Удали из календаря стоматолога", "Перенеси йогу в календаре на пятницу".replace("в календаре", "в календарь"), "Remind me tomorrow to call Ann", "Февраль 2027, ежедневно, 13:00 просто напоминание \"делай документы\"", "Напоминание каждый понедельник: планёрка"])
     assert.equal(directAct(ask), true, ask);
-  for (const ask of ["Напомни, что такое интеграл", "Как добавить событие в календарь?", "Не добавляй в календарь ничего завтра", "Почему ты не можешь добавить событие в календарь?", "Что у меня завтра?", "«Добавь в календарь встречу завтра» — переведи на английский", "Напиши сценарий, где герой говорит: напомни мне завтра"])
+  for (const ask of ["Напомни, что такое интеграл", "Как добавить событие в календарь?", "Не добавляй в календарь ничего завтра", "Почему ты не можешь добавить событие в календарь?", "Что у меня завтра?", "Какие у меня напоминания на завтра?", "Напоминание это событие или отдельная вещь", "«Добавь в календарь встречу завтра» — переведи на английский", "Напиши сценарий, где герой говорит: напомни мне завтра"])
     assert.equal(directAct(ask), false, ask);
+});
+
+test("a repeated reminder is told in plain words", () => {
+  assert.equal(ruleWords("FREQ=DAILY;COUNT=28"), "каждый день, всего раз: 28");
+  assert.equal(ruleWords("FREQ=WEEKLY;BYDAY=MO,TH;UNTIL=20270228"), "каждую неделю, пн, чт, до 28.02.2027");
 });
 
 test("the plan may join private things that are only read", () => {
