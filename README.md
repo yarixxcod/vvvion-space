@@ -288,7 +288,7 @@ docker compose up -d --build
 | `TOPUP_DAILY_MAX_RUB` | Дневной потолок пополнения |
 | `PAY_CURRENCIES` | Валюты счетов, через запятую |
 
-Платежные флаги по умолчанию выключены. Не включайте `CRYPTOPAY_ENABLED` / `PAY_TOPUP` без токена и проверки на testnet.
+Платежные флаги по умолчанию выключены. Не включайте `CRYPTOPAY_ENABLED` / `PAY_TOPUP` без токена и проверки на testnet. На рабочем сервере они включены: `docs/oracle-cryptopay-ru.md`.
 
 ---
 
