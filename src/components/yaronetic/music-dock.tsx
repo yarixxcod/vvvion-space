@@ -110,16 +110,17 @@ export function MusicDock() {
   const round = "press grid size-11 shrink-0 place-items-center rounded-full";
   return (
     <>
-      <div ref={mini} role="region" aria-label={tx({ ru: "Мини-плеер", en: "Mini player", kk: "Шағын ойнатқыш" })} data-player-mini className="player-mini-position vv-mini fixed inset-x-2 z-[60] mx-auto flex h-16 max-w-2xl items-center gap-1 rounded-2xl border border-line bg-elev px-2 pb-1.5 shadow-[var(--shadow)] sm:inset-x-3">
+      <div ref={mini} role="region" aria-label={tx({ ru: "Мини-плеер", en: "Mini player", kk: "Шағын ойнатқыш" })} data-player-mini className="player-mini-position vv-mini fixed inset-x-2 z-[60] mx-auto flex h-16 max-w-2xl items-center gap-1 rounded-2xl border border-line bg-elev px-2 shadow-[var(--shadow)] sm:inset-x-3">
         <button type="button" className="press shrink-0" onClick={() => setMode("full")} aria-label={tx({ ru: "Открыть плеер", en: "Open the player", kk: "Ойнатқышты ашу" })}>
           {track.cover ? <img src={track.cover} alt="" className="size-11 rounded-xl object-cover" /> : <span className="grid size-11 place-items-center rounded-xl bg-subtle"><Music2 className="size-4" aria-hidden /></span>}
         </button>
-        <span className="ml-1 min-w-0 flex-1">
-          <button type="button" className="press block max-w-full truncate text-left text-sm font-medium leading-snug" onClick={() => setMode("full")}>{track.title}</button>
-          <span className="block truncate text-xs leading-snug text-faint">
+        {/* Both lines are one button: on a touch screen a button of its own grows to 44px and pushes the second line out. */}
+        <button type="button" className="press ml-1 flex h-full min-w-0 flex-1 flex-col items-stretch justify-center text-left" onClick={() => setMode("full")}>
+          <span className="block truncate text-sm font-medium leading-5">{track.title}</span>
+          <span className="block truncate text-xs leading-4 text-faint">
             {deck.elsewhere ? tx({ ru: `Сейчас играет: ${deck.elsewhere}`, en: `Playing on ${deck.elsewhere}`, kk: `Қазір ойнап тұр: ${deck.elsewhere}` }) : deck.trouble ? tx({ ru: "Не загрузился", en: "Did not load", kk: "Жүктелмеді" }) : isLive(track.src) ? `${tx({ ru: "Эфир", en: "Live", kk: "Эфир" })} · ${track.artist}` : track.artist ? track.artist : tx({ ru: "Музыка", en: "Music", kk: "Музыка" })}
           </span>
-        </span>
+        </button>
         <button type="button" className={`${round} text-muted max-sm:hidden`} aria-label={tx({ ru: "Назад", en: "Previous", kk: "Алдыңғы" })} onClick={goPrev}><SkipBack className="size-4 fill-current" aria-hidden /></button>
         <button type="button" data-vv-play className={`${round} bg-accent text-accent-fg`} aria-label={deck.playing ? tx({ ru: "Пауза", en: "Pause", kk: "Кідірту" }) : tx({ ru: "Слушать", en: "Play", kk: "Тыңдау" })} onClick={togglePlay}>
           {deck.playing ? deck.waiting ? <Spinner className="size-4" /> : <Pause className="size-4" aria-hidden /> : <Play className="size-4 fill-current" aria-hidden />}

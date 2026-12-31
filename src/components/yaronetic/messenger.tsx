@@ -17,7 +17,7 @@ import { PICK_MAX } from "@/lib/pick-files";
 import { ProgressRing } from "@/components/yaronetic/progress-ring";
 import { sizeLabel, type UploadView } from "@/components/yaronetic/upload-meter";
 import * as Popover from "@radix-ui/react-popover";
-import { ArrowLeft, ArrowRight, AudioLines, Bell, BellOff, Bookmark, BookOpen, Check, ChevronRight, Images, Library, Mic, Newspaper, PanelRight, Paperclip, PenLine, Phone, Pin, Reply, Search, Smile, Sparkles, UserPlus, Users, UsersRound, Video, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, AudioLines, Bell, BellOff, Bookmark, BookOpen, Check, ChevronRight, Clock3, Images, Library, Mic, Newspaper, PanelRight, Paperclip, PenLine, Phone, Pin, Reply, Search, Smile, Sparkles, UserPlus, Users, UsersRound, Video, X } from "lucide-react";
 import { RoomFileCard } from "./room-file-card";
 import { DigestText, RoomDigest } from "./room-digest";
 import { RoomAbout } from "./room-about";
@@ -73,13 +73,17 @@ import { localizeKnownUiError } from "@/lib/public-ui-error";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { rememberJump } from "@/lib/jump";
 import { isMusicFile } from "@/lib/music/tags";
-import { splitChat } from "@/lib/screen/mark";
+import { cardWords, splitChat } from "@/lib/screen/mark";
+import { ContactCard, PayCard, PlaceMap } from "@/components/yaronetic/chat-cards";
+import { LaterBar, LaterList, TimeSheet, useHoldForLater } from "@/components/yaronetic/later-sheet";
+import { changeLater, listLater, putLater } from "@/lib/social/later";
+import type { LaterMessage } from "@/lib/social/later-core";
 import { readBookCard } from "@/lib/books/shelf";
 import { readPostCard } from "@/lib/social/feed";
 import { readMegaCard } from "@/lib/social/mega";
 import { megaFileUrl } from "@/lib/social/mega-upload";
 import { cn } from "@/lib/utils";
-import { CIRCLE_MAX_BYTES, circleFilePath, circleSmallPath, fetchCircleBlob, isCircleUploadCanceled, uploadCircleFile } from "@/lib/social/circle-upload";
+import { CIRCLE_MAX_BYTES, circleFilePath, circleSmallPath, dropLaterFile, fetchCircleBlob, isCircleUploadCanceled, uploadCircleFile, uploadLaterFile, type UploadTick } from "@/lib/social/circle-upload";
 import { mergeCircleRows, sendCircleBatch, shiftedCircleRows, threadedDraftKey, type CircleUploadBatch } from "@/lib/social/circle-outbox";
 import { CircleClearHistory, CircleContacts, CircleGroupActions, CircleMessageActions, type CircleMessageChange } from "./circle-management-ui";
 import { forgetImageBlob, rememberImageBlob } from "@/lib/image-download";
@@ -1108,6 +1112,17 @@ export function Thread({ room, owner, onBack, outbox, canWrite, otherRooms, onRo
     if (fileRef.current) fileRef.current.value = "";
   }
 
+  const [later, setLater] = useState<LaterMessage[]>([]);
+  const [laterOpen, setLaterOpen] = useState(false);
+  const [timing, setTiming] = useState(false);
+  const askTime = () => {
+    if (aiCommand(draft.trim()) !== null || (!draft.trim() && !files.length)) return;
+    if (files.length && sendingRef.current) { toast(txNow({ ru: "Предыдущие файлы ещё отправляются.", en: "The previous files are still being sent.", kk: "Алдыңғы файлдар әлі жіберілуде." })); return; }
+    setTiming(true);
+  };
+  const hold = useHoldForLater(askTime);
+  const laterRows = later.map((row) => ({ id: row.id, dueAt: row.dueAt, problem: row.problem, fixed: Boolean(stickerCode(row.body)), text: stickerCode(row.body) ? quoted(row.body) : row.body, note: row.files.map((file) => file.name).join(", ") }));
+
   async function place(source: "book" | "video" | "disk" | "post" | "mega", id: string) {
     if (busyRef.current || !canWrite) return;
     busyRef.current = true;
@@ -1237,6 +1252,33 @@ export function Thread({ room, owner, onBack, outbox, canWrite, otherRooms, onRo
       busyRef.current = false;
       setBusy(false);
     }
+  }
+
+  const readLater = useCallback(() => listLater({ data: room.id }).then(setLater).catch(() => undefined), [room.id]);
+  // Read again when a message appears: it may be the one that has just gone out by itself.
+  const lastMine = messages?.filter((message) => message.mine && !message.id.startsWith("local-")).at(-1)?.id;
+  useEffect(() => { void readLater(); }, [readLater, lastMine]);
+
+  async function sendLater(dueAt: string) {
+    const body = draft.trim(), picked = files, quote = reply;
+    const uploads: string[] = [];
+    try {
+      for (const [index, file] of picked.entries()) {
+        const ctrl = new AbortController();
+        uploadAbort.current = ctrl;
+        const view = (now: UploadTick) => setSending({ localId: "later", index, resumed: true, view: { name: file.name, file, idle: false, ...now } });
+        view({ ratio: 0, loaded: 0, total: file.size });
+        uploads.push(await uploadLaterFile(room.id, file, view, ctrl.signal));
+      }
+      await putLater({ data: { roomId: room.id, body, uploads, replyToId: quote?.id ?? null, dueAt } });
+      setDraft(""); setFiles([]); setReply(null);
+      toast.success(txNow({ ru: "Отправим в это время", en: "It will be sent at that time", kk: "Осы уақытта жібереміз" }));
+      void readLater();
+    } catch (error) {
+      for (const id of uploads) void dropLaterFile(id);
+      if (!isCircleUploadCanceled(error)) toast.error(threadError(error, txNow({ ru: "Не удалось отложить", en: "Could not schedule", kk: "Кейінге қалдыру мүмкін болмады" })));
+      throw error;
+    } finally { setSending(null); uploadAbort.current = null; }
   }
 
   function call(video: boolean) {
@@ -1405,6 +1447,9 @@ export function Thread({ room, owner, onBack, outbox, canWrite, otherRooms, onRo
                         {clip.mega.map((id) => (
                           <MegaCard key={id} id={id} />
                         ))}
+                        {clip.pay.map((id) => <PayCard key={id} id={id} author={message.userId} mine={message.mine} />)}
+                        {clip.people.map((id) => <ContactCard key={id} id={id} />)}
+                        {clip.geo.map((point) => <PlaceMap key={point} point={point} />)}
                         {others.map((file) => (
                           <Attachment key={file.id} file={file} upload={upload(file)} />
                         ))}
@@ -1444,6 +1489,7 @@ export function Thread({ room, owner, onBack, outbox, canWrite, otherRooms, onRo
           <p className="min-w-0 flex-1 truncate">{tx({ ru: "Ответ", en: "Reply", kk: "Жауап" })} {reply.name}: {quoted(reply.body) || tx({ ru: "Вложение", en: "Attachment", kk: "Тіркеме" })}</p>
           <button type="button" className="grid size-11 place-items-center text-muted" aria-label={tx({ ru: "Не отвечать цитатой", en: "Cancel reply", kk: "Жауаптан бас тарту" })} onClick={() => setReply(null)}><X className="size-4" /></button>
         </div> : null}
+        <LaterBar rows={laterRows} onOpen={() => setLaterOpen(true)} />
         {retryUpload ? (
           <div role="status" className="mb-2 flex flex-wrap items-center gap-2 rounded-2xl border border-line p-2 text-sm">
             <span className="min-w-0 flex-1">{retryUpload.messageId
@@ -1487,6 +1533,7 @@ export function Thread({ room, owner, onBack, outbox, canWrite, otherRooms, onRo
             <Popover.Portal><Popover.Content side="top" align="start" sideOffset={10} collisionPadding={10} className="ms-plus" onEscapeKeyDown={(event) => event.stopPropagation()}>
               <button type="button" className="press" onClick={() => { setPlus(false); fileRef.current?.click(); }}><Images aria-hidden />{tx({ ru: "Фото и файлы", en: "Photos and files", kk: "Фото және файлдар" })}</button>
               <button type="button" className="press" onClick={() => { setPlus(false); setFromCircle(true); }}><Library aria-hidden />{tx({ ru: "Из Диска и Досуга", en: "From Disk and Leisure", kk: "Диск пен Демалыстан" })}</button>
+              {draft.trim() || files.length ? <button type="button" className="press" onClick={() => { setPlus(false); askTime(); }}><Clock3 aria-hidden />{tx({ ru: "Отправить позже", en: "Send later", kk: "Кейін жіберу" })}</button> : null}
               <button type="button" className="press" onClick={() => { setPlus(false); setDraft("/ai "); requestAnimationFrame(() => textboxRef.current?.focus()); }}><Sparkles aria-hidden />{tx({ ru: "Спросить ИИ о переписке", en: "Ask AI about the chat", kk: "ЖИ-ден чат туралы сұрау" })}</button>
             </Popover.Content></Popover.Portal>
           </Popover.Root>
@@ -1521,6 +1568,8 @@ export function Thread({ room, owner, onBack, outbox, canWrite, otherRooms, onRo
               type="submit"
               disabled={busy}
               className="press ms-send"
+              {...hold}
+              title={tx({ ru: "Удерживайте, чтобы отправить позже", en: "Hold to send later", kk: "Кейін жіберу үшін басып тұрыңыз" })}
               aria-label={tx({ ru: "Отправить", en: "Send", kk: "Жіберу" })}
             >
               <ArrowRight aria-hidden />
@@ -1539,6 +1588,10 @@ export function Thread({ room, owner, onBack, outbox, canWrite, otherRooms, onRo
         if (sendingRef.current) { setRetryUpload(batch); toast(txNow({ ru: "Предыдущие файлы ещё отправляются. Кружок сохранён, нажмите «Повторить».", en: "The previous files are still being sent. The video message is kept, press Retry.", kk: "Алдыңғы файлдар әлі жіберілуде. Бейнехабар сақталды, «Қайталау» басыңыз." })); return; }
         void sendAttachments(batch, true);
       }} /> : null}
+      {timing ? <TimeSheet title={tx({ ru: "Отправить позже", en: "Send later", kk: "Кейін жіберу" })} verb={tx({ ru: "Отправить", en: "Send", kk: "Жіберу:" })} onPick={sendLater} onClose={() => setTiming(false)} /> : null}
+      {laterOpen ? <LaterList title={tx({ ru: "Отложенные", en: "Scheduled", kk: "Кейінге қалдырылған" })} now={tx({ ru: "Отправить сейчас", en: "Send now", kk: "Қазір жіберу" })} rows={laterRows} onClose={() => setLaterOpen(false)}
+        onAct={async (id, act, at) => { try { await changeLater({ data: { id, do: act, dueAt: at } }); } finally { await readLater(); if (act === "now") refreshAfterSend(); } }}
+        onText={async (id, body) => { await changeLater({ data: { id, do: "text", body } }); await readLater(); }} /> : null}
       {packOf ? <PackSheet code={packOf} onClose={() => setPackOf(null)} /> : null}
       {digest !== null ? <RoomDigest roomId={room.id} question={digest} canSend={canWrite} onClose={() => setDigest(null)}
         onSend={(text) => void deliver(`${AI_NOTE}\n${text}`.slice(0, 4000), [], false)} /> : null}
@@ -1559,7 +1612,8 @@ export function Thread({ room, owner, onBack, outbox, canWrite, otherRooms, onRo
 function quoted(body: string) {
   const code = stickerCode(body);
   if (code && isSticker(code)) return txNow({ ru: "Стикер", en: "Sticker", kk: "Стикер" });
-  return splitAiNote(splitChat(body).text).text;
+  const parts = splitChat(body);
+  return splitAiNote(parts.text).text || cardWords(parts);
 }
 
 /** One mark: sent. Two marks: read. */

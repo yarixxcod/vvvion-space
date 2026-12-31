@@ -84,7 +84,6 @@ export function ProfileForm({ id, name, onBusy, onName, onSaved }: { id: string;
         </label>
         <label className="pe-row"><span className="pe-name">{tx({ ru: "Юзернейм", en: "Username", kk: "Пайдаланушы аты" })}</span>
           <span className="pe-at">@<input value={draft.handle} disabled={handle === null} maxLength={20} autoCapitalize="none" autoComplete="off" spellCheck={false} onChange={(event) => put({ handle: event.target.value.toLowerCase().replace(/[^a-z0-9_]/g, "") })} /></span>
-          <small>{tx({ ru: "По нему присылают подарки. От 3 знаков, первая — буква", en: "Gifts are sent to it. At least 3 characters, a letter first", kk: "Сыйлық осыған жіберіледі. Кемінде 3 таңба, біріншісі әріп" })}</small>
         </label>
       </div>
       <Caps>{tx({ ru: "О себе", en: "About you", kk: "Өзіңіз туралы" })}</Caps>

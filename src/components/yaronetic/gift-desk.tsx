@@ -91,7 +91,6 @@ export function GiftDesk({ balance, verified, onDone, onNeed }: { balance: numbe
       <section className="rounded-3xl border border-line bg-bg px-4 py-4">
         <div className="flex items-center justify-between gap-3"><p className="text-sm font-medium">{tx({ ru: "Кому", en: "To", kk: "Кімге" })}</p><div className="flex rounded-full border border-line p-1">{[{ value: false, label: tx({ ru: "Другому", en: "Someone else", kk: "Басқаға" }) }, { value: true, label: tx({ ru: "Себе", en: "Myself", kk: "Өзіме" }) }].map((option) => <button key={option.label} type="button" aria-pressed={self === option.value} onClick={() => setSelf(option.value)} className={`press min-h-9 rounded-full px-4 text-xs ${self === option.value ? "bg-accent text-accent-fg" : "text-muted"}`}>{option.label}</button>)}</div></div>
         {self ? <p className="mt-3 text-sm text-muted">{tx({ ru: "Выберите подарок для себя. Он появится в вашей коллекции в профиле.", en: "Choose a gift for yourself. It appears in the collection of your profile.", kk: "Өзіңізге сыйлық таңдаңыз. Ол профиліңіздегі жинаққа түседі." })}</p> : <>
-        <p className="mt-1 text-xs text-faint">{tx({ ru: "Нужен юзернейм человека. Свой задаётся в профиле.", en: "You need the username of the person. Yours is set in the profile.", kk: "Адамның пайдаланушы аты керек. Өзіңіздікі профильде беріледі." })}</p>
         <input
           className="field mt-3"
           value={handle}

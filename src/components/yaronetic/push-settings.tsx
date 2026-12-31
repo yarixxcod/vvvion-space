@@ -1,6 +1,6 @@
 import "./notification-settings.css";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { Bell, CalendarDays, ChevronRight, Clock3, CreditCard, Eye, Headphones, LockKeyhole, MessageCircle, Newspaper, Play, ShieldCheck, Sparkles, Volume2, VolumeX, WalletCards, Zap, type LucideIcon } from "lucide-react";
+import { Bell, BellRing, CalendarDays, ChevronRight, Clock3, CreditCard, Eye, Headphones, LockKeyhole, MessageCircle, Newspaper, Play, ShieldCheck, Sparkles, Volume2, VolumeX, WalletCards, Zap, type LucideIcon } from "lucide-react";
 import { toast } from "sonner";
 import { currentPush, disablePush, enablePush, PushError, pushSettings, pushSupported, type PushProblem } from "@/lib/browser-push";
 import {
@@ -107,7 +107,6 @@ function Group({ children }: { children: ReactNode }) {
 
 export function NotificationSoundCard() {
   const tx = useTx();
-  const title = useId();
   const [on, setOn] = useState(false);
   const [pack, setPack] = useState<SoundPack>("soft");
   useEffect(() => {
@@ -126,7 +125,7 @@ export function NotificationSoundCard() {
   return <section className="vv-account-settings-group vv-notify-card">
     <NotificationTitle icon={Headphones}
       title={tx({ ru: "Звук уведомлений", en: "Notification sound", kk: "Хабарлама дыбысы" })}
-      description={tx({ ru: "Сигналы внутри VVVion на этом устройстве.", en: "Sounds inside VVVion on this device.", kk: "Осы құрылғыдағы VVVion дыбыстары." })}
+      description={tx({ ru: "Пока сайт открыт на этом устройстве", en: "While the site is open on this device", kk: "Сайт осы құрылғыда ашық тұрғанда" })}
     />
     <Group>
       <ToggleRow icon={on ? Volume2 : VolumeX} on={on}
@@ -134,15 +133,11 @@ export function NotificationSoundCard() {
         onToggle={() => { haptic("light"); setSoundsEnabled(!on); }}
       />
     </Group>
-    <div className="vv-notify-tones-head">
-      <h4 className="text-xs font-semibold text-muted" id={title}>{tx({ ru: "Мелодия", en: "Tone", kk: "Әуен" })}</h4>
-      <button type="button" className="vv-notify-preview" onClick={() => previewNotificationTone(pack)}><Play size={14} aria-hidden="true" />{tx({ ru: "Послушать", en: "Preview", kk: "Тыңдау" })}</button>
-    </div>
-    <div className="vv-notify-tones" role="group" aria-labelledby={title}>
+    {on ? <div className="vv-notify-tones" role="group" aria-label={tx({ ru: "Мелодия", en: "Tone", kk: "Әуен" })}>
       {SOUND_PACKS.map((id) => <button key={id} type="button" aria-pressed={pack === id} className="vv-notify-tone"
         onClick={() => { haptic("selection"); setSoundPack(id); previewNotificationTone(id); }}
-      >{tx(toneLabels[id])}</button>)}
-    </div>
+      ><Play size={12} aria-hidden="true" />{tx(toneLabels[id])}</button>)}
+    </div> : null}
   </section>;
 }
 
@@ -230,39 +225,30 @@ function BrowserPushSettingsCard({ userId }: { userId: string }) {
   });
 
   const headline = tx({ ru: "Уведомления браузера", en: "Browser notifications", kk: "Браузер хабарламалары" });
-  let status = tx({ ru: "Выключены на этом сайте", en: "Off for this site", kk: "Бұл сайтта өшірулі" });
+  let status = tx({ ru: "Включите, чтобы не пропустить сообщение, когда сайт закрыт", en: "Turn on so you do not miss a message while the site is closed", kk: "Сайт жабық кезде хабарламаны жіберіп алмау үшін қосыңыз" });
   if (permission === "unsupported") status = tx({ ru: "Откройте сайт в Chrome, чтобы подключить уведомления.", en: "Open this site in Chrome to enable notifications.", kk: "Хабарламаларды қосу үшін сайтты Chrome арқылы ашыңыз." });
   else if (permission === "denied") status = tx(pushProblemText("denied"));
   else if (error) status = tx(pushProblemText(error));
   else if (key === null) status = tx({ ru: "Доставка браузерных уведомлений ещё не настроена на сервере.", en: "Browser delivery is not configured on the server yet.", kk: "Браузер хабарламаларын жеткізу серверде әлі бапталмаған." });
   else if (pending || key === undefined) status = tx({ ru: "Проверяем…", en: "Checking…", kk: "Тексерілуде…" });
-  else if (active) status = tx({ ru: "Включены в этом браузере.", en: "On in this browser.", kk: "Осы браузерде қосулы." });
+  else if (active) status = tx({ ru: "Приходят в этот браузер, даже когда сайт закрыт", en: "They come to this browser even when the site is closed", kk: "Сайт жабық болса да осы браузерге келеді" });
 
+  const usable = Boolean(key) && permission !== "unsupported" && (permission !== "denied" || active);
   return <section className="vv-account-settings-group vv-notify-card">
-    <NotificationTitle icon={Bell}
-      title={headline}
-      description={tx({
-        ru: "Оповещения Chrome без текста сообщений. Действуют категории и тихие часы аккаунта.",
-        en: "Chrome alerts without message previews. Your account's categories and quiet hours apply.",
-        kk: "Хабарлама мәтіні көрсетілмейтін Chrome ескертулері. Аккаунт санаттары мен тыныш сағаттары қолданылады.",
-      })}
-    />
-    <Group><div className="vv-notify-row vv-notify-device">
-      <Bell size={17} className="vv-notify-row-icon" aria-hidden="true" />
-      <p className="vv-notify-row-copy text-xs text-muted" role="status">{status}</p>
-      {key && permission !== "unsupported" && (permission !== "denied" || active)
-        ? <>{active ? <button type="button" className="vv-notify-preview" disabled={pending} onClick={() => { void check(); }}>{tx({ ru: "Проверить", en: "Test", kk: "Тексеру" })}</button> : null}
-        <button type="button" className="vv-notify-preview" disabled={pending} onClick={() => { void change(); }}>
-          {active ? tx({ ru: "Выключить", en: "Turn off", kk: "Өшіру" }) : tx({ ru: "Включить", en: "Turn on", kk: "Қосу" })}
-        </button></> : !key && error && permission !== "unsupported"
-          ? <button type="button" className="vv-notify-preview" onClick={() => setAttempt(value => value + 1)}>
-            {tx({ ru: "Повторить", en: "Retry", kk: "Қайталау" })}
-          </button> : null}
-    </div></Group>
+    <div className="vv-notify-main" data-on={active || undefined}>
+      <span className="vv-notify-bell" aria-hidden="true">{active ? <BellRing size={24} /> : <Bell size={24} />}</span>
+      <span className="min-w-0 flex-1"><h3 id="vv-push-title" className="text-base font-semibold">{headline}</h3>
+        <p className="text-[13px] leading-snug text-muted" role="status">{status}</p></span>
+      {usable ? <button type="button" role="switch" aria-checked={active} aria-labelledby="vv-push-title" disabled={pending} className="vv-notify-big" onClick={() => { haptic("light"); void change(); }}><span className="vv-notify-switch" aria-hidden="true"><span /></span></button> : null}
+    </div>
+    {active ? <button type="button" className="vv-notify-preview vv-notify-wide" disabled={pending} onClick={() => { void check(); }}>{tx({ ru: "Прислать проверочное", en: "Send a test one", kk: "Тексеру хабарламасын жіберу" })}</button>
+      : !key && error && permission !== "unsupported" ? <button type="button" className="vv-notify-preview vv-notify-wide" onClick={() => setAttempt(value => value + 1)}>{tx({ ru: "Повторить", en: "Retry", kk: "Қайталау" })}</button> : null}
+    <Categories />
   </section>;
 }
 
-function AndroidPushSettingsCard() {
+/** What to tell about and when to be quiet: one choice for all devices of the account. */
+function Categories() {
   const tx = useTx();
   const [settings, setSettings] = useState<PushSettings>(DEFAULTS);
   const [loadState, setLoadState] = useState<"loading" | "ready" | "error">("loading");
@@ -271,10 +257,6 @@ function AndroidPushSettingsCard() {
   const savingRef = useRef(false);
   const lastQuiet = useRef({ quietFrom: 23, quietTo: 8 });
   const ready = loadState === "ready";
-  const [enabled, setEnabled] = useState(false);
-  const [denials, setDenials] = useState(0);
-  const [economy, setEconomy] = useState(false);
-  const asked = useRef(false);
 
   useEffect(() => {
     let dead = false;
@@ -293,53 +275,6 @@ function AndroidPushSettingsCard() {
       dead = true;
     };
   }, [loadAttempt]);
-
-  useEffect(() => {
-    setEconomy(lowEndOn());
-  }, []);
-
-  useEffect(() => {
-    setEnabled(appNotificationsEnabled());
-    try {
-      setDenials(Number(localStorage.getItem(DENIALS) || "0") || 0);
-    } catch {
-      /* private mode */
-    }
-    const onChange = (event: Event) => {
-      const on = Boolean((event as CustomEvent<{ enabled?: boolean }>).detail?.enabled);
-      setEnabled(on);
-      if (on) {
-        asked.current = false;
-        try {
-          localStorage.setItem(DENIALS, "0");
-        } catch {
-          /* ignore */
-        }
-        setDenials(0);
-        return;
-      }
-      if (!asked.current) return;
-      asked.current = false;
-      setDenials((current) => {
-        const next = current + 1;
-        try {
-          localStorage.setItem(DENIALS, String(next));
-        } catch {
-          /* ignore */
-        }
-        return next;
-      });
-    };
-    const refresh = () => setEnabled(appNotificationsEnabled());
-    window.addEventListener("vvvion-app-ready", refresh);
-    window.addEventListener("vvvion-app-notifications", onChange);
-    window.addEventListener("focus", refresh);
-    return () => {
-      window.removeEventListener("vvvion-app-ready", refresh);
-      window.removeEventListener("vvvion-app-notifications", onChange);
-      window.removeEventListener("focus", refresh);
-    };
-  }, []);
 
   async function save(change: Partial<PushSettings>) {
     if (!ready || savingRef.current) return;
@@ -368,11 +303,6 @@ function AndroidPushSettingsCard() {
       savingRef.current = false;
       setSaving(false);
     }
-  }
-
-  function ask() {
-    asked.current = true;
-    appAskNotifications();
   }
 
   const rows: { icon: LucideIcon; key: "messages" | "ai" | "subs" | "money" | "calendar" | "system" | "preview"; label: string; hint: string }[] = [
@@ -419,26 +349,7 @@ function AndroidPushSettingsCard() {
 
   const blocked = !ready || saving;
   const quiet = settings.quietFrom !== settings.quietTo;
-  const osLabel = tx({ ru: "Настройки Android", en: "Android settings", kk: "Android баптаулары" });
-
-  return <section className="vv-account-settings-group vv-notify-card">
-    <NotificationTitle icon={Bell}
-      title={tx({ ru: "Пуш-уведомления", en: "Push notifications", kk: "Пуш-хабарламалар" })}
-      description={tx({ ru: "Уведомления от VVVion, когда приложение свёрнуто. Локальные напоминания настраиваются отдельно.", en: "Alerts from VVVion when the app is in the background. Local reminders are managed separately.", kk: "Қолданба фонда болғандағы VVVion хабарламалары. Жергілікті еске салулар бөлек бапталады." })}
-    />
-    <Group><div className="vv-notify-row vv-notify-device">
-      <Bell size={17} className="vv-notify-row-icon" aria-hidden="true" />
-      <span className="vv-notify-row-copy">
-        <span className="block text-sm font-medium">{tx({ ru: "Разрешение Android", en: "Android permission", kk: "Android рұқсаты" })}</span>
-        <span className="block text-xs text-muted">{enabled ? tx({ ru: "Разрешено", en: "Allowed", kk: "Рұқсат етілген" }) : tx({ ru: "Не разрешено", en: "Not allowed", kk: "Рұқсат етілмеген" })}</span>
-      </span>
-      <button type="button" className="vv-notify-preview" onClick={() => {
-        if (enabled || denials >= 2) appOpenNotificationSettings();
-        else ask();
-      }}>
-        {enabled || denials >= 2 ? osLabel : tx({ ru: "Разрешить", en: "Allow", kk: "Рұқсат беру" })}<ChevronRight size={15} aria-hidden="true" />
-      </button>
-    </div></Group>
+  return <>
     {loadState === "error" ? <div className="vv-notify-device-note flex items-center justify-between gap-2 text-sm" role="status">
       {tx({ ru: "Не удалось загрузить настройки", en: "Couldn’t load settings", kk: "Баптаулар жүктелмеді" })}
       <button type="button" className="vv-notify-preview" onClick={() => { setLoadState("loading"); setLoadAttempt(loadAttempt + 1); }}>
@@ -512,6 +423,89 @@ function AndroidPushSettingsCard() {
         )}
       </div> : null}
     </Group>
+  </>;
+}
+
+function AndroidPushSettingsCard() {
+  const tx = useTx();
+  const [enabled, setEnabled] = useState(false);
+  const [denials, setDenials] = useState(0);
+  const [economy, setEconomy] = useState(false);
+  const asked = useRef(false);
+
+  useEffect(() => {
+    setEconomy(lowEndOn());
+  }, []);
+
+  useEffect(() => {
+    setEnabled(appNotificationsEnabled());
+    try {
+      setDenials(Number(localStorage.getItem(DENIALS) || "0") || 0);
+    } catch {
+      /* private mode */
+    }
+    const onChange = (event: Event) => {
+      const on = Boolean((event as CustomEvent<{ enabled?: boolean }>).detail?.enabled);
+      setEnabled(on);
+      if (on) {
+        asked.current = false;
+        try {
+          localStorage.setItem(DENIALS, "0");
+        } catch {
+          /* ignore */
+        }
+        setDenials(0);
+        return;
+      }
+      if (!asked.current) return;
+      asked.current = false;
+      setDenials((current) => {
+        const next = current + 1;
+        try {
+          localStorage.setItem(DENIALS, String(next));
+        } catch {
+          /* ignore */
+        }
+        return next;
+      });
+    };
+    const refresh = () => setEnabled(appNotificationsEnabled());
+    window.addEventListener("vvvion-app-ready", refresh);
+    window.addEventListener("vvvion-app-notifications", onChange);
+    window.addEventListener("focus", refresh);
+    return () => {
+      window.removeEventListener("vvvion-app-ready", refresh);
+      window.removeEventListener("vvvion-app-notifications", onChange);
+      window.removeEventListener("focus", refresh);
+    };
+  }, []);
+
+  function ask() {
+    asked.current = true;
+    appAskNotifications();
+  }
+
+  const osLabel = tx({ ru: "Настройки Android", en: "Android settings", kk: "Android баптаулары" });
+
+  return <section className="vv-account-settings-group vv-notify-card">
+    <NotificationTitle icon={Bell}
+      title={tx({ ru: "Пуш-уведомления", en: "Push notifications", kk: "Пуш-хабарламалар" })}
+      description={tx({ ru: "Уведомления от VVVion, когда приложение свёрнуто. Локальные напоминания настраиваются отдельно.", en: "Alerts from VVVion when the app is in the background. Local reminders are managed separately.", kk: "Қолданба фонда болғандағы VVVion хабарламалары. Жергілікті еске салулар бөлек бапталады." })}
+    />
+    <Group><div className="vv-notify-row vv-notify-device">
+      <Bell size={17} className="vv-notify-row-icon" aria-hidden="true" />
+      <span className="vv-notify-row-copy">
+        <span className="block text-sm font-medium">{tx({ ru: "Разрешение Android", en: "Android permission", kk: "Android рұқсаты" })}</span>
+        <span className="block text-xs text-muted">{enabled ? tx({ ru: "Разрешено", en: "Allowed", kk: "Рұқсат етілген" }) : tx({ ru: "Не разрешено", en: "Not allowed", kk: "Рұқсат етілмеген" })}</span>
+      </span>
+      <button type="button" className="vv-notify-preview" onClick={() => {
+        if (enabled || denials >= 2) appOpenNotificationSettings();
+        else ask();
+      }}>
+        {enabled || denials >= 2 ? osLabel : tx({ ru: "Разрешить", en: "Allow", kk: "Рұқсат беру" })}<ChevronRight size={15} aria-hidden="true" />
+      </button>
+    </div></Group>
+    <Categories />
     <Group>
       <ToggleRow icon={Zap} on={economy}
         label={tx({ ru: "Меньше анимаций", en: "Lighter animations", kk: "Жеңіл анимация" })}

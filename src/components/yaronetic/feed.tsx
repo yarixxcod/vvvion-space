@@ -9,6 +9,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type Fo
 import {
   ArrowLeft,
   Bold,
+  Clock3,
   Code,
   Ellipsis,
   Flag,
@@ -30,6 +31,8 @@ import { PersonFace } from "@/components/yaronetic/person-face";
 import { PostAttachments } from "@/components/yaronetic/post-media";
 import { ScreenClip } from "@/components/yaronetic/screen-clip";
 import { SourcePicker } from "@/components/yaronetic/source-picker";
+import { LaterBar, LaterList, laterWhen, TimeSheet, useHoldForLater, type LaterRow } from "@/components/yaronetic/later-sheet";
+import { changeLaterPost, listLaterPosts } from "@/lib/social/later";
 import { megaMark, screenMark, splitChat } from "@/lib/screen/mark";
 import { MusicCard } from "@/components/yaronetic/music-dock";
 import { isMusicFile } from "@/lib/music/tags";
@@ -189,6 +192,10 @@ const FEED_COPY = {
   attach: { ru: "Вложить", en: "Attach", kk: "Тіркеу" },
   fromCircle: { ru: "Из круга", en: "From Circle", kk: "Шеңберден" },
   publish: { ru: "Опубликовать", en: "Publish", kk: "Жариялау" },
+  publishNow: { ru: "Опубликовать сейчас", en: "Publish now", kk: "Қазір жариялау" },
+  publishLater: { ru: "Опубликовать позже", en: "Publish later", kk: "Кейін жариялау" },
+  laterPosts: { ru: "Отложенные записи", en: "Scheduled posts", kk: "Кейінге қалдырылған жазбалар" },
+  scheduled: { ru: "Запись появится", en: "The post will appear", kk: "Жазба шығады:" },
   removeAttachment: { ru: "Убрать вложение", en: "Remove attachment", kk: "Тіркемені алып тастау" },
   fileUnavailable: {
     ru: "Файл не открывается",
@@ -533,7 +540,12 @@ function FeedSession({ owner }: { owner: string }) {
     return () => window.removeEventListener("vvvion-jump", take);
   }, [open]);
 
-  async function publish(body: string, parentId: string, files: File[]) {
+  const [later, setLater] = useState<LaterRow[]>([]);
+  const [laterOpen, setLaterOpen] = useState(false);
+  const readLater = useCallback(() => listLaterPosts().then((rows) => setLater(rows.map(({ post, dueAt }) => ({ id: post.id, dueAt, text: splitChat(post.body).text.replace(/<[^>]*(?:>|$)/g, " ").replace(/\s+/g, " ").trim(), note: post.files.map((file) => file.name).join(", ") || copy("post") })))).catch(() => undefined), [copy]);
+  useEffect(() => { if (owner) void readLater(); }, [owner, readLater]);
+
+  async function publish(body: string, parentId: string, files: File[], dueAt?: string) {
     if (busy) throw Error();
     const publishScope = feedDraft.scope(owner);
     if (!body.trim() && files.length === 0) return;
@@ -556,6 +568,7 @@ function FeedSession({ owner }: { owner: string }) {
       const form = new FormData();
       form.set("body", body.trim());
       if (parentId) form.set("parentId", parentId);
+      if (dueAt) form.set("dueAt", dueAt);
       for (const file of prepared) form.append("file", file, file.name);
       const headers = new Headers();
       const token = getBearerToken();
@@ -587,6 +600,8 @@ function FeedSession({ owner }: { owner: string }) {
       if (parentId) {
         if (activeThread.current === parentId) void loadThread(parentId);
         void refresh();
+      } else if (dueAt) {
+        await readLater();
       } else {
         await refresh();
       }
@@ -729,21 +744,24 @@ function FeedSession({ owner }: { owner: string }) {
         loading={loading}
         onWrite={() => setComposeOpen(true)}
       />
+      {laterOpen ? <LaterList title={copy("laterPosts")} now={copy("publishNow")} rows={later} onClose={() => setLaterOpen(false)}
+        onAct={async (id, act, at) => { try { await changeLaterPost({ data: { id, do: act, dueAt: at } }); } finally { await readLater(); if (act === "now") void refresh(); } }} /> : null}
       <PostEditorDialog open={composeOpen} onOpenChange={setComposeOpen} busy={posting}>
         <Composer
           placeholder={copy("whatsNew")}
           draftOwner={owner}
-          onPublished={() => {
+          onPublished={(dueAt) => {
             setComposeOpen(false);
-            toast.success(copy("published"));
+            toast.success(dueAt ? `${copy("scheduled")} ${laterWhen(new Date(dueAt), lang)}` : copy("published"));
           }}
           busy={posting}
           meter={meter}
-          onSubmit={(body, files) => publish(body, "", files)}
+          onSubmit={(body, files, dueAt) => publish(body, "", files, dueAt)}
         />
       </PostEditorDialog>
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
         <div className={cn("mx-auto w-full min-w-0 max-w-3xl px-3 pb-6 sm:px-5", posts === null && "h-full")}>
+          {later.length ? <div className="pt-3"><LaterBar rows={later} onOpen={() => setLaterOpen(true)} /></div> : null}
           {posts === null ? (
             <PageLoader fill label={copy("loading")} />
           ) : error && isNetworkError(error) ? (
@@ -813,10 +831,10 @@ export function Composer({
 }: {
   placeholder: string;
   draftOwner?: string;
-  onPublished?: () => void;
+  onPublished?: (dueAt?: string) => void;
   busy: boolean;
   meter: UploadView | null;
-  onSubmit: (body: string, files: File[]) => Promise<void>;
+  onSubmit: (body: string, files: File[], dueAt?: string) => Promise<void>;
 }) {
   const copy = useFeedCopy();
   const snapshot = useSyncExternalStore(feedDraft.subscribe, () => feedDraft.read(draftOwner), () => EMPTY_POST_SNAPSHOT);
@@ -874,34 +892,39 @@ export function Composer({
     if (valid.length) setFiles((current) => [...current, ...valid].slice(0, MAX_FILES));
   }
 
-  async function submit(event: FormEvent) {
-    event.preventDefault();
+  const [timing, setTiming] = useState(false);
+  const hold = useHoldForLater(() => setTiming(true));
+  async function submit(event?: FormEvent, dueAt?: string): Promise<boolean> {
+    event?.preventDefault();
     const marks = [
       ...clips.map((clip) => screenMark(clip.id)),
       ...megas.map((file) => megaMark(file.id)),
     ].join("\n");
     const room = Math.max(0, POST_SOURCE_MAX - marks.length - (marks ? 1 : 0));
     const body = [value.trim().slice(0, room), marks].filter(Boolean).join("\n");
-    if (busy || localSubmit.current || (!body && files.length === 0)) return;
+    if (busy || localSubmit.current || (!body && files.length === 0)) return false;
     const operation = draftOwner ? feedDraft.start(draftOwner, scope, draft) : null;
-    if (draftOwner && !operation) return;
+    if (draftOwner && !operation) return false;
     localSubmit.current = true;
     try {
-      await onSubmit(body, files);
+      await onSubmit(body, files, dueAt);
       if (draftOwner && operation) {
-        if (feedDraft.finish(draftOwner, operation, true)) onPublished?.();
+        if (feedDraft.finish(draftOwner, operation, true)) onPublished?.(dueAt);
       } else {
         setLocalDraft((current) => current === draft ? EMPTY_POST_DRAFT : current);
-        onPublished?.();
+        onPublished?.(dueAt);
       }
+      return true;
     } catch {
       if (draftOwner && operation) feedDraft.finish(draftOwner, operation, false);
       /* the parent already toasted */
+      return false;
     } finally {
       localSubmit.current = false;
     }
   }
 
+  const nothing = !value.trim() && files.length === 0 && clips.length === 0 && megas.length === 0;
   return (
     <form className="post-composer p-3 sm:p-5" onSubmit={(event) => void submit(event)}>
       {files.length > 0 ? (
@@ -981,7 +1004,7 @@ export function Composer({
         <button
           type="button"
           className={cn(
-            "press h-11 rounded-xl px-3 text-sm",
+            "press h-11 shrink-0 rounded-xl px-3 text-sm",
             !preview ? "bg-subtle text-fg" : "text-muted",
           )}
           onClick={() => setPreview(false)}
@@ -991,7 +1014,7 @@ export function Composer({
         <button
           type="button"
           className={cn(
-            "press inline-flex h-11 items-center gap-1 rounded-xl px-3 text-sm",
+            "press inline-flex h-11 shrink-0 items-center gap-1 rounded-xl px-3 text-sm",
             preview ? "bg-subtle text-fg" : "text-muted",
           )}
           onClick={() => setPreview(true)}
@@ -1082,13 +1105,15 @@ export function Composer({
           <Library className="size-4" />
           <span className="hidden whitespace-nowrap sm:inline">{copy("fromCircle")}</span>
         </button>
+        {draftOwner ? <button type="button" className="press ml-auto grid size-11 shrink-0 place-items-center rounded-xl border border-line text-muted disabled:opacity-40" disabled={busy || nothing}
+          aria-label={copy("publishLater")} title={copy("publishLater")} onClick={() => setTiming(true)}><Clock3 className="size-4" aria-hidden /></button> : null}
+        {timing ? <TimeSheet title={copy("publishLater")} verb={copy("publish")} onClose={() => setTiming(false)}
+          onPick={async (dueAt) => { if (!(await submit(undefined, dueAt))) throw new Error("not scheduled"); }} /> : null}
         <button
           type="submit"
-          disabled={
-            busy ||
-            (!value.trim() && files.length === 0 && clips.length === 0 && megas.length === 0)
-          }
-          className="press ml-auto h-11 shrink-0 whitespace-nowrap rounded-xl bg-accent px-3 text-sm font-medium text-accent-fg disabled:opacity-40"
+          disabled={busy || nothing}
+          {...(draftOwner ? hold : {})}
+          className={cn("press h-11 shrink-0 whitespace-nowrap rounded-xl bg-accent px-3 text-sm font-medium text-accent-fg disabled:opacity-40", !draftOwner && "ml-auto")}
         >
           <span aria-live="polite">{busy ? copy("publishing") : copy("publish")}</span>
         </button>

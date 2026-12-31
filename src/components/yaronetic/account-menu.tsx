@@ -1,7 +1,7 @@
 import { VubleIcon } from "./vuble-coin";
 import "./account-settings.css";
 import { ThemePicker } from "@/components/yaronetic/theme-picker";
-import { AppAbout } from "@/components/yaronetic/system-app-tools";
+import { AppUpdates } from "@/components/yaronetic/system-app-tools";
 import { Caps, ProfileForm } from "@/components/yaronetic/profile-form";
 import { followsSystem, selectAppearance, type Appearance, type ThemeChoice } from "@/lib/appearance";
 import { isPaper, PREF_PAPER, readStoredPaper, type PaperId } from "@/lib/ai/paper";
@@ -249,9 +249,9 @@ function AccountSettings({ label, image, userId, appearance, signingOut, showSig
             </SettingsTile> : null}
           </section>
           <Caps>{tx({ ru: "Звуки и уведомления", en: "Sounds and notifications", kk: "Дыбыс пен хабарландыру" })}</Caps>
-          <NotificationSoundCard />
           {userId ? <PushSettingsCard key={userId} userId={userId} /> : null}
-          <AppAbout onSupport={userId ? onSupport : null} />
+          <NotificationSoundCard />
+          <AppUpdates />
           <ServiceStatus compact />
         </div>
         <div className="min-w-0 space-y-3">

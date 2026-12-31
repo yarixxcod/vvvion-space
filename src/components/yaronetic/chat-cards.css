@@ -1,0 +1,12 @@
+.cc-card { display: flex; inline-size: min(17rem, 100%); min-block-size: 4rem; align-items: center; gap: .75rem; margin-block-start: .3rem; padding: .6rem .8rem; border-radius: 1rem; background: color-mix(in oklab, currentColor 8%, transparent); text-align: start; }
+.cc-card > span:last-child { display: grid; min-inline-size: 0; }
+.cc-card strong { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.cc-card small { font-size: .8125rem; opacity: .75; }
+.cc-card em { overflow-wrap: anywhere; font-size: .875rem; font-style: normal; }
+.cc-pay strong { font-size: 1.35rem; font-variant-numeric: tabular-nums; line-height: 1.2; }
+.cc-coin { display: grid; flex: none; place-items: center; inline-size: 2.75rem; block-size: 2.75rem; border-radius: 50%; background: color-mix(in oklab, var(--accent) 22%, transparent); }
+.cc-coin svg, .cc-coin img { inline-size: 1.6rem; block-size: 1.6rem; }
+.cc-map { position: relative; display: block; overflow: hidden; inline-size: min(17rem, 68vw); block-size: 10.5rem; margin-block: .3rem; border-radius: 1rem; background: color-mix(in oklab, currentColor 10%, transparent); }
+.cc-tiles img { position: absolute; inline-size: 256px; max-inline-size: none; block-size: 256px; }
+.cc-map > svg { position: absolute; inset: calc(50% - 2.2rem) auto auto calc(50% - 1.1rem); inline-size: 2.2rem; block-size: 2.2rem; color: #fff; fill: #d93a4a; }
+.cc-map > small { position: absolute; inset: auto 0 0 auto; padding: .1rem .4rem; border-start-start-radius: .5rem; background: rgb(255 255 255 / .8); color: #222; font-size: .625rem; }
