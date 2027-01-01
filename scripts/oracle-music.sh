@@ -4,10 +4,11 @@ set -Eeuo pipefail
 [[ $EUID == 0 && $(hostname -s) == vvvion-amd-micro && $(uname -m) == x86_64 && $# == 0 ]] ||
   { echo 'Запусти на VPS сайта от root, без аргументов.'; exit 1; }
 umask 077
-expected_release=b4f3ada59ae5bd11f445e3fc7dd1fd52884d129b
-remote=ghcr.io/yarixxcod/vvvion-web@sha256:bd4a814b8e65fbd5c4f97b5f1977f657b836054937347539d9906fa959719b47
+expected_release=0fa5d4b8e03a9ae4acd5bad7fc4a250f95a51bc9
+remote=ghcr.io/yarixxcod/vvvion-web@sha256:cfdce3da20f714ec9375038990262c3ce0f48a2260755af4121619e5a584b7e0
 # Releases this one was built on top of. Anything else is newer or unknown and is never overwritten.
 known=(
+  b4f3ada59ae5bd11f445e3fc7dd1fd52884d129b
   3bbdd77e611a05b5563d6c8cda02d93ad645c367
   fe2e01d7f89cced15524e0a7aabe4d76e3419933
   758b42e3942831a0d18610e5b07ddfcaa6f047fb
@@ -395,6 +396,7 @@ probe_id=$(docker run -d --name "$probe" --network none \\
     test -s migrations/0139_browser_qr.sql
     test -s migrations/0140_later.sql
     test -s migrations/0141_novella.sql
+    test -s migrations/0142_charts_alarms_crashes.sql
     python3 -I /opt/vvvion/yt-dlp --version >/dev/null
     d=/app/node_modules/@electric-sql/pglite/dist
     out=/app/.output/server/_libs
