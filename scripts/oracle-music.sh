@@ -4,10 +4,11 @@ set -Eeuo pipefail
 [[ $EUID == 0 && $(hostname -s) == vvvion-amd-micro && $(uname -m) == x86_64 && $# == 0 ]] ||
   { echo 'Запусти на VPS сайта от root, без аргументов.'; exit 1; }
 umask 077
-expected_release=8a222ac3280cd9cd4f1c480cd523b0b5b8679f67
-remote=ghcr.io/yarixxcod/vvvion-web@sha256:353c370668fa9387d797f64b37663e307f44353d87ac04a33fb3d1553e23c62a
+expected_release=e54a3aec1330018a07496144ec8f6f5345fdd432
+remote=ghcr.io/yarixxcod/vvvion-web@sha256:794f579ec0a311afb5652446244668fd07626a18518cde6f3e1cf24d118a42b9
 # Releases this one was built on top of. Anything else is newer or unknown and is never overwritten.
 known=(
+  8a222ac3280cd9cd4f1c480cd523b0b5b8679f67
   35368e4aedd321a62fd8c7e1ef031a2f87c19ab2
   0fa5d4b8e03a9ae4acd5bad7fc4a250f95a51bc9
   b4f3ada59ae5bd11f445e3fc7dd1fd52884d129b
