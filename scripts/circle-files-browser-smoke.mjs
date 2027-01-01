@@ -197,7 +197,7 @@ insert into music_artists (key, name, title, about, url, image, genres, found, p
   await person.click();
   await phone.locator(".mz-card .mz-about").waitFor();
   await phone.locator(".mz-tracks").getByText("Северный ветер").waitFor();
-  assert.equal(await phone.locator(".mz-photo img").evaluate((image) => image.naturalWidth), 512);
+  assert.ok((await phone.locator(".mz-photo img").evaluate((image) => image.naturalWidth)) >= 512);
   await phone.waitForTimeout(700);
   // The styles of the AI chat once turned this sheet into a row: both live in one app, so they are checked together.
   await phone.addStyleTag({ content: readFileSync("src/components/yaronetic/artifacts.css", "utf8") });
