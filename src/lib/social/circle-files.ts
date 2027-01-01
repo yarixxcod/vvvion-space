@@ -169,7 +169,7 @@ async function startUpload(userId: string, body: Record<string, unknown>): Promi
     insert into file_uploads (id, user_id, room_id, name, mime, size)
     values (${id}, ${userId}, ${roomId}, ${name}, ${mime}, ${bytes})
   `;
-  return json(200, { id });
+  return json(200, { id, flow: true });
 }
 
 /** Raw bytes without stops, up to 16 MB in one request: a third less to send than in base64. */
