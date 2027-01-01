@@ -201,7 +201,7 @@ insert into music_artists (key, name, title, about, url, image, genres, found, p
   await phone.waitForTimeout(700);
   // The styles of the AI chat once turned this sheet into a row: both live in one app, so they are checked together.
   await phone.addStyleTag({ content: readFileSync("src/components/yaronetic/artifacts.css", "utf8") });
-  const boxes = await phone.evaluate(() => [".mz-top", ".mz-play", ".mz-panel", ".mz-tracks"].map((name) => document.querySelector(name).getBoundingClientRect()).map(({ top, width }) => [Math.round(top), Math.round(width)]));
+  const boxes = await phone.evaluate(() => [".mz-hero", ".mz-play", ".mz-tracks", ".mz-panel"].map((name) => document.querySelector(name).getBoundingClientRect()).map(({ top, width }) => [Math.round(top), Math.round(width)]));
   assert.ok(boxes.every(([top, width], at) => width > 300 && (!at || top > boxes[at - 1][0])), JSON.stringify(boxes));
   await phone.screenshot({ path: "/tmp/shots/artist-card.png" });
   await phone.getByRole("button", { name: "Любимый исполнитель" }).click();
