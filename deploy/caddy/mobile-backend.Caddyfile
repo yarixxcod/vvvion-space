@@ -32,7 +32,7 @@ backend.vvvion.space {
 	}
 	@write {
 		method POST
-		path_regexp vvvion_mobile_write ^/api/mobile/v1/(account|ai/act|ai/settings|apikeys|avatar|bank|calendar|calls|chat|chat/stop|circle/(act|ask|sticker|stories|upload|wall)|connect/(config|desk|usage)|grab|leisure|login|music|pet|projects|reply|services|shop|storage|storage/upload|studio|support|voice|feed/[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}/(comments|like))$
+		path_regexp vvvion_mobile_write ^/api/mobile/v1/(account|ai/act|ai/settings|apikeys|avatar|bank|calendar|calls|chat|chat/stop|circle/(act|ask|sticker|stories|upload|wall)|connect/(config|desk|usage)|crash|grab|leisure|login|music|pet|projects|reply|services|shop|storage|storage/upload|studio|support|voice|feed/[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}/(comments|like))$
 	}
 
 	handle @read {
