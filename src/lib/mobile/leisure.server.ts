@@ -33,7 +33,9 @@ export function leisureFor(userId: string, query: URLSearchParams) {
       case "games": {
         const [{ readArena }, { readPurse, STALL }, { getSql }] = await Promise.all([import("@/lib/games/arena.server"), import("@/lib/games/payout"), import("@/lib/db")]);
         const sql = await getSql();
-        return { ...(await readArena(sql, userId)), stall: await readPurse(sql, userId, "stall", STALL.cap) };
+        const games = await import("@/lib/games/hidden.server");
+        await games.openDay();
+        return { ...(await readArena(sql, userId)), ...(await games.shownFor(userId)), stall: await readPurse(sql, userId, "stall", STALL.cap) };
       }
       case "career-top": return { leaders: await (await import("@/lib/career/career.server")).careerLeaders(await (await import("@/lib/db")).getSql(), userId) };
       case "novella": {
@@ -68,12 +70,18 @@ export function leisureAct(userId: string, body: Record<string, unknown>) {
       case "podcast-drop": return (await import("@/lib/podcasts/podcasts.server")).unsubscribe(userId, word(body.id, 64));
       case "digest": return (await import("@/lib/podcasts/podcasts.server")).episodeDigest(userId, word(body.id, 64), body.lang === "en" || body.lang === "kk" ? body.lang : "ru");
       case "run-open": case "run-close": case "league": case "stall": return games(userId, body);
+      case "game-hide": {
+        await (await import("@/lib/social/access")).assertAdmin(userId);
+        return { hidden: await (await import("@/lib/games/hidden.server")).hideGame(userId, body.id, body.hide === true) };
+      }
       case "career-open": case "career": {
+        await (await import("@/lib/games/hidden.server")).assertGameOpen(userId, "career");
         const [{ withTransaction }, { careerAsk, playCareer }] = await Promise.all([import("@/lib/db"), import("@/lib/career/career.server")]);
         const ask = body.action === "career" ? careerAsk(body) : null;
         return withTransaction((sql) => playCareer(sql, userId, ask));
       }
       case "novella-open": case "novella-keep": case "novella-buy": {
+        await (await import("@/lib/games/hidden.server")).assertGameOpen(userId, "novella");
         const [{ withTransaction }, novella, text] = await Promise.all([import("@/lib/db"), import("@/lib/novella/novella.server"), import("@/lib/novella/story-1.json")]);
         const story = text.default as unknown as import("@/lib/novella/novella").Story;
         return withTransaction((sql) => body.action === "novella-open" ? novella.openNovella(sql, userId) : body.action === "novella-buy" ? novella.buyNovella(sql, userId, story, body.id) : novella.keepNovella(sql, userId, story, body));
@@ -85,8 +93,9 @@ export function leisureAct(userId: string, body: Record<string, unknown>) {
 
 /** The app plays by the same rules: it sends only the moves, and the server repeats the round and counts the prize. */
 async function games(userId: string, body: Record<string, unknown>) {
-  const { withTransaction } = await import("@/lib/db");
+  const [{ withTransaction }, { assertGameOpen, assertRunOpen }] = await Promise.all([import("@/lib/db"), import("@/lib/games/hidden.server")]);
   if (body.action === "stall") {
+    await assertGameOpen(userId, "stall");
     const { settleStall, stallClaim } = await import("@/lib/games/payout");
     const claim = stallClaim(body);
     return withTransaction((sql) => settleStall(sql, userId, claim));
@@ -94,6 +103,7 @@ async function games(userId: string, body: Record<string, unknown>) {
   const arena = await import("@/lib/games/arena.server");
   if (body.action === "league") return withTransaction((sql) => arena.claimLeague(sql, userId));
   if (body.action === "run-open") {
+    await assertRunOpen(userId, body);
     const { isRunGame } = await import("@/lib/games/run"), game = body.game;
     if (body.daily === true) return withTransaction((sql) => arena.startRun(sql, userId, { daily: true }));
     if (!isRunGame(game)) return mobileError(400, "Игра не найдена");

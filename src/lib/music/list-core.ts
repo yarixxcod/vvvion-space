@@ -4,6 +4,7 @@ export type ListSong = {
   src: string; file: string; title: string; artist: string;
   /** The cover of the album or the playlist it stands in: a picture or a song whose cover is worn. It wins over its own. */ art?: string;
   /** The same, only for a song without a cover of its own. */ spare?: string;
+  /** How many times everyone has listened to it. Only for the music of VVVion. */ plays?: number;
 };
 export type MusicList = { id: string; kind: "list" | "liked"; name: string; count: number; /** The song whose cover the playlist wears. */ art: string };
 

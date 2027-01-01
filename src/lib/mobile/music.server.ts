@@ -20,6 +20,7 @@ export function musicFor(userId: string, query: URLSearchParams) {
       case "library": return (await import("@/lib/music/library.server")).libraryOf(userId);
       case "now": return { now: await (await import("@/lib/music/now.server")).nowOf(userId) };
       case "wave": return { songs: await (await import("@/lib/music/now.server")).waveSongs(userId) };
+      case "charts": return (await import("@/lib/music/charts.server")).musicCharts();
       case "recent": return { songs: await (await import("@/lib/music/now.server")).recentSongs(userId) };
       case "songs": { const { libraryPick, librarySongs } = await import("@/lib/music/library.server"); return { songs: await librarySongs(userId, libraryPick(Object.fromEntries(query))) }; }
       default: return (await import("@/lib/music/lists")).musicListsOf(userId);

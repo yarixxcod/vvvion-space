@@ -7,7 +7,9 @@ import { HoldSheet } from "@/components/yaronetic/hold-sheet";
 import { LoaderMark } from "@/components/yaronetic/page-loader";
 import { SongTools } from "@/components/yaronetic/song-tools";
 import { Spinner } from "@/components/yaronetic/spinner";
-import { useTx } from "@/lib/lang";
+import type { Lang } from "@/lib/i18n";
+import { useLang, useTx } from "@/lib/lang";
+import { uiLocale } from "@/lib/ui-format";
 import { musicCatalog, musicCatalogSongs, type Catalog, type CatalogList } from "@/lib/music/catalog";
 import { musicLibrary, musicLibrarySongs, scanMusic } from "@/lib/music/library";
 import type { Library, LibraryAlbum } from "@/lib/music/library-core";
@@ -29,10 +31,19 @@ export function ListCard({ list, busy, onPlay }: { list: CatalogList; busy?: boo
 }
 
 /** A song in a list: its own cover from the file, the name and who sings. */
+/** 1 прослушивание, 12 тыс. прослушиваний */
+export function playsText(n: number, lang: Lang): string {
+  const short = n < 1_000 ? String(n) : new Intl.NumberFormat(uiLocale(lang), { notation: "compact", maximumFractionDigits: 1 }).format(n);
+  if (lang === "kk") return `${short} рет тыңдалды`;
+  if (lang === "en") return `${short} ${n === 1 ? "listen" : "listens"}`;
+  const form = n >= 1_000 ? "many" : new Intl.PluralRules("ru").select(n);
+  return `${short} ${form === "one" ? "прослушивание" : form === "few" ? "прослушивания" : "прослушиваний"}`;
+}
 export function SongRow({ song, onPlay, side }: { song: ListSong; onPlay: () => void; side?: ReactNode }) {
+  const lang = useLang();
   const { row, info } = useTrackInfo(song.src, song.file, song.art, song.spare);
   return <div className="ls-ep"><button ref={(node) => { row.current = node; }} type="button" className="press" onClick={onPlay}>
-    <span className="ls-art"><Play aria-hidden />{info?.cover ? <img src={info.cover} alt="" /> : null}</span><span><b>{song.title || song.file}</b><small>{song.artist || song.file}</small></span></button>{side}</div>;
+    <span className="ls-art"><Play aria-hidden />{info?.cover ? <img src={info.cover} alt="" /> : null}</span><span><b>{song.title || song.file}</b><small>{[song.artist || song.file, song.plays ? playsText(song.plays, lang) : ""].filter(Boolean).join(", ")}</small></span></button>{side}</div>;
 }
 
 /**

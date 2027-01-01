@@ -26,11 +26,13 @@ import { forgetTrack, openAlbum, useTrackInfo } from "./music-dock";
 import { PageLoader } from "./page-loader";
 import { ProgressRing } from "./progress-ring";
 import { SectionUnavailable } from "./section-unavailable";
+import { usePace } from "./send-card";
 import { ShareBox } from "./share-box";
 import { SitePreview, type SiteSource } from "./site-preview";
 import { sizeLabel } from "./upload-meter";
 import { VerifyMailButton } from "./verify-mail";
 import { VubleIcon } from "./vuble-coin";
+import type { Tick } from "@/lib/files/stream-out";
 import "./disk.css";
 
 const FilePreview = lazy(() => import("./chat-file-preview"));
@@ -41,7 +43,7 @@ type Over =
   | { kind: "add" } | { kind: "look" } | { kind: "folder" } | { kind: "buy" }
   | { kind: "item"; item: StorageItem } | { kind: "name"; item: StorageItem } | { kind: "move"; items: StorageItem[] } | { kind: "drop"; items: StorageItem[] }
   | { kind: "pack"; items: StorageItem[] } | { kind: "share"; item: StorageItem | null };
-type Sending = { id: string; file: File; folder: string | null; name: string; ratio: number; problem?: string; stop: AbortController };
+type Sending = { id: string; file: File; folder: string | null; name: string; ratio: number; tick?: Tick; problem?: string; stop: AbortController };
 
 const placeOf = (item: StorageItem, fallback: StoragePlace) => item.place ?? fallback;
 const urlOf = (place: StoragePlace, item: StorageItem) => withStamp(place === "mega" ? megaFileUrl(item.id, "view") : `/api/disk/${item.id}`, item.id);
@@ -214,7 +216,10 @@ export function Disk() {
   const [rev, setRev] = useState(0);
   const files = useRef<HTMLInputElement>(null);
   const folderInput = useRef<HTMLInputElement>(null);
-  const line = useRef<Promise<unknown>>(Promise.resolve());
+  /** Three files at once: small ones do not wait for each other. */
+  const lines = useRef<Promise<unknown>[]>([Promise.resolve(), Promise.resolve(), Promise.resolve()]);
+  const shift = useRef(0);
+  const pace = usePace();
 
   const way = ways[place];
   const folder = way.at(-1)?.id ?? null;
@@ -301,10 +306,11 @@ export function Disk() {
   // ---------- sending ----------
   const note = (id: string, part: Partial<Sending>) => setSending((all) => all.map((one) => (one.id === id ? { ...one, ...part } : one)));
   function carry(one: Sending) {
-    line.current = line.current.then(async () => {
+    const way = shift.current++ % lines.current.length;
+    lines.current[way] = lines.current[way]!.then(async () => {
       if (one.stop.signal.aborted) return;
       try {
-        await uploadMegaFile(new File([one.file], one.name, { type: one.file.type, lastModified: one.file.lastModified }), one.folder, (tick) => note(one.id, { ratio: tick.ratio }), one.stop.signal);
+        await uploadMegaFile(new File([one.file], one.name, { type: one.file.type, lastModified: one.file.lastModified }), one.folder, (tick) => note(one.id, { ratio: tick.ratio, tick }), one.stop.signal);
         note(one.id, { ratio: 1 });
         await load("mega", one.folder);
         window.setTimeout(() => setSending((all) => all.filter((row) => row.id !== one.id)), 700);
@@ -476,7 +482,7 @@ export function Disk() {
           </div> : null}
           {mega && sending.length ? <ul className="sd-sending">{sending.slice(0, 8).map((one) => <li key={one.id}>
             {one.problem ? <button type="button" className="press sd-round" aria-label={tx({ ru: "Повторить", en: "Try again", kk: "Қайталау" })} onClick={() => { const next = { ...one, problem: undefined, ratio: 0, stop: new AbortController() }; note(one.id, next); carry(next); }}><CloudUpload /></button> : <ProgressRing ratio={one.ratio} label={one.name} />}
-            <span><b>{one.name}</b><small data-bad={one.problem ? true : undefined}>{one.problem ?? `${sizeLabel(one.file.size * one.ratio, lang)} / ${sizeLabel(one.file.size, lang)}`}</small></span>
+            <span><b>{one.name}</b><small data-bad={one.problem ? true : undefined}>{one.problem ?? [`${sizeLabel(one.file.size * one.ratio, lang)} / ${sizeLabel(one.file.size, lang)}`, one.tick ? pace(one.tick) : ""].filter(Boolean).join(", ")}</small></span>
             <button type="button" className="press sd-round" aria-label={`${tx({ ru: "Отменить загрузку", en: "Cancel the upload", kk: "Жүктеуді тоқтату" })}: ${one.name}`} onClick={() => { one.stop.abort(); setSending((all) => all.filter((row) => row.id !== one.id)); }}><X /></button>
           </li>)}{sending.length > 8 ? <li><small>{tx({ ru: `И ещё ${sending.length - 8}`, en: `And ${sending.length - 8} more`, kk: `Тағы ${sending.length - 8}` })}</small></li> : null}</ul> : null}
           {mega && shelf?.active && !found ? <MegaUrlImport folder={folder} ready={shelf.ready !== false} onDone={() => void load()} /> : null}

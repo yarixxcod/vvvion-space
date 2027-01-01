@@ -32,7 +32,7 @@ function Backdrop() {
     return () => window.clearInterval(timer);
   }, []);
   return (
-    <div className="ls-art" aria-hidden="true">
+    <div className="lgs-art" aria-hidden="true">
       {shown.map((index) => (
         <picture key={index}>
           <source media="(max-aspect-ratio: 9/10)" srcSet={source(index, true)} />
@@ -61,22 +61,22 @@ export function LoginStage({ onBack, backLabel, corner, lead, next, children }: 
   // The app signs in by itself: a code for it inside it makes no sense.
   const inApp = typeof navigator !== "undefined" && /\bvvvionApp\//.test(navigator.userAgent) && !desktopHas("bars");
   return (
-    <div className="ls">
+    <div className="lgs">
       <Backdrop />
-      <div className="ls-scroll">
-        <header className="ls-head">
-          {onBack ? <button type="button" className="press ls-back" data-site-nav="home" onClick={onBack}><ChevronLeft aria-hidden="true" /><span>{backLabel}</span></button> : <span />}
+      <div className="lgs-scroll">
+        <header className="lgs-head">
+          {onBack ? <button type="button" className="press lgs-back" data-site-nav="home" onClick={onBack}><ChevronLeft aria-hidden="true" /><span>{backLabel}</span></button> : <span />}
           {corner}
         </header>
-        <div className="ls-brand"><Mark size={44} /><Wordmark large /></div>
-        <div className="ls-card" data-wide={wide && !inApp ? "" : undefined}>
-          <section className="ls-form">
+        <div className="lgs-brand"><Mark size={44} /><Wordmark large /></div>
+        <div className="lgs-card" data-wide={wide && !inApp ? "" : undefined}>
+          <section className="lgs-form">
             {lead ? <p ref={note} tabIndex={-1} className="mb-3 text-sm text-muted outline-none">{lead}</p> : null}
             {qr && !wide ? <DesktopQrSignIn next={next} onBack={() => setQr(false)} /> : children}
-            {!wide && !qr && !inApp ? <button type="button" className="press ls-qr" onClick={() => setQr(true)}><QrCode className="size-5 text-accent" aria-hidden="true" />{tx({ ru: "Войти по QR с другого телефона", en: "Sign in with a QR from another phone", kk: "Басқа телефоннан QR арқылы кіру" })}</button> : null}
+            {!wide && !qr && !inApp ? <button type="button" className="press lgs-qr" onClick={() => setQr(true)}><QrCode className="size-5 text-accent" aria-hidden="true" />{tx({ ru: "Войти по QR с другого телефона", en: "Sign in with a QR from another phone", kk: "Басқа телефоннан QR арқылы кіру" })}</button> : null}
           </section>
           {wide && !inApp ? (
-            <section className="ls-side" aria-label={tx({ ru: "Вход по QR-коду", en: "Sign in with a QR code", kk: "QR-кодпен кіру" })}>
+            <section className="lgs-side" aria-label={tx({ ru: "Вход по QR-коду", en: "Sign in with a QR code", kk: "QR-кодпен кіру" })}>
               <h2>{tx({ ru: "Быстрее с телефона", en: "Quicker with the phone", kk: "Телефонмен жылдамырақ" })}</h2>
               <QrPanel next={next} />
             </section>

@@ -1,8 +1,8 @@
 import { getBearerToken } from "@/lib/auth/client";
 import { withStamp } from "@/lib/music/load";
-import { MEGA_CHUNK } from "@/lib/social/mega-plan";
+import { streamOut, xhrCarry, type Tick } from "@/lib/files/stream-out";
 
-type Reply = { id?: string; received?: number; message?: string; direct?: boolean; url?: string | null };
+type Reply = { id?: string; received?: number; message?: string };
 
 function headers(): Record<string, string> {
   const token = getBearerToken();
@@ -69,10 +69,6 @@ function payloadOf(bytes: Blob | Uint8Array): Blob | ArrayBuffer {
   return bytes;
 }
 
-function payloadSize(bytes: Blob | Uint8Array) {
-  return bytes instanceof Uint8Array ? bytes.byteLength : bytes.size;
-}
-
 function sendChunk(
   id: string,
   offset: number,
@@ -80,7 +76,6 @@ function sendChunk(
   onWire?: (loaded: number, total: number) => void,
   extra?: Record<string, string>,
   signal?: AbortSignal,
-  directUrl?: string,
 ): Promise<void> {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) {
@@ -88,21 +83,13 @@ function sendChunk(
       return;
     }
     const xhr = new XMLHttpRequest();
-    xhr.open(directUrl ? "PUT" : "POST", directUrl || "/api/mega");
-    xhr.withCredentials = !directUrl;
+    xhr.open("POST", "/api/mega");
+    xhr.withCredentials = true;
     xhr.timeout = 120_000;
     xhr.setRequestHeader("content-type", "application/octet-stream");
-    if (directUrl) {
-      xhr.setRequestHeader("X-Offset", String(offset));
-    } else {
-      xhr.setRequestHeader("x-mega-id", id);
-      xhr.setRequestHeader("x-mega-offset", String(offset));
-      if (extra) {
-        for (const [key, value] of Object.entries(extra)) xhr.setRequestHeader(key, value);
-      }
-      const token = getBearerToken();
-      if (token) xhr.setRequestHeader("Authorization", `Bearer ${token}`);
-    }
+    xhr.setRequestHeader("x-mega-id", id);
+    xhr.setRequestHeader("x-mega-offset", String(offset));
+    for (const [key, value] of Object.entries({ ...extra, ...headers() })) xhr.setRequestHeader(key, value);
     const stop = () => xhr.abort();
     signal?.addEventListener("abort", stop, { once: true });
     xhr.upload.onprogress = (event) => {
@@ -141,45 +128,6 @@ async function receivedOf(id: string): Promise<number | null> {
   } catch {
     return null;
   }
-}
-
-async function sendChunkRetry(
-  id: string,
-  offset: number,
-  bytes: Blob | Uint8Array,
-  onWire?: (loaded: number, total: number) => void,
-  signal?: AbortSignal,
-  transport?: { direct: boolean },
-): Promise<void> {
-  let last = "Не удалось отправить файл";
-  for (let attempt = 0; attempt < 4; attempt += 1) {
-    if (aborted(signal)) throw new Error("Загрузка отменена");
-    let directUrl: string | undefined;
-    try {
-      if (transport?.direct) {
-        const reply = await post({ op: "part", id, offset, length: payloadSize(bytes) }, 2, signal);
-        directUrl = reply.url || undefined;
-        if (!directUrl) transport.direct = false;
-      }
-      await sendChunk(id, offset, bytes, onWire, undefined, signal, directUrl);
-      return;
-    } catch (error) {
-      if (aborted(signal)) throw new Error("Загрузка отменена");
-      const hard = Boolean(error && typeof error === "object" && "hard" in error && (error as { hard?: boolean }).hard);
-      const message = error instanceof Error ? error.message : last;
-      if (hard && hardFail(message)) throw new Error(message);
-      if (directUrl && transport && attempt >= 1) transport.direct = false;
-      const got = await receivedOf(id);
-      if (got != null && got >= offset + payloadSize(bytes)) return;
-      if (got != null && got > offset && got < offset + payloadSize(bytes)) {
-        throw Object.assign(new Error("resync"), { received: got });
-      }
-      last = hard ? message : "Сеть пропала, повторяю кусок";
-      if (attempt + 1 >= 4) break;
-      await wait(500 * (attempt + 1));
-    }
-  }
-  throw new Error(last);
 }
 
 export async function stampMegaFile(id: string, header: Uint8Array): Promise<void> {
@@ -244,7 +192,7 @@ export async function finishMegaClient(id: string): Promise<void> {
   await post({ op: "finish", id }, 2, undefined, 45_000);
 }
 
-export type MegaTick = { ratio: number; loaded: number; total: number };
+export type MegaTick = Tick;
 
 export async function uploadMegaFile(
   file: File,
@@ -254,38 +202,14 @@ export async function uploadMegaFile(
 ): Promise<string> {
   if (aborted(signal)) throw new Error("Загрузка отменена");
   if (file.size < 1 || file.size > QUOTA) throw new Error("Файл пустой или больше 2 ГБ");
-  const report = (loaded: number) => {
-    onProgress?.({ ratio: file.size ? loaded / file.size : 1, loaded, total: file.size });
-  };
   const startedRow = await post({ op: "start", id: crypto.randomUUID(), name: file.name, parent, mime: file.type || "application/octet-stream", size: file.size }, 4, signal);
   const id = startedRow.id;
   if (!id) throw new Error("Файл не открылся");
-  const transport = { direct: startedRow.direct === true };
-  report(0);
   try {
-    let offset = 0;
-    while (offset < file.size) {
-      if (aborted(signal)) throw new Error("Загрузка отменена");
-      const slice = file.slice(offset, Math.min(file.size, offset + MEGA_CHUNK));
-      const from = offset;
-      const size = slice.size;
-      try {
-        await sendChunkRetry(id, offset, slice, (loaded, total) => {
-          const part = total ? loaded / total : 0;
-          report(from + part * size);
-        }, signal, transport);
-      } catch (error) {
-        const jump = error && typeof error === "object" && "received" in error ? Number((error as { received?: number }).received) : NaN;
-        if (Number.isFinite(jump) && jump > offset && jump <= file.size) {
-          offset = jump;
-          report(offset);
-          continue;
-        }
-        throw error;
-      }
-      offset += size;
-      report(offset);
-    }
+    await streamOut(file, {
+      carry: xhrCarry((offset) => ({ url: "/api/mega", headers: { ...headers(), "x-mega-id": id, "x-mega-offset": String(offset), "x-mega-flow": "1" } }), "Не удалось отправить файл"),
+      have: () => receivedOf(id), onProgress, signal,
+    });
     try {
       await post({ op: "finish", id }, 2, signal, 45_000);
     } catch {

@@ -73,30 +73,30 @@ export default function PhotoEditor({ ask }: { ask: PhotoAsk }) {
   }
   const shapes = [["free", tx({ ru: "Свободно", en: "Free", kk: "Еркін" })], ["1", "1:1"], [String(4 / 5), "4:5"], [String(3 / 4), "3:4"], [String(16 / 9), "16:9"], [String(9 / 16), "9:16"]] as const;
   const sliders = [["light", tx({ ru: "Яркость", en: "Brightness", kk: "Жарықтық" })], ["contrast", tx({ ru: "Контраст", en: "Contrast", kk: "Контраст" })], ["colour", tx({ ru: "Насыщенность", en: "Saturation", kk: "Қанықтық" })], ["warmth", tx({ ru: "Теплота", en: "Warmth", kk: "Жылылық" })]] as const;
-  return createPortal(<dialog ref={dialog} className="ph" aria-labelledby={title} onCancel={(event) => { event.preventDefault(); ask.done(null); }}>
+  return createPortal(<dialog ref={dialog} className="phe" aria-labelledby={title} onCancel={(event) => { event.preventDefault(); ask.done(null); }}>
     <svg width="0" height="0" aria-hidden style={{ position: "absolute" }}>
-      <filter id="ph-tone" colorInterpolationFilters="sRGB"><feColorMatrix values={values(filter, tune)} /></filter>
+      <filter id="phe-tone" colorInterpolationFilters="sRGB"><feColorMatrix values={values(filter, tune)} /></filter>
       {PHOTO_FILTERS.map((item) => <filter key={item.id} id={`ph-${item.id}`} colorInterpolationFilters="sRGB"><feColorMatrix values={values(item.id, EVEN)} /></filter>)}
     </svg>
-    <header className="ph-top">
+    <header className="phe-top">
       <button type="button" className="press" onClick={() => ask.done(null)}>{tx({ ru: "Отмена", en: "Cancel", kk: "Бас тарту" })}</button>
       <h2 id={title} className="text-sm">{tx({ ru: "Редактор фото", en: "Photo editor", kk: "Фото редакторы" })}</h2>
       <button type="button" className="press" disabled={!ready || busy} onClick={() => void save()}>{tx({ ru: "Готово", en: "Done", kk: "Дайын" })}</button>
     </header>
-    <div className="ph-stage">{url ? <img ref={image} src={url} alt="" /> : null}</div>
-    <div className="ph-tools">
-      {tab === "crop" ? <div className="ph-row">
+    <div className="phe-stage">{url ? <img ref={image} src={url} alt="" /> : null}</div>
+    <div className="phe-tools">
+      {tab === "crop" ? <div className="phe-row">
         <button type="button" className="press" onClick={() => cropper.current?.rotate(90)}><RotateCw aria-hidden />{tx({ ru: "Повернуть", en: "Rotate", kk: "Бұру" })}</button>
         <button type="button" className="press" onClick={() => { flipped.current *= -1; cropper.current?.scaleX(flipped.current); }}><FlipHorizontal2 aria-hidden />{tx({ ru: "Отразить", en: "Flip", kk: "Айналдыру" })}</button>
         {ask.square ? null : shapes.map(([id, label]) => <button key={id} type="button" className="press" aria-pressed={shape === id} onClick={() => { setShape(id); cropper.current?.setAspectRatio(id === "free" ? Number.NaN : Number(id)); }}>{label}</button>)}
       </div> : null}
-      {tab === "looks" ? <div className="ph-row ph-looks">{PHOTO_FILTERS.map((item) => <button key={item.id} type="button" className="press" aria-pressed={filter === item.id} onClick={() => setFilter(item.id)}>
+      {tab === "looks" ? <div className="phe-row phe-looks">{PHOTO_FILTERS.map((item) => <button key={item.id} type="button" className="press" aria-pressed={filter === item.id} onClick={() => setFilter(item.id)}>
         <img src={url} alt="" style={{ filter: `url(#ph-${item.id})` }} />{tx(item.label)}
       </button>)}</div> : null}
-      {tab === "tune" ? <div className="ph-tune">{sliders.map(([id, label]) => <label key={id}>{label}
+      {tab === "tune" ? <div className="phe-tune">{sliders.map(([id, label]) => <label key={id}>{label}
         <input type="range" min={-100} max={100} value={tune[id]} onChange={(event) => setTune((now) => ({ ...now, [id]: Number(event.target.value) }))} /><output>{tune[id]}</output>
       </label>)}</div> : null}
-      <div className="ph-row" role="tablist">
+      <div className="phe-row" role="tablist">
         {([["crop", Crop, tx({ ru: "Обрезка", en: "Crop", kk: "Қию" })], ["looks", Wand2, tx({ ru: "Эффекты", en: "Effects", kk: "Эффекттер" })], ["tune", SlidersHorizontal, tx({ ru: "Настройка", en: "Adjust", kk: "Реттеу" })]] as const).map(([id, Icon, label]) =>
           <button key={id} type="button" role="tab" aria-selected={tab === id} aria-pressed={tab === id} className="press" onClick={() => setTab(id)}><Icon aria-hidden />{label}</button>)}
       </div>

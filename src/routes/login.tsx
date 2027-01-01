@@ -57,7 +57,7 @@ function Login() {
     );
   }
   return (
-    <main className="ls-page">
+    <main className="lgs-page">
       <LoginStage next={next} corner={<LangSwitch compact />} backLabel={tx({ ru: "Вернуться в чат", en: "Back to chat", kk: "Чатқа оралу" })} onBack={() => void navigate({ to: "/", search: { lang, app: true } })}>
         <AuthForm key={search.mode ?? "up"} start={search.mode} redirectTo={next} />
       </LoginStage>

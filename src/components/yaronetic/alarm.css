@@ -1,0 +1,69 @@
+/* Alarm clock, timer, stopwatch. */
+.al { display: grid; align-content: start; gap: 1rem; max-inline-size: 40rem; margin-inline: auto; }
+.al-parts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .15rem; padding: .25rem; border: 1px solid var(--line); border-radius: 1.5rem; background: var(--subtle); }
+.al-parts button { min-block-size: 2.75rem; border-radius: 1.25rem; color: var(--muted); font-size: .875rem; font-weight: 600; }
+.al-parts button[aria-pressed="true"] { background: var(--elev); color: var(--fg); box-shadow: 0 1px 3px rgb(0 0 0 / .18); }
+.al-next { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding-block: .4rem; }
+.al-next small { display: block; color: var(--muted); font-size: .8125rem; }
+.al-next b { font-family: var(--font-display); font-size: clamp(1.9rem, 8vw, 2.6rem); font-weight: 700; line-height: 1.15; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.al-add, .al-main { display: inline-flex; flex: none; align-items: center; justify-content: center; gap: .45rem; min-block-size: 2.9rem; padding-inline: 1.2rem; border-radius: 1.45rem; background: var(--accent); color: var(--accent-fg); font-weight: 600; }
+.al-main:disabled { opacity: .5; }
+.al-add svg, .al-main svg, .al-drop svg, .al-later svg { inline-size: 1.1rem; block-size: 1.1rem; }
+.al-list { display: grid; gap: .6rem; }
+.al-list li { display: flex; align-items: center; gap: .75rem; padding: .85rem 1rem .85rem 1.2rem; border: 1px solid var(--line); border-radius: 1.6rem; background: var(--elev); }
+.al-time { flex: 1; min-inline-size: 0; text-align: start; opacity: .5; transition: opacity .2s; }
+.al-list li[data-on] .al-time { opacity: 1; }
+.al-time b { display: block; font-family: var(--font-display); font-size: 2.3rem; font-weight: 600; line-height: 1.05; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.al-time span { display: block; overflow: hidden; margin-block-start: .2rem; color: var(--muted); font-size: .875rem; text-overflow: ellipsis; white-space: nowrap; }
+.al-switch { position: relative; flex: none; inline-size: 3.4rem; block-size: 2rem; border-radius: 1rem; background: var(--line-strong); transition: background-color .2s; }
+.al-switch::after { content: ""; position: absolute; inset: -.5rem; }
+.al-switch i { position: absolute; inset-block-start: .2rem; inset-inline-start: .2rem; inline-size: 1.6rem; block-size: 1.6rem; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgb(0 0 0 / .35); transition: transform .22s cubic-bezier(.3, 1.3, .5, 1); }
+.al-switch[aria-checked="true"] { background: var(--accent); }
+.al-switch[aria-checked="true"] i { transform: translateX(1.4rem); }
+.al-empty { display: grid; justify-items: center; gap: .75rem; padding: 2.5rem 1.5rem; border: 1px dashed var(--line-strong); border-radius: 1.6rem; color: var(--muted); text-align: center; }
+.al-empty svg { inline-size: 2rem; block-size: 2rem; color: var(--accent); }
+.al-where { display: grid; grid-template-columns: auto 1fr; gap: .5rem .75rem; padding: 1rem 1.1rem; border-radius: 1.4rem; background: var(--subtle); color: var(--muted); font-size: .875rem; line-height: 1.45; }
+.al-where > svg { inline-size: 1.25rem; block-size: 1.25rem; color: var(--accent); }
+.al-where label, .al-tick { display: flex; align-items: center; gap: .65rem; min-block-size: 2.5rem; color: var(--fg); }
+.al-where label { grid-column: 1 / -1; }
+.al-where input, .al-tick input { flex: none; inline-size: 1.25rem; block-size: 1.25rem; accent-color: var(--accent); }
+.al-form { display: grid; gap: 1rem; max-block-size: 76dvh; overflow-y: auto; padding: .25rem .35rem max(1rem, env(safe-area-inset-bottom)); }
+.al-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .35rem; }
+.al-form .al-days button { min-block-size: 0; padding: 0; justify-content: center; text-align: center; }
+.al-days button { display: grid; place-items: center; aspect-ratio: 1; inline-size: 100%; justify-self: center; max-inline-size: 3.25rem; max-block-size: 3.25rem; border: 1px solid var(--line); border-radius: 50%; font-size: .8125rem; font-weight: 600; color: var(--muted); }
+.al-days button[aria-pressed="true"], .al-chips button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent); color: var(--accent-fg); }
+.al-field { display: grid; gap: .35rem; } .al-field span, .al-cap { color: var(--muted); font-size: .8125rem; font-weight: 600; }
+.al-field input { min-block-size: 2.9rem; padding-inline: 1rem; border: 1px solid var(--line); border-radius: 1.1rem; background: var(--bg); font-size: 1rem; }
+.al-chips { display: flex; flex-wrap: wrap; gap: .45rem; } .al-cap + .al-chips { margin-block-start: .45rem; }
+.al-chips button { display: inline-flex; align-items: center; gap: .4rem; min-block-size: 2.75rem; padding-inline: .95rem; border: 1px solid var(--line); border-radius: 1.4rem; font-size: .875rem; font-weight: 500; }
+.al-chips svg { inline-size: 1rem; block-size: 1rem; }
+.al-foot { display: flex; gap: .6rem; } .al-foot .al-main { flex: 1; }
+.al-drop { display: inline-flex; align-items: center; gap: .45rem; min-block-size: 2.9rem; padding-inline: 1.1rem; border-radius: 1.45rem; background: color-mix(in oklab, var(--danger) 12%, transparent); color: var(--danger); font-weight: 600; }
+.al-set { display: grid; gap: 1.1rem; padding: 1.4rem 1.1rem 1.1rem; border: 1px solid var(--line); border-radius: 1.8rem; background: var(--elev); }
+.al-wheels { display: flex; align-items: flex-start; justify-content: center; gap: .3rem; }
+.al-wheels label { display: grid; justify-items: center; gap: .3rem; color: var(--muted); font-size: .75rem; }
+.al-wheels input { inline-size: 5rem; border: 0; border-radius: 1.2rem; background: var(--subtle); color: var(--fg); font-family: var(--font-display); font-size: 3rem; font-weight: 600; line-height: 1.45; text-align: center; font-variant-numeric: tabular-nums; }
+.al-form .al-wheels input { inline-size: 7rem; font-size: 3.9rem; } .al-form .al-wheels i { font-size: 3rem; }
+.al-wheels i { font-size: 2.4rem; font-style: normal; line-height: 1.75; color: var(--faint); }
+.al-set .al-chips { justify-content: center; }
+.al-timers { display: grid; grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); gap: .75rem; }
+.al-timers li { position: relative; display: grid; justify-items: center; gap: .6rem; padding: 1rem; border: 1px solid var(--line); border-radius: 1.7rem; background: var(--elev); }
+.al-timers li > svg { inline-size: min(100%, 9rem); transform: rotate(-90deg); }
+.al-timers circle { fill: none; stroke: var(--line); stroke-width: 6; }
+.al-timers circle + circle { stroke: var(--accent); stroke-linecap: round; transition: stroke-dashoffset .3s linear; } .al-timers li:not([data-on]) circle + circle { opacity: 0; }
+.al-timers li > div { position: absolute; inset-block-start: 1rem; inset-inline: 1rem; block-size: min(calc(100% - 5.3rem), 9rem); display: grid; place-content: center; text-align: center; }
+.al-timers b { font-family: var(--font-display); font-size: 1.6rem; font-weight: 600; font-variant-numeric: tabular-nums; } .al-timers small { color: var(--muted); font-size: .75rem; }
+.al-timers span { display: flex; gap: .5rem; }
+.al-round { display: grid; place-items: center; inline-size: 2.9rem; block-size: 2.9rem; border-radius: 50%; background: var(--subtle); } .al-round svg { inline-size: 1.15rem; block-size: 1.15rem; } .al-round:disabled { opacity: .4; }
+.al-watch { display: grid; justify-items: center; gap: 1.5rem; padding-block: 2.5rem 1rem; }
+.al-watch > b { font-family: var(--font-display); font-size: clamp(3rem, 15vw, 4.6rem); font-weight: 600; letter-spacing: -.03em; line-height: 1; font-variant-numeric: tabular-nums; }
+.al-watch > div { display: flex; align-items: center; gap: 1.25rem; } .al-watch .al-round { inline-size: 3.75rem; block-size: 3.75rem; }
+.al-go { display: grid; place-items: center; inline-size: 5rem; block-size: 5rem; border-radius: 50%; background: var(--accent); color: var(--accent-fg); } .al-go svg { inline-size: 1.75rem; block-size: 1.75rem; fill: currentColor; }
+.al-watch ol { inline-size: 100%; } .al-watch li { display: grid; grid-template-columns: 2.5rem 1fr auto; align-items: baseline; gap: .5rem; padding-block: .7rem; border-block-start: 1px solid var(--line); font-variant-numeric: tabular-nums; } .al-watch li span, .al-watch li small { color: var(--muted); font-size: .875rem; }
+.al-ring { position: fixed; inset: 0; z-index: 200; display: grid; align-content: center; justify-items: center; gap: 1rem; padding: 2rem 1.5rem; background: linear-gradient(#241c4a, #7f3a5f 62%, #d9814f); color: #fff; text-align: center; animation: al-in .4s ease-out; }
+.al-ring > span { display: grid; place-items: center; inline-size: 6.5rem; block-size: 6.5rem; border-radius: 50%; background: #ffffff24; animation: al-shake 1.1s ease-in-out infinite; } .al-ring > span svg { inline-size: 3rem; block-size: 3rem; }
+.al-ring b { font-family: var(--font-display); font-size: clamp(3rem, 16vw, 5.5rem); font-weight: 600; line-height: 1.05; letter-spacing: -.03em; } .al-ring p { max-inline-size: 30rem; font-size: 1.25rem; }
+.al-ring button { inline-size: min(100%, 20rem); min-block-size: 3.5rem; border-radius: 1.75rem; font-size: 1.0625rem; } .al-ring .al-main { margin-block-start: 1.5rem; background: #fff; color: #2b1b3a; }
+.al-later { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; background: #ffffff2b; font-weight: 600; }
+@keyframes al-in { from { opacity: 0; } } @keyframes al-shake { 0%, 60%, 100% { transform: none; } 10%, 30%, 50% { transform: rotate(-9deg); } 20%, 40% { transform: rotate(9deg); } }
+@media (prefers-reduced-motion: reduce) { .al-ring > span { animation: none; } .al-switch i, .al-timers circle + circle { transition: none; } }

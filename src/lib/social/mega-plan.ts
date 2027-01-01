@@ -2,6 +2,8 @@ export const MEGA_PRICE = 1500;
 export const MEGA_DAYS = 30;
 export const MEGA_QUOTA = 2 * 1024 * 1024 * 1024;
 export const MEGA_CHUNK = 1536 * 1024;
+/** The largest piece one request may carry; on the way to the disk it is cut into chunks. */
+export const MEGA_PIECE = 16 * 1024 * 1024;
 export const DEFAULT_AGENT_PORT = 8742;
 
 export function agentPortOk(port: number): boolean {

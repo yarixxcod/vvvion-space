@@ -515,6 +515,15 @@ export async function pushCall(userId: string, call: { id: string; roomId: strin
   ]);
 }
 /** Stops the ringing. Older versions of the app would show it as a message, so they do not get it. */
+/** The list of alarm clocks has changed: a silent word, the phone reads it and sets itself. */
+export async function pushAlarms(userId: string, since: string) {
+  const payload = { id: "alarms", kind: "alarms", title: "VVVion", body: "", ts: Date.now(), url: "/?place=services&svc=alarm" };
+  const sql = await getSql();
+  const phones = await sql<{ version: string | null }>`select app_version as version from push_tokens where user_id = ${userId}`;
+  // An older app would show this silent word as an empty notice; it asks for the list itself when it is opened.
+  const all = phones.length > 0 && phones.every((row) => appAtLeast(row.version, since));
+  await Promise.all([all ? sendApp(userId, "messages", payload, { keep: true, data: { fg: "1" } }) : null, sendAndroidPush(userId, "messages", payload, { data: { fg: "1" }, ttl: "86400s", since })]);
+}
 export async function pushCallOver(userId: string, callId: string) {
   const payload = { id: `call:${callId}`, kind: "call_over", title: "VVVion", body: "", url: "/" };
   await sendApp(userId, "messages", payload, { keep: false, data: { call: callId, fg: "1" } });

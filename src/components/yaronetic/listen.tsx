@@ -5,6 +5,7 @@ import { HoldSheet } from "@/components/yaronetic/hold-sheet";
 import { MusicDesk } from "@/components/yaronetic/music-desk";
 import { ListFace, RecentSongs, WaveCard } from "@/components/yaronetic/listen-home";
 import { ListenLibrary } from "@/components/yaronetic/listen-library";
+import { MusicChart } from "@/components/yaronetic/music-chart";
 import { LoaderMark, PageLoader } from "@/components/yaronetic/page-loader";
 import { SectionUnavailable } from "@/components/yaronetic/section-unavailable";
 import { Spinner } from "@/components/yaronetic/spinner";
@@ -109,6 +110,7 @@ export function Listen() {
           {deck.trouble && onAir ? <p className="ls-note" role="alert">{tx({ ru: "Станция сейчас не отвечает. Попробуйте другую.", en: "The station does not answer now. Try another.", kk: "Станция қазір жауап бермейді. Басқасын таңдаңыз." })}</p> : null}
         </section> : null}
         <div hidden={part !== "all" && part !== "music"} className="ls-part">
+          <MusicChart deck={deck} />
           {catalog?.admin ? <button type="button" className="press ls-add ls-desk-open" onClick={() => setDesk(true)}><SlidersHorizontal aria-hidden />{tx({ ru: "Музыка VVVion: загрузить и собрать", en: "VVVion music: upload and arrange", kk: "VVVion музыкасы: жүктеу және құрастыру" })}</button> : null}
           <ListenLibrary deck={deck} source="site" title={tx({ ru: "Музыка VVVion", en: "VVVion music", kk: "VVVion музыкасы" })} rev={rev} onList={catalog?.admin ? setDesk : undefined} onEdited={catalog?.admin ? () => setRev((now) => now + 1) : undefined} onReady={setCatalog} />
         </div>

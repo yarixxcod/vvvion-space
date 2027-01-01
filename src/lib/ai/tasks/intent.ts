@@ -51,10 +51,12 @@ const REMIND = re(POLITE + String.raw`(?:напомни(?:те|ть)?|поста
 const TO_CALENDAR = re(POLITE + String.raw`(?:добавь|запиши|поставь|внеси|занеси|создай|удали|убери|перенеси|add|put|delete|remove)(?:те)?\s[^\n]{0,160}?(?:(?:в|из)\s+(?:мо[йё]\s+|моего\s+)?календар\p{L}*|(?:to|in|from)\s+(?:my\s+|the\s+)?calendar|күнтізбе\p{L}*)${edge}`);
 /** "Февраль, ежедневно, 13:00, просто напоминание": the word stands without a verb, the time makes it an order. */
 const REMINDER = re(String.raw`${start}(?:напоминани[ея]|напоминалк[ауи]|reminder|ескерту)${edge}`), WHEN = re(String.raw`(?<![\p{L}\p{N}])${MOMENT}${edge}`);
+/** "Поставь будильник на 7", "разбуди меня в 6:30", "таймер на 10 минут". */
+const ALARM = re(POLITE + String.raw`(?:(?:поставь|заведи|включи|выключи|отключи|удали|убери|измени|перенеси|перестав\p{L}*|останови|запусти|засеки|set|start|stop|cancel|turn\s+(?:on|off)|қой)(?:те)?\s[^\n]{0,80}?(?:будильник\p{L}*|таймер\p{L}*|alarm\p{L}*|timer\p{L}*|оятқыш\p{L}*)|(?:раз)?буди(?:те|ть)?\s[^\n]{0,60}?\d|wake\s+me\s[^\n]{0,60}?\d|засеки(?:те)?\s[^\n]{0,40}?\d|(?:будильник|таймер|alarm|timer)\s+(?:на|в|for|at)\s+\S)[\s\S]{0,300}$`);
 /** A plain order about the calendar. It needs no router model: a form asks the person before anything changes. */
 export function directAct(text: string): boolean {
   const ask = text.trim();
-  return ask.length >= 8 && ask.length <= 2_000 && !QUOTED.test(ask) && !ABOUT.test(ask) && !DECLINED.test(ask) && (REMIND.test(ask) || TO_CALENDAR.test(ask) || (ask.length <= 300 && !ask.includes("?") && REMINDER.test(ask) && WHEN.test(ask)));
+  return ask.length >= 8 && ask.length <= 2_000 && !QUOTED.test(ask) && !ABOUT.test(ask) && !DECLINED.test(ask) && (REMIND.test(ask) || (ALARM.test(ask) && !ask.includes("?")) || TO_CALENDAR.test(ask) || (ask.length <= 300 && !ask.includes("?") && REMINDER.test(ask) && WHEN.test(ask)));
 }
 
 /** A request that plainly needs several different kinds of work, or names the agent itself. Doubtful ones go to the planner. */

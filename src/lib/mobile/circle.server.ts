@@ -332,7 +332,7 @@ export async function noticeLive(request: Request): Promise<Response> {
 export async function circleUpload(request: Request): Promise<Response> {
   if (!mobileMutationAllowed(request)) return mobileErrorReply(request, 403, "Запрос не с доверенного адреса приложения");
   // A piece of a file is at most 2 MB, a third more in base64.
-  if (Number(request.headers.get("content-length")) > 2_900_000) return mobileErrorReply(request, 413, "Слишком большой запрос");
+  if (request.headers.get("content-type") !== "application/octet-stream" && Number(request.headers.get("content-length")) > 2_900_000) return mobileErrorReply(request, 413, "Слишком большой запрос");
   const userId = await reader(request);
   if (userId instanceof Response) return userId;
   return (await import("@/lib/social/circle-files")).handleCircleUpload(request, userId);

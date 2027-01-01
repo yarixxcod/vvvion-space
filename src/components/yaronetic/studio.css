@@ -44,9 +44,9 @@
 .st-frame[data-aspect="3:2"] { aspect-ratio: 3 / 2; }
 .st-names { margin-block-start: .15rem; font-size: .8125rem; line-height: 1.35; color: var(--muted); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .st-job footer .ap-icon[aria-pressed="true"] { color: var(--accent); }
-.st-mark { position: absolute; inset: 0; background: rgb(0 0 0 / .35); }
-.st-mark i { position: absolute; inset: .6rem .6rem auto auto; display: grid; place-items: center; inline-size: 1.9rem; block-size: 1.9rem; border: 2px solid #fff; border-radius: 50%; font-style: normal; font-weight: 700; color: #fff; }
-.st-mark[aria-pressed="true"] i { border-color: var(--accent); background: var(--accent); color: var(--accent-fg); }
+.st-tick { position: absolute; inset: 0; background: rgb(0 0 0 / .35); }
+.st-tick i { position: absolute; inset: .6rem .6rem auto auto; display: grid; place-items: center; inline-size: 1.9rem; block-size: 1.9rem; border: 2px solid #fff; border-radius: 50%; font-style: normal; font-weight: 700; color: #fff; }
+.st-tick[aria-pressed="true"] i { border-color: var(--accent); background: var(--accent); color: var(--accent-fg); }
 .st-filter { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; margin-block-end: 1rem; }
 .st-filter > div, .st-kinds { display: flex; gap: .2rem; padding: .2rem; border-radius: 1.2rem; background: var(--subtle); }
 .st-filter > div button, .st-kinds button { display: inline-flex; align-items: center; gap: .4rem; min-block-size: 2.5rem; padding-inline: .9rem; border-radius: 1rem; font-size: .875rem; color: var(--muted); }

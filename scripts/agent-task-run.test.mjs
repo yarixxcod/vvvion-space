@@ -17,6 +17,8 @@ import * as plan from "../src/lib/ai/semantic-plan.ts";
 import * as calendar from "../src/lib/calendar/tools.ts";
 import * as calendarRule from "../src/lib/calendar/rrule.ts";
 import * as calendarTime from "../src/lib/calendar/time.ts";
+import * as alarm from "../src/lib/alarm/alarm.ts";
+import * as alarmTools from "../src/lib/alarm/tools.ts";
 import * as laterCore from "../src/lib/social/later-core.ts";
 import * as core from "../src/lib/ai/tasks/core.ts";
 import * as loop from "../src/lib/ai/tasks/loop.ts";
@@ -37,14 +39,16 @@ async function setup() {
     insert into catalog_models(name, display_name) values ('model','Main'),('service:x','Hidden'),('spare','Spare');`);
   await db.exec(readFileSync("migrations/0106_agent_tasks.sql", "utf8"));
   const makeSql = (session) => async (strings, ...values) => (await session.query(strings.reduce((text, part, i) => text + part + (i < values.length ? `$${i + 1}` : ""), ""), values)).rows;
-  const log = { replies: [], delivered: [], pushed: [], tokens: [], events: [], drawn: [], requests: [], calls: [], busy: new Set(), told: [], seen: true, looked: [], remembered: [], sent: [], later: [], friends: [{ id: "aigerim", name: "Айгерим", handle: "aiga" }, { id: "ivan-1", name: "Иван Петров", handle: null }, { id: "ivan-2", name: "Иван Ким", handle: null }] };
+  const log = { alarms: [], replies: [], delivered: [], pushed: [], tokens: [], events: [], drawn: [], requests: [], calls: [], busy: new Set(), told: [], seen: true, looked: [], remembered: [], sent: [], later: [], friends: [{ id: "aigerim", name: "Айгерим", handle: "aiga" }, { id: "ivan-1", name: "Иван Петров", handle: null }, { id: "ivan-2", name: "Иван Ким", handle: null }] };
   let hold = null;
   const deps = {
     "@/lib/db": { getSql: async () => makeSql(db), withTransaction: (fn) => db.transaction((tx) => fn(makeSql(tx))) },
     "@/lib/ai/agent-web": { createWebTools: () => ({ invoke: async () => JSON.stringify({ sources: [{ title: "Источник", url: "https://a.kz/x", excerpt: "цена" }] }) }) },
     "@/lib/ai/agent-context": agentContext, "@/lib/ai/chat-context": chatContext, "@/lib/ai/calc": calc, "@/lib/ai/provider-router": router, "@/lib/ai/provider-health": health, "./own-key.server.ts": ownKey,
     "@/lib/ai/provider-usage": usage, "@/lib/ai/reasoning": reasoning, "@/lib/ai/reply-limit": replyLimit, "@/lib/ai/search-engine": engines,
-    "@/lib/ai/chat-intent": intent, "@/lib/ai/semantic-plan": plan, "@/lib/calendar/tools": calendar, "@/lib/calendar/time": calendarTime, "@/lib/calendar/rrule": calendarRule, "@/lib/social/later-core": laterCore,
+    "@/lib/ai/chat-intent": intent, "@/lib/ai/semantic-plan": plan, "@/lib/calendar/tools": calendar, "@/lib/calendar/time": calendarTime, "@/lib/calendar/rrule": calendarRule, "@/lib/social/later-core": laterCore, "@/lib/alarm/alarm": alarm, "@/lib/alarm/tools": alarmTools,
+    "@/lib/alarm/alarm.server": { AlarmError: class extends Error {}, alarmsOf: async () => ({ alarms: log.alarms, phone: true }), tellPhones: async () => { log.told.push("phones"); }, dropAlarm: async (_user, id) => { log.alarms = log.alarms.filter((row) => row.id !== id); },
+      saveAlarm: async (_user, body) => { const row = { ...alarm.cleanAlarm(body, new Date(), body.tz), id: body.id ?? "11111111-1111-4111-8111-111111111111" }; log.alarms = [...log.alarms.filter((old) => old.id !== row.id), row]; return row; } },
     "@/lib/ai/cloud": { finishCloudReply: async (...args) => { log.delivered.push(args); } },
     "@/lib/ai/disk-tools.server": { prepareDiskTools: async () => ({ tools: [], changes: () => [], invoke: async () => "{}" }) },
     "@/lib/ai/mcp-settings.server": { loadAccountMcp: async () => [] }, "@/lib/ai/mcp.server": { prepareMcp: async () => null },
@@ -289,6 +293,20 @@ test("the calendar is changed only after the person has seen the very event, in 
     await until(id, "done", "failed");
     const [user, name, args, zone] = log.events.at(-1);
     assert.deepEqual([user, name, args.id, args.confirm, zone], ["owner", "calendar_update", "event-1", true, "Asia/Almaty"]);
+  } finally { await db.close(); }
+});
+
+test("an alarm is set at once and taken away only by its own id", async () => {
+  const { db, log, create, until } = await setup();
+  try {
+    log.replies.push([["alarm_set", { time: "7:30", days: ["mon", "tue", "wed", "thu", "fri"], label: "Работа" }]], [["alarm_off", { id: "nothing", remove: true }]], "Поставил.");
+    const { id } = await create("Поставь будильник на 7:30 по будням");
+    const done = await until(id, "done", "waiting", "failed");
+    assert.equal(done.status, "done");
+    assert.deepEqual(log.alarms.map((row) => [row.hour, row.minute, row.days, row.label, row.on]), [[7, 30, 31, "Работа", true]]);
+    assert.ok(log.told.includes("phones"));
+    const said = log.requests.flatMap((request) => request.messages).filter((message) => message.role === "tool").map((message) => message.content).join("\n");
+    assert.match(said, /по будням/); assert.match(said, /alarm_list/);
   } finally { await db.close(); }
 });
 

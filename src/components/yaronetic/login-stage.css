@@ -1,26 +1,26 @@
 /* Signing in: a picture over the whole window, the card with the form above it. */
-.ls { position: relative; flex: 1; inline-size: 100%; min-block-size: 0; overflow: hidden; background: #0b0a12; color: var(--fg); }
-main.ls-page { display: flex; block-size: 100dvh; }
-.ls-art, .ls-art picture, .ls-art img { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; }
-.ls-art img { object-fit: cover; }
-.ls-art::after { content: ""; position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 45%, #0b0a1240, #0b0a128c 78%), linear-gradient(#0b0a1273, transparent 28%, transparent 72%, #0b0a1280); }
-.ls-scroll { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; overflow-y: auto; overscroll-behavior: contain; padding: max(.75rem, env(safe-area-inset-top)) .75rem max(1rem, env(safe-area-inset-bottom)); }
-.ls-head { display: flex; flex: none; align-items: center; justify-content: space-between; gap: .75rem; inline-size: 100%; min-block-size: 2.75rem; }
-.ls-back { display: inline-flex; align-items: center; gap: .4rem; min-block-size: 2.75rem; padding-inline: .6rem 1rem; border-radius: 1.4rem; background: #15131fb3; color: #fff; font-size: .875rem; font-weight: 600; }
-.ls-back svg { inline-size: 1.15rem; block-size: 1.15rem; }
-.ls-head > :last-child:not(.ls-back) { border-radius: 1.4rem; }
-.ls-brand { display: flex; flex: none; align-items: center; gap: .65rem; margin-block: auto 1.1rem; padding-block-start: 1rem; color: #fff; --fg: #f4f2ee; --muted: #d6d2e2; --accent: #c4b5e8; }
-.ls-card { flex: none; inline-size: 100%; max-inline-size: 27rem; margin-block-end: auto; border: 1px solid color-mix(in oklab, var(--line) 70%, transparent); border-radius: 2rem; background: var(--elev); box-shadow: 0 2rem 5rem -1.5rem #000000b3; }
-.ls-form { min-inline-size: 0; padding: 1.35rem 1.15rem 1.15rem; }
-.ls-qr { display: flex; align-items: center; justify-content: center; gap: .6rem; inline-size: 100%; min-block-size: 2.9rem; margin-block-start: .5rem; border: 1px solid var(--line-strong); border-radius: 1rem; font-size: .875rem; font-weight: 600; }
-.ls-card[data-wide] { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, .86fr); max-inline-size: 57rem; }
-.ls-card[data-wide] .ls-form { padding: 2rem; }
-.ls-side { display: grid; align-content: center; justify-items: center; gap: 1.25rem; padding: 2rem 1.75rem; border-inline-start: 1px solid var(--line); border-start-end-radius: inherit; border-end-end-radius: inherit; background: radial-gradient(ellipse at 50% 0, color-mix(in oklab, var(--accent) 14%, transparent), transparent 70%); }
-.ls-side h2 { font-size: 1.375rem; font-weight: 650; line-height: 1.2; }
-@media (min-width: 40rem) { .ls-scroll { padding-inline: 1.25rem; } .ls-form { padding: 1.75rem 1.6rem 1.5rem; } }
+.lgs { position: relative; flex: 1; inline-size: 100%; min-block-size: 0; overflow: hidden; background: #0b0a12; color: var(--fg); }
+main.lgs-page { display: flex; block-size: 100dvh; }
+.lgs-art, .lgs-art picture, .lgs-art img { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; }
+.lgs-art img { object-fit: cover; }
+.lgs-art::after { content: ""; position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 45%, #0b0a1240, #0b0a128c 78%), linear-gradient(#0b0a1273, transparent 28%, transparent 72%, #0b0a1280); }
+.lgs-scroll { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; overflow-y: auto; overscroll-behavior: contain; padding: max(.75rem, env(safe-area-inset-top)) .75rem max(1rem, env(safe-area-inset-bottom)); }
+.lgs-head { display: flex; flex: none; align-items: center; justify-content: space-between; gap: .75rem; inline-size: 100%; min-block-size: 2.75rem; }
+.lgs-back { display: inline-flex; align-items: center; gap: .4rem; min-block-size: 2.75rem; padding-inline: .6rem 1rem; border-radius: 1.4rem; background: #15131fb3; color: #fff; font-size: .875rem; font-weight: 600; }
+.lgs-back svg { inline-size: 1.15rem; block-size: 1.15rem; }
+.lgs-head > :last-child:not(.lgs-back) { border-radius: 1.4rem; }
+.lgs-brand { display: flex; flex: none; align-items: center; gap: .65rem; margin-block: auto 1.1rem; padding-block-start: 1rem; color: #fff; --fg: #f4f2ee; --muted: #d6d2e2; --accent: #c4b5e8; }
+.lgs-card { flex: none; inline-size: 100%; max-inline-size: 27rem; margin-block-end: auto; border: 1px solid color-mix(in oklab, var(--line) 70%, transparent); border-radius: 2rem; background: var(--elev); box-shadow: 0 2rem 5rem -1.5rem #000000b3; }
+.lgs-form { min-inline-size: 0; padding: 1.35rem 1.15rem 1.15rem; }
+.lgs-qr { display: flex; align-items: center; justify-content: center; gap: .6rem; inline-size: 100%; min-block-size: 2.9rem; margin-block-start: .5rem; border: 1px solid var(--line-strong); border-radius: 1rem; font-size: .875rem; font-weight: 600; }
+.lgs-card[data-wide] { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, .86fr); max-inline-size: 57rem; }
+.lgs-card[data-wide] .lgs-form { padding: 2rem; }
+.lgs-side { display: grid; align-content: center; justify-items: center; gap: 1.25rem; padding: 2rem 1.75rem; border-inline-start: 1px solid var(--line); border-start-end-radius: inherit; border-end-end-radius: inherit; background: radial-gradient(ellipse at 50% 0, color-mix(in oklab, var(--accent) 14%, transparent), transparent 70%); }
+.lgs-side h2 { font-size: 1.375rem; font-weight: 650; line-height: 1.2; }
+@media (min-width: 40rem) { .lgs-scroll { padding-inline: 1.25rem; } .lgs-form { padding: 1.75rem 1.6rem 1.5rem; } }
 @media (prefers-reduced-motion: no-preference) {
-  html:not(.vv-reduce-motion, .vv-lowend) .ls-art picture + picture { animation: ls-in 1.8s ease both; }
-  html:not(.vv-reduce-motion, .vv-lowend) .ls-art img { animation: ls-drift 26s ease-out both; }
+  html:not(.vv-reduce-motion, .vv-lowend) .lgs-art picture + picture { animation: lgs-in 1.8s ease both; }
+  html:not(.vv-reduce-motion, .vv-lowend) .lgs-art img { animation: lgs-drift 26s ease-out both; }
 }
-@keyframes ls-in { from { opacity: 0; } }
-@keyframes ls-drift { from { transform: scale(1.06); } to { transform: none; } }
+@keyframes lgs-in { from { opacity: 0; } }
+@keyframes lgs-drift { from { transform: scale(1.06); } to { transform: none; } }

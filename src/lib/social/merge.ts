@@ -15,6 +15,6 @@ export const claimMergePayout = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: unknown) => stallClaim(input))
   .handler(async ({ context, data }): Promise<MergePurse> => {
-    await assertActive(context.userId);
+    await (await import("@/lib/games/hidden.server")).assertGameOpen(context.userId, "stall");
     return withTransaction((sql) => settleStall(sql, context.userId, data));
   });

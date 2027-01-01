@@ -6,6 +6,7 @@ const STEP: Record<string, [string, string]> = {
   calculate: ["🧮", "Расчёт"], generate_image: ["🎨", "Рисунок"], my_files: ["📂", "Диск"], my_folders: ["📂", "Диск"], read_my_file: ["📄", "Читает файл"],
   save_files: ["💾", "Сохраняет проект"], save_my_text: ["💾", "Сохраняет файл"], write_my_file: ["💾", "Сохраняет файл"], create_my_folder: ["📁", "Папка"], make_documents: ["📑", "Собирает документы"],
   calendar_create: ["📅", "Событие"], calendar_list: ["📅", "Календарь"], calendar_search: ["📅", "Календарь"], calendar_free: ["📅", "Календарь"],
+  alarm_set: ["⏰", "Будильник"], alarm_list: ["⏰", "Будильники"], alarm_off: ["⏰", "Выключает будильник"],
   calendar_update: ["📅", "Меняет событие"], calendar_delete: ["📅", "Удаляет событие"], message_friend: ["✉️", "Сообщение другу"], weather: ["🌤", "Погода"], exchange_rates: ["💱", "Курс"], search_vvvion: ["🔎", "Поиск в VVVion"],
   edit_my_file: ["💾", "Правит файл"], memory_save: ["🧠", "Запоминает"], memory_forget: ["🧠", "Забывает"], send_web_image: ["🖼", "Картинка"],
   ask_user: ["❓", "Вопрос"], switch_model: ["🔀", "Модель занята, продолжает другая"], wait_provider: ["⏳", "Ждёт очереди у провайдера"], review: ["✔️", "Проверяет результат"], write_answer: ["✍️", "Пишет итог"],

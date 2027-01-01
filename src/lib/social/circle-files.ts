@@ -18,6 +18,8 @@ import { grantAchievement } from "@/lib/social/achievements";
 
 export const CIRCLE_MAX = UPLOAD_MAX_BYTES;
 const CHUNK_MAX = 2_000_000;
+const STREAM_MAX = 16 * 1024 * 1024;
+const STREAM_PART = 1_500_000;
 
 type Meta = {
   userId: string;
@@ -120,6 +122,7 @@ async function readMeta(id: string, sql?: Sql, lock = false): Promise<Meta | nul
 export async function handleCircleUpload(request: Request, known?: string): Promise<Response> {
   const userId = await requireUser(request, known);
   if (userId instanceof Response) return userId;
+  if (request.headers.get("content-type") === "application/octet-stream") return takeStream(request, userId);
   let body: Record<string, unknown>;
   try {
     body = (await request.json()) as Record<string, unknown>;
@@ -129,6 +132,12 @@ export async function handleCircleUpload(request: Request, known?: string): Prom
   const op = typeof body.op === "string" ? body.op : "";
   try {
     if (op === "start") return await startUpload(userId, body);
+    if (op === "status") {
+      const id = typeof body.id === "string" ? body.id : "";
+      const meta = isUuid(id) ? await readMeta(id) : null;
+      if (!meta || meta.userId !== userId) throw new Error("Загрузка не найдена");
+      return json(200, { received: meta.received });
+    }
     if (op === "chunk") return await takeChunk(userId, body);
     if (op === "finish") return await finishUpload(userId, body);
     if (op === "cancel") return await cancelUpload(userId, body);
@@ -161,6 +170,41 @@ async function startUpload(userId: string, body: Record<string, unknown>): Promi
     values (${id}, ${userId}, ${roomId}, ${name}, ${mime}, ${bytes})
   `;
   return json(200, { id });
+}
+
+/** Raw bytes without stops, up to 16 MB in one request: a third less to send than in base64. */
+async function takeStream(request: Request, userId: string): Promise<Response> {
+  const query = new URL(request.url).searchParams;
+  const id = request.headers.get("x-file-id") || query.get("id") || "", offset = Number(request.headers.get("x-file-offset") || query.get("offset") || "x");
+  const length = Number(request.headers.get("content-length") || "x");
+  if (!isUuid(id) || !Number.isSafeInteger(offset) || offset < 0 || !Number.isSafeInteger(length) || length < 1 || length > STREAM_MAX || !request.body) return json(400, { message: "Файл не удалось прочитать" });
+  const { streamIn, StreamBreak } = await import("@/lib/files/stream-in.server");
+  try {
+    const received = await streamIn(`circle:${userId}:${id}`, offset, request.body, length, async () => {
+      const owner = await readMeta(id);
+      if (!owner || owner.userId !== userId) throw new Error("Загрузка не найдена");
+      const seal = await sealerFor(owner.roomId === "chat" ? aiScope(userId) : roomScope(owner.roomId));
+      return {
+        had: owner.received, size: owner.size, part: STREAM_PART, lanes: 2,
+        async put(at, bytes, turn) {
+          const data = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString("base64");
+          await turn;
+          await withTransaction(async (sql) => {
+            const meta = await readMeta(id, sql, true);
+            if (!meta || meta.userId !== userId) throw new Error("Загрузка не найдена");
+            if (meta.received !== at) throw new StreamBreak("Кусок файла пришёл не по порядку");
+            if (at + bytes.byteLength > meta.size) throw new Error("Файл больше заявленного размера");
+            await sql`insert into file_chunks (id, idx, data, bytes) values (${id}, ${meta.next}, ${seal.piece(id, meta.next, data)}, ${bytes.byteLength})`;
+            await sql`update file_uploads set received = received + ${bytes.byteLength}, next_idx = next_idx + 1 where id = ${id}`;
+          });
+        },
+      };
+    });
+    return json(200, { received });
+  } catch (error) {
+    const known = error instanceof Error && /^[А-ЯЁ]/.test(error.message);
+    return json(error instanceof StreamBreak ? 409 : known ? 400 : 503, { message: known ? (error as Error).message : "Не удалось отправить файл" });
+  }
 }
 
 async function takeChunk(userId: string, body: Record<string, unknown>): Promise<Response> {

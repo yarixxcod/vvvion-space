@@ -25,6 +25,7 @@ import { type ServiceView } from "@/lib/service-view";
 import { SERVICES } from "@/lib/services-list";
 
 const VoiceStudio = lazy(() => import("./voice-studio").then(module => ({ default: module.VoiceStudio })));
+const AlarmDesk = lazy(() => import("./alarm-desk").then((module) => ({ default: module.AlarmDesk })));
 const BenchService = lazy(() => import("./bench-service").then((module) => ({ default: module.BenchService })));
 
 const SECTIONS = [
@@ -108,6 +109,7 @@ export function Services({
   if (view === "grab") return <Grabber />;
   if (view === "api") return <ApiService />;
   if (view === "bench") return <Suspense fallback={<PageLoader />}><BenchService onBack={back} /></Suspense>;
+  if (view === "alarm") return <Suspense fallback={<PageLoader />}><AlarmDesk /></Suspense>;
   if (view === "calendar") return <CalendarDesk eventId={eventId} />;
   const tiles = SERVICES.filter((row) => row.id !== "voice" && (row.id !== "api" || apiOn));
   return (

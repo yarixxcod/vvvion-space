@@ -54,7 +54,7 @@ export function PetHome({ onClose }: { onClose: () => void }) {
   const mouth = () => { const box = actor.current?.getBoundingClientRect(); return box ? { x: box.left + box.width / 2, y: box.top + box.height * (look ? lookMouth(look) : .625) } : { x: innerWidth / 2, y: innerHeight / 2 }; };
   async function fly(id: FoodId, from: { x: number; y: number }) {
     const node = document.createElement("img");
-    node.src = `/food/${id}.webp`; node.className = "ph-fly"; node.alt = "";
+    node.src = `/food/${id}.webp`; node.className = "pth-fly"; node.alt = "";
     stage.current?.append(node);
     const to = mouth(), top = Math.min(from.y, to.y) - 90;
     try {
@@ -69,7 +69,7 @@ export function PetHome({ onClose }: { onClose: () => void }) {
         haptic("light");
         for (let at = 0; at < 6; at++) {
           const crumb = document.createElement("span"), angle = Math.PI * (.1 + at * .16);
-          crumb.className = "ph-crumb"; crumb.style.background = at % 2 ? "#ffd9a0" : light; crumb.style.left = `${to.x}px`; crumb.style.top = `${to.y}px`;
+          crumb.className = "pth-crumb"; crumb.style.background = at % 2 ? "#ffd9a0" : light; crumb.style.left = `${to.x}px`; crumb.style.top = `${to.y}px`;
           stage.current?.append(crumb);
           void crumb.animate([{ transform: "none", opacity: 1 }, { transform: `translate(${Math.cos(angle) * (30 + at * 9)}px, ${Math.sin(angle) * 34 + 40}px) rotate(220deg)`, opacity: 0 }], { duration: 620, easing: "ease-out" }).finished.then(() => crumb.remove(), () => crumb.remove());
         }
@@ -189,17 +189,17 @@ export function PetHome({ onClose }: { onClose: () => void }) {
   const tray = pet ? [...pet.foods.filter((food) => food.count > 0), ...pet.foods.filter((food) => !food.count && food.price !== null)] : [];
 
   return createPortal(<>
-    <div ref={stage} className="fs ph" data-mood={shown} data-chew={chew} data-want={want} data-look={looks} data-drawing={job !== null} role="dialog" aria-modal="true" aria-label={name} style={{ "--fs-light": light, "--fs-shade": shade, pointerEvents: "auto" } as CSSProperties}>
-      <div className="ph-head">
-        <div className="ph-line">
-          <button type="button" className="press ph-name" onClick={() => setWay(true)}>{name}</button>
-          {pet ? <button type="button" className="press ph-way" onClick={() => setWay(true)}><Sparkles size={17} aria-hidden="true" />{tx({ ru: `День ${pet.path.day} из ${pet.path.days}`, en: `Day ${pet.path.day} of ${pet.path.days}`, kk: `${pet.path.day}/${pet.path.days} күн` })}</button> : null}
+    <div ref={stage} className="fs pth" data-mood={shown} data-chew={chew} data-want={want} data-look={looks} data-drawing={job !== null} role="dialog" aria-modal="true" aria-label={name} style={{ "--fs-light": light, "--fs-shade": shade, pointerEvents: "auto" } as CSSProperties}>
+      <div className="pth-head">
+        <div className="pth-line">
+          <button type="button" className="press pth-name" onClick={() => setWay(true)}>{name}</button>
+          {pet ? <button type="button" className="press pth-way" onClick={() => setWay(true)}><Sparkles size={17} aria-hidden="true" />{tx({ ru: `День ${pet.path.day} из ${pet.path.days}`, en: `Day ${pet.path.day} of ${pet.path.days}`, kk: `${pet.path.day}/${pet.path.days} күн` })}</button> : null}
           <button type="button" autoFocus className="press fs-round shrink-0" aria-label={tx({ ru: "Закрыть", en: "Close", kk: "Жабу" })} onClick={onClose}><X className="size-5" /></button>
         </div>
         {pet ? <div>
           <div className="mb-1.5 flex items-center justify-between text-sm font-semibold"><span className="flex items-center gap-1.5"><Heart size={16} fill="currentColor" aria-hidden="true" />{tx({ ru: "Радость", en: "Joy", kk: "Қуаныш" })}</span><span className="tabular-nums">{Math.round(pet.joy)}</span></div>
-          <div className="ph-joy" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pet.joy)} aria-label={tx({ ru: "Радость", en: "Joy", kk: "Қуаныш" })}><i style={{ width: `${pet.joy}%` }} /><b style={{ left: `${pet.good}%` }} /></div>
-          <p className="ph-hint mt-2" aria-live="polite">{hint}</p>
+          <div className="pth-joy" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pet.joy)} aria-label={tx({ ru: "Радость", en: "Joy", kk: "Қуаныш" })}><i style={{ width: `${pet.joy}%` }} /><b style={{ left: `${pet.good}%` }} /></div>
+          <p className="pth-hint mt-2" aria-live="polite">{hint}</p>
         </div> : null}
       </div>
       {!pet ? <div className="grid flex-1 place-items-center">{failed ? <button type="button" className="press fs-pill" onClick={() => void load()}>{tx({ ru: "Не загрузилось. Повторить", en: "Did not load. Try again", kk: "Жүктелмеді. Қайталау" })}</button> : <PageLoader compact />}</div> : <>
@@ -210,26 +210,26 @@ export function PetHome({ onClose }: { onClose: () => void }) {
             <div className="fs-shadow" />
             <div className="fs-body"><div className="fs-move"><PetFace variant={face} look={look} fresh={job !== null} mood={chew || want ? "talk" : shown} size={300} /></div><div className="fs-shine" /></div>
             {shown === "happy" ? Array.from({ length: 10 }, (_, at) => <i key={at} className="fs-bit" style={{ left: "48%", top: "34%", animationDelay: `${(at % 5) * .12}s`, "--fs-bit": at % 2 ? light : "#fff", "--bx": `${Math.cos(at * .63) * 11}rem`, "--by": `${-Math.abs(Math.sin(at * .63 + .4)) * 9 - 2}rem` } as CSSProperties} />) : null}
-            {plus ? <span key={plus.at} className="ph-plus" onAnimationEnd={() => setPlus(null)}>+{plus.sum}</span> : null}
+            {plus ? <span key={plus.at} className="pth-plus" onAnimationEnd={() => setPlus(null)}>+{plus.sum}</span> : null}
           </div>
         </div>
         {looks ? <LookPanel face={face} drawing={job !== null} parts={job?.code.length ?? 0} said={said} onDraw={(id) => setJob({ id, code: [] })} onWear={wear} onDrop={dropLook} onFace={choose} onClose={() => setLooks(false)} /> : <>
-        <div className="ph-tray">
-          {pet.treat ? <button type="button" className="press ph-food" data-treat="true" onClick={() => void act({ action: "treat" })}><FoodArt id={pet.treat} /><span className="flex items-center justify-center gap-1 font-semibold"><Gift size={13} aria-hidden="true" />{tx({ ru: "Подарок", en: "Gift", kk: "Сыйлық" })}</span></button> : null}
-          {tray.map((food) => <button key={food.id} type="button" className="press ph-food" data-none={!food.count} aria-label={`${tx(foodOf(food.id)!.title)}: ${food.count}`}
+        <div className="pth-tray">
+          {pet.treat ? <button type="button" className="press pth-food" data-treat="true" onClick={() => void act({ action: "treat" })}><FoodArt id={pet.treat} /><span className="flex items-center justify-center gap-1 font-semibold"><Gift size={13} aria-hidden="true" />{tx({ ru: "Подарок", en: "Gift", kk: "Сыйлық" })}</span></button> : null}
+          {tray.map((food) => <button key={food.id} type="button" className="press pth-food" data-none={!food.count} aria-label={`${tx(foodOf(food.id)!.title)}: ${food.count}`}
             onPointerDown={(event) => take(event, food)} onPointerMove={lead} onPointerUp={(event) => drop(event)} onPointerCancel={(event) => drop(event, true)}
             onClick={(event) => { if (skip.current) { skip.current = false; return; } const box = event.currentTarget.getBoundingClientRect(); void feed(food.id, { x: box.left + box.width / 2, y: box.top + 34 }); }}>
-            <FoodArt id={food.id} />{pet.favorite === food.id ? <Heart className="ph-love" size={14} fill="currentColor" aria-label={tx({ ru: "Любимое", en: "Favourite", kk: "Сүйіктісі" })} /> : null}
-            {food.count ? <><span className="ph-count tabular-nums">{food.count}</span><span className="block truncate">+{food.joy}</span></> : <span className="flex items-center justify-center gap-1 tabular-nums"><VubleIcon />{fmtVub(food.price ?? 0)}</span>}
+            <FoodArt id={food.id} />{pet.favorite === food.id ? <Heart className="pth-love" size={14} fill="currentColor" aria-label={tx({ ru: "Любимое", en: "Favourite", kk: "Сүйіктісі" })} /> : null}
+            {food.count ? <><span className="pth-count tabular-nums">{food.count}</span><span className="block truncate">+{food.joy}</span></> : <span className="flex items-center justify-center gap-1 tabular-nums"><VubleIcon />{fmtVub(food.price ?? 0)}</span>}
           </button>)}
         </div>
-        <div className="ph-foot">
+        <div className="pth-foot">
           <button type="button" className="press flex items-center justify-center gap-2" onClick={() => { onClose(); void navigate({ to: "/", search: { place: "shop", s: "food" } }); }}><ShoppingBag size={19} aria-hidden="true" />{tx({ ru: "Еда", en: "Food", kk: "Тағам" })}</button>
           <button type="button" className="press flex items-center justify-center gap-2" onClick={() => setLooks(true)}><Wand2 size={19} aria-hidden="true" />{tx({ ru: "Внешность", en: "Look", kk: "Келбеті" })}</button>
         </div></>}
       </>}
-      {held ? <div ref={ghost} className="ph-fly"><FoodArt id={held} className="size-24" /></div> : null}
-      {gift ? <div className="ph-gift"><div role="alertdialog" aria-label={tx({ ru: "Награда", en: "Reward", kk: "Сыйлық" })}>
+      {held ? <div ref={ghost} className="pth-fly"><FoodArt id={held} className="size-24" /></div> : null}
+      {gift ? <div className="pth-gift"><div role="alertdialog" aria-label={tx({ ru: "Награда", en: "Reward", kk: "Сыйлық" })}>
         <div className="mx-auto grid size-24 place-items-center"><PetFace variant={face} look={look} mood="happy" size={96} /></div>
         <h2 className="mt-3 text-2xl font-bold">{tx({ ru: `${gift.day} дней заботы`.replace("3 дней", "3 дня").replace("21 дней", "21 день"), en: `${gift.day} days of care`, kk: `${gift.day} күн қамқорлық` })}</h2>
         <p className="mt-2 text-base">{gift.premiumDays ? tx({ ru: `Premium на ${gift.premiumDays} дней уже включён.`, en: `Premium for ${gift.premiumDays} days is on.`, kk: `Premium ${gift.premiumDays} күнге қосылды.` }) : tx({ ru: `В кошелёк пришло ${gift.vubli} вублей.`, en: `${gift.vubli} vubles are in the wallet.`, kk: `Әмиянға ${gift.vubli} вубль түсті.` })}{gift.badge ? tx({ ru: " Бейдж появился в вашем профиле.", en: " The badge is in your profile.", kk: " Белгі профиліңізде пайда болды." }) : ""}</p>

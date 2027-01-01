@@ -19,11 +19,12 @@ export type RunResult = { score: number; won: boolean; points: number | null; be
 export class ArenaError extends Error {}
 
 /** The first player of the day draws the shared round; nobody can know it before. */
-export async function dayRound(sql: GameSql, day: string): Promise<{ game: DailyGame; seed: number }> {
+export async function dayRound(sql: GameSql, day: string, hidden: readonly string[] = []): Promise<{ game: DailyGame; seed: number }> {
   const read = () => sql.query<{ game: DailyGame; seed: string | number }>(`select game, seed from game_days where day = $1::date`, [day]);
   let [row] = await read();
   if (!row) {
-    await sql.query(`insert into game_days (day, game, seed) values ($1::date, $2, $3) on conflict (day) do nothing`, [day, DAILY_GAMES[dayNumber(day) % DAILY_GAMES.length], randomInt(1, 2 ** 32 - 1)]);
+    const open = DAILY_GAMES.filter((game) => !hidden.includes(game)), pick = open.length ? open : DAILY_GAMES;
+    await sql.query(`insert into game_days (day, game, seed) values ($1::date, $2, $3) on conflict (day) do nothing`, [day, pick[dayNumber(day) % pick.length], randomInt(1, 2 ** 32 - 1)]);
     [row] = await read();
   }
   if (!row) throw new ArenaError("Забег дня не открылся");

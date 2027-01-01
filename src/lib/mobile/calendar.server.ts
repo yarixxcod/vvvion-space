@@ -11,6 +11,7 @@ const idOf = (value: unknown) => (typeof value === "string" && EVENT.test(value)
 
 /** The calendar of the app: the months it shows, one event with its reminders, free hours of a day, a search. */
 export async function calendarFor(userId: string, query: URLSearchParams) {
+  if (query.get("what") === "alarms") return (await import("@/lib/alarm/alarm.server")).alarmsOf(userId);
   const store = await import("@/lib/calendar/sql.server");
   const id = query.get("event"), words = (query.get("q") ?? "").trim(), from = query.get("from") ?? "", to = query.get("to") ?? "";
   if (id !== null) return { event: good(await store.getEvent(userId, idOf(id))) };
@@ -24,6 +25,10 @@ export async function calendarFor(userId: string, query: URLSearchParams) {
 }
 
 export async function calendarAct(userId: string, body: Record<string, unknown>) {
+  if (typeof body.action === "string" && body.action.startsWith("alarm-")) {
+    const { alarmAct, AlarmError } = await import("@/lib/alarm/alarm.server");
+    return alarmAct(userId, body, body.quiet !== true).catch((error) => error instanceof AlarmError ? mobileError(400, error.message) : Promise.reject(error));
+  }
   const store = await import("@/lib/calendar/sql.server");
   switch (body.action) {
     case "create": return good(await store.createEvent(userId, body));

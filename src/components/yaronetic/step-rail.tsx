@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { BrainCircuit, CloudSun, Coins, Send, CalendarDays, CalendarPlus, Calculator, Check, ChevronDown, Clock, FileSearch, FileText, FolderPlus, Globe, HelpCircle, Image as ImageIcon, PenLine, Plug, Presentation, Search, ShieldCheck, Shuffle, UserRound, Users, X } from "lucide-react";
+import { AlarmClock, BrainCircuit, CloudSun, Coins, Send, CalendarDays, CalendarPlus, Calculator, Check, ChevronDown, Clock, FileSearch, FileText, FolderPlus, Globe, HelpCircle, Image as ImageIcon, PenLine, Plug, Presentation, Search, ShieldCheck, Shuffle, UserRound, Users, X } from "lucide-react";
 import { Spinner } from "@/components/yaronetic/spinner";
 import { useTx } from "@/lib/lang";
 import type { TaskStep } from "@/lib/ai/tasks/types";
@@ -28,6 +28,9 @@ export function stepTitle(tool: string, tx: Tx): string {
     case "calendar_update": return tx({ ru: "Изменение события", en: "Changing an event", kk: "Оқиғаны өзгерту" });
     case "calendar_delete": return tx({ ru: "Удаление события", en: "Deleting an event", kk: "Оқиғаны жою" });
     case "message_friend": return tx({ ru: "Сообщение другу", en: "Message to a friend", kk: "Досқа хабарлама" });
+    case "alarm_set": return tx({ ru: "Будильник или таймер", en: "Alarm or timer", kk: "Оятқыш не таймер" });
+    case "alarm_list": return tx({ ru: "Просмотр будильников", en: "Checking the alarms", kk: "Оятқыштарды қарау" });
+    case "alarm_off": return tx({ ru: "Выключение будильника", en: "Turning the alarm off", kk: "Оятқышты өшіру" });
     case "weather": return tx({ ru: "Погода", en: "Weather", kk: "Ауа райы" });
     case "exchange_rates": return tx({ ru: "Курс валют", en: "Exchange rate", kk: "Валюта бағамы" });
     case "search_vvvion": return tx({ ru: "Поиск в VVVion", en: "Search in VVVion", kk: "VVVion ішінен іздеу" });
@@ -47,6 +50,7 @@ function icon(tool: string) {
   if (tool === "web_search" || tool === "search_vvvion") return Search;
   if (tool === "weather") return CloudSun;
   if (tool === "exchange_rates") return Coins;
+  if (tool.startsWith("alarm_")) return AlarmClock;
   if (tool === "message_friend") return Send;
   if (tool === "fetch_url") return Globe;
   if (tool === "run_helpers") return Users;

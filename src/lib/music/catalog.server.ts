@@ -65,7 +65,7 @@ export async function catalogOf(): Promise<Catalog> {
   const tracks = await catalogRows();
   meetSoon(tracks);
   const [known, lists, clothes] = await Promise.all([knownOf(tracks), listsOf(), wardrobe(tracks)]);
-  return { ...buildLibrary(clothes.ordered, known), lists, fresh: dressed(tracks.slice(0, 12), clothes.ordered, { all: true }, clothes.lists) };
+  return { ...buildLibrary(clothes.ordered, known), lists, fresh: await counted(dressed(tracks.slice(0, 12), clothes.ordered, { all: true }, clothes.lists)) };
 }
 
 export type CatalogPick = LibraryPick | { list: string };
@@ -75,7 +75,9 @@ export function catalogPick(input: unknown): CatalogPick {
   if (/^[0-9a-f-]{36}$/.test(word(row.list))) return { list: word(row.list) };
   return word(row.artist) ? { artist: word(row.artist) } : word(row.album) ? { album: word(row.album) } : word(row.mix) ? { mix: word(row.mix) } : { all: true };
 }
-export async function catalogSongs(pick: CatalogPick): Promise<ListSong[]> {
+const counted = async (songs: ListSong[]): Promise<ListSong[]> => { const counts = await (await import("./charts.server")).playCounts(); return songs.map((song) => ({ ...song, plays: counts.get(song.src) ?? 0 })); };
+export async function catalogSongs(pick: CatalogPick): Promise<ListSong[]> { return counted(await songsFor(pick)); }
+async function songsFor(pick: CatalogPick): Promise<ListSong[]> {
   if ("list" in pick) {
     const sql = await getSql();
     const [songs, [list]] = await Promise.all([sql<ListSong>`select '/api/music/' || c.entry_id as src, c.file, c.title, c.artist from music_catalog_items i

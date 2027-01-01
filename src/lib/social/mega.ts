@@ -10,6 +10,7 @@ import {
   entryName,
   hostOk,
   MEGA_CHUNK,
+  MEGA_PIECE,
   MEGA_DAYS,
   MEGA_PRICE,
   MEGA_QUOTA,
@@ -757,11 +758,14 @@ async function remoteUploadSize(link: NodeLink, userId: string, id: string, tran
 
 export async function uploadOffset(userId: string, id: string): Promise<number> {
   if (!UUID.test(id)) throw new Error("Файл не найден");
+  const going = await (await import("@/lib/files/stream-in.server")).streamedSoFar(`mega:${userId}:${id}`);
+  if (going !== null) return going;
   const row = await pendingUpload(await getSql(), userId, id);
   if (!row) throw new Error("Загрузка прервана");
-  const link = await linkForFile(userId, id);
-  if (link?.agentVersion) return Math.min(Number(row.expect), await remoteUploadSize(link, userId, id));
-  return Number(row.bytes) || 0;
+  return storedOffset(await linkForFile(userId, id), userId, id, row);
+}
+async function storedOffset(link: NodeLink | null, userId: string, id: string, row: PendingUpload): Promise<number> {
+  return link?.agentVersion ? Math.min(Number(row.expect), await remoteUploadSize(link, userId, id)) : Number(row.bytes) || 0;
 }
 
 async function writeUploadPart(
@@ -813,6 +817,49 @@ export function writeMegaChunk(userId: string, id: string, offset: number, bytes
 
 export function writeMegaChunkStream(userId: string, id: string, offset: number, stream: ReadableStream<Uint8Array>, length: number): Promise<void> {
   return writeUploadPart(userId, id, offset, stream, length);
+}
+
+/** A large piece of a file, sent without stops. Several parts go to the disk at once: the last byte of each waits for the part before it,
+ *  because the disk writes a file strictly in order. */
+export async function streamMega(userId: string, id: string, offset: number, body: ReadableStream<Uint8Array>, length: number): Promise<number> {
+  if (!UUID.test(id) || !Number.isSafeInteger(offset) || offset < 0 || !Number.isSafeInteger(length) || length < 1 || length > MEGA_PIECE) throw new Error("Кусок файла не принят");
+  const { streamIn, StreamBreak } = await import("@/lib/files/stream-in.server");
+  return streamIn(`mega:${userId}:${id}`, offset, body, length, async () => {
+    const link = await linkForFile(userId, id);
+    if (!link || link.status !== "ready") throw new Error("Диск сейчас не отвечает");
+    const sql = await getSql(), row = await pendingUpload(sql, userId, id);
+    if (!row) throw new Error("Загрузка прервана");
+    const had = await storedOffset(link, userId, id, row), size = Number(row.expect), path = `/blob/${megaKey(userId)}/${id}`;
+    const keep = async (have: number) => {
+      const saved = await sql<{ id: string }>`update mega_entries set bytes = greatest(bytes, ${have}) where id = ${id} and user_id = ${userId} and status = 'up' returning id`;
+      if (!saved[0]) throw new Error("Загрузка прервана");
+    };
+    return {
+      had, size, part: MEGA_CHUNK, lanes: link.agentVersion ? 4 : 1, kept: keep,
+      async put(at, bytes, turn) {
+        for (let attempt = 0; ; attempt += 1) {
+          let state = 0;
+          try {
+            const last = bytes.byteLength - 1;
+            let step = 0;
+            const held = new ReadableStream<Uint8Array>({ async pull(controller) {
+              if (step === 0 && last > 0) { step = 1; controller.enqueue(bytes.subarray(0, last)); return; }
+              try { await turn; controller.enqueue(bytes.subarray(last)); controller.close(); } catch (error) { controller.error(error); }
+            } }, { highWaterMark: 0 });
+            const answer = await callAgent(link, "PUT", path, held, { "X-Offset": String(at) }, bytes.byteLength, 120_000);
+            state = answer.status;
+            await answer.body?.cancel().catch(() => undefined);
+          } catch { /* the connection broke, the part goes again */ }
+          await turn;
+          if (state === 200) break;
+          if (state === 507) throw new Error("На сервере диска нет места");
+          if (attempt === 3) throw new StreamBreak("Диск не принял кусок");
+          await pause(300 * (attempt + 1));
+        }
+        if (!link.agentVersion) await keep(at + bytes.byteLength);
+      },
+    };
+  });
 }
 
 export async function storeMegaBytes(
@@ -887,11 +934,12 @@ export async function finishMegaUpload(userId: string, id: string): Promise<void
     await sql`update mega_entries set bytes = ${expect}, status = 'ok'
       where id = ${id} and user_id = ${userId} and status = 'up'`;
   });
-  await refreshUsed(link);
+  void refreshUsed(link);
 }
 
 export async function cancelMegaUpload(userId: string, id: string): Promise<void> {
   if (!UUID.test(id)) return;
+  (await import("@/lib/files/stream-in.server")).forgetStream(`mega:${userId}:${id}`);
   const link = await linkForFile(userId, id);
   await withTransaction(async (sql) => {
     const rows = await sql<{ node_id: string | null; expect: number | string }>`

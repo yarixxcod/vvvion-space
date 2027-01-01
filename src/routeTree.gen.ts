@@ -120,6 +120,7 @@ import { Route as ApiMobileV1CalendarRouteImport } from './routes/api/mobile/v1/
 import { Route as ApiMobileV1CallsRouteImport } from './routes/api/mobile/v1/calls'
 import { Route as ApiMobileV1ChatRouteImport } from './routes/api/mobile/v1/chat'
 import { Route as ApiMobileV1ConfigRouteImport } from './routes/api/mobile/v1/config'
+import { Route as ApiMobileV1CrashRouteImport } from './routes/api/mobile/v1/crash'
 import { Route as ApiMobileV1DiskRouteImport } from './routes/api/mobile/v1/disk'
 import { Route as ApiMobileV1FeedRouteRouteImport } from './routes/api/mobile/v1/feed/route'
 import { Route as ApiMobileV1GrabRouteImport } from './routes/api/mobile/v1/grab'
@@ -742,6 +743,11 @@ const ApiMobileV1ConfigRoute = ApiMobileV1ConfigRouteImport.update({
   path: '/api/mobile/v1/config',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiMobileV1CrashRoute = ApiMobileV1CrashRouteImport.update({
+  id: '/api/mobile/v1/crash',
+  path: '/api/mobile/v1/crash',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiMobileV1DiskRoute = ApiMobileV1DiskRouteImport.update({
   id: '/api/mobile/v1/disk',
   path: '/api/mobile/v1/disk',
@@ -1193,6 +1199,7 @@ export interface FileRoutesByFullPath {
   '/api/mobile/v1/calls': typeof ApiMobileV1CallsRoute
   '/api/mobile/v1/chat': typeof ApiMobileV1ChatRouteWithChildren
   '/api/mobile/v1/config': typeof ApiMobileV1ConfigRoute
+  '/api/mobile/v1/crash': typeof ApiMobileV1CrashRoute
   '/api/mobile/v1/disk': typeof ApiMobileV1DiskRoute
   '/api/mobile/v1/grab': typeof ApiMobileV1GrabRoute
   '/api/mobile/v1/leisure': typeof ApiMobileV1LeisureRoute
@@ -1371,6 +1378,7 @@ export interface FileRoutesByTo {
   '/api/mobile/v1/calls': typeof ApiMobileV1CallsRoute
   '/api/mobile/v1/chat': typeof ApiMobileV1ChatRouteWithChildren
   '/api/mobile/v1/config': typeof ApiMobileV1ConfigRoute
+  '/api/mobile/v1/crash': typeof ApiMobileV1CrashRoute
   '/api/mobile/v1/disk': typeof ApiMobileV1DiskRoute
   '/api/mobile/v1/grab': typeof ApiMobileV1GrabRoute
   '/api/mobile/v1/leisure': typeof ApiMobileV1LeisureRoute
@@ -1550,6 +1558,7 @@ export interface FileRoutesById {
   '/api/mobile/v1/calls': typeof ApiMobileV1CallsRoute
   '/api/mobile/v1/chat': typeof ApiMobileV1ChatRouteWithChildren
   '/api/mobile/v1/config': typeof ApiMobileV1ConfigRoute
+  '/api/mobile/v1/crash': typeof ApiMobileV1CrashRoute
   '/api/mobile/v1/disk': typeof ApiMobileV1DiskRoute
   '/api/mobile/v1/grab': typeof ApiMobileV1GrabRoute
   '/api/mobile/v1/leisure': typeof ApiMobileV1LeisureRoute
@@ -1730,6 +1739,7 @@ export interface FileRouteTypes {
     | '/api/mobile/v1/calls'
     | '/api/mobile/v1/chat'
     | '/api/mobile/v1/config'
+    | '/api/mobile/v1/crash'
     | '/api/mobile/v1/disk'
     | '/api/mobile/v1/grab'
     | '/api/mobile/v1/leisure'
@@ -1908,6 +1918,7 @@ export interface FileRouteTypes {
     | '/api/mobile/v1/calls'
     | '/api/mobile/v1/chat'
     | '/api/mobile/v1/config'
+    | '/api/mobile/v1/crash'
     | '/api/mobile/v1/disk'
     | '/api/mobile/v1/grab'
     | '/api/mobile/v1/leisure'
@@ -2086,6 +2097,7 @@ export interface FileRouteTypes {
     | '/api/mobile/v1/calls'
     | '/api/mobile/v1/chat'
     | '/api/mobile/v1/config'
+    | '/api/mobile/v1/crash'
     | '/api/mobile/v1/disk'
     | '/api/mobile/v1/grab'
     | '/api/mobile/v1/leisure'
@@ -2246,6 +2258,7 @@ export interface RootRouteChildren {
   ApiMobileV1CallsRoute: typeof ApiMobileV1CallsRoute
   ApiMobileV1ChatRoute: typeof ApiMobileV1ChatRouteWithChildren
   ApiMobileV1ConfigRoute: typeof ApiMobileV1ConfigRoute
+  ApiMobileV1CrashRoute: typeof ApiMobileV1CrashRoute
   ApiMobileV1DiskRoute: typeof ApiMobileV1DiskRoute
   ApiMobileV1GrabRoute: typeof ApiMobileV1GrabRoute
   ApiMobileV1LeisureRoute: typeof ApiMobileV1LeisureRoute
@@ -3077,6 +3090,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiMobileV1ConfigRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/mobile/v1/crash': {
+      id: '/api/mobile/v1/crash'
+      path: '/api/mobile/v1/crash'
+      fullPath: '/api/mobile/v1/crash'
+      preLoaderRoute: typeof ApiMobileV1CrashRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/mobile/v1/disk': {
       id: '/api/mobile/v1/disk'
       path: '/api/mobile/v1/disk'
@@ -3881,6 +3901,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiMobileV1CallsRoute: ApiMobileV1CallsRoute,
   ApiMobileV1ChatRoute: ApiMobileV1ChatRouteWithChildren,
   ApiMobileV1ConfigRoute: ApiMobileV1ConfigRoute,
+  ApiMobileV1CrashRoute: ApiMobileV1CrashRoute,
   ApiMobileV1DiskRoute: ApiMobileV1DiskRoute,
   ApiMobileV1GrabRoute: ApiMobileV1GrabRoute,
   ApiMobileV1LeisureRoute: ApiMobileV1LeisureRoute,

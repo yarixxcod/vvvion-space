@@ -17,6 +17,7 @@ import { readUiLang, useLang, useTx } from "@/lib/lang";
 import { localizeKnownUiError } from "@/lib/public-ui-error";
 import { uiLocale } from "@/lib/ui-format";
 import { useNavigate, useSearch } from "@tanstack/react-router";
+import { CrashAdmin } from "@/components/yaronetic/crash-admin";
 import { type AdminTabId as TabId } from "@/lib/admin-tab";
 import { PageLoader } from "@/components/yaronetic/page-loader";
 import { SectionUnavailable } from "@/components/yaronetic/section-unavailable";
@@ -368,7 +369,7 @@ export function AdminPanel() {
       {tab === "desk" ? <ModerationDesk key="desk" part="desk" journal={null} /> : null}
       {tab === "watch" ? <ModerationDesk key="watch" part="watch" journal={<Journal />} /> : null}
       {tab === "stats" ? <><Overview data={overview} /><Stats /></> : null}
-      {tab === "release" ? <AppReleaseCard /> : null}
+      {tab === "release" ? <><AppReleaseCard /><CrashAdmin /></> : null}
       {tab === "prices" ? <PriceAdmin /> : null}
       {tab === "promo" ? <div className="mt-4"><PromoAdmin /></div> : null}
       {tab === "api" ? <ApiAdmin /> : null}

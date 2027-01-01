@@ -1,5 +1,6 @@
 import { getSql } from "@/lib/db";
 import { catalogRows } from "./catalog.server";
+import { countListen, HEARD_MS } from "./charts.server";
 import { splitArtists } from "./artists";
 import { likedArtists, tracksOf } from "./library.server";
 import type { ListSong } from "./list-core";
@@ -12,8 +13,8 @@ const WAVE = 20;
 export async function tellNow(userId: string, raw: unknown): Promise<{ taken: string | null; need: boolean }> {
   const input = nowInput(raw);
   const sql = await getSql();
-  const [now] = await sql<{ device: string; name: string; playing: boolean; age: number; mark: string; at_index: number }>`
-    select device, name, playing, mark, at_index, (extract(epoch from now() - changed_at) * 1000)::float8 as age from music_now where user_id = ${userId}`;
+  const [now] = await sql<{ device: string; name: string; playing: boolean; age: number; mark: string; at_index: number; at: number }>`
+    select device, name, playing, mark, at_index, at_ms::float8 as at, (extract(epoch from now() - changed_at) * 1000)::float8 as age from music_now where user_id = ${userId}`;
   if (now && taken(now, input)) return { taken: now.name, need: false };
   if (!input.items && now?.mark !== input.mark) return { taken: null, need: true };
   const items = input.items ? JSON.stringify(input.items) : null;
@@ -27,6 +28,12 @@ export async function tellNow(userId: string, raw: unknown): Promise<{ taken: st
       where song->>'src' like '/api/%' and song->>'src' not like '/api/podcast/%'
       on conflict (user_id, src) do update set times = music_plays.times + case when music_plays.last_at < now() - interval '1 minute' then 1 else 0 end, last_at = now(),
         title = case when excluded.title = '' then music_plays.title else excluded.title end, artist = case when excluded.artist = '' then music_plays.artist else excluded.artist end`;
+  }
+  // Half a minute has really been heard: the place moved with the clock, not by a jump over the song.
+  const heard = Math.min(HEARD_MS, input.length ? input.length / 2 : HEARD_MS);
+  if (now?.mark === input.mark && now.at_index === input.index && now.at < heard && input.at >= heard && input.at - now.at <= now.age + 6_000) {
+    const [song] = await sql<{ src: string | null }>`select items->at_index->>'src' as src from music_now where user_id = ${userId}`;
+    if (song?.src) await countListen(userId, song.src).catch(() => undefined);
   }
   return { taken: null, need: false };
 }

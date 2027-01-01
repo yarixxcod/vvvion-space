@@ -1,25 +1,17 @@
 import { getBearerToken } from "@/lib/auth/client";
-import { partSize, SONG_MAX, SONG_PART, songParts } from "./song-parts";
+import { streamOut, xhrCarry, type Tick } from "@/lib/files/stream-out";
+import { SONG_MAX, SONG_PART } from "./song-parts";
 
 /** Sends a song to the catalogue part by part. Returns its id; the catalogue takes it with "add-uploaded". */
-export async function uploadSong(file: File, onProgress: (ratio: number) => void, signal: AbortSignal): Promise<string> {
+export async function uploadSong(file: File, onProgress: (tick: Tick) => void, signal: AbortSignal): Promise<string> {
   if (file.size < 1 || file.size > SONG_MAX) throw new Error("файл пустой или больше 300 МБ");
-  const id = crypto.randomUUID(), token = getBearerToken();
-  for (let index = 0; index < songParts(file.size); index += 1) {
-    const from = index * SONG_PART;
-    let last = "сеть пропала";
-    for (let attempt = 0; ; attempt += 1) {
-      signal.throwIfAborted();
-      if (attempt === 4) throw new Error(last);
-      if (attempt) await new Promise((done) => setTimeout(done, 700 * attempt));
-      const answer = await fetch(`/api/music/${id}?part=${index}&size=${file.size}`, {
-        method: "PUT", credentials: "same-origin", signal: AbortSignal.any([signal, AbortSignal.timeout(120_000)]),
-        headers: { "content-type": "application/octet-stream", ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: file.slice(from, from + partSize(file.size, index)),
-      }).catch(() => null);
-      if (answer?.ok) break;
-      if (answer) { last = ((await answer.json().catch(() => ({}))) as { message?: string }).message || "не загрузился"; if (answer.status < 500) throw new Error(last); }
-    }
-    onProgress(Math.min(1, (from + SONG_PART) / file.size));
-  }
+  const id = crypto.randomUUID(), token = getBearerToken(), stored = new Set<number>();
+  const carry = xhrCarry((offset) => ({ method: "PUT", url: `/api/music/${id}?part=${offset / SONG_PART}&size=${file.size}`, headers: token ? { Authorization: `Bearer ${token}` } : {} as Record<string, string> }), "не загрузился");
+  await streamOut(file, {
+    piece: SONG_PART, ahead: 4, onProgress, signal,
+    // Parts of a song are stored on their own, in any order: what has been answered is not sent again.
+    carry: async (piece, offset, on, stop) => { if (stored.has(offset)) { on.wire(piece.size); on.sent(); return; } await carry(piece, offset, on, stop); stored.add(offset); },
+    have: async () => { let at = 0; while (stored.has(at)) at += SONG_PART; return Math.min(at, file.size); },
+  });
   return id;
 }

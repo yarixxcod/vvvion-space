@@ -46,25 +46,25 @@ export function LookPanel({ face, drawing, parts, said, onDraw, onWear, onDrop, 
   const choose = async (next: FaceVariant) => { if (busy) return; setBusy(true); try { await onFace(next); setShelf((old) => old && { ...old, worn: null }); } catch { /* it has been told */ } finally { setBusy(false); } };
   const drop = async (id: string) => { if (busy) return; setBusy(true); try { await onDrop(id); await load(); } finally { setBusy(false); } };
   const ready = Boolean(image) || text.trim().length > 1, empty = shelf !== null && shelf.left < 1, worn = shelf?.worn ?? "";
-  return <div className="lp">
-    <div className="lp-line"><h2>{tx({ ru: "Внешность", en: "Look", kk: "Келбеті" })}</h2><button type="button" className="press fs-round" aria-label={tx({ ru: "Закрыть", en: "Close", kk: "Жабу" })} onClick={onClose}><X className="size-5" /></button></div>
-    {drawing ? <div className="lp-work" role="status"><Loader2 className="size-5 animate-spin" aria-hidden="true" /><span>{parts ? tx({ ru: `Рисую. Деталей уже ${parts}`, en: `Drawing. ${parts} details so far`, kk: `Салып жатырмын. Бөлшектер: ${parts}` }) : tx({ ru: "Рассматриваю и придумываю", en: "Looking and thinking it up", kk: "Қарап, ойлап жатырмын" })}<small>{tx({ ru: "Обычно это меньше двух минут. Экран можно закрыть", en: "It usually takes less than two minutes. You may close the screen", kk: "Әдетте екі минуттан аз. Экранды жабуға болады" })}</small></span></div> : <>
-      <div className="lp-ask">
-        {image ? <button type="button" className="press lp-photo" aria-label={tx({ ru: "Убрать картинку", en: "Remove the picture", kk: "Суретті алып тастау" })} onClick={() => setImage("")}><img src={image} alt="" /><X className="size-4" /></button>
-          : <button type="button" className="press lp-photo" aria-label={tx({ ru: "Добавить картинку", en: "Add a picture", kk: "Сурет қосу" })} onClick={() => file.current?.click()}><Camera className="size-6" /></button>}
+  return <div className="lkp">
+    <div className="lkp-line"><h2>{tx({ ru: "Внешность", en: "Look", kk: "Келбеті" })}</h2><button type="button" className="press fs-round" aria-label={tx({ ru: "Закрыть", en: "Close", kk: "Жабу" })} onClick={onClose}><X className="size-5" /></button></div>
+    {drawing ? <div className="lkp-work" role="status"><Loader2 className="size-5 animate-spin" aria-hidden="true" /><span>{parts ? tx({ ru: `Рисую. Деталей уже ${parts}`, en: `Drawing. ${parts} details so far`, kk: `Салып жатырмын. Бөлшектер: ${parts}` }) : tx({ ru: "Рассматриваю и придумываю", en: "Looking and thinking it up", kk: "Қарап, ойлап жатырмын" })}<small>{tx({ ru: "Обычно это меньше двух минут. Экран можно закрыть", en: "It usually takes less than two minutes. You may close the screen", kk: "Әдетте екі минуттан аз. Экранды жабуға болады" })}</small></span></div> : <>
+      <div className="lkp-ask">
+        {image ? <button type="button" className="press lkp-photo" aria-label={tx({ ru: "Убрать картинку", en: "Remove the picture", kk: "Суретті алып тастау" })} onClick={() => setImage("")}><img src={image} alt="" /><X className="size-4" /></button>
+          : <button type="button" className="press lkp-photo" aria-label={tx({ ru: "Добавить картинку", en: "Add a picture", kk: "Сурет қосу" })} onClick={() => file.current?.click()}><Camera className="size-6" /></button>}
         <textarea rows={2} maxLength={MOST_WORDS} value={text} placeholder={tx({ ru: "Рыжий кот в очках и зелёном шарфе", en: "A ginger cat in glasses and a green scarf", kk: "Көзілдірік пен жасыл шарф таққан жирен мысық" })} aria-label={tx({ ru: "Каким он должен быть", en: "What it should be like", kk: "Ол қандай болуы керек" })} onChange={(event) => setText(event.target.value)} />
         <input ref={file} type="file" accept="image/*" hidden onChange={(event) => { void take(event.target.files?.[0]); event.target.value = ""; }} />
       </div>
-      <button type="button" className="press lp-go" disabled={!ready || busy || empty} onClick={() => void draw()}><Sparkles size={19} aria-hidden="true" />{tx({ ru: "Преобразить", en: "Transform", kk: "Өзгерту" })}</button>
-      <p className="lp-note">{empty ? tx({ ru: `На сегодня превращения закончились: их ${shelf.limit} за сутки`, en: `No more transformations today: ${shelf.limit} a day`, kk: `Бүгінгі өзгертулер бітті: тәулігіне ${shelf.limit}` }) : tx({ ru: `Картинка, описание или всё вместе.${shelf ? ` Сегодня осталось ${shelf.left}` : ""}`, en: `A picture, words or both.${shelf ? ` ${shelf.left} left today` : ""}`, kk: `Сурет, сипаттама немесе екеуі де.${shelf ? ` Бүгін қалды: ${shelf.left}` : ""}` })}</p>
+      <button type="button" className="press lkp-go" disabled={!ready || busy || empty} onClick={() => void draw()}><Sparkles size={19} aria-hidden="true" />{tx({ ru: "Преобразить", en: "Transform", kk: "Өзгерту" })}</button>
+      <p className="lkp-note">{empty ? tx({ ru: `На сегодня превращения закончились: их ${shelf.limit} за сутки`, en: `No more transformations today: ${shelf.limit} a day`, kk: `Бүгінгі өзгертулер бітті: тәулігіне ${shelf.limit}` }) : tx({ ru: `Картинка, описание или всё вместе.${shelf ? ` Сегодня осталось ${shelf.left}` : ""}`, en: `A picture, words or both.${shelf ? ` ${shelf.left} left today` : ""}`, kk: `Сурет, сипаттама немесе екеуі де.${shelf ? ` Бүгін қалды: ${shelf.left}` : ""}` })}</p>
     </>}
-    <div className="lp-row" role="group" aria-label={tx({ ru: "Готовые фигуры", en: "Ready figures", kk: "Дайын фигуралар" })}>
-      {FACE_VARIANTS.map((item) => <button key={item.id} type="button" className="press lp-look lp-ready" aria-label={tx(item.label)} aria-pressed={!worn && face === item.id} disabled={drawing || busy} onClick={() => void choose(item.id)}><PetFace variant={item.id} size={46} /></button>)}
+    <div className="lkp-row" role="group" aria-label={tx({ ru: "Готовые фигуры", en: "Ready figures", kk: "Дайын фигуралар" })}>
+      {FACE_VARIANTS.map((item) => <button key={item.id} type="button" className="press lkp-look lkp-ready" aria-label={tx(item.label)} aria-pressed={!worn && face === item.id} disabled={drawing || busy} onClick={() => void choose(item.id)}><PetFace variant={item.id} size={46} /></button>)}
     </div>
-    {shelf?.looks.length ? <div className="lp-row" role="group" aria-label={tx({ ru: "Мои облики", en: "My looks", kk: "Менің келбеттерім" })}>
-      {shelf?.looks.map((look) => <div key={look.id} className="lp-look" data-on={worn === look.id}>
+    {shelf?.looks.length ? <div className="lkp-row" role="group" aria-label={tx({ ru: "Мои облики", en: "My looks", kk: "Менің келбеттерім" })}>
+      {shelf?.looks.map((look) => <div key={look.id} className="lkp-look" data-on={worn === look.id}>
         <button type="button" className="press" aria-pressed={worn === look.id} disabled={drawing} onClick={() => void wear(look.id, look.code)}><PetFace look={look.code} variant={face} size={56} /><span>{look.title || tx({ ru: "Без имени", en: "No name", kk: "Атаусыз" })}</span></button>
-        {worn === look.id && !drawing ? <button type="button" className="press lp-drop" aria-label={tx({ ru: "Удалить облик", en: "Delete the look", kk: "Келбетті жою" })} onClick={() => void drop(look.id)}><Trash2 size={15} /></button> : null}
+        {worn === look.id && !drawing ? <button type="button" className="press lkp-drop" aria-label={tx({ ru: "Удалить облик", en: "Delete the look", kk: "Келбетті жою" })} onClick={() => void drop(look.id)}><Trash2 size={15} /></button> : null}
       </div>)}
     </div> : null}
   </div>;

@@ -131,6 +131,7 @@ function firstWire(input: NewTask, options: Options): AgentWire[] {
 5. Нужна картинка — вызови generate_image. Модель не выбирай сам и не спрашивай о ней текстом: если их несколько, форма выбора появится у человека автоматически.
 6. ask_user только когда без ответа результат точно будет не тем. Мелочи решай сам и назови решение в итоге.
    Календарь, напоминания, сообщения друзьям и память меняются только через инструменты: calendar_create, calendar_update, calendar_delete, message_friend, memory_save, memory_forget. Перед каждым таким действием человек сам увидит форму «Разрешить», поэтому текстом разрешения не спрашивай — сразу вызывай. Напоминание — это событие с reminders:[0]. Время пиши как у человека на часах, без пояса: 2027-01-05T09:00. Чтобы изменить или удалить событие, сначала найди его через calendar_search или calendar_list.
+   Будильник и таймер — alarm_set, alarm_list, alarm_off. «Разбуди», «будильник», «таймер на 10 минут» — это они, а не календарь; «напомни в 9 позвонить» — календарь.
    Погода, курсы, расчёт и поиск по VVVion: weather, exchange_rates, calculate, search_vvvion. Их ответы точнее поиска в интернете.
    Правка своего файла: read_my_file, потом edit_my_file с точными кусками; переписывай целиком только маленькие файлы.
 7. Ошибку инструмента исправляй один-два раза, потом меняй подход. Не говори, что сделал то, чего результат инструмента не подтвердил.
@@ -660,6 +661,39 @@ async function prepare(
         return { text };
       },
     });
+  }
+
+  // ---------- alarm clocks and timers ----------
+  {
+    const [{ ALARM_TOOLS, alarmAsk, alarmWords }, desk, { nextRing, clockOf, daysWords, lengthWords }] = await Promise.all([import("@/lib/alarm/tools"), import("@/lib/alarm/alarm.server"), import("@/lib/alarm/alarm")]);
+    const fail = (error: unknown) => ({ text: JSON.stringify({ error: error instanceof desk.AlarmError ? error.message : "Будильник сейчас не отвечает" }) });
+    const words = (args: Record<string, unknown>) => { const ask = alarmAsk(args); return "error" in ask ? "" : ask.kind === "timer" ? `Таймер на ${lengthWords(Number(ask.seconds))}` : [`Будильник на ${clockOf(ask as { hour: number; minute: number })}`, Number(ask.days) ? daysWords(Number(ask.days)) : ""].filter(Boolean).join(", "); };
+    for (const item of ALARM_TOOLS) {
+      const name = item.function.name, write = name !== "alarm_list";
+      add({
+        schema: item, kind: write ? "write" : "read", detail: (args) => clip([words(args), clip(args.label, 60)].filter(Boolean).join(". "), 100),
+        // It rings only on the person's own phone and is easily turned off, so it waits for a yes only where every step does.
+        ...(write && options.autonomy === "ask" ? { gate: (args: Record<string, unknown>, call: TaskCall) => name === "alarm_off" ? approve(call, name, [args.remove === true ? "Удалить будильник или таймер" : "Выключить будильник или таймер"]) : words(args) ? approve(call, name, [words(args), clip(args.label, 80)]) : null } : {}),
+        run: async (args) => {
+          try {
+            const now = new Date();
+            if (name === "alarm_list") { state.privateRead = true; return { text: JSON.stringify({ ok: true, alarms: (await desk.alarmsOf(userId)).alarms.map((row) => alarmWords(row, now, zone)) }) }; }
+            if (name === "alarm_off") {
+              const mine = (await desk.alarmsOf(userId)).alarms.find((row) => row.id === args.id);
+              if (!mine) return { text: JSON.stringify({ error: "Сначала возьми id через alarm_list" }) };
+              if (args.remove === true) await desk.dropAlarm(userId, mine.id); else await desk.saveAlarm(userId, { ...mine, tz: zone, on: false });
+              void desk.tellPhones(userId);
+              return { text: JSON.stringify({ ok: true, [args.remove === true ? "removed" : "turned_off"]: alarmWords(mine, now, zone).id }) };
+            }
+            const ask = alarmAsk(args);
+            if ("error" in ask) return { text: JSON.stringify(ask) };
+            const made = await desk.saveAlarm(userId, { ...ask, tz: zone }), { phone } = await desk.alarmsOf(userId), next = nextRing(made, now, zone);
+            void desk.tellPhones(userId);
+            return { text: JSON.stringify({ ok: true, ...alarmWords(made, now, zone), ...(next ? { rings: when(next.toISOString()) } : {}), link: "/?place=services&svc=alarm", note: phone ? "Прозвонит в приложении VVVion на телефоне, даже если оно закрыто." : "Приложения VVVion 4.26 или новее у человека не видно: скажи, что будильник прозвонит в приложении этой версии или в открытой вкладке сайта." }), ...(next ? { note: when(next.toISOString()) } : {}) };
+          } catch (error) { return fail(error); }
+        },
+      });
+    }
   }
 
   // ---------- a message to a friend, now or later ----------

@@ -11,6 +11,8 @@ import { MobileFailure, mobileActor, mobileError, mobileErrorReply, mobileJson, 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const said = async <T>(work: () => Promise<T>): Promise<T> => {
   try { return await work(); } catch (error) {
+    // The app asks how much has arrived and goes on from there.
+    if (error instanceof Error && (/не отвечает|не ответил/.test(error.message) || error instanceof (await import("@/lib/files/stream-in.server")).StreamBreak)) return mobileError(503, error.message);
     if (error instanceof Error && /^[А-ЯЁ]/.test(error.message) && error.message.length < 180) return mobileError(/не найден/i.test(error.message) ? 404 : 400, error.message);
     throw error;
   }
@@ -60,7 +62,7 @@ async function megaView(userId: string, folder: string | null) {
   const count = new Map(counts.map((row) => [row.id, Number(row.n)]));
   return {
     place: "mega", used: view.used, quota: view.quota, price: view.price, days: view.days, until: view.until, active: view.active, verified: view.verified, ready: view.ready,
-    uploadMax: view.quota, chunk: MEGA_CHUNK, crumbs: view.crumbs, share: null,
+    uploadMax: view.quota, chunk: MEGA_CHUNK, flow: true, crumbs: view.crumbs, share: null,
     items: view.entries.map((row): Item => ({ id: row.id, folder: row.kind === "folder", name: row.name, size: row.bytes, mime: row.mime, at: row.createdAt, count: row.kind === "folder" ? count.get(row.id) ?? 0 : undefined, link: link.get(row.id) })),
   };
 }
@@ -184,6 +186,8 @@ export async function storageUpload(request: Request): Promise<Response> {
       if (query.get("place") === "mega") {
         const id = megaId(query.get("id")), offset = Number(query.get("offset"));
         if (!Number.isSafeInteger(offset) || offset < 0) return mobileError(400, "Кусок не на месте");
+        const length = Number(request.headers.get("content-length"));
+        if (query.get("flow") === "1" && request.body) return { received: await (await import("@/lib/social/mega")).streamMega(actor.id, id, offset, request.body, length) };
         const bytes = await smallBody(request, MEGA_CHUNK);
         if (!bytes?.length) return mobileError(413, "Кусок файла не принят");
         await (await import("@/lib/social/mega")).writeMegaChunk(actor.id, id, offset, bytes);

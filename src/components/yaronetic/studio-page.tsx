@@ -294,7 +294,7 @@ export function StudioPage() {
                     : job.status === "failed" ? <p role="status">{job.error || tx({ ru: "Видео не получилось", en: "The video failed", kk: "Видео жасалмады" })}</p>
                     : job.waits ? <p role="status"><ListVideo aria-hidden />{tx({ ru: "Ждёт предыдущую сцену", en: "Waits for the previous scene", kk: "Алдыңғы көріністі күтуде" })}</p>
                     : <p role="status"><Spinner />{tx({ ru: "Создаётся, обычно это несколько минут", en: "Creating, usually a few minutes", kk: "Жасалуда, әдетте бірнеше минут" })}<Elapsed since={job.createdAt} /></p>}
-                  {chosen && job.status === "done" ? <button type="button" className="st-mark" aria-pressed={at >= 0} aria-label={tx({ ru: "Выбрать для склейки", en: "Choose for joining", kk: "Біріктіруге таңдау" })} onClick={() => setChosen((now) => !now ? now : now.includes(job.id) ? now.filter((id) => id !== job.id) : now.length < BOARD_MAX ? [...now, job.id] : now)}><i>{at >= 0 ? at + 1 : ""}</i></button> : null}
+                  {chosen && job.status === "done" ? <button type="button" className="st-tick" aria-pressed={at >= 0} aria-label={tx({ ru: "Выбрать для склейки", en: "Choose for joining", kk: "Біріктіруге таңдау" })} onClick={() => setChosen((now) => !now ? now : now.includes(job.id) ? now.filter((id) => id !== job.id) : now.length < BOARD_MAX ? [...now, job.id] : now)}><i>{at >= 0 ? at + 1 : ""}</i></button> : null}
                 </div>
                 <p className="st-prompt" title={job.prompt}>{job.prompt}</p>
                 {names.length ? <p className="st-names">{names.join(", ")}</p> : null}

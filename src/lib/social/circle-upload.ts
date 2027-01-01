@@ -1,47 +1,21 @@
 import { UPLOAD_MAX_BYTES } from "../files/upload-limit.ts";
 import { getBearerToken } from "@/lib/auth/client";
 import { rememberImageBlob } from "@/lib/image-download";
+import { Refused, streamOut, xhrCarry, type Tick } from "../files/stream-out.ts";
 
-const CHUNK = 1_500_000;
-const CHUNK_SMALL = 128_000;
-/** The first piece is small; the next ones are as large as this connection carries in about five seconds. */
-const CHUNK_FIRST = 256_000;
-const PIECE_MS = 5_000;
 /** Silence for this long means the connection is gone, however slow it was before. */
 const STALL_MS = 45_000;
 const PAUSES = [1_000, 2_000, 4_000, 8_000, 15_000, 30_000];
 export const CIRCLE_MAX_BYTES = UPLOAD_MAX_BYTES;
 
-async function pushBytes(
-  id: string,
-  file: File,
-  onProgress?: (tick: UploadTick) => void,
-  signal?: AbortSignal,
-): Promise<void> {
-  let offset = 0;
-  let index = 0;
-  let step = CHUNK_FIRST;
-  onProgress?.(tick(0, file.size));
-  while (offset < file.size) {
-    if (signal?.aborted) throw uploadCanceled();
-    const slice = file.slice(offset, offset + step);
-    const raw = new Uint8Array(await slice.arrayBuffer());
-    const from = offset;
-    const body = { op: "chunk", id, index, data: bytesToBase64(raw) };
-    const began = performance.now();
-    await patiently(() => post(body, (loaded, total) => {
-      const part = total ? loaded / total : 0;
-      onProgress?.(tick(from + part * raw.length, file.size));
-    }, signal), signal, () => onProgress?.({ ...tick(from, file.size), idle: true }));
-    const speed = raw.length / Math.max(1, performance.now() - began);
-    step = Math.round(Math.min(CHUNK, Math.max(CHUNK_SMALL, speed * PIECE_MS)));
-    offset += raw.length;
-    index += 1;
-    onProgress?.(tick(offset, file.size));
-  }
-}
+const pushBytes = (id: string, file: File, onProgress?: (tick: UploadTick) => void, signal?: AbortSignal): Promise<void> => streamOut(file, {
+  carry: xhrCarry((offset) => ({ url: "/api/circle-file", headers: { ...bearer(), "x-file-id": id, "x-file-offset": String(offset) } }), "Не удалось отправить файл"),
+  have: () => post({ op: "status", id }).then((row) => row.received ?? null, (error) => { if (error instanceof UploadTransportError) return null; throw new Refused((error as Error).message); }),
+  onProgress, signal,
+});
+function bearer(): Record<string, string> { const token = getBearerToken(); return token ? { Authorization: `Bearer ${token}` } : {}; }
 
-type UploadReply = { message?: string; id?: string; messageId?: string };
+type UploadReply = { message?: string; id?: string; messageId?: string; received?: number };
 
 export class UploadTransportError extends Error {}
 
@@ -120,19 +94,10 @@ async function post(body: unknown, onWire?: (loaded: number, total: number) => v
   });
 }
 
-export type UploadTick = { ratio: number; loaded: number; total: number; idle?: boolean };
+export type UploadTick = Tick;
 
 function tick(loaded: number, total: number): UploadTick {
   return { ratio: total ? loaded / total : 1, loaded, total };
-}
-
-function bytesToBase64(bytes: Uint8Array): string {
-  let text = "";
-  const step = 0x8000;
-  for (let i = 0; i < bytes.length; i += step) {
-    text += String.fromCharCode(...bytes.subarray(i, i + step));
-  }
-  return btoa(text);
 }
 
 export async function uploadCircleFile(options: {

@@ -4,8 +4,9 @@ import { playbackType } from "@/lib/music/tags";
 import { byteRange } from "@/lib/http/byte-range";
 import { serveFile } from "@/lib/social/file-accept";
 import { assertActive } from "@/lib/social/access";
-import { MEGA_CHUNK } from "@/lib/social/mega-plan";
-import { beginMegaUpload, canUploadMegaDirect, cancelMegaUpload, finishMegaUpload, megaDownloadMeta, megaDownloadUrl, megaPartUrl, publicMegaFileBody, publicMegaFileMeta, readMegaDownload, readMegaShare, stampMegaHead, uploadOffset, writeMegaChunk, writeMegaChunkStream } from "@/lib/social/mega";
+import { StreamBreak } from "@/lib/files/stream-in.server";
+import { MEGA_CHUNK, MEGA_PIECE } from "@/lib/social/mega-plan";
+import { beginMegaUpload, canUploadMegaDirect, cancelMegaUpload, finishMegaUpload, megaDownloadMeta, megaDownloadUrl, megaPartUrl, publicMegaFileBody, publicMegaFileMeta, readMegaDownload, readMegaShare, stampMegaHead, streamMega, uploadOffset, writeMegaChunk, writeMegaChunkStream } from "@/lib/social/mega";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -35,7 +36,8 @@ export async function requireUser(request: Request): Promise<string | Response> 
 
 function fail(error: unknown): Response {
   const message = error instanceof Error ? error.message : "Не получилось";
-  const status = /не действует|не хватает|Нужно|почту/i.test(message) ? 402 : /не найден|Не найдено|вышло/i.test(message) ? 404 : 400;
+  if (error instanceof StreamBreak) return json(409, { message });
+  const status = /нет места/.test(message) ? 507 : /не отвечает|не ответил/.test(message) ? 503 : /не действует|не хватает|Нужно|почту/i.test(message) ? 402 : /не найден|Не найдено|вышло/i.test(message) ? 404 : 400;
   return json(status, { message });
 }
 
@@ -50,6 +52,10 @@ export async function handleMega(request: Request): Promise<Response> {
       if (!UUID.test(id) || !Number.isInteger(offset)) return json(400, { message: "Кусок файла не принят" });
       const declared = Number(request.headers.get("content-length") || "");
       const stream = request.body;
+      if (request.headers.get("x-mega-flow") === "1") {
+        if (!stream || !Number.isInteger(declared) || declared < 1 || declared > MEGA_PIECE) return json(413, { message: "Кусок файла не принят" });
+        return json(200, { received: await streamMega(userId, id, offset, stream, declared) });
+      }
       if (request.headers.get("x-mega-stamp") === "1" || !stream || !Number.isInteger(declared) || declared < 1 || declared > MEGA_CHUNK) {
         const bytes = new Uint8Array(await request.arrayBuffer());
         if (bytes.length < 1 || bytes.length > MEGA_CHUNK) return json(413, { message: "Кусок файла не принят" });

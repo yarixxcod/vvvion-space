@@ -4,6 +4,7 @@ import { PreviewHostBridge } from "@/components/preview-host-bridge";
 import { PickSheet } from "@/components/yaronetic/pick-sheet";
 import { Pwa } from "@/components/yaronetic/pwa";
 import { AppBridgeHost } from "@/components/yaronetic/app-bridge-host";
+import { AlarmHost } from "@/components/yaronetic/alarm-host";
 import { CallLayer } from "@/components/yaronetic/call-layer";
 import { PhotoEditorHost } from "@/components/yaronetic/photo-editor-host";
 import { AccountPanelHost } from "@/components/yaronetic/account-menu";
@@ -88,6 +89,7 @@ function DocumentShell({ regional, regionPreference, yandexMetrica }: { regional
           <PersonCardHost />
           <PetHost />
           <AccountPanelHost />
+          <AlarmHost />
           <CallLayer />
           <PhotoEditorHost />
           <PullRefresh>

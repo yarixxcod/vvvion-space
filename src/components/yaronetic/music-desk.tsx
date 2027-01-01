@@ -4,7 +4,9 @@ import { toast } from "sonner";
 import { HoldSheet } from "@/components/yaronetic/hold-sheet";
 import { LoaderMark } from "@/components/yaronetic/page-loader";
 import { Field, Picture, Save, SongEditor, Sure } from "@/components/yaronetic/song-tools";
+import { SendCard } from "@/components/yaronetic/send-card";
 import { Spinner } from "@/components/yaronetic/spinner";
+import type { Tick } from "@/lib/files/stream-out";
 import { useTx } from "@/lib/lang";
 import { changeMusicCatalog, musicCatalog, musicCatalogDesk, musicCatalogSongs, type Catalog, type CatalogList, type CatalogTrack, type OwnFile } from "@/lib/music/catalog";
 import { musicArtist } from "@/lib/music/library";
@@ -29,7 +31,7 @@ export function MusicDesk({ list: first, onClose, onChanged }: { /** Opens with 
   const [find, setFind] = useState("");
   const [picked, setPicked] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
-  const [load, setLoad] = useState<{ name: string; at: number; of: number; ratio: number } | null>(null);
+  const [load, setLoad] = useState<{ name: string; at: number; of: number; tick: Tick } | null>(null);
   const stop = useRef<AbortController | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const read = useCallback(async () => {
@@ -48,18 +50,19 @@ export function MusicDesk({ list: first, onClose, onChanged }: { /** Opens with 
     if (!songs.length) { toast.error("Подходят MP3, M4A, FLAC, OGG, OPUS, WAV и AAC"); return; }
     const control = new AbortController();
     stop.current = control;
-    let ready = 0;
+    let ready = 0, taking: Promise<unknown> = Promise.resolve();
     try {
       for (const [index, file] of songs.entries()) {
         if (control.signal.aborted) break;
-        setLoad({ name: file.name, at: index + 1, of: songs.length, ratio: 0 });
+        setLoad({ name: file.name, at: index + 1, of: songs.length, tick: { ratio: 0, loaded: 0, total: file.size } });
         try {
-          const id = await uploadSong(file, (ratio) => setLoad((now) => now && { ...now, ratio }), control.signal);
-          await changeMusicCatalog({ data: { op: "add-uploaded", id, name: file.name, size: file.size, mime: file.type, ...(list ? { list } : {}) } });
-          ready += 1;
+          const id = await uploadSong(file, (tick) => setLoad((now) => now && { ...now, tick }), control.signal);
+          // The catalogue reads the tags of this song while the next one is already on its way.
+          taking = taking.then(() => changeMusicCatalog({ data: { op: "add-uploaded", id, name: file.name, size: file.size, mime: file.type, ...(list ? { list } : {}) } })).then(() => { ready += 1; }, (error: unknown) => { toast.error(`${file.name}: ${error instanceof Error ? error.message : "не загрузился"}`); });
         }
         catch (error) { if (control.signal.aborted) break; toast.error(`${file.name}: ${error instanceof Error ? error.message : "не загрузился"}`); }
       }
+      await taking;
     } catch (error) { said(error); }
     setLoad(null);
     stop.current = null;
@@ -74,7 +77,7 @@ export function MusicDesk({ list: first, onClose, onChanged }: { /** Opens with 
     let ready = 0;
     try {
       for (let at = 0; at < ids.length && !control.signal.aborted; at += 20) {
-        setLoad({ name: "Добавляю с Мегадиска", at: Math.min(at + 20, ids.length), of: ids.length, ratio: at / ids.length });
+        setLoad({ name: "Добавляю с Мегадиска", at: Math.min(at + 20, ids.length), of: ids.length, tick: { ratio: at / ids.length, loaded: 0, total: 0 } });
         ready += (await changeMusicCatalog({ data: { op: "add", ids: ids.slice(at, at + 20), ...(list ? { list } : {}) } })).added;
       }
     } catch (error) { said(error); }
@@ -94,7 +97,7 @@ export function MusicDesk({ list: first, onClose, onChanged }: { /** Opens with 
     <div className="ls-sheet md-desk">
       <input ref={input} type="file" hidden multiple accept="audio/*,.mp3,.m4a,.flac,.ogg,.opus,.wav,.aac" onChange={(event) => { const files = Array.from(event.target.files ?? []); event.target.value = ""; void upload(files, page.at === "list" ? page.list?.id : ""); }} />
       {failed ? <p className="ls-note" role="alert">Каталог не загрузился. <button type="button" className="underline" onClick={() => void read()}>Повторить</button></p> : !desk ? <LoaderMark className="py-10" /> : <>
-        {load ? <div className="md-load" role="status"><span><b>{load.name}</b><small>{load.at} из {load.of}, {Math.round(load.ratio * 100)}%</small></span><button type="button" className="press ls-round" aria-label="Остановить загрузку" onClick={() => stop.current?.abort()}><X aria-hidden /></button><progress max={1} value={load.ratio} /></div> : null}
+        {load ? <SendCard {...load} onStop={() => stop.current?.abort()} /> : null}
         {page.at === "home" ? <>
           <div className="lz-chips" role="group" aria-label="Раздел">{([["tracks", `Треки ${desk.tracks.length}`], ["lists", `Плейлисты ${desk.catalog.lists.length}`], ["artists", `Исполнители ${desk.catalog.artists.length}`]] as const).map(([id, name]) => <button key={id} type="button" className="press" aria-pressed={tab === id} onClick={() => { setTab(id); setPicked([]); }}>{name}</button>)}</div>
           {tab === "tracks" ? <>

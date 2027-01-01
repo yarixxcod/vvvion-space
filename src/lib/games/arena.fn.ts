@@ -11,6 +11,7 @@ export const getArena = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .handler(async ({ context }): Promise<ArenaView> => {
     await assertActive(context.userId);
+    await (await import("./hidden.server")).openDay();
     return (await import("./arena.server")).readArena(await getSql(), context.userId);
   });
 
@@ -25,6 +26,7 @@ export const openRun = createServerFn({ method: "POST" })
   .handler(async ({ context, data }) => {
     await assertActive(context.userId);
     const { startRun } = await import("./arena.server");
+    await (await import("./hidden.server")).assertRunOpen(context.userId, data);
     return withTransaction((sql) => startRun(sql, context.userId, data));
   });
 

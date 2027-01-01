@@ -4,26 +4,29 @@ import { readFileSync } from "node:fs";
 import ts from "typescript";
 import * as limit from "../src/lib/files/upload-limit.ts";
 
+import * as stream from "../src/lib/files/stream-out.ts";
+
 const upload = {};
-const deps = { "../files/upload-limit.ts": limit, "@/lib/auth/client": { getBearerToken: () => null }, "@/lib/image-download": { rememberImageBlob() {} } };
+const deps = { "../files/upload-limit.ts": limit, "../files/stream-out.ts": stream, "@/lib/auth/client": { getBearerToken: () => null }, "@/lib/image-download": { rememberImageBlob() {} } };
 new Function("require", "exports", ts.transpileModule(readFileSync("src/lib/social/circle-upload.ts", "utf8"), { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText)((id) => deps[id], upload);
 
-/** A server that keeps pieces in order, and a network that loses what it is told to. */
+/** A server that keeps the bytes in order, and a network that loses what it is told to. */
 function network(lose) {
-  const seen = { sent: [], pieces: [], finished: 0 };
+  const seen = { sent: [], bytes: Buffer.alloc(0), finished: 0 };
   globalThis.XMLHttpRequest = class {
-    upload = {}; status = 200; responseText = "";
-    open() {} setRequestHeader() {} abort() { this.onabort?.(); this.onloadend?.(); }
-    send(raw) {
-      const body = JSON.parse(raw);
+    upload = {}; status = 200; responseText = ""; heads = {};
+    open() {} setRequestHeader(name, value) { this.heads[name] = value; } abort() { this.onabort?.(); this.onloadend?.(); }
+    async send(raw) {
+      const body = typeof raw === "string" ? JSON.parse(raw) : { op: "chunk", data: Buffer.from(await raw.arrayBuffer()), offset: Number(this.heads["x-file-offset"]) };
       seen.sent.push(body.op);
       const fate = lose(body, seen);
       setTimeout(() => {
         if (fate === "lost") { this.onerror(); this.onloadend(); return; }
-        let reply = { id: "upload-1", messageId: "message-1" };
+        let reply = { id: "upload-1", messageId: "message-1", received: seen.bytes.length };
         if (body.op === "chunk") {
-          if (body.index === seen.pieces.length) seen.pieces.push(body.data);
-          else if (body.index !== seen.pieces.length - 1 || seen.pieces.at(-1) !== body.data) { this.status = 400; reply = { message: "Кусок файла пришёл не по порядку" }; }
+          this.upload.onload?.();
+          if (body.offset === seen.bytes.length) seen.bytes = Buffer.concat([seen.bytes, body.data]);
+          else { this.status = 409; reply = { message: "Кусок файла пришёл не по порядку" }; }
         }
         if (body.op === "finish") seen.finished += 1;
         if (fate === "refused") { this.status = 403; reply = { message: "Нельзя" }; }
@@ -39,7 +42,7 @@ function network(lose) {
 const realTimer = globalThis.setTimeout;
 test.before(() => { globalThis.setTimeout = (run, ms) => realTimer(run, Math.min(ms, 3)); });
 test.after(() => { globalThis.setTimeout = realTimer; });
-const file = new File([new Uint8Array(700_000).map((_, i) => i % 251)], "a.bin");
+const file = new File([new Uint8Array(20_000_000).map((_, i) => i % 251)], "a.bin");
 
 test("lost pieces and lost answers are repeated until the whole file arrives, as one message", async () => {
   const counts = {};
@@ -49,7 +52,7 @@ test("lost pieces and lost answers are repeated until the whole file arrives, as
   globalThis.setTimeout = (run, ms) => (ms >= 40_000 ? 0 : realTimer(run, Math.min(ms, 3)));
   const sent = await upload.uploadCircleFile({ roomId: "room", file, onProgress: (tick) => ticks.push(tick) });
   assert.equal(sent.messageId, "message-1");
-  assert.deepEqual(Buffer.concat(seen.pieces.map((piece) => Buffer.from(piece, "base64"))), Buffer.from(await file.arrayBuffer()));
+  assert.ok(seen.bytes.equals(Buffer.from(await file.arrayBuffer())));
   assert.equal(seen.sent.filter((op) => op === "start").length, 1);
   assert.ok(ticks.some((tick) => tick.idle), "the waiting is shown");
   assert.equal(ticks.at(-1).ratio, 1);
@@ -63,7 +66,7 @@ test("a refusal is final and the upload is cleaned up", async () => {
 });
 
 test("stopping while waiting for the network ends at once", async () => {
-  globalThis.setTimeout = (run, ms) => (ms >= 1_000 ? 0 : realTimer(run, ms));
+  globalThis.setTimeout = (run, ms) => (ms >= 500 ? 0 : realTimer(run, ms));
   const seen = network((body) => (body.op === "chunk" ? "lost" : ""));
   const stop = new AbortController();
   const work = upload.uploadCircleFile({ roomId: "room", file: new File(["x"], "c.txt"), signal: stop.signal, onProgress: (tick) => { if (tick.idle) stop.abort(); } });
