@@ -72,7 +72,8 @@ export async function dropNow(userId: string, device: unknown) {
 
 export async function recentSongs(userId: string): Promise<ListSong[]> {
   const sql = await getSql();
-  return sql<ListSong>`select src, file, title, artist from music_plays where user_id = ${userId} order by last_at desc limit 24`;
+  const online = await (await import("./yandex.server")).yandexOn(userId);
+  return sql<ListSong>`select src, file, title, artist from music_plays where user_id = ${userId} and (${online} or src not like '/api/yandex/%') order by last_at desc limit 24`;
 }
 
 /** Everything the person may hear, and what of it is dear or has just been heard. */
@@ -93,6 +94,8 @@ export async function tasteOf(userId: string): Promise<{ tracks: LibraryTrack[];
   } };
 }
 export async function waveSongs(userId: string): Promise<ListSong[]> {
+  const online = await (await import("./yandex.server")).yandexWave(userId).catch(() => []);
+  if (online.length) return online.map(({ src, file, title, artist, art }) => ({ src, file, title, artist, ...(art ? { art } : {}) }));
   const { tracks, taste } = await tasteOf(userId);
   const picked = wavePick(tracks, taste, WAVE);
   return picked.map(({ src, file, title, artist }) => ({ src, file, title, artist }));

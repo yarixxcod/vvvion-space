@@ -44,7 +44,7 @@ export function SongRow({ song, onPlay, side }: { song: ListSong; onPlay: () => 
   const lang = useLang();
   const { row, info } = useTrackInfo(song.src, song.file, song.art, song.spare);
   return <div className="ls-ep"><button ref={(node) => { row.current = node; }} type="button" className="press" onClick={onPlay}>
-    <span className="ls-art"><Play aria-hidden />{info?.cover ? <img src={info.cover} alt="" /> : null}</span><span><b>{song.title || song.file}</b><small>{song.plays ? <><span>{song.artist || song.file}</span><em title={playsText(song.plays, lang)} aria-label={playsText(song.plays, lang)}><Headphones aria-hidden />{playsShort(song.plays, lang)}</em></> : song.artist || song.file}</small></span></button>{side}</div>;
+    <span className="ls-art"><Play aria-hidden />{info?.cover ? <img key={info.cover} src={info.cover} alt="" loading="lazy" decoding="async" onError={(event) => { event.currentTarget.hidden = true; }} /> : null}</span><span><b>{song.title || song.file}</b><small>{song.plays ? <><span>{song.artist || song.file}</span><em title={playsText(song.plays, lang)} aria-label={playsText(song.plays, lang)}><Headphones aria-hidden />{playsShort(song.plays, lang)}</em></> : song.artist || song.file}</small></span></button>{side}</div>;
 }
 
 /**

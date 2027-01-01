@@ -100,6 +100,7 @@ import { Route as ApiVubliPackagesRouteImport } from './routes/api/vubli/package
 import { Route as ApiVubliQuoteRouteImport } from './routes/api/vubli/quote'
 import { Route as ApiVubliTopupRouteImport } from './routes/api/vubli/topup'
 import { Route as ApiVubliTopupsRouteImport } from './routes/api/vubli/topups'
+import { Route as ApiYandexIdRouteImport } from './routes/api/yandex/$id'
 import { Route as V1AudioSpeechRouteImport } from './routes/v1/audio/speech'
 import { Route as V1AudioVoicesRouteImport } from './routes/v1/audio/voices'
 import { Route as V1ChatCompletionsRouteImport } from './routes/v1/chat/completions'
@@ -643,6 +644,11 @@ const ApiVubliTopupsRoute = ApiVubliTopupsRouteImport.update({
   path: '/api/vubli/topups',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiYandexIdRoute = ApiYandexIdRouteImport.update({
+  id: '/api/yandex/$id',
+  path: '/api/yandex/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const V1AudioSpeechRoute = V1AudioSpeechRouteImport.update({
   id: '/v1/audio/speech',
   path: '/v1/audio/speech',
@@ -1178,6 +1184,7 @@ export interface FileRoutesByFullPath {
   '/api/vubli/quote': typeof ApiVubliQuoteRoute
   '/api/vubli/topup': typeof ApiVubliTopupRouteWithChildren
   '/api/vubli/topups': typeof ApiVubliTopupsRoute
+  '/api/yandex/$id': typeof ApiYandexIdRoute
   '/v1/audio/speech': typeof V1AudioSpeechRoute
   '/v1/audio/voices': typeof V1AudioVoicesRoute
   '/v1/chat/completions': typeof V1ChatCompletionsRoute
@@ -1357,6 +1364,7 @@ export interface FileRoutesByTo {
   '/api/vubli/quote': typeof ApiVubliQuoteRoute
   '/api/vubli/topup': typeof ApiVubliTopupRouteWithChildren
   '/api/vubli/topups': typeof ApiVubliTopupsRoute
+  '/api/yandex/$id': typeof ApiYandexIdRoute
   '/v1/audio/speech': typeof V1AudioSpeechRoute
   '/v1/audio/voices': typeof V1AudioVoicesRoute
   '/v1/chat/completions': typeof V1ChatCompletionsRoute
@@ -1537,6 +1545,7 @@ export interface FileRoutesById {
   '/api/vubli/quote': typeof ApiVubliQuoteRoute
   '/api/vubli/topup': typeof ApiVubliTopupRouteWithChildren
   '/api/vubli/topups': typeof ApiVubliTopupsRoute
+  '/api/yandex/$id': typeof ApiYandexIdRoute
   '/v1/audio/speech': typeof V1AudioSpeechRoute
   '/v1/audio/voices': typeof V1AudioVoicesRoute
   '/v1/chat/completions': typeof V1ChatCompletionsRoute
@@ -1718,6 +1727,7 @@ export interface FileRouteTypes {
     | '/api/vubli/quote'
     | '/api/vubli/topup'
     | '/api/vubli/topups'
+    | '/api/yandex/$id'
     | '/v1/audio/speech'
     | '/v1/audio/voices'
     | '/v1/chat/completions'
@@ -1897,6 +1907,7 @@ export interface FileRouteTypes {
     | '/api/vubli/quote'
     | '/api/vubli/topup'
     | '/api/vubli/topups'
+    | '/api/yandex/$id'
     | '/v1/audio/speech'
     | '/v1/audio/voices'
     | '/v1/chat/completions'
@@ -2076,6 +2087,7 @@ export interface FileRouteTypes {
     | '/api/vubli/quote'
     | '/api/vubli/topup'
     | '/api/vubli/topups'
+    | '/api/yandex/$id'
     | '/v1/audio/speech'
     | '/v1/audio/voices'
     | '/v1/chat/completions'
@@ -2243,6 +2255,7 @@ export interface RootRouteChildren {
   ApiVubliQuoteRoute: typeof ApiVubliQuoteRoute
   ApiVubliTopupRoute: typeof ApiVubliTopupRouteWithChildren
   ApiVubliTopupsRoute: typeof ApiVubliTopupsRoute
+  ApiYandexIdRoute: typeof ApiYandexIdRoute
   V1AudioSpeechRoute: typeof V1AudioSpeechRoute
   V1AudioVoicesRoute: typeof V1AudioVoicesRoute
   V1ChatCompletionsRoute: typeof V1ChatCompletionsRoute
@@ -2948,6 +2961,13 @@ declare module '@tanstack/react-router' {
       path: '/api/vubli/topups'
       fullPath: '/api/vubli/topups'
       preLoaderRoute: typeof ApiVubliTopupsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/yandex/$id': {
+      id: '/api/yandex/$id'
+      path: '/api/yandex/$id'
+      fullPath: '/api/yandex/$id'
+      preLoaderRoute: typeof ApiYandexIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/v1/audio/speech': {
@@ -3886,6 +3906,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiVubliQuoteRoute: ApiVubliQuoteRoute,
   ApiVubliTopupRoute: ApiVubliTopupRouteWithChildren,
   ApiVubliTopupsRoute: ApiVubliTopupsRoute,
+  ApiYandexIdRoute: ApiYandexIdRoute,
   V1AudioSpeechRoute: V1AudioSpeechRoute,
   V1AudioVoicesRoute: V1AudioVoicesRoute,
   V1ChatCompletionsRoute: V1ChatCompletionsRoute,

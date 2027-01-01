@@ -5,7 +5,7 @@ import { isServiceModel, servicePurpose, serviceModelName, type ServicePurpose }
 import { MAX_MODEL_PROVIDERS } from "@/lib/ai/model-access";
 import { ProviderStats } from "./provider-stats";
 import { useEffect, useRef, useState } from "react";
-import { Archive, BarChart3, Coins, Crown, FileText, LayoutGrid, Lock, MoreHorizontal, Trash2, Terminal, ShieldCheck, Cpu, Image, Key, LifeBuoy, Mic, Send, Server, Smartphone, Tag, TicketPercent, Users, type LucideIcon, Clapperboard, Wrench, Bot, Globe, HardDrive, PhoneCall } from "lucide-react";
+import { Archive, BarChart3, Coins, Crown, FileText, LayoutGrid, Lock, MoreHorizontal, Trash2, Terminal, ShieldCheck, Cpu, Image, Key, LifeBuoy, Mic, Send, Server, Smartphone, Tag, TicketPercent, Users, type LucideIcon, Clapperboard, Wrench, Bot, Globe, HardDrive, Music2, PhoneCall } from "lucide-react";
 import { toast } from "sonner";
 import { HoldSheet } from "./hold-sheet";
 import { adminOverview, type AdminOverview } from "@/lib/social/admin-overview";
@@ -25,6 +25,7 @@ import { ModelKeyInput } from "@/components/yaronetic/model-key-input";
 import { MegaAdmin } from "@/components/yaronetic/mega-admin";
 import { PersonFace, refreshFaceMarks } from "@/components/yaronetic/person-face";
 import { VpnDeskCard } from "@/components/yaronetic/vpn-admin";
+import { YandexAdmin } from "@/components/yaronetic/yandex-admin";
 import { GrabAdmin } from "@/components/yaronetic/grab-admin";
 import { WhisperCard } from "@/components/yaronetic/whisper-card";
 import { AppReleaseCard } from "@/components/yaronetic/app-release-admin";
@@ -89,6 +90,7 @@ const TABS: { id: TabId; label: string; icon: LucideIcon }[] = [
   { id: "servers", label: "Серверы", icon: Server },
   { id: "vpn", label: "VPN (Connect)", icon: Globe },
   { id: "mega", label: "Мегадиск", icon: HardDrive },
+  { id: "music", label: "Музыка", icon: Music2 },
   { id: "calls", label: "Сервер звонков", icon: PhoneCall },
   { id: "backup", label: "Бэкап", icon: Archive },
 ];
@@ -99,7 +101,7 @@ const GROUPS: { id: string; label: string; tabs: TabId[] }[] = [
   { id: "ai", label: "ИИ", tabs: ["models", "images", "service", "studio", "prompt", "inner", "api"] },
   { id: "money", label: "Вубли", tabs: ["prices", "promo"] },
   { id: "site", label: "Сайт", tabs: ["legal", "release", "telegram"] },
-  { id: "system", label: "Система", tabs: ["servers", "vpn", "mega", "calls", "backup"] },
+  { id: "system", label: "Система", tabs: ["servers", "vpn", "mega", "music", "calls", "backup"] },
 ];
 const tabOf = (id: TabId) => TABS.find((item) => item.id === id)!;
 
@@ -365,6 +367,7 @@ export function AdminPanel() {
       {tab === "inner" ? <div className="mt-4 space-y-5"><p className="text-sm text-muted">Внутренние модели сайта. В чате и публичном API их не видно.</p><CatalogLoad load={models}><Models key="service" service models={models.value} policy={null} onModels={models.setValue} onPolicy={policy.setValue}/></CatalogLoad></div> : null}
       {tab === "calls" ? <div className="mt-4"><CallRelayAdmin/></div> : null}
       {tab === "vpn" ? <div className="mt-4"><VpnDeskCard /></div> : null}
+      {tab === "music" ? <div className="mt-4"><YandexAdmin /></div> : null}
       {tab === "mega" ? <div className="mt-4"><MegaAdmin /></div> : null}
       {tab === "desk" ? <ModerationDesk key="desk" part="desk" journal={null} /> : null}
       {tab === "watch" ? <ModerationDesk key="watch" part="watch" journal={<Journal />} /> : null}

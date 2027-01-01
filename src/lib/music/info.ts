@@ -114,15 +114,16 @@ export function tintOf(pixels: ArrayLike<number>): string {
 type Card = { title: string; artist: string; album: string; genre: string; cover: string };
 /** What an administrator wrote about a song of the catalogue. It wins over the file, and is asked for once a visit. */
 async function cardOf(src: string): Promise<Card | null> {
-  const id = /^\/api\/music\/([\w-]{16,64})(?:\?|$)/.exec(src)?.[1];
-  if (!id) return null;
-  const res = await fetch(`/api/music/${id}?info=1`, { credentials: "same-origin", cache: "no-store" }).catch(() => null);
+  const path = /^\/api\/(?:music\/[\w-]{16,64}|yandex\/\d{1,14})(?=\?|$)/.exec(src)?.[0];
+  if (!path) return null;
+  const res = await fetch(`${path}?info=1`, { credentials: "same-origin", cache: "no-store" }).catch(() => null);
   return res?.ok ? (await res.json().catch(() => null)) as Card | null : null;
 }
 
 async function read(src: string, name: string): Promise<TrackInfo> {
   const card = cardOf(src);
-  const file = readFile(src, name);
+  // These are only played: the words come from the server, and the file is not opened for them.
+  const file = src.startsWith("/api/yandex/") ? Promise.reject<TrackInfo>(new Error("no file")) : readFile(src, name);
   file.catch(() => undefined);
   const row = await card;
   if (!row) return file;

@@ -1,3 +1,4 @@
+import { withoutDoubles, type YandexSong } from "./yandex-core";
 import { getSql } from "@/lib/db";
 import { DISK_ID } from "@/lib/social/disk-path";
 import { splitArtists } from "./artists";
@@ -196,7 +197,9 @@ export type CardSong = ListSong & { album?: string; year?: number; seconds?: num
 export async function artistOf(userId: string, name: string, lang: "ru" | "en" | "kk" = "ru") {
   const key = artistKey(name);
   const { catalogRows, catalogSongs } = await import("./catalog.server");
-  const [facts, mine, ours, hearts, rows, own] = await Promise.all([artistFacts(name).catch(() => null), librarySongs(userId, { artist: key }), catalogSongs({ artist: key }).catch(() => []), likedArtists(userId), catalogRows().catch(() => []), tracksOf(userId)]);
+  const [online, facts, mine, ours, hearts, rows, own] = await Promise.all([
+    Promise.race([import("./yandex.server").then((yandex) => yandex.yandexArtistSongs(userId, name)).catch(() => []), new Promise<YandexSong[]>((done) => setTimeout(() => done([]), 8_000))]),
+    artistFacts(name).catch(() => null), librarySongs(userId, { artist: key }), catalogSongs({ artist: key }).catch(() => []), likedArtists(userId), catalogRows().catch(() => []), tracksOf(userId)]);
   const sql = await getSql();
   if (facts?.image) await Promise.race([artistPhoto(key).catch(() => null), new Promise((done) => setTimeout(done, 5_000))]);
   const [face] = facts?.image ? await sql<{ at: string }>`select case when photo <> '' then coalesce(extract(epoch from photo_at), 1)::bigint::text else '' end as at from music_artists where key = ${key}` : [];
@@ -211,5 +214,5 @@ export async function artistOf(userId: string, name: string, lang: "ru" | "en" |
   const popular = [...ours].sort((a, b) => (b.plays ?? 0) - (a.plays ?? 0));
   // "image" is the first address found, for the earlier versions of the app; "photo" is ours.
   return { key, title: facts?.title || name, text: facts?.about ?? "", /** Dry facts, when nobody has written a story. */ line: facts && !facts.about ? plainStory(facts.origin, lang) : "", url: facts?.url ?? "", image: facts?.image ?? "", photo: face?.at ? artistPhotoPath(key, face.at) : "", genres: facts?.genres ?? [], fans: facts?.fans ?? 0, albums: facts?.albums ?? 0,
-    /** In the register of foreign agents of the Ministry of Justice of Russia: the law asks to say so. */ agent: facts?.agent === true, /** What an administrator said about it. */ agentBy: facts?.agentOwn === true ? "yes" as const : facts?.agentOwn === false ? "no" as const : "auto" as const, liked: hearts.has(key), songs: [...popular, ...mine].map(full), mine: mine.length };
+    /** In the register of foreign agents of the Ministry of Justice of Russia: the law asks to say so. */ agent: facts?.agent === true, /** What an administrator said about it. */ agentBy: facts?.agentOwn === true ? "yes" as const : facts?.agentOwn === false ? "no" as const : "auto" as const, liked: hearts.has(key), songs: [...popular.map(full), ...mine.map(full), ...withoutDoubles([...popular, ...mine], online)], mine: mine.length };
 }
