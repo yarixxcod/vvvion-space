@@ -35,8 +35,8 @@ try {
   let release;
   const held = new Promise((resolve) => { release = resolve; });
   await page.route("**/api/circle-file", async (route) => {
-    const body = route.request().postDataJSON();
-    if (body?.op !== "chunk") return route.continue();
+    // A piece of the file is raw bytes; everything else is a word in JSON.
+    if (route.request().headers()["content-type"] !== "application/octet-stream") return route.continue();
     chunks += 1;
     if (chunks === 1) return route.abort("connectionreset");
     if (chunks === 2) await held;

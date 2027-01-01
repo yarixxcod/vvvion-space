@@ -51,7 +51,9 @@ export function cleanAlarm(input: unknown, now: Date, tz: string): Omit<Alarm, "
   if (row.kind === "timer") {
     const seconds = Math.round(Number(row.seconds));
     if (!(seconds >= 1 && seconds <= TIMER_MAX)) return { error: "Таймер ставится на срок от секунды до суток" };
-    return { kind: "timer", hour: 0, minute: 0, days: 0, day: null, seconds, endsAt: common.on ? new Date(now.getTime() + seconds * 1_000).toISOString() : null, ...common };
+    // A phone that was without a network sends a timer that has been running already.
+    const own = typeof row.endsAt === "string" ? Date.parse(row.endsAt) : NaN, ends = own > now.getTime() && own <= now.getTime() + seconds * 1_000 + 5_000 ? own : now.getTime() + seconds * 1_000;
+    return { kind: "timer", hour: 0, minute: 0, days: 0, day: null, seconds, endsAt: common.on ? new Date(ends).toISOString() : null, ...common };
   }
   const hour = Number(row.hour), minute = Number(row.minute), days = Number(row.days ?? 0);
   if (!Number.isInteger(hour) || hour < 0 || hour > 23 || !Number.isInteger(minute) || minute < 0 || minute > 59) return { error: "Укажите время будильника" };

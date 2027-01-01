@@ -36,3 +36,10 @@ test("the assistant understands plain orders", () => {
   for (const text of ["Поставь будильник на 7 утра", "разбуди меня завтра в 6:30", "таймер на 10 минут", "Поставь таймер на 5 минут", "удали все будильники", "set an alarm for 8", "пожалуйста, заведи мне будильник на 9 по будням"]) assert.equal(directAct(text), true, text);
   for (const text of ["что такое будильник", "как сделать таймер на javascript", "Почему будильник не сработал", "напиши код таймера", "купил новый будильник вчера"]) assert.equal(directAct(text), false, text);
 });
+
+test("a timer that has been running on a phone without a network is not started anew", () => {
+  const now = new Date("2027-01-01T10:00:00.000Z"), ends = "2027-01-01T10:02:00.000Z";
+  const made = (endsAt: string) => cleanAlarm({ kind: "timer", seconds: 300, endsAt }, now, "Asia/Almaty") as { endsAt: string };
+  assert.equal(made(ends).endsAt, ends);
+  for (const wrong of ["2027-01-01T09:00:00.000Z", "2027-01-01T11:00:00.000Z", "x"]) assert.equal(made(wrong).endsAt, "2027-01-01T10:05:00.000Z");
+});
