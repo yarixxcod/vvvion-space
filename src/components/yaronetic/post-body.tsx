@@ -1,5 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { postLooksRich, renderPostHtml } from "@/lib/social/post-rich";
+import { settleInk } from "@/lib/social/post-ink";
+import { APPEARANCE_EVENT } from "@/lib/appearance";
 import { cn } from "@/lib/utils";
 
 export function PostBody({ text }: { text: string }) {
@@ -23,6 +25,21 @@ export function PostBody({ text }: { text: string }) {
       node.removeEventListener("load", measure, true);
     };
   }, [text, open, rich]);
+
+  // The author chose the colours in one theme, and the post is read in both.
+  useLayoutEffect(() => {
+    const node = frame.current;
+    if (!node || !rich) return;
+    let next = 0;
+    let last: ReturnType<typeof setTimeout> | undefined;
+    // At once, and once more when the page around the post has changed its colour too.
+    const settle = () => { cancelAnimationFrame(next); clearTimeout(last); next = requestAnimationFrame(() => settleInk(node)); last = setTimeout(() => settleInk(node), 420); };
+    settleInk(node);
+    const watch = new MutationObserver(settle);
+    watch.observe(document.documentElement, { attributes: true, attributeFilter: ["class", "data-paper"] });
+    window.addEventListener(APPEARANCE_EVENT, settle);
+    return () => { cancelAnimationFrame(next); clearTimeout(last); watch.disconnect(); window.removeEventListener(APPEARANCE_EVENT, settle); };
+  }, [html, rich]);
 
   return (
     <div className="post-rich mt-1 max-w-[68ch]">

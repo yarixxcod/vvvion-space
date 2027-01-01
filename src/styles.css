@@ -535,7 +535,9 @@ html.light .image-plate{background:#e7e1d8}
   line-height: 1.5;
 }
 .post-content, .post-content * { position: static !important; z-index: auto !important; float: none !important; }
+.post-content[data-still], .post-content[data-still] * { transition: none !important; }
 .post-content-clip { max-height: 22rem; }
+.post-rich:has(> button) .post-content-clip { -webkit-mask-image: linear-gradient(#000 calc(100% - 4rem), transparent); mask-image: linear-gradient(#000 calc(100% - 4rem), transparent); }
 .post-content :where(h1, h2, h3, h4) { font-weight: 600; line-height: 1.25; margin: 0.7em 0 0.3em; }
 .post-content :where(h1) { font-size: 1.35rem; }
 .post-content :where(h2) { font-size: 1.2rem; }
