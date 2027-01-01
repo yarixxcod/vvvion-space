@@ -4,10 +4,11 @@ set -Eeuo pipefail
 [[ $EUID == 0 && $(hostname -s) == vvvion-amd-micro && $(uname -m) == x86_64 && $# == 0 ]] ||
   { echo 'Запусти на VPS сайта от root, без аргументов.'; exit 1; }
 umask 077
-expected_release=0fa5d4b8e03a9ae4acd5bad7fc4a250f95a51bc9
-remote=ghcr.io/yarixxcod/vvvion-web@sha256:cfdce3da20f714ec9375038990262c3ce0f48a2260755af4121619e5a584b7e0
+expected_release=35368e4aedd321a62fd8c7e1ef031a2f87c19ab2
+remote=ghcr.io/yarixxcod/vvvion-web@sha256:188db0045881408c11a7a467345ce1bdda761970e610ab2b5340a73617a5d2c9
 # Releases this one was built on top of. Anything else is newer or unknown and is never overwritten.
 known=(
+  0fa5d4b8e03a9ae4acd5bad7fc4a250f95a51bc9
   b4f3ada59ae5bd11f445e3fc7dd1fd52884d129b
   3bbdd77e611a05b5563d6c8cda02d93ad645c367
   fe2e01d7f89cced15524e0a7aabe4d76e3419933
@@ -397,6 +398,7 @@ probe_id=$(docker run -d --name "$probe" --network none \\
     test -s migrations/0140_later.sql
     test -s migrations/0141_novella.sql
     test -s migrations/0142_charts_alarms_crashes.sql
+    test -s migrations/0143_moving_faces_away.sql
     python3 -I /opt/vvvion/yt-dlp --version >/dev/null
     d=/app/node_modules/@electric-sql/pglite/dist
     out=/app/.output/server/_libs
