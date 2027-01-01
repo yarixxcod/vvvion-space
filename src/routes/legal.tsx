@@ -1,4 +1,4 @@
-import { createFileRoute, notFound } from "@tanstack/react-router";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 import { LegalDocument } from "@/components/yaronetic/legal-document";
 import { PublicPage } from "@/components/yaronetic/public-page";
 import { listPublicLegal } from "@/lib/legal/documents";
@@ -6,7 +6,8 @@ import { listPublicLegal } from "@/lib/legal/documents";
 export const Route = createFileRoute("/legal")({
   loader: async () => {
     const documents = await listPublicLegal();
-    if (!documents) throw notFound();
+    // Nothing is published yet: the same rules in short are on the page about the service.
+    if (!documents) throw redirect({ to: "/about", search: {} });
     return documents;
   },
   head: () => ({ meta: [{ title: "Документы VVVion Space" }] }),

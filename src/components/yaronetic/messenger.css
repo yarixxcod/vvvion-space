@@ -221,6 +221,8 @@ html:not([data-paper]) .ms-feed, html[data-paper="plain"] .ms-feed, html[data-pa
 .ms-pic { position: relative; display: block; block-size: 100%; }
 .ms-pic svg { position: absolute; inset: 0; margin: auto; inline-size: 1.6rem; block-size: 1.6rem; padding: .35rem; border-radius: 50%; background: rgb(0 0 0 / .55); color: #fff; }
 .ms-pics button { aspect-ratio: 1; overflow: hidden; border-radius: .7rem; background: var(--ms-soft); }
+.ms-pics button:has([data-round]) { border-radius: 50%; }
+.ms-pic em { position: absolute; inset-block-end: .45rem; inset-inline: 0; inline-size: fit-content; margin-inline: auto; padding: .1rem .4rem; border-radius: 1rem; background: rgb(0 0 0 / .6); color: #fff; font-size: .6875rem; font-style: normal; font-variant-numeric: tabular-nums; }
 .ms-pics img { inline-size: 100%; block-size: 100%; object-fit: cover; }
 .ms-manage { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-block-start: 1.25rem; padding-block-start: 1rem; border-block-start: 1px solid var(--ms-hair); }
 
@@ -300,7 +302,7 @@ html.vv-reduce-motion .ms-ghost i { animation: none; }
 @media (prefers-reduced-motion: reduce) { .ms-ghosts i { animation: none; } }
 /* Files of all chats. */
 .ms-all { padding: 0 .5rem 1rem; }
-.ms-all .ms-chips { margin: .25rem -.5rem .6rem; padding-inline: .5rem; }
+.ms-all .ms-chips { margin: .9rem -.5rem .6rem; padding-inline: .5rem; }
 .ms-file, .ms-sound { display: flex; align-items: center; gap: .25rem; min-inline-size: 0; }
 .ms-file .ms-thing { display: flex; flex: 1; align-items: center; gap: .75rem; min-inline-size: 0; }
 .ms-file .ms-thing > svg { flex: none; inline-size: 1.35rem; block-size: 1.35rem; color: var(--accent); }

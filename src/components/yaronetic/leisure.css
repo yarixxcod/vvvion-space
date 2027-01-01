@@ -74,13 +74,17 @@
 .ls-wavecard small { display: block; overflow: hidden; margin-block-start: .3rem; text-overflow: ellipsis; white-space: nowrap; font-size: .9rem; text-shadow: 0 1px 6px rgb(0 0 0 / .45); }
 @keyframes ls-drift { from { transform: rotate(0) translate3d(3rem, 0, 0) rotate(0); } to { transform: rotate(360deg) translate3d(3rem, 0, 0) rotate(-360deg); } }
 @media (prefers-reduced-motion: reduce) { .ls-wavecard > i { animation: none; } }
-.ls-list { display: grid; overflow: hidden; border: 1px solid var(--line); border-radius: 1.4rem; background: var(--elev); }
+.ls-list { display: grid; grid-template-columns: minmax(0, 1fr); overflow: hidden; border: 1px solid var(--line); border-radius: 1.4rem; background: var(--elev); }
 .ls-ep { display: flex; align-items: center; gap: .75rem; padding: .7rem; }
 .ls-ep + .ls-ep { border-block-start: 1px solid var(--line); }
 .ls-ep .ls-art { flex: none; inline-size: 3rem; border-radius: .85rem; }
 .ls-ep .ls-art > svg { inline-size: 1.1rem; block-size: 1.1rem; }
 .ls-ep > button:first-of-type { display: flex; flex: 1; min-inline-size: 0; align-items: center; gap: .75rem; text-align: start; }
 .ls-ep > button > span:last-child { min-inline-size: 0; }
+.ls-ep small:has(em) { display: flex; align-items: center; gap: .55rem; }
+.ls-ep small > span { overflow: hidden; text-overflow: ellipsis; }
+.ls-ep small em { display: inline-flex; flex: none; align-items: center; gap: .25rem; font-style: normal; font-variant-numeric: tabular-nums; }
+.ls-ep small svg { inline-size: .8rem; block-size: .8rem; }
 .ls-radio { display: grid; min-inline-size: 0; gap: .75rem; }
 .ls-radio .ls-row { margin-block: -.4rem; padding-block: .4rem; }
 .ls-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(8.75rem, 1fr)); gap: 1rem .75rem; }

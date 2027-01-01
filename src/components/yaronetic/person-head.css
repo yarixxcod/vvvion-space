@@ -13,7 +13,7 @@ html.light .ph-tags > [data-ink="gold"] { --ink: #80590a; }
 .ph-deeds { display: flex; flex-wrap: wrap; gap: .6rem; }
 .ph-deeds > button { display: inline-flex; flex: 1 1 9rem; align-items: center; justify-content: center; gap: .5rem; min-block-size: 3.1rem; padding-inline: 1rem; border: 1px solid var(--line-strong); border-radius: 2rem; font-size: .9375rem; font-weight: 600; }
 .ph-deeds > button:first-child { border-color: transparent; background: var(--accent); color: var(--accent-fg); }
-.ph-deeds svg { inline-size: 1.05rem; block-size: 1.05rem; }
+.ph-deeds svg { flex: none; inline-size: 1.05rem; block-size: 1.05rem; }
 .ph-facts, .ph-goal { border: 1px solid var(--line); border-radius: 1.5rem; background: var(--elev); }
 .ph-facts > li { display: flex; align-items: center; gap: 1rem; min-block-size: 3.9rem; padding: .6rem 1.1rem; }
 .ph-facts > li + li { border-block-start: 1px solid var(--line); }

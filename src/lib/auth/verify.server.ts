@@ -67,7 +67,9 @@ export async function getSessionUser(
   }
   const session = await auth.api.getSession({ headers });
   if (!session?.user) return null;
-  return { id: session.user.id, email: session.user.email ?? null };
+  const { id } = session.user;
+  void import("@/lib/social/away.server").then((mod) => mod.markSeen(id)).catch(() => undefined);
+  return { id, email: session.user.email ?? null };
 }
 
 /**

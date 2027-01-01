@@ -8,6 +8,7 @@ import { useLang, useTx } from "@/lib/lang";
 import { readRoomShelf } from "@/lib/social/circle-desk";
 import type { DeskTab, ShelfItem } from "@/lib/social/circle-desk-core";
 import { circleFilePath, circleSmallPath } from "@/lib/social/circle-upload";
+import { isRoundNote, roundSeconds } from "@/lib/social/round-note";
 import { threadDate } from "./circle-thread-view";
 
 /** Everything that was sent into a chat, sorted, and its settings. Beside the chat on a wide screen, over it on a phone. */
@@ -83,11 +84,13 @@ export function RoomAbout({ roomId, group, saved, version, onMessage, onClose, c
   </aside>;
 }
 
-/** A small picture of a photo or of the first frame of a video. */
+/** A small picture of a photo or of the first frame of a video. A round video message stays round here too. */
 export function ShelfPicture({ item }: { item: ShelfItem }) {
   const [step, setStep] = useState(0);
   const image = item.mime?.startsWith("image/");
   const sources = [getBearerToken() ? "" : circleSmallPath(item.id), image ? circleFilePath(item.id) : ""].filter(Boolean);
   const src = sources[step];
-  return <span className="ms-pic">{src ? <img src={src} alt="" loading="lazy" decoding="async" onError={() => setStep((now) => now + 1)} /> : null}{image ? null : <Play aria-hidden />}</span>;
+  const round = isRoundNote(item.name, item.mime ?? "");
+  const length = round ? roundSeconds(item.name) : 0;
+  return <span className="ms-pic" data-round={round || undefined}>{src ? <img src={src} alt="" loading="lazy" decoding="async" onError={() => setStep((now) => now + 1)} /> : null}{image ? null : <Play aria-hidden />}{length ? <em>{Math.floor(length / 60)}:{String(length % 60).padStart(2, "0")}</em> : null}</span>;
 }

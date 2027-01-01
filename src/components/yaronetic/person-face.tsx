@@ -1,6 +1,7 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { openPersonCard } from "@/components/yaronetic/person-card";
 import { useTx } from "@/lib/lang";
+import { motionUrl } from "@/lib/social/avatar-motion";
 import { listFaceMarks } from "@/lib/social/premium";
 
 type Marks = { admins: Set<string>; premiums: Set<string> };
@@ -47,18 +48,45 @@ function useFaceMarks(userId?: string | null) {
   };
 }
 
+/** From this size on a moving photo plays by itself; smaller faces stay still unless the place asks for it. */
+const PLAYS_FROM = 80;
+/** A silent loop over the still photo, only while it is seen. */
+function MovingFace({ still, clip, size, onFail }: { still: string; clip: string; size: number; onFail: () => void }) {
+  const video = useRef<HTMLVideoElement>(null);
+  const [calm, setCalm] = useState(true);
+  useEffect(() => {
+    const ask = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const tell = () => setCalm(ask.matches);
+    tell();
+    ask.addEventListener("change", tell);
+    return () => ask.removeEventListener("change", tell);
+  }, []);
+  useEffect(() => {
+    const node = video.current;
+    if (!node) return;
+    const seen = new IntersectionObserver((rows) => { if (rows.at(-1)?.isIntersecting) void node.play().catch(() => undefined); else node.pause(); });
+    seen.observe(node);
+    return () => seen.disconnect();
+  }, [calm, clip]);
+  if (calm) return <img src={still} alt="" className="person-photo" style={{ width: size, height: size }} onError={onFail} />;
+  return <video ref={video} src={clip} poster={still} muted loop playsInline preload="auto" disablePictureInPicture aria-hidden="true" className="person-photo" style={{ width: size, height: size }} onError={() => setCalm(true)} />;
+}
+
 export function PersonFace({
   name,
   image,
   size = 36,
   userId,
   pressable = true,
+  live = size >= PLAYS_FROM,
 }: {
   name: string;
   image?: string | null;
   size?: number;
   userId?: string | null;
   pressable?: boolean;
+  /** A moving photo plays here. */
+  live?: boolean;
 }) {
   const tx = useTx();
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
@@ -69,6 +97,8 @@ export function PersonFace({
       <span className="person-letter" style={{ width: size, height: size, fontSize: Math.max(11, Math.round(size * 0.46)) }} aria-hidden="true">
         {letter}
       </span>
+    ) : live && motionUrl(image) ? (
+      <MovingFace still={image} clip={motionUrl(image)!} size={size} onFail={() => setFailedSrc(image)} />
     ) : (
       <img src={image} alt="" className="person-photo" style={{ width: size, height: size }} onError={() => setFailedSrc(image)} />
     );

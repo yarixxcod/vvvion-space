@@ -71,7 +71,7 @@ export function LoginStage({ onBack, backLabel, corner, lead, next, children }: 
         <div className="lgs-brand"><Mark size={44} /><Wordmark large /></div>
         <div className="lgs-card" data-wide={wide && !inApp ? "" : undefined}>
           <section className="lgs-form">
-            {lead ? <p ref={note} tabIndex={-1} className="mb-3 text-sm text-muted outline-none">{lead}</p> : null}
+            {lead ? <p ref={note} tabIndex={-1} className="mb-3 text-sm text-muted" style={{ outline: "none" }}>{lead}</p> : null}
             {qr && !wide ? <DesktopQrSignIn next={next} onBack={() => setQr(false)} /> : children}
             {!wide && !qr && !inApp ? <button type="button" className="press lgs-qr" onClick={() => setQr(true)}><QrCode className="size-5 text-accent" aria-hidden="true" />{tx({ ru: "Войти по QR с другого телефона", en: "Sign in with a QR from another phone", kk: "Басқа телефоннан QR арқылы кіру" })}</button> : null}
           </section>

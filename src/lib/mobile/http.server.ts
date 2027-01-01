@@ -14,6 +14,7 @@ const VARY = "Cookie, Authorization, X-VVVion-App, Accept-Encoding";
 const TEXT_LIMIT = 32_000;
 const TOKEN = /^[A-Za-z0-9._:-]{8,128}$/;
 const ORIGINS = new Set(["https://vvvion.space", "https://rus.vvvion.space", "https://www.vvvion.space"]);
+const BY_ITSELF = /\/(?:notices|sync|crash|calls|apps\/widgets|connect\/\w+)$/;
 let nextSweep = 0;
 
 export class MobileFailure extends Error {
@@ -58,6 +59,8 @@ export async function mobileSession(request: Request) {
 export async function mobileActor(request: Request): Promise<MobileActor | null> {
   const session = await mobileSession(request);
   const user = session?.user;
+  // What the phone asks by itself, with the app closed, is not a visit.
+  if (user && !BY_ITSELF.test(new URL(request.url).pathname)) void import("@/lib/social/away.server").then((mod) => mod.markSeen(user.id)).catch(() => undefined);
   return user ? { id: user.id, name: user.name, image: user.image ?? null, email: user.email ?? null } : null;
 }
 

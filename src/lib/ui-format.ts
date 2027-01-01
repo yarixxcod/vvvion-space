@@ -2,8 +2,11 @@ import type { Lang } from "./i18n.ts";
 
 const locales = { ru: "ru-RU", en: "en-GB", kk: "kk-KZ" } as const;
 
+let kazakh: boolean | null = null;
+/** Many phones have no Kazakh names of months and write "2027 M01 1". The Russian ones are better than that. */
+const knowsKazakh = () => kazakh ??= !/M0?1/.test(new Intl.DateTimeFormat("kk-KZ", { month: "long", timeZone: "UTC" }).format(0));
 export function uiLocale(lang: Lang): (typeof locales)[Lang] {
-  return locales[lang];
+  return lang === "kk" && !knowsKazakh() ? locales.ru : locales[lang];
 }
 
 export function characterCount(count: number, lang: Lang): string {

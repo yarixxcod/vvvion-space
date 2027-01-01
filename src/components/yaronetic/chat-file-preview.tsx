@@ -11,8 +11,10 @@ import { readSiteAsset, siteNeighbours } from "@/lib/files/documents.fn";
 import { pushBackLayer } from "@/lib/app-back";
 import { localFile } from "@/lib/image-download";
 import { useTx } from "@/lib/lang";
+import { isRoundNote } from "@/lib/social/round-note";
 import { DocPreview } from "./doc-preview";
 import { PageLoader } from "./page-loader";
+import { RoundNote } from "./round-note";
 import { SitePreview } from "./site-preview";
 
 const TEXT_LIMIT = 512_000;
@@ -104,7 +106,8 @@ function FileSheet({ file, label, onClose }: {
   const [preview, setPreview] = useState<Preview>();
   const [source, setSource] = useState(false);
   useEffect(() => pushBackLayer(onClose), [onClose]);
-  const title = preview?.name || label;
+  const name = preview?.name || label;
+  const title = isRoundNote(name, "video/") ? tx({ ru: "Видеосообщение", en: "Video message", kk: "Бейнехабар" }) : name;
   return <Dialog.Root open onOpenChange={open => { if (!open) onClose(); }}>
     <Dialog.Portal>
       <Dialog.Overlay className="vv-sheet-scrim fixed inset-0 z-[90]" />
@@ -115,7 +118,7 @@ function FileSheet({ file, label, onClose }: {
           {preview?.kind === "html" && <button className="press rounded-xl border border-line px-2 py-2 text-xs" onClick={() => setSource(value => !value)}>
             {source ? tx({ru:"Превью",en:"Preview",kk:"Алдын ала қарау"}) : tx({ru:"Код",en:"Source",kk:"Код"})}
           </button>}
-          <a href={file.download} download={title} aria-label={tx({ru:"Скачать",en:"Download",kk:"Жүктеу"})} className="press grid size-10 shrink-0 place-items-center rounded-2xl bg-accent/10 text-accent"><Download className="size-5" /></a>
+          <a href={file.download} download={name} aria-label={tx({ru:"Скачать",en:"Download",kk:"Жүктеу"})} className="press grid size-10 shrink-0 place-items-center rounded-2xl bg-accent/10 text-accent"><Download className="size-5" /></a>
           <Dialog.Close aria-label={tx({ru:"Закрыть",en:"Close",kk:"Жабу"})} className="press grid size-10 shrink-0 place-items-center rounded-2xl bg-bg"><X className="size-5" /></Dialog.Close>
         </header>
         <FileBody src={file.src} label={label} source={source} published={isPublished(file.src)} onReady={setPreview} className="min-h-0 flex-1 overflow-auto bg-bg p-4 sm:p-6" />
@@ -167,6 +170,7 @@ export function FileBody({ src, label, source = false, published = false, onRead
           : !preview ? <PageLoader compact />
           : preview.kind === "document" ? <DocPreview name={title} src={src} className="h-full" />
           : preview.kind === "image" ? <img src={src} alt={title} onError={mediaError} className="mx-auto max-h-full max-w-full rounded-2xl object-contain" />
+          : preview.kind === "video" && isRoundNote(title, "video/") ? <div className="rn-alone"><RoundNote src={src} name={title} /></div>
           : preview.kind === "video" ? <video src={src} controls playsInline onError={mediaError} className="mx-auto max-h-full w-full rounded-2xl" />
           : preview.kind === "audio" ? <audio src={src} controls onError={mediaError} className="mx-auto w-full max-w-xl" />
           : preview.kind === "markdown" ? <div className="prose-y mx-auto max-w-3xl break-words"><ReactMarkdown skipHtml remarkPlugins={[remarkGfm]} components={{

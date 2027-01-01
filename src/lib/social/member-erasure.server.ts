@@ -3,7 +3,7 @@ import { dbSource, withTransaction, type Sql } from "@/lib/db";
 import { queueCircleAccountBlobs, retryCircleBlobGc } from "./circle-blob-gc.server";
 
 const ownedTables = [
-  "account_limits", "ai_settings", "app_devices", "app_notices", "calendar_reminder_queue", "chat_attempts", "checkin_links",
+  "account_away", "account_limits", "account_seen", "ai_settings", "app_devices", "app_notices", "calendar_reminder_queue", "chat_attempts", "checkin_links",
   "disk_accounts", "disk_shares", "memory_objects", "music_artist_likes", "music_lists", "music_tracks", "pet_food", "pet_rewards", "pets", "post_files", "post_likes",
   "push_dialog_gate", "push_log", "push_settings", "push_tokens", "room_message_likes", "scheduled_messages", "scheduled_posts", "handle_changes",
   "saved_chat_gone", "saved_chats", "session_epoch", "shared_chats", "support_notices", "telegram_codes",
@@ -68,36 +68,62 @@ export async function purgeMemberRows(sql: Sql, id: string, email: string) {
   await sql`delete from "user" where id = ${id}`;
 }
 
+/** An administrator, the official account: nobody deletes them from here. */
+export async function protectedMember(sql: Sql, id: string): Promise<boolean> {
+  const [row] = await sql<{ kept: boolean }>`
+    select (exists (select 1 from "user" where id = ${id} and lower(trim(name)) = 'vvvion agent')
+      or exists (select 1 from members where user_id = ${id} and role = 'admin')
+      or exists (select 1 from circle_agent where user_id = ${id})) as kept
+  `;
+  return Boolean(row?.kept);
+}
+/** Real money is not settled yet: the records have to stay. */
+async function owedMember(sql: Sql, id: string): Promise<boolean> {
+  const [row] = await sql<{ owed: boolean }>`
+    select (exists (select 1 from vubli_topups where user_id = ${id} and status in ('pending', 'paid', 'manual_review'))
+      or exists (select 1 from bank_loans where user_id = ${id} and closed_at is null)
+      or exists (select 1 from wallets where user_id = ${id} and (purchased <> 0 or held <> 0))) as owed
+  `;
+  return Boolean(row?.owed);
+}
+async function eraseWhole(sql: Sql, id: string, email: string) {
+  const [has] = await sql<{ memory: boolean; mega: boolean }>`
+    select exists (select 1 from memory_objects where user_id = ${id}) as memory,
+      exists (select 1 from mega_entries where user_id = ${id} and kind = 'file') as mega
+  `;
+  if (has.mega) {
+    const { eraseMegaFilesForMember } = await import("./mega");
+    await eraseMegaFilesForMember(sql, id);
+  }
+  if (dbSource === "neon") await sql`select pg_advisory_xact_lock(('x' || substr(md5(${id}), 1, 16))::bit(64)::bigint)`;
+  const { eraseMemoryObject } = await import("@/lib/ai/memory-store.server");
+  await eraseMemoryObject(id, has.memory);
+  await purgeMemberRows(sql, id, email);
+}
+
 export async function eraseMember(adminId: string, id: string, confirmation: string) {
   if (id === adminId) throw new Error("Свой аккаунт удаляется в настройках профиля.");
   const result = await withTransaction(async (sql) => {
-    const [user] = await sql<{ email: string; name: string }>`
-      select email, name from "user" where id = ${id} for update
-    `;
+    const [user] = await sql<{ email: string }>`select email from "user" where id = ${id} for update`;
     if (!user) throw new Error("Аккаунт уже удалён или не найден.");
     if (confirmation.trim().toLowerCase() !== user.email.toLowerCase()) throw new Error("Введите почту удаляемого аккаунта.");
-    const [protection] = await sql<{ protected: boolean; money: boolean; memory: boolean; mega: boolean }>`
-      select
-        (lower(trim(${user.name}::text)) = 'vvvion agent'
-          or exists (select 1 from members where user_id = ${id} and role = 'admin')
-          or exists (select 1 from circle_agent where user_id = ${id})) as protected,
-        (exists (select 1 from vubli_topups where user_id = ${id} and status in ('pending', 'paid', 'manual_review'))
-          or exists (select 1 from bank_loans where user_id = ${id} and closed_at is null)
-          or exists (select 1 from wallets where user_id = ${id} and (purchased <> 0 or held <> 0))) as money,
-        exists (select 1 from memory_objects where user_id = ${id}) as memory,
-        exists (select 1 from mega_entries where user_id = ${id} and kind = 'file') as mega
-    `;
-    if (protection.protected) throw new Error("Администратора или служебный аккаунт нельзя удалить здесь.");
-    if (protection.money) throw new Error("Нужна проверка расчётов и хранения финансовых записей. Удаление остановлено.");
-    if (protection.mega) {
-      const { eraseMegaFilesForMember } = await import("./mega");
-      await eraseMegaFilesForMember(sql, id);
-    }
-    if (dbSource === "neon") await sql`select pg_advisory_xact_lock(('x' || substr(md5(${id}), 1, 16))::bit(64)::bigint)`;
-    const { eraseMemoryObject } = await import("@/lib/ai/memory-store.server");
-    await eraseMemoryObject(id, protection.memory);
-    await purgeMemberRows(sql, id, user.email);
+    if (await protectedMember(sql, id)) throw new Error("Администратора или служебный аккаунт нельзя удалить здесь.");
+    if (await owedMember(sql, id)) throw new Error("Нужна проверка расчётов и хранения финансовых записей. Удаление остановлено.");
+    await eraseWhole(sql, id, user.email);
   });
   retryCircleBlobGc();
   return result;
+}
+
+/** The person asked for it long ago and has not come since. False: the account stays. */
+export async function eraseAway(id: string, due: (sql: Sql) => Promise<boolean>): Promise<boolean> {
+  const gone = await withTransaction(async (sql) => {
+    const [user] = await sql<{ email: string }>`select email from "user" where id = ${id} for update`;
+    // Asked again under the lock: they may have come a moment ago.
+    if (!user || !await due(sql) || await protectedMember(sql, id) || await owedMember(sql, id)) return false;
+    await eraseWhole(sql, id, user.email);
+    return true;
+  });
+  if (gone) retryCircleBlobGc();
+  return gone;
 }

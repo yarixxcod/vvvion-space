@@ -15,10 +15,14 @@ import { ServiceStatus } from "@/components/yaronetic/service-status";
 import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { Camera, ChevronRight, Globe2, Headphones, SlidersHorizontal, Check, Copy, Eye, EyeOff, Info, LogOut, Send, UserRound, X, type LucideIcon } from "lucide-react";
 import { toast } from "sonner";
-import { authClient, rememberBearer, signOut } from "@/lib/auth/client";
+import { authClient, getBearerToken, rememberBearer, signOut } from "@/lib/auth/client";
 import { hasGateSessionMarker } from "@/lib/auth/gate-session-marker";
 import { useCurrentUser } from "@/lib/auth/use-current-user";
 import { clearAvatar, saveAvatar } from "@/lib/social/profile";
+import { maybeMoves, MOTION_BYTES } from "@/lib/social/avatar-motion";
+import { getAway, setAway } from "@/lib/social/away";
+import { AWAY_MONTHS, type Away, type AwayMonths } from "@/lib/social/away-core";
+import { Spinner } from "@/components/yaronetic/spinner";
 import { editable, editPhoto } from "@/lib/photo/edit";
 
 import { PersonFace, refreshFaceMarks } from "@/components/yaronetic/person-face";
@@ -39,7 +43,7 @@ import { VerifyMailButton } from "@/components/yaronetic/verify-mail";
 import { fmtRubApprox, fmtVub } from "@/lib/pay/format";
 import { AboutSheet } from "@/components/yaronetic/about-pages";
 import { LANGS } from "@/lib/i18n";
-import { uiLocale } from "@/lib/ui-format";
+import { formatProfileDate, uiLocale } from "@/lib/ui-format";
 import { LangSwitch, readUiLang, txNow, useLang, useSetLang, useTx } from "@/lib/lang";
 import { useReleaseFlag } from "@/lib/release";
 
@@ -87,6 +91,16 @@ async function fileToJpeg(file: File): Promise<string> {
   return btoa(text);
 }
 
+
+/** A GIF or a video goes as it is: the server cuts it into a silent square clip. */
+async function sendMotion(file: File): Promise<{ image: string }> {
+  if (file.size > MOTION_BYTES) throw new ProfileUiError(txNow({ ru: "Файл больше 30 МБ", en: "The file exceeds 30 MB", kk: "Файл 30 МБ-тан асады" }));
+  const token = getBearerToken();
+  const answer = await fetch("/api/mobile/v1/avatar", { method: "POST", body: file, headers: { "x-vvvion-app": "1", "content-type": file.type || (/\.gif$/i.test(file.name) ? "image/gif" : "video/mp4"), ...(token ? { authorization: `Bearer ${token}` } : {}) } });
+  const row = await answer.json().catch(() => ({})) as { image?: string; message?: string };
+  if (!answer.ok || !row.image) throw new ProfileUiError(row.message || txNow({ ru: "Не удалось сохранить фото", en: "Could not save the photo", kk: "Фотосуретті сақтау мүмкін болмады" }));
+  return { image: row.image };
+}
 
 /** One host prevents duplicate panels when avatar buttons exist in several layouts. */
 export function AccountPanelHost() {
@@ -325,7 +339,7 @@ function ProfileSheet({
   async function upload(file: File) {
     setBusy(true);
     try {
-      const saved = await saveAvatar({ data: { data: await fileToJpeg(file) } });
+      const saved = maybeMoves(file) ? await sendMotion(file) : await saveAvatar({ data: { data: await fileToJpeg(file) } });
       const { error } = await authClient.updateUser({ image: saved.image });
       if (error) throw new ProfileUiError(authText(error, tx({ ru: "Не удалось показать фото в сессии", en: "Could not update the session photo", kk: "Сеанс фотосын жаңарту мүмкін болмады" })));
       setPhoto(saved.image);
@@ -418,7 +432,7 @@ function ProfileSheet({
           <div className="flex flex-col items-center text-center">
             <button type="button" disabled={busy} className="press pe-face" aria-label={tx({ ru: "Сменить фото", en: "Change photo", kk: "Фотосуретті ауыстыру" })} onClick={() => fileRef.current?.click()}>
               <PersonFace name={name || label} image={photo} size={120} userId={userId} pressable={false} />
-              <span className="pe-cam"><Camera aria-hidden /></span>
+              <span className="pe-cam">{busy ? <Spinner /> : <Camera aria-hidden />}</span>
             </button>
             {shownEmail ? (
               <button
@@ -440,10 +454,11 @@ function ProfileSheet({
                 {tx({ ru: "Убрать фото", en: "Remove photo", kk: "Фотосуретті алып тастау" })}
               </button>
             ) : null}
+            <p className="max-w-64 text-xs leading-relaxed text-faint">{tx({ ru: "Фото, GIF или видео MP4. Ролик играет без звука, первые 10 секунд.", en: "A photo, a GIF or an MP4 video. A clip plays silently, its first 10 seconds.", kk: "Фото, GIF немесе MP4 бейне. Ролик дыбыссыз, алғашқы 10 секунды ойнайды." })}</p>
             <input
               ref={fileRef}
               type="file"
-              accept="image/jpeg,image/png,image/webp,image/gif"
+              accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/quicktime,video/webm"
               className="hidden"
               onChange={(event) => {
                 const file = event.target.files?.[0];
@@ -513,6 +528,7 @@ function ProfileSheet({
 
           <SecondStepCard />
           <SessionsCard />
+          <AwayCard />
 
           <form className="mt-4 space-y-2 rounded-3xl border border-danger/30 bg-elev p-4" onSubmit={(event) => void removeAccount(event)}>
             <p className="text-sm font-medium text-danger">{tx({ ru: "Удалить аккаунт", en: "Delete account", kk: "Аккаунтты жою" })}</p>
@@ -533,6 +549,35 @@ function ProfileSheet({
       </div>
     </div>
   );
+}
+
+/** "If I do not come for so long, delete the account", as in Telegram. Nothing is deleted until the person chooses a term. */
+function AwayCard() {
+  const tx = useTx();
+  const lang = useLang();
+  const [away, setShown] = useState<Away | null>(null);
+  const [ask, setAsk] = useState<AwayMonths>(0);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { void getAway().then(setShown, () => undefined); }, []);
+  if (!away) return null;
+  async function choose(months: AwayMonths) {
+    setBusy(true);
+    try { setShown(await setAway({ data: { months } })); setAsk(0); }
+    catch (error) { toast.error(profileError(error, tx({ ru: "Не удалось сохранить", en: "Could not save", kk: "Сақтау мүмкін болмады" }))); }
+    finally { setBusy(false); }
+  }
+  const name = (months: AwayMonths) => months ? tx({ ru: `${months} мес`, en: `${months} mo`, kk: `${months} ай` }) : tx({ ru: "Никогда", en: "Never", kk: "Ешқашан" });
+  return <section className="mt-4 space-y-3 rounded-3xl border border-line bg-elev p-4">
+    <div><p className="text-sm font-medium">{tx({ ru: "Удалить аккаунт, если я не захожу", en: "Delete the account if I am away", kk: "Кірмесем, аккаунтты жою" })}</p>
+      <p className="mt-1 text-xs leading-relaxed text-faint">{away.kept ? tx({ ru: "Аккаунт администратора сам не удаляется, сколько бы вы ни отсутствовали.", en: "An administrator's account is never deleted by itself.", kk: "Әкімші аккаунты өздігінен жойылмайды." }) : away.due
+        ? tx({ ru: `Если больше не заходить, день удаления: ${formatProfileDate(away.due.slice(0, 10), lang, "long")} Каждый вход его отодвигает. За месяц и за неделю придёт письмо.`, en: `If you never come back, the account will be deleted on ${formatProfileDate(away.due.slice(0, 10), lang, "long")}. Every visit moves this day. An email comes a month and a week before.`, kk: `Енді кірмесеңіз, аккаунт ${formatProfileDate(away.due.slice(0, 10), lang, "long")} жойылады. Әр кіру бұл күнді кейінге жылжытады. Бір ай және бір апта бұрын хат келеді.` })
+        : tx({ ru: "Сейчас выключено: аккаунт хранится всегда.", en: "Off now: the account is kept forever.", kk: "Қазір өшірулі: аккаунт әрқашан сақталады." })}</p></div>
+    {away.kept ? null : <div className="pe-away" role="group" aria-label={tx({ ru: "Срок", en: "Term", kk: "Мерзім" })}>
+      {AWAY_MONTHS.map((months) => <button key={months} type="button" className="press" disabled={busy} aria-pressed={(ask || away.months) === months} onClick={() => { if (!months) { if (ask) setAsk(0); if (away.months) void choose(0); } else setAsk(months === away.months ? 0 : months); }}>{name(months)}</button>)}
+    </div>}
+    {ask ? <div className="space-y-2"><p className="text-xs leading-relaxed text-muted">{tx({ ru: `Через ${ask} мес без входа исчезнут чаты, файлы, музыка и переписка. Вернуть их будет нельзя.`, en: `After ${ask} months without a visit your chats, files, music and messages will be gone for good.`, kk: `${ask} ай кірмесеңіз, чаттар, файлдар, музыка және хаттар біржола жойылады.` })}</p>
+      <button type="button" disabled={busy} className="press h-11 w-full rounded-2xl border border-danger/40 px-3 text-sm font-medium text-danger disabled:opacity-40" onClick={() => void choose(ask)}>{tx({ ru: "Включить", en: "Turn on", kk: "Қосу" })}</button></div> : null}
+  </section>;
 }
 
 function SessionsCard() {

@@ -53,11 +53,23 @@ export function mailText(purpose: MailPurpose, code: string, detail = "") {
   return `${copy.title}\n\n${copy.lead}${detail ? `\n\n${detail}` : ""}\n\nКод: ${pretty(code)}\n\nКод действует 15 минут.\nhttps://vvvion.space`;
 }
 
+/** A letter without a code: a title and a few words. */
+export const noteHtml = (title: string, text: string) => letter(escapeHtml(title), escapeHtml(text), "", "Это письмо пришло, потому что к вашей почте привязан аккаунт VVVion.");
+
 export function mailHtml(purpose: MailPurpose, code: string, detail = "") {
   const copy = COPY[purpose];
   const title = escapeHtml(copy.title);
   const lead = escapeHtml(copy.lead) + (detail ? `<br><br><b style="color:#f4f2ee;">${escapeHtml(detail)}</b>` : "");
-  const shown = escapeHtml(pretty(code));
+  return letter(title, lead, `
+          <tr>
+            <td align="center" style="padding:22px 28px 8px;">
+              <div style="display:inline-block;background:#c4b5e8;color:#1b1526;border-radius:18px;padding:16px 22px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:34px;letter-spacing:0.28em;font-weight:700;">${escapeHtml(pretty(code))}</div>
+            </td>
+          </tr>`, "Код действует 15 минут. Если вы не просили это письмо, ничего делать не нужно.");
+}
+
+/** The parts are already safe to stand in the page. */
+function letter(title: string, lead: string, middle: string, foot: string) {
   return `<!doctype html>
 <html lang="ru">
 <body style="margin:0;padding:0;background:#0c0c0e;">
@@ -73,15 +85,10 @@ export function mailHtml(purpose: MailPurpose, code: string, detail = "") {
           </tr>
           <tr>
             <td style="padding:14px 28px 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:15px;line-height:1.55;color:#b0ada6;">${lead}</td>
-          </tr>
+          </tr>${middle}
           <tr>
-            <td align="center" style="padding:22px 28px 8px;">
-              <div style="display:inline-block;background:#c4b5e8;color:#1b1526;border-radius:18px;padding:16px 22px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:34px;letter-spacing:0.28em;font-weight:700;">${shown}</div>
-            </td>
-          </tr>
-          <tr>
-            <td style="padding:8px 28px 28px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:12px;line-height:1.5;color:#8a877f;">
-              Код действует 15 минут. Если вы не просили это письмо, ничего делать не нужно.<br>
+            <td style="padding:${middle ? 8 : 20}px 28px 28px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:12px;line-height:1.5;color:#8a877f;">
+              ${foot}<br>
               <a href="https://vvvion.space" style="color:#c4b5e8;text-decoration:none;">vvvion.space</a>
             </td>
           </tr>

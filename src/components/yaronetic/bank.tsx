@@ -30,6 +30,8 @@ function waitLabel(ts: number, tx: ReturnType<typeof useTx>) {
   return tx({ ru: `через ${Math.max(1, minutes)} мин`, en: `in ${Math.max(1, minutes)} min`, kk: `${Math.max(1, minutes)} мин кейін` });
 }
 
+/** These words already stand in the line above; under them goes the time. */
+const OWN_NOTES = new Set(["Прилавок", "Premium", "VPN", "Взято в долг", "Возврат долга", "Долг списан", "Достижение", "Змейка", "Сапёр", "Мегадиск"]);
 function when(value: string | number, locale: string) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "";
@@ -545,7 +547,7 @@ export function Bank() {
                                   ? tx({ ru: `От ${row.name}`, en: `From ${row.name}`, kk: `${row.name} жіберді` })
                                   : tx({ ru: `Для ${row.name}`, en: `To ${row.name}`, kk: `${row.name} алушысына` })}
                   </p>
-                  <p className="truncate text-xs text-faint">{row.note || when(row.createdAt, locale)}</p>
+                  <p className="truncate text-xs text-faint">{[OWN_NOTES.has(row.note) ? "" : row.note, when(row.createdAt, locale)].filter(Boolean).join(", ")}</p>
                 </div>
                 <p className={row.direction === "in" ? "shrink-0 font-serif text-lg tabular-nums" : "shrink-0 font-serif text-lg text-muted tabular-nums"}>
                   {row.direction === "in" ? "+" : "−"}

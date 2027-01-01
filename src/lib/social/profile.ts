@@ -2,6 +2,7 @@ import { createServerFn, createServerOnlyFn } from "@tanstack/react-start";
 import { authMiddleware } from "@/lib/auth/middleware";
 import { getSql } from "@/lib/db";
 import { assertActive } from "@/lib/social/access";
+import { faceVersion } from "@/lib/social/avatar-motion";
 
 const MAX_CHARS = 180_000;
 
@@ -17,7 +18,7 @@ function jpegPayload(value: unknown): string {
   return data;
 }
 
-export function avatarUrl(userId: string, version: number): string {
+export function avatarUrl(userId: string, version: number | string): string {
   return `/api/avatar/${encodeURIComponent(userId)}?v=${version}`;
 }
 
@@ -26,18 +27,18 @@ export const saveAvatar = createServerFn({ method: "POST" })
   .validator((input: unknown) => ({ data: jpegPayload(input && typeof input === "object" ? (input as { data?: unknown }).data : input) }))
   .handler(({ context, data }): Promise<{ image: string }> => avatarSaved(context.userId, data.data));
 
-/** `raw`: a JPEG in base64. */
-export const avatarSaved = createServerOnlyFn(async (userId: string, raw: string): Promise<{ image: string }> => {
+/** `raw`: a JPEG in base64. `motion`: the clip that plays instead of it where the face is large, in base64 too. */
+export const avatarSaved = createServerOnlyFn(async (userId: string, raw: string, motion: string | null = null): Promise<{ image: string }> => {
   await assertActive(userId);
   const data = jpegPayload(raw);
   const sql = await getSql();
   await sql`
-    insert into profile_avatars (user_id, mime, data, updated_at)
-    values (${userId}, 'image/jpeg', ${data}, now())
+    insert into profile_avatars (user_id, mime, data, motion, updated_at)
+    values (${userId}, 'image/jpeg', ${data}, ${motion}, now())
     on conflict (user_id) do update
-      set mime = 'image/jpeg', data = excluded.data, updated_at = now()
+      set mime = 'image/jpeg', data = excluded.data, motion = excluded.motion, updated_at = now()
   `;
-  const image = avatarUrl(userId, Date.now());
+  const image = avatarUrl(userId, faceVersion(Date.now(), motion !== null));
   await sql`update "user" set image = ${image} where id = ${userId}`;
   return { image };
 });

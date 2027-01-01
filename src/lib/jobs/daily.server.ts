@@ -15,6 +15,7 @@ export async function runDailyJobs(signal?: AbortSignal) {
   await step("agent tasks", () => import("@/lib/ai/tasks/run.server").then((mod) => mod.pruneTasks()));
   await step("forge runs", () => import("@/lib/social/forge-runs.server").then((mod) => mod.pruneForgeRuns()));
   await step("calendar", () => import("@/lib/calendar/http.server").then((mod) => mod.runCalendarReminders()));
+  await step("away", () => import("@/lib/social/away.server").then((mod) => mod.runAway()));
   if (process.env.TELEGRAM_DIGEST_ENABLED === "1") {
     await step("digest", () => import("@/lib/social/telegram-digest.server").then((mod) => mod.runTelegramDigest(new Date(), signal)));
   }

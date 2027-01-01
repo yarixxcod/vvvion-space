@@ -62,3 +62,4 @@ html.light .adm-name i[data-kind="premium"] { color: #7c5200; }
 .adm-meter > i > i { display: block; block-size: 100%; border-radius: inherit; background: var(--accent); }
 .adm-meter[data-state="warn"] > i > i { background: #e9c46a; }
 .adm-meter[data-state="bad"] > i > i { background: var(--danger); }
+@media (max-width: 26rem) { .adm-groups { gap: 0; } .adm-groups button { padding-inline: .4rem; font-size: .78rem; } }

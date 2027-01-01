@@ -118,7 +118,7 @@ export function BenchService({ onBack }: { onBack?: () => void }) {
         <div className="inline-flex items-center gap-2 rounded-full border border-white/25 bg-[#1d2a47]/90 px-3 py-1.5 text-xs font-semibold tracking-wide text-[#d0defa]">
           <FlaskConical className="size-4" aria-hidden="true" /> AI Bench
         </div>
-        <HeroHeading className="mt-3 max-w-[21ch] text-balance font-serif text-3xl leading-tight tracking-tight sm:text-5xl">{s.heading}</HeroHeading>
+        <HeroHeading className="mt-3 max-w-[21ch] text-balance sm:max-w-[15ch] font-serif text-3xl leading-tight tracking-tight sm:text-5xl">{s.heading}</HeroHeading>
         <p className="mt-2 max-w-[38ch] text-sm leading-relaxed text-[#d1dbef] sm:text-base">{s.intro}</p>
         <dl className="mt-5 grid max-w-lg grid-cols-3 gap-1.5 sm:gap-3">
           {([{ title: s.models, value: models?.length }, { title: s.matched, value: models ? matchCount : undefined }, { title: s.tests, value: models ? availableTests : undefined }]).map(item =>

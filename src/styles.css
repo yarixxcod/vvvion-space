@@ -575,7 +575,8 @@ html.light .image-plate{background:#e7e1d8}
 
 /* Control labels are not copyable message text; the separate selection sheet stays selectable. */
 .message-action-sheet,.message-action-sheet *,.share-dialog-actions,.share-dialog-actions *{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
-.message-action-sheet button{display:flex;align-items:center;min-height:48px}
+/* Only a floor: a button with a look of its own keeps it. */
+:where(.message-action-sheet) button{display:flex;align-items:center;min-height:48px}
 
 .legal-dialog {
   margin: auto;

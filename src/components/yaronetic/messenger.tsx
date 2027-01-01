@@ -625,8 +625,8 @@ function PersonRow({
   );
 }
 
-function Avatar({ name, image, userId, size = 36 }: { name: string; image?: string | null; userId?: string | null; size?: number }) {
-  return <PersonFace name={name} image={image} size={size} userId={userId} />;
+function Avatar({ name, image, userId, size = 36, live }: { name: string; image?: string | null; userId?: string | null; size?: number; /** A moving photo plays here too. */ live?: boolean }) {
+  return <PersonFace name={name} image={image} size={size} userId={userId} live={live} />;
 }
 
 type Sending = { localId: string; index: number; uploadId?: string; messageId?: string; resumed: boolean; view: UploadView };
@@ -1309,7 +1309,7 @@ export function Thread({ room, owner, onBack, outbox, canWrite, otherRooms, onRo
           <ArrowLeft aria-hidden />
         </button>
         <div className="ms-who">
-          <span className="ms-face">{room.saved ? <span className="ms-badge" data-kind="saved"><Bookmark aria-hidden /></span> : <Avatar name={room.title} image={room.image} userId={room.peerId} size={40} />}{room.online ? <i /> : null}</span>
+          <span className="ms-face">{room.saved ? <span className="ms-badge" data-kind="saved"><Bookmark aria-hidden /></span> : <Avatar live name={room.title} image={room.image} userId={room.peerId} size={40} />}{room.online ? <i /> : null}</span>
           <span><h2>{room.saved ? tx({ ru: "Избранное", en: "Saved", kk: "Таңдаулы" }) : room.title}</h2>
             <p data-online={room.online || undefined}>{room.saved ? tx({ ru: "Видите только вы", en: "Only you can see it", kk: "Тек сіз көресіз" })
               : room.kind === "group" ? tx({ ru: "Группа", en: "Group", kk: "Топ" })

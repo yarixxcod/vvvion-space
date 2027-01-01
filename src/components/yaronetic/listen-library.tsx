@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Disc3, HardDrive, ListMusic, Moon, Pencil, Play, Search, Shuffle, Sparkles, UserRound, X } from "lucide-react";
+import { Disc3, HardDrive, Headphones, ListMusic, Moon, Pencil, Play, Search, Shuffle, Sparkles, UserRound, X } from "lucide-react";
 import { toast } from "sonner";
 import { ArtistSheet } from "@/components/yaronetic/artist-card";
 import { useTrackInfo } from "@/components/yaronetic/music-dock";
@@ -32,8 +32,9 @@ export function ListCard({ list, busy, onPlay }: { list: CatalogList; busy?: boo
 
 /** A song in a list: its own cover from the file, the name and who sings. */
 /** 1 прослушивание, 12 тыс. прослушиваний */
+const playsShort = (n: number, lang: Lang) => n < 1_000 ? String(n) : new Intl.NumberFormat(uiLocale(lang), { notation: "compact", maximumFractionDigits: 1 }).format(n);
 export function playsText(n: number, lang: Lang): string {
-  const short = n < 1_000 ? String(n) : new Intl.NumberFormat(uiLocale(lang), { notation: "compact", maximumFractionDigits: 1 }).format(n);
+  const short = playsShort(n, lang);
   if (lang === "kk") return `${short} рет тыңдалды`;
   if (lang === "en") return `${short} ${n === 1 ? "listen" : "listens"}`;
   const form = n >= 1_000 ? "many" : new Intl.PluralRules("ru").select(n);
@@ -43,7 +44,7 @@ export function SongRow({ song, onPlay, side }: { song: ListSong; onPlay: () => 
   const lang = useLang();
   const { row, info } = useTrackInfo(song.src, song.file, song.art, song.spare);
   return <div className="ls-ep"><button ref={(node) => { row.current = node; }} type="button" className="press" onClick={onPlay}>
-    <span className="ls-art"><Play aria-hidden />{info?.cover ? <img src={info.cover} alt="" /> : null}</span><span><b>{song.title || song.file}</b><small>{[song.artist || song.file, song.plays ? playsText(song.plays, lang) : ""].filter(Boolean).join(", ")}</small></span></button>{side}</div>;
+    <span className="ls-art"><Play aria-hidden />{info?.cover ? <img src={info.cover} alt="" /> : null}</span><span><b>{song.title || song.file}</b><small>{song.plays ? <><span>{song.artist || song.file}</span><em title={playsText(song.plays, lang)} aria-label={playsText(song.plays, lang)}><Headphones aria-hidden />{playsShort(song.plays, lang)}</em></> : song.artist || song.file}</small></span></button>{side}</div>;
 }
 
 /**
@@ -127,7 +128,7 @@ export function ListenLibrary({ deck, source, title, quiet, rev = 0, onReady, on
     <header><h3>{title}</h3><small>{tx({ ru: `Треков: ${data.total}`, en: `Tracks: ${data.total}`, kk: `Трек: ${data.total}` })}</small></header>
     <div className="ls-tools">
       {tool("day", tx({ ru: "Микс дня", en: "Mix of the day", kk: "Күн миксі" }), Sparkles, () => void start("day", { mix: "day" }))}
-      {tool("all", tx({ ru: "Перемешать", en: "Shuffle all", kk: "Араластыру" }), Shuffle, () => void start("all", {}, true))}
+      {tool("all", tx({ ru: "Смешать", en: "Shuffle", kk: "Аралас" }), Shuffle, () => void start("all", {}, true))}
       {tool("find", tx({ ru: "Найти", en: "Find", kk: "Табу" }), Search, () => setFind(find === null ? "" : null), find !== null)}
       {tool("sleep", tx({ ru: "Таймер сна", en: "Sleep timer", kk: "Ұйқы таймері" }), Moon, () => setSleepOpen(true), sleeping)}
     </div>

@@ -29,3 +29,8 @@
 .rn-keys .rn-send { inline-size: 4rem; block-size: 4rem; border-color: transparent; border-radius: 50%; background: var(--accent); color: var(--accent-fg); }
 .rn-keys button:disabled { opacity: .4; }
 @media (prefers-reduced-motion: reduce) { .rn-room, .rn-clock::before { animation: none; } .rn-disc { transition: none; } }
+/* Opened by itself from the list of files. */
+.rn-alone { display: grid; place-items: center; min-block-size: 100%; }
+.rn-alone .rn { justify-items: center; }
+.rn-alone .rn .rn-disc { inline-size: min(24rem, 80vw, 60vh); block-size: min(24rem, 80vw, 60vh); }
+.rn-alone .rn-foot { justify-content: center; }

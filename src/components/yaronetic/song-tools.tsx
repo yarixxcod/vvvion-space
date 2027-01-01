@@ -5,7 +5,7 @@ import { HoldSheet } from "@/components/yaronetic/hold-sheet";
 import { LoaderMark } from "@/components/yaronetic/page-loader";
 import { Spinner } from "@/components/yaronetic/spinner";
 import { changeMusicCatalog } from "@/lib/music/catalog";
-import { trackInfo } from "@/lib/music/info";
+import { trackInfo, trackLook } from "@/lib/music/info";
 import type { ListSong } from "@/lib/music/list-core";
 import { dropTags } from "@/lib/music/load";
 import { squarePicture } from "@/lib/photo/small";
@@ -33,7 +33,7 @@ export function Picture({ now, round, onPick }: { now: string; round?: boolean; 
 }
 
 /** The words, the cover and the removal of one song of the catalogue. For administrators; the server checks it. */
-export function SongEditor({ id, onDone }: { id: string; onDone: () => void }) {
+export function SongEditor({ id, art, spare, onDone }: { id: string; /** What the list shows when the file has no cover of its own. */ art?: string; spare?: string; onDone: () => void }) {
   const [row, setRow] = useState<{ title: string; artist: string; album: string; genre: string } | null>(null);
   const [now, setNow] = useState("");
   const [own, setOwn] = useState(false);
@@ -42,14 +42,14 @@ export function SongEditor({ id, onDone }: { id: string; onDone: () => void }) {
   const src = `/api/music/${id}`;
   useEffect(() => {
     let gone = false;
-    trackInfo(src, "").then((info) => {
+    Promise.all([trackInfo(src, ""), trackLook(src, "", art, spare)]).then(([info, look]) => {
       if (gone) return;
       setRow({ title: info.title, artist: info.artist, album: info.album, genre: info.genre });
-      setNow(info.cover ?? "");
+      setNow(look.cover ?? "");
       setOwn(Boolean(info.cover?.includes("/api/music/cover")));
     }, () => { if (!gone) setRow({ title: "", artist: "", album: "", genre: "" }); });
     return () => { gone = true; };
-  }, [src]);
+  }, [src, art, spare]);
   const put = (name: "title" | "artist" | "album" | "genre") => (text: string) => setRow((last) => last && { ...last, [name]: text });
   async function send(data: Parameters<typeof changeMusicCatalog>[0]["data"], done: string, after: () => void) {
     if (busy) return;
@@ -75,6 +75,6 @@ export function SongTools({ song, onChanged }: { song: ListSong; onChanged: () =
   const [open, setOpen] = useState(false);
   return <>
     <button type="button" className="press ls-round" aria-label={`Изменить: ${song.title || song.file}`} onClick={() => setOpen(true)}><Ellipsis aria-hidden /></button>
-    {open ? <HoldSheet title="Трек" onClose={() => setOpen(false)}><div className="ls-sheet md-desk"><SongEditor id={song.src.slice("/api/music/".length)} onDone={() => { setOpen(false); onChanged(); }} /></div></HoldSheet> : null}
+    {open ? <HoldSheet title="Трек" onClose={() => setOpen(false)}><div className="ls-sheet md-desk"><SongEditor id={song.src.slice("/api/music/".length)} art={song.art} spare={song.spare} onDone={() => { setOpen(false); onChanged(); }} /></div></HoldSheet> : null}
   </>;
 }

@@ -21,10 +21,11 @@ export async function accountRead(actor: MobileActor, request: Request) {
         0 as roles`),
     ]);
     const second = await quiet(import("@/lib/auth/second-step.server").then((mod) => mod.readSecond(actor.id)));
+    const away = await quiet(import("@/lib/social/away.server").then((mod) => mod.readAway(actor.id)));
     // Every character the person may turn on: bought, free for all and opened by Premium.
     const roles = await quiet((await import("@/lib/social/personas")).personaShopOf(actor.id));
     if (counts?.[0] && roles) counts[0].roles = roles.items.filter((item) => item.owned || item.viaPremium).length;
-    return { person, facts: about, mail, achievements, gifts: inbox, telegram: bot, push: notices, premium: plus, sessions: devices, counts: counts?.[0] ?? null, second };
+    return { person, facts: about, mail, achievements, gifts: inbox, telegram: bot, push: notices, premium: plus, sessions: devices, counts: counts?.[0] ?? null, second, away };
   });
 }
 
@@ -89,6 +90,10 @@ export async function accountAct(actor: MobileActor, body: Record<string, unknow
         return getPushSettings(id);
       }
       case "gift-sell": { const { giftInput, giftSold } = await import("@/lib/social/gifts"); return giftSold(id, giftInput(body).id); }
+      case "away": {
+        const { awayMonths } = await import("@/lib/social/away-core");
+        return (await import("@/lib/social/away.server")).saveAway(id, awayMonths(body.months));
+      }
       case "delete": {
         guard();
         const session = await mobileSession(request);
@@ -105,15 +110,27 @@ export async function accountAct(actor: MobileActor, body: Record<string, unknow
   });
 }
 
-/** The photo of the profile as raw bytes: a small JPEG the app has already cut. */
+/** The photo of the profile as raw bytes: a small JPEG that is already cut, or a GIF or a video that the server makes into a silent square clip. */
 export async function accountAvatar(request: Request): Promise<Response> {
   if (!mobileMutationAllowed(request)) return mobileErrorReply(request, 403, "Запрос не с доверенного адреса приложения");
   const userId = await reader(request);
   if (userId instanceof Response) return userId;
   const { smallBody } = await import("@/lib/social/sticker-packs.server");
+  const { avatarSaved } = await import("@/lib/social/profile");
+  const { MOTION_BYTES } = await import("@/lib/social/avatar-motion");
+  if (/^(?:image\/gif|video\/)/i.test(request.headers.get("content-type") ?? "")) {
+    const { allowPush } = await import("@/lib/social/push.server");
+    if (!allowPush(`avatar-motion:${userId}`, 12, 60 * 60_000)) return mobileErrorReply(request, 429, "Слишком часто. Попробуйте через час");
+    const clip = await smallBody(request, MOTION_BYTES);
+    if (!clip) return mobileErrorReply(request, 413, "Файл больше 30 МБ");
+    const { makeMotion } = await import("@/lib/social/avatar-motion.server");
+    const made = await makeMotion(clip);
+    if (!made) return mobileErrorReply(request, 422, "Этот файл не открылся. Подойдёт GIF или MP4");
+    try { return mobileJson(request, await avatarSaved(userId, made.still.toString("base64"), made.clip.toString("base64"))); }
+    catch (error) { return mobileErrorReply(request, 400, error instanceof Error && /^[А-ЯЁ]/.test(error.message) ? error.message : "Фото не сохранилось"); }
+  }
   const bytes = await smallBody(request, 140_000);
   if (!bytes) return mobileErrorReply(request, 413, "Фото слишком большое");
-  const { avatarSaved } = await import("@/lib/social/profile");
   try { return mobileJson(request, await avatarSaved(userId, Buffer.from(bytes).toString("base64"))); }
   catch (error) { return mobileErrorReply(request, 400, error instanceof Error && /^[А-ЯЁ]/.test(error.message) ? error.message : "Фото не сохранилось"); }
 }

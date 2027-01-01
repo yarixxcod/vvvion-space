@@ -87,6 +87,7 @@ html:is(.vv-native-bars, .vv-desktop-bars) body:has(.mm-rail--fixed) { padding-i
 .mm-today b { display: flex; align-items: center; gap: .4rem; overflow: hidden; white-space: nowrap; font-size: .9375rem; font-weight: 600; font-variant-numeric: tabular-nums; }
 .mm-today svg { flex: none; inline-size: 1rem; block-size: 1rem; color: var(--accent); }
 .mm-today small { display: block; margin-block-start: .2rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: .75rem; }
+@media (max-width: 26rem) { .mm-today button { padding-inline: .65rem; } .mm-today b { gap: .3rem; font-size: .8125rem; } .mm-today svg { inline-size: .9rem; block-size: .9rem; } }
 .mm-today button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* The empty chat: the tools, then a few ideas. On a wide screen all of it stands in the middle together with the input. */
