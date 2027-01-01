@@ -711,6 +711,7 @@ export function Thread({ room, owner, onBack, outbox, canWrite, otherRooms, onRo
   const textboxRef = useRef<HTMLTextAreaElement>(null);
   const uploadAbort = useRef<AbortController | null>(null);
   const stick = useRef(true);
+  const lastTop = useRef(0);
   const busyRef = useRef(false);
   const refreshNeeded = useRef(false);
   const acknowledged = useRef(new Map<string, RoomMessage>());
@@ -1048,6 +1049,16 @@ export function Thread({ room, owner, onBack, outbox, canWrite, otherRooms, onRo
     if (!el || !stick.current) return;
     el.scrollTop = el.scrollHeight;
   }, [messages]);
+  // Photos and videos open after the list and make it longer: who was at the last message stays there.
+  useEffect(() => {
+    const el = scroller.current;
+    const content = el?.firstElementChild;
+    if (!el || !content || typeof ResizeObserver === "undefined") return;
+    const grown = new ResizeObserver(() => { if (stick.current) { el.scrollTop = el.scrollHeight; setFar(false); } });
+    grown.observe(content);
+    grown.observe(el);
+    return () => grown.disconnect();
+  }, []);
 
   function onMessageChanged(change?: CircleMessageChange) {
     if (change) {
@@ -1335,7 +1346,10 @@ export function Thread({ room, owner, onBack, outbox, canWrite, otherRooms, onRo
         className="chat-paper ms-feed"
         onScroll={(event) => {
           const el = event.currentTarget;
-          stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+          // A list that has just become longer is not a person who scrolls up.
+          if (el.scrollHeight - el.scrollTop - el.clientHeight < 80) stick.current = true;
+          else if (el.scrollTop < lastTop.current - 1) stick.current = false;
+          lastTop.current = el.scrollTop;
           if (stick.current) setWaiting(0);
           setFar(el.scrollHeight - el.scrollTop - el.clientHeight > Math.max(JUMP_DISTANCE, el.clientHeight / 2));
         }}
