@@ -4,10 +4,11 @@ set -Eeuo pipefail
 [[ $EUID == 0 && $(hostname -s) == vvvion-amd-micro && $(uname -m) == x86_64 && $# == 0 ]] ||
   { echo 'Запусти на VPS сайта от root, без аргументов.'; exit 1; }
 umask 077
-expected_release=35368e4aedd321a62fd8c7e1ef031a2f87c19ab2
-remote=ghcr.io/yarixxcod/vvvion-web@sha256:188db0045881408c11a7a467345ce1bdda761970e610ab2b5340a73617a5d2c9
+expected_release=8a222ac3280cd9cd4f1c480cd523b0b5b8679f67
+remote=ghcr.io/yarixxcod/vvvion-web@sha256:353c370668fa9387d797f64b37663e307f44353d87ac04a33fb3d1553e23c62a
 # Releases this one was built on top of. Anything else is newer or unknown and is never overwritten.
 known=(
+  35368e4aedd321a62fd8c7e1ef031a2f87c19ab2
   0fa5d4b8e03a9ae4acd5bad7fc4a250f95a51bc9
   b4f3ada59ae5bd11f445e3fc7dd1fd52884d129b
   3bbdd77e611a05b5563d6c8cda02d93ad645c367
@@ -399,6 +400,7 @@ probe_id=$(docker run -d --name "$probe" --network none \\
     test -s migrations/0141_novella.sql
     test -s migrations/0142_charts_alarms_crashes.sql
     test -s migrations/0143_moving_faces_away.sql
+    test -s migrations/0144_music_remote_cards.sql
     python3 -I /opt/vvvion/yt-dlp --version >/dev/null
     d=/app/node_modules/@electric-sql/pglite/dist
     out=/app/.output/server/_libs
