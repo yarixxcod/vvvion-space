@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
-import { Captions, ChevronDown, GripVertical, Heart, Library, ListMusic, ListPlus, Moon, Music2, Pause, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, SlidersHorizontal, Trash2, Volume2, X } from "lucide-react";
+import { Captions, ChevronDown, GripVertical, Heart, Library, ListMusic, ListPlus, MonitorSmartphone, Moon, Music2, Pause, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, SlidersHorizontal, Sparkles, Trash2, Volume2, X } from "lucide-react";
 import { toast } from "sonner";
 import { ArtistNames } from "@/components/yaronetic/artist-card";
 import { Spinner } from "@/components/yaronetic/spinner";
 import { pushBackLayer } from "@/lib/app-back";
-import { txNow, useTx } from "@/lib/lang";
+import { txNow, useLang, useTx } from "@/lib/lang";
+import { musicMeaning } from "@/lib/music/dj";
 import { askPlaylist, loadMusicLists, songOf, toggleLike, useMusicLists } from "@/lib/music/lists-client";
 import { parseLrc, type LrcLine } from "@/lib/music/lrc";
 import { findLyrics } from "@/lib/music/lyrics";
@@ -12,7 +13,7 @@ import { musicBits } from "@/lib/music/tags";
 import { volumeWorks } from "@/lib/player/engine";
 import { EQ_PRESETS, type EqPreset } from "@/lib/player/eq";
 import {
-  canFade, clearUpcoming, closePlayer, cycleRepeat, describeTrack, goNext, goPrev, jumpTo, moveTrack, playerBuffered, playerLength, playerPosition, removeTrack, seekTo,
+  canFade, clearUpcoming, closePlayer, cycleRepeat, describeTrack, goNext, goPrev, jumpTo, listenHere, moveTrack, playerBuffered, playerLength, playerPosition, removeTrack, seekTo,
   setMode, setPanel, setSleep, setSound, soundTools, togglePlay, toggleShuffle, type Deck, type Track,
 } from "@/lib/player/store";
 import { isLive } from "@/lib/radio/stations";
@@ -111,6 +112,8 @@ function Lyrics({ track }: { track: Track }) {
 
   const hold = () => { touched.current = Date.now(); };
   return (
+    <div className="vv-words">
+    {found.state === "ok" ? <Meaning track={track} length={length} /> : null}
     <div ref={box} className="vv-lyrics" onWheel={hold} onTouchMove={hold}>
       {found.lines.length ? found.lines.map((line, i) => (
         <button type="button" key={`${line.at}-${i}`} data-now={i === current ? "" : undefined} data-near={Math.abs(i - current) === 1 ? "" : undefined} onClick={() => { touched.current = 0; seekTo(line.at); }}>
@@ -121,7 +124,29 @@ function Lyrics({ track }: { track: Track }) {
           : found.state === "music" ? tx({ ru: "Это инструментал, слов нет.", en: "Instrumental, no words here.", kk: "Бұл аспаптық музыка, сөзі жоқ." })
             : tx({ ru: "Текст не нашёлся.", en: "No lyrics found.", kk: "Мәтін табылмады." })}</p>}
     </div>
+    </div>
   );
+}
+
+/** What the song is about, told by a model once the person asks. */
+function Meaning({ track, length }: { track: Track; length: number }) {
+  const tx = useTx();
+  const lang = useLang();
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const alive = useRef(true);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+  async function ask() {
+    if (text) { setText(""); return; }
+    setBusy(true);
+    try { const answer = await musicMeaning({ data: { track: track.title, artist: track.artist, album: track.album, duration: length, lang } }); if (alive.current) setText(answer.text); }
+    catch (error) { if (alive.current) toast.error(error instanceof Error && error.message ? error.message : txNow({ ru: "Не получилось объяснить", en: "Could not explain", kk: "Түсіндіру мүмкін болмады" })); }
+    if (alive.current) setBusy(false);
+  }
+  return <div className="vv-meaning">
+    <button type="button" className="press" aria-expanded={Boolean(text)} disabled={busy} onClick={() => void ask()}>{busy ? <Spinner /> : text ? <X aria-hidden /> : <Sparkles aria-hidden />}{text ? tx({ ru: "Скрыть", en: "Hide", kk: "Жасыру" }) : tx({ ru: "О чём песня", en: "What it is about", kk: "Ән не туралы" })}</button>
+    {text ? <p>{text}</p> : null}
+  </div>;
 }
 
 function Queue({ deck }: { deck: Deck }) {
@@ -161,7 +186,7 @@ function Queue({ deck }: { deck: Deck }) {
       <div className="vv-queue-head">
         <p>{tx({ ru: "Очередь", en: "Queue", kk: "Кезек" })} · {deck.queue.length}</p>
         <button type="button" className="press" onClick={() => askPlaylist(deck.queue.map(songOf))}><ListPlus aria-hidden />{tx({ ru: "В плейлист", en: "To a playlist", kk: "Плейлистке" })}</button>
-        <button type="button" className="press" disabled={deck.index >= deck.queue.length - 1} onClick={clearUpcoming} aria-label={tx({ ru: "Убрать всё, что дальше", en: "Clear what is next", kk: "Келесілерін тазарту" })}><Trash2 aria-hidden /></button>
+        {deck.remote ? null : <button type="button" className="press" disabled={deck.index >= deck.queue.length - 1} onClick={clearUpcoming} aria-label={tx({ ru: "Убрать всё, что дальше", en: "Clear what is next", kk: "Келесілерін тазарту" })}><Trash2 aria-hidden /></button>}
       </div>
       <ul ref={list}>
         {deck.queue.map((track, at) => (
@@ -170,11 +195,11 @@ function Queue({ deck }: { deck: Deck }) {
               <Cover track={track} className="vv-queue-cover" />
               <span><b>{track.title}</b><small>{track.artist || tx({ ru: "Неизвестный исполнитель", en: "Unknown artist", kk: "Белгісіз орындаушы" })}</small></span>
             </button>
-            <button type="button" className="press vv-queue-side" onClick={() => removeTrack(at)} aria-label={`${tx({ ru: "Убрать из очереди", en: "Remove from the queue", kk: "Кезектен алып тастау" })}: ${track.title}`}><X aria-hidden /></button>
+            {deck.remote ? null : <><button type="button" className="press vv-queue-side" onClick={() => removeTrack(at)} aria-label={`${tx({ ru: "Убрать из очереди", en: "Remove from the queue", kk: "Кезектен алып тастау" })}: ${track.title}`}><X aria-hidden /></button>
             <button type="button" className="vv-queue-side vv-queue-grip" aria-label={`${tx({ ru: "Переставить, стрелки вверх и вниз", en: "Move, use up and down arrows", kk: "Жылжыту, жоғары және төмен көрсеткілер" })}: ${track.title}`}
               onPointerDown={(event) => { event.currentTarget.setPointerCapture(event.pointerId); start.current = { y: event.clientY, row: event.currentTarget.closest("li")?.offsetHeight || 60, scroll: list.current?.scrollTop ?? 0 }; setDrag({ from: at, to: at, y: 0 }); }}
               onPointerMove={(event) => move(event, at)} onPointerUp={drop} onPointerCancel={() => setDrag(null)}
-              onKeyDown={(event) => { const by = event.key === "ArrowUp" ? -1 : event.key === "ArrowDown" ? 1 : 0; if (by) { event.preventDefault(); moveTrack(at, at + by); } }}><GripVertical aria-hidden /></button>
+              onKeyDown={(event) => { const by = event.key === "ArrowUp" ? -1 : event.key === "ArrowDown" ? 1 : 0; if (by) { event.preventDefault(); moveTrack(at, at + by); } }}><GripVertical aria-hidden /></button></>}
           </li>
         ))}
       </ul>
@@ -298,7 +323,8 @@ export default function MusicPlayer({ deck }: { deck: Deck }) {
       <div className="vv-player-back" aria-hidden />
       <header>
         <button type="button" className="press" aria-label={tx({ ru: "Свернуть", en: "Minimise", kk: "Жию" })} onClick={() => setMode("mini")}><ChevronDown aria-hidden /></button>
-        <p>{tx({ ru: "Сейчас играет", en: "Now playing", kk: "Қазір ойнап тұр" })}</p>
+        {deck.remote && deck.playing ? <button type="button" className="press vv-player-there" onClick={listenHere}><MonitorSmartphone aria-hidden /><span><small>{deck.elsewhere}</small><b>{tx({ ru: "Слушать здесь", en: "Listen here", kk: "Осында тыңдау" })}</b></span></button>
+          : <p>{tx({ ru: "Сейчас играет", en: "Now playing", kk: "Қазір ойнап тұр" })}</p>}
         <button type="button" className="press" aria-label={tx({ ru: "Закрыть", en: "Close", kk: "Жабу" })} onClick={closePlayer}><X aria-hidden /></button>
       </header>
       <main>

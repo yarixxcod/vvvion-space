@@ -118,7 +118,7 @@ export function MusicDock() {
         <button type="button" className="press ml-1 flex h-full min-w-0 flex-1 flex-col items-stretch justify-center text-left" onClick={() => setMode("full")}>
           <span className="block truncate text-sm font-medium leading-5">{track.title}</span>
           <span className="block truncate text-xs leading-4 text-faint">
-            {deck.elsewhere ? tx({ ru: `Сейчас играет: ${deck.elsewhere}`, en: `Playing on ${deck.elsewhere}`, kk: `Қазір ойнап тұр: ${deck.elsewhere}` }) : deck.trouble ? tx({ ru: "Не загрузился", en: "Did not load", kk: "Жүктелмеді" }) : isLive(track.src) ? `${tx({ ru: "Эфир", en: "Live", kk: "Эфир" })} · ${track.artist}` : track.artist ? track.artist : tx({ ru: "Музыка", en: "Music", kk: "Музыка" })}
+            {deck.remote && deck.playing ? <span className="text-accent">{tx({ ru: `Играет: ${deck.elsewhere}`, en: `Playing on ${deck.elsewhere}`, kk: `Ойнап тұр: ${deck.elsewhere}` })}</span> : deck.trouble ? tx({ ru: "Не загрузился", en: "Did not load", kk: "Жүктелмеді" }) : isLive(track.src) ? `${tx({ ru: "Эфир", en: "Live", kk: "Эфир" })} · ${track.artist}` : track.artist ? track.artist : tx({ ru: "Музыка", en: "Music", kk: "Музыка" })}
           </span>
         </button>
         <button type="button" className={`${round} text-muted max-sm:hidden`} aria-label={tx({ ru: "Назад", en: "Previous", kk: "Алдыңғы" })} onClick={goPrev}><SkipBack className="size-4 fill-current" aria-hidden /></button>

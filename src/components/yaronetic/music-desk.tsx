@@ -149,18 +149,20 @@ function OwnFiles({ files, busy, empty, onAdd }: { files: OwnFile[]; busy: boole
   </>;
 }
 
-function ArtistForm({ name, id, busy, onSave, onReset }: { name: string; id: string; busy: boolean; onSave: (row: { title: string; about: string; genres: string; photo?: string }) => void; onReset: () => void }) {
+function ArtistForm({ name, id, busy, onSave, onReset }: { name: string; id: string; busy: boolean; onSave: (row: { title: string; about: string; genres: string; agent: "auto" | "yes" | "no"; photo?: string }) => void; onReset: () => void }) {
   const [row, setRow] = useState({ title: name, about: "", genres: "" });
   const [face, setFace] = useState("");
+  const [agent, setAgent] = useState<"auto" | "yes" | "no">("auto");
   const [photo, setPhoto] = useState<string>();
   const [ready, setReady] = useState(!id);
-  useEffect(() => { if (!id) return; let gone = false; musicArtist({ data: name }).then((card) => { if (gone) return; setRow({ title: card.title, about: card.text, genres: card.genres.join(", ") }); setFace(card.photo); setReady(true); }, () => { if (!gone) setReady(true); }); return () => { gone = true; }; }, [id, name]);
+  useEffect(() => { if (!id) return; let gone = false; musicArtist({ data: name }).then((card) => { if (gone) return; setRow({ title: card.title, about: card.text, genres: card.genres.join(", ") }); setFace(card.photo); setAgent(card.agentBy); setReady(true); }, () => { if (!gone) setReady(true); }); return () => { gone = true; }; }, [id, name]);
   if (!ready) return <LoaderMark className="py-8" />;
-  return <form className="md-form" onSubmit={(event: FormEvent) => { event.preventDefault(); onSave({ ...row, ...(photo === undefined ? {} : { photo }) }); }}>
+  return <form className="md-form" onSubmit={(event: FormEvent) => { event.preventDefault(); onSave({ ...row, agent, ...(photo === undefined ? {} : { photo }) }); }}>
     <Picture round now={photo ?? face} onPick={setPhoto} />
     <Field label="Имя" value={row.title} onChange={(title) => setRow((now) => ({ ...now, title }))} max={120} hint="Так же, как в треках" />
     <Field label="Жанры через запятую" value={row.genres} onChange={(genres) => setRow((now) => ({ ...now, genres }))} />
     <Field label="Об исполнителе" value={row.about} onChange={(about) => setRow((now) => ({ ...now, about }))} long max={1_200} hint="Оставьте пустым, и описание найдётся само" />
+    <fieldset className="md-pick"><legend>Иностранный агент</legend>{([["auto", "Авто"], ["yes", "Отмечать"], ["no", "Нет"]] as const).map(([id, label]) => <button key={id} type="button" className="press" aria-pressed={agent === id} onClick={() => setAgent(id)}>{label}</button>)}</fieldset>
     <Save busy={busy} off={row.title.trim().length < 2}>Сохранить</Save>
     {id ? <button type="button" className="press ls-add md-center" disabled={busy} onClick={onReset}><RotateCcw aria-hidden />Взять из открытых каталогов заново</button> : null}
   </form>;

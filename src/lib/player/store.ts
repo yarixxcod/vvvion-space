@@ -32,7 +32,10 @@ export type Deck = {
   track: Track | null; queue: readonly Track[]; mode: PlayerMode; panel: Panel; shuffle: boolean; repeat: RepeatMode;
   index: number; playing: boolean; waiting: boolean; trouble: boolean; sound: Sound; sleep: Sleep;
   /** The queue grows by itself. */ wave: boolean; /** The device where it plays now, when that is not this one. */ elsewhere: string;
+  /** This player only shows and steers the one on the other device. */ remote: boolean;
 };
+/** A press for the device that plays. */
+export type RemoteAsk = { do: "pause" | "next" | "back"; at?: number } | { do: "seek"; at: number } | { do: "jump"; track: Track } | { do: "add"; songs: Song[]; where: "next" | "end" };
 
 const SAVE_KEY = "vvvion.player";
 const SOUND_KEY = "vvvion.player.sound";
@@ -59,6 +62,9 @@ let sleepTimer = 0;
 let trouble = false;
 let wave = false;
 let elsewhere = "";
+/** What the other device plays: where it was at the moment "since". */
+let remote: { at: number; since: number; length: number; playing: boolean } | null = null;
+let askRemote: (ask: RemoteAsk) => void = () => undefined;
 let failures = 0;
 let restored = 0;
 let counter = 0;
@@ -86,18 +92,20 @@ const keptTrack = (item: ListSong): Track => {
 };
 const mayStay = (src: string) => src.startsWith("/api/") || src.startsWith("/sounds/") || isLive(src);
 
-const playingNow = () => (nativeOwns() ? nativePlaying() : enginePlaying() || (engineWanted() && engineBuffering()));
-const waitingNow = () => (nativeOwns() ? nativeState()?.buffering === true : engineBuffering());
+const soundHere = () => (nativeOwns() ? nativePlaying() : enginePlaying() || (engineWanted() && engineBuffering()));
+const playingNow = () => (remote ? remote.playing : soundHere());
+const waitingNow = () => !remote && (nativeOwns() ? nativeState()?.buffering === true : engineBuffering());
+const remoteAt = () => { if (!remote) return 0; const at = remote.at + (remote.playing ? (Date.now() - remote.since) / 1_000 : 0); return remote.length > 0 ? Math.min(at, remote.length) : at; };
 
 function view(): Deck {
   return {
-    track: queue[index] ?? null, queue, mode, panel, shuffle, repeat, index, playing: Boolean(queue.length) && playingNow(), waiting: Boolean(queue.length) && waitingNow(), trouble, sound, sleep, wave, elsewhere,
+    track: queue[index] ?? null, queue, mode, panel, shuffle, repeat, index, playing: Boolean(queue.length) && playingNow(), waiting: Boolean(queue.length) && waitingNow(), trouble, sound, sleep, wave, elsewhere, remote: remote !== null,
   };
 }
 
 export const EMPTY_DECK: Deck = {
   track: null, queue: [], mode: "full", panel: "cover", shuffle: false, repeat: "off", index: 0, playing: false, waiting: false, trouble: false,
-  sound: { rate: 1, volume: 1, preset: "flat", even: false, crossfade: 0 }, sleep: null, wave: false, elsewhere: "",
+  sound: { rate: 1, volume: 1, preset: "flat", even: false, crossfade: 0 }, sleep: null, wave: false, elsewhere: "", remote: false,
 };
 let snapshot: Deck = EMPTY_DECK;
 export const readDeck = () => snapshot;
@@ -106,9 +114,10 @@ export function subscribeDeck(fn: () => void) {
   return () => { listeners.delete(fn); };
 }
 
-export function playerPosition(): number { return nativeOwns() ? nativePosition() : engineTime(); }
-export function playerLength(): number { return (nativeOwns() ? nativeDuration() : engineLength()) || restored; }
+export function playerPosition(): number { return remote ? remoteAt() : nativeOwns() ? nativePosition() : engineTime(); }
+export function playerLength(): number { return remote ? remote.length : (nativeOwns() ? nativeDuration() : engineLength()) || restored; }
 export function playerBuffered(): BufferSpan[] {
+  if (remote) return [];
   if (!nativeOwns()) return engineBuffered();
   const end = nativeBuffered();
   return end > 0 ? [{ start: 0, end }] : [];
@@ -122,7 +131,7 @@ function emit() {
 }
 
 function sync() {
-  if (nativeOwns()) return;
+  if (nativeOwns() || remote) return;
   const track = queue[index] ?? null;
   syncMediaSession(track, snapshot.playing, playerPosition(), playerLength(), sound.rate);
 }
@@ -137,7 +146,7 @@ function save() {
     if (!items.length) { localStorage.removeItem(SAVE_KEY); return; }
     localStorage.setItem(SAVE_KEY, JSON.stringify({
       items: items.map((item) => ({ src: plainSrc(item.src), file: item.file.slice(0, 180), title: item.title.slice(0, 180), artist: item.artist.slice(0, 180), art: item.art || (item.src.startsWith("/api/podcast/") ? item.cover ?? "" : ""), spare: item.spare })), wave,
-      index: Math.max(0, items.indexOf(current)), mode, shuffle, repeat, at: playerPosition(), dur: playerLength(), playing: snapshot.playing, saved: Date.now(),
+      index: Math.max(0, items.indexOf(current)), mode, shuffle, repeat, at: playerPosition(), dur: playerLength(), playing: snapshot.playing && !remote, saved: Date.now(),
     }));
     // Lets a reload go on playing while a new visit starts paused.
     sessionStorage.setItem(SAVE_KEY, "1");
@@ -179,6 +188,7 @@ function begin(at = 0, autoplay = true) {
   const track = queue[index];
   if (!track) return;
   trouble = false;
+  remote = null;
   ownSound = true;
   enginePlay(track.src, { at, autoplay });
 }
@@ -205,6 +215,7 @@ export function openAlbum(items: Song[], start = 0, at = 0, endless = false) {
   bootPlayer();
   wave = endless;
   elsewhere = "";
+  remote = null;
   queue = songs.map(songOf);
   index = Math.min(Math.max(0, start), queue.length - 1);
   mode = "full";
@@ -220,8 +231,62 @@ export function openAlbum(items: Song[], start = 0, at = 0, endless = false) {
   emit();
 }
 
+/** Somebody has to carry a press to the other device. */
+export function onRemoteAsk(fn: (ask: RemoteAsk) => void) { askRemote = fn; }
+
+/** The song that plays on another device, second by second. Null songs: the queue is the one already here. */
+export function followRemote(songs: ListSong[] | null, place: { index: number; at: number; length: number; wave: boolean; from: string }) {
+  if (soundHere() || nativeOwns() || (!remote && queue[index] && !mayStay(queue[index]!.src))) return;
+  if (!songs && !queue.length) return;
+  if (!queue.length) mode = "mini";
+  if (!remote) { engineStop(); syncMediaSession(null, false, 0, 0); }
+  if (songs?.length) { queue = songs.map(keptTrack); history = []; bag = shuffle ? shuffled(queue.length, index) : []; }
+  const before = queue[index]?.key;
+  index = Math.min(Math.max(0, place.index), queue.length - 1);
+  // A known length is not lost while the other device is still opening the same song.
+  const length = place.length || (before === queue[index]?.key ? remote?.length ?? 0 : 0);
+  // Half a second of difference between two clocks would only make the line jump.
+  const near = remote?.playing && before === queue[index]?.key && Math.abs(remoteAt() - place.at) < 1.2;
+  remote = near ? { ...remote!, length } : { at: place.at, since: Date.now(), length, playing: true };
+  failures = 0;
+  trouble = false;
+  wave = place.wave;
+  elsewhere = place.from;
+  describeNear();
+  emit();
+}
+/** The other device has stopped: the song stands here at the same second. */
+export function endRemote(at = remoteAt()) {
+  if (!remote) return;
+  restored = remote.length;
+  remote = null;
+  elsewhere = "";
+  begin(at, false);
+  emit();
+}
+/** Goes on here from the second the other device has reached. */
+export function listenHere() {
+  if (!remote) return;
+  const at = remoteAt();
+  restored = remote.length;
+  elsewhere = "";
+  failures = 0;
+  haptic("light");
+  begin(at);
+  emit();
+}
+/** The screen answers at once; the other device confirms it with its next report. */
+function remoteTo(next: number, at = 0) {
+  if (!remote || !queue[next]) return;
+  remote = { at, since: Date.now(), length: next === index ? remote.length : 0, playing: true };
+  index = next;
+  describeNear();
+  emit();
+}
+
 /** The queue of another device: it stands here paused and goes on from that second when the person presses play. */
 export function adoptQueue(songs: ListSong[], place: { index: number; at: number; length: number; wave: boolean; from: string }) {
+  remote = null;
   if (!songs.length || playingNow() || nativeOwns() || (queue[index] && !mayStay(queue[index]!.src))) return;
   if (!queue.length) mode = "mini";
   queue = songs.map(keptTrack);
@@ -236,12 +301,12 @@ export function adoptQueue(songs: ListSong[], place: { index: number; at: number
   describeNear();
   emit();
 }
-export function setElsewhere(name: string) { if (elsewhere !== name) { elsewhere = name; emit(); } }
 
 export function addSongs(items: Song[], where: "next" | "end") {
   const songs = items.filter((item) => item.src).slice(0, Math.max(0, room() - queue.length)).map(songOf);
   if (!songs.length) return 0;
   if (!queue.length) { openAlbum(items); return songs.length; }
+  if (remote) askRemote({ do: "add", songs: items.filter((item) => item.src).slice(0, songs.length), where });
   const at = where === "next" ? index + 1 : queue.length;
   queue = [...queue.slice(0, at), ...songs, ...queue.slice(at)];
   history = shiftedIn(history, at, songs.length);
@@ -259,6 +324,7 @@ export function jumpTo(at: number) {
   if (at === index) { if (!playingNow()) playTrack(); return; }
   if (!queue[at]) return;
   haptic("selection");
+  if (remote) { askRemote({ do: "jump", track: queue[at]! }); remoteTo(at); return; }
   step(at);
   failures = 0;
   if (nativeOwns()) { if (nativeTools()) nativeJump(at); else nativeOpen(queue, index, { shuffle, repeat, autoplay: true }); }
@@ -267,7 +333,7 @@ export function jumpTo(at: number) {
 }
 
 export function moveTrack(from: number, to: number) {
-  if (from === to || !queue[from] || !queue[to]) return;
+  if (remote || from === to || !queue[from] || !queue[to]) return;
   queue = moved(queue, from, to);
   index = movedIndex(index, from, to);
   history = history.map((item) => movedIndex(item, from, to));
@@ -277,7 +343,7 @@ export function moveTrack(from: number, to: number) {
 }
 
 export function removeTrack(at: number) {
-  if (!queue[at]) return;
+  if (remote || !queue[at]) return;
   if (queue.length === 1) { closePlayer(); return; }
   const current = at === index;
   const playing = playingNow();
@@ -293,7 +359,7 @@ export function removeTrack(at: number) {
 }
 
 export function clearUpcoming() {
-  if (queue.length <= index + 1) return;
+  if (remote || queue.length <= index + 1) return;
   queue = queue.slice(0, index + 1);
   history = history.filter((item) => item < queue.length);
   bag = [];
@@ -317,6 +383,7 @@ export function renewTrack(id: string) {
 
 export function playTrack() {
   if (!queue[index]) return;
+  if (remote) { listenHere(); return; }
   elsewhere = "";
   haptic("light");
   if (!nativeOwns() && playerInApp()) nativeOpen(queue, index, { shuffle, repeat, autoplay: true, positionMs: Math.round(restored * 1000) });
@@ -326,6 +393,7 @@ export function playTrack() {
 }
 export function pauseTrack() {
   haptic("light");
+  if (remote) { const at = remoteAt(); askRemote({ do: "pause" }); remote = { ...remote, at, since: Date.now(), playing: false }; emit(); return; }
   if (nativeOwns()) nativePause();
   else enginePause();
   emit();
@@ -336,6 +404,7 @@ export function seekTo(seconds: number) {
   if (!Number.isFinite(seconds)) return;
   const length = playerLength();
   const to = Math.max(0, length > 0 ? Math.min(seconds, length - 0.2) : seconds);
+  if (remote) { askRemote({ do: "seek", at: to }); remote = { ...remote, at: to, since: Date.now() }; emit(); return; }
   if (nativeOwns()) nativeSeek(to);
   else engineSeek(to);
   save();
@@ -344,6 +413,7 @@ export function seekTo(seconds: number) {
 
 export function goNext(byUser = true) {
   if (byUser) haptic("light");
+  if (remote) { askRemote({ do: "next" }); if (!shuffle) remoteTo(index + 1); return; }
   if (nativeOwns()) { nativeNext(); return; }
   const to = nextIndex(byUser);
   if (to < 0) { if (byUser && queue.length === 1) seekTo(0); return; }
@@ -355,6 +425,7 @@ export function goNext(byUser = true) {
 
 export function goPrev() {
   haptic("light");
+  if (remote) { askRemote({ do: "back" }); remoteTo(remoteAt() > 3 || index === 0 ? index : index - 1); return; }
   if (nativeOwns()) { nativePrev(); return; }
   if (playerPosition() > 3) { seekTo(0); emit(); return; }
   let to = history.pop() ?? (index > 0 ? index - 1 : repeat === "off" ? -1 : queue.length - 1);
@@ -381,6 +452,7 @@ export function setMode(next: PlayerMode) { if (playerInApp()) { nativeShow(next
 export function setPanel(next: Panel) { panel = panel === next ? "cover" : next; emit(); }
 
 export function closePlayer() {
+  remote = null;
   wave = false;
   elsewhere = "";
   queue = [];
@@ -582,7 +654,7 @@ export function bootPlayer() {
     return track ? { src: track.src } : null;
   });
   onEngine((event) => {
-    if (nativeOwns()) return;
+    if (nativeOwns() || remote) return;
     if (event === "advanced") { const to = nextIndex(); if (to >= 0) step(to); failures = 0; changed(); return; }
     if (event === "ended") ended();
     else if (event === "failed") failed();
@@ -596,7 +668,7 @@ export function bootPlayer() {
   applyNativeSound();
   emit();
   window.addEventListener("pagehide", save);
-  window.setInterval(() => { if (queue.length && playingNow()) { save(); sync(); } }, 3_000);
+  window.setInterval(() => { if (queue.length && playingNow() && !remote) { save(); sync(); } }, 3_000);
   if (!appHas("nativePlayer")) initMediaSessionHandlers({ play: playTrack, pause: pauseTrack, next: goNext, prev: goPrev, seek: seekTo, shift: (by) => seekTo(playerPosition() + by), stop: closePlayer });
 }
 

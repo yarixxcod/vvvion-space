@@ -29,7 +29,7 @@ export const musicCatalogDesk = createServerFn({ method: "GET" }).middleware([au
 type Change =
   | { op: "add"; ids: string[]; list?: string } | { op: "add-uploaded"; id: string; name: string; size: number; mime: string; list?: string } | { op: "track"; id: string; title: string; artist: string; album: string; genre: string; cover?: string } | { op: "drop"; ids: string[] }
   | { op: "list"; id?: string; name: string; about: string; cover?: string } | { op: "list-drop"; id: string } | { op: "list-put" | "list-take"; id: string; ids: string[] }
-  | { op: "artist"; key?: string; title: string; about: string; genres: string; photo?: string } | { op: "artist-reset"; key: string };
+  | { op: "artist"; key?: string; title: string; about: string; genres: string; photo?: string; agent?: "auto" | "yes" | "no" } | { op: "artist-reset"; key: string };
 
 /** Everything an administrator changes in the catalogue. */
 export const changeMusicCatalog = createServerFn({ method: "POST" }).middleware([authMiddleware])

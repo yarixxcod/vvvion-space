@@ -1,8 +1,8 @@
 /** Finds a musician in Wikipedia by a name from the tags of a file. Pure except for `ask`, so it can be tested without a network. */
-export type ArtistFacts = { title: string; about: string; url: string; image: string; genres: string[] };
+export type ArtistFacts = { title: string; about: string; url: string; image: string; genres: string[]; /** Whether the Russian register of foreign agents names this musician. Null: nobody could say. */ agent?: boolean | null };
 type Ask = (url: string) => Promise<unknown>;
-type Page = { title?: string; extract?: string; fullurl?: string; missing?: unknown; thumbnail?: { source?: string }; pageprops?: { wikibase_item?: string; disambiguation?: string } };
-type Entity = { claims?: Record<string, { rank?: string; mainsnak?: { datavalue?: { value?: { id?: string } | string } } }[]>; labels?: Record<string, { value?: string }> };
+type Page = { title?: string; extract?: string; fullurl?: string; missing?: unknown; thumbnail?: { source?: string }; pageprops?: { wikibase_item?: string; disambiguation?: string }; categories?: { title?: string }[] };
+type Entity = { claims?: Record<string, { rank?: string; mainsnak?: { datavalue?: { value?: { id?: string } | string } } }[]>; labels?: Record<string, { value?: string }>; aliases?: Record<string, { value?: string }[]>; descriptions?: Record<string, { value?: string }>; sitelinks?: Record<string, { title?: string }> };
 
 const SUFFIX = { ru: ["", " (группа)", " (певица)", " (певец)", " (музыкант)", " (рэпер)", " (музыкальный коллектив)"], en: ["", " (band)", " (musician)", " (singer)", " (rapper)", " (group)", " (DJ)"] } as const;
 /** MusicBrainz artist, Spotify artist, record label, genre: only a musician has them. */
@@ -11,7 +11,7 @@ const MUSIC = ["P434", "P1902", "P264", "P136"];
 export const artistKey = (name: string) => name.normalize("NFKC").toLocaleLowerCase("ru").replace(/ё/g, "е").replace(/[^\p{L}\p{N}]+/gu, " ").trim().slice(0, 120);
 
 const api = (host: string, params: Record<string, string>) => `https://${host}/w/api.php?${new URLSearchParams({ format: "json", formatversion: "2", ...params })}`;
-const FIELDS = { prop: "extracts|pageprops|pageimages|info", exintro: "1", explaintext: "1", exlimit: "max", piprop: "thumbnail", pilimit: "50", pithumbsize: "500", inprop: "url", redirects: "1" };
+const FIELDS = { prop: "extracts|pageprops|pageimages|info|categories", cllimit: "max", exintro: "1", explaintext: "1", exlimit: "max", piprop: "thumbnail", pilimit: "50", pithumbsize: "960", inprop: "url", redirects: "1" };
 const pagesOf = (body: unknown): Page[] => { const rows = (body as { query?: { pages?: unknown } } | null)?.query?.pages; return Array.isArray(rows) ? (rows as Page[]) : []; };
 
 function picture(value: string | undefined): string {
@@ -21,7 +21,7 @@ function picture(value: string | undefined): string {
 function namedPicture(entity: Entity | undefined): string {
   const rows = entity?.claims?.P18 ?? [];
   const value = (rows.find((row) => row.rank === "preferred") ?? rows[0])?.mainsnak?.datavalue?.value;
-  return typeof value === "string" && /\.(?:jpe?g|png|webp)$/i.test(value) ? `https://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(value.replace(/ /g, "_"))}?width=500` : "";
+  return typeof value === "string" && /\.(?:jpe?g|png|webp)$/i.test(value) ? `https://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(value.replace(/ /g, "_"))}?width=960` : "";
 }
 /**
  * Addresses to try for a photo, the best first. Wikimedia serves only fixed widths (20, 40, 60, 120, 250, 330, 500, 960…)
@@ -29,8 +29,10 @@ function namedPicture(entity: Entity | undefined): string {
  */
 export function photoAddresses(image: string): string[] {
   const thumb = /^(https:\/\/upload\.wikimedia\.org\/wikipedia\/[\w-]+)\/thumb\/(.+)\/(\d+)px-([^/]+)$/.exec(image.split("?")[0]!);
-  if (thumb) return [500, 330, 250].map((width) => `${thumb[1]}/thumb/${thumb[2]}/${width}px-${thumb[4]}`).concat(`${thumb[1]}/${thumb[2]}`);
-  if (/^https:\/\/commons\.wikimedia\.org\/wiki\/Special:FilePath\//.test(image)) return [image, image.replace("width=500", "width=330")];
+  if (thumb) return [960, 500, 330, 250].map((width) => `${thumb[1]}/thumb/${thumb[2]}/${width}px-${thumb[4]}`).concat(`${thumb[1]}/${thumb[2]}`);
+  if (/^https:\/\/commons\.wikimedia\.org\/wiki\/Special:FilePath\//.test(image)) return [960, 500, 330].map((width) => image.replace(/width=\d+/, `width=${width}`));
+  // Deezer draws its pictures in any size up to the original.
+  if (/^https:\/\/[\w.-]+\.dzcdn\.net\/images\/artist\/[\da-f]+\/500x500-/.test(image)) return [image.replace("/500x500-", "/1000x1000-"), image];
   return /^https:\/\/(?:upload\.wikimedia\.org|[\w.-]+\.dzcdn\.net|api\.deezer\.com|(?:[\w-]+\.)?theaudiodb\.com)\//.test(image) ? [image] : [];
 }
 const short = (text: string) => {
@@ -59,6 +61,41 @@ async function musicians(pages: Page[], ask: Ask, lang: string): Promise<{ page:
   return null;
 }
 
+/** Wikipedia keeps everyone from the register of the Russian Ministry of Justice in one category. */
+export const foreignAgent = (categories: readonly { title?: string }[] | undefined) => (categories ?? []).some(({ title = "" }) => /признанн\S* в России.*иностранн\S* агент|(?:listed|designated|declared).*Russia.*foreign agent|foreign agents?\b.*Russia/i.test(title));
+
+const MORE = ["ru", "en", "kk", "uk", "be"] as const;
+/** Someone without an article under this very name: found in Wikidata by any of the names, told by a smaller Wikipedia or by one line. */
+export async function findEntity(name: string, ask: Ask): Promise<ArtistFacts | null> {
+  const key = artistKey(name);
+  if (key.length < 2) return null;
+  const ids: string[] = [];
+  for (const language of ["ru", "en"]) {
+    const body = (await ask(api("www.wikidata.org", { action: "wbsearchentities", search: name.slice(0, 80), language, uselang: language, type: "item", limit: "7" }))) as { search?: { id?: string }[] } | null;
+    for (const row of body?.search ?? []) if (/^Q\d+$/.test(row.id ?? "") && !ids.includes(row.id!)) ids.push(row.id!);
+  }
+  if (!ids.length) return null;
+  const body = (await ask(api("www.wikidata.org", { action: "wbgetentities", ids: ids.slice(0, 12).join("|"), props: "claims|labels|aliases|descriptions|sitelinks", languages: MORE.join("|") }))) as { entities?: Record<string, Entity> } | null;
+  const fits = ids.flatMap((id) => {
+    const entity = body?.entities?.[id];
+    const names = [...Object.values(entity?.labels ?? {}), ...Object.values(entity?.aliases ?? {}).flat()].map((row) => artistKey(row.value ?? ""));
+    return entity && names.includes(key) && MUSIC.slice(0, 3).some((claim) => entity.claims?.[claim]?.length) ? [entity] : [];
+  });
+  // Two musicians with one name: better nothing than the story of somebody else.
+  if (fits.length !== 1) return null;
+  const entity = fits[0]!;
+  const title = entity.labels?.ru?.value ?? entity.labels?.en?.value ?? name;
+  for (const lang of MORE) {
+    const page = entity.sitelinks?.[`${lang}wiki`]?.title;
+    if (!page) continue;
+    const [found] = pagesOf(await ask(api(`${lang}.wikipedia.org`, { action: "query", titles: page, ...FIELDS })));
+    if (!found?.extract || found.extract.length < 30) continue;
+    return { title: title.slice(0, 120), about: short(found.extract), url: found.fullurl?.startsWith(`https://${lang}.wikipedia.org/`) ? found.fullurl : "", image: picture(found.thumbnail?.source) || namedPicture(entity), genres: [], agent: foreignAgent(found.categories) };
+  }
+  const line = entity.descriptions?.ru?.value ?? entity.descriptions?.en?.value ?? "";
+  return { title: title.slice(0, 120), about: line.length > 12 ? `${line[0]!.toLocaleUpperCase("ru")}${line.slice(1)}.` : "", url: "", image: namedPicture(entity), genres: [] };
+}
+
 /** Null: there is no such musician. Throws when Wikipedia itself did not answer, so that nobody is written down as missing. */
 export async function findArtist(name: string, ask: Ask): Promise<ArtistFacts | null> {
   const clean = name.replace(/[|#<>[\]{}_]/g, " ").replace(/\s+/g, " ").trim().slice(0, 80);
@@ -75,7 +112,7 @@ export async function findArtist(name: string, ask: Ask): Promise<ArtistFacts | 
     }
     if (found) {
       const { page, genres, image } = found;
-      return { title: (page.title ?? clean).replace(/\s*\([^)]*\)$/, "").slice(0, 120), about: short(page.extract ?? ""), url: page.fullurl?.startsWith(`https://${host}/`) ? page.fullurl : "", image, genres };
+      return { title: (page.title ?? clean).replace(/\s*\([^)]*\)$/, "").slice(0, 120), about: short(page.extract ?? ""), url: page.fullurl?.startsWith(`https://${host}/`) ? page.fullurl : "", image, genres, agent: foreignAgent(page.categories) };
     }
   }
   return null;

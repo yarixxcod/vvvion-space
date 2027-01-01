@@ -5,7 +5,7 @@ import { buildLibrary, dressed, likedFirst, named, pickSongs, type KnownArtist, 
 import type { ListSong } from "./list-core";
 import { audioStart, isMusicFile, readTags, readTailTags, type MusicTags } from "./tags";
 import { artistPhoto, artistPhotoPath } from "./photo.server";
-import { askEverywhere, gatherArtist } from "./sources";
+import { askEverywhere, gatherArtist, plainStory, type ArtistAll, type ArtistOrigin, type Release } from "./sources";
 import { artistKey, type ArtistFacts } from "./wiki";
 
 /** One visit reads a few files and asks about a few musicians: the page calls again while something is left. */
@@ -79,7 +79,7 @@ export async function meetArtists(tracks: readonly LibraryTrack[], until: number
   for (const track of tracks) for (const name of splitArtists(track.artist)) { const key = artistKey(name); if (key) count.set(key, { name: count.get(key)?.name ?? name, n: (count.get(key)?.n ?? 0) + 1 }); }
   if (!count.size) return 0;
   const sql = await getSql();
-  const settled = await sql<{ key: string }>`select key from music_artists where key = any(${[...count.keys()]}::text[]) and ((own or photo <> '') and about <> '' or checked_at > now() - interval '7 days')`;
+  const settled = await sql<{ key: string }>`select key from music_artists where key = any(${[...count.keys()]}::text[]) and enriched_at is not null and ((own or photo <> '') and about <> '' or checked_at > now() - interval '7 days')`;
   for (const row of settled) count.delete(row.key);
   const asked = [...count].sort((a, b) => b[1].n - a[1].n);
   let done = 0;
@@ -159,32 +159,57 @@ export async function librarySongs(userId: string, pick: LibraryPick): Promise<L
   return dressed(pickSongs(tracks, await knownOf(tracks), pick, new Set(liked.map((row) => row.src)), day, loved).slice(0, 1_000), tracks, pick);
 }
 
-type Known = ArtistFacts & { found: boolean; fans: number; albums: number };
-/** From the table, or from the open catalogues once. Missing names are asked again in a week. */
+type Known = ArtistFacts & { found: boolean; fans: number; albums: number; releases: Release[]; origin: ArtistOrigin; agent: boolean; agentOwn?: boolean | null };
+const KNOWN = "title, about, url, image, genres, found, fans, albums, releases, origin, coalesce(agent_own, agent) as agent, agent_own as \"agentOwn\"";
+const asking = new Map<string, Promise<Known | null>>();
+/** From the table, or from the open catalogues. What is missing is asked again in a week, the rest once in a month without making anyone wait. */
 export async function artistFacts(name: string): Promise<Known | null> {
   const key = artistKey(name);
   if (!key) return null;
   const sql = await getSql();
-  const [row] = await sql<Known>`select title, about, url, image, genres, found, fans, albums from music_artists where key = ${key} and ((own or photo <> '') and about <> '' or checked_at > now() - interval '7 days')`;
-  if (row) return row;
-  const facts = await gatherArtist(name, askEverywhere);
-  const next = { title: facts?.title ?? name.slice(0, 120), about: facts?.about ?? "", url: facts?.url ?? "", image: facts?.image ?? "", genres: facts?.genres ?? [], found: Boolean(facts), fans: facts?.fans ?? 0, albums: facts?.albums ?? 0 };
-  const [kept] = await sql<Known>`insert into music_artists (key, name, title, about, url, image, genres, found, fans, albums, spare, checked_at)
-    values (${key}, ${name.slice(0, 120)}, ${next.title}, ${next.about}, ${next.url}, ${next.image}, ${JSON.stringify(next.genres)}::jsonb, ${next.found}, ${next.fans}, ${next.albums}, ${JSON.stringify(facts?.spare ?? [])}::jsonb, now() - ${facts?.partial ? 156 : 0}::int * interval '1 hour')
+  const [row] = await sql.query<Known & { settled: boolean; fresh: boolean; enriched: boolean }>(`select ${KNOWN}, ((own or photo <> '') and about <> '' or checked_at > now() - interval '7 days') as settled,
+    coalesce(enriched_at > now() - interval '30 days', false) as fresh, enriched_at is not null as enriched from music_artists where key = $1`, [key]);
+  if (row?.settled && row.fresh) return row;
+  let job = asking.get(key);
+  if (!job) { job = askArtist(key, name).finally(() => asking.delete(key)); job.catch(() => undefined); asking.set(key, job); }
+  if (!row?.settled) return job;
+  return row.enriched ? row : Promise.race([job.catch(() => row), new Promise<Known>((done) => setTimeout(() => done(row), 4_000))]);
+}
+async function askArtist(key: string, name: string): Promise<Known | null> {
+  const sql = await getSql();
+  const facts: ArtistAll | null = await gatherArtist(name, askEverywhere);
+  const next = { title: facts?.title ?? name.slice(0, 120), about: facts?.about ?? "", url: facts?.url ?? "", image: facts?.image ?? "", genres: facts?.genres ?? [], found: Boolean(facts), fans: facts?.fans ?? 0, albums: facts?.albums ?? 0, releases: facts?.releases ?? [], origin: facts?.origin ?? {}, agent: facts?.agent === true };
+  // Nobody could say about the register: what was known before stays.
+  const unsure = facts?.agent === null;
+  await sql`insert into music_artists (key, name, title, about, url, image, genres, found, fans, albums, spare, releases, origin, agent, enriched_at, checked_at)
+    values (${key}, ${name.slice(0, 120)}, ${next.title}, ${next.about}, ${next.url}, ${next.image}, ${JSON.stringify(next.genres)}::jsonb, ${next.found}, ${next.fans}, ${next.albums}, ${JSON.stringify(facts?.spare ?? [])}::jsonb, ${JSON.stringify(next.releases)}::jsonb, ${JSON.stringify(next.origin)}::jsonb, ${next.agent}, now() - ${facts?.partial ? 29 : 0}::int * interval '1 day', now() - ${facts?.partial ? 156 : 0}::int * interval '1 hour')
     on conflict (key) do update set title = case when music_artists.own then music_artists.title else excluded.title end, about = case when excluded.about = '' or music_artists.own and music_artists.about <> '' then music_artists.about else excluded.about end, url = case when excluded.url = '' then music_artists.url else excluded.url end, image = case when excluded.image = '' or music_artists.own and music_artists.image <> '' then music_artists.image else excluded.image end,
-      genres = case when music_artists.own and music_artists.genres <> '[]'::jsonb then music_artists.genres else excluded.genres end, found = excluded.found or music_artists.found, fans = excluded.fans, albums = excluded.albums, spare = excluded.spare, checked_at = excluded.checked_at, photo_at = case when music_artists.photo = '' then null else music_artists.photo_at end
-    returning title, about, url, image, genres, found, fans, albums`;
+      genres = case when music_artists.own and music_artists.genres <> '[]'::jsonb or excluded.genres = '[]'::jsonb then music_artists.genres else excluded.genres end, found = excluded.found or music_artists.found, fans = greatest(excluded.fans, case when ${Boolean(facts?.partial)} then music_artists.fans else 0 end), albums = greatest(excluded.albums, case when ${Boolean(facts?.partial)} then music_artists.albums else 0 end), spare = excluded.spare, checked_at = excluded.checked_at, enriched_at = excluded.enriched_at,
+      releases = case when excluded.releases = '[]'::jsonb then music_artists.releases else excluded.releases end, origin = case when excluded.origin = '{}'::jsonb then music_artists.origin else excluded.origin end, agent = case when ${unsure} then music_artists.agent else excluded.agent end, photo_at = case when music_artists.photo = '' then null else music_artists.photo_at end`;
+  const [kept] = await sql.query<Known>(`select ${KNOWN} from music_artists where key = $1`, [key]);
   return kept ?? next;
 }
 
+/** A song on the card: with the album, the year it came out and how long it is. */
+export type CardSong = ListSong & { album?: string; year?: number; seconds?: number };
 /** A card of a musician with the songs of VVVion and those the person has. The photo is taken before the answer, so the card opens whole. */
-export async function artistOf(userId: string, name: string) {
+export async function artistOf(userId: string, name: string, lang: "ru" | "en" | "kk" = "ru") {
   const key = artistKey(name);
-  const { catalogSongs } = await import("./catalog.server");
-  const [facts, mine, ours, hearts] = await Promise.all([artistFacts(name).catch(() => null), librarySongs(userId, { artist: key }), catalogSongs({ artist: key }).catch(() => []), likedArtists(userId)]);
+  const { catalogRows, catalogSongs } = await import("./catalog.server");
+  const [facts, mine, ours, hearts, rows, own] = await Promise.all([artistFacts(name).catch(() => null), librarySongs(userId, { artist: key }), catalogSongs({ artist: key }).catch(() => []), likedArtists(userId), catalogRows().catch(() => []), tracksOf(userId)]);
   const sql = await getSql();
   if (facts?.image) await Promise.race([artistPhoto(key).catch(() => null), new Promise((done) => setTimeout(done, 5_000))]);
   const [face] = facts?.image ? await sql<{ at: string }>`select case when photo <> '' then coalesce(extract(epoch from photo_at), 1)::bigint::text else '' end as at from music_artists where key = ${key}` : [];
+  const years = new Map((facts?.releases ?? []).map((row) => [artistKey(row.title), row.year]));
+  const tracks = new Map([...rows, ...own].map((row) => [row.src, row]));
+  const full = (song: ListSong): CardSong => {
+    const track = tracks.get(song.src);
+    // A single has no album in its tags, but it stands among the releases under its own name.
+    const year = years.get(artistKey(track?.album ?? "")) ?? years.get(artistKey(song.title));
+    return { ...song, ...(track?.album ? { album: track.album } : {}), ...(year ? { year } : {}), ...(track?.seconds ? { seconds: track.seconds } : {}) };
+  };
+  const popular = [...ours].sort((a, b) => (b.plays ?? 0) - (a.plays ?? 0));
   // "image" is the first address found, for the earlier versions of the app; "photo" is ours.
-  return { key, title: facts?.title || name, text: facts?.about ?? "", url: facts?.url ?? "", image: facts?.image ?? "", photo: face?.at ? artistPhotoPath(key, face.at) : "", genres: facts?.genres ?? [], fans: facts?.fans ?? 0, albums: facts?.albums ?? 0, liked: hearts.has(key), songs: [...ours, ...mine], mine: mine.length };
+  return { key, title: facts?.title || name, text: facts?.about ?? "", /** Dry facts, when nobody has written a story. */ line: facts && !facts.about ? plainStory(facts.origin, lang) : "", url: facts?.url ?? "", image: facts?.image ?? "", photo: face?.at ? artistPhotoPath(key, face.at) : "", genres: facts?.genres ?? [], fans: facts?.fans ?? 0, albums: facts?.albums ?? 0,
+    /** In the register of foreign agents of the Ministry of Justice of Russia: the law asks to say so. */ agent: facts?.agent === true, /** What an administrator said about it. */ agentBy: facts?.agentOwn === true ? "yes" as const : facts?.agentOwn === false ? "no" as const : "auto" as const, liked: hearts.has(key), songs: [...popular, ...mine].map(full), mine: mine.length };
 }

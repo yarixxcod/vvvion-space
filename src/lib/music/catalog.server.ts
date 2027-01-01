@@ -232,12 +232,13 @@ export async function saveArtist(input: Record<string, unknown>): Promise<string
   const chosen = clip(input.genres, 200).split(",").map((item) => item.trim().slice(0, 40)).filter(Boolean).slice(0, 5);
   const genres = chosen.length ? chosen : facts?.genres ?? [];
   const photo = input.photo === undefined ? null : chosenPicture(input.photo);
+  const mark = input.agent === "yes" ? true : input.agent === "no" ? false : null;
   const type = photo ? pictureType(Buffer.from(photo.slice(0, 64), "base64")) : "";
   const sql = await getSql();
   // "own" in place of an address says that the photo is ours.
-  await sql`insert into music_artists (key, name, title, about, url, image, spare, genres, found, own, photo, photo_type, photo_at, checked_at)
-    values (${key}, ${title}, ${title}, ${about}, ${url}, ${photo ? "own" : facts?.image ?? ""}, ${JSON.stringify(facts?.spare ?? [])}::jsonb, ${JSON.stringify(genres)}::jsonb, true, true, ${photo ?? ""}, ${type}, ${photo ? new Date().toISOString() : null}::timestamptz, now() - ${about ? 0 : 156}::int * interval '1 hour')
-    on conflict (key) do update set title = excluded.title, about = excluded.about, url = case when excluded.url = '' then music_artists.url else excluded.url end, genres = excluded.genres, found = true, own = true, checked_at = excluded.checked_at,
+  await sql`insert into music_artists (key, name, title, about, url, image, spare, genres, found, own, photo, photo_type, photo_at, agent_own, checked_at)
+    values (${key}, ${title}, ${title}, ${about}, ${url}, ${photo ? "own" : facts?.image ?? ""}, ${JSON.stringify(facts?.spare ?? [])}::jsonb, ${JSON.stringify(genres)}::jsonb, true, true, ${photo ?? ""}, ${type}, ${photo ? new Date().toISOString() : null}::timestamptz, ${mark}::boolean, now() - ${about ? 0 : 156}::int * interval '1 hour')
+    on conflict (key) do update set title = excluded.title, about = excluded.about, url = case when excluded.url = '' then music_artists.url else excluded.url end, genres = excluded.genres, found = true, own = true, agent_own = excluded.agent_own, checked_at = excluded.checked_at,
       image = case when ${photo === null} and music_artists.image <> '' then music_artists.image else excluded.image end,
       photo = case when ${photo === null} then music_artists.photo else excluded.photo end,
       photo_type = case when ${photo === null} then music_artists.photo_type else excluded.photo_type end,

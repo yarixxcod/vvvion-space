@@ -3,25 +3,28 @@ import { catalogRows } from "./catalog.server";
 import { countListen, HEARD_MS } from "./charts.server";
 import { splitArtists } from "./artists";
 import { likedArtists, tracksOf } from "./library.server";
+import type { LibraryTrack } from "./library-core";
 import type { ListSong } from "./list-core";
-import { nowInput, placeNow, QUIET_MS, taken, wavePick, type NowState } from "./now-core";
+import { ASK_MS, nowAsk, nowInput, placeNow, QUIET_MS, taken, WATCH_MS, wavePick, type NowAsk, type NowState, type WaveTaste } from "./now-core";
 import { artistKey } from "./wiki";
 
 const WAVE = 20;
 
+export type NowAnswer = { taken: string | null; need: boolean; /** Another device follows this one: it reports more often. */ watched?: boolean; /** What was pressed there. */ ask?: NowAsk | null };
 /** A report of a player. "taken": the music plays on another device now. "need": the queue has to be sent whole. */
-export async function tellNow(userId: string, raw: unknown): Promise<{ taken: string | null; need: boolean }> {
+export async function tellNow(userId: string, raw: unknown): Promise<NowAnswer> {
   const input = nowInput(raw);
   const sql = await getSql();
-  const [now] = await sql<{ device: string; name: string; playing: boolean; age: number; mark: string; at_index: number; at: number }>`
-    select device, name, playing, mark, at_index, at_ms::float8 as at, (extract(epoch from now() - changed_at) * 1000)::float8 as age from music_now where user_id = ${userId}`;
+  const [now] = await sql<{ device: string; name: string; playing: boolean; age: number; mark: string; at_index: number; at: number; watched: boolean; ask: NowAsk | null }>`
+    select device, name, playing, mark, at_index, at_ms::float8 as at, coalesce(watched_at > now() - ${WATCH_MS}::int * interval '1 millisecond', false) as watched,
+      case when asked_at > now() - ${ASK_MS}::int * interval '1 millisecond' then ask end as ask, (extract(epoch from now() - changed_at) * 1000)::float8 as age from music_now where user_id = ${userId}`;
   if (now && taken(now, input)) return { taken: now.name, need: false };
   if (!input.items && now?.mark !== input.mark) return { taken: null, need: true };
   const items = input.items ? JSON.stringify(input.items) : null;
   await sql`insert into music_now (user_id, device, name, playing, wave, at_index, at_ms, length_ms, mark, items)
     values (${userId}, ${input.device}, ${input.name}, ${input.playing}, ${input.wave}, ${input.index}, ${input.at}, ${input.length}, ${input.mark}, coalesce(${items}::jsonb, '[]'::jsonb))
     on conflict (user_id) do update set device = excluded.device, name = excluded.name, playing = excluded.playing, wave = excluded.wave, at_index = excluded.at_index, at_ms = excluded.at_ms,
-      length_ms = excluded.length_ms, mark = excluded.mark, items = coalesce(${items}::jsonb, music_now.items), changed_at = now()`;
+      length_ms = excluded.length_ms, mark = excluded.mark, ask = null, items = coalesce(${items}::jsonb, music_now.items), changed_at = now()`;
   if (input.playing && (!now || now.mark !== input.mark || now.at_index !== input.index || !now.playing)) {
     await sql`insert into music_plays (user_id, src, file, title, artist)
       select ${userId}, song->>'src', song->>'file', coalesce(song->>'title', ''), coalesce(song->>'artist', '') from (select items->at_index as song from music_now where user_id = ${userId}) one
@@ -35,18 +38,29 @@ export async function tellNow(userId: string, raw: unknown): Promise<{ taken: st
     const [song] = await sql<{ src: string | null }>`select items->at_index->>'src' as src from music_now where user_id = ${userId}`;
     if (song?.src) await countListen(userId, song.src).catch(() => undefined);
   }
-  return { taken: null, need: false };
+  const same = now?.device === input.device;
+  return { taken: null, need: false, watched: same && now.watched, ask: same ? now.ask : null };
 }
 
-export async function nowOf(userId: string): Promise<NowState | null> {
+/** Pressed on a device that only follows: the one that plays takes it with its next report. */
+export async function askNow(userId: string, raw: unknown): Promise<{ ok: boolean }> {
+  const ask = nowAsk(raw);
   const sql = await getSql();
-  const [row] = await sql<{ device: string; name: string; playing: boolean; wave: boolean; at_index: number; at: string; length: string; mark: string; items: ListSong[]; stamp: string; age: number }>`
-    select device, name, playing, wave, at_index, at_ms::text as at, length_ms::text as length, mark, items, (extract(epoch from changed_at) * 1000)::bigint::text as stamp,
+  const rows = await sql`update music_now set ask = ${JSON.stringify(ask)}::jsonb, asked_at = now(), watched_at = now() where user_id = ${userId} and playing and changed_at > now() - ${QUIET_MS}::int * interval '1 millisecond' returning user_id`;
+  return { ok: rows.length > 0 };
+}
+
+/** "by": the device that looks; "mark": the queue it has already, which then is not sent again. */
+export async function nowOf(userId: string, look: { by?: string; mark?: string } = {}): Promise<(NowState & { /** The queue is the one the asker has. */ same?: boolean }) | null> {
+  const sql = await getSql();
+  if (look.by) await sql`update music_now set watched_at = now() where user_id = ${userId} and device <> ${look.by} and playing`;
+  const [row] = await sql<{ device: string; name: string; playing: boolean; wave: boolean; at_index: number; at: string; length: string; mark: string; items: ListSong[]; n: number; stamp: string; age: number }>`
+    select device, name, playing, wave, at_index, at_ms::text as at, length_ms::text as length, mark, case when mark = ${look.mark ?? ""} and mark <> '' then '[]'::jsonb else items end as items, jsonb_array_length(items) as n, (extract(epoch from changed_at) * 1000)::bigint::text as stamp,
       (extract(epoch from now() - changed_at) * 1000)::float8 as age from music_now where user_id = ${userId} and changed_at > now() - interval '30 days'`;
-  if (!row || !Array.isArray(row.items) || !row.items.length) return null;
+  if (!row || !Array.isArray(row.items) || !row.n) return null;
   const { device, name, playing, wave, mark, items, stamp, age } = row;
   const length = Number(row.length);
-  return { device, name, wave, mark, items, stamp, length, playing: playing && age < QUIET_MS, index: Math.min(row.at_index, items.length - 1), at: Math.round(placeNow({ at: Number(row.at), length, playing, age })) };
+  return { device, name, wave, mark, items, stamp, length, playing: playing && age < QUIET_MS, index: Math.min(row.at_index, row.n - 1), ...(items.length ? {} : { same: true }), at: Math.round(placeNow({ at: Number(row.at), length, playing, age })) };
 }
 
 /** The player was closed on the device that held it. */
@@ -61,7 +75,8 @@ export async function recentSongs(userId: string): Promise<ListSong[]> {
   return sql<ListSong>`select src, file, title, artist from music_plays where user_id = ${userId} order by last_at desc limit 24`;
 }
 
-export async function waveSongs(userId: string): Promise<ListSong[]> {
+/** Everything the person may hear, and what of it is dear or has just been heard. */
+export async function tasteOf(userId: string): Promise<{ tracks: LibraryTrack[]; taste: WaveTaste }> {
   const sql = await getSql();
   const [mine, ours, liked, hearts, heard, now] = await Promise.all([
     tracksOf(userId), catalogRows(),
@@ -71,10 +86,14 @@ export async function waveSongs(userId: string): Promise<ListSong[]> {
     nowOf(userId),
   ]);
   const singers = (rows: readonly { artist: string }[]) => rows.flatMap((row) => splitArtists(row.artist).map(artistKey));
-  const picked = wavePick([...mine, ...ours], {
+  return { tracks: [...mine, ...ours], taste: {
     liked: new Set(liked.map((row) => row.src)),
     dear: new Set([...hearts, ...singers(liked), ...singers(heard.filter((row) => row.times > 2))]),
     fresh: new Set([...heard.filter((row) => row.late).map((row) => row.src), ...(now?.items ?? []).map((row) => row.src)]),
-  }, WAVE);
+  } };
+}
+export async function waveSongs(userId: string): Promise<ListSong[]> {
+  const { tracks, taste } = await tasteOf(userId);
+  const picked = wavePick(tracks, taste, WAVE);
   return picked.map(({ src, file, title, artist }) => ({ src, file, title, artist }));
 }

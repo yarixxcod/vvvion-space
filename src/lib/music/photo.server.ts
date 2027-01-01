@@ -42,10 +42,21 @@ async function take(address: string): Promise<Picture | null> {
 /** Kept in our table after the first look. When no address opens, nobody is asked again for half an hour. */
 export async function artistPhoto(key: string): Promise<Picture | null> {
   const sql = await getSql();
-  const [row] = await sql<{ photo: string; photo_type: string; image: string; spare: string[]; rest: boolean }>`
-    select photo, photo_type, image, spare, coalesce(photo_at > now() - ${AGAIN}::interval, false) as rest from music_artists where key = ${key}`;
-  if (row?.photo) return { bytes: Buffer.from(row.photo, "base64"), type: row.photo_type || "image/jpeg" };
+  const [row] = await sql<{ photo: string; photo_type: string; image: string; spare: string[]; photo_big: boolean; rest: boolean }>`
+    select photo, photo_type, image, spare, photo_big, coalesce(photo_at > now() - ${AGAIN}::interval, false) as rest from music_artists where key = ${key}`;
+  if (row?.photo) {
+    // Photos kept before were half the size: a bigger one takes the place behind the scenes.
+    if (!row.photo_big && row.image && row.image !== "own" && !grown.has(key) && pending.size < 4) { grown.add(key); void takePhoto(key, row, true).catch(() => null); }
+    return { bytes: Buffer.from(row.photo, "base64"), type: row.photo_type || "image/jpeg" };
+  }
   if (!row?.image || row.rest) return null;
+  return takePhoto(key, row, false);
+}
+
+/** One attempt for a bigger photo in the life of the server. */
+const grown = new Set<string>();
+async function takePhoto(key: string, row: { image: string; spare: string[] }, again: boolean): Promise<Picture | null> {
+  const sql = await getSql();
   const running = pending.get(key);
   if (running) return running;
   if (pending.size >= 12) return null;
@@ -53,7 +64,8 @@ export async function artistPhoto(key: string): Promise<Picture | null> {
     let found: Picture | null = null;
     for (const address of [row.image, ...(Array.isArray(row.spare) ? row.spare : [])].flatMap(photoAddresses).slice(0, 9)) { found = await take(address).catch(() => null); if (found) break; }
     const text = found ? Buffer.from(found.bytes).toString("base64") : "";
-    await sql`update music_artists set photo = ${text}, photo_type = ${found?.type ?? ""}, photo_at = now() where key = ${key} and photo = ''`;
+    if (!again) await sql`update music_artists set photo = ${text}, photo_type = ${found?.type ?? ""}, photo_at = now(), photo_big = ${Boolean(found)} where key = ${key} and photo = ''`;
+    else if (found) await sql`update music_artists set photo = ${text}, photo_type = ${found.type}, photo_at = now(), photo_big = true where key = ${key} and image <> 'own'`;
     if (!found) console.warn("[music] no photo", key.slice(0, 60));
     return found;
   })().finally(() => pending.delete(key));

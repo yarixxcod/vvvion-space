@@ -3,7 +3,8 @@ import { Headphones, Pause, Play, Plus, Podcast, Radio, Search, SlidersHorizonta
 import { toast } from "sonner";
 import { HoldSheet } from "@/components/yaronetic/hold-sheet";
 import { MusicDesk } from "@/components/yaronetic/music-desk";
-import { ListFace, RecentSongs, WaveCard } from "@/components/yaronetic/listen-home";
+import { ArtistSheet } from "@/components/yaronetic/artist-card";
+import { DjCard, ListFace, RecentSongs, WaveCard } from "@/components/yaronetic/listen-home";
 import { ListenLibrary } from "@/components/yaronetic/listen-library";
 import { MusicChart } from "@/components/yaronetic/music-chart";
 import { LoaderMark, PageLoader } from "@/components/yaronetic/page-loader";
@@ -49,6 +50,15 @@ export function Listen() {
   const [about, setAbout] = useState<EpisodeRow | null>(null);
   const load = useCallback(() => { setFailed(false); myPodcasts().then(setShelf, () => setFailed(true)); }, []);
   useEffect(() => { load(); void loadMusicLists(); }, [load]);
+  // A shared link to a musician opens the card once.
+  const [singer, setSinger] = useState("");
+  useEffect(() => {
+    const url = new URL(window.location.href), name = url.searchParams.get("artist");
+    if (!name) return;
+    setSinger(name.slice(0, 120));
+    url.searchParams.delete("artist");
+    window.history.replaceState(window.history.state, "", url);
+  }, []);
 
   const day = useMemo(() => new Intl.DateTimeFormat(uiLocale(lang), { day: "numeric", month: "short" }), [lang]);
   const lists = music.lists.filter((list) => list.count > 0);
@@ -86,6 +96,7 @@ export function Listen() {
   const nothing = part === "all" && !lists.length && !shelf?.podcasts.length;
   return (
     <div className="h-full overflow-y-auto px-4 pt-3 pb-10">
+      {singer ? <ArtistSheet name={singer} onClose={() => setSinger("")} /> : null}
       <div className="ls">
         <div className="ls-head">
           <div><h3>{tx({ ru: "Слушальня", en: "Audio", kk: "Аудио" })}</h3><p>{tx({ ru: "Радио, музыка и подкасты", en: "Radio, music and podcasts", kk: "Радио, музыка және подкасттар" })}</p></div>
@@ -96,6 +107,7 @@ export function Listen() {
             <button key={id} type="button" className="press" aria-pressed={part === id} onClick={() => setPart(id)}>{label}</button>)}
         </div>}
         {part === "all" || part === "mine" ? <WaveCard deck={deck} /> : null}
+        {part === "all" || part === "mine" || part === "music" ? <DjCard /> : null}
         {part === "all" ? <RecentSongs deck={deck} /> : null}
         {part === "all" || part === "radio" ? <section className="ls-radio" aria-label={tx({ ru: "Радио", en: "Radio", kk: "Радио" })}>
           <h4>{tx({ ru: "Прямой эфир", en: "On air", kk: "Тікелей эфир" })}</h4>

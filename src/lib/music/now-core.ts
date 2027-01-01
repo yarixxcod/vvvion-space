@@ -7,6 +7,22 @@ import { artistKey } from "./wiki.ts";
 export type NowState = { device: string; name: string; playing: boolean; wave: boolean; index: number; at: number; length: number; mark: string; items: ListSong[]; /** Changes with every report. */ stamp: string };
 export type NowInput = Omit<NowState, "items" | "stamp"> & { /** The person has just pressed play here. */ begin: boolean; /** Null: the queue is the one with the same mark. */ items: ListSong[] | null };
 
+/** What may be pressed on one device for the one that plays. */
+export type NowAsk = { do: "pause" | "next" | "back" | "seek" | "jump" | "add"; at: number; /** For "add": what goes into the queue, right after this song when "at" is 1. */ items?: ListSong[] };
+export function nowAsk(input: unknown): NowAsk {
+  const row = input && typeof input === "object" ? (input as Record<string, unknown>) : {};
+  const word = (["pause", "next", "back", "seek", "jump", "add"] as const).find((item) => item === row.do);
+  if (!word) throw new Error("Действие не найдено");
+  if (word !== "add") return { do: word, at: whole(row.at, 864e5) };
+  const items = queueSongs(row.items).slice(0, 100);
+  if (!items.length) throw new Error("Нечего добавить в очередь");
+  return { do: word, at: whole(row.at, 1), items };
+}
+/** A press older than this is not carried out: the person has already forgotten it. */
+export const ASK_MS = 20_000;
+/** So long after the last look a device is thought to be followed. */
+export const WATCH_MS = 15_000;
+
 export const QUEUE_MAX = 300;
 /** A device that has said nothing for so long does not play any more. */
 export const QUIET_MS = 45_000;
