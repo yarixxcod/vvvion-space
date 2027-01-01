@@ -26,6 +26,7 @@
 .vv-player-name > div { flex: 1; min-width: 0; }
 .vv-player-name h2 { font-family: var(--font-serif); font-size: 1.5rem; font-weight: 700; line-height: 1.2; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .vv-player-name p, .vv-player-artist { color: #ffffffcc; font-size: 1rem; }
+.vv-player-artist { margin-inline-start: -.125rem; }
 .vv-player-name p { margin-top: .125rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .vv-player-name small { display: block; margin-top: .125rem; color: #ffffff99; font-size: .8125rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .vv-player-icon[aria-pressed="true"] { color: #ffb3c1; }

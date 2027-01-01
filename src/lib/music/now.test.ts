@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { dressed } from "./library-core.ts";
-import { artSrc, nowInput, placeNow, queueSongs, taken, wavePick } from "./now-core.ts";
+import { artSrc, nowAsk, nowInput, placeNow, queueSongs, taken, wavePick } from "./now-core.ts";
 
 const song = (id: string, artist = "", album = "") => ({ src: `/api/mega/${id}?view=1`, file: `${id}.mp3`, title: id, artist, album, genre: "", seconds: 100 });
 
@@ -24,6 +24,13 @@ test("sound stays on one device until the person presses play on another", () =>
   assert.equal(placeNow({ at: 5_000, length: 100_000, playing: true, age: 3_000 }), 8_000);
   assert.equal(placeNow({ at: 5_000, length: 100_000, playing: true, age: 90_000 }), 5_000);
   assert.equal(placeNow({ at: 99_900, length: 100_000, playing: true, age: 9_000 }), 99_000);
+});
+
+test("only known presses go to the device that plays", () => {
+  assert.deepEqual(nowAsk({ do: "seek", at: 12_345.6 }), { do: "seek", at: 12_346 });
+  assert.throws(() => nowAsk({ do: "delete" }));
+  assert.throws(() => nowAsk({ do: "add", items: [{ src: "https://example.com/a.mp3", file: "a" }] }));
+  assert.deepEqual(nowAsk({ do: "add", at: 9, items: [{ src: "/api/music/abcdefgh?t=1", file: "a.mp3", title: "A", artist: "B" }] }), { do: "add", at: 1, items: [{ src: "/api/music/abcdefgh", file: "a.mp3", title: "A", artist: "B" }] });
 });
 
 test("the wave prefers what is loved, leaves out what was just heard and never repeats a voice when it can", () => {

@@ -1,4 +1,7 @@
-const CACHE = "vvvion-shell-9";
+const CACHE = "vvvion-shell-10";
+/** Photos of chats, faces and covers: shown at once the next time, in the very quality they came in. Leaves with the account ("clear"). */
+const PICTURES = "vvvion-pictures-1";
+const PICTURES_MOST = 1500, PICTURE_BIG = 15 * 1024 * 1024, PICTURE_DAYS = 30;
 const MAIN_HOSTS = new Set(["vvvion.space", "www.vvvion.space"]);
 const SHELL = ["/offline.html", "/favicon.svg", "/favicon.ico", "/manifest.webmanifest", "/icon-192.png", "/icon-512.png", "/icon-maskable-512.png", "/brand/mark.svg", "/brand/logo.webp", "/brand/logo-light.webp"];
 const PUBLIC_PAGES = new Set(["/", "/about", "/updates", "/login", "/offline.html"]);
@@ -6,6 +9,40 @@ const PUBLIC_PAGES = new Set(["/", "/about", "/updates", "/login", "/offline.htm
 function isPublicPage(pathname) {
   if (PUBLIC_PAGES.has(pathname)) return true;
   return /^\/c\/(messages|feed|play|services|disk|bank|shop)$/.test(pathname);
+}
+
+/** Only addresses whose picture never changes: a new picture always gets a new address. */
+function pictureKey(url, request) {
+  if (request.destination !== "image" || request.headers.has("range")) return "";
+  const path = url.pathname, versioned = url.searchParams.has("v");
+  const lasting = /^\/api\/(?:circle-file|post-file|sticker)\/[\w-]+$/.test(path) || (versioned && /^\/api\/(?:avatar\/[\w-]+|music\/(?:cover|artist))$/.test(path)) || (path === "/api/link-preview" && url.searchParams.has("image"));
+  if (!lasting) return "";
+  const key = new URL(url.href);
+  key.searchParams.delete("t");
+  return key.href;
+}
+
+async function pictureFirst(request, key) {
+  const cache = await caches.open(PICTURES).catch(() => null);
+  const hit = await cache?.match(key).catch(() => undefined);
+  if (hit && Date.now() - Number(hit.headers.get("x-kept") || 0) < PICTURE_DAYS * 86_400_000) return hit;
+  let response;
+  try { response = await fetch(request); } catch (error) { if (hit) return hit; throw error; }
+  const size = Number(response.headers.get("content-length") || 0);
+  if (cache && response.status === 200 && response.type === "basic" && (response.headers.get("content-type") || "").startsWith("image/") && size <= PICTURE_BIG) {
+    const copy = response.clone(), headers = new Headers(copy.headers);
+    headers.set("x-kept", String(Date.now()));
+    void cache.put(key, new Response(copy.body, { status: 200, headers })).then(() => tidyPictures(cache)).catch(() => undefined);
+  }
+  return response;
+}
+let tidying = 0;
+/** The oldest leave first; looked at once in fifty new pictures. */
+async function tidyPictures(cache) {
+  tidying += 1;
+  if (tidying % 50 !== 1) return;
+  const keys = await cache.keys();
+  for (const old of keys.slice(0, Math.max(0, keys.length - PICTURES_MOST))) await cache.delete(old);
 }
 
 function isHtml(response) {
@@ -57,6 +94,8 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(request.url);
   if (url.protocol !== "https:" && url.protocol !== "http:") return;
   if (url.origin !== self.location.origin) return;
+  const picture = pictureKey(url, request);
+  if (picture) { event.respondWith(pictureFirst(request, picture)); return; }
   if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/_server") || url.pathname.startsWith("/auth")) return;
 
   if (isAsset(url, request)) {
