@@ -66,5 +66,6 @@
 .mz-menu button:hover { background: var(--subtle); }
 .mz-menu svg { inline-size: 1.25rem; block-size: 1.25rem; color: var(--muted); }
 @keyframes mz-in { from { opacity: 0; } }
+@media (max-width: 359px) { .mz-play { gap: .45rem; } .mz-play .mz-main { gap: .4rem; font-size: .95rem; } .mz-play .mz-round { inline-size: 2.75rem; } .mz-play button { block-size: 2.75rem; } }
 @media (min-width: 640px) { .mz-over { align-items: center; } .mz-hero:not([data-bare]) { min-block-size: 21rem; } }
 @media (prefers-reduced-motion: reduce) { .mz-photo img { animation: none; } .mz-card { transition: none; } }

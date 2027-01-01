@@ -156,7 +156,7 @@ export function ArtistSheet({ name, onClose }: { name: string; onClose: () => vo
           </section> : null}
         </div>
       </div>
-      {menu ? <SongMenu song={menu} onClose={() => setMenu(null)} /> : null}
+      {menu ? <SongMenu song={menu} onClose={() => setMenu(null)} onLeave={onClose} /> : null}
     </div>
   );
   if (typeof document === "undefined") return sheet;
@@ -164,7 +164,7 @@ export function ArtistSheet({ name, onClose }: { name: string; onClose: () => vo
 }
 
 /** What can be done with one song of the card. It lies over the card. */
-function SongMenu({ song, onClose }: { song: CardSong; onClose: () => void }) {
+function SongMenu({ song, onClose, onLeave }: { song: CardSong; onClose: () => void; /** The list of playlists opens instead of the card. */ onLeave: () => void }) {
   const tx = useTx();
   const { liked } = useMusicLists();
   const first = useRef<HTMLButtonElement>(null);
@@ -177,7 +177,7 @@ function SongMenu({ song, onClose }: { song: CardSong; onClose: () => void }) {
     [ListStart, tx({ ru: "Играть следующим", en: "Play next", kk: "Келесі ойнату" }), () => put("next")],
     [ListEnd, tx({ ru: "В конец очереди", en: "Add to the queue", kk: "Кезек соңына" }), () => put("end")],
     [Heart, on ? tx({ ru: "Убрать из любимого", en: "Remove from liked", kk: "Таңдаулыдан алу" }) : tx({ ru: "В любимое", en: "Like", kk: "Таңдаулыға" }), () => { toggleLike(song).catch(() => toast.error(tx({ ru: "Не получилось сохранить", en: "Could not save", kk: "Сақталмады" }))); }],
-    [ListPlus, tx({ ru: "В плейлист", en: "Add to a playlist", kk: "Плейлистке" }), () => askPlaylist([song])],
+    [ListPlus, tx({ ru: "В плейлист", en: "Add to a playlist", kk: "Плейлистке" }), () => { askPlaylist([song]); onLeave(); }],
   ];
   return <div className="mz-over" onClick={(event) => { event.stopPropagation(); onClose(); }}>
     <div className="vv-sheet mz-menu" role="menu" aria-label={song.title || song.file} onClick={(event) => event.stopPropagation()}>

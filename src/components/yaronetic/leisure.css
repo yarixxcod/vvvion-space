@@ -191,7 +191,7 @@
 .md-person .md-square { border-radius: .85rem; }
 
 /* The AI DJ: a line to say what one wants to hear, and the mix it has put together. */
-.ls-dj { display: grid; gap: .6rem; min-inline-size: 0; }
+.ls-dj { display: grid; grid-template-columns: minmax(0, 1fr); gap: .6rem; min-inline-size: 0; }
 .ls-dj form { display: flex; align-items: center; gap: .6rem; min-block-size: 3.25rem; padding: 0 .4rem 0 1rem; border: 1px solid var(--line); border-radius: 99px; background: var(--elev); }
 .ls-dj form:focus-within { border-color: var(--accent); }
 .ls-dj form > svg { flex: none; inline-size: 1.2rem; block-size: 1.2rem; color: var(--accent); }
