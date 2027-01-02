@@ -19,7 +19,7 @@ export function pictureAddress(uri: unknown, side: number): string {
   const text = clean(uri, 600).replace(/^(?:https?:)?\/\//, "");
   if (!text) return "";
   const url = yandexLink(`https://${text.replace(/%%|\/(?:\d+x\d+|orig)$/, (found) => (found === "%%" ? `${side}x${side}` : `/${side}x${side}`))}`);
-  return url && url.hostname.startsWith("avatars.") ? url.href : "";
+  return url && /(?:^|[.-])avatars\./.test(url.hostname) ? url.href : "";
 }
 /** Pictures go through the site, as those of podcasts do. */
 export function yandexPicture(uri: unknown, side = 400): string {
@@ -28,7 +28,7 @@ export function yandexPicture(uri: unknown, side = 400): string {
 }
 export const coverOf = (track: YandexTrack): string | undefined => [track.coverUri, track.albums?.[0]?.coverUri, track.ogImage, track.albums?.[0]?.ogImage].find((uri) => pictureAddress(uri, 400));
 /** For the big player: the same picture, larger. */
-export const bigPicture = (address: string) => (address.includes("avatars.") ? address.replace(/%2F400x400$/, "%2F1000x1000") : address);
+export const bigPicture = (address: string) => (/avatars\.[\w.-]*yandex\./.test(address) ? address.replace(/%2F400x400$/, "%2F1000x1000") : address);
 export function yandexSong(track: YandexTrack | null | undefined): YandexSong | null {
   const id = String(track?.id ?? track?.realId ?? "").split(":")[0];
   const title = [clean(track?.title), clean(track?.version, 60)].filter(Boolean).join(" · ");

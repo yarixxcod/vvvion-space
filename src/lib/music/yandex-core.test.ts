@@ -17,6 +17,9 @@ test("pictures and files are taken only from Yandex", () => {
   assert.equal(yandexPicture("evil.test/a/%%"), ""); assert.equal(yandexPicture("avatars.yandex.net.evil.test/%%"), "");
   const want = encodeURIComponent("https://avatars.yandex.net/get-music-content/1/a/400x400");
   for (const uri of ["avatars.yandex.net/get-music-content/1/a/%%", "https://avatars.yandex.net/get-music-content/1/a/%%", "//avatars.yandex.net/get-music-content/1/a/200x200", "avatars.yandex.net/get-music-content/1/a/orig"]) assert.ok(yandexPicture(uri).endsWith(want), uri);
+  const now = yandexPicture("music-avatars.music.yandex.net/get-music-content/20164422/17ffc261.a.44731852-1/%%");
+  assert.ok(decodeURIComponent(now).endsWith("https://music-avatars.music.yandex.net/get-music-content/20164422/17ffc261.a.44731852-1/400x400")); assert.ok(bigPicture(now).endsWith("1000x1000"));
+  assert.equal(yandexPicture("music-avatars.evil.test/a/%%"), "");
   assert.equal(yandexPicture(""), ""); assert.ok(bigPicture(yandexPicture("avatars.yandex.net/a/%%")).endsWith("1000x1000")); assert.equal(bigPicture("/api/music/cover?id=1"), "/api/music/cover?id=1");
   assert.ok(yandexSong({ id: 1, title: "A", albums: [{ coverUri: "avatars.mds.yandex.net/b/%%" }] })?.art);
   assert.ok(yandexLink("https://s1.storage.yandex.net/get-mp3/a/b/c"));
