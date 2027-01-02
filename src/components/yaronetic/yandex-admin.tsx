@@ -68,7 +68,7 @@ export function YandexAdmin() {
     </div> : null}
     {now && !now.connected && !code ? <button type="button" disabled={Boolean(busy)} className="press flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-accent px-4 text-sm font-medium text-accent-fg disabled:opacity-40" onClick={() => void begin()}>{busy === "begin" ? <Spinner /> : null}Подключить аккаунт</button> : null}
     {now?.connected && !code ? <>
-      <button type="button" role="switch" aria-checked={now.shown} disabled={Boolean(busy)} onClick={() => void change(now.shown ? "hide" : "show", now.shown ? "Музыка скрыта" : "Музыка включена")} className="press flex min-h-14 w-full items-center gap-3 rounded-2xl border border-line px-4 text-left">
+      <button type="button" role="switch" aria-checked={now.shown} disabled={Boolean(busy)} onClick={() => void change(now.shown ? "hide" : "show", now.shown ? "Музыка скрыта" : "Музыка включена")} className="press flex min-h-14 w-full items-center gap-3 rounded-2xl border border-line px-4 py-3 text-left">
         {now.shown ? <Eye className="size-5 text-accent" aria-hidden /> : <EyeOff className="size-5 text-muted" aria-hidden />}
         <span className="min-w-0 flex-1 text-sm font-medium">{now.shown ? "Включена" : "Скрыта"}<span className="block text-xs font-normal text-muted">{now.shown ? "Чарт, поиск, волна и песни в карточках исполнителей" : "В Слушальне её нет, песни не играют"}</span></span>
         <span aria-hidden className={`relative h-7 w-12 shrink-0 rounded-full transition-colors ${now.shown ? "bg-accent" : "bg-subtle"}`}><i className={`absolute top-1 size-5 rounded-full bg-elev transition-[inset-inline-start] ${now.shown ? "start-6" : "start-1"}`} /></span>

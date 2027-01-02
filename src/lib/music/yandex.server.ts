@@ -3,6 +3,7 @@ import { Client, type DownloadInfo } from "@dvxch/yandex-music";
 import { getSql } from "@/lib/db";
 import { artistKey } from "./wiki";
 import { bestVariant, yandexLink, yandexPicture, yandexSong, yandexSongs, type YandexFace, type YandexSong, type YandexState } from "./yandex-core";
+import { codeOf, openFile, Plain } from "./yandex-file";
 
 /**
  * Yandex Music of one person. An administrator connects an own account, and only that administrator hears it:
@@ -58,8 +59,6 @@ function said(error: unknown): string {
 async function note(userId: string, trouble: string) { const sql = await getSql(); await sql`update music_yandex set trouble = ${trouble}, updated_at = now() where user_id = ${userId} and trouble <> ${trouble}`.catch(() => undefined); }
 
 const SETTINGS = { timeout: 9_000, retries: 1, language: "ru" } as const;
-/** The answer a listener of this account is meant to get, without tricks around advertisements. */
-const PLAIN = { antiAdParams: false };
 const clients = new Map<string, { token: string; client: Client }>();
 async function clientOf(userId: string, always = false): Promise<Client | null> {
   const row = await rowOf(userId);
@@ -141,23 +140,29 @@ export async function checkYandex(userId: string): Promise<YandexCheck[]> {
   })) {
     await step("Чарт", async () => { const songs = await chartFrom(client); first = songs[0]; if (!first) throw new Plain("Чарт пуст"); return `Песен: ${songs.length}`; });
     await step("Поиск", async () => { const found = await client.search("Кино", false, "track"); const songs = yandexSongs(found?.tracks?.results); if (!songs.length) throw new Plain("Ничего не нашлось"); return "Работает"; });
-    if (first) await step("Звук", async () => {
-      const best = bestVariant(await client.tracksDownloadInfo(first!.src.slice(first!.src.lastIndexOf("/") + 1), false, PLAIN));
-      if (!best) throw new Plain("Яндекс не отдал песню");
-      const link = yandexLink(await best.getDirectLink());
-      if (!link) throw new Plain("Незнакомый адрес файла");
-      const answer = await fetch(link, { headers: { range: "bytes=0-1023" }, redirect: "error", signal: AbortSignal.timeout(9_000) });
-      await answer.body?.cancel();
-      if (!answer.ok) throw new Plain(`Файл не открылся: ${answer.status}`);
-      if (best.preview) throw new Plain("Только отрывки: нужна подписка");
-      return `Песни целиком, ${best.codec ?? ""} ${best.bitrateInKbps ?? ""}`.trim();
-    });
+    if (first) {
+      const id = first.src.slice(first.src.lastIndexOf("/") + 1);
+      let rows: DownloadInfo[] = [], best: DownloadInfo | null = null, link: URL | null = null;
+      const part = (name: string, work: () => Promise<string>) => step(name, async () => { try { return await work(); } catch (error) { throw error instanceof Plain ? error : new Plain(`${said(error)} (${codeOf(error)})`); } });
+      const files = await part("Список файлов", async () => {
+        rows = await client.tracksDownloadInfo(id);
+        best = bestVariant(rows);
+        if (!best) throw new Plain("Яндекс не дал ни одного файла");
+        return [...new Set(rows.map((row) => [row.codec, row.bitrateInKbps, row.preview ? "отрывок" : ""].filter(Boolean).join(" ")))].slice(0, 6).join(", ");
+      });
+      const linked = files && await part("Ссылка", async () => { link = yandexLink(await best!.getDirectLink()); if (!link) throw new Plain("Незнакомый адрес файла"); return "Получена"; });
+      if (linked) await part("Звук", async () => {
+        const answer = await openFile(link!, { headers: { range: "bytes=0-1023" }, signal: AbortSignal.timeout(9_000) });
+        await answer.body?.cancel();
+        if (!answer.ok) throw new Plain(`Файл не открылся (${answer.status})`);
+        if (best!.preview) throw new Plain("Только отрывки: нужна подписка");
+        return "Песни играют целиком";
+      });
+    }
   }
   await note(userId, out.find((row) => !row.ok)?.text ?? "");
   return out;
 }
-class Plain extends Error {}
-
 // ---------- the music ----------
 
 const kept = new Map<string, { at: number; value: Promise<unknown> }>();
@@ -248,7 +253,7 @@ export async function yandexCard(userId: string, id: string) {
 /** The sound goes through, piece by piece, and is not written down anywhere. */
 export async function giveYandex(request: Request, userId: string, id: string): Promise<Response> {
   const no = (status: number, message: string) => Response.json({ message }, { status, headers: { "cache-control": "no-store" } });
-  const best = await keep<DownloadInfo | null>(userId, `file:${id}`, 30, () => ask(userId, async (client) => bestVariant(await client.tracksDownloadInfo(id, false, PLAIN)), null)).catch(() => null);
+  const best = await keep<DownloadInfo | null>(userId, `file:${id}`, 30, () => ask(userId, async (client) => bestVariant(await client.tracksDownloadInfo(id)), null)).catch(() => null);
   if (!best) return no(404, "Песня сейчас недоступна");
   const range = request.headers.get("range");
   const asked = range && /^bytes=(?:\d{1,12}-\d{0,12}|-\d{1,12})$/.test(range) ? range : null;
@@ -260,12 +265,12 @@ export async function giveYandex(request: Request, userId: string, id: string): 
       if (!link) return no(502, "Песня сейчас недоступна");
       // Only the wait for an answer is limited: a song is read as long as it plays.
       const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 12_000);
-      const answer = await fetch(link, { method: request.method === "HEAD" ? "HEAD" : "GET", headers: asked ? { range: asked } : {}, redirect: "error", signal: AbortSignal.any([request.signal, stop.signal]) }).finally(() => clearTimeout(timer));
-      if (answer.status !== 200 && answer.status !== 206 && answer.status !== 416) { await answer.body?.cancel(); continue; }
+      const answer = await openFile(link, { method: request.method === "HEAD" ? "HEAD" : "GET", headers: asked ? { range: asked } : {}, signal: AbortSignal.any([request.signal, stop.signal]) }).finally(() => clearTimeout(timer));
+      if (answer.status !== 200 && answer.status !== 206 && answer.status !== 416) { await answer.body?.cancel(); console.warn("[music] online file", answer.status); continue; }
       const headers = new Headers({ "content-type": best.codec === "mp3" ? "audio/mpeg" : "audio/aac", "cache-control": "private, no-store", "x-content-type-options": "nosniff", "accept-ranges": "bytes", "content-disposition": "inline" });
       for (const name of ["content-length", "content-range"]) { const value = answer.headers.get(name); if (value) headers.set(name, value); }
       return new Response(request.method === "HEAD" || answer.status === 416 ? null : answer.body, { status: answer.status, headers });
-    } catch { if (request.signal.aborted) return no(499, "Отменено"); }
+    } catch (error) { if (request.signal.aborted) return no(499, "Отменено"); console.warn("[music] online file", codeOf(error)); }
   }
   kept.delete(`${userId}|file:${id}`);
   return no(502, "Песня сейчас недоступна");
