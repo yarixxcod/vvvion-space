@@ -54,11 +54,13 @@ export const musicLists = createServerFn({ method: "GET" }).middleware([authMidd
 export const listSongsOf = createServerOnlyFn(async (userId: string, data: string): Promise<ListSong[]> => {
   await assertActive(userId);
   const sql = await getSql();
-  const [songs, [list]] = await Promise.all([sql<ListSong>`
+  const [all, [list]] = await Promise.all([sql<ListSong>`
     select i.src, i.file, i.title, i.artist from music_list_items i join music_lists l on l.id = i.list_id
     where l.id = ${data}::uuid and l.user_id = ${userId}
     order by case when l.kind = 'liked' then -i.id else i.id end limit ${MAX_ITEMS}
   `, sql<{ kind: string; cover: string }>`select kind, cover from music_lists where id = ${data}::uuid and user_id = ${userId}`]);
+  // While the catalogue is switched off its songs would only fall silent; their place in the playlist is kept.
+  const songs = all.some((song) => song.src.startsWith("/api/yandex/")) && !(await (await import("./yandex.server")).yandexOn(userId)) ? all.filter((song) => !song.src.startsWith("/api/yandex/")) : all;
   // A chosen cover is worn by the whole playlist; the first song only helps those without one.
   if (list?.cover) return songs.map((song) => ({ ...song, art: list.cover }));
   const lead = list?.kind === "list" ? songs[0]?.src : undefined;
