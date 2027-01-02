@@ -51,7 +51,7 @@ export function SongRow({ song, onPlay, side }: { song: ListSong; onPlay: () => 
  * Music sorted by itself: musicians with photos, albums and playlists by genre. "site" is the music of VVVion that administrators
  * add for everyone, "mine" are the audio files of the person on the Disk and the Megadisk.
  */
-export function ListenLibrary({ deck, source, title, quiet, rev = 0, onReady, onEdited, onList }: { deck: Deck; source: "site" | "mine"; title: string; /** Nothing to show: nothing is said. */ quiet?: boolean; rev?: number; /** Administrators only: a song was changed or removed. */ onEdited?: () => void; /** Administrators only: a playlist is to be changed. */ onList?: (list: CatalogList) => void; onReady?: (catalog: Catalog & { admin: boolean }) => void }) {
+export function ListenLibrary({ deck, source, title, quiet, inner, brief, rev = 0, onReady, onEdited, onList }: { deck: Deck; source: "site" | "mine"; title: string; /** Nothing to show: nothing is said. */ quiet?: boolean; /** Inside the common music: it has the heading and the search already. */ inner?: boolean; /** Only the playlists and what is new. */ brief?: boolean; rev?: number; /** Administrators only: a song was changed or removed. */ onEdited?: () => void; /** Administrators only: a playlist is to be changed. */ onList?: (list: CatalogList) => void; onReady?: (catalog: Catalog & { admin: boolean }) => void }) {
   const tx = useTx();
   const [data, setData] = useState<(Library & Partial<Pick<Catalog, "lists" | "fresh">>) | null>(null);
   const [left, setLeft] = useState(0);
@@ -124,14 +124,14 @@ export function ListenLibrary({ deck, source, title, quiet, rev = 0, onReady, on
   const minutes = tx({ ru: "мин", en: "min", kk: "мин" });
   const tool = (id: string, label: string, Icon: typeof Moon, onClick: () => void, on = false) =>
     <button type="button" className="press ls-tool" aria-pressed={id === "sleep" || id === "find" ? on : undefined} onClick={onClick}>{busy === id ? <Spinner /> : <Icon aria-hidden />}<span>{label}</span></button>;
-  return <section className="ls-source" aria-label={title}>
-    <header><h3>{title}</h3><small>{tx({ ru: `Треков: ${data.total}`, en: `Tracks: ${data.total}`, kk: `Трек: ${data.total}` })}</small></header>
-    <div className="ls-tools">
+  return <section className={inner ? "ls-part" : "ls-source"} aria-label={title}>
+    {inner ? null : <header><h3>{title}</h3><small>{tx({ ru: `Треков: ${data.total}`, en: `Tracks: ${data.total}`, kk: `Трек: ${data.total}` })}</small></header>}
+    {brief ? null : <div className="ls-tools" data-three={inner || undefined}>
       {tool("day", tx({ ru: "Микс дня", en: "Mix of the day", kk: "Күн миксі" }), Sparkles, () => void start("day", { mix: "day" }))}
       {tool("all", tx({ ru: "Смешать", en: "Shuffle", kk: "Аралас" }), Shuffle, () => void start("all", {}, true))}
-      {tool("find", tx({ ru: "Найти", en: "Find", kk: "Табу" }), Search, () => setFind(find === null ? "" : null), find !== null)}
+      {inner ? null : tool("find", tx({ ru: "Найти", en: "Find", kk: "Табу" }), Search, () => setFind(find === null ? "" : null), find !== null)}
       {tool("sleep", tx({ ru: "Таймер сна", en: "Sleep timer", kk: "Ұйқы таймері" }), Moon, () => setSleepOpen(true), sleeping)}
-    </div>
+    </div>}
     {find !== null ? <div className="ls-find">
       <label><Search aria-hidden /><input autoFocus value={find} maxLength={80} onChange={(event) => setFind(event.target.value)} placeholder={tx({ ru: "Песня или исполнитель", en: "A song or an artist", kk: "Ән не орындаушы" })} aria-label={tx({ ru: "Песня или исполнитель", en: "A song or an artist", kk: "Ән не орындаушы" })} />
         <button type="button" className="press" aria-label={tx({ ru: "Закрыть поиск", en: "Close the search", kk: "Іздеуді жабу" })} onClick={() => setFind(null)}><X aria-hidden /></button></label>
@@ -139,18 +139,18 @@ export function ListenLibrary({ deck, source, title, quiet, rev = 0, onReady, on
         : <p className="ls-note">{tx({ ru: "Такой песни нет", en: "No such song", kk: "Мұндай ән жоқ" })}</p> : null}
     </div> : null}
     {left ? <p className="ls-note" role="status">{tx({ ru: `Разбираю музыку: осталось ${left}`, en: `Sorting the music: ${left} left`, kk: `Музыканы реттеудемін: ${left} қалды` })}</p> : null}
-    {data.lists?.length ? <><h4>{tx({ ru: "Плейлисты VVVion", en: "VVVion playlists", kk: "VVVion плейлистері" })}</h4>
+    {data.lists?.length ? <><h4>{tx({ ru: "Плейлисты", en: "Playlists", kk: "Плейлисттер" })}</h4>
       <div className="ls-row" data-no-swipe>{data.lists.map((list) => { const card = <ListCard key={list.id} list={list} busy={busy === list.id} onPlay={() => void start(list.id, { list: list.id })} />; return onList ? <div key={list.id} className="ls-own">{card}<button type="button" className="press" aria-label={`Изменить или удалить плейлист: ${list.name}`} onClick={() => onList(list)}><Pencil aria-hidden /></button></div> : card; })}</div></> : null}
-    {data.fresh?.length ? <><h4>{tx({ ru: "Новое", en: "New", kk: "Жаңа" })}</h4>
+    {data.fresh?.length ? <><h4>{tx({ ru: "Новое на сайте", en: "New here", kk: "Сайттағы жаңалық" })}</h4>
       <div className="ls-list">{data.fresh.slice(0, 6).map((song, at) => <SongRow key={`${song.src}:${rev}`} song={song} onPlay={() => play(data.fresh!, at)} side={tools(song)} />)}</div></> : null}
-    {data.total ? <button type="button" className="press ls-add ls-desk-open" aria-expanded={open} onClick={() => setOpen(!open)}><ListMusic aria-hidden />{open ? tx({ ru: "Свернуть треки", en: "Hide the tracks", kk: "Тректерді жию" }) : tx({ ru: "Все треки", en: "All tracks", kk: "Барлық тректер" })}</button> : null}
-    {open ? all ? <div className="ls-list">{all.slice(0, 300).map((song, at) => <SongRow key={`${song.src}:${rev}`} song={song} onPlay={() => play(all, at)} side={tools(song)} />)}</div> : <LoaderMark className="py-6" /> : null}
-    {data.artists.length ? <><h4>{tx({ ru: "Исполнители", en: "Artists", kk: "Орындаушылар" })}</h4>
+    {data.total && !brief ? <button type="button" className="press ls-add ls-desk-open" aria-expanded={open} onClick={() => setOpen(!open)}><ListMusic aria-hidden />{open ? tx({ ru: "Свернуть треки", en: "Hide the tracks", kk: "Тректерді жию" }) : tx({ ru: `Все загруженные треки: ${data.total}`, en: `All uploaded tracks: ${data.total}`, kk: `Барлық жүктелген тректер: ${data.total}` })}</button> : null}
+    {open && !brief ? all ? <div className="ls-list">{all.slice(0, 300).map((song, at) => <SongRow key={`${song.src}:${rev}`} song={song} onPlay={() => play(all, at)} side={tools(song)} />)}</div> : <LoaderMark className="py-6" /> : null}
+    {data.artists.length && !brief ? <><h4>{tx({ ru: "Исполнители", en: "Artists", kk: "Орындаушылар" })}</h4>
       <div className="ls-row ls-people" data-no-swipe>{data.artists.map((row) => <button key={row.key} type="button" className="press ls-face" onClick={() => setArtist(row.name)}>
         <span className="ls-art"><UserRound aria-hidden />{row.image ? <img src={row.image} alt="" loading="lazy" decoding="async" onError={(event) => event.currentTarget.remove()} /> : null}</span><b>{row.name}</b>{row.about || row.genres.length ? <span className="ls-about">{row.about || row.genres.join(", ")}</span> : null}<small>{tx({ ru: `Треков: ${row.count}`, en: `Tracks: ${row.count}`, kk: `Трек: ${row.count}` })}</small></button>)}</div></> : null}
-    {data.mixes.length > 1 ? <><h4>{tx({ ru: "Собрано по жанрам", en: "Made by genre", kk: "Жанр бойынша" })}</h4>
+    {data.mixes.length > 1 && !brief ? <><h4>{tx({ ru: "Собрано по жанрам", en: "Made by genre", kk: "Жанр бойынша" })}</h4>
       <div className="ls-genres">{data.mixes.filter((mix) => mix.id !== "day").map((mix) => <button key={mix.id} type="button" className="press" onClick={() => void start(mix.id, { mix: mix.id })}>{busy === mix.id ? <Spinner /> : <Play aria-hidden />}<b>{mix.name}</b><small>{mix.count}</small></button>)}</div></> : null}
-    {data.albums.length ? <><h4>{tx({ ru: "Альбомы", en: "Albums", kk: "Альбомдар" })}</h4>
+    {data.albums.length && !brief ? <><h4>{tx({ ru: "Альбомы", en: "Albums", kk: "Альбомдар" })}</h4>
       <div className="ls-row" data-no-swipe>{data.albums.map((album) => <AlbumCard key={album.key} album={album} onPlay={() => void start(album.key, { album: album.key })} />)}</div></> : null}
     {artist ? <ArtistSheet name={artist} onClose={() => setArtist("")} /> : null}
     {sleep ? <HoldSheet title={tx({ ru: "Когда остановить музыку", en: "When to stop the music", kk: "Музыканы қашан тоқтату" })} onClose={() => setSleepOpen(false)}><div className="ls-sheet"><div className="ls-genres">

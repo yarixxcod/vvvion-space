@@ -11,6 +11,7 @@ const subscribe = (fn: () => void) => { listeners.add(fn); return () => { listen
 const SERVER = state;
 
 export const useMusicLists = () => useSyncExternalStore(subscribe, () => state, () => SERVER);
+export const likedHere = (src: string) => state.liked.has(src);
 export function loadMusicLists(again = false) {
   if (state.ready && !again) return Promise.resolve();
   loading ??= musicLists().then(({ lists, liked }) => put({ ready: true, signedOut: false, lists, liked: new Set(liked) }))

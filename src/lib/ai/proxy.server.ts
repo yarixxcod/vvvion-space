@@ -24,6 +24,8 @@ import { resolveResearchFollowup } from "@/lib/ai/research-followup";
 import { formatPublicResearch, makeResearchCache } from "@/lib/ai/research-delivery";
 import { createWebImageAttachment, webImageTool } from "@/lib/ai/web-image";
 import { everydayTools } from "@/lib/ai/everyday-tools.server";
+import { musicAsk } from "@/lib/music/ask";
+import type { ChatMusic } from "@/lib/music/play-ask.server";
 import { ANSWER_TOKENS, modelProfile } from "@/lib/ai/model-profile";
 import { createTurnEvidence } from "@/lib/ai/turn-evidence";
 import type { SearchSummary } from "@/lib/ai/search-types";
@@ -1396,6 +1398,38 @@ async function handleChatRequest(request: Request, verified?: { mobileActorId: s
         )));
         if (selection?.kind === "cancelled") return replyImmediately(tx("Генерация отменена.", "Generation cancelled.", "Генерация тоқтатылды."));
         if (selection?.kind === "expired") return replyImmediately(tx("Выбор модели устарел. Отправьте описание снова.", "This model picker expired. Send the image description again.", "Модель таңдау мерзімі өтті. Сипаттаманы қайта жіберіңіз."));
+        // "Включи что-то грустное": the player of the person begins at once, no model has to understand it first.
+        if (actorUser && !forge && !scenario && !selection && !privateInput && musicAsk(userAsk)) {
+          const userId = actorUser;
+          const { musicForWords } = await import("@/lib/music/play-ask.server");
+          const music = await musicForWords(userId, userAsk, lang).catch(() => null);
+          if (music) {
+            const playing = new ReadableStream<Uint8Array>({
+              async start(controller) {
+                const give = (event: string, data: unknown) => { try { controller.enqueue(sse(event, data)); } catch { /* the person left */ } };
+                const step = { id: "music", tool: "play_music", label: tx("Подбираю музыку", "Picking the music", "Музыка таңдап жатырмын") };
+                if (limitNotice) give("limit", limitNotice);
+                give("step", { ...step, status: "running" });
+                const ping = setInterval(() => give("ping", {}), 10_000);
+                let text = "", fine = false;
+                try {
+                  const mix = await music();
+                  give("music", mix);
+                  fine = true;
+                  const first = mix.songs.slice(0, 5).map((song) => `- ${[song.artist, song.title || song.file].filter(Boolean).join(" — ").replace(/[*_`[\]<>]/g, "")}`).join("\n");
+                  const left = mix.songs.length - 5;
+                  text = `${tx("Включаю", "Playing", "Қосып жатырмын")}: **${mix.name.replace(/[*_`[\]<>]/g, "")}**\n\n${first}${left > 0 ? `\n\n${tx(`И ещё ${left}`, `And ${left} more`, `Тағы ${left}`)}` : ""}`;
+                } catch (error) { text = error instanceof Error && /^[А-ЯЁ]/.test(error.message) ? error.message : tx("Музыка не нашлась. Попробуйте сказать иначе.", "No music was found. Try other words.", "Музыка табылмады. Басқаша айтып көріңіз."); }
+                clearInterval(ping);
+                give("step", { ...step, status: fine ? "done" : "error" });
+                const reader = streamFromText(text, undefined, "", sink, false, false).getReader();
+                for (let part = await reader.read(); !part.done; part = await reader.read()) try { controller.enqueue(part.value); } catch { break; }
+                try { controller.close(); } catch { /* already closed */ }
+              },
+            });
+            return seal(sseResponse(holdStream(playing, request, actorUser, track, sink, { model })));
+          }
+        }
         const quickImage = !forge && !scenario && !selection ? quickImageIntent(userAsk, privateInput) : null;
         const quickDisk = !scenario && !selection && !quickImage ? quickResearch ?? directSave : null;
         const quickPage = !forge && !scenario && !selection && !quickImage && !quickDisk ? directPublicPage(userAsk, privateInput) : null;
@@ -1653,7 +1687,7 @@ async function handleChatRequest(request: Request, verified?: { mobileActorId: s
           wantDisk ? "my_files, read_my_file, save_files, make_documents, create_my_folder, write_my_file, edit_my_file" : "",
           wantMemory ? "memory_list, memory_save, memory_forget" : "",
           wantCalendar ? "calendar_list, calendar_search, calendar_free" : "",
-          wantEveryday ? "weather, exchange_rates, calculate, search_vvvion" : "",
+          wantEveryday ? "weather, exchange_rates, calculate, search_vvvion, play_music" : "",
           mcpEndpoints.length ? "MCP tools defined in the tool schema" : "",
         ].filter(Boolean).join("; ") || "нет";
         const engineeringOverride = await engineeringPending;
@@ -1826,6 +1860,8 @@ async function handleChatRequest(request: Request, verified?: { mobileActorId: s
                     }
                   },
                 } : null;
+                let publishMusic: (music: ChatMusic) => void = () => {};
+                const musicPack = wantEveryday && actorUser ? (await import("@/lib/music/play-ask.server")).musicTool(actorUser, lang, (music) => publishMusic(music)) : null;
                 const calendarPack = (() => {
                   if (!wantCalendar || !actorUser) return null;
                   const userId = actorUser;
@@ -1836,7 +1872,7 @@ async function handleChatRequest(request: Request, verified?: { mobileActorId: s
                       : Promise.resolve(JSON.stringify({ error: "Здесь календарь только для чтения." })),
                   };
                 })();
-                const packs = [remote, local, web, webImagePack, imageTool, memoryTool, calendarPack, wantEveryday && actorUser ? everydayTools(actorUser) : null].filter(Boolean) as Array<{ tools: Array<{ function: { name: string } }>; invoke: (name: string, args: unknown) => Promise<string> }>;
+                const packs = [remote, local, web, webImagePack, imageTool, memoryTool, calendarPack, wantEveryday && actorUser ? everydayTools(actorUser) : null, musicPack].filter(Boolean) as Array<{ tools: Array<{ function: { name: string } }>; invoke: (name: string, args: unknown) => Promise<string> }>;
                 const pack = packs.length ? {
                   tools: packs.flatMap(item => item.tools),
                   invoke: (name: string, args: unknown) => {
@@ -1882,6 +1918,7 @@ async function handleChatRequest(request: Request, verified?: { mobileActorId: s
                           push("image", { url });
                           push("sources", { sources: sink.sources, search: sink.search });
                         };
+                        publishMusic = (music) => push("music", music);
                         publishMemory = (entries: string[], revision?: number) => push("memory", { entries, revision });
                         const ping = setInterval(() => push("ping", {}), 10_000);
                         const shut = () => {

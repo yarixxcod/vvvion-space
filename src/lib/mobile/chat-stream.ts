@@ -1,4 +1,6 @@
 import { cleanSearchSummary, type SearchSummary } from "../ai/search-types.ts";
+import { chatMusic, type ListSong } from "../music/list-core.ts";
+import { bigPicture } from "../music/yandex-core.ts";
 
 export type MobileEvent =
   | { data: { delta: string } }
@@ -11,6 +13,8 @@ export type MobileEvent =
   | { event: "meta"; data: { truncated: true } }
   /** The reply is being spoken: its recording comes as a file. */
   | { event: "voicing"; data: Record<string, never> }
+  /** Music the assistant has put on. */
+  | { event: "music"; data: { name: string; wave: boolean; songs: ListSong[] } }
   | { event: "file"; data: { id: string; name: string; mime: string; size: number; url: string } }
   | { event: "error"; data: { code: string; message: string } };
 
@@ -51,7 +55,7 @@ export function decodeChatFrame(frame: string, trace = false): MobileEvent | "do
     const message = typeof told === "string" && /^[А-ЯЁ][^{}<>]*$/.test(told) ? told.replace(/\s+/g, " ").trim().slice(0, 300) : "";
     return { event: "error", data: { code: "busy", message: message || "Модель не смогла завершить ответ." } };
   }
-  if (!["delta", "usage", "step", "sources", "image", "reason", "task", "meta", "file", "voicing"].includes(type)) return;
+  if (!["delta", "usage", "step", "sources", "image", "reason", "task", "meta", "file", "voicing", "music"].includes(type)) return;
   if (type === "voicing") return trace ? { event: "voicing", data: {} } : undefined;
   let json: Record<string, unknown>;
   try { json = object(JSON.parse(parts.join("\n"))); } catch { return; }
@@ -60,6 +64,7 @@ export function decodeChatFrame(frame: string, trace = false): MobileEvent | "do
     const usage = object(json.usage);
     return { data: { usage: { in: boundedCount(usage.prompt_tokens), out: boundedCount(usage.completion_tokens) } } };
   }
+  if (type === "music") { const music = chatMusic(json); return music ? { event: "music", data: { ...music, songs: music.songs.map((song) => (song.art ? { ...song, art: bigPicture(song.art) } : song)) } } : undefined; }
   if (type === "reason") return trace && typeof json.text === "string" && json.text ? { event: "reason", data: { text: json.text.slice(0, 8_000) } } : undefined;
   if (type === "meta") return trace && json.truncated === true ? { event: "meta", data: { truncated: true } } : undefined;
   if (type === "file") {

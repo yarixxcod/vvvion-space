@@ -2,6 +2,7 @@ import { readRetryableChatFailure, type RetryableChatFailure } from "./chat-resp
 import { readFreeChatQuota, type FreeChatQuota } from "./free-chat-quota";
 import { isChatReaction, type ChatReaction } from "./question-like";
 import type { ReasoningChoice } from "@/lib/ai/reasoning";
+import { chatMusic } from "@/lib/music/list-core";
 import { cleanSearchSummary, type SearchSummary } from "./search-types";
 import type { ChatFile, ChatTurn, Source, Usage } from "@/lib/ai/types";
 import { isDiskPath } from "@/lib/social/disk-path";
@@ -47,6 +48,8 @@ type Handlers = {
   onReaction?: (reaction: ChatReaction) => void;
   onVoice?: (file: ChatFile) => void;
   onVoicing?: () => void;
+  /** The assistant has put music on: the player begins at once. */
+  onMusic?: (music: NonNullable<ReturnType<typeof chatMusic>>) => void;
   onReason?: (text: string) => void;
   onUsage: (usage: Usage) => void;
   onLimit?: (remainingPct: number) => void;
@@ -168,6 +171,7 @@ function parseEvent(raw: string, handlers: Handlers) {
       typeof json.file.id === "string" && Number.isSafeInteger(json.file.size) && json.file.size! > 0 && json.file.size! <= 2 * 1024 * 1024)
     handlers.onVoice?.({ id: json.file.id, name: "voice.ogg", mime: "audio/ogg", kind: "audio", size: json.file.size, url: json.file.url });
   else if (event === "voicing") handlers.onVoicing?.();
+  else if (event === "music") { const music = chatMusic(json); if (music) handlers.onMusic?.(music); }
   else if (event === "reason" && json.text) handlers.onReason?.(json.text);
   else if (event === "usage" && json.usage) handlers.onUsage(json.usage);
   else if (event === "limit" && typeof json.remainingPct === "number") handlers.onLimit?.(json.remainingPct);

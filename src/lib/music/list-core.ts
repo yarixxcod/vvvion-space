@@ -42,3 +42,14 @@ export function listSongs(value: unknown): ListSong[] {
     return [{ src, file, title: line(row.title, 180), artist: line(row.artist, 180) }];
   });
 }
+
+/** Songs the assistant has put on, as they come with an answer: only addresses of the site itself. */
+export function chatMusic(value: unknown): { name: string; songs: ListSong[]; wave: boolean } | null {
+  const row = value && typeof value === "object" ? (value as Record<string, unknown>) : {};
+  const art = new Map((Array.isArray(row.songs) ? row.songs : []).slice(0, MAX_ITEMS).flatMap((song) => {
+    const { src, art: cover } = (song ?? {}) as Record<string, unknown>;
+    return typeof src === "string" && typeof cover === "string" && cover.length < 1_000 && /^\/api\/(?:link-preview|music\/cover)\?/.test(cover) ? [[listSrc(src), cover] as const] : [];
+  }));
+  const songs = listSongs(row.songs).slice(0, 200).map((song) => (art.has(song.src) ? { ...song, art: art.get(song.src) } : song));
+  return songs.length ? { name: line(row.name, 120), songs, wave: row.wave === true } : null;
+}

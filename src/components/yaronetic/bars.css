@@ -20,6 +20,7 @@ html.light { --isle: var(--elev); --isle-shadow: 0 1px 2px rgb(40 30 60 / .06), 
 .isles > .isle--face, .isles .isle--face > button { box-shadow: var(--isle-shadow); border-radius: 50%; }
 /* A text title of a chat: two lines in one island. */
 .isle--chat { flex: 1 1 0; max-inline-size: 34rem; flex-direction: column; align-items: flex-start; justify-content: center; gap: 0; line-height: 1.2; font-size: .9375rem; }
+.isle--chat + .isles-gap { flex-grow: 0; }
 .isle--chat small { max-inline-size: 100%; color: var(--muted); font-size: .75rem; font-weight: 500; }
 
 /* The ground of the menu at the bottom; the rest of it is in main-menu.css. */

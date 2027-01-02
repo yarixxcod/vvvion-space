@@ -1,7 +1,27 @@
-const CACHE = "vvvion-shell-10";
+const CACHE = "vvvion-shell-11";
 /** Photos of chats, faces and covers: shown at once the next time, in the very quality they came in. Leaves with the account ("clear"). */
 const PICTURES = "vvvion-pictures-1";
 const PICTURES_MOST = 1500, PICTURE_BIG = 15 * 1024 * 1024, PICTURE_DAYS = 30;
+/** Uploaded songs heard often; the page puts them here (src/lib/player/kept.ts). */
+const SONGS = "vvvion-songs-1";
+let keptSongs = null;
+const loadSongs = () => (keptSongs = caches.has(SONGS).then((there) => (there ? caches.open(SONGS).then((cache) => cache.keys()) : []))
+  .then((keys) => new Set(keys.map((key) => { const url = new URL(key.url); return url.pathname + url.search; })), () => new Set()));
+function songKey(url, request) {
+  if (request.headers.has("x-keep") || (request.destination !== "audio" && request.destination !== "video")) return "";
+  return /^\/api\/(?:music|mega|disk)\/[\w-]+$/.test(url.pathname) && !url.searchParams.has("info") ? url.pathname + (url.searchParams.get("view") === "1" ? "?view=1" : "") : "";
+}
+async function songFirst(request, key) {
+  const have = await (keptSongs || loadSongs());
+  const hit = have.has(key) ? await caches.open(SONGS).then((cache) => cache.match(key)).catch(() => undefined) : undefined;
+  if (!hit) return fetch(request);
+  const sound = await hit.blob(), type = hit.headers.get("content-type") || "audio/mpeg";
+  const asked = /^bytes=(\d*)-(\d*)$/.exec(request.headers.get("range") || "");
+  if (!asked || (!asked[1] && !asked[2])) return new Response(sound, { headers: { "content-type": type, "content-length": String(sound.size), "accept-ranges": "bytes" } });
+  const start = asked[1] ? Number(asked[1]) : Math.max(0, sound.size - Number(asked[2])), end = asked[1] && asked[2] ? Math.min(Number(asked[2]), sound.size - 1) : sound.size - 1;
+  if (start > end) return new Response(null, { status: 416, headers: { "content-range": `bytes */${sound.size}` } });
+  return new Response(sound.slice(start, end + 1, type), { status: 206, headers: { "content-type": type, "content-length": String(end - start + 1), "content-range": `bytes ${start}-${end}/${sound.size}`, "accept-ranges": "bytes" } });
+}
 const MAIN_HOSTS = new Set(["vvvion.space", "www.vvvion.space"]);
 const SHELL = ["/offline.html", "/favicon.svg", "/favicon.ico", "/manifest.webmanifest", "/icon-192.png", "/icon-512.png", "/icon-maskable-512.png", "/brand/mark.svg", "/brand/logo.webp", "/brand/logo-light.webp"];
 const PUBLIC_PAGES = new Set(["/", "/about", "/updates", "/login", "/offline.html"]);
@@ -75,7 +95,9 @@ self.addEventListener("activate", (event) => {
 });
 
 self.addEventListener("message", (event) => {
+  if (event.data?.type === "songs") { event.waitUntil(loadSongs()); return; }
   if (event.data?.type !== "clear") return;
+  keptSongs = Promise.resolve(new Set());
   event.waitUntil(
     Promise.all([
       caches.keys().then((keys) => Promise.all(keys.filter((key) => key.startsWith("vvvion-")).map((key) => caches.delete(key)))),
@@ -96,6 +118,8 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin) return;
   const picture = pictureKey(url, request);
   if (picture) { event.respondWith(pictureFirst(request, picture)); return; }
+  const song = songKey(url, request);
+  if (song) { event.respondWith(songFirst(request, song)); return; }
   if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/_server") || url.pathname.startsWith("/auth")) return;
 
   if (isAsset(url, request)) {

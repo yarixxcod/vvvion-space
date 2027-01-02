@@ -22,6 +22,13 @@
     button { min-height: 2.85rem; display: inline-flex; align-items: center; gap: .55rem; border: 0; border-radius: 1rem; background: var(--accent); color: var(--accent-ink); padding: .5rem 1.05rem; font: inherit; font-weight: 650; cursor: pointer; }
     button:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
     button svg { width: 1rem; height: 1rem; }
+    .songs { margin: 1.6rem -.5rem -.6rem; text-align: left; }
+    .songs h2 { margin: 0 .5rem .5rem; font-size: 1rem; }
+    .songs ul { margin: 0; padding: 0; list-style: none; max-height: 42vh; overflow-y: auto; }
+    .songs li button { width: 100%; min-height: 3.25rem; display: block; padding: .45rem .7rem; border-radius: .9rem; background: none; color: inherit; text-align: left; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .songs li button small { display: block; color: var(--muted); font-weight: 400; overflow: hidden; text-overflow: ellipsis; }
+    .songs li button[aria-pressed="true"] { background: var(--line); color: var(--accent); }
+    .songs audio { width: 100%; margin: .4rem 0 .6rem; }
     @keyframes hover { 50% { transform: translateY(-5px); } }
     @keyframes blink { 50% { opacity: .35; } }
     @keyframes drift { to { transform: rotate(360deg); } }
@@ -40,6 +47,7 @@
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5m-4-1a7.5 7.5 0 0 1 13-4l2 5M4 12l2 5a7.5 7.5 0 0 0 13-4"/></svg>
       <span id="label">Повторить</span>
     </button>
+    <section class="songs" id="songs" hidden><h2 id="songs-title"></h2><audio id="player" controls preload="none"></audio><ul id="list"></ul></section>
   </main>
   <script>
     (() => {
@@ -72,7 +80,47 @@
         else location.reload();
       };
       document.getElementById("retry").addEventListener("click", retry);
-      addEventListener("online", retry, { once: true });
+      const player = document.getElementById("player");
+      // Music goes on: the page does not leave while a song plays.
+      addEventListener("online", () => { if (player.paused) retry(); else player.addEventListener("pause", retry, { once: true }); }, { once: true });
+
+      // Songs the browser keeps (src/lib/player/kept.ts) play here too.
+      const words = { ru: "Музыка без сети", en: "Music without a network", kk: "Желісіз музыка" };
+      let rows = [];
+      try { rows = JSON.parse(localStorage.getItem("vvvion.songs.kept") || "[]").filter((row) => row && row.bytes > 0 && /^\/api\/(?:music|mega|disk)\/[\w-]+(?:\?view=1)?$/.test(row.src)); } catch {}
+      if (rows.length && "caches" in window) caches.open("vvvion-songs-1").then((cache) => {
+        let now = -1, address = "";
+        const buttons = [];
+        const play = async (at) => {
+          const row = rows[at], hit = row && await cache.match(row.src);
+          if (!hit) { if (row && at + 1 < rows.length) play(at + 1); return; }
+          if (address) URL.revokeObjectURL(address);
+          address = URL.createObjectURL(await hit.blob());
+          buttons.forEach((button, index) => button.setAttribute("aria-pressed", String(index === at)));
+          now = at;
+          player.src = address;
+          player.play().catch(() => {});
+          if ("mediaSession" in navigator) {
+            navigator.mediaSession.metadata = new MediaMetadata({ title: row.title || row.file, artist: row.artist || "VVVion" });
+            navigator.mediaSession.setActionHandler("nexttrack", () => play((now + 1) % rows.length));
+            navigator.mediaSession.setActionHandler("previoustrack", () => play((now - 1 + rows.length) % rows.length));
+          }
+        };
+        player.addEventListener("ended", () => play((now + 1) % rows.length));
+        document.getElementById("songs-title").textContent = words[lang];
+        for (const [at, row] of rows.entries()) {
+          const item = document.createElement("li"), button = document.createElement("button"), small = document.createElement("small");
+          button.type = "button";
+          button.textContent = row.title || row.file;
+          small.textContent = row.artist || "";
+          button.append(small);
+          button.addEventListener("click", () => play(at));
+          buttons.push(button);
+          item.append(button);
+          document.getElementById("list").append(item);
+        }
+        document.getElementById("songs").hidden = false;
+      }).catch(() => {});
     })();
   </script>
 </body>

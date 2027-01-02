@@ -33,6 +33,12 @@ export const musicWave = createServerFn({ method: "GET" }).middleware([authMiddl
   return (await import("./now.server")).waveSongs(context.userId);
 });
 
+/** The one search: uploaded songs and, for the person who has connected it, the big catalogue. */
+export const musicFind = createServerFn({ method: "GET" }).middleware([authMiddleware]).validator((input: string) => word(input, 120)).handler(async ({ context, data }) => {
+  await assertActive(context.userId);
+  return (await import("./catalogs.server")).findMusic(context.userId, data);
+});
+
 export const musicTop = createServerFn({ method: "GET" }).middleware([authMiddleware]).handler(async ({ context }): Promise<{ week: ChartSong[]; all: ChartSong[] }> => {
   await assertActive(context.userId);
   return (await import("./charts.server")).musicCharts();

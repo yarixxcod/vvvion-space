@@ -197,22 +197,20 @@ async function chartFrom(client: Client): Promise<YandexSong[]> {
 }
 const faceOf = (artist: { name?: string; cover?: { uri?: string } } | null | undefined): YandexFace | null => (artist?.name ? { name: artist.name.slice(0, 120), image: yandexPicture(artist.cover?.uri, 400) } : null);
 
-export type YandexShelf = { on: boolean; chart: YandexSong[]; fresh: { id: string; name: string; artist: string; image: string }[]; liked: number };
+export type YandexShelf = { on: boolean; chart: YandexSong[]; fresh: { id: string; name: string; artist: string; image: string }[] };
 export async function yandexShelf(userId: string): Promise<YandexShelf> {
-  const off: YandexShelf = { on: false, chart: [], fresh: [], liked: 0 };
+  const off: YandexShelf = { on: false, chart: [], fresh: [] };
   if (!(await yandexOn(userId))) return off;
-  const [chart, fresh, liked] = await Promise.all([
-    keep(userId, "chart", 30, () => ask(userId, chartFrom, [])),
+  const [chart, fresh] = await Promise.all([
+    yandexPopular(userId),
     keep(userId, "fresh", 60, () => ask(userId, async (client) => {
       const ids = (await client.newReleases())?.newReleases?.slice(0, 14) ?? [];
       const albums = ids.length ? await client.albums(ids) : [];
       return albums.flatMap((album) => (album.id && album.title ? [{ id: String(album.id), name: album.title.slice(0, 120), artist: (album.artists ?? []).map((one) => one.name).filter(Boolean).join(", ").slice(0, 120), image: yandexPicture(album.coverUri, 400) }] : []));
     }, [])).catch(() => []),
-    likedIds(userId).then((ids) => ids.length).catch(() => 0),
   ]);
-  return { on: true, chart, fresh, liked };
+  return { on: true, chart, fresh };
 }
-const likedIds = (userId: string) => keep(userId, "liked", 5, () => ask(userId, async (client) => { if (client.accountUid === undefined) await client.init(); return ((await client.usersLikesTracks())?.tracks ?? []).map((row) => String(row.id ?? "")).filter((id) => /^\d+$/.test(id)); }, [] as string[]));
 
 export async function yandexSearch(userId: string, raw: unknown): Promise<{ songs: YandexSong[]; artists: YandexFace[] }> {
   const text = typeof raw === "string" ? raw.replace(/\s+/g, " ").trim().slice(0, 100) : "";
@@ -222,14 +220,10 @@ export async function yandexSearch(userId: string, raw: unknown): Promise<{ song
     return { songs: yandexSongs(found?.tracks?.results).slice(0, 40), artists: (found?.artists?.results ?? []).map(faceOf).filter((row) => row !== null).slice(0, 8) };
   }, { songs: [], artists: [] }));
 }
-/** "pick": album:<id>, liked or wave. */
+/** "pick": album:<id>. */
 export async function yandexPick(userId: string, pick: unknown): Promise<YandexSong[]> {
-  const text = typeof pick === "string" ? pick : "";
-  const album = /^album:(\d{1,12})$/.exec(text)?.[1];
-  if (album) return keep(userId, text, 60, () => ask(userId, async (client) => yandexSongs((await client.albumsWithTracks(album))?.volumes?.flat()), []));
-  if (text !== "liked") return [];
-  const ids = (await likedIds(userId)).slice(0, 300);
-  return ids.length ? keep(userId, `liked:${ids[0]}:${ids.length}`, 10, () => ask(userId, async (client) => yandexSongs(await client.tracks(ids)), [])) : [];
+  const text = typeof pick === "string" ? pick : "", album = /^album:(\d{1,12})$/.exec(text)?.[1];
+  return album ? keep(userId, text, 60, () => ask(userId, async (client) => yandexSongs((await client.albumsWithTracks(album))?.volumes?.flat()), [])) : [];
 }
 /** Popular songs of a musician for the card. Somebody with a close but other name is not taken. */
 export async function yandexArtistSongs(userId: string, name: string): Promise<YandexSong[]> {
@@ -241,20 +235,19 @@ export async function yandexArtistSongs(userId: string, name: string): Promise<Y
     return artist?.id ? yandexSongs((await client.artistsTracks(artist.id, 0, 50))?.tracks) : [];
   }, []));
 }
-const lastOfWave = new Map<string, string>();
-export async function yandexWave(userId: string): Promise<YandexSong[]> {
-  return ask(userId, async (client) => {
-    const out: YandexSong[] = [];
-    for (let step = 0; step < 4 && out.length < 15; step += 1) {
-      const rows = yandexSongs((await client.rotorStationTracks("user:onyourwave", true, lastOfWave.get(userId)))?.sequence?.map((row) => row.track));
-      const fresh = rows.filter((row) => !out.some((one) => one.src === row.src));
-      if (!fresh.length) break;
-      out.push(...fresh);
-      lastOfWave.set(userId, fresh.at(-1)!.src.slice("/api/yandex/".length));
-    }
-    return out;
-  }, []);
+/** Songs close to one song: what the catalogue calls similar, then its endless station around it. */
+export async function yandexNear(userId: string, id: string): Promise<YandexSong[]> {
+  return keep(userId, `near:${id}`, 60, () => ask(userId, async (client) => {
+    const [similar, station] = await Promise.all([
+      client.tracksSimilar(id).then((row) => yandexSongs(row?.similarTracks), () => []),
+      client.rotorStationTracks(`track:${id}`, true).then((row) => yandexSongs(row?.sequence?.map((one) => one.track)), () => []),
+    ]);
+    const seen = new Set<string>();
+    return [...similar, ...station].filter((song) => !seen.has(song.src) && Boolean(seen.add(song.src)));
+  }, []));
 }
+/** What everybody listens to now: the beginning for somebody whose taste is not known yet. */
+export const yandexPopular = (userId: string) => keep(userId, "chart", 30, () => ask(userId, chartFrom, []));
 export async function yandexCard(userId: string, id: string) {
   const song = await keep(userId, `card:${id}`, 240, () => ask(userId, async (client) => yandexSong((await client.tracks(id))[0]), null));
   return song ? { title: song.title, artist: song.artist, album: song.album ?? "", genre: "", cover: bigPicture(song.art ?? "") } : null;

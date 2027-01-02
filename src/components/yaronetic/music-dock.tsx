@@ -7,6 +7,7 @@ import { trackLook, type TrackInfo } from "@/lib/music/info";
 import { useMusicLists } from "@/lib/music/lists-client";
 import { musicBits } from "@/lib/music/tags";
 import { nativeState } from "@/lib/player/native";
+import { watchSongs } from "@/lib/player/kept";
 import { startMusicSync } from "@/lib/player/sync";
 import { bootPlayer, closePlayer, EMPTY_DECK, goNext, goPrev, openAlbum, playerInApp, playerLength, playerPosition, readDeck, resumeNativeQueue, setMode, subscribeDeck, togglePlay, type Deck } from "@/lib/player/store";
 import { isLive } from "@/lib/radio/stations";
@@ -79,7 +80,7 @@ export function MusicDock() {
   const deck = useSyncExternalStore(subscribeDeck, readDeck, () => EMPTY_DECK);
   const { asking } = useMusicLists();
   const [booted, setBooted] = useState(false);
-  useEffect(() => { bootPlayer(); setBooted(true); startMusicSync(); }, []);
+  useEffect(() => { bootPlayer(); setBooted(true); startMusicSync(); watchSongs(); }, []);
   const track = deck.track;
   const miniOpen = booted && track !== null && deck.mode === "mini";
   const mini = useRef<HTMLDivElement>(null);

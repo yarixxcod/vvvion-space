@@ -93,10 +93,15 @@ export async function tasteOf(userId: string): Promise<{ tracks: LibraryTrack[];
     fresh: new Set([...heard.filter((row) => row.late).map((row) => row.src), ...(now?.items ?? []).map((row) => row.src)]),
   } };
 }
+/** One wave of uploaded songs and those of the connected catalogue, by what is dear here. */
 export async function waveSongs(userId: string): Promise<ListSong[]> {
-  const online = await (await import("./yandex.server")).yandexWave(userId).catch(() => []);
-  if (online.length) return online.map(({ src, file, title, artist, art }) => ({ src, file, title, artist, ...(art ? { art } : {}) }));
+  const { merged, onlineWave, plainSong } = await import("./catalogs.server");
   const { tracks, taste } = await tasteOf(userId);
-  const picked = wavePick(tracks, taste, WAVE);
-  return picked.map(({ src, file, title, artist }) => ({ src, file, title, artist }));
+  const online = await onlineWave(userId, taste.fresh, WAVE).catch(() => []);
+  const own = wavePick(tracks, taste, online.length ? Math.min(5, Math.ceil(tracks.length / 4)) : WAVE).map(plainSong);
+  if (!online.length) return own;
+  // An uploaded song after every three: both are heard, and neither hides the other.
+  const more = merged(own, online).slice(own.length), out: ListSong[] = [];
+  for (const [at, song] of more.entries()) { out.push(song); if (at % 3 === 2 && own.length) out.push(own.shift()!); }
+  return [...out, ...own].slice(0, WAVE);
 }

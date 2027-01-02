@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { AlarmClock, BrainCircuit, CloudSun, Coins, Send, CalendarDays, CalendarPlus, Calculator, Check, ChevronDown, Clock, FileSearch, FileText, FolderPlus, Globe, HelpCircle, Image as ImageIcon, PenLine, Plug, Presentation, Search, ShieldCheck, Shuffle, UserRound, Users, X } from "lucide-react";
+import { AlarmClock, BrainCircuit, CloudSun, Music2, Coins, Send, CalendarDays, CalendarPlus, Calculator, Check, ChevronDown, Clock, FileSearch, FileText, FolderPlus, Globe, HelpCircle, Image as ImageIcon, PenLine, Plug, Presentation, Search, ShieldCheck, Shuffle, UserRound, Users, X } from "lucide-react";
 import { Spinner } from "@/components/yaronetic/spinner";
 import { useTx } from "@/lib/lang";
 import type { TaskStep } from "@/lib/ai/tasks/types";
@@ -33,6 +33,7 @@ export function stepTitle(tool: string, tx: Tx): string {
     case "alarm_off": return tx({ ru: "Выключение будильника", en: "Turning the alarm off", kk: "Оятқышты өшіру" });
     case "weather": return tx({ ru: "Погода", en: "Weather", kk: "Ауа райы" });
     case "exchange_rates": return tx({ ru: "Курс валют", en: "Exchange rate", kk: "Валюта бағамы" });
+    case "play_music": return tx({ ru: "Музыка", en: "Music", kk: "Музыка" });
     case "search_vvvion": return tx({ ru: "Поиск в VVVion", en: "Search in VVVion", kk: "VVVion ішінен іздеу" });
     case "memory_save": return tx({ ru: "Запоминает", en: "Remembering", kk: "Есте сақтау" });
     case "memory_forget": return tx({ ru: "Забывает", en: "Forgetting", kk: "Ұмыту" });
@@ -48,6 +49,7 @@ export function stepTitle(tool: string, tx: Tx): string {
 
 function icon(tool: string) {
   if (tool === "web_search" || tool === "search_vvvion") return Search;
+  if (tool === "play_music") return Music2;
   if (tool === "weather") return CloudSun;
   if (tool === "exchange_rates") return Coins;
   if (tool.startsWith("alarm_")) return AlarmClock;

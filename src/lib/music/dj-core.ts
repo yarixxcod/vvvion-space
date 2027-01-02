@@ -23,3 +23,18 @@ export function readMix(answer: string, count: number): { name: string; picks: n
   const picks = [...new Set(raw.map(Number).filter((at) => Number.isInteger(at) && at >= 1 && at <= count))].slice(0, DJ_SONGS).map((at) => at - 1);
   return { name: typeof row.name === "string" ? line(row.name.replace(/[«»"]/g, ""), 60) : "", picks };
 }
+
+/** Songs the model named itself, for a connected catalogue: "Исполнитель — Песня". */
+export function readNamed(answer: string, most = 20): { artist: string; title: string }[] {
+  const from = answer.indexOf("{"), to = answer.lastIndexOf("}");
+  let raw: unknown;
+  try { raw = (JSON.parse(answer.slice(from, to + 1)) as { find?: unknown }).find; } catch { raw = [...answer.matchAll(/"([^"\n]{2,80}\s[—–-]\s[^"\n]{1,100})"/g)].map((found) => found[1]); }
+  const seen = new Set<string>();
+  return (Array.isArray(raw) ? raw : []).flatMap((item) => {
+    const parts = typeof item === "string" ? /^\s*(.{1,80}?)\s+[—–-]\s+(.{1,100}?)\s*$/.exec(item) : null;
+    const key = parts ? `${parts[1]}|${parts[2]}`.toLocaleLowerCase("ru") : "";
+    if (!parts || seen.has(key)) return [];
+    seen.add(key);
+    return [{ artist: line(parts[1]!, 80), title: line(parts[2]!, 100) }];
+  }).slice(0, most);
+}

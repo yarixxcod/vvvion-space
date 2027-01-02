@@ -141,12 +141,16 @@
 .ls-mark button span { flex: none; color: var(--accent); font-variant-numeric: tabular-nums; }
 .ls-text { white-space: pre-line; overflow-wrap: anywhere; font-size: .9375rem; line-height: 1.55; }
 .ls-part { display: grid; gap: 1.1rem; min-inline-size: 0; }
+.ls-tools[data-two] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.ls-tools[data-three] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .ls-part:empty, .ls-part[hidden] { display: none; }
 .ls-desk-open { justify-self: start; }
 /* The music of the site and the person's own never run into one another: each stands in a panel with its name. */
 .ls-source { display: grid; gap: .9rem; min-inline-size: 0; padding: 1rem; border: 1px solid var(--line); border-radius: 1.5rem; background: var(--elev); }
 .ls-source > header { display: flex; align-items: baseline; justify-content: space-between; gap: .75rem; }
-.ls-source > header h3 { font-size: 1.2rem; font-weight: 700; }
+.ls-source > header h3 { display: inline-flex; align-items: center; gap: .55rem; font-size: 1.2rem; font-weight: 700; }
+.ls-source > header h3 svg { inline-size: 1.15rem; block-size: 1.15rem; color: var(--accent-text, var(--accent)); }
+.ls-more { min-block-size: 2.25rem; margin-block: -.4rem; padding-inline: .3rem; color: var(--accent-text, var(--accent)); font-size: .9rem; font-weight: 600; }
 .ls-source > header small { color: var(--muted); }
 
 /* The desk of an administrator for the music of the site. */

@@ -1077,6 +1077,7 @@ function stepInfo(
   }
   if (name === "edit_my_file") return { label: "Правлю файл" };
   if (name === "my_folders") return { label: "Смотрю папки" };
+  if (name === "play_music") return { label: "Подбираю музыку", detail: text(args?.text, 60) || undefined };
   if (name === "weather") return { label: "Смотрю погоду", detail: text(args?.city, 60) || undefined };
   if (name === "exchange_rates") return { label: "Смотрю курс", detail: [text(args?.from, 5), text(args?.to, 5)].filter(Boolean).join(" → ") || undefined };
   if (name === "calculate") return { label: "Считаю", detail: text(args?.expression) || undefined };

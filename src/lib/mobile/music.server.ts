@@ -26,6 +26,7 @@ export function musicFor(userId: string, query: URLSearchParams) {
       case "charts": return (await import("@/lib/music/charts.server")).musicCharts();
       case "recent": return { songs: await (await import("@/lib/music/now.server")).recentSongs(userId) };
       case "online": { const shelf = await (await import("@/lib/music/yandex.server")).yandexShelf(userId); return { ...shelf, chart: clear(shelf.chart) }; }
+      case "find": { const found = await (await import("@/lib/music/catalogs.server")).findMusic(userId, text("q", 100)); return { ...found, songs: clear(found.songs) }; }
       case "online-find": { const found = await (await import("@/lib/music/yandex.server")).yandexSearch(userId, text("q", 100)); return { ...found, songs: clear(found.songs) }; }
       case "online-songs": return { songs: clear(await (await import("@/lib/music/yandex.server")).yandexPick(userId, text("pick", 40))) };
       case "songs": { const { libraryPick, librarySongs } = await import("@/lib/music/library.server"); return { songs: await librarySongs(userId, libraryPick(Object.fromEntries(query))) }; }

@@ -26,7 +26,7 @@ export function MusicChart({ deck, whole }: { deck: Deck; /** All fifty, not onl
   if (!top || top.all.length < 3) return null;
   const most = whole || open ? rows : rows.slice(0, 5);
   const play = (at: number) => { if (deck.track?.src === rows[at]!.src) { togglePlay(); return; } openAlbum(playable(rows), at); setMode("mini"); };
-  return <section className="ls-part mc"><header><h4>{tx({ ru: "Чарт VVVion", en: "VVVion chart", kk: "VVVion чарты" })}</h4>
+  return <section className="ls-part mc"><header><h4>{tx({ ru: "Чарт", en: "Chart", kk: "Чарт" })}</h4>
     <div role="group" aria-label={tx({ ru: "За какое время", en: "For what time", kk: "Қай уақытқа" })}>{([["week", tx({ ru: "Неделя", en: "Week", kk: "Апта" })], ["all", tx({ ru: "Всё время", en: "All time", kk: "Барлық уақыт" })]] as const).map(([id, name]) => <button key={id} type="button" className="press" aria-pressed={part === id} onClick={() => setPart(id)}>{name}</button>)}</div></header>
     {rows.length ? <ol>{most.map((song, at) => <Line key={song.src} song={song} place={at + 1} on={deck.track?.src === song.src} playing={deck.playing} onPlay={() => play(at)} side={part === "all" ? null : undefined} />)}</ol>
       : <p className="ls-note">{tx({ ru: "На этой неделе ещё никто не слушал. Включите песню, и она попадёт сюда.", en: "Nobody has listened this week yet. Play a song and it gets here.", kk: "Осы аптада әлі ешкім тыңдаған жоқ." })}</p>}

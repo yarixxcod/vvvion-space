@@ -59,6 +59,8 @@ import { playSound } from "@/lib/sounds";
 import { announceTasks, stopAgentTask } from "./use-agent-task";
 import type { TaskView } from "@/lib/ai/tasks/types";
 import { haptic } from "@/lib/haptic";
+import { playable } from "@/lib/music/list-core";
+import { openAlbum, setMode } from "@/lib/player/store";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 
 const USUAL_PROMPT = builtinProvider().systemPrompt;
@@ -1227,6 +1229,7 @@ export function useStudio(
             onReaction(value) { reaction = value; },
             onVoice(file) { voiceFile = file; schedule(); },
             onVoicing() { voicing = true; schedule(); },
+            onMusic(music) { openAlbum(playable(music.songs), 0, 0, music.wave); setMode("mini"); },
             onReason(chunk) {
               if (reason.length < 20_000) reason = (reason + chunk).slice(0, 20_000);
               schedule();

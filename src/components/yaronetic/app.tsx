@@ -38,6 +38,7 @@ import { McpStatusBadge } from "@/components/yaronetic/mcp-status-badge";
 import { InterestSurvey } from "@/components/yaronetic/interests";
 import { Mark } from "@/components/yaronetic/mark";
 import { ModelMenu } from "@/components/yaronetic/model-menu";
+import { RenameChat } from "@/components/yaronetic/rename-chat";
 import { exportChat, Sidebar } from "@/components/yaronetic/sidebar";
 import { copyText } from "@/lib/copy-text";
 import { stripChatCards } from "@/lib/ai/chat-card-fences";
@@ -139,6 +140,7 @@ export function App({
   }, []));
   useNativeBars({ tabs: "work", tab: "chat", title: "VVVion", head: false, back: "", unread: 0 });
   const [headerMenu, setHeaderMenu] = useState(false);
+  const [renaming, setRenaming] = useState(false);
   const [jobsOpen, setJobsOpen] = useState(false);
   const [keysOpen, setKeysOpen] = useState(false);
   const tourFocusPending = useRef(false);
@@ -663,10 +665,12 @@ export function App({
             >
               <PanelLeft />
             </button>
-            <div className={cn("isle isle--title", activeChat && "isle--chat")}>
-              <p>VVVion</p>
-              {activeChat ? <small title={showChatTitle(activeChat.title)}>{showChatTitle(activeChat.title)}</small> : null}
-            </div>
+            {activeChat ? (
+              <button type="button" className="press isle isle--title isle--chat" aria-haspopup="dialog" title={ui(lang, "rename")} onClick={() => setRenaming(true)}>
+                <span>VVVion</span>
+                <small>{showChatTitle(activeChat.title)}</small>
+              </button>
+            ) : <div className="isle isle--title"><p>VVVion</p></div>}
             <span className="isles-gap" />
             <div className="flex shrink-0 items-center gap-2">
               <button type="button" onClick={focusSearch} aria-label={searchLabel(lang)}
@@ -950,6 +954,7 @@ export function App({
       />
       <SoundBridge />
       {shareLink ? <ShareSheet key={shareLink.url} url={shareLink.url} copiedOnOpen={shareLink.copied} onClose={() => setShareLink(null)} /> : null}
+      {renaming && activeChat ? <RenameChat key={activeChat.id} title={showChatTitle(activeChat.title)} onSave={(title) => void studio.renameChat(activeChat.id, title)} onClose={() => setRenaming(false)} /> : null}
       {headerMenu ? (
         <HeaderMenu
           onClose={() => setHeaderMenu(false)}
