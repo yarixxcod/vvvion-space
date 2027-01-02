@@ -29,6 +29,8 @@ let serverMark = "";
 let guest = false;
 let had = false;
 let feeding = false;
+/** The track more was asked for at: an empty answer is not asked for again and again during one song. */
+let fedAt = "";
 let started = false;
 let looked = 0;
 let looking = false;
@@ -151,7 +153,7 @@ async function look(soon = false) {
 
 async function feed() {
   feeding = true;
-  try { const more = await musicWave(); if (readDeck().wave) addSongs(playable(more), "end"); } catch { /* asked again on the next track */ }
+  try { const more = await musicWave(); if (readDeck().wave) addSongs(playable(more), "end"); } catch { /* asked again at the next track */ }
   feeding = false;
 }
 
@@ -167,7 +169,7 @@ function onDeck() {
     return;
   }
   had = true;
-  if (deck.wave && deck.playing && !feeding && deck.index >= deck.queue.length - 3) void feed();
+  if (deck.wave && deck.playing && !feeding && fedAt !== deck.track.key && deck.index >= deck.queue.length - 3) { fedAt = deck.track.key; void feed(); }
   const next = `${deck.queue.length}|${deck.track.key}|${deck.index}|${deck.playing}`;
   if (next === told) return;
   const before = told;

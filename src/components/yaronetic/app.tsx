@@ -27,7 +27,6 @@ import { ArtifactOpener, dropDraft, handQuestion, peekDraft } from "@/components
 import "@/components/yaronetic/artifacts.css";
 import { TaskList, TaskStrip } from "@/components/yaronetic/task-strip";
 import { useAgentTasks } from "@/components/yaronetic/use-agent-task";
-import { cn } from "@/lib/utils";
 import { useNativeAct, useNativeBars, type NativeAct } from "@/lib/native-bars";
 import { MainBar, MainRail } from "@/components/yaronetic/main-menu";
 import { Makers } from "@/components/yaronetic/makers";
