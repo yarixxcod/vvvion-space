@@ -2,8 +2,8 @@ import type { ListSong } from "./list-core";
 
 /** What is needed of a track of Yandex Music; the library fills far more. */
 export type YandexTrack = {
-  id?: string | number; realId?: string | number; title?: string; version?: string; available?: boolean; durationMs?: number; coverUri?: string;
-  artists?: { name?: string }[]; albums?: { title?: string; year?: number; genre?: string }[];
+  id?: string | number; realId?: string | number; title?: string; version?: string; available?: boolean; durationMs?: number; coverUri?: string; ogImage?: string;
+  artists?: { name?: string }[]; albums?: { title?: string; year?: number; genre?: string; coverUri?: string; ogImage?: string }[];
 };
 export type YandexSong = ListSong & { seconds?: number; album?: string; year?: number };
 export type YandexFace = { name: string; image: string };
@@ -14,18 +14,27 @@ export const isYandexSrc = (src: string) => src.startsWith(YANDEX_SRC);
 export const isTrackId = (value: unknown): value is string => typeof value === "string" && /^\d{1,14}$/.test(value);
 const clean = (value: unknown, size = 180) => (typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, size) : "");
 
-/** Pictures go through the site, as those of podcasts do. */
-export function yandexPicture(uri: unknown, side = 600): string {
-  const text = clean(uri, 400);
-  if (!/^avatars\.(?:mds\.)?yandex\.net\/[\w./%-]+$/.test(text)) return "";
-  return `/api/link-preview?image=${encodeURIComponent(`https://${text.replace("%%", `${side}x${side}`)}`)}`;
+/** The address of a picture with a place for its size. It comes with and without "https://", and from several hosts of Yandex. */
+export function pictureAddress(uri: unknown, side: number): string {
+  const text = clean(uri, 600).replace(/^(?:https?:)?\/\//, "");
+  if (!text) return "";
+  const url = yandexLink(`https://${text.replace(/%%|\/(?:\d+x\d+|orig)$/, (found) => (found === "%%" ? `${side}x${side}` : `/${side}x${side}`))}`);
+  return url && url.hostname.startsWith("avatars.") ? url.href : "";
 }
+/** Pictures go through the site, as those of podcasts do. */
+export function yandexPicture(uri: unknown, side = 400): string {
+  const address = pictureAddress(uri, side);
+  return address ? `/api/link-preview?image=${encodeURIComponent(address)}` : "";
+}
+export const coverOf = (track: YandexTrack): string | undefined => [track.coverUri, track.albums?.[0]?.coverUri, track.ogImage, track.albums?.[0]?.ogImage].find((uri) => pictureAddress(uri, 400));
+/** For the big player: the same picture, larger. */
+export const bigPicture = (address: string) => (address.includes("avatars.") ? address.replace(/%2F400x400$/, "%2F1000x1000") : address);
 export function yandexSong(track: YandexTrack | null | undefined): YandexSong | null {
   const id = String(track?.id ?? track?.realId ?? "").split(":")[0];
   const title = [clean(track?.title), clean(track?.version, 60)].filter(Boolean).join(" · ");
   if (!track || !isTrackId(id) || !title || track.available === false) return null;
   const artist = (track.artists ?? []).map((one) => clean(one.name, 80)).filter(Boolean).join(", ").slice(0, 180);
-  const album = track.albums?.[0], art = yandexPicture(track.coverUri);
+  const album = track.albums?.[0], art = yandexPicture(coverOf(track));
   return {
     src: `${YANDEX_SRC}${id}`, file: `${[artist, title].filter(Boolean).join(" - ").slice(0, 170)}.mp3`, title, artist, ...(art ? { art } : {}),
     ...(track.durationMs ? { seconds: Math.round(track.durationMs / 1000) } : {}), ...(clean(album?.title) ? { album: clean(album?.title) } : {}), ...(album?.year ? { year: album.year } : {}),

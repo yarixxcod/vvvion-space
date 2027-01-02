@@ -1,6 +1,7 @@
 /** The queue, its order and everything the player screens show. Sound comes from the engine or from the Android service. */
 import { appHas, appRestoreQueue } from "@/lib/app-bridge";
 import { haptic } from "@/lib/haptic";
+import { bigPicture } from "@/lib/music/yandex-core";
 import { plainSrc, trackLook, type TrackInfo } from "@/lib/music/info";
 import type { ListSong } from "@/lib/music/list-core";
 import {
@@ -79,7 +80,7 @@ const blank = (src: string, name: string, title = "", artist = ""): Track => ({
   key: `t${(counter += 1)}`, src, file: name, title: title || baseName(name), artist, album: "", genre: "", cover: null, tint: "", bitrate: 0, sampleRate: 0, bits: 0, known: false, art: "", spare: "",
 });
 const painted = (track: Track, info: TrackInfo): Track => ({
-  ...track, title: info.title || baseName(track.file), artist: info.artist, album: info.album, genre: info.genre, cover: info.cover, tint: info.tint,
+  ...track, title: info.title || baseName(track.file), artist: info.artist, album: info.album, genre: info.genre, cover: info.cover && bigPicture(info.cover), tint: info.tint,
   bitrate: info.bitrate, sampleRate: info.sampleRate, bits: info.bits, known: true,
 });
 /** A station as a track of the queue. */

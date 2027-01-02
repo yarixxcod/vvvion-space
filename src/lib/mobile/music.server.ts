@@ -1,5 +1,8 @@
+import { bigPicture } from "@/lib/music/yandex-core";
 import { mobileError } from "./http.server";
 
+/** The app keeps one picture of a song for the list and for the big player. */
+const clear = <T extends { art?: string }>(songs: readonly T[]): T[] => songs.map((song) => (song.art ? { ...song, art: bigPicture(song.art) } : song));
 const said = async <T>(work: () => Promise<T>): Promise<T> => {
   try { return await work(); } catch (error) {
     if (error instanceof Error && /^[А-ЯЁ]/.test(error.message) && error.message.length < 180) return mobileError(/не найден/i.test(error.message) ? 404 : 400, error.message);
@@ -19,12 +22,12 @@ export function musicFor(userId: string, query: URLSearchParams) {
       case "tracks": { const { catalogPick, catalogSongs } = await import("@/lib/music/catalog.server"); return { songs: await catalogSongs(catalogPick(Object.fromEntries(query))) }; }
       case "library": return (await import("@/lib/music/library.server")).libraryOf(userId);
       case "now": return { now: await (await import("@/lib/music/now.server")).nowOf(userId, { by: text("by", 64), mark: text("mark", 40) }) };
-      case "wave": return { songs: await (await import("@/lib/music/now.server")).waveSongs(userId) };
+      case "wave": return { songs: clear(await (await import("@/lib/music/now.server")).waveSongs(userId)) };
       case "charts": return (await import("@/lib/music/charts.server")).musicCharts();
       case "recent": return { songs: await (await import("@/lib/music/now.server")).recentSongs(userId) };
-      case "online": return (await import("@/lib/music/yandex.server")).yandexShelf(userId);
-      case "online-find": return (await import("@/lib/music/yandex.server")).yandexSearch(userId, text("q", 100));
-      case "online-songs": return { songs: await (await import("@/lib/music/yandex.server")).yandexPick(userId, text("pick", 40)) };
+      case "online": { const shelf = await (await import("@/lib/music/yandex.server")).yandexShelf(userId); return { ...shelf, chart: clear(shelf.chart) }; }
+      case "online-find": { const found = await (await import("@/lib/music/yandex.server")).yandexSearch(userId, text("q", 100)); return { ...found, songs: clear(found.songs) }; }
+      case "online-songs": return { songs: clear(await (await import("@/lib/music/yandex.server")).yandexPick(userId, text("pick", 40))) };
       case "songs": { const { libraryPick, librarySongs } = await import("@/lib/music/library.server"); return { songs: await librarySongs(userId, libraryPick(Object.fromEntries(query))) }; }
       default: return (await import("@/lib/music/lists")).musicListsOf(userId);
     }

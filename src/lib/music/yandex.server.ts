@@ -2,7 +2,7 @@ import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:
 import { Client, type DownloadInfo } from "@dvxch/yandex-music";
 import { getSql } from "@/lib/db";
 import { artistKey } from "./wiki";
-import { bestVariant, yandexLink, yandexPicture, yandexSong, yandexSongs, type YandexFace, type YandexSong, type YandexState } from "./yandex-core";
+import { bestVariant, bigPicture, coverOf, pictureAddress, yandexLink, yandexPicture, yandexSong, yandexSongs, type YandexFace, type YandexSong, type YandexState } from "./yandex-core";
 import { codeOf, openFile, Plain } from "./yandex-file";
 
 /**
@@ -140,6 +140,16 @@ export async function checkYandex(userId: string): Promise<YandexCheck[]> {
   })) {
     await step("Чарт", async () => { const songs = await chartFrom(client); first = songs[0]; if (!first) throw new Plain("Чарт пуст"); return `Песен: ${songs.length}`; });
     await step("Поиск", async () => { const found = await client.search("Кино", false, "track"); const songs = yandexSongs(found?.tracks?.results); if (!songs.length) throw new Plain("Ничего не нашлось"); return "Работает"; });
+    await step("Обложки", async () => {
+      const track = (await client.chart())?.chart?.tracks?.[0]?.track, found = track ? coverOf(track) : undefined;
+      if (!found) throw new Plain(`Адрес не понят: ${String(track?.coverUri ?? "пусто").slice(0, 90)}`);
+      for (const side of [400, 1000]) {
+        const answer = await openFile(new URL(pictureAddress(found, side)), { signal: AbortSignal.timeout(9_000) });
+        await answer.body?.cancel();
+        if (!answer.ok) throw new Plain(`Картинка ${side}×${side} не открылась (${answer.status})`);
+      }
+      return "Открываются";
+    });
     if (first) {
       const id = first.src.slice(first.src.lastIndexOf("/") + 1);
       let rows: DownloadInfo[] = [], best: DownloadInfo | null = null, link: URL | null = null;
@@ -247,7 +257,7 @@ export async function yandexWave(userId: string): Promise<YandexSong[]> {
 }
 export async function yandexCard(userId: string, id: string) {
   const song = await keep(userId, `card:${id}`, 240, () => ask(userId, async (client) => yandexSong((await client.tracks(id))[0]), null));
-  return song ? { title: song.title, artist: song.artist, album: song.album ?? "", genre: "", cover: song.art ?? "" } : null;
+  return song ? { title: song.title, artist: song.artist, album: song.album ?? "", genre: "", cover: bigPicture(song.art ?? "") } : null;
 }
 
 /** The sound goes through, piece by piece, and is not written down anywhere. */
