@@ -15,7 +15,7 @@ import { useLang, useTx } from "@/lib/lang";
 import { loadMusicLists, useMusicLists } from "@/lib/music/lists-client";
 import type { Catalog, CatalogList } from "@/lib/music/catalog";
 import { musicListSongs } from "@/lib/music/lists";
-import { yandexHome, type YandexShelf } from "@/lib/music/yandex";
+import { onlineHome, type OnlineShelf } from "@/lib/music/online";
 import { playable, type MusicList } from "@/lib/music/list-core";
 import { EMPTY_DECK, openAlbum, readDeck, seekTo, setMode, subscribeDeck, togglePlay, type Song } from "@/lib/player/store";
 import { addPodcast, digestEpisode, dropPodcast, listEpisodes, myPodcasts, searchPodcasts } from "@/lib/podcasts/podcasts";
@@ -51,8 +51,8 @@ export function Listen() {
   const [podcast, setPodcast] = useState<PodcastRow | null>(null);
   const [about, setAbout] = useState<EpisodeRow | null>(null);
   // Only the person who has connected it gets an answer here.
-  const [online, setOnline] = useState<YandexShelf | null>(null);
-  useEffect(() => { let gone = false; yandexHome().then((next) => { if (!gone && next.on) setOnline(next); }, () => undefined); return () => { gone = true; }; }, []);
+  const [online, setOnline] = useState<OnlineShelf | null>(null);
+  useEffect(() => { let gone = false; onlineHome().then((next) => { if (!gone && next.on) setOnline(next); }, () => undefined); return () => { gone = true; }; }, []);
   const load = useCallback(() => { setFailed(false); myPodcasts().then(setShelf, () => setFailed(true)); }, []);
   useEffect(() => { load(); void loadMusicLists(); }, [load]);
   // A shared link to a musician opens the card once.

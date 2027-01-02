@@ -84,6 +84,7 @@ import { Route as ApiMegaJoinRouteImport } from './routes/api/mega/join'
 import { Route as ApiMusicIdRouteImport } from './routes/api/music/$id'
 import { Route as ApiMusicArtistRouteImport } from './routes/api/music/artist'
 import { Route as ApiMusicCoverRouteImport } from './routes/api/music/cover'
+import { Route as ApiOnlineIdRouteImport } from './routes/api/online/$id'
 import { Route as ApiPodcastIdRouteImport } from './routes/api/podcast/$id'
 import { Route as ApiPostFileIdRouteImport } from './routes/api/post-file/$id'
 import { Route as ApiPushCronRouteImport } from './routes/api/push/cron'
@@ -100,7 +101,6 @@ import { Route as ApiVubliPackagesRouteImport } from './routes/api/vubli/package
 import { Route as ApiVubliQuoteRouteImport } from './routes/api/vubli/quote'
 import { Route as ApiVubliTopupRouteImport } from './routes/api/vubli/topup'
 import { Route as ApiVubliTopupsRouteImport } from './routes/api/vubli/topups'
-import { Route as ApiYandexIdRouteImport } from './routes/api/yandex/$id'
 import { Route as V1AudioSpeechRouteImport } from './routes/v1/audio/speech'
 import { Route as V1AudioVoicesRouteImport } from './routes/v1/audio/voices'
 import { Route as V1ChatCompletionsRouteImport } from './routes/v1/chat/completions'
@@ -564,6 +564,11 @@ const ApiMusicCoverRoute = ApiMusicCoverRouteImport.update({
   path: '/api/music/cover',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiOnlineIdRoute = ApiOnlineIdRouteImport.update({
+  id: '/api/online/$id',
+  path: '/api/online/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPodcastIdRoute = ApiPodcastIdRouteImport.update({
   id: '/api/podcast/$id',
   path: '/api/podcast/$id',
@@ -642,11 +647,6 @@ const ApiVubliTopupRoute = ApiVubliTopupRouteImport.update({
 const ApiVubliTopupsRoute = ApiVubliTopupsRouteImport.update({
   id: '/api/vubli/topups',
   path: '/api/vubli/topups',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ApiYandexIdRoute = ApiYandexIdRouteImport.update({
-  id: '/api/yandex/$id',
-  path: '/api/yandex/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
 const V1AudioSpeechRoute = V1AudioSpeechRouteImport.update({
@@ -1168,6 +1168,7 @@ export interface FileRoutesByFullPath {
   '/api/music/$id': typeof ApiMusicIdRoute
   '/api/music/artist': typeof ApiMusicArtistRoute
   '/api/music/cover': typeof ApiMusicCoverRoute
+  '/api/online/$id': typeof ApiOnlineIdRoute
   '/api/podcast/$id': typeof ApiPodcastIdRoute
   '/api/post-file/$id': typeof ApiPostFileIdRoute
   '/api/push/cron': typeof ApiPushCronRoute
@@ -1184,7 +1185,6 @@ export interface FileRoutesByFullPath {
   '/api/vubli/quote': typeof ApiVubliQuoteRoute
   '/api/vubli/topup': typeof ApiVubliTopupRouteWithChildren
   '/api/vubli/topups': typeof ApiVubliTopupsRoute
-  '/api/yandex/$id': typeof ApiYandexIdRoute
   '/v1/audio/speech': typeof V1AudioSpeechRoute
   '/v1/audio/voices': typeof V1AudioVoicesRoute
   '/v1/chat/completions': typeof V1ChatCompletionsRoute
@@ -1348,6 +1348,7 @@ export interface FileRoutesByTo {
   '/api/music/$id': typeof ApiMusicIdRoute
   '/api/music/artist': typeof ApiMusicArtistRoute
   '/api/music/cover': typeof ApiMusicCoverRoute
+  '/api/online/$id': typeof ApiOnlineIdRoute
   '/api/podcast/$id': typeof ApiPodcastIdRoute
   '/api/post-file/$id': typeof ApiPostFileIdRoute
   '/api/push/cron': typeof ApiPushCronRoute
@@ -1364,7 +1365,6 @@ export interface FileRoutesByTo {
   '/api/vubli/quote': typeof ApiVubliQuoteRoute
   '/api/vubli/topup': typeof ApiVubliTopupRouteWithChildren
   '/api/vubli/topups': typeof ApiVubliTopupsRoute
-  '/api/yandex/$id': typeof ApiYandexIdRoute
   '/v1/audio/speech': typeof V1AudioSpeechRoute
   '/v1/audio/voices': typeof V1AudioVoicesRoute
   '/v1/chat/completions': typeof V1ChatCompletionsRoute
@@ -1529,6 +1529,7 @@ export interface FileRoutesById {
   '/api/music/$id': typeof ApiMusicIdRoute
   '/api/music/artist': typeof ApiMusicArtistRoute
   '/api/music/cover': typeof ApiMusicCoverRoute
+  '/api/online/$id': typeof ApiOnlineIdRoute
   '/api/podcast/$id': typeof ApiPodcastIdRoute
   '/api/post-file/$id': typeof ApiPostFileIdRoute
   '/api/push/cron': typeof ApiPushCronRoute
@@ -1545,7 +1546,6 @@ export interface FileRoutesById {
   '/api/vubli/quote': typeof ApiVubliQuoteRoute
   '/api/vubli/topup': typeof ApiVubliTopupRouteWithChildren
   '/api/vubli/topups': typeof ApiVubliTopupsRoute
-  '/api/yandex/$id': typeof ApiYandexIdRoute
   '/v1/audio/speech': typeof V1AudioSpeechRoute
   '/v1/audio/voices': typeof V1AudioVoicesRoute
   '/v1/chat/completions': typeof V1ChatCompletionsRoute
@@ -1711,6 +1711,7 @@ export interface FileRouteTypes {
     | '/api/music/$id'
     | '/api/music/artist'
     | '/api/music/cover'
+    | '/api/online/$id'
     | '/api/podcast/$id'
     | '/api/post-file/$id'
     | '/api/push/cron'
@@ -1727,7 +1728,6 @@ export interface FileRouteTypes {
     | '/api/vubli/quote'
     | '/api/vubli/topup'
     | '/api/vubli/topups'
-    | '/api/yandex/$id'
     | '/v1/audio/speech'
     | '/v1/audio/voices'
     | '/v1/chat/completions'
@@ -1891,6 +1891,7 @@ export interface FileRouteTypes {
     | '/api/music/$id'
     | '/api/music/artist'
     | '/api/music/cover'
+    | '/api/online/$id'
     | '/api/podcast/$id'
     | '/api/post-file/$id'
     | '/api/push/cron'
@@ -1907,7 +1908,6 @@ export interface FileRouteTypes {
     | '/api/vubli/quote'
     | '/api/vubli/topup'
     | '/api/vubli/topups'
-    | '/api/yandex/$id'
     | '/v1/audio/speech'
     | '/v1/audio/voices'
     | '/v1/chat/completions'
@@ -2071,6 +2071,7 @@ export interface FileRouteTypes {
     | '/api/music/$id'
     | '/api/music/artist'
     | '/api/music/cover'
+    | '/api/online/$id'
     | '/api/podcast/$id'
     | '/api/post-file/$id'
     | '/api/push/cron'
@@ -2087,7 +2088,6 @@ export interface FileRouteTypes {
     | '/api/vubli/quote'
     | '/api/vubli/topup'
     | '/api/vubli/topups'
-    | '/api/yandex/$id'
     | '/v1/audio/speech'
     | '/v1/audio/voices'
     | '/v1/chat/completions'
@@ -2239,6 +2239,7 @@ export interface RootRouteChildren {
   ApiMusicIdRoute: typeof ApiMusicIdRoute
   ApiMusicArtistRoute: typeof ApiMusicArtistRoute
   ApiMusicCoverRoute: typeof ApiMusicCoverRoute
+  ApiOnlineIdRoute: typeof ApiOnlineIdRoute
   ApiPodcastIdRoute: typeof ApiPodcastIdRoute
   ApiPostFileIdRoute: typeof ApiPostFileIdRoute
   ApiPushCronRoute: typeof ApiPushCronRoute
@@ -2255,7 +2256,6 @@ export interface RootRouteChildren {
   ApiVubliQuoteRoute: typeof ApiVubliQuoteRoute
   ApiVubliTopupRoute: typeof ApiVubliTopupRouteWithChildren
   ApiVubliTopupsRoute: typeof ApiVubliTopupsRoute
-  ApiYandexIdRoute: typeof ApiYandexIdRoute
   V1AudioSpeechRoute: typeof V1AudioSpeechRoute
   V1AudioVoicesRoute: typeof V1AudioVoicesRoute
   V1ChatCompletionsRoute: typeof V1ChatCompletionsRoute
@@ -2851,6 +2851,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiMusicCoverRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/online/$id': {
+      id: '/api/online/$id'
+      path: '/api/online/$id'
+      fullPath: '/api/online/$id'
+      preLoaderRoute: typeof ApiOnlineIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/podcast/$id': {
       id: '/api/podcast/$id'
       path: '/api/podcast/$id'
@@ -2961,13 +2968,6 @@ declare module '@tanstack/react-router' {
       path: '/api/vubli/topups'
       fullPath: '/api/vubli/topups'
       preLoaderRoute: typeof ApiVubliTopupsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/api/yandex/$id': {
-      id: '/api/yandex/$id'
-      path: '/api/yandex/$id'
-      fullPath: '/api/yandex/$id'
-      preLoaderRoute: typeof ApiYandexIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/v1/audio/speech': {
@@ -3890,6 +3890,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiMusicIdRoute: ApiMusicIdRoute,
   ApiMusicArtistRoute: ApiMusicArtistRoute,
   ApiMusicCoverRoute: ApiMusicCoverRoute,
+  ApiOnlineIdRoute: ApiOnlineIdRoute,
   ApiPodcastIdRoute: ApiPodcastIdRoute,
   ApiPostFileIdRoute: ApiPostFileIdRoute,
   ApiPushCronRoute: ApiPushCronRoute,
@@ -3906,7 +3907,6 @@ const rootRouteChildren: RootRouteChildren = {
   ApiVubliQuoteRoute: ApiVubliQuoteRoute,
   ApiVubliTopupRoute: ApiVubliTopupRouteWithChildren,
   ApiVubliTopupsRoute: ApiVubliTopupsRoute,
-  ApiYandexIdRoute: ApiYandexIdRoute,
   V1AudioSpeechRoute: V1AudioSpeechRoute,
   V1AudioVoicesRoute: V1AudioVoicesRoute,
   V1ChatCompletionsRoute: V1ChatCompletionsRoute,

@@ -9,13 +9,13 @@ import { useTx } from "@/lib/lang";
 import type { Catalog, CatalogList } from "@/lib/music/catalog";
 import { playable, type ListSong } from "@/lib/music/list-core";
 import { musicFind } from "@/lib/music/now";
-import { yandexSongsOf, type YandexFace, type YandexShelf } from "@/lib/music/yandex";
+import { onlineSongsOf, type OnlineFace, type OnlineShelf } from "@/lib/music/online";
 import { openAlbum, setMode, togglePlay, type Deck } from "@/lib/player/store";
 
-type Found = { text: string; songs: ListSong[]; artists: YandexFace[]; trouble: string };
+type Found = { text: string; songs: ListSong[]; artists: OnlineFace[]; trouble: string };
 /** All the music in one place: one search, one chart, the playlists and everything uploaded. What is connected adds to it and is not told apart. */
 export function CommonMusic({ deck, shelf, brief, rev, catalog, onCatalog, onDesk, onEdited, onWhole }: {
-  deck: Deck; /** Null: no big catalogue is connected. */ shelf: YandexShelf | null; /** Among the other sections: only the first of everything. */ brief: boolean; rev: number;
+  deck: Deck; /** Null: no big catalogue is connected. */ shelf: OnlineShelf | null; /** Among the other sections: only the first of everything. */ brief: boolean; rev: number;
   catalog: (Catalog & { admin: boolean }) | null; onCatalog: (catalog: Catalog & { admin: boolean }) => void; onDesk: (list: CatalogList | true) => void; onEdited: () => void; onWhole: () => void;
 }) {
   const tx = useTx();
@@ -36,7 +36,7 @@ export function CommonMusic({ deck, shelf, brief, rev, catalog, onCatalog, onDes
   const play = (songs: readonly ListSong[], at: number) => { if (deck.track?.src === songs[at]?.src) { togglePlay(); return; } openAlbum(playable(songs), at); setMode("mini"); };
   async function open(pick: string) {
     setBusy(pick);
-    try { const songs = await yandexSongsOf({ data: pick }); if (songs.length) { openAlbum(playable(songs)); setMode("mini"); } else toast(tx({ ru: "Здесь пока пусто", en: "Nothing here yet", kk: "Мұнда әзірге бос" })); }
+    try { const songs = await onlineSongsOf({ data: pick }); if (songs.length) { openAlbum(playable(songs)); setMode("mini"); } else toast(tx({ ru: "Здесь пока пусто", en: "Nothing here yet", kk: "Мұнда әзірге бос" })); }
     catch (error) { toast.error(error instanceof Error && error.message ? error.message : tx({ ru: "Музыка не открылась", en: "The music did not open", kk: "Музыка ашылмады" })); }
     setBusy("");
   }

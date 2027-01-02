@@ -1,4 +1,4 @@
-import { bigPicture } from "@/lib/music/yandex-core";
+import { bigPicture } from "@/lib/music/online-core";
 import { mobileError } from "./http.server";
 
 /** The app keeps one picture of a song for the list and for the big player. */
@@ -25,10 +25,10 @@ export function musicFor(userId: string, query: URLSearchParams) {
       case "wave": return { songs: clear(await (await import("@/lib/music/now.server")).waveSongs(userId)) };
       case "charts": return (await import("@/lib/music/charts.server")).musicCharts();
       case "recent": return { songs: await (await import("@/lib/music/now.server")).recentSongs(userId) };
-      case "online": { const shelf = await (await import("@/lib/music/yandex.server")).yandexShelf(userId); return { ...shelf, chart: clear(shelf.chart) }; }
+      case "online": { const shelf = await (await import("@/lib/music/online.server")).onlineShelf(userId); return { ...shelf, chart: clear(shelf.chart) }; }
       case "find": { const found = await (await import("@/lib/music/catalogs.server")).findMusic(userId, text("q", 100)); return { ...found, songs: clear(found.songs) }; }
-      case "online-find": { const found = await (await import("@/lib/music/yandex.server")).yandexSearch(userId, text("q", 100)); return { ...found, songs: clear(found.songs) }; }
-      case "online-songs": return { songs: clear(await (await import("@/lib/music/yandex.server")).yandexPick(userId, text("pick", 40))) };
+      case "online-find": { const found = await (await import("@/lib/music/online.server")).onlineSearch(userId, text("q", 100)); return { ...found, songs: clear(found.songs) }; }
+      case "online-songs": return { songs: clear(await (await import("@/lib/music/online.server")).onlinePick(userId, text("pick", 40))) };
       case "songs": { const { libraryPick, librarySongs } = await import("@/lib/music/library.server"); return { songs: await librarySongs(userId, libraryPick(Object.fromEntries(query))) }; }
       default: return (await import("@/lib/music/lists")).musicListsOf(userId);
     }

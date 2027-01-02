@@ -25,7 +25,7 @@ import { ModelKeyInput } from "@/components/yaronetic/model-key-input";
 import { MegaAdmin } from "@/components/yaronetic/mega-admin";
 import { PersonFace, refreshFaceMarks } from "@/components/yaronetic/person-face";
 import { VpnDeskCard } from "@/components/yaronetic/vpn-admin";
-import { YandexAdmin } from "@/components/yaronetic/yandex-admin";
+import { OnlineAdmin } from "@/components/yaronetic/online-admin";
 import { GrabAdmin } from "@/components/yaronetic/grab-admin";
 import { WhisperCard } from "@/components/yaronetic/whisper-card";
 import { AppReleaseCard } from "@/components/yaronetic/app-release-admin";
@@ -367,7 +367,7 @@ export function AdminPanel() {
       {tab === "inner" ? <div className="mt-4 space-y-5"><p className="text-sm text-muted">Внутренние модели сайта. В чате и публичном API их не видно.</p><CatalogLoad load={models}><Models key="service" service models={models.value} policy={null} onModels={models.setValue} onPolicy={policy.setValue}/></CatalogLoad></div> : null}
       {tab === "calls" ? <div className="mt-4"><CallRelayAdmin/></div> : null}
       {tab === "vpn" ? <div className="mt-4"><VpnDeskCard /></div> : null}
-      {tab === "music" ? <div className="mt-4"><YandexAdmin /></div> : null}
+      {tab === "music" ? <div className="mt-4"><OnlineAdmin /></div> : null}
       {tab === "mega" ? <div className="mt-4"><MegaAdmin /></div> : null}
       {tab === "desk" ? <ModerationDesk key="desk" part="desk" journal={null} /> : null}
       {tab === "watch" ? <ModerationDesk key="watch" part="watch" journal={<Journal />} /> : null}

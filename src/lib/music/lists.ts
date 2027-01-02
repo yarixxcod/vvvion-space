@@ -60,7 +60,7 @@ export const listSongsOf = createServerOnlyFn(async (userId: string, data: strin
     order by case when l.kind = 'liked' then -i.id else i.id end limit ${MAX_ITEMS}
   `, sql<{ kind: string; cover: string }>`select kind, cover from music_lists where id = ${data}::uuid and user_id = ${userId}`]);
   // While the catalogue is switched off its songs would only fall silent; their place in the playlist is kept.
-  const songs = all.some((song) => song.src.startsWith("/api/yandex/")) && !(await (await import("./yandex.server")).yandexOn(userId)) ? all.filter((song) => !song.src.startsWith("/api/yandex/")) : all;
+  const songs = all.some((song) => song.src.startsWith("/api/online/")) && !(await (await import("./online.server")).onlineOn(userId)) ? all.filter((song) => !song.src.startsWith("/api/online/")) : all;
   // A chosen cover is worn by the whole playlist; the first song only helps those without one.
   if (list?.cover) return songs.map((song) => ({ ...song, art: list.cover }));
   const lead = list?.kind === "list" ? songs[0]?.src : undefined;

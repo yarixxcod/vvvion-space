@@ -3,30 +3,29 @@ import { artistKey } from "./wiki";
 import { splitArtists } from "./artists";
 import type { LibraryTrack } from "./library-core";
 import type { ListSong } from "./list-core";
-import { withoutDoubles, type YandexFace } from "./yandex-core";
+import { withoutDoubles, type OnlineFace, type OnlineSong } from "./online-core";
 
 /**
  * Where music comes from. The uploaded songs are always here; a connected catalogue adds to them, and the wave, the disc jockey, the search
  * and the assistant know only this file. Another service is one more object in CONNECTED.
  */
-export type OnlineSong = ListSong & { seconds?: number; album?: string; year?: number };
 type SongSource = {
   /** Songs of the source have this beginning of the address. */
   src: string;
   on(userId: string): Promise<boolean>;
-  find(userId: string, text: string): Promise<{ songs: OnlineSong[]; artists: YandexFace[] }>;
+  find(userId: string, text: string): Promise<{ songs: OnlineSong[]; artists: OnlineFace[] }>;
   artist(userId: string, name: string): Promise<OnlineSong[]>;
   near(userId: string, id: string): Promise<OnlineSong[]>;
   popular(userId: string): Promise<OnlineSong[]>;
 };
-const yandex = () => import("./yandex.server");
+const online = () => import("./online.server");
 const CONNECTED: SongSource[] = [{
-  src: "/api/yandex/",
-  on: async (userId) => (await yandex()).yandexOn(userId),
-  find: async (userId, text) => (await yandex()).yandexSearch(userId, text),
-  artist: async (userId, name) => (await yandex()).yandexArtistSongs(userId, name),
-  near: async (userId, id) => (await yandex()).yandexNear(userId, id),
-  popular: async (userId) => (await yandex()).yandexPopular(userId),
+  src: "/api/online/",
+  on: async (userId) => (await online()).onlineOn(userId),
+  find: async (userId, text) => (await online()).onlineSearch(userId, text),
+  artist: async (userId, name) => (await online()).onlineArtistSongs(userId, name),
+  near: async (userId, id) => (await online()).onlineNear(userId, id),
+  popular: async (userId) => (await online()).onlinePopular(userId),
 }];
 const none = () => [];
 /** The number of a song in a connected catalogue, or nothing for an uploaded one. */
@@ -51,7 +50,7 @@ export function ownFound(tracks: readonly LibraryTrack[], text: string, size = 3
 }
 
 /** The one search of the music: uploaded songs first, then the catalogue, without doubles. */
-export async function findMusic(userId: string, raw: unknown): Promise<{ songs: ListSong[]; artists: YandexFace[]; trouble: string }> {
+export async function findMusic(userId: string, raw: unknown): Promise<{ songs: ListSong[]; artists: OnlineFace[]; trouble: string }> {
   const text = typeof raw === "string" ? raw.replace(/\s+/g, " ").trim().slice(0, 100) : "";
   if (text.length < 2) return { songs: [], artists: [], trouble: "" };
   const [{ tracks }, source] = await Promise.all([import("./now.server").then(({ tasteOf }) => tasteOf(userId)), sourceOf(userId)]);

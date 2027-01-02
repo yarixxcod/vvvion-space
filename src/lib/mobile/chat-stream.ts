@@ -1,6 +1,6 @@
 import { cleanSearchSummary, type SearchSummary } from "../ai/search-types.ts";
 import { chatMusic, type ListSong } from "../music/list-core.ts";
-import { bigPicture } from "../music/yandex-core.ts";
+import { bigPicture } from "../music/online-core.ts";
 
 export type MobileEvent =
   | { data: { delta: string } }

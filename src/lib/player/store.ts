@@ -1,7 +1,7 @@
 /** The queue, its order and everything the player screens show. Sound comes from the engine or from the Android service. */
 import { appHas, appRestoreQueue } from "@/lib/app-bridge";
 import { haptic } from "@/lib/haptic";
-import { bigPicture } from "@/lib/music/yandex-core";
+import { bigPicture } from "@/lib/music/online-core";
 import { plainSrc, trackLook, type TrackInfo } from "@/lib/music/info";
 import type { ListSong } from "@/lib/music/list-core";
 import {

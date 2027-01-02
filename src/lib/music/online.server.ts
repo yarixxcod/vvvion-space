@@ -1,12 +1,13 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
-import { Client, type DownloadInfo } from "@dvxch/yandex-music";
+import { Client, SEAL, type DownloadInfo } from "./online-provider.server";
 import { getSql } from "@/lib/db";
 import { artistKey } from "./wiki";
-import { bestVariant, bigPicture, coverOf, pictureAddress, yandexLink, yandexPicture, yandexSong, yandexSongs, type YandexFace, type YandexSong, type YandexState } from "./yandex-core";
-import { codeOf, openFile, Plain } from "./yandex-file";
+import { bestVariant, bigPicture, coverOf, pictureAddress, onlineLink, onlinePicture, onlineSong, onlineSongs, type OnlineFace, type OnlineSong, type OnlineState } from "./online-core";
+import { PAGES } from "./online-hosts";
+import { codeOf, openFile, Plain } from "./online-file";
 
 /**
- * Yandex Music of one person. An administrator connects an own account, and only that administrator hears it:
+ * the third-party API of one person. An administrator connects an own account, and only that administrator hears it:
  * every question here begins with the person who asks, and there is no row that serves anyone else.
  */
 type Row = { token: string; renew: string; login: string; plus: boolean; shown: boolean; trouble: string; waiting: string; until: string | null };
@@ -14,7 +15,7 @@ type Row = { token: string; renew: string; login: string; plus: boolean; shown: 
 function key() {
   const secret = process.env.BETTER_AUTH_SECRET?.trim();
   if (!secret) throw new Error("На сервере не настроен ключ шифрования");
-  return createHash("sha256").update("vvvion.music.yandex.v1\0").update(secret).digest();
+  return createHash("sha256").update(SEAL).update(secret).digest();
 }
 export function sealFor(userId: string, text: string): string {
   const iv = randomBytes(12), cipher = createCipheriv("aes-256-gcm", key(), iv);
@@ -35,28 +36,28 @@ export function openFor(userId: string, sealed: string): string {
 async function rowOf(userId: string): Promise<Row | null> {
   const sql = await getSql();
   // Whoever is no longer an administrator loses it at once.
-  const [row] = await sql<Row>`select y.token, y.renew, y.login, y.plus, y.shown, y.trouble, y.waiting, y.waiting_until::text as until from music_yandex y
+  const [row] = await sql<Row>`select y.token, y.renew, y.login, y.plus, y.shown, y.trouble, y.waiting, y.waiting_until::text as until from music_online y
     join members m on m.user_id = y.user_id and m.role = 'admin' and m.banned_at is null where y.user_id = ${userId}`;
   return row ?? null;
 }
-export async function yandexState(userId: string): Promise<YandexState> {
+export async function onlineState(userId: string): Promise<OnlineState> {
   const row = await rowOf(userId);
   return { connected: Boolean(row?.token), shown: row?.shown ?? true, login: row?.login ?? "", plus: row?.plus ?? false, trouble: row?.trouble ?? "", waiting: Boolean(row?.waiting && row.until && Date.parse(row.until) > Date.now()) };
 }
-export async function yandexOn(userId: string): Promise<boolean> { const row = await rowOf(userId); return Boolean(row?.token && row.shown); }
+export async function onlineOn(userId: string): Promise<boolean> { const row = await rowOf(userId); return Boolean(row?.token && row.shown); }
 
 /** A word for the person about what went wrong. Nothing of the answer itself: it may hold the token. */
 function said(error: unknown): string {
   const name = error instanceof Error ? error.constructor.name : "";
   const status = (error as { status?: number } | null)?.status;
-  if (status === 451 || /region|legal/i.test(name)) return "Яндекс не отвечает из страны, где стоит сервер";
+  if (status === 451 || /region|legal/i.test(name)) return "Сервис не отвечает из страны, где стоит сервер";
   if (status === 401 || /Unauthorized/.test(name)) return "Вход больше не действует. Подключите аккаунт заново";
-  if (status === 403 || /Forbidden/.test(name)) return "Яндекс закрыл этому аккаунту доступ к Музыке";
+  if (status === 403 || /Forbidden/.test(name)) return "Сервис закрыл этому аккаунту доступ к Музыке";
   if (status === 429 || /TooMany/.test(name)) return "Слишком много запросов. Подождите немного";
-  if (/Timeout|Network|TimedOut/i.test(name)) return "Яндекс не ответил";
-  return "Яндекс ответил ошибкой";
+  if (/Timeout|Network|TimedOut/i.test(name)) return "Сервис не ответил";
+  return "Сервис ответил ошибкой";
 }
-async function note(userId: string, trouble: string) { const sql = await getSql(); await sql`update music_yandex set trouble = ${trouble}, updated_at = now() where user_id = ${userId} and trouble <> ${trouble}`.catch(() => undefined); }
+async function note(userId: string, trouble: string) { const sql = await getSql(); await sql`update music_online set trouble = ${trouble}, updated_at = now() where user_id = ${userId} and trouble <> ${trouble}`.catch(() => undefined); }
 
 const SETTINGS = { timeout: 9_000, retries: 1, language: "ru" } as const;
 const clients = new Map<string, { token: string; client: Client }>();
@@ -74,7 +75,7 @@ async function clientOf(userId: string, always = false): Promise<Client | null> 
       const next = await client.refreshAccessToken(renew);
       if (!next.accessToken) return undefined;
       const sql = await getSql();
-      await sql`update music_yandex set token = ${sealFor(userId, next.accessToken)}, renew = ${sealFor(userId, next.refreshToken || renew)}, updated_at = now() where user_id = ${userId}`;
+      await sql`update music_online set token = ${sealFor(userId, next.accessToken)}, renew = ${sealFor(userId, next.refreshToken || renew)}, updated_at = now() where user_id = ${userId}`;
       return next.accessToken;
     } catch { return undefined; }
   } });
@@ -88,58 +89,58 @@ async function clientOf(userId: string, always = false): Promise<Client | null> 
 export async function beginLogin(userId: string): Promise<{ code: string; url: string; every: number; seconds: number }> {
   let given;
   try { given = await new Client(SETTINGS).requestDeviceCode(undefined, "VVVion"); } catch (error) { throw new Error(said(error), { cause: undefined }); }
-  const address = yandexPage(given.verificationUrl);
-  if (!given.deviceCode || !given.userCode || !address) throw new Error("Яндекс не дал код. Попробуйте позже");
+  const address = onlinePage(given.verificationUrl);
+  if (!given.deviceCode || !given.userCode || !address) throw new Error("Сервис не дал код. Попробуйте позже");
   const seconds = Math.min(Math.max(given.expiresIn ?? 300, 60), 1_800);
   const sql = await getSql();
-  await sql`insert into music_yandex (user_id, waiting, waiting_until) values (${userId}, ${sealFor(userId, given.deviceCode)}, now() + ${seconds}::int * interval '1 second')
+  await sql`insert into music_online (user_id, waiting, waiting_until) values (${userId}, ${sealFor(userId, given.deviceCode)}, now() + ${seconds}::int * interval '1 second')
     on conflict (user_id) do update set waiting = excluded.waiting, waiting_until = excluded.waiting_until, updated_at = now()`;
   return { code: given.userCode, url: address, every: Math.min(Math.max(given.interval ?? 5, 3), 30), seconds };
 }
-export function yandexPage(value: unknown): string {
-  try { const url = new URL(typeof value === "string" ? value : ""); return url.protocol === "https:" && /(?:^|\.)(?:yandex\.(?:ru|com|kz)|ya\.ru)$/.test(url.hostname) ? url.href : ""; } catch { return ""; }
+export function onlinePage(value: unknown): string {
+  try { const url = new URL(typeof value === "string" ? value : ""); return url.protocol === "https:" && PAGES.test(url.hostname) ? url.href : ""; } catch { return ""; }
 }
-export async function pollLogin(userId: string): Promise<{ done: boolean; state: YandexState }> {
+export async function pollLogin(userId: string): Promise<{ done: boolean; state: OnlineState }> {
   const row = await rowOf(userId);
   const device = row?.waiting && row.until && Date.parse(row.until) > Date.now() ? openFor(userId, row.waiting) : "";
   if (!device) throw new Error("Код устарел. Получите новый");
   let token;
   try { token = await new Client(SETTINGS).pollDeviceToken(device); } catch (error) {
     const sql = await getSql();
-    if (/DeviceAuth/.test(error instanceof Error ? error.constructor.name : "")) { await sql`update music_yandex set waiting = '', waiting_until = null where user_id = ${userId}`; throw new Error("Яндекс не подтвердил вход. Получите новый код", { cause: undefined }); }
-    return { done: false, state: await yandexState(userId) };
+    if (/DeviceAuth/.test(error instanceof Error ? error.constructor.name : "")) { await sql`update music_online set waiting = '', waiting_until = null where user_id = ${userId}`; throw new Error("Сервис не подтвердил вход. Получите новый код", { cause: undefined }); }
+    return { done: false, state: await onlineState(userId) };
   }
-  if (!token?.accessToken) return { done: false, state: await yandexState(userId) };
+  if (!token?.accessToken) return { done: false, state: await onlineState(userId) };
   const sql = await getSql();
-  await sql`update music_yandex set token = ${sealFor(userId, token.accessToken)}, renew = ${token.refreshToken ? sealFor(userId, token.refreshToken) : ""}, waiting = '', waiting_until = null, shown = true, trouble = '', connected_at = now(), updated_at = now() where user_id = ${userId}`;
+  await sql`update music_online set token = ${sealFor(userId, token.accessToken)}, renew = ${token.refreshToken ? sealFor(userId, token.refreshToken) : ""}, waiting = '', waiting_until = null, shown = true, trouble = '', connected_at = now(), updated_at = now() where user_id = ${userId}`;
   clients.delete(userId); forgetKept(userId);
-  return { done: true, state: await yandexState(userId) };
+  return { done: true, state: await onlineState(userId) };
 }
-export async function showYandex(userId: string, on: boolean) { const sql = await getSql(); await sql`update music_yandex set shown = ${on}, updated_at = now() where user_id = ${userId}`; }
+export async function showOnline(userId: string, on: boolean) { const sql = await getSql(); await sql`update music_online set shown = ${on}, updated_at = now() where user_id = ${userId}`; }
 /** Nothing of the account is left here. */
-export async function dropYandex(userId: string) {
+export async function dropOnline(userId: string) {
   const sql = await getSql();
-  await sql`delete from music_yandex where user_id = ${userId}`;
-  await sql`delete from music_plays where user_id = ${userId} and src like '/api/yandex/%'`;
+  await sql`delete from music_online where user_id = ${userId}`;
+  await sql`delete from music_plays where user_id = ${userId} and src like '/api/online/%'`;
   clients.delete(userId); forgetKept(userId);
 }
-export type YandexCheck = { name: string; ok: boolean; text: string };
+export type OnlineCheck = { name: string; ok: boolean; text: string };
 /** Asks everything the music needs, step by step, so that it is seen at once what does not work from this server. */
-export async function checkYandex(userId: string): Promise<YandexCheck[]> {
+export async function checkOnline(userId: string): Promise<OnlineCheck[]> {
   const client = await clientOf(userId, true);
   if (!client) return [{ name: "Вход", ok: false, text: "Аккаунт не подключён" }];
-  const out: YandexCheck[] = [];
+  const out: OnlineCheck[] = [];
   const step = async (name: string, work: () => Promise<string>) => { try { out.push({ name, ok: true, text: await work() }); return true; } catch (error) { out.push({ name, ok: false, text: error instanceof Plain ? error.message : said(error) }); return false; } };
-  let first: YandexSong | undefined;
+  let first: OnlineSong | undefined;
   if (await step("Аккаунт", async () => {
     const status = await client.accountStatus();
     const login = status?.account?.login ?? "", plus = Boolean(status?.plus?.hasPlus);
     const sql = await getSql();
-    await sql`update music_yandex set login = ${login.slice(0, 120)}, plus = ${plus}, updated_at = now() where user_id = ${userId}`;
+    await sql`update music_online set login = ${login.slice(0, 120)}, plus = ${plus}, updated_at = now() where user_id = ${userId}`;
     return [login, plus ? "подписка есть" : "подписки нет"].filter(Boolean).join(", ");
   })) {
     await step("Чарт", async () => { const songs = await chartFrom(client); first = songs[0]; if (!first) throw new Plain("Чарт пуст"); return `Песен: ${songs.length}`; });
-    await step("Поиск", async () => { const found = await client.search("Кино", false, "track"); const songs = yandexSongs(found?.tracks?.results); if (!songs.length) throw new Plain("Ничего не нашлось"); return "Работает"; });
+    await step("Поиск", async () => { const found = await client.search("Кино", false, "track"); const songs = onlineSongs(found?.tracks?.results); if (!songs.length) throw new Plain("Ничего не нашлось"); return "Работает"; });
     await step("Обложки", async () => {
       const track = (await client.chart())?.chart?.tracks?.[0]?.track, found = track ? coverOf(track) : undefined;
       if (!found) throw new Plain(`Адрес не понят: ${String(track?.coverUri ?? "пусто").slice(0, 90)}`);
@@ -157,10 +158,10 @@ export async function checkYandex(userId: string): Promise<YandexCheck[]> {
       const files = await part("Список файлов", async () => {
         rows = await client.tracksDownloadInfo(id);
         best = bestVariant(rows);
-        if (!best) throw new Plain("Яндекс не дал ни одного файла");
+        if (!best) throw new Plain("Сервис не дал ни одного файла");
         return [...new Set(rows.map((row) => [row.codec, row.bitrateInKbps, row.preview ? "отрывок" : ""].filter(Boolean).join(" ")))].slice(0, 6).join(", ");
       });
-      const linked = files && await part("Ссылка", async () => { link = yandexLink(await best!.getDirectLink()); if (!link) throw new Plain("Незнакомый адрес файла"); return "Получена"; });
+      const linked = files && await part("Ссылка", async () => { link = onlineLink(await best!.getDirectLink()); if (!link) throw new Plain("Незнакомый адрес файла"); return "Получена"; });
       if (linked) await part("Звук", async () => {
         const answer = await openFile(link!, { headers: { range: "bytes=0-1023" }, signal: AbortSignal.timeout(9_000) });
         await answer.body?.cancel();
@@ -191,70 +192,70 @@ async function ask<T>(userId: string, work: (client: Client) => Promise<T>, none
   if (!client) return none;
   try { return await work(client); } catch (error) { const words = said(error); await note(userId, words); throw new Error(words, { cause: undefined }); }
 }
-async function chartFrom(client: Client): Promise<YandexSong[]> {
+async function chartFrom(client: Client): Promise<OnlineSong[]> {
   const info = await client.chart();
-  return yandexSongs((info?.chart?.tracks ?? []).map((row) => row.track));
+  return onlineSongs((info?.chart?.tracks ?? []).map((row) => row.track));
 }
-const faceOf = (artist: { name?: string; cover?: { uri?: string } } | null | undefined): YandexFace | null => (artist?.name ? { name: artist.name.slice(0, 120), image: yandexPicture(artist.cover?.uri, 400) } : null);
+const faceOf = (artist: { name?: string; cover?: { uri?: string } } | null | undefined): OnlineFace | null => (artist?.name ? { name: artist.name.slice(0, 120), image: onlinePicture(artist.cover?.uri, 400) } : null);
 
-export type YandexShelf = { on: boolean; chart: YandexSong[]; fresh: { id: string; name: string; artist: string; image: string }[] };
-export async function yandexShelf(userId: string): Promise<YandexShelf> {
-  const off: YandexShelf = { on: false, chart: [], fresh: [] };
-  if (!(await yandexOn(userId))) return off;
+export type OnlineShelf = { on: boolean; chart: OnlineSong[]; fresh: { id: string; name: string; artist: string; image: string }[] };
+export async function onlineShelf(userId: string): Promise<OnlineShelf> {
+  const off: OnlineShelf = { on: false, chart: [], fresh: [] };
+  if (!(await onlineOn(userId))) return off;
   const [chart, fresh] = await Promise.all([
-    yandexPopular(userId),
+    onlinePopular(userId),
     keep(userId, "fresh", 60, () => ask(userId, async (client) => {
       const ids = (await client.newReleases())?.newReleases?.slice(0, 14) ?? [];
       const albums = ids.length ? await client.albums(ids) : [];
-      return albums.flatMap((album) => (album.id && album.title ? [{ id: String(album.id), name: album.title.slice(0, 120), artist: (album.artists ?? []).map((one) => one.name).filter(Boolean).join(", ").slice(0, 120), image: yandexPicture(album.coverUri, 400) }] : []));
+      return albums.flatMap((album) => (album.id && album.title ? [{ id: String(album.id), name: album.title.slice(0, 120), artist: (album.artists ?? []).map((one) => one.name).filter(Boolean).join(", ").slice(0, 120), image: onlinePicture(album.coverUri, 400) }] : []));
     }, [])).catch(() => []),
   ]);
   return { on: true, chart, fresh };
 }
 
-export async function yandexSearch(userId: string, raw: unknown): Promise<{ songs: YandexSong[]; artists: YandexFace[] }> {
+export async function onlineSearch(userId: string, raw: unknown): Promise<{ songs: OnlineSong[]; artists: OnlineFace[] }> {
   const text = typeof raw === "string" ? raw.replace(/\s+/g, " ").trim().slice(0, 100) : "";
   if (text.length < 2) return { songs: [], artists: [] };
   return keep(userId, `find:${text.toLocaleLowerCase("ru")}`, 15, () => ask(userId, async (client) => {
     const found = await client.search(text);
-    return { songs: yandexSongs(found?.tracks?.results).slice(0, 40), artists: (found?.artists?.results ?? []).map(faceOf).filter((row) => row !== null).slice(0, 8) };
+    return { songs: onlineSongs(found?.tracks?.results).slice(0, 40), artists: (found?.artists?.results ?? []).map(faceOf).filter((row) => row !== null).slice(0, 8) };
   }, { songs: [], artists: [] }));
 }
 /** "pick": album:<id>. */
-export async function yandexPick(userId: string, pick: unknown): Promise<YandexSong[]> {
+export async function onlinePick(userId: string, pick: unknown): Promise<OnlineSong[]> {
   const text = typeof pick === "string" ? pick : "", album = /^album:(\d{1,12})$/.exec(text)?.[1];
-  return album ? keep(userId, text, 60, () => ask(userId, async (client) => yandexSongs((await client.albumsWithTracks(album))?.volumes?.flat()), [])) : [];
+  return album ? keep(userId, text, 60, () => ask(userId, async (client) => onlineSongs((await client.albumsWithTracks(album))?.volumes?.flat()), [])) : [];
 }
 /** Popular songs of a musician for the card. Somebody with a close but other name is not taken. */
-export async function yandexArtistSongs(userId: string, name: string): Promise<YandexSong[]> {
-  if (!(await yandexOn(userId))) return [];
+export async function onlineArtistSongs(userId: string, name: string): Promise<OnlineSong[]> {
+  if (!(await onlineOn(userId))) return [];
   const wanted = artistKey(name);
   return keep(userId, `artist:${wanted}`, 60, () => ask(userId, async (client) => {
     const found = (await client.search(name.slice(0, 100), false, "artist"))?.artists?.results ?? [];
     const artist = found.find((row) => row.name && artistKey(row.name) === wanted);
-    return artist?.id ? yandexSongs((await client.artistsTracks(artist.id, 0, 50))?.tracks) : [];
+    return artist?.id ? onlineSongs((await client.artistsTracks(artist.id, 0, 50))?.tracks) : [];
   }, []));
 }
 /** Songs close to one song: what the catalogue calls similar, then its endless station around it. */
-export async function yandexNear(userId: string, id: string): Promise<YandexSong[]> {
+export async function onlineNear(userId: string, id: string): Promise<OnlineSong[]> {
   return keep(userId, `near:${id}`, 60, () => ask(userId, async (client) => {
     const [similar, station] = await Promise.all([
-      client.tracksSimilar(id).then((row) => yandexSongs(row?.similarTracks), () => []),
-      client.rotorStationTracks(`track:${id}`, true).then((row) => yandexSongs(row?.sequence?.map((one) => one.track)), () => []),
+      client.tracksSimilar(id).then((row) => onlineSongs(row?.similarTracks), () => []),
+      client.rotorStationTracks(`track:${id}`, true).then((row) => onlineSongs(row?.sequence?.map((one) => one.track)), () => []),
     ]);
     const seen = new Set<string>();
     return [...similar, ...station].filter((song) => !seen.has(song.src) && Boolean(seen.add(song.src)));
   }, []));
 }
 /** What everybody listens to now: the beginning for somebody whose taste is not known yet. */
-export const yandexPopular = (userId: string) => keep(userId, "chart", 30, () => ask(userId, chartFrom, []));
-export async function yandexCard(userId: string, id: string) {
-  const song = await keep(userId, `card:${id}`, 240, () => ask(userId, async (client) => yandexSong((await client.tracks(id))[0]), null));
+export const onlinePopular = (userId: string) => keep(userId, "chart", 30, () => ask(userId, chartFrom, []));
+export async function onlineCard(userId: string, id: string) {
+  const song = await keep(userId, `card:${id}`, 240, () => ask(userId, async (client) => onlineSong((await client.tracks(id))[0]), null));
   return song ? { title: song.title, artist: song.artist, album: song.album ?? "", genre: "", cover: bigPicture(song.art ?? "") } : null;
 }
 
 /** The sound goes through, piece by piece, and is not written down anywhere. */
-export async function giveYandex(request: Request, userId: string, id: string): Promise<Response> {
+export async function giveOnline(request: Request, userId: string, id: string): Promise<Response> {
   const no = (status: number, message: string) => Response.json({ message }, { status, headers: { "cache-control": "no-store" } });
   const best = await keep<DownloadInfo | null>(userId, `file:${id}`, 30, () => ask(userId, async (client) => bestVariant(await client.tracksDownloadInfo(id)), null)).catch(() => null);
   if (!best) return no(404, "Песня сейчас недоступна");
@@ -264,7 +265,7 @@ export async function giveYandex(request: Request, userId: string, id: string): 
     let link: URL | null = null;
     try {
       if (step) best.directLink = undefined;
-      link = yandexLink(best.directLinkExpired || !best.directLink ? await best.getDirectLink({ signal: request.signal }) : best.directLink);
+      link = onlineLink(best.directLinkExpired || !best.directLink ? await best.getDirectLink({ signal: request.signal }) : best.directLink);
       if (!link) return no(502, "Песня сейчас недоступна");
       // Only the wait for an answer is limited: a song is read as long as it plays.
       const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 12_000);

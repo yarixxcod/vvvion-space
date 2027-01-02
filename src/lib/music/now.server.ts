@@ -72,8 +72,8 @@ export async function dropNow(userId: string, device: unknown) {
 
 export async function recentSongs(userId: string): Promise<ListSong[]> {
   const sql = await getSql();
-  const online = await (await import("./yandex.server")).yandexOn(userId);
-  return sql<ListSong>`select src, file, title, artist from music_plays where user_id = ${userId} and (${online} or src not like '/api/yandex/%') order by last_at desc limit 24`;
+  const online = await (await import("./online.server")).onlineOn(userId);
+  return sql<ListSong>`select src, file, title, artist from music_plays where user_id = ${userId} and (${online} or src not like '/api/online/%') order by last_at desc limit 24`;
 }
 
 /** Everything the person may hear, and what of it is dear or has just been heard. */

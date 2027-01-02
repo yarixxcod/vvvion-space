@@ -1,4 +1,4 @@
-import { withoutDoubles, type YandexSong } from "./yandex-core";
+import { withoutDoubles, type OnlineSong } from "./online-core";
 import { getSql } from "@/lib/db";
 import { DISK_ID } from "@/lib/social/disk-path";
 import { splitArtists } from "./artists";
@@ -198,7 +198,7 @@ export async function artistOf(userId: string, name: string, lang: "ru" | "en" |
   const key = artistKey(name);
   const { catalogRows, catalogSongs } = await import("./catalog.server");
   const [online, facts, mine, ours, hearts, rows, own] = await Promise.all([
-    Promise.race([import("./yandex.server").then((yandex) => yandex.yandexArtistSongs(userId, name)).catch(() => []), new Promise<YandexSong[]>((done) => setTimeout(() => done([]), 8_000))]),
+    Promise.race([import("./online.server").then((online) => online.onlineArtistSongs(userId, name)).catch(() => []), new Promise<OnlineSong[]>((done) => setTimeout(() => done([]), 8_000))]),
     artistFacts(name).catch(() => null), librarySongs(userId, { artist: key }), catalogSongs({ artist: key }).catch(() => []), likedArtists(userId), catalogRows().catch(() => []), tracksOf(userId)]);
   const sql = await getSql();
   if (facts?.image) await Promise.race([artistPhoto(key).catch(() => null), new Promise((done) => setTimeout(done, 5_000))]);

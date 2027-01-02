@@ -9,7 +9,7 @@ export type ListSong = {
 export type MusicList = { id: string; kind: "list" | "liked"; name: string; count: number; /** The song whose cover the playlist wears. */ art: string };
 
 /** Only files of the site itself, without tokens or download switches. */
-const SRC = /^\/api\/(?:mega|disk|circle-file|post-file|podcast|music|yandex)\/[A-Za-z0-9_-]{1,120}$/;
+const SRC = /^\/api\/(?:mega|disk|circle-file|post-file|podcast|music|online)\/[A-Za-z0-9_-]{1,120}$/;
 
 export function listSrc(value: unknown): string | null {
   if (typeof value !== "string" || value.length > 400) return null;
