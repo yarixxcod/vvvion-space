@@ -21,17 +21,14 @@ export async function loadAccess(userId: string): Promise<Access> {
 export async function assertActive(userId: string): Promise<Access> {
   const access = await loadAccess(userId);
   if (access.banned) throw new Error("Аккаунт заблокирован");
-  try {
-    const sql = await getSql();
-    const rows = await sql<{ until: string | null }>`
-      select suspended_until::text as until from account_limits
-      where user_id = ${userId} and suspended_until > now()
-      limit 1
-    `;
-    if (rows[0]) throw new Error("Аккаунт временно ограничен");
-  } catch (err) {
-    if (err instanceof Error && err.message === "Аккаунт временно ограничен") throw err;
-  }
+  // An unanswered question is not a permission: a failure here stops the request.
+  const sql = await getSql();
+  const rows = await sql<{ until: string | null }>`
+    select suspended_until::text as until from account_limits
+    where user_id = ${userId} and suspended_until > now()
+    limit 1
+  `;
+  if (rows[0]) throw new Error("Аккаунт временно ограничен");
   return access;
 }
 
@@ -47,8 +44,7 @@ export async function assertModelEntitlement(model: string, userId: string | nul
   const sql = await getSql();
   const known = await sql<{ name: string; premium_only: boolean }>`select name,premium_only from catalog_models where name=${model}`;
   if (!known.length) throw new Error("Этой модели больше нет");
-  const access = userId ? await loadAccess(userId) : null;
-  if (access?.banned) throw new Error("Аккаунт заблокирован");
+  const access = userId ? await assertActive(userId) : null;
   if (known[0].premium_only) {
     const { isPremium } = await import("@/lib/social/premium");
     if (!userId || !(await isPremium(userId))) {

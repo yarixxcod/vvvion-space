@@ -190,6 +190,7 @@ self.addEventListener("push", (event) => {
     body: payload.body.slice(0, 120),
     tag: `vvvion-browser:${payload.id.slice(0, 120)}`,
     icon: "/icon-192.png",
+    silent: payload.quiet === true,
     data: { target },
   }));
 });

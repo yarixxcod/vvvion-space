@@ -58,6 +58,7 @@ let meeting: Promise<unknown> | null = null, metAt = 0;
 function meetSoon(tracks: readonly LibraryTrack[]) {
   if (meeting || !tracks.length || Date.now() - metAt < 60_000) return;
   metAt = Date.now();
+  void sweepTrash().catch(() => undefined);
   meeting = (async () => { for (let step = 0; step < 15; step += 1) if (!await meetArtists(tracks, Date.now() + 9_000)) return; })().catch(() => undefined).finally(() => { meeting = null; });
 }
 
@@ -186,8 +187,20 @@ export async function editTrack(id: string, input: Record<string, unknown>) {
 /** A file of a Megadisk stays there; an uploaded song leaves the storage of the site. */
 export async function dropTracks(ids: string[]) {
   const sql = await getSql();
-  const gone = await sql<{ entry_id: string; stored: string }>`delete from music_catalog where entry_id = any(${ids}::text[]) returning entry_id, stored::text as stored`;
-  void (async () => { for (const row of gone) if (Number(row.stored) > 0) await dropSong(row.entry_id, Number(row.stored)); })().catch(() => undefined);
+  await sql`with gone as (delete from music_catalog where entry_id = any(${ids}::text[]) returning entry_id, stored)
+    insert into music_trash (entry_id, stored) select entry_id, stored from gone where stored > 0 on conflict (entry_id) do nothing`;
+  void sweepTrash().catch(() => undefined);
+}
+let sweeping: Promise<void> | null = null;
+/** Takes removed songs out of the storage. What did not go stays in the table for the next time. */
+export function sweepTrash(): Promise<void> {
+  return sweeping ??= (async () => {
+    const sql = await getSql();
+    for (const row of await sql<{ id: string; stored: string }>`select entry_id as id, stored::text as stored from music_trash order by at limit 200`) {
+      await dropSong(row.id, Number(row.stored));
+      await sql`delete from music_trash where entry_id = ${row.id}`;
+    }
+  })().finally(() => { sweeping = null; });
 }
 
 const listIdOf = (value: unknown) => { if (typeof value !== "string" || !/^[0-9a-f-]{36}$/.test(value)) throw new Error("Плейлист не найден"); return value; };

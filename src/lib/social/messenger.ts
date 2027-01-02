@@ -615,16 +615,17 @@ export const makeGroup = createServerOnlyFn(async (userId: string, data: { title
     if (data.members.some((id) => id === userId || !friends.has(id))) {
       throw new Error("В группу можно звать только друзей");
     }
-    const sql = await getSql();
     const id = crypto.randomUUID();
-    await sql`
-      insert into rooms (id, kind, title, created_by)
-      values (${id}, 'group', ${data.title}, ${userId})
-    `;
-    await sql`insert into room_members (room_id, user_id) values (${id}, ${userId})`;
-    for (const member of data.members) {
-      await sql`insert into room_members (room_id, user_id) values (${id}, ${member})`;
-    }
+    await withTransaction(async (sql) => {
+      await sql`
+        insert into rooms (id, kind, title, created_by)
+        values (${id}, 'group', ${data.title}, ${userId})
+      `;
+      await sql`insert into room_members (room_id, user_id) values (${id}, ${userId})`;
+      for (const member of data.members) {
+        await sql`insert into room_members (room_id, user_id) values (${id}, ${member})`;
+      }
+    });
     return { id };
   } catch (err) {
     fail(err);

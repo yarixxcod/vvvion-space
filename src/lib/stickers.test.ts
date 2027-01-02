@@ -77,8 +77,9 @@ test("winter auto-season uses the local calendar and explicit requests override 
     "Привет ",
   );
   assert.deepEqual(splitStickerContent("[[sticker:winter-hello]]").stickers, ["winter-hello"]); // Historical/manual stickers don't disappear out of season.
-  assert.doesNotMatch(stickerReplyGuide(ordinary, new Date("2026-11-26")), /\[\[sticker:winter-/);
-  assert.match(stickerReplyGuide(ordinary, new Date("2026-12-26")), /\[\[sticker:winter-hello\]\]/);
+  assert.doesNotMatch(stickerReplyGuide(ordinary, new Date("2026-11-26")), /winter-hello/);
+  assert.match(stickerReplyGuide(ordinary, new Date("2026-12-26")), /winter-hello — /);
+  for (const pack of STICKER_PACKS) if (pack.id !== "winter") for (const code of pack.codes) assert.ok(stickerReplyGuide(ordinary, new Date("2026-07-01")).includes(`${code} — `), code);
 });
 
 test("stream gate handles every split position, preserves other markup, drops unknown and premature holiday codes", () => {

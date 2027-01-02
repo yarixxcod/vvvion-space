@@ -8,7 +8,7 @@ import { safeResearchText } from "@/lib/ai/semantic-plan";
 import { clip, mayOpen, plainUrl, urlsIn } from "@/lib/ai/tasks/core";
 import { runToolTurn, type TaskTool } from "@/lib/ai/tasks/loop";
 import { createTaskModel } from "@/lib/ai/tasks/model.server";
-import { assertModelEntitlement, loadAccess } from "@/lib/social/access";
+import { assertActive, assertModelEntitlement } from "@/lib/social/access";
 import { enforceDailyLimit } from "@/lib/social/limits";
 
 export type BotStep = { tool: "web_search" | "fetch_url" | "calculate"; detail: string };
@@ -22,8 +22,7 @@ const RULES = `Вы отвечаете в Telegram. Сохраняйте кон�
 
 /** One question in the bot: the same models and limits as the site, with search. */
 export async function completeTelegramChat(userId: string, model: string, history: Turn[], options: { image?: string; onStep?: (step: BotStep) => void } = {}): Promise<string> {
-  const access = await loadAccess(userId);
-  if (access.banned) throw new Error("Аккаунт заблокирован");
+  await assertActive(userId);
   const sql = await getSql();
   const exists = await sql`select name from catalog_models where name = ${model}`;
   if (!exists.length) throw new Error("Модель удалена. Выберите другую через /models");

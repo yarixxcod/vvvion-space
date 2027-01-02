@@ -530,37 +530,32 @@ function loanAmount(value: unknown): number {
 
 async function collectDueLoan(userId: string): Promise<void> {
   const sql = await getSql();
-  const open = await sql<{ id: string; left_amount: number }>`
-    select id, left_amount
-    from bank_loans
-    where user_id = ${userId} and closed_at is null and due_at <= now()
-    limit 1
+  const due = await sql<{ id: string }>`
+    select id from bank_loans where user_id = ${userId} and closed_at is null and due_at <= now() limit 1
   `;
-  const loan = open[0];
-  if (!loan) return;
-  const left = Number(loan.left_amount);
-  if (left <= 0) {
-    await sql`update bank_loans set closed_at = now(), left_amount = 0 where id = ${loan.id}`;
-    return;
-  }
-  const id = `loan-due-${loan.id}`;
-  await sql`
-    with done as (
-      update bank_loans
-      set left_amount = 0, closed_at = now()
-      where id = ${loan.id} and closed_at is null
-      returning id
-    ),
-    cut as (
-      update wallets
-      set balance = balance - ${left}
-      where user_id = ${userId} and exists (select 1 from done)
-      returning user_id
-    )
-    insert into wallet_transfers (id, from_id, to_id, amount, note)
-    select ${id}, ${userId}, null, ${left}, 'Кредит в минус'
-    where exists (select 1 from cut)
-  `;
+  if (due.length) await loanIntoMinus(userId, true);
+}
+
+/** Takes what is left of a debt from the wallet, below zero if needed. The purse is held first, so a payment made at the same moment is counted. */
+async function loanIntoMinus(userId: string, onlyDue: boolean): Promise<boolean> {
+  return withTransaction(async (sql) => {
+    await sql`select user_id from wallets where user_id = ${userId} for update`;
+    const [loan] = await sql<{ id: string; left_amount: number }>`
+      select id, left_amount from bank_loans
+      where user_id = ${userId} and closed_at is null and (not ${onlyDue}::boolean or due_at <= now())
+      limit 1 for update
+    `;
+    if (!loan) return false;
+    const left = Math.max(0, Number(loan.left_amount));
+    await sql`update bank_loans set left_amount = 0, closed_at = now() where id = ${loan.id}`;
+    if (!left) return true;
+    await sql`update wallets set balance = balance - ${left} where user_id = ${userId}`;
+    await sql`
+      insert into wallet_transfers (id, from_id, to_id, amount, note)
+      values (${`${onlyDue ? "loan-due" : "loan-minus"}-${loan.id}`}, ${userId}, null, ${left}, 'Кредит в минус')
+    `;
+    return true;
+  });
 }
 
 export const takeLoan = createServerFn({ method: "POST" })
@@ -660,33 +655,7 @@ export const settleLoan = createServerFn({ method: "POST" })
 export async function settleVubli(userId: string): Promise<BankSnapshot> {
   await assertActive(userId);
   await ensureWallet(userId);
-  const sql = await getSql();
-  const open = await sql<{ id: string; left_amount: number }>`
-    select id, left_amount from bank_loans
-    where user_id = ${userId} and closed_at is null
-    limit 1
-  `;
-  const loan = open[0];
-  if (!loan) throw new Error("Долга нет");
-  const left = Number(loan.left_amount);
-  const moveId = `loan-minus-${loan.id}`;
-  await sql`
-    with done as (
-      update bank_loans
-      set left_amount = 0, closed_at = now()
-      where id = ${loan.id} and closed_at is null
-      returning id
-    ),
-    cut as (
-      update wallets
-      set balance = balance - ${left}
-      where user_id = ${userId} and exists (select 1 from done)
-      returning user_id
-    )
-    insert into wallet_transfers (id, from_id, to_id, amount, note)
-    select ${moveId}, ${userId}, null, ${left}, 'Кредит в минус'
-    where exists (select 1 from cut)
-  `;
+  if (!(await loanIntoMinus(userId, false))) throw new Error("Долга нет");
   return readBank(userId);
 }
 

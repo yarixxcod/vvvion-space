@@ -313,13 +313,24 @@ async function sweepExpired(): Promise<void> {
   }
 }
 
+let tidying: Promise<void> | null = null, tidiedAt = 0;
+/** Old files and broken uploads leave behind the scenes: a slow server of files must not hold the folder that is being opened. */
+function tidySoon(userId: string) {
+  if (tidying || Date.now() - tidiedAt < 10_000) return;
+  tidiedAt = Date.now();
+  tidying = (async () => {
+    const sql = await getSql();
+    const broken = await sql<{ id: string }>`select id from mega_entries
+      where user_id = ${userId} and status = 'up' and created_at < now() - interval '24 hours' limit 8`;
+    for (const { id } of broken) await cancelMegaUpload(userId, id).catch(() => undefined);
+    await sweepExpired();
+  })().catch(() => undefined).finally(() => { tidying = null; });
+}
+
 async function readView(userId: string, folder: string | null): Promise<MegaView> {
-  await sweepExpired();
+  tidySoon(userId);
   await ensureNode(userId);
   const sql = await getSql();
-  const expired = await sql<{ id: string }>`select id from mega_entries
-    where user_id = ${userId} and status = 'up' and created_at < now() - interval '24 hours' limit 8`;
-  for (const { id } of expired) await cancelMegaUpload(userId, id).catch(() => undefined);
   const key = await parentKey(userId, folder);
   const offer = await offerOf(userId);
   const crumbs = folder

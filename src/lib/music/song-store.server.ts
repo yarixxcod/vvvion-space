@@ -23,9 +23,10 @@ async function getPart(id: string, index: number, signal?: AbortSignal): Promise
   const object = await client.send(new GetObjectCommand({ Bucket: bucket, Key: keyOf(id, index) }), { abortSignal: signal ? AbortSignal.any([signal, stop]) : stop });
   return object.Body ? object.Body.transformToByteArray() : new Uint8Array();
 }
+/** Fails when a part has stayed: the caller tries again later. Removing what is not there is no failure. */
 export async function dropSong(id: string, size: number) {
   const { bucket, client } = store();
-  for (let index = 0; index < songParts(size); index += 1) await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: keyOf(id, index) }), { abortSignal: AbortSignal.timeout(10_000) }).catch(() => undefined);
+  for (let index = 0; index < songParts(size); index += 1) await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: keyOf(id, index) }), { abortSignal: AbortSignal.timeout(10_000) });
 }
 
 /** Bytes [from, to) of an uploaded song. */

@@ -1,10 +1,9 @@
-import { ArrowUpRight, ChevronRight, Crown, Plus, Sparkles } from "lucide-react";
+import { ArrowUpRight, Crown, Sparkles } from "lucide-react";
 import { VubleIcon } from "./vuble-coin";
 import { SectionUnavailable } from "@/components/yaronetic/section-unavailable";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { useCircleNest } from "@/lib/circle-history";
 import { PageLoader } from "@/components/yaronetic/page-loader";
 import { refreshFaceMarks } from "@/components/yaronetic/person-face";
 import { PurchaseSheet } from "@/components/yaronetic/purchase-sheet";
@@ -18,8 +17,8 @@ import { getMegaOffer, type MegaOffer } from "@/lib/social/mega";
 import { getVpnShowcase, type VpnShowcase } from "@/lib/social/vpn";
 import { fmtRubApprox } from "@/lib/pay/format";
 import { CatalogArt } from "@/components/yaronetic/catalog-art";
-import { artSrcSet } from "@/lib/art-srcset";
 import { writeLivePersona } from "@/lib/social/persona-live";
+import { BoostCard, LooksShelf, ShelfHead, ShopChips, SpaceShelf, SubsShelf, WalletCard, type Look } from "@/components/yaronetic/shop-front";
 import { FoodShelf } from "@/components/yaronetic/food-shop";
 import { GiftDesk } from "@/components/yaronetic/gift-desk";
 import { getShopShelf } from "@/lib/social/prices";
@@ -32,12 +31,12 @@ import { AI_BOOST_REQUESTS, AI_BOOST_TOKENS } from "@/lib/social/ai-plan";
 import { PremiumBenefits, type ChatQuotaSnapshot } from "@/components/yaronetic/premium-benefits";
 
 const SECTIONS = [
-  ["main", { ru: "Главное", en: "Featured", kk: "Басты" }],
+  ["main", { ru: "Все", en: "All", kk: "Бәрі" }],
   ["subs", { ru: "Подписки", en: "Subscriptions", kk: "Жазылымдар" }],
+  ["storage", { ru: "Диск", en: "Disk", kk: "Диск" }],
   ["ai", { ru: "ИИ", en: "AI", kk: "ЖИ" }],
-  ["storage", { ru: "Хранилище", en: "Storage", kk: "Сақтау орны" }],
-  ["look", { ru: "Роли и персонажи", en: "Roles and characters", kk: "Рөлдер мен кейіпкерлер" }],
-  ["food", { ru: "Еда для виона", en: "Food for the vion", kk: "Вионға тағам" }],
+  ["look", { ru: "Персонажи", en: "Characters", kk: "Кейіпкерлер" }],
+  ["food", { ru: "Еда", en: "Food", kk: "Тағам" }],
   ["gifts", { ru: "Подарки", en: "Gifts", kk: "Сыйлықтар" }],
 ] as const;
 
@@ -69,7 +68,6 @@ export function Shop() {
   const [vpn, setVpn] = useState<VpnShowcase | null>(null);
   const [mega, setMega] = useState<MegaOffer | null>(null);
   const [shop, setShop] = useState<PersonaShop | null>(null);
-  const [people, setPeople] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [intent, setIntent] = useState<Intent | null>(null);
@@ -78,14 +76,6 @@ export function Shop() {
   const [shelf, setShelf] = useState({ boost: 1000, disk: 1000 });
   const keys = useRef(new Map<string, string>());
   const section: Section = isSection(search.s) ? search.s : "main";
-  useCircleNest(people, () => setPeople(false));
-  useEffect(() => {
-    if (!people) return;
-    window.dispatchEvent(new CustomEvent("vv-circle-nested", { detail: true }));
-    return () => {
-      window.dispatchEvent(new CustomEvent("vv-circle-nested", { detail: false }));
-    };
-  }, [people]);
 
   async function load() {
     const [nextBank, nextPremium, nextShop, nextVpn, nextMega, nextShelf, nextQuota] = await Promise.all([
@@ -211,18 +201,9 @@ export function Shop() {
     </>
   );
 
-  if (people) {
-    return (
-      <div className="flex h-full min-h-0 flex-col">
-        <div className="mx-auto w-full max-w-[980px] px-4 pt-3">
-          <h2 className="font-serif text-2xl tracking-tight md:text-3xl">{tx({ ru: "Роли и персонажи", en: "Roles and characters", kk: "Рөлдер мен кейіпкерлер" })}</h2>
-          <p className="mt-1 text-xs text-faint md:text-sm">
-            {tx({ ru: "Психолог, маркетолог, повар и программист бесплатны. Остальные покупаются. Premium по-прежнему открывает всех.", en: "The psychologist, marketer, chef and programmer are free. Premium includes every character.", kk: "Психолог, маркетолог, аспаз және бағдарламашы тегін. Premium барлық кейіпкерді ашады." })}
-          </p>
-        </div>
-        <div className="min-h-0 flex-1 overflow-y-auto px-3 py-3">
-          {shop ? (
-            <ul className="mx-auto grid w-full max-w-[980px] grid-cols-2 gap-3 md:grid-cols-3">
+  const askLook = (item: { id: string; name: string; price: number }) => ask({ sku: `persona:${item.id}`, title: item.name, price: item.price, detail: tx({ ru: "Персонаж останется и после подписки.", en: "Keep this character after your subscription ends.", kk: "Жазылым аяқталғанда да кейіпкер сізде қалады." }) });
+  const characters = () => shop ? (
+            <ul className="grid w-full grid-cols-2 gap-3 md:grid-cols-3">
               {shop.items.map((item) => localizePersona(item, lang)).map((item) => (
                 <li key={item.id} className="catalog-card flex min-w-0 flex-col justify-between rounded-3xl border border-line bg-elev p-3">
                   <div>
@@ -269,7 +250,7 @@ export function Shop() {
                       <button
                         type="button"
                         className="press mt-2 min-h-11 w-full rounded-xl border border-line-strong bg-transparent text-sm font-medium hover:bg-subtle"
-                        onClick={() => ask({ sku: `persona:${item.id}`, title: item.name, price: item.price, detail: tx({ ru: "Персонаж останется и после подписки.", en: "Keep this character after your subscription ends.", kk: "Жазылым аяқталғанда да кейіпкер сізде қалады." }) })}
+                        onClick={() => askLook(item)}
                       >
                         {tx({ ru: "Купить", en: "Buy", kk: "Сатып алу" })}
                       </button>
@@ -278,23 +259,9 @@ export function Shop() {
                 </li>
               ))}
             </ul>
-          ) : (
-            <PageLoader compact />
-          )}
-        </div>
-        {sheets}
-      </div>
-    );
-  }
+  ) : <PageLoader compact />;
 
-  const show = (name: Section) => section === "main" || section === name;
-  const owned = [...new Set([
-    premium.active ? tx({ ru: `Premium до ${untilLabel(premium.until)}`, en: `Premium until ${untilLabel(premium.until)}`, kk: `Premium: ${untilLabel(premium.until)} дейін` }) : "",
-    vpn?.active ? tx({ ru: `Connect до ${untilLabel(vpn.until)}`, en: `Connect until ${untilLabel(vpn.until)}`, kk: `Connect: ${untilLabel(vpn.until)} дейін` }) : "",
-    mega?.active ? tx({ ru: `Мегадиск до ${untilLabel(mega.until)}`, en: `Megadisk until ${untilLabel(mega.until)}`, kk: `Мегадиск: ${untilLabel(mega.until)} дейін` }) : "",
-    ...(shop?.items.filter((item) => item.owned && !item.free).map((item) => item.name) ?? []),
-  ].filter(Boolean))];
-
+  const show = (name: Section) => section === name;
   const number = new Intl.NumberFormat(locale);
   const hasRequestCap = quota ? quota.requests.base !== null : false;
   const hasTokenCap = quota ? quota.tokens.base !== null : false;
@@ -310,55 +277,48 @@ export function Shop() {
       kk: `+${number.format(AI_BOOST_TOKENS)} токен`,
     }) : "",
   ].filter(Boolean);
+  const shortUnits = [
+    hasRequestCap ? tx({ ru: `+${number.format(AI_BOOST_REQUESTS)} запросов`, en: `+${number.format(AI_BOOST_REQUESTS)} requests`, kk: `+${number.format(AI_BOOST_REQUESTS)} сұрау` }) : "",
+    hasTokenCap ? tx({ ru: `+${number.format(AI_BOOST_TOKENS / 1_000_000)} млн токенов · 24 ч`, en: `+${number.format(AI_BOOST_TOKENS / 1_000_000)}M tokens · 24 h`, kk: `+${number.format(AI_BOOST_TOKENS / 1_000_000)} млн токен · 24 сағ` }) : "",
+  ].filter(Boolean);
+  const buyDisk = () => ask({ sku: "disk", title: tx({ ru: "Место на диске", en: "Disk space", kk: "Дискідегі орын" }), price: shelf.disk, detail: tx({ ru: "На диске станет на 100 МБ больше, навсегда.", en: "Adds 100 MB of Disk storage for good.", kk: "Дискіге біржола 100 МБ қосылады." }) });
+  // What can still be bought goes first; what is already here waits at the end.
+  const looks: Look[] = (shop?.items ?? []).map((item) => localizePersona(item, lang)).map((item) => ({ id: item.id, name: item.name, role: item.role, face: item.face, price: item.price, on: item.free || item.owned || item.viaPremium }));
+  const toBuy = looks.filter((look) => !look.on);
+  const looksShelf = looks.length ? <>
+    <ShelfHead title={tx({ ru: "Персонажи ИИ", en: "AI characters", kk: "ЖИ кейіпкерлері" })} more={looks.length} onMore={() => pick("look")} />
+    <LooksShelf looks={[...toBuy, ...looks.filter((look) => look.on)].slice(0, 3)} onPick={(look) => look.on ? pick("look") : askLook(look)} />
+  </> : null;
   const boostTitle = tx({ ru: "Пакет лимитов ИИ", en: "AI limit pack", kk: "ЖИ лимит пакеті" });
   const boostTerm = tx({ ru: "на 24 часа с момента покупки", en: "for 24 hours from purchase", kk: "сатып алған сәттен бастап 24 сағатқа" });
 
   return (
-    <div className="h-full overflow-y-auto px-3 pt-3 pb-8 md:px-6">
+    <div className="h-full overflow-y-auto px-4 pt-2 pb-10 md:px-6">
       <div className="mx-auto w-full max-w-[980px]">
-        <div className="sticky top-0 z-10 -mx-3 mb-4 flex items-center justify-between gap-2 border-b border-line bg-bg/95 px-3 py-2 md:mx-0 md:rounded-2xl md:border md:bg-elev md:px-4">
-          <div className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-1">
-            <span className="hidden text-[11px] font-semibold tracking-[0.18em] text-muted uppercase md:inline">
-              {tx({ ru: "Кошелёк", en: "Wallet", kk: "Әмиян" })}
-            </span>
-            <button type="button" className="press flex min-h-11 min-w-0 flex-wrap items-center gap-x-2 rounded-2xl border border-line bg-bg px-3 py-1.5 text-left text-sm font-medium tabular-nums" onClick={() => refill()}>
-              <VublePrice amount={bank.balance} />
-              <span className="text-xs text-muted">{fmtRubApprox(bank.balance)}</span>
-            </button>
-          </div>
-          <button type="button" className="press inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-2xl bg-accent px-3 text-sm font-semibold text-accent-fg sm:px-4" onClick={() => refill()}>
-            <Plus size={16} aria-hidden="true" />
-            {tx({ ru: "Пополнить", en: "Top up", kk: "Толықтыру" })}
-          </button>
-        </div>
+        <WalletCard balance={bank.balance} onTopup={() => refill()} />
+        <div className="mt-4"><ShopChips all={SECTIONS.map(([id, label]) => [id, tx(label)] as const)} now={section} onPick={pick} /></div>
 
-        <nav aria-label={tx({ ru: "Разделы магазина", en: "Shop sections", kk: "Дүкен бөлімдері" })} className="-mx-0.5 flex gap-2 overflow-x-auto px-0.5 pt-0.5 pb-1.5">
-          {SECTIONS.map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              aria-pressed={section === id}
-              className={`press min-h-11 shrink-0 rounded-full border px-3.5 text-sm transition-colors ${section === id ? "border-accent bg-accent/12 font-semibold text-fg" : "border-line bg-transparent text-muted hover:text-fg"}`}
-              onClick={() => pick(id)}
-            >
-              {tx(label)}
-            </button>
-          ))}
-        </nav>
-
-
-        {/* Owned Badges */}
-        {show("main") && owned.length ? (
-          <section className="mt-4 rounded-3xl border border-line bg-elev/60 px-4 py-3.5">
-            <p className="text-[11px] font-medium tracking-[0.2em] text-faint uppercase">{tx({ ru: "Ваши покупки", en: "Your purchases", kk: "Сатып алғандарыңыз" })}</p>
-            <div className="mt-2.5 flex flex-wrap gap-2">
-              {owned.map((line) => (
-                <span key={line} className="inline-flex items-center rounded-full border border-line-strong/60 bg-bg px-3 py-1 text-xs font-medium text-fg">
-                  {line}
-                </span>
-              ))}
-            </div>
-          </section>
+        {section === "main" ? (
+          <>
+            <ShelfHead title={tx({ ru: "Подписки", en: "Subscriptions", kk: "Жазылымдар" })} />
+            <SubsShelf
+              premium={{ price: premium.price, days: premium.days, until: premium.active ? untilLabel(premium.until) : "" }}
+              connect={{ price: vpn?.price ?? 2000, days: vpn?.days ?? 30, until: vpn?.active ? untilLabel(vpn.until) : "" }}
+              onPremium={() => pick("subs")} onConnect={() => pick("subs")}
+            />
+            <ShelfHead title={tx({ ru: "Место для файлов", en: "Space for files", kk: "Файлдарға орын" })} />
+            <SpaceShelf
+              mega={{ price: mega?.price ?? 1500, days: mega?.days ?? 30, until: mega?.active ? untilLabel(mega.until) : "" }} disk={shelf.disk}
+              onMega={() => pick("storage")} onDisk={buyDisk}
+            />
+            {packUnits.length ? <>
+              <ShelfHead title={tx({ ru: "Для ИИ", en: "For the AI", kk: "ЖИ үшін" })} />
+              <BoostCard units={shortUnits} price={shelf.boost} onClick={() => pick("ai")} />
+            </> : null}
+            {toBuy.length ? looksShelf : null}
+            <FoodShelf balance={bank.balance} brief onMore={() => pick("food")} onTopup={(short) => refill(short)} />
+            {toBuy.length ? null : looksShelf}
+          </>
         ) : null}
 
         {show("subs") ? (
@@ -367,7 +327,7 @@ export function Shop() {
               <div className="bg-[radial-gradient(ellipse_at_top_left,color-mix(in_oklab,var(--accent)_26%,transparent),transparent_84%)] px-5 py-6 sm:px-6">
                 <div className="flex flex-wrap items-center gap-2.5">
                   <span className="grid size-8 shrink-0 place-items-center rounded-lg border border-accent/25 bg-accent/12 text-accent"><Crown size={17} aria-hidden="true" /></span>
-                  <p className="text-[11px] font-semibold tracking-[0.2em] text-accent uppercase">VVVion Premium</p>
+                  <p className="text-[15px] font-semibold text-accent">VVVion Premium</p>
                   {premium.active ? <span className="rounded-full bg-accent/14 px-2.5 py-1 text-xs font-semibold text-accent">{tx({ ru: "Активна", en: "Active", kk: "Белсенді" })}</span> : null}
                 </div>
                 <h3 className="mt-3 max-w-md font-serif text-3xl leading-[1.08] tracking-tight text-fg md:text-4xl">
@@ -378,7 +338,7 @@ export function Shop() {
                 </p>
               </div>
               <div className="flex flex-col justify-center border-t border-line bg-bg/40 px-5 py-5 md:border-t-0 md:border-s md:px-6">
-                <p className="text-xs font-semibold tracking-wider text-muted uppercase">
+                <p className="text-sm text-muted">
                   {tx({ ru: `За ${premium.days} дней`, en: `For ${premium.days} days`, kk: `${premium.days} күнге` })}
                 </p>
                 <p className="mt-1 font-serif text-3xl tabular-nums"><VublePrice amount={premium.price} /></p>
@@ -409,7 +369,7 @@ export function Shop() {
         <div className="grid grid-cols-1 gap-3 not-empty:mt-3 md:grid-cols-2">
           {show("subs") ? (
             <Goods
-              kicker="CONNECT"
+              kicker="Connect"
               title={tx({ ru: `Ссылка на ${vpn?.days ?? 30} дней`, en: `Link valid for ${vpn?.days ?? 30} days`, kk: `${vpn?.days ?? 30} күндік сілтеме` })}
               body={vpn?.active ? tx({ ru: `Действует до ${untilLabel(vpn.until)}. Продление не меняет ссылку.`, en: `Active until ${untilLabel(vpn.until)}. Renewal keeps the same link.`, kk: `${untilLabel(vpn.until)} дейін белсенді. Ұзартқанда сілтеме өзгермейді.` }) : tx({ ru: "Сама ссылка и QR остаются в сервисе Connect.", en: "The link and QR code are available in Connect.", kk: "Сілтеме мен QR коды Connect сервисінде болады." })}
               price={vpn?.price ?? 2000}
@@ -427,7 +387,7 @@ export function Shop() {
 
           {show("storage") ? (
             <Goods
-              kicker={tx({ ru: "МЕГАДИСК", en: "MEGADISK", kk: "МЕГАДИСК" })}
+              kicker={tx({ ru: "Мегадиск", en: "Megadisk", kk: "Мегадиск" })}
               title={tx({ ru: `2 ГБ на ${mega?.days ?? 30} дней`, en: `2 GB for ${mega?.days ?? 30} days`, kk: `${mega?.days ?? 30} күнге 2 ГБ` })}
               body={mega?.active ? tx({ ru: `Действует до ${untilLabel(mega.until)}. Продление не стирает файлы.`, en: `Active until ${untilLabel(mega.until)}. Renewing does not delete files.`, kk: `${untilLabel(mega.until)} дейін белсенді. Ұзартқанда файлдар өшірілмейді.` }) : tx({ ru: "Скачивание можно оставить в кэше браузера. Диск живёт отдельно от картинок чата.", en: "Downloads can stay in your browser cache. This storage is separate from chat images.", kk: "Жүктемелерді браузер кэшінде сақтауға болады. Бұл сақтау орны чаттағы суреттерден бөлек." })}
               price={mega?.price ?? 1500}
@@ -445,7 +405,7 @@ export function Shop() {
 
           {show("ai") ? (
             <Goods
-              kicker={tx({ ru: "ИИ · ДОПОЛНИТЕЛЬНЫЙ ПАКЕТ", en: "AI · EXTRA PACK", kk: "ЖИ · ҚОСЫМША ПАКЕТ" })}
+              kicker={tx({ ru: "Дополнительный пакет", en: "Extra pack", kk: "Қосымша пакет" })}
               title={boostTitle}
               body={packUnits.length
                 ? tx({
@@ -473,12 +433,12 @@ export function Shop() {
 
           {show("storage") ? (
             <Goods
-              kicker={tx({ ru: "ДИСК", en: "DISK", kk: "ДИСК" })}
+              kicker={tx({ ru: "Диск", en: "Disk", kk: "Диск" })}
               title={tx({ ru: "Место на диске", en: "Disk space", kk: "Дискідегі орын" })}
               body={tx({ ru: "Плюс 100 МБ навсегда. Подписка отдельно даёт 500 МБ, пока действует.", en: "Get 100 MB permanently. An active subscription gives a separate 500 MB.", kk: "100 МБ тұрақты қосылады. Белсенді жазылым бөлек 500 МБ береді." })}
               price={shelf.disk}
               action={
-                <button type="button" className="press min-h-11 rounded-xl border border-line-strong bg-transparent px-4 text-sm font-medium hover:bg-subtle" onClick={() => ask({ sku: "disk", title: tx({ ru: "Место на диске", en: "Disk space", kk: "Дискідегі орын" }), price: shelf.disk, detail: tx({ ru: "На диске станет на 100 МБ больше.", en: "Adds 100 MB of Disk storage.", kk: "Дискіге 100 МБ қосылады." }) })}>
+                <button type="button" className="press min-h-11 rounded-xl border border-line-strong bg-transparent px-4 text-sm font-medium hover:bg-subtle" onClick={buyDisk}>
                   {tx({ ru: "Купить", en: "Buy", kk: "Сатып алу" })}
                 </button>
               }
@@ -486,23 +446,9 @@ export function Shop() {
           ) : null}
         </div>
 
-        {/* Roles & Characters Banner */}
-        {show("look") ? (
-          <button type="button" className="press mt-3 flex w-full items-center gap-3.5 rounded-3xl border border-line bg-elev/70 px-4 py-3.5 text-left transition-colors hover:border-line-strong hover:bg-elev" onClick={() => setPeople(true)}>
-            <span className="flex shrink-0 -space-x-2" aria-hidden="true">
-              {(shop?.items ?? []).slice(0, 4).map((item) => (
-                <img key={item.id} src={item.face} srcSet={artSrcSet(item.face)} sizes="(min-width: 640px) 40px, 28px" width={40} height={40} loading="lazy" decoding="async" alt="" className="size-7 rounded-full border-2 border-bg bg-subtle max-[359px]:nth-[n+3]:hidden sm:size-10" />
-              ))}
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block text-sm font-semibold">{tx({ ru: "Роли и персонажи", en: "Roles and characters", kk: "Рөлдер мен кейіпкерлер" })}</span>
-              <span className="mt-0.5 block text-xs text-faint">{shop ? tx({ ru: `${shop.items.length} ролей и собеседников`, en: `${shop.items.length} roles and companions`, kk: `${shop.items.length} рөл мен кейіпкер` }) : tx({ ru: "Загрузка", en: "Loading", kk: "Жүктелуде" })}</span>
-            </span>
-            <ChevronRight size={18} className="shrink-0 text-muted" aria-hidden="true" />
-          </button>
-        ) : null}
+        {show("look") ? <div className="mt-4">{characters()}</div> : null}
 
-        {show("food") ? <FoodShelf balance={bank.balance} brief={section === "main"} onMore={() => pick("food")} onTopup={(short) => refill(short)} /> : null}
+        {show("food") ? <FoodShelf balance={bank.balance} brief={false} onMore={() => pick("food")} onTopup={(short) => refill(short)} /> : null}
         {section === "gifts" && bank ? (
           <GiftDesk
             balance={bank.balance}
@@ -533,8 +479,8 @@ function Goods({ kicker, title, body, price, usage, action }: {
   return (
     <section className="catalog-card flex flex-col justify-between rounded-3xl border border-line bg-elev/60 px-5 py-4">
       <div>
-        <p className="text-[11px] font-medium tracking-[0.2em] text-faint uppercase">{kicker}</p>
-        <h3 className="mt-1 font-serif text-2xl tracking-tight">{title}</h3>
+        <p className="text-sm text-muted">{kicker}</p>
+        <h3 className="mt-0.5 text-xl font-semibold">{title}</h3>
         <p className="mt-2 text-sm leading-relaxed text-muted">{body}</p>
         {usage?.length ? (
           <dl className="mt-4 grid gap-2 rounded-2xl border border-line bg-bg/50 p-3">

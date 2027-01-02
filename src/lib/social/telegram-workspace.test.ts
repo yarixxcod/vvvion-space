@@ -55,7 +55,7 @@ registerHooks({
       "@/lib/social/mega": 'export const storeMegaBytes=async()=>({name:"test"});',
       "@/lib/social/mega-plan": "export const entryName=v=>v;",
       "@/lib/social/access":
-        'export const loadAccess=async id=>{const [r]=await globalThis.__tgSql.query("select role,banned_at from members where user_id=$1",[id]);return {role:r?.role||"member",banned:!!r?.banned_at};};export const assertModelEntitlement=async()=>({});',
+        'export const loadAccess=async id=>{const [r]=await globalThis.__tgSql.query("select role,banned_at from members where user_id=$1",[id]);return {role:r?.role||"member",banned:!!r?.banned_at};};export const assertModelEntitlement=async()=>({});export const assertActive=async id=>{const a=await loadAccess(id);if(a.banned)throw new Error("Аккаунт заблокирован");if(globalThis.__tgPaused)throw new Error("Аккаунт временно ограничен");return a;};',
       "@/lib/ai/telegram-chat.server":
         'export const completeTelegramChat=async(id,model,history,options)=>{globalThis.__tgCalls++;globalThis.__tgAsked={text:history.at(-1).content,image:options?.image};if(globalThis.__tgFail)throw new Error("Провайдер недоступен");options?.onStep?.({tool:"web_search",detail:"тест"});return "Ответ **"+history.at(-1).content+"**";};',
       "@/lib/ai/transcribe.server": 'export const transcribeVoice=async()=>({text:"Сказано голосом"});',
@@ -299,11 +299,23 @@ test("voice and photos go to the model, a photo for the disk does not", async ()
   await handleTelegram(request(message(71, "", { caption: "Что это?", photo: [{ file_id: "photo-file-1", file_size: 3 }] })));
   assert.equal(state.__tgAsked.text, "Что это?");
   assert.match(state.__tgAsked.image, /^data:image\/jpeg;base64,/);
-  await pg.exec("create table if not exists mega_entries(user_id text,parent_id text,name text,kind text,status text,created_at timestamptz default now())");
+  await pg.exec("create table if not exists mega_entries(user_id text,parent_id text,name text,kind text,status text,created_at timestamptz default now(),bytes bigint default 0,expect bigint default 0)");
   const calls = state.__tgCalls;
   await handleTelegram(request(message(72, "", { caption: "на диск", photo: [{ file_id: "photo-file-1", file_size: 3 }] })));
   assert.equal(state.__tgCalls, calls);
   assert.match(sent.at(-1).body.text, /На мегадиске/);
+});
+test("another photo is kept though Telegram calls them all alike; the same one is not stored twice; a paused account does nothing", async () => {
+  const photo = (id: number, size: number) => handleTelegram(request(message(id, "", { caption: "на диск", photo: [{ file_id: "photo-file-1", file_size: size }] })));
+  await pg.exec("insert into mega_entries(user_id,name,kind,status,bytes,expect) values('alice','Фото.jpg','file','ok',500,500)");
+  await photo(73, 700);
+  assert.match(sent.at(-1).body.text, /^На мегадиске/);
+  await photo(74, 500);
+  assert.match(sent.at(-1).body.text, /^Уже на мегадиске/);
+  state.__tgPaused = true;
+  await handleTelegram(request(message(75, "/say Bob привет")));
+  state.__tgPaused = false;
+  assert.match(sent.at(-1).body.text, /временно ограничен/);
 });
 test("a menu page replaces the previous one, an answer of the model does not disappear", async () => {
   await handleTelegram(press(80, "go:circle"));
@@ -314,9 +326,9 @@ test("a menu page replaces the previous one, an answer of the model does not dis
 });
 test("bank and file reads stay scoped and never mint or spend money", async () => {
   await pg.exec(`create table disk_files(user_id text,name text,bytes int,created_at timestamptz default now());
- create table if not exists mega_entries(user_id text,parent_id text,name text,kind text,status text,created_at timestamptz default now());
+ create table if not exists mega_entries(user_id text,parent_id text,name text,kind text,status text,created_at timestamptz default now(),bytes bigint default 0,expect bigint default 0);
  insert into disk_files values('alice','mine.txt',1024,now()),('bob','private-bob.txt',10,now());
- insert into mega_entries values('alice',null,'My folder','folder','ok',now()),('bob',null,'Bob secret','folder','ok',now());`);
+ insert into mega_entries (user_id,parent_id,name,kind,status,created_at) values('alice',null,'My folder','folder','ok',now()),('bob',null,'Bob secret','folder','ok',now());`);
   await workspaceAction(token, "123", "alice", "files");
   assert.match(sent.at(-1).body.text, /mine.txt/);
   assert.ok(!sent.at(-1).body.text.includes("Bob"));

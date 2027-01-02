@@ -325,22 +325,23 @@ export class StickerTextGate {
 }
 
 function guide(labels: Record<string, string>): string {
-  return `Можно иногда добавить ОДИН стикер в конце полезного ответа отдельной строкой. Не добавляй стикеры в серьёзные, медицинские, кризисные и деловые ответы. Копируй готовую команду целиком из списка; не переводи и не придумывай имя. Например, «круто» = [[sticker:cosmo-yes]], НЕ cosmo-cool. Список: ${Object.entries(
+  return `Тебе доступны все стикеры чата. Когда разговор живой и стикер действительно подходит по смыслу (приветствие, шутка, радость, поддержка, сон, кофе, игра, работа с кодом), можно закончить ответ ОДНИМ стикером: отдельной последней строкой, в виде [[sticker:код]]. Выбирай по значению из всего списка и не повторяй один и тот же. Не добавляй стикеры в серьёзные, медицинские, кризисные и деловые ответы. Код копируй из списка буква в букву, не переводи и не придумывай. Коды и значения: ${Object.entries(
     labels,
   )
-    .map(([id, label]) => `${stickerBody(id)} — ${label}`)
+    .map(([id, label]) => `${id} — ${label}`)
     .join(
       "; ",
-    )}. Если подходящего кода нет, ответь без стикера. Не показывай коды как текст и не оборачивай их в блок кода.`;
+    )}. Если ничего не подходит, ответь без стикера. Человек видит картинку, поэтому не упоминай код в тексте и не оборачивай его в блок кода. Если стикер прислал человек, отвечай на его чувство.`;
 }
-export const STICKER_REPLY_GUIDE = guide(CAT_LABELS);
+const ALL_YEAR = { ...CAT_LABELS, ...PACK_LABELS };
+export const STICKER_REPLY_GUIDE = guide(ALL_YEAR);
 export function stickerReplyGuide(
   history: StickerHistory,
   now = new Date(),
   timeZone = "UTC",
 ): string {
   const policy = stickerReplyPolicy(history, now, timeZone);
-  return `Текущая дата: ${policy.date}, часовой пояс ${policy.timeZone}. ${guide(policy.allowWinter ? { ...CAT_LABELS, ...WINTER_LABELS } : CAT_LABELS)} ${policy.allowWinter ? "Новогодний набор разрешён по сезону (15 декабря — 10 января) или по прямой просьбе пользователя; выбирай его только по смыслу." : "Сейчас не новогодний сезон. Не используй зимние/новогодние стикеры по своей инициативе. Они разрешены только по прямой просьбе о новогоднем стикере."}`;
+  return `Текущая дата: ${policy.date}, часовой пояс ${policy.timeZone}. ${guide(policy.allowWinter ? { ...ALL_YEAR, ...WINTER_LABELS } : ALL_YEAR)} ${policy.allowWinter ? "Новогодний набор разрешён по сезону (15 декабря — 10 января) или по прямой просьбе пользователя; выбирай его только по смыслу." : "Сейчас не новогодний сезон. Не используй зимние/новогодние стикеры по своей инициативе. Они разрешены только по прямой просьбе о новогоднем стикере."}`;
 }
 export function stickersAllowed(history: StickerHistory): boolean {
   if (/стикер|sticker|наклейк/i.test(userText(history))) return true;

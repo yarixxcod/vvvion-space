@@ -5,7 +5,7 @@ import { getSql } from "@/lib/db";
 import type { Chat, ChatFile, ChatMessage, ChatPart } from "@/lib/ai/types";
 import { availableReasoning } from "@/lib/ai/reasoning";
 import { TASK_ID } from "@/lib/ai/tasks/types";
-import { chatReactions, isChatReaction } from "@/lib/ai/question-like";
+import { chatReactions, isChatReaction, peelModelReaction } from "@/lib/ai/question-like";
 import { showChatTitle } from "@/lib/ai/defaults";
 import { MAIN_ORIGIN } from "@/lib/site-hosts";
 import { mobileError } from "./http.server";
@@ -58,11 +58,17 @@ export async function aiChat(userId: string, query: URLSearchParams) {
   await sql`update saved_chats set unread = false where id = ${chat.id} and user_id = ${userId} and unread`;
   const last = chat.messages.at(-1)?.id;
   chat.messages = closeLive(chat.messages, (item) => item.id !== last || Date.now() - chat.updatedAt > QUIET);
-  const modelReactions = new Map(chat.messages.flatMap((item) => item.role === "assistant" && item.replyToUserId && item.modelReaction ? [[item.replyToUserId, item.modelReaction] as const] : []));
+  // Answers saved before may hold the mark of a reaction among their words.
+  const peeled = new Map(chat.messages.flatMap((item) => item.role === "assistant" && item.content.includes("[[") ? [[item.id, peelModelReaction(item.content, true)] as const] : []));
+  const modelReactions = new Map(chat.messages.flatMap((item, at) => {
+    const reaction = item.role === "assistant" ? item.modelReaction ?? peeled.get(item.id)?.reaction : undefined, before = chat.messages[at - 1];
+    const question = item.replyToUserId ?? (before?.role === "user" ? before.id : undefined);
+    return reaction && question ? [[question, reaction] as const] : [];
+  }));
   return {
     id: chat.id, title: chat.title, at: chat.updatedAt,
     messages: chat.messages.slice(-200).map((item) => ({
-      id: item.id, role: item.role, text: item.content, at: item.createdAt,
+      id: item.id, role: item.role, text: peeled.get(item.id)?.text ?? item.content, at: item.createdAt,
       ...(item.model ? { model: item.model, modelLabel: item.modelLabel ?? item.model } : {}),
       ...(item.error ? { error: item.error } : {}), ...(item.live ? { live: true } : {}), ...(item.stopped ? { stopped: true } : {}),
       ...(item.imageUrl && !item.imageUrl.startsWith("data:") ? { imageUrl: item.imageUrl } : {}),

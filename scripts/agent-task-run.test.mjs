@@ -12,6 +12,7 @@ import * as usage from "../src/lib/ai/provider-usage.ts";
 import * as reasoning from "../src/lib/ai/reasoning.ts";
 import * as replyLimit from "../src/lib/ai/reply-limit.ts";
 import * as engines from "../src/lib/ai/search-engine.ts";
+import * as reactions from "../src/lib/ai/question-like.ts";
 import * as intent from "../src/lib/ai/chat-intent.ts";
 import * as plan from "../src/lib/ai/semantic-plan.ts";
 import * as calendar from "../src/lib/calendar/tools.ts";
@@ -46,7 +47,7 @@ async function setup() {
     "@/lib/ai/agent-web": { createWebTools: () => ({ invoke: async () => JSON.stringify({ sources: [{ title: "Источник", url: "https://a.kz/x", excerpt: "цена" }] }) }) },
     "@/lib/ai/agent-context": agentContext, "@/lib/ai/chat-context": chatContext, "@/lib/ai/calc": calc, "@/lib/ai/provider-router": router, "@/lib/ai/provider-health": health, "./own-key.server.ts": ownKey,
     "@/lib/ai/provider-usage": usage, "@/lib/ai/reasoning": reasoning, "@/lib/ai/reply-limit": replyLimit, "@/lib/ai/search-engine": engines,
-    "@/lib/ai/chat-intent": intent, "@/lib/ai/semantic-plan": plan, "@/lib/calendar/tools": calendar, "@/lib/calendar/time": calendarTime, "@/lib/calendar/rrule": calendarRule, "@/lib/social/later-core": laterCore, "@/lib/alarm/alarm": alarm, "@/lib/alarm/tools": alarmTools,
+    "@/lib/ai/chat-intent": intent, "@/lib/ai/question-like": reactions, "@/lib/ai/semantic-plan": plan, "@/lib/calendar/tools": calendar, "@/lib/calendar/time": calendarTime, "@/lib/calendar/rrule": calendarRule, "@/lib/social/later-core": laterCore, "@/lib/alarm/alarm": alarm, "@/lib/alarm/tools": alarmTools,
     "@/lib/alarm/alarm.server": { AlarmError: class extends Error {}, alarmsOf: async () => ({ alarms: log.alarms, phone: true }), tellPhones: async () => { log.told.push("phones"); }, dropAlarm: async (_user, id) => { log.alarms = log.alarms.filter((row) => row.id !== id); },
       saveAlarm: async (_user, body) => { const row = { ...alarm.cleanAlarm(body, new Date(), body.tz), id: body.id ?? "11111111-1111-4111-8111-111111111111" }; log.alarms = [...log.alarms.filter((old) => old.id !== row.id), row]; return row; } },
     "@/lib/ai/cloud": { finishCloudReply: async (...args) => { log.delivered.push(args); } },
@@ -86,7 +87,7 @@ async function setup() {
       deliverRoomMessage: async (...args) => { log.sent.push(args); return { id: "m" }; },
     },
     "@/lib/social/later.server": { laterPut: async (...args) => { log.later.push(args); return { id: "l" }; } },
-    "@/lib/social/access": { loadAccess: async () => ({ banned: false, role: "member" }), assertModelEntitlement: async () => {} },
+    "@/lib/social/access": { assertActive: async () => ({ banned: false, role: "member" }), assertModelEntitlement: async () => {} },
     "@/lib/social/limits": { enforceDailyLimit: async () => ({ blocked: false }), readEffectiveChatQuota: async () => ({ premium: true, requests: { limit: null, used: 0 }, tokens: { limit: null, used: 0 } }) },
     "@/lib/social/push.server": { pushAgentTask: async (...args) => { log.pushed.push(args[4]); }, seenRecently: async () => log.seen },
     "@/lib/social/telegram-agent.server": { showTaskProgress: async () => { log.told.push("progress"); }, showTaskStopped: async () => { log.told.push("stopped"); }, tellTask: async (user, task, origin) => { log.told.push([user, task.status, origin?.message ?? 0]); } },

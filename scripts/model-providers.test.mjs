@@ -306,7 +306,9 @@ test("server entitlement rejects direct calls without an active subscription", a
   const wrapped = async (strings, ...values) =>
     strings.join("").includes("ensure_member")
       ? [{ out_role: "member", is_banned: values[0] === "banned" }]
-      : sql(strings, ...values);
+      : strings.join("").includes("account_limits")
+        ? values[0] === "paused" ? [{ until: "2099-01-01" }] : []
+        : sql(strings, ...values);
   const access = load("src/lib/social/access.ts", (id) =>
     id === "@tanstack/react-start"
       ? { createServerOnlyFn: (fn) => fn }
@@ -323,6 +325,8 @@ test("server entitlement rejects direct calls without an active subscription", a
   await assert.rejects(access.assertBuiltinChat("Existing"), /Premium/);
   actor = { id: "member" };
   await assert.rejects(access.assertBuiltinChat("Existing"), /Premium/);
+  actor = { id: "paused" };
+  await assert.rejects(access.assertBuiltinChat("Existing"), /временно ограничен/);
   actor = { id: "subscriber" };
   await access.assertBuiltinChat("Existing");
   paid.clear();

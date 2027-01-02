@@ -56,7 +56,7 @@ import { getSql } from "@/lib/db";
 import { listImageModels } from "@/lib/social/admin";
 import { getSessionUser } from "@/lib/auth/verify.server";
 import { rateFailure, trustedRateIp } from "@/lib/security/request-rate.server";
-import { assertBuiltinChat, assertModelEntitlement, loadAccess } from "@/lib/social/access";
+import { assertActive, assertBuiltinChat, assertModelEntitlement } from "@/lib/social/access";
 import { explainApiError, readApiFailure } from "@/lib/ai/api-error";
 import { ACCOUNT_REQUIRED_MESSAGE, PICTURE_ACCOUNT_MESSAGE } from "@/lib/ai/guest-limit";
 import { peekGuest, takeGuest, withGuestCookie, type GuestKind } from "@/lib/ai/guest.server";
@@ -2468,7 +2468,8 @@ async function handleImage(request: Request, body: ChatBody, kind: "builtin" | "
 			if (!secret) return json(503, { message: "Встроенная модель сейчас недоступна" });
 			userId = verified ? verified.mobileActorId : (await getSessionUser())?.id ?? null;
 			if (userId) {
-				if ((await loadAccess(userId)).banned) return json(403, { message: "Аккаунт заблокирован" });
+				const closed = await assertActive(userId).then(() => "", (error: unknown) => error instanceof Error && error.message.startsWith("Аккаунт ") ? error.message : Promise.reject(error));
+				if (closed) return json(403, { message: closed });
 			} else {
 				const gate = await chargeBuiltinGuest(request, verified, "picture");
 				guestSeal = gate.seal;

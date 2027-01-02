@@ -313,6 +313,8 @@ async function produce(run: Run, input: ChatInput, request: Request, scope: Scop
     ...(own?.prompt ? { systemPrompt: own.prompt } : {}),
     ...(memory.on && input.format !== "image" ? { memory: memory.texts, memoryOn: true } : {}),
     ...(wantVoice ? { voiceReplies: "auto" } : {}),
+    // The app draws stickers itself; a spoken answer, a picture and a document have no place for them.
+    ...(!input.voice && !input.format ? { stickerReplies: true } : {}),
     agent: {
       autonomy: input.agent?.autonomy ?? "auto",
       web: input.agent?.web ?? true,

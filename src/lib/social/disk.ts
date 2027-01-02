@@ -1,6 +1,6 @@
 import { createServerOnlyFn } from "@tanstack/react-start";
-import { zipSync } from "fflate";
-import { getSql } from "@/lib/db";
+import { Zip, ZipPassThrough } from "fflate";
+import { getSql, withTransaction } from "@/lib/db";
 import { playbackType } from "@/lib/music/tags";
 import { storedBytesResponse } from "@/lib/http/db-blob";
 import { assertActive } from "@/lib/social/access";
@@ -117,7 +117,8 @@ async function putFile(
   `;
   const data = Buffer.from(bytes).toString("base64");
   const extra = (await isPremium(userId)) ? PREMIUM_DISK : 0;
-  const rows = await sql<{ id: string }>`
+  // The account is held: files that come at the same moment are counted one after another.
+  const rows = await withTransaction(async (sql) => { await sql`select 1 from disk_accounts where user_id = ${userId} for update`; return sql<{ id: string }>`
     with room as (
       select ${DISK_BASE}::bigint + ${extra}::bigint + bonus_bytes - disk_used(${userId}) as free
       from disk_accounts
@@ -128,7 +129,7 @@ async function putFile(
     where exists (select 1 from room where free >= ${bytes.length})
     on conflict (id) do nothing
     returning id
-  `;
+  `; });
   if (!rows[0]?.id) return "full";
   void import("@/lib/social/push.server")
     .then((mod) => mod.pushDiskLevel(userId))
@@ -338,15 +339,15 @@ export async function zipDisk(request: Request): Promise<Response> {
   const userId = await requireUser(request);
   if (userId instanceof Response) return userId;
   const sql = await getSql();
-  const rows = await sql<{ name: string; mime: string; data: string; folder: string | null }>`
-    select f.name, f.mime, f.data, d.name as folder from disk_files f
+  const rows = await sql<{ id: string; name: string; mime: string; folder: string | null }>`
+    select f.id, f.name, f.mime, d.name as folder from disk_files f
     left join disk_folders d on d.id = f.folder_id and d.user_id = f.user_id
     where f.user_id = ${userId}
     order by f.created_at asc
     limit 2000
   `;
   if (!rows.length) return json(404, { message: "Диск пуст" });
-  const files: Record<string, Uint8Array> = {};
+  const names: string[] = [];
   const used = new Set<string>();
   rows.forEach((row, index) => {
     let name = cleanName(row.name, `file-${index + 1}`);
@@ -363,15 +364,31 @@ export async function zipDisk(request: Request): Promise<Response> {
       n += 1;
     }
     used.add(name);
-    files[name] = new Uint8Array(Buffer.from(row.data, "base64"));
+    names.push(name);
   });
-  const zipped = zipSync(files, { level: 0 });
-  const body = Buffer.from(zipped);
+  // One file at a time, and the next one only when the last has gone: a big disk does not stand in the memory whole and does not stop the site.
+  let at = 0, out: ReadableStreamDefaultController<Uint8Array>;
+  const zip = new Zip((error, chunk, last) => { if (error) out.error(error); else { if (chunk.length) out.enqueue(chunk); if (last) out.close(); } });
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) { out = controller; },
+    async pull() {
+      for (;;) {
+        const row = rows[at], name = names[at];
+        if (!row || !name) { zip.end(); return; }
+        at += 1;
+        const [file] = await sql<{ data: string }>`select data from disk_files where id = ${row.id} and user_id = ${userId}`;
+        if (!file) continue; // removed meanwhile
+        const entry = new ZipPassThrough(name);
+        zip.add(entry);
+        entry.push(new Uint8Array(Buffer.from(file.data, "base64")), true);
+        return;
+      }
+    },
+  }, { highWaterMark: 0 });
   return new Response(body, {
     status: 200,
     headers: {
       "content-type": "application/zip",
-      "content-length": String(body.byteLength),
       "content-disposition": "attachment; filename=\"vvvion-disk.zip\"",
       "cache-control": "no-store",
     },

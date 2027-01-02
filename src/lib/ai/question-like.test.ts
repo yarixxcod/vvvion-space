@@ -30,7 +30,7 @@ test("partial, unknown and duplicate reactions never become metadata", () => {
   assert.deepEqual(peelModelReaction("Answer.\n[[reaction:spa", true), { text: "Answer." });
   assert.deepEqual(peelModelReaction("Answer.\n[[reaction:other]]"), { text: "Answer." });
   assert.deepEqual(peelModelReaction("Answer.\n[[reaction:wow]]\n[[like]]\n[[reaction:heart]]"), { text: "Answer." });
-  for (const text of ["Inline [[reaction:heart]]", "~~~text\n[[reaction:heart]]", "Answer.\n    [[reaction:heart]]", "[[reaction:heart]]\nStill prose"]) {
+  for (const text of ["Inline \x60[[reaction:heart]]\x60", "~~~text\n[[reaction:heart]]", "Answer.\n    [[reaction:heart]]", "See [[reference]] here"]) {
     assert.deepEqual(peelModelReaction(text), { text });
   }
   assert.deepEqual(chatReactions(["wow", "wow", "thumbs", "unknown"]), ["thumbs", "wow"]);
@@ -56,7 +56,9 @@ test("keeps literal fenced examples; hides premature, incomplete, unknown and du
   const { ModelReactionGate } = await import("./question-like.ts");
   const cases = [
     ["~~~md\n[[reaction:heart]]\n~~~\n", "~~~md\n[[reaction:heart]]\n~~~\n"],
-    ["Content\n[[reaction:wow]]\nMore.", "Content\nMore."],
+    ["Content [[reaction:spa", "Content "],
+    ["Code \x60[[reaction:heart]]\x60 stays", "Code \x60[[reaction:heart]]\x60 stays"],
+    ["A [list[0]] and [[1, 2], [3]]", "A [list[0]] and [[1, 2], [3]]"],
     ["Content\n[[reaction:spa", "Content\n"],
     ["Content\n[[reaction:heart]]\n[[reaction:wow]]", "Content\n"],
     ["Content\n[[reaction:invalid]]", "Content\n"],
@@ -69,4 +71,26 @@ test("keeps literal fenced examples; hides premature, incomplete, unknown and du
     assert.equal(text + end.text, expected);
     assert.equal(end.reaction, undefined);
   }
+});
+
+test("a marker put into a sentence, before the text or under another name is a reaction, not words", async () => {
+  const { ModelReactionGate } = await import("./question-like.ts");
+  const cases: [string, string, string | undefined][] = [
+    ["Но ты же не за этим пришёл, да? [[reaction:heart]]", "Но ты же не за этим пришёл, да?", "heart"],
+    ["Отчёт писать не собираюсь.[[reaction:thumbs]]", "Отчёт писать не собираюсь.", "thumbs"],
+    ["[[reaction:wow]] Ничего себе!", "Ничего себе!", "wow"],
+    ["[[reaction:laugh]]\nСмешно.", "Смешно.", "laugh"],
+    ["Ого.\n[[reaction: thumbs_up ]]", "Ого.", "thumbs"],
+    ["Спасибо!\n\n[[reaction:❤️]]", "Спасибо!", "heart"],
+    ["Так [[reaction:sparkles]] и сделаем.", "Так  и сделаем.", undefined],
+  ];
+  for (const [input, text, reaction] of cases) {
+    const peeled = peelModelReaction(input);
+    assert.deepEqual([peeled.text.trim(), peeled.reaction], [text, reaction], input);
+    const gate = new ModelReactionGate();
+    const shown = [...input].map((char) => gate.push(char)).join("");
+    const end = gate.finish();
+    assert.deepEqual([(shown + end.text).trim(), end.reaction], [text, reaction], input);
+  }
+  assert.equal(peelModelReaction("Да? [[reaction:he", true).text, "Да?");
 });

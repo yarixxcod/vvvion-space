@@ -40,6 +40,7 @@ export function allowPush(key: string, limit = 30, windowMs = 10 * 60_000) {
   const now = Date.now();
   const row = hits.get(key);
   if (!row || now > row.reset) {
+    if (hits.size > 5_000) for (const [old, one] of hits) if (now > one.reset) hits.delete(old);
     hits.set(key, { n: 1, reset: now + windowMs });
     return true;
   }
@@ -292,7 +293,7 @@ export async function sendPush(
   if (kind !== "security" && !settings[kind]) return;
   // At night nothing rings, but nothing is lost either: the app puts it into the shade without a sound.
   if (kind !== "security" && !options?.ignoreQuiet && inQuietHours(settings)) {
-    await Promise.all([sendApp(userId, kind, payload, { data: { quiet: "1" } }), sendAndroidPush(userId, kind, payload, { data: { quiet: "1" }, since: NATIVE_PUSH })]);
+    await Promise.all([sendBrowserPush(userId, kind, payload, true).catch(() => console.warn("browser push unavailable")), sendApp(userId, kind, payload, { data: { quiet: "1" } }), sendAndroidPush(userId, kind, payload, { data: { quiet: "1" }, since: NATIVE_PUSH })]);
     return;
   }
   await Promise.all([

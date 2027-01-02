@@ -110,7 +110,7 @@ export async function testBrowserPush(endpoint: string, userId: string, sessionI
   return row ? deliver(row, userId, JSON.stringify({ title: "VVVion", body: "Уведомления работают", id: "test", url: "/" }), 60, vapidDetails) : false;
 }
 
-export async function sendBrowserPush(userId: string, kind: PushKind, notice: { id: string; url: string }) {
+export async function sendBrowserPush(userId: string, kind: PushKind, notice: { id: string; url: string }, quiet = false) {
   const vapidDetails = browserVapid();
   if (!vapidDetails) return;
   const sql = await getSql();
@@ -121,6 +121,6 @@ export async function sendBrowserPush(userId: string, kind: PushKind, notice: { 
       where b.user_id = ${userId} and s."expiresAt" > now()
       order by b.last_seen_at desc limit 10
   `;
-  const payload = JSON.stringify({ title: "VVVion", body: bodyByKind[kind], id: clipText(notice.id, 120), url: notice.url });
+  const payload = JSON.stringify({ title: "VVVion", body: bodyByKind[kind], id: clipText(notice.id, 120), url: notice.url, ...(quiet ? { quiet: true } : {}) });
   await Promise.all(rows.map((row) => deliver(row, userId, payload, Number.parseInt(pushTtl(kind), 10), vapidDetails)));
 }

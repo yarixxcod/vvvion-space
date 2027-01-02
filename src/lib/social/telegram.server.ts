@@ -3,7 +3,8 @@ import { commandOf, privateActor, safeBotError } from "@/lib/social/telegram-cor
 import { ensureTelegramWorkspace } from "@/lib/social/telegram-schema.server";
 import { withTransaction } from "@/lib/db";
 import { getSql } from "@/lib/db";
-import { openRows, roomScope, sealerFor } from "@/lib/seal/seal.server";
+import { openRows } from "@/lib/seal/seal.server";
+import { assertActive } from "@/lib/social/access";
 import { entryName } from "@/lib/social/mega-plan";
 import { storeMegaBytes } from "@/lib/social/mega";
 
@@ -406,12 +407,10 @@ async function linkedUser(chatId: string): Promise<string | null> {
   return rows[0]?.user_id ?? null;
 }
 
-async function banned(userId: string): Promise<boolean> {
-  const sql = await getSql();
-  const rows = await sql<{
-    banned_at: string | null;
-  }>`select banned_at from members where user_id = ${userId}`;
-  return Boolean(rows[0]?.banned_at);
+/** Why the account may not act now, a block or a pause, in the words of the site; null: it may. */
+async function closed(userId: string): Promise<string | null> {
+  try { await assertActive(userId); return null; }
+  catch (error) { if (error instanceof Error && error.message.startsWith("Аккаунт ")) return `${error.message}. Бот для этого входа молчит.`; throw error; }
 }
 
 function dayLine(userId: string): string {
@@ -501,6 +500,7 @@ async function textUnread(userId: string): Promise<string> {
     join room_members me on me.room_id = msg.room_id and me.user_id = ${userId}
     where msg.user_id <> ${userId}
       and msg.created_at > me.last_read_at
+      and not exists (select 1 from circle_hidden_messages h where h.user_id = ${userId} and h.message_id = msg.id)
   `;
   const n = Number(count[0]?.n ?? 0);
   if (!n) return "Непрочитанных сообщений нет.";
@@ -518,6 +518,7 @@ async function textUnread(userId: string): Promise<string> {
     left join "user" u on u.id = msg.user_id
     where msg.user_id <> ${userId}
       and msg.created_at > me.last_read_at
+      and not exists (select 1 from circle_hidden_messages h where h.user_id = ${userId} and h.message_id = msg.id)
     order by msg.created_at desc
     limit 3
   `;
@@ -593,30 +594,6 @@ async function textSayHint(userId: string): Promise<string> {
   return `Одной строкой:\n/say Имя текст сообщения${list}`;
 }
 
-async function roomWith(userId: string, peerId: string): Promise<string> {
-  const sql = await getSql();
-  const key = [userId, peerId].sort().join("|");
-  const existing = await sql<{ id: string }>`select id from rooms where dm_key = ${key}`;
-  let roomId = existing[0]?.id ?? "";
-  if (!roomId) {
-    const fresh = crypto.randomUUID();
-    const inserted = await sql<{ id: string }>`
-      insert into rooms (id, kind, dm_key, created_by)
-      values (${fresh}, 'dm', ${key}, ${userId})
-      on conflict (dm_key) do nothing
-      returning id
-    `;
-    roomId =
-      inserted[0]?.id ||
-      (await sql<{ id: string }>`select id from rooms where dm_key = ${key}`)[0]?.id ||
-      "";
-  }
-  if (!roomId) throw new Error("Диалог не открылся");
-  await sql`insert into room_members (room_id, user_id) values (${roomId}, ${userId}) on conflict do nothing`;
-  await sql`insert into room_members (room_id, user_id) values (${roomId}, ${peerId}) on conflict do nothing`;
-  return roomId;
-}
-
 async function sendToFriend(userId: string, arg: string): Promise<string> {
   const text = arg.trim();
   if (!text) return textSayHint(userId);
@@ -640,20 +617,12 @@ async function sendToFriend(userId: string, arg: string): Promise<string> {
     where user_id = ${userId} and created_at > now() - interval '10 minutes'
   `;
   if (Number(recent[0]?.n ?? 0) >= 20) return "Слишком много сообщений. Подождите немного.";
-  const roomId = await roomWith(userId, hit.id);
-  const id = crypto.randomUUID();
-  const kept = (await sealerFor(roomScope(roomId))).text(id, body);
-  await sql`
-    insert into room_messages (id, room_id, user_id, body, refs)
-    values (${id}, ${roomId}, ${userId}, ${kept.body}, ${kept.refs}::text[])
-  `;
-  await sql`update rooms set updated_at = now() where id = ${roomId}`;
-  await sql`
-    update room_members set last_read_at = now()
-    where room_id = ${roomId} and user_id = ${userId}
-  `;
-  const name = await displayName(userId);
-  void notifyUser(hit.id, `Сообщение от ${name}:\n${body}`);
+  // The same way as on the site: the friendship, blocks and limits are checked under its locks.
+  const { deliverRoomMessage, dmWith } = await import("@/lib/social/messenger");
+  try {
+    const room = await dmWith(userId, hit.id);
+    await deliverRoomMessage(userId, { roomId: room.id, body, files: [], replyToId: null });
+  } catch (error) { return error instanceof Error ? error.message : "Сообщение не отправлено."; }
   return `Отправлено ${hit.name}: ${oneLine(body, 140)}`;
 }
 
@@ -667,8 +636,9 @@ async function textRelease(): Promise<string> {
 }
 
 async function runAction(token: string, chatId: string, userId: string, action: string) {
-  if (await banned(userId)) {
-    await say(token, chatId, "Аккаунт заблокирован. Бот для этого входа молчит.");
+  const shut = await closed(userId);
+  if (shut) {
+    await say(token, chatId, shut);
     return;
   }
   const { workspaceAction } = await import("@/lib/social/telegram-workspace.server");
@@ -862,13 +832,14 @@ async function keepOnMega(
     );
     return;
   }
+  // The same file sent twice has the same number of bytes. The name says nothing: every photo of Telegram is called alike.
   const sql = await getSql();
-  const fresh = await sql<{ status: string }>`
+  const fresh = file.size > 0 ? await sql<{ status: string }>`
     select status from mega_entries
-    where user_id = ${userId} and name = ${label} and created_at > now() - interval '15 minutes'
+    where user_id = ${userId} and kind = 'file' and greatest(bytes, coalesce(expect, 0)) = ${file.size} and created_at > now() - interval '15 minutes'
     order by created_at desc
     limit 1
-  `;
+  ` : [];
   if (fresh[0]?.status === "ok") {
     await say(token, chatId, `Уже на мегадиске: ${label}`, MENU);
     return;
@@ -980,8 +951,9 @@ async function processTelegramUpdate(
         await ack(bot.token, query.id || "", "Сначала привяжите аккаунт в профиле");
         return new Response("ok");
       }
-      if (await banned(userId)) {
-        await ack(bot.token, query.id || "", "Аккаунт заблокирован");
+      const shut = await closed(userId);
+      if (shut) {
+        await ack(bot.token, query.id || "", shut);
         return new Response("ok");
       }
       const { workspaceAction } = await import("@/lib/social/telegram-workspace.server");
@@ -1094,8 +1066,9 @@ async function processTelegramUpdate(
       );
       return new Response("ok");
     }
-    if (await banned(userId)) {
-      await say(bot.token, chatId, "Аккаунт заблокирован. Бот для этого входа молчит.");
+    const shut = await closed(userId);
+    if (shut) {
+      await say(bot.token, chatId, shut);
       return new Response("ok");
     }
     const replied = Number(message.reply_to_message?.message_id) || 0;

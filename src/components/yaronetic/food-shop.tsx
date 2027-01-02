@@ -13,6 +13,7 @@ import { discountOf, foodCost, foodOf, MOST_AT_ONCE, type FoodId } from "@/lib/p
 import type { PetState } from "@/lib/pet/pet.server";
 import { isFaceVariant } from "./model-face";
 import { MyFace } from "./worn-look";
+import { ShelfHead, Vubles } from "./shop-front";
 
 export type FoodRow = PetState["foods"][number];
 
@@ -95,9 +96,28 @@ export function FoodShelf({ balance, onTopup, brief, onMore }: { balance: number
   useEffect(() => { load(); window.addEventListener("vv-wallet-refresh", load); return () => window.removeEventListener("vv-wallet-refresh", load); }, []);
   if (!pet) return null;
   const foods = pet.foods.filter((food) => food.price !== null), chosen = foods.find((food) => food.id === pick);
+  const cards = (
+    <ul className="grid grid-cols-3 gap-2.5 sm:grid-cols-4 md:grid-cols-6">
+      {(brief ? foods.slice(0, 6) : foods).map((food, at) => (
+        <li key={food.id} className={brief && at > 2 ? `hidden ${at === 3 ? "sm:block" : "md:block"}` : ""}>
+          <button type="button" className="press relative flex h-full w-full flex-col items-center rounded-3xl border border-line bg-elev px-2 pt-3 pb-3.5 text-center" onClick={() => setPick(food.id)}>
+            <FoodArt id={food.id} className="aspect-square h-auto w-full max-w-24" />
+            <span className="mt-1.5 w-full truncate text-sm font-medium">{tx(foodOf(food.id)!.title)}</span>
+            <Vubles amount={food.price ?? 0} className="mt-0.5 font-semibold" />
+            {food.count ? <span className="absolute top-2 right-2 rounded-full border border-line bg-subtle px-2 py-0.5 text-xs font-semibold tabular-nums" aria-label={tx({ ru: `В запасе ${food.count}`, en: `${food.count} in stock`, kk: `Қорда ${food.count}` })}>×{food.count}</span> : null}
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+  const sheet = chosen ? <FoodBuy food={chosen} favorite={pet.favorite === chosen.id} balance={balance} onClose={() => setPick(null)} onTopup={(short) => { setPick(null); onTopup(short); }} onBought={(_, count) => {
+        setPick(null); load();
+        toast.success(tx({ ru: `Куплено: ${tx(foodOf(chosen.id)!.title)}, ${count} шт.`, en: `Bought: ${tx(foodOf(chosen.id)!.title)}, ${count}`, kk: `Сатып алынды: ${tx(foodOf(chosen.id)!.title)}, ${count} дана` }), { action: { label: tx({ ru: "Покормить", en: "Feed", kk: "Тамақтандыру" }), onClick: openPet } });
+      }} /> : null;
+  if (brief) return <><ShelfHead title={tx({ ru: "Еда для виона", en: "Food for the vion", kk: "Вионға тағам" })} more={foods.length} onMore={onMore} />{cards}{sheet}</>;
   return (
-    <section className="mt-3 overflow-hidden rounded-3xl border border-line bg-elev/70">
-      <button type="button" className="press flex w-full items-center gap-4 px-4 py-4 text-left" onClick={openPet}>
+    <section className="mt-4 grid gap-3">
+      <button type="button" className="press flex w-full items-center gap-4 rounded-3xl border border-line bg-elev px-4 py-4 text-left" onClick={openPet}>
         <MyFace variant={isFaceVariant(pet.face) ? pet.face : "pebble"} mood={pet.mood === "sad" ? "oops" : pet.mood === "calm" ? "idle" : "happy"} size={64} />
         <span className="min-w-0 flex-1">
           <span className="block text-lg font-semibold">{pet.name || tx({ ru: "Ваш вион", en: "Your vion", kk: "Сіздің вион" })}</span>
@@ -105,23 +125,8 @@ export function FoodShelf({ balance, onTopup, brief, onMore }: { balance: number
           <span className="mt-2.5 block h-2 overflow-hidden rounded-full bg-subtle"><span className="block h-full rounded-full bg-accent transition-[width]" style={{ width: `${pet.joy}%` }} /></span>
         </span>
       </button>
-      <ul className={brief ? "flex gap-2 overflow-x-auto px-4 pb-4" : "grid grid-cols-3 gap-2 px-3 pb-3 sm:grid-cols-4 md:grid-cols-5"}>
-        {foods.map((food) => (
-          <li key={food.id} className={brief ? "w-28 shrink-0" : ""}>
-            <button type="button" className="press relative flex w-full flex-col items-center rounded-2xl bg-subtle/70 px-2 pt-2 pb-3 text-center" onClick={() => setPick(food.id)}>
-              <FoodArt id={food.id} className="aspect-square h-auto w-full max-w-28" />
-              <span className="mt-1 w-full truncate text-sm font-medium">{tx(foodOf(food.id)!.title)}</span>
-              <span className="mt-0.5 flex items-center gap-1 text-sm tabular-nums text-muted"><VubleIcon />{fmtVub(food.price ?? 0)}</span>
-              {food.count ? <span className="absolute top-2 right-2 rounded-full bg-accent px-2 py-0.5 text-xs font-semibold text-accent-fg tabular-nums">{food.count}</span> : null}
-            </button>
-          </li>
-        ))}
-      </ul>
-      {brief ? <button type="button" className="press min-h-12 w-full border-t border-line text-sm font-medium" onClick={onMore}>{tx({ ru: "Вся еда для виона", en: "All the food for the vion", kk: "Вионға арналған барлық тағам" })}</button> : null}
-      {chosen ? <FoodBuy food={chosen} favorite={pet.favorite === chosen.id} balance={balance} onClose={() => setPick(null)} onTopup={(short) => { setPick(null); onTopup(short); }} onBought={(_, count) => {
-        setPick(null); load();
-        toast.success(tx({ ru: `Куплено: ${tx(foodOf(chosen.id)!.title)}, ${count} шт.`, en: `Bought: ${tx(foodOf(chosen.id)!.title)}, ${count}`, kk: `Сатып алынды: ${tx(foodOf(chosen.id)!.title)}, ${count} дана` }), { action: { label: tx({ ru: "Покормить", en: "Feed", kk: "Тамақтандыру" }), onClick: openPet } });
-      }} /> : null}
+      {cards}
+      {sheet}
     </section>
   );
 }

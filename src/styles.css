@@ -862,3 +862,14 @@ html[data-paper] { --orb-a: color-mix(in srgb, var(--accent) 20%, transparent); 
 :is(html[data-paper="warm"] .chat-paper, .paper-swatch[data-paper="warm"]),
 :is(html[data-paper="edge"] .chat-paper, .paper-swatch[data-paper="edge"]) { background-color: var(--bg); }
 .vv-topup-plus { flex-shrink: 0; padding: .125rem .5rem; border-radius: 999px; background: color-mix(in oklab, var(--ok) 18%, transparent); color: var(--ok); font-size: .8125rem; font-weight: 600; line-height: 1.25rem; }
+
+/* The shop: one card, and its colour comes from --hue. */
+.shop-wallet { border: 1px solid var(--line); background: linear-gradient(110deg, var(--elev) 30%, color-mix(in oklab, var(--fg) 16%, var(--elev))); }
+.shop-chips { scrollbar-width: none; mask-image: linear-gradient(90deg, transparent 0, #000 1rem, #000 calc(100% - 3rem), transparent); }
+.shop-chips::-webkit-scrollbar { display: none; }
+.shop-ware { --hue-ink: color-mix(in oklab, var(--hue) 82%, var(--fg)); border: 1px solid var(--line); background: linear-gradient(145deg, color-mix(in oklab, var(--hue) 7%, var(--elev)), var(--elev) 75%); }
+.shop-ware[data-on] { border-color: color-mix(in oklab, var(--hue) 34%, var(--line)); background: linear-gradient(145deg, color-mix(in oklab, var(--hue) 18%, var(--elev)), color-mix(in oklab, var(--hue) 5%, var(--elev))); }
+html.light .shop-ware { --hue-ink: color-mix(in oklab, var(--hue) 45%, #1c1b19); }
+.shop-sign { color: var(--hue-ink); border: 1px solid color-mix(in oklab, var(--hue) 26%, transparent); background: color-mix(in oklab, var(--hue) 15%, transparent); }
+.shop-badge { color: var(--hue-ink); background: color-mix(in oklab, var(--hue) 18%, transparent); }
+.shop-on { color: var(--ok); background: color-mix(in oklab, var(--ok) 20%, transparent); }

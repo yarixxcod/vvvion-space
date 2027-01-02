@@ -14,9 +14,18 @@ export async function countListen(userId: string, src: string): Promise<void> {
   const sql = await getSql();
   await sql`insert into music_play_days (entry_id, day, user_id) select entry_id, current_date, ${userId} from music_catalog where entry_id = ${id}
     on conflict (entry_id, day, user_id) do update set times = music_play_days.times + 1`;
+  if (kept) kept.counts.set(src, (kept.counts.get(src) ?? 0) + 1);
+}
+/** The sums of all listens are not added up again for every opened list: a new listen joins what is kept here. */
+let kept: { at: number; counts: Map<string, number> } | null = null, asking: Promise<Map<string, number>> | null = null;
+const COUNTS_MS = process.env.NODE_ENV === "production" ? 5 * 60_000 : 0;
+export async function playCounts(): Promise<Map<string, number>> {
+  if (kept && Date.now() - kept.at < COUNTS_MS) return kept.counts;
+  asking ??= readCounts().then((counts) => { kept = { at: Date.now(), counts }; return counts; }).finally(() => { asking = null; });
+  return asking;
 }
 /** Listens of every song for all time. What was heard before the chart existed counts too. */
-export async function playCounts(): Promise<Map<string, number>> {
+async function readCounts(): Promise<Map<string, number>> {
   const sql = await getSql();
   const rows = await sql<{ src: string; n: number }>`select src, sum(n)::int as n from (
       select '/api/music/' || entry_id as src, sum(times) as n from music_play_days group by entry_id
